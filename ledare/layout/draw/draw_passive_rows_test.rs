@@ -810,7 +810,7 @@ fn capacitor_schematics_pairs_are_mirrored() {
                 "capacitors('C1', name='c1', contacts='left'): the \
                  schematic pairs C1 with C2, but no symmetry statement makes \
                  their rows each other's images: a row of a capacitor has no \
-                 axis, so write a mirror_y or a half_turn of its frame whose \
+                 axis, so write a mirror_y, or a half_turn without about, of its frame whose \
                  band order pairs its row with the row that draws C2"
             ),
             "unexpected refusal: {err}"

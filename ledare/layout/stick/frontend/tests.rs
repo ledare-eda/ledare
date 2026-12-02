@@ -3265,6 +3265,57 @@ fn exclude_fill_takes_passive_rows_and_cells_together_and_round_trips_tools() {
     facts.nets.insert("mid".into());
 
     let text = "\
+
+/// The pair's facts with a MIM capacitor on each drain to vss, C1 on outn
+/// and C2 on outp, the pairs' nets each other's images.
+fn capped_facts() -> Facts {
+    let mut facts = pair_facts();
+    let cap = |a: &str| Device {
+        kind: DeviceKind::Capacitor,
+        terminals: [("a", a), ("b", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    facts.devices.insert("C1".to_string(), cap("outn"));
+    facts.devices.insert("C2".to_string(), cap("outp"));
+    facts.images = [
+        ("outn", "outp"),
+        ("outp", "outn"),
+        ("inp", "inn"),
+        ("inn", "inp"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .into();
+    facts
+}
+
+/// A subcell, holding a row with a `|` between two rows of a capacitor,
+/// under `symmetry`, which its block calls alone.
+fn capped_subcell(symmetry: &str) -> String {
+    format!(
+        "def half():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(c1, row_m, low, c2),
+                    right_end(c1, row_m, low, c2),
+                ],
+                rows = [
+                    c1 := capacitors(\"C1\", contacts = \"right\"),
+                    row_m := row(
+                        \"M1 | M2\",
+                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\")))],
+                        sd = \"up\",
+                    ),
+                    low := rail(\"vss\", pin = True),
+                    c2 := capacitors(\"C2\", contacts = \"right\"),
+                ],
+{symmetry}            ),
+        ],
+    )
+
+
 layout(
     frames = [
         frame(
@@ -3372,5 +3423,52 @@ layout(
             .map(|d| d.message.as_str())
             .collect::<Vec<_>>(),
         ["`cap` is excluded from the fill twice: name each row once, in one `exclude_fill`"]
+
+                left_end(s),
+                right_end(s),
+            ],
+            rows = [
+                s := cells(half()),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+#[test]
+fn a_subcell_pictures_no_pair_of_rows_of_a_capacitor() {
+    // Its row with a `|` gives the part an axis, across at its x = 0, which
+    // the parent would credit with the pair that its `mirror_y` pictures top
+    // to bottom: refused at the statement.
+    let refusal = "this `mirror_y` makes the rows of a capacitor `c1` and `c2` each other's \
+                   images in a subcell, which can't picture a pair of them yet: a subcell's cut \
+                   carries one axis, across at its x = 0, which its parent credits with every \
+                   pair that it owns, not each pair's top to bottom; draw the two rows in the \
+                   block's own layout";
+    let statement = "                symmetry = [mirror_y(nets = schematic())],\n";
+    let refused = resolved_with(&capped_subcell(statement), &capped_facts()).unwrap_err();
+    assert!(refused.iter().any(|m| m == refusal), "{refused:?}");
+    // A half turn about two contacts pictures no pair, nor does the
+    // subcell without a statement: neither is refused so.
+    for symmetry in [
+        "",
+        "                symmetry = [half_turn(nets = schematic(), about = [contact_set(c1, \"outn\"), contact_set(c2, \"outp\")])],\n",
+    ] {
+        let found = resolved_with(&capped_subcell(symmetry), &capped_facts());
+        if let Err(messages) = &found {
+            assert!(
+                !messages
+                    .iter()
+                    .any(|m| m.contains("in a subcell, which can't picture")),
+                "{messages:?}"
+            );
+        }
+    }
+    let plain = resolved_with(&capped_subcell(""), &capped_facts());
+    assert!(
+        plain.is_ok(),
+        "a subcell of the same rows and no statement resolves as before: {plain:?}"
     );
 }

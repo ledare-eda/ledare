@@ -111,14 +111,26 @@ circuit's symmetry takes a capacitor's ends either way round, so the mirror
 image of one's `a`'s net is the other's `a`'s net, and of `b`'s its `b`'s
 (`symmetry::partial`, as a mirrored row of resistors' ends are held, "A mirrored
 row of resistors turns each pair by its nets", routing.md), and a pair that the
-symmetry takes the other way round is refused, with no turn to suggest. A paired
-capacitor in a row of its own that nothing pictures is refused with what to
-write: a `mirror_y` or a `half_turn` of its frame whose band order pairs its row
-with the row that draws its pair. A row of cells is checked as a row of
-resistors: an instance that the schematic pairs stands in a row with an axis,
-its image the other of its pair, and is refused in one without, whatever the
-other rows; instances that a row mirrors and the schematic doesn't pair are to
-be declared, as transistors are (routing.md, "A mirrored row of cells' halves
+symmetry takes the other way round is refused, with no turn to suggest; a
+capacitor that is its own image stands between nets that are each their own
+mirror image, as one between two nets that the schematic's pairs exchange would
+have its plates swapped. A pair that the schematic doesn't declare is held so
+under the symmetry that declaring it would make, so that the check refuses it
+rather than saying to declare a pair that it would then refuse; a mirrored pair
+is held by the nets that its pair maps. A paired capacitor in a row of its own
+that nothing pictures is refused with what to write: a `mirror_y`, or a
+`half_turn` without `about`, of its frame whose band order pairs its row with
+the row that draws its pair. A subcell pictures no such pair: its part carries
+one axis, across at its x = 0, which its parent's check credits with every pair
+that the part owns (as of a part with a row with a `|`), so a pair pictured top
+to bottom inside it would pass as one mirrored about that axis; the front end
+refuses the statement that pictures it in a subcell's layout (symmetry.rs's
+`subcell_capacitor_pairs`), until a cut carries each pair's axis
+(proposals/capacitor_pairs.md, "Left for later"). A row of cells is checked as a
+row of resistors: an instance that the schematic pairs stands in a row with an
+axis, its image the other of its pair, and is refused in one without, whatever
+the other rows; instances that a row mirrors and the schematic doesn't pair are
+to be declared, as transistors are (routing.md, "A mirrored row of cells' halves
 are mirror images about the axis, ..."). *Rejected:* filling in a row's right
 half from the pairs (a row is a drawing of the layout, to be read); allowing
 undeclared mirroring where it is no symmetry, as the first version did (nothing

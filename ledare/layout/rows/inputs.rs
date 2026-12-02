@@ -35,7 +35,8 @@ use circuit::modules::Modules;
 use circuit::symmetry::{self, Choices, Map};
 use circuit::{Missing, intents};
 use circuit_rust_proto::ledare::{
-    Module, Package, PdkCapacitor, PdkResistor, device, match_group, module,
+    Intent, MirroredPair, Module, Package, PdkCapacitor, PdkResistor, SymmetryPair, device, intent,
+    match_group, module,
 };
 use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
@@ -499,8 +500,8 @@ pub fn check_pairs_among(
             } else if matches!(listed[k], Native::Capacitors(_)) {
                 format!(
                     "no symmetry statement makes their rows each other's images: a row of a \
-                     capacitor has no axis, so write a mirror_y or a half_turn of its frame \
-                     whose band order pairs its row with the row that draws {paired}"
+                     capacitor has no axis, so write a mirror_y, or a half_turn without about, of \
+                     its frame whose band order pairs its row with the row that draws {paired}"
                 )
             } else if matches!(listed[k], Native::Diodes(_)) {
                 "a row of a diode has no axis, so it mirrors no pair".to_string()
@@ -591,6 +592,51 @@ pub fn check_pairs_among(
             .collect::<Vec<_>>()
             .join(", ")
     };
+    // A pair of capacitors that a statement pictures, to be declared, whose
+    // plates the symmetry that declaring it would make takes the other way
+    // round, is refused for its plates rather than said to be declared.
+    let stated_among = |pairs: &[Pair]| -> StatementPairs {
+        stated
+            .iter()
+            .filter(|(a, b, _)| pairs.iter().any(|(x, y)| x == a && y == b))
+            .cloned()
+            .collect()
+    };
+    if let Some((mirrored, others)) = &symmetric {
+        let capacitors = stated_among(mirrored);
+        let declaring: Vec<Pair> = mirrored.iter().chain(others).cloned().collect();
+        if !capacitors.is_empty()
+            && let Some(images) = images_declaring(package, module, &declaring, &[])?
+        {
+            let swapped = plates_under(
+                module,
+                &images,
+                &capacitors,
+                " under the symmetry that declaring them would make",
+                &at,
+            )?;
+            if !swapped.is_empty() {
+                symmetric = None;
+                problems.extend(swapped);
+            }
+        }
+    }
+    let capacitors = stated_among(&unmatched);
+    if !capacitors.is_empty()
+        && let Some(images) = images_declaring(package, module, &[], &unmatched)?
+    {
+        let swapped = plates_under(
+            module,
+            &images,
+            &capacitors,
+            " under the mirrored pairs that declaring them would make",
+            &at,
+        )?;
+        if !swapped.is_empty() {
+            unmatched.retain(|(a, b)| !capacitors.iter().any(|(x, y, _)| x == a && y == b));
+            problems.extend(swapped);
+        }
+    }
     if let Some((mirrored, others)) = &symmetric {
         let with = if others.is_empty() {
             String::new()
@@ -932,17 +978,22 @@ fn statement_images(
     }
 }
 
-/// How the capacitors that a symmetry statement pictures as a pair that
-/// `module`, among `modules`, declares symmetric or mirrored, `stated`
-/// (each with its image and its row's number, of [`statement_images`]),
-/// stand against the circuit's symmetry: a capacitor's `a` is its top
-/// plate and its `b` its bottom plate as drawn, which no drawing swaps, so
+/// How the capacitors that a symmetry statement pictures, `stated` (each
+/// with its image and its row's number, of [`statement_images`]), stand
+/// against the symmetry of `module`, among `modules`: a capacitor's `a` is
+/// its top plate and its `b` its bottom plate as drawn, which no drawing
+/// swaps, so of a pair that the schematic declares symmetric or mirrored
 /// the mirror image of one's `a`'s net must be the other's `a`'s net, and
-/// of `b`'s its `b`'s, where they have one (`symmetry::partial`), as a
-/// mirrored row of resistors' ends are held ([`turned`]); a pair that the
-/// symmetry takes the other way round has no turn to suggest. None, if its
-/// pairs aren't a symmetry, which validation reports. Each problem after
-/// its row's source and its code, of `at`.
+/// of `b`'s its `b`'s, and of a capacitor that is its own image each
+/// plate's net must be its own mirror image, where they have one
+/// (`symmetry::partial`), as a mirrored row of resistors' ends are held
+/// ([`turned`]); a pair that the symmetry takes the other way round has no
+/// turn to suggest ([`plates_under`]). A pair that the schematic doesn't
+/// declare is to be declared, which the undeclared symmetry's search says,
+/// and whose plates it holds so under the symmetry that it finds
+/// ([`images_declaring`]). None, if the declared pairs aren't a symmetry,
+/// which validation reports. Each problem after its row's source and its
+/// code, of `at`.
 fn plates(
     modules: &Modules,
     module: &Module,
@@ -951,13 +1002,14 @@ fn plates(
     mirrored_pairs: &Map,
     at: &dyn Fn(usize, &str) -> String,
 ) -> Result<Vec<String>, Failure> {
-    let pairs: Vec<&(String, String, usize)> = stated
+    let checked: StatementPairs = stated
         .iter()
         .filter(|(a, b, _)| {
-            a < b && (declared.get(a) == Some(b) || mirrored_pairs.get(a) == Some(b))
+            a == b || (a < b && (declared.get(a) == Some(b) || mirrored_pairs.get(a) == Some(b)))
         })
+        .cloned()
         .collect();
-    if pairs.is_empty() {
+    if checked.is_empty() {
         return Ok(Vec::new());
     }
     let images = match symmetry::partial(modules, &module.name) {
@@ -965,6 +1017,20 @@ fn plates(
         Err(symmetry::Failure::Symmetry(_)) => return Ok(Vec::new()),
         Err(failure) => return Err(failure.into()),
     };
+    plates_under(module, &images, &checked, "", at)
+}
+
+/// What [`plates`] refuses of `checked`, each a capacitor of `module`, its
+/// image and its row's number, the nets' mirror images `images`, which
+/// `under` says the source of in a message where they aren't the
+/// schematic's own ("" where they are).
+fn plates_under(
+    module: &Module,
+    images: &Map,
+    checked: &[(String, String, usize)],
+    under: &str,
+    at: &dyn Fn(usize, &str) -> String,
+) -> Result<Vec<String>, Failure> {
     let capacitors: BTreeMap<&str, &PdkCapacitor> = match &module.body {
         Some(module::Body::Netlist(netlist)) => netlist
             .devices
@@ -983,7 +1049,7 @@ fn plates(
             .ok_or_else(|| Failure::Circuit(symmetry::Failure::Missing(Missing(quoted(name)))))
     };
     let mut problems = Vec::new();
-    for (a, b, k) in pairs {
+    for (a, b, k) in checked {
         let (here, there) = (capacitor(a)?, capacitor(b)?);
         let wrong = [
             ("top plate, a,", &here.a, &there.a),
@@ -991,20 +1057,89 @@ fn plates(
         ]
         .into_iter()
         .find(|(_, net, other)| images.get(*net).is_some_and(|image| image != *other));
-        if let Some((plate, net, other)) = wrong {
-            problems.push(at(
-                *k,
-                &format!(
+        let Some((plate, net, other)) = wrong else {
+            continue;
+        };
+        let image = &images[net.as_str()];
+        problems.push(at(
+            *k,
+            &if a == b {
+                format!(
+                    "{a} is its own image, but its {plate} is on {net}, whose mirror \
+                     image{under} is {image}: a capacitor's plates aren't interchangeable, so a \
+                     capacitor that is its own image stands between nets that are each their \
+                     own mirror image"
+                )
+            } else {
+                format!(
                     "{a} and {b} are mirror images, but {a}'s {plate} is on {net} and {b}'s on \
-                     {other}, which isn't {net}'s mirror image, {}: a capacitor's plates aren't \
-                     interchangeable, so a pair is drawn as mirror images only where the \
-                     circuit's symmetry takes one's top plate for the other's",
-                    images[net.as_str()]
-                ),
+                     {other}, which isn't {net}'s mirror image{under}, {image}: a capacitor's \
+                     plates aren't interchangeable, so a pair is drawn as mirror images only \
+                     where the circuit's symmetry takes one's top plate for the other's"
+                )
+            },
+        ));
+    }
+    Ok(problems)
+}
+
+/// The mirror image of each net of `module`, of `package`, that has one
+/// with `symmetric` declared as symmetric pairs, in place of any mirrored
+/// pair of the same two, and `mirrored` as mirrored pairs, besides the
+/// schematic's own (`symmetry::partial`), as the undeclared symmetry's
+/// search would have them declared: None where they aren't a symmetry.
+fn images_declaring(
+    package: &Package,
+    module: &Module,
+    symmetric: &[Pair],
+    mirrored: &[Pair],
+) -> Result<Option<Map>, Failure> {
+    let mut changed = module.clone();
+    if let Some(module::Body::Netlist(netlist)) = changed.body.as_mut() {
+        let declared = |a: &str, b: &str| {
+            symmetric
+                .iter()
+                .any(|(x, y)| (x == a && y == b) || (x == b && y == a))
+        };
+        netlist.intents.retain(|i| match &i.kind {
+            Some(intent::Kind::Mirrored(m)) => !declared(&m.a, &m.b),
+            _ => true,
+        });
+        let intent = |kind: intent::Kind| Intent {
+            kind: Some(kind),
+            ..Default::default()
+        };
+        for (a, b) in symmetric {
+            netlist.intents.push(intent(
+                SymmetryPair {
+                    a: a.clone(),
+                    b: b.clone(),
+                    ..Default::default()
+                }
+                .into(),
+            ));
+        }
+        for (a, b) in mirrored {
+            netlist.intents.push(intent(
+                MirroredPair {
+                    a: a.clone(),
+                    b: b.clone(),
+                    ..Default::default()
+                }
+                .into(),
             ));
         }
     }
-    Ok(problems)
+    let mut package = package.clone();
+    match package.modules.iter_mut().find(|m| m.name == module.name) {
+        Some(found) => *found = changed,
+        None => package.modules.push(changed),
+    }
+    match symmetry::partial(&Modules::of(&package), &module.name) {
+        Ok(images) => Ok(Some(images)),
+        Err(symmetry::Failure::Symmetry(_)) => Ok(None),
+        Err(failure) => Err(failure.into()),
+    }
 }
 
 /// Whether subcell `part` owns the device or instance `name`.

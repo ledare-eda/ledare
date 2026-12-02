@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//ledare/tests/assisted_pair:lowered.bzl", "lowered")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -35,7 +36,6 @@ ledare_exceptions(
     src = "pairs_exceptions.txtpb",
     targets = [
         ":beside",
-        ":beside_untied",
         ":one_frame",
     ],
 )
@@ -61,22 +61,25 @@ ledare_block(
     deps = [":pairs_py_pb2"],
 )
 
-# The same without the tie (beside_untied.stk): C1 directly over C2, which
-# the rows keep the fill exclusions' space apart on gf180mcuD, the frames
-# aligned at their tops, through DRC, LVS and the symmetry test on
-# gf180mcuD. On sky130A, which states no fill exclusion over a capacitor
-# and draws `beside`, the lowering proves no separation between its strap
-# across the capacitors' frame and their plates.
-ledare_block(
-    name = "beside_untied",
-    exceptions = ":pairs_shared_exceptions",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
-    layout = "beside_untied.stk",
-    layout_golden = "beside_untied_layout_golden.txtpb",
-    parameters_files = {"gf180mcuD": _PARAMETERS["gf180mcuD"]},
-    parameters_message = "ledare.tests.capacitor_pairs_test.PairsParameters",
-    schematic = "pairs.schi.star",
-    deps = [":pairs_py_pb2"],
+# The rows that `beside`'s layout action drew on, and its two frames' axes
+# at one height, each frame's rows mirrored about its own (axes_test.py).
+# Small: it reads one file.
+lowered(
+    name = "beside_sky130A_lowered",
+    layout = ":beside_sky130A_layout",
+)
+
+py_test(
+    name = "axes_test",
+    size = "small",
+    srcs = ["axes_test.py"],
+    args = ["$(rlocationpaths :beside_sky130A_lowered)"],
+    data = [":beside_sky130A_lowered"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout/rows:placed_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The pairs in one frame under one `mirror_y` (one_frame.stk): C1 over M1

@@ -904,28 +904,35 @@ frame(
 
 - The placement holds the two rows to be mirror images as drawn, comparing their
   conductors and cuts by layer and box, the markers aside: the one's turned top
-  to bottom, and across the axis under a `half_turn`, are the other's. Under
-  `mirror_y` two rows of one `contacts` side are images (gf180mcuD's `mim_l_mk`
-  marker stands at the bottom of both, which isn't compared), and so are the
-  other side with one turned 180; under a `half_turn` the other side is. Rows
-  that aren't images are refused, after their sources, naming the layers on
-  which they differ.
+  to bottom, and across the axis under a `half_turn`, are the other's. Of rows
+  that aren't turned, under `mirror_y` two of one `contacts` side are images
+  (gf180mcuD's `mim_l_mk` marker stands at the bottom of both, which isn't
+  compared), and so are the other side with one turned 180; under a `half_turn`
+  the other side is. A row turned t has as image, under `mirror_y`, the same
+  side turned −t (270 for 90) or the other side turned 180 − t, and under a
+  `half_turn` the other side turned t or the same side turned t + 180. Rows that
+  aren't images are refused, after their sources, naming the layers on which
+  they differ.
 - `place_rows` then checks the pair as a mirrored row's: each capacitor the
   image of the other, as the schematic pairs them, and their plates the
   circuit's: a capacitor's `a` is its top plate and its `b` its bottom plate,
   which no drawing swaps, so the image of one's `a`'s net must be the other's
   `a`'s net, and likewise `b`'s. A pair that the circuit's symmetry takes top
-  plate for bottom plate is refused. A row that a statement pairs with itself,
-  the middle band of an odd number, shows its capacitor as its own image. A
-  paired capacitor whose row no statement pairs with its pair's row is refused,
-  saying what to write.
+  plate for bottom plate is refused, declared or not. A row that a statement
+  pairs with itself, the middle band of an odd number, shows its capacitor as
+  its own image, which stands between nets that are each their own mirror image.
+  A paired capacitor whose row no statement pairs with its pair's row is
+  refused, saying what to write.
 - The rows of transistors without an axis beside the pair are checked as before:
   a statement's pair doesn't make `place_rows` hold them to the schematic's
   pairs, where no row has an axis of its own.
 - The statement holds the pair's wires as it holds any points: write them as
   images, each strap or wire of one capacitor with its image at the other's, and
   the gaps to a rail between them are kept alike.
-- A procedural layout states no such pair yet.
+- A procedural layout states no such pair yet, and a subcell's layout pictures
+  none: its cut carries one axis, across, which its parent credits with every
+  pair that it owns, so the statement that would picture one in a subcell is
+  refused; draw the two rows in the block's own layout.
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
@@ -1311,10 +1318,17 @@ placed = place_rows([first, second, compensation], align = "top")
   under that frame's statement is what states the pair, and two capacitors in
   two frames are no pair. Nothing but the frames' alignment puts one frame's
   axis at the height of another's: align them at the rails on their axes, as a
-  strap between the two rails does, to stand both axes at one height. The fill
-  is mirrored top to bottom in a layout of one frame alone, and the wires
-  between the frames are judged by the symmetry test alone, so write them as
-  images, each frame's half of a wire under its frame's statement.
+  strap between the two rails does, to stand both axes at one height. So a frame
+  of a pair of capacitors beside other frames needs a rail on its axis, a tie
+  between the two rows, to align on: without one, its axis stands where its rows
+  and the alignment at the frames' tops or bottoms put it, as in a fixture of
+  Ledare's 1.76 µm from its transistors' frame's, whose gate and drain wires
+  then coupled 0.176 and 0.205 fF, which the symmetry test refuses. The fill is
+  mirrored top to bottom in a layout of one frame alone, which keeps the fill
+  off neither frame's pair: state an `exclude_fill` over the two rows of a
+  capacitor. The wires between the frames are judged by the symmetry test alone,
+  so write them as images, each frame's half of a wire under its frame's
+  statement.
 
 ### What the placed rows give
 

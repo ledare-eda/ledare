@@ -99,7 +99,7 @@ class RefusalsTest(unittest.TestCase):
                     "capacitors('C1', name='c1', contacts='right'): the schematic "
                     "pairs C1 with C2, but no symmetry statement makes their rows "
                     "each other's images: a row of a capacitor has no axis, so write "
-                    "a mirror_y or a half_turn of its frame whose band order pairs "
+                    "a mirror_y, or a half_turn without about, of its frame whose band order pairs "
                     "its row with the row that draws C2",
                     words,
                 )
@@ -122,8 +122,8 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
                 self.assertIn(
-                    "under mirror_y two rows of a capacitor are images where they "
-                    "state one contacts side",
+                    "under mirror_y the image of a row of a capacitor turned t states "
+                    "the same contacts side turned -t",
                     words,
                 )
 

@@ -432,12 +432,12 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
         Err(Failure::Rows(
             "a.py:7: capacitors('C1', name='c1', contacts='left'): the schematic pairs C1 with \
              C2, but no symmetry statement makes their rows each other's images: a row of a \
-             capacitor has no axis, so write a mirror_y or a half_turn of its frame whose band \
-             order pairs its row with the row that draws C2; capacitors('C2', name='c2', \
-             contacts='left'): the schematic pairs C2 with C1, but no symmetry statement makes \
-             their rows each other's images: a row of a capacitor has no axis, so write a \
-             mirror_y or a half_turn of its frame whose band order pairs its row with the row \
-             that draws C1"
+             capacitor has no axis, so write a mirror_y, or a half_turn without about, of its \
+             frame whose band order pairs its row with the row that draws C2; capacitors('C2', \
+             name='c2', contacts='left'): the schematic pairs C2 with C1, but no symmetry \
+             statement makes their rows each other's images: a row of a capacitor has no axis, \
+             so write a mirror_y, or a half_turn without about, of its frame whose band order \
+             pairs its row with the row that draws C1"
                 .to_string()
         ))
     );
@@ -594,8 +594,8 @@ fn an_order_that_pairs_a_capacitors_row_with_another_row_pictures_nothing() {
         words.starts_with(
             "a.stk:4: capacitors('C1', name='c1', contacts='right'): the schematic pairs C1 with \
              C2, but no symmetry statement makes their rows each other's images: a row of a \
-             capacitor has no axis, so write a mirror_y or a half_turn of its frame whose band \
-             order pairs its row with the row that draws C2"
+             capacitor has no axis, so write a mirror_y, or a half_turn without about, of its \
+             frame whose band order pairs its row with the row that draws C2"
         ),
         "{words}"
     );
@@ -687,6 +687,129 @@ fn a_pair_whose_symmetry_takes_one_top_plate_for_the_others_bottom_plate_is_refu
              for the other's"
                 .to_string()
         ))
+    );
+}
+
+#[test]
+fn a_capacitor_that_is_its_own_image_stands_between_nets_that_are_their_own_images() {
+    // C3, the middle row's, from outn to outp, which the schematic's pairs
+    // exchange: its own image only with its plates swapped.
+    let with = |a: &str, b: &str| {
+        let mut cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+        if let Some(module::Body::Netlist(netlist)) = cell.body.as_mut() {
+            netlist.devices.push(cap("C3", a, b));
+            for net in [a, b] {
+                if !netlist.nets.iter().any(|n| n == net) {
+                    netlist.nets.push(net.to_string());
+                }
+            }
+        }
+        cell
+    };
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C3", "a.stk:2"),
+        capacitor_row("C2", "a.stk:3"),
+    ];
+    let images: &[(u32, u32, bool)] = &[(0, 2, false), (1, 1, false)];
+    assert_eq!(
+        checked_framed(&with("outn", "outp"), &[(&rows, images)]),
+        Err(Failure::Rows(
+            "a.stk:2: capacitors('C3', name='c3', contacts='right'): C3 is its own image, but \
+             its top plate, a, is on outn, whose mirror image is outp: a capacitor's plates \
+             aren't interchangeable, so a capacitor that is its own image stands between nets \
+             that are each their own mirror image"
+                .to_string()
+        ))
+    );
+    // Between two nets that are their own images, it is.
+    assert_eq!(
+        checked_framed(&with("tail", "vss"), &[(&rows, images)]),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_mirrored_pairs_plates_are_held_by_the_mirrored_pairs_nets() {
+    // No symmetry of the circuit: M2's gate is vss. C1 and C2 declared
+    // mirrored, C2 turned plate for plate: its top plate on vss, its bottom
+    // plate on y. The mirrored pair maps vss to itself, and leaves x
+    // without an image, so the bottom plates refuse it.
+    let cell = module(
+        &["inp", "x", "y", "vss"],
+        vec![
+            mos("M1", ["x", "inp", "vss", "vss"]),
+            mos("M2", ["y", "vss", "vss", "vss"]),
+            cap("C1", "x", "vss"),
+            cap("C2", "vss", "y"),
+        ],
+        vec![stated(
+            circuit_rust_proto::ledare::MirroredPair {
+                a: "C1".to_string(),
+                b: "C2".to_string(),
+                ..Default::default()
+            }
+            .into(),
+        )],
+    );
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C2", "a.stk:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&rows, &[(0, 1, false)])]) else {
+        panic!("a mirrored pair turned plate for plate passes");
+    };
+    assert!(
+        words.starts_with(
+            "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 and C2 are mirror \
+             images, but C1's bottom plate, b, is on vss and C2's on y, which isn't vss's \
+             mirror image, vss"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_pictured_pair_to_declare_is_refused_for_its_plates_where_declaring_it_would_swap_them() {
+    // The schematic doesn't pair C1 and C2, and the symmetry that the
+    // rows' pair is in takes C1's top plate for C2's bottom plate: no
+    // declaration makes them a pair that the statement pictures, so the
+    // check says so rather than to declare them.
+    let cell = capped(("vss", "outp"), vec![sym("M1", "M2")]);
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C2", "a.stk:2"),
+    ];
+    assert_eq!(
+        checked_framed(&cell, &[(&rows, &[(0, 1, false)])]),
+        Err(Failure::Rows(
+            "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 and C2 are mirror \
+             images, but C1's top plate, a, is on outn and C2's on vss, which isn't outn's \
+             mirror image under the symmetry that declaring them would make, outp: a \
+             capacitor's plates aren't interchangeable, so a pair is drawn as mirror images \
+             only where the circuit's symmetry takes one's top plate for the other's"
+                .to_string()
+        ))
+    );
+    // Declared mirrored, it is still the symmetry's to declare, and refused
+    // so too, not said to be declared symmetric.
+    let mut mirrored = cell.clone();
+    if let Some(module::Body::Netlist(netlist)) = mirrored.body.as_mut() {
+        netlist.intents.push(stated(
+            circuit_rust_proto::ledare::MirroredPair {
+                a: "C1".to_string(),
+                b: "C2".to_string(),
+                ..Default::default()
+            }
+            .into(),
+        ));
+    }
+    let Err(Failure::Rows(words)) = checked_framed(&mirrored, &[(&rows, &[(0, 1, false)])]) else {
+        panic!("a mirrored pair turned plate for plate passes");
+    };
+    assert!(
+        words.contains("under the symmetry that declaring them would make"),
+        "{words}"
     );
 }
 

@@ -2308,10 +2308,13 @@ What follows from the statements:
 - Two rows of capacitors that a `mirror_y`, or a `half_turn` without `about`,
   makes each other's images, as its bands pair off, picture their capacitors as
   a pair, the one the other's image, as a row's `|` pictures its halves': the
-  rows' placement holds the two rows to be mirror images as drawn (under
-  `mirror_y` two rows of one `contacts` side, or the other side turned 180;
-  under a `half_turn` the other side), and checks the pair against the
-  schematic's, and the capacitors' top plates against each other (see
+  rows' placement holds the two rows to be mirror images as drawn (of rows that
+  aren't turned, under `mirror_y` two of one `contacts` side, or the other side
+  turned 180; under a `half_turn` the other side; a row turned t has as image
+  under `mirror_y` the same side turned −t or the other side turned 180 − t, and
+  under a `half_turn` the other side turned t or the same side turned t + 180),
+  and checks the pair against the schematic's, and the capacitors' top plates
+  against each other (see
   [layout.md, Rows of resistors and of a capacitor](layout.md#rows-of-resistors-and-of-a-capacitor)).
   So the rows' order under the statement states the pair: two rows that it
   doesn't pair, as `c1` and `c2` below rows of transistors under a `mirror_y`
@@ -2321,7 +2324,9 @@ What follows from the statements:
   capacitor's own image. A `half_turn` with `about` turns about two contacts'
   midpoint, which needn't be the frame's axis on which a row of capacitors is
   centred, and pictures no pair; a `mirror_x` pictures none, as every band is
-  its own image under it.
+  its own image under it. A subcell's layout pictures no pair: its cut carries
+  one axis, across, which its parent credits with every pair that it owns, so
+  each variant refuses a statement there that pairs two rows of capacitors.
 - A `mirror_y` without `within` in a layout of one frame says that the drawing
   is its own image top to bottom as a whole: the drawn cell is marked so
   (`Cell.top_to_bottom`), and a block whose schematic declares mirror images

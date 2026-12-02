@@ -578,7 +578,7 @@ provenance:
   row.c2: capacitor_pair_mirror_y.stk:24:17: the bound of `c2`, as the rows place it
 
 == capacitor_pair_other_side.stk
-rows don't place: Problems { problems: [], frame: "", index: 0, failure: MessageField::Set(Failure { kind: ROWS, words: "capacitor_pair_other_side.stk:20: capacitors('C1', name='c1', contacts='right') and capacitors('C2', name='c2', contacts='left') are each other's images under a symmetry statement of their frame, but not as drawn on gf180mcuD's 5 nm grid: c1's conductors and cuts turned top to bottom aren't c2's on m4, m5, via4; under mirror_y two rows of a capacitor are images where they state one contacts side, or the other side with one turned 180, and under a half_turn where they state the other side" }) }
+rows don't place: Problems { problems: [], frame: "", index: 0, failure: MessageField::Set(Failure { kind: ROWS, words: "capacitor_pair_other_side.stk:20: capacitors('C1', name='c1', contacts='right') and capacitors('C2', name='c2', contacts='left') are each other's images under a symmetry statement of their frame, but not as drawn on gf180mcuD's 5 nm grid: c1's conductors and cuts turned top to bottom aren't c2's on m4, m5, via4; under mirror_y the image of a row of a capacitor turned t states the same contacts side turned -t, or the other side turned 180 - t (one side unturned, or the other turned 180), and under a half_turn the other side turned t, or the same side turned t + 180" }) }
 
 == cells_flush.stk
 nodes:

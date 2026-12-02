@@ -1356,14 +1356,15 @@ fn check_images(
         };
         let hint = match (a, b) {
             (Native::Capacitors(_), Native::Capacitors(_)) => {
-                "; under mirror_y two rows of a capacitor are images where they state one \
-                 contacts side, or the other side with one turned 180, and under a half_turn \
-                 where they state the other side"
+                "; under mirror_y the image of a row of a capacitor turned t states the same \
+                 contacts side turned -t, or the other side turned 180 - t (one side unturned, \
+                 or the other turned 180), and under a half_turn the other side turned t, or \
+                 the same side turned t + 180"
             }
             (Native::CapacitorUnits(_), Native::CapacitorUnits(_)) => {
-                "; two rows of capacitor units are images with their legs on opposite sides, \
-                 their places, sizes and turns alike, mirrored across the axis under a \
-                 half_turn"
+                "; two rows of capacitor units are images where their legs leave on opposite \
+                 sides and their units stand at mirrored places, alike in size, each turned as \
+                 its image's turn mirrored"
             }
             _ => "",
         };

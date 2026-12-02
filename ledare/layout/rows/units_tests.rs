@@ -884,7 +884,10 @@ fn two_rows_of_a_capacitor_are_images_top_to_bottom_in_their_netted_shapes() {
                 "{words}"
             );
             assert!(
-                words.contains("under mirror_y two rows of a capacitor"),
+                words.contains(
+                    "under mirror_y the image of a row of a capacitor turned t states the same \
+                     contacts side turned -t"
+                ),
                 "{words}"
             );
         }
@@ -902,6 +905,32 @@ fn two_rows_of_a_capacitor_are_images_top_to_bottom_in_their_netted_shapes() {
             words.contains("turned top to bottom and across the axis"),
             "{words}"
         );
+        // Turned rows: under mirror_y one turned 90 is the image of one
+        // turned 270, not of another turned 90; under a half turn, of the
+        // other side turned 90 too.
+        let turned = |upper: (&str, i64), lower: (&str, i64), across: bool| {
+            placed_imaged(
+                pdk,
+                &[
+                    whole("upper", "C1", upper.0, Some(upper.1)),
+                    tap("tie", "vss"),
+                    whole("lower", "C2", lower.0, Some(lower.1)),
+                ],
+                &[image(0, 2, across)],
+            )
+        };
+        assert!(
+            turned(("right", 90), ("right", 270), false).is_ok(),
+            "{pdk}"
+        );
+        assert!(
+            turned(("right", 90), ("right", 90), false).is_err(),
+            "{pdk}"
+        );
+        assert!(turned(("right", 90), ("left", 90), false).is_ok(), "{pdk}");
+        assert!(turned(("right", 90), ("left", 90), true).is_ok(), "{pdk}");
+        assert!(turned(("right", 90), ("right", 270), true).is_ok(), "{pdk}");
+        assert!(turned(("right", 90), ("right", 90), true).is_err(), "{pdk}");
         // Two rows with nothing between them, of capacitors of two
         // multipliers.
         let next = [
@@ -948,7 +977,7 @@ fn two_rows_of_capacitor_units_are_images_with_their_legs_on_opposite_sides() {
             let found = placed_imaged(pdk, &rows("down", "up", &[]), &images);
             assert!(found.is_ok(), "{pdk} {across}: {found:?}");
             let words = refusal(placed_imaged(pdk, &rows("down", "down", &[]), &images));
-            assert!(words.contains("legs on opposite sides"), "{words}");
+            assert!(words.contains("legs leave on opposite sides"), "{words}");
         }
         // Units of another size are no images.
         let sized = vec![
