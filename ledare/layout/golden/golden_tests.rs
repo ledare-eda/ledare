@@ -791,6 +791,65 @@ fn an_update_writes_the_file_into_the_workspace_and_names_it() {
 }
 
 #[test]
+fn an_update_of_another_modules_golden_writes_nothing() {
+    // A block of another module's repository: its golden file isn't in the
+    // workspace that `bazel run` runs in, whose file of the same path an
+    // update would write. It is refused before any entry is made or the
+    // golden file read; the test, without `--update`, still runs.
+    let workspace = directory("other_repository");
+    let place = Place {
+        workspace: Some(workspace.display().to_string()),
+        ..Default::default()
+    };
+    let mut update = args("cell/cell_layout_golden.txtpb");
+    update.target = "@@other+//cell:cell_layout_golden".into();
+    update.repository = "other+".into();
+    update.update = true;
+    let mut out = String::new();
+    let status = run(
+        &update,
+        &mut || panic!("no entry is made"),
+        &Shard::default(),
+        &mut || panic!("no golden file is read"),
+        &place,
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(
+        (status, out),
+        (
+            2,
+            "--update writes cell/cell_layout_golden.txtpb into the workspace that bazel run \
+             runs in, but @@other+//cell:cell_layout_golden is of another module, @@other+, \
+             whose sources aren't there: update its golden file in that module's own \
+             workspace\n"
+                .to_string()
+        )
+    );
+    assert_eq!(std::fs::read_dir(&workspace).unwrap().count(), 0);
+    let made = vec![drawn("gf180mcuD", drawing())];
+    let content = text(&[golden(&made[0])], &update.target);
+    update.update = false;
+    assert_eq!(ran(&update, &made, Some(&content), &place).0, 0);
+    // A failing test says where its golden file is updated: in that
+    // module's own workspace, as --update refuses it in this one.
+    let (status, out) = ran(&update, &made, None, &place);
+    assert_eq!(status, 1);
+    assert!(
+        out.contains("  bazel run //cell:cell_layout_golden -- --update\n")
+            && !out.contains("@@other+//cell"),
+        "{out}"
+    );
+    assert!(
+        out.ends_with(
+            "in the workspace of @@other+, another module's, whose golden file --update \
+             refuses to write here\n"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
 fn a_snapshot_update_writes_only_the_spdx_notice_it_is_given() {
     let workspace = directory("snapshot_spdx");
     let place = Place {

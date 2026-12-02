@@ -79,7 +79,8 @@ const CHANGES: [&str; 6] = [
 /// Usage printed for `-h`/`--help` (exit 0) and before each command-line error
 /// (exit 2).
 const USAGE: &str = "usage: block_golden [-h] [--golden=GOLDEN] --source=SOURCE --target=TARGET \
-                     [--spdx-header=RLOCATION] [--update] [--written=WRITTEN] [--dump=DUMP] \
+                     [--repository=REPOSITORY] [--spdx-header=RLOCATION] [--update] \
+                     [--written=WRITTEN] [--dump=DUMP] \
                      [--drawing=PDK=RLOCATION] [--cells=PDK=RLOCATION] \
                      [--circuit=PDK=RLOCATION] [--entries=ENTRIES]";
 
@@ -202,6 +203,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
     let mut found = Options::default();
     let mut saw_source = false;
     let mut saw_target = false;
+    let mut saw_repository = false;
     let mut parser = lexopt::Parser::from_args(args);
     loop {
         if next_is_double_dash(&mut parser) {
@@ -226,6 +228,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                     "golden" => "--golden",
                     "source" => "--source",
                     "target" => "--target",
+                    "repository" => "--repository",
                     "spdx-header" => "--spdx-header",
                     "written" => "--written",
                     "dump" => "--dump",
@@ -261,6 +264,24 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                         }
                         match flag {
                             "--golden" => found.args.golden = value,
+                            "--repository" => {
+                                // Of another module's block, which the macro
+                                // gives once, so that a later one can't name
+                                // none and let `--update` write the
+                                // workspace's file.
+                                if saw_repository {
+                                    return Err(Stop::Usage("--repository is given twice".into()));
+                                }
+                                if value.is_empty() {
+                                    return Err(Stop::Usage(
+                                        "--repository is empty: it names the repository of \
+                                         another module's block, which --update refuses"
+                                            .into(),
+                                    ));
+                                }
+                                saw_repository = true;
+                                found.args.repository = value;
+                            }
                             "--spdx-header" => found.spdx_header_rlocation = value,
                             "--source" => {
                                 saw_source = true;
@@ -714,6 +735,13 @@ fn test(
     out: &mut String,
 ) -> Result<i32, Stop> {
     let mut options = parsed(expanded(argv, runfile)?)?;
+    // Another module's golden file isn't in the workspace that `bazel run`
+    // runs in: refused before anything but the arguments is read.
+    if options.args.update && !options.args.repository.is_empty() {
+        out.push_str(&golden::other_repository(&options.args));
+        out.push('\n');
+        return Ok(2);
+    }
     let shard = Shard::from_env(variable)?;
     options.args.spdx_header =
         runfile_text(&options.spdx_header_rlocation, runfile)?.unwrap_or_default();

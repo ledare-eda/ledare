@@ -97,6 +97,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
@@ -160,6 +161,45 @@ def failed(name: str, error: Exception) -> Entry:
     return Entry(name, error=text)
 
 
+class _Repository(argparse.Action):
+    """`--repository`, of another module's block: given once, as the macro
+    gives it, and not empty, so that a later one can't name none and let
+    `--update` write the workspace's file, as golden/block_golden.rs reads
+    it."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[Any] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest):
+            parser.error("--repository is given twice")
+        if not values:
+            parser.error(
+                "--repository is empty: it names the repository of another "
+                "module's block, which --update refuses"
+            )
+        setattr(namespace, self.dest, values)
+
+
+def other_repository(args: argparse.Namespace) -> str | None:
+    """Why `--update` of another module's golden file is refused, or None.
+
+    It writes `--source` into the workspace that `bazel run` runs in, the
+    main repository's, where that module's sources aren't, in golden.rs's
+    words (`other_repository`)."""
+    if not (args.update and args.repository):
+        return None
+    return (
+        f"--update writes {args.source} into the workspace that bazel run runs "
+        f"in, but {args.target} is of another module, @@{args.repository}, whose "
+        "sources aren't there: update its golden file in that module's own "
+        "workspace"
+    )
+
+
 def parser() -> argparse.ArgumentParser:
     """The arguments every golden test that draws in its process takes,
     which `handed_over` hands golden/block_golden.rs; a test adds its own."""
@@ -167,6 +207,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--golden", default="", help="the golden file's rlocation")
     p.add_argument("--source", required=True, help="its path in the workspace")
     p.add_argument("--target", required=True, help="the test's label")
+    p.add_argument(
+        "--repository",
+        action=_Repository,
+        default="",
+        help="of another module's block, its repository, which --update refuses",
+    )
     p.add_argument("--spdx-header", default="", help="the SPDX notice's rlocation")
     p.add_argument(
         "--update",
@@ -401,8 +447,14 @@ def handed_over(
     schematic's, `unrecognised`, handed to golden/block_golden.rs
     (`--entries`), which compares them with the golden file, or writes it
     with `--update` (golden/golden.rs's `run`), with `args`' golden flags, and
-    prints its words. A sharded `--update` is refused before any entry is
-    drawn, status 2, in the words of golden.rs's `run`, which refuses it too."""
+    prints its words. A sharded `--update`, and one of another module's
+    golden file (`--repository`), which isn't in the workspace that `bazel
+    run` runs in, are refused before any entry is drawn, status 2, in the
+    words of golden.rs's `run`, which refuses them too."""
+    refused = other_repository(args)
+    if refused is not None:
+        print(refused)
+        return 2
     if args.update and shard.count > 1:
         print(
             "--update needs every entry: run it unsharded, with bazel run "
@@ -426,6 +478,7 @@ def handed_over(
                 f"--golden={args.golden}",
                 f"--source={args.source}",
                 f"--target={args.target}",
+                *([f"--repository={args.repository}"] if args.repository else []),
                 *([f"--spdx-header={args.spdx_header}"] if args.spdx_header else []),
                 *(["--update"] if args.update else []),
                 f"--written={args.written}",
@@ -471,6 +524,12 @@ def main(argv: Sequence[str]) -> None:
     # the test gets all of its own so (`layout_golden_test` in
     # ledare/ledare.bzl), and `bazel run` adds `--update` or `--dump`.
     args = arguments.parse(p, argv)
+    # Another module's golden file isn't in the workspace that `bazel run`
+    # runs in: refused before its layout is resolved or anything is read.
+    refused = other_repository(args)
+    if refused is not None:
+        print(refused)
+        sys.exit(2)
     shard = Shard.from_env()
     unrecognised: list[str] = []
     if not args.layout:

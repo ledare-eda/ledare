@@ -2,16 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests that a package outside `//ledare:internal` can declare and run a
-measurement type through the public measurement API alone and access Ledare's
-documented standalone CLI tools, views, and helpers."""
+measurement type through the public measurement API alone, wrap the block
+macros in a symbolic macro of its own, and access Ledare's documented
+standalone CLI tools, views, and helpers."""
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
+load(":wrapped.bzl", "wrapped_block")
 
 package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
 
@@ -102,6 +106,42 @@ filegroup(
         "//ledare/view/layout:render",
         "//ledare/view/spec:bench_view",
         "//ledare/view/tabs:tab_view",
+    ],
+)
+
+# The block macros wrapped in a symbolic macro of the package's own
+# (wrapped.bzl), as a sweep's macro makes variants of a block: the block,
+# `:wrapped`, and its variant, `:wrapped_kept`, with every target that the
+# block macros make of them, whose tests `//...` runs.
+ledare_verification(
+    name = "wrapped_verification",
+    bench = "wrapped.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "wrapped.spec",
+    deps = ["//ledare:parameters_proto"],
+)
+
+wrapped_block(
+    name = "wrapped",
+    parameters_files = {"gf180mcuD": "wrapped_parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    schematic = "wrapped.schi.star",
+    verification = ":wrapped_verification",
+)
+
+# What a parent or a test uses of each: the block and the variant, their code
+# without their layouts', and their descriptions.
+build_test(
+    name = "wrapped_build_test",
+    targets = [
+        ":wrapped",
+        ":wrapped_description",
+        ":wrapped_kept",
+        ":wrapped_kept_description",
+        ":wrapped_kept_schematic",
+        ":wrapped_schematic",
     ],
 )
 

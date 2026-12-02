@@ -17,6 +17,7 @@ proposals/done/schematic_format.md, "The build";
 docs/proposals/symbolic_block_macros.md, "The block's description").
 """
 
+load("//ledare:block_attributes.bzl", "written")
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
@@ -77,7 +78,7 @@ def schematic_kind(schematic):
             return extension
     return None
 
-def _misnamed(name, schematic):
+def _misnamed(name, text):
     """Why a Starlark file's name of no kind of ours is no schematic.
 
     A script names its dialect, so that a reader, an editor or an agent
@@ -87,20 +88,17 @@ def _misnamed(name, schematic):
 
     Args:
       name: The block's name.
-      schematic: Its `schematic`, a file label of no kind of `SCHEMATIC_KINDS`.
+      text: Its `schematic` as its BUILD file writes it (`written`), a file
+        of no kind of `SCHEMATIC_KINDS`.
 
     Returns:
       The problem, a sentence that names the attribute, or None for a name
       of no Starlark file.
     """
-    basename = _schematic_basename(schematic)
-    if not basename:
-        return None
-    text = str(schematic)
-    if basename.endswith(".stk.star"):
-        return "schematic: %s's schematic is %r, a procedural layout by its name, `.stk.star`, which is a block's `layout`; a schematic script is `<name>.schi.star`, as `schematic = \"%s.schi.star\"`" % (name, schematic, name)
-    if basename.endswith(".star"):
-        return "schematic: %s's schematic is %r, but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"%s\"`" % (name, schematic, text.removesuffix(".star") + ".schi.star")
+    if text.endswith(".stk.star"):
+        return "schematic: %s's schematic is %r, a procedural layout by its name, `.stk.star`, which is a block's `layout`; a schematic script is `<name>.schi.star`, as `schematic = \"%s.schi.star\"`" % (name, text, name)
+    if text.endswith(".star"):
+        return "schematic: %s's schematic is %r, but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"%s\"`" % (name, text, text.removesuffix(".star") + ".schi.star")
     return None
 
 def schematic_stem(schematic):
@@ -119,7 +117,7 @@ def schematic_stem(schematic):
         fail("schematic_stem: %r is no schematic file" % (schematic,))
     return basename.removesuffix(extension)
 
-def schematic_problems(name, schematic, parameters_message):
+def schematic_problems(name, schematic, parameters_message, here):
     """What is wrong with how a block's BUILD states its schematic.
 
     A block's schematic is a file label with its parameters message's full
@@ -130,8 +128,10 @@ def schematic_problems(name, schematic, parameters_message):
 
     Args:
       name: The block's name.
-      schematic: Its `schematic`, or None.
-      parameters_message: Its `parameters_message`, or None.
+      schematic: Its `schematic`, a Label, or None.
+      parameters_message: Its `parameters_message`, or "" for none.
+      here: A Label of the calling package, as the block's own, from which
+        the messages write `schematic` as its BUILD file does.
 
     Returns:
       Each problem, a sentence that names the attribute; none where the
@@ -143,20 +143,16 @@ def schematic_problems(name, schematic, parameters_message):
             name,
             name,
         )]
-    basename = _schematic_basename(schematic)
-    misnamed = _misnamed(name, schematic) if basename != None and not schematic_kind(basename) else None
-    if misnamed:
-        return [misnamed]
-    extension = schematic_kind(basename) if basename != None else None
+    text = written(schematic, here)
+    extension = schematic_kind(schematic)
     if not extension:
-        return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`, as `schematic = \"%s.schi\"`" % (name, schematic, name)]
-    problems = []
-    kind = SCHEMATIC_KINDS[extension]
+        misnamed = _misnamed(name, text)
+        if misnamed:
+            return [misnamed]
+        return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`, as `schematic = \"%s.schi\"`" % (name, text, name)]
     if not parameters_message:
-        problems.append("parameters_message: %s's schematic is %s, %r, which names no class of its parameters: state their message's full name, as `parameters_message = \"<proto package>.<message>\"`" % (name, kind.what, schematic))
-    elif type(parameters_message) != "string":
-        problems.append("parameters_message: %s's parameters_message is a %s, not its parameters message's full name" % (name, type(parameters_message)))
-    return problems
+        return ["parameters_message: %s's schematic is %s, %r, which names no class of its parameters: state their message's full name, as `parameters_message = \"<proto package>.<message>\"`" % (name, SCHEMATIC_KINDS[extension].what, text)]
+    return []
 
 def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_ends, finish, circuit, images):
     """The two actions that write the circuit of a schematic file on `pdk`.

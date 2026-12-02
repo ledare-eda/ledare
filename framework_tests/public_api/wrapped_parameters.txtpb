@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/parameters.proto
+# proto-message: ledare.NoParameters
+
+# The wrapped resistor has NoParameters.

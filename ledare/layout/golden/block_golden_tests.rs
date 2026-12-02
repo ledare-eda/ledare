@@ -43,6 +43,32 @@ fn the_arguments_are_read_strictly_as_flag_equals_value_and_update() {
     assert_eq!(options.drawing, ["gf180mcuD=_main/d"]);
     assert_eq!(options.cells, ["gf180mcuD=_main/c"]);
     assert_eq!(options.circuit, ["gf180mcuD=_main/k"]);
+    // The main repository's golden names no repository; another module's
+    // its own, which `--update` refuses (golden.rs's `run`).
+    assert_eq!(options.args.repository, "");
+    let options = parsed(strings(&[
+        "--source=cell/t.txtpb",
+        "--target=@@other+//cell:t",
+        "--repository=other+",
+    ]))
+    .unwrap();
+    assert_eq!(options.args.repository, "other+");
+    // Given empty, it would name no repository, as the main one's; given
+    // twice, a later one would override the macro's.
+    assert_eq!(
+        usage(&["--source=s", "--target=t", "--repository="]),
+        "--repository is empty: it names the repository of another module's block, which \
+         --update refuses"
+    );
+    assert_eq!(
+        usage(&[
+            "--source=s",
+            "--target=t",
+            "--repository=a+",
+            "--repository=a+"
+        ]),
+        "--repository is given twice"
+    );
     // Values starting with `-`, holding spaces, or empty work when attached with `=`.
     let options = parsed(strings(&[
         "--source=-1",
@@ -496,6 +522,70 @@ fn fingers_that_arent_the_circuits_fail_the_test_but_not_its_update() {
 }
 
 #[test]
+fn another_modules_update_is_refused_before_anything_but_its_arguments_is_read() {
+    // Of another module's block, the macro gives `--repository` once, and
+    // `--update` is refused with nothing read but the file of arguments:
+    // not the SPDX notice, the golden file or the layout action's files,
+    // which the runfiles here refuse, nor written into the workspace.
+    let at = directory("other_repository");
+    let workspace = directory("other_repository_workspace");
+    std::fs::write(
+        at.join("args"),
+        "--source=cell/t.txtpb\n--target=@@other+//cell:t\n--repository=other+\n\
+         --golden=golden.txtpb\n--spdx-header=header.txt\n\
+         --drawing=gf180mcuD=d.binpb\n--cells=gf180mcuD=c.binpb\n--circuit=gf180mcuD=k.binpb\n",
+    )
+    .unwrap();
+    let read = std::cell::RefCell::new(Vec::<String>::new());
+    let only_arguments = |rlocation: &str| {
+        read.borrow_mut().push(rlocation.to_string());
+        if rlocation == "args" {
+            Ok(at.join("args"))
+        } else {
+            Err(raised("FileNotFoundError", format!("{rlocation} read")))
+        }
+    };
+    let place =
+        |name: &str| (name == "BUILD_WORKSPACE_DIRECTORY").then(|| workspace.display().to_string());
+    let mut out = String::new();
+    assert_eq!(
+        test(
+            &strings(&["@args", "--update"]),
+            &place,
+            &only_arguments,
+            &mut out
+        ),
+        Ok(2)
+    );
+    assert_eq!(
+        out,
+        "--update writes cell/t.txtpb into the workspace that bazel run runs in, but \
+         @@other+//cell:t is of another module, @@other+, whose sources aren't there: update \
+         its golden file in that module's own workspace\n"
+    );
+    assert_eq!(*read.borrow(), ["args"]);
+    assert_eq!(std::fs::read_dir(&workspace).unwrap().count(), 0);
+
+    // A later `--repository`, empty or another, can't undo the macro's.
+    for (more, words) in [
+        ("--repository=", "--repository is given twice"),
+        ("--repository=elsewhere+", "--repository is given twice"),
+    ] {
+        assert_eq!(
+            test(
+                &strings(&["@args", "--update", more]),
+                &place,
+                &only_arguments,
+                &mut String::new()
+            ),
+            Err(Stop::Usage(words.into())),
+            "{more}"
+        );
+    }
+    assert_eq!(std::fs::read_dir(&workspace).unwrap().count(), 0);
+}
+
+#[test]
 fn a_whole_test_reads_the_files_and_compares_them_with_the_golden_file() {
     let at = directory("whole");
     let (library, package) = layout("gf180mcuD", "top");
@@ -844,6 +934,7 @@ fn non_utf8_data_flags_and_newline_args_are_distinct() {
     for (flag, valid) in [
         ("--source", "s"),
         ("--target", "//p:t"),
+        ("--repository", "other+"),
         ("--golden", "g"),
         ("--drawing", "gf180mcuD=_main/d"),
         ("--cells", "gf180mcuD=_main/c"),

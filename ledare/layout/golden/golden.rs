@@ -1570,6 +1570,10 @@ pub struct Args {
     pub golden: String,
     pub source: String,
     pub target: String,
+    /// The canonical name of the repository whose source holds the golden
+    /// file, of a block of another module than the main one; empty for the
+    /// main repository's, whose workspace `bazel run` runs in.
+    pub repository: String,
     pub spdx_header: String,
     pub update: bool,
     pub written: PathBuf,
@@ -1698,6 +1702,19 @@ fn test_outputs(target: &str, shard: &Shard) -> String {
     directory + "/test.outputs"
 }
 
+/// Why `--update` refuses a golden file of another module's repository:
+/// it writes `source` into the workspace that `bazel run` runs in, the main
+/// repository's, where that module's sources aren't, so it would write
+/// another file there.
+pub fn other_repository(args: &Args) -> String {
+    format!(
+        "--update writes {} into the workspace that bazel run runs in, but {} is \
+         of another module, @@{}, whose sources aren't there: update its golden \
+         file in that module's own workspace",
+        args.source, args.target, args.repository
+    )
+}
+
 /// A test's run: compares the entries that `entries` makes with the
 /// golden file, whose text `golden_text` reads, or writes it with
 /// `--update`, wording each into `out`; the exit status.
@@ -1712,6 +1729,10 @@ pub fn run(
     place: &Place,
     out: &mut String,
 ) -> Result<i32, Raised> {
+    if args.update && !args.repository.is_empty() {
+        let _ = writeln!(out, "{}", other_repository(args));
+        return Ok(2);
+    }
     if args.update && shard.count > 1 {
         let _ = writeln!(
             out,
@@ -1811,7 +1832,16 @@ pub fn run(
     } else {
         ""
     };
-    let command = format!("bazel run{unsharded} {}", args.target);
+    // Another module's target is run in that module's own workspace, by the
+    // label that it has there, `//pkg:target`, not this one's `@@repo//...`.
+    let target = if args.repository.is_empty() {
+        args.target.as_str()
+    } else {
+        args.target
+            .find("//")
+            .map_or(args.target.as_str(), |at| &args.target[at..])
+    };
+    let command = format!("bazel run{unsharded} {target}");
     let source = Path::new(&args.source);
     let mut file = source
         .file_name()
@@ -1874,5 +1904,15 @@ pub fn run(
     }
     let _ = writeln!(out, "  {UPDATE_ALL}");
     let _ = writeln!(out, "or this one with\n  {command} -- --update");
+    // Another module's golden file is written in that module's workspace,
+    // as `--update` refuses it in this one (`other_repository`).
+    if !args.repository.is_empty() {
+        let _ = writeln!(
+            out,
+            "in the workspace of @@{}, another module's, whose golden file --update \
+             refuses to write here",
+            args.repository
+        );
+    }
     Ok(1)
 }

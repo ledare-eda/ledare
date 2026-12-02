@@ -11,9 +11,16 @@ load(":layout_file.bzl", "layout_problem")
 
 visibility(["//ledare/..."])
 
+# The block, of the calling package, as the macro gives its label.
+_HERE = Label("//blocks/x:x")
+
+def _at(text):
+    """The Label of `text` as a BUILD file of `_HERE`'s package writes it."""
+    return Label(text) if text.startswith("//") else _HERE.same_package_label(text.removeprefix(":"))
+
 def _says(env, layout, *parts):
-    """Asserts that `layout` is refused, with each of `parts`."""
-    problem = layout_problem("x", layout)
+    """Asserts that `layout`, as the BUILD file writes it, is refused, with each of `parts`."""
+    problem = layout_problem("x", _at(layout), _HERE)
     asserts.true(env, problem != None, "%r is refused" % (layout,))
     for part in parts:
         asserts.true(env, part in (problem or ""), "%r says %r" % (problem, part))
@@ -21,9 +28,11 @@ def _says(env, layout, *parts):
 def _well_formed_impl(ctx):
     env = unittest.begin(ctx)
 
-    # A diagram or a script of the package, or none.
-    for layout in ("x.stk", "x.stk.star", "other.stk.star", None, ""):
-        asserts.equals(env, None, layout_problem("x", layout), "%r is a layout" % (layout,))
+    # A diagram or a script of the package, however its label is written,
+    # or none.
+    for layout in ("x.stk", "x.stk.star", "other.stk.star", ":x.stk.star", "//blocks/x:x.stk"):
+        asserts.equals(env, None, layout_problem("x", _at(layout), _HERE), "%r is a layout" % (layout,))
+    asserts.equals(env, None, layout_problem("x", None, _HERE), "None is no layout")
     return unittest.end(env)
 
 _well_formed_test = unittest.make(_well_formed_impl)
@@ -53,15 +62,15 @@ _dialect_test = unittest.make(_dialect_impl)
 def _other_impl(ctx):
     env = unittest.begin(ctx)
 
-    # Any other file, or one of another package, is no layout.
-    for layout in ("x.schi", "x.py", "x.stkstar", "sub/x.stk", ":x.stk.star", "//a:x.stk", "sub/x.star"):
+    # Any other file, one of a directory of the package, or one of another
+    # package, is no layout.
+    for layout in ("x.schi", "x.py", "x.stkstar", "sub/x.stk", "//a:x.stk", "//blocks/x/sub:x.stk", "sub/x.star"):
         _says(
             env,
             layout,
             "layout: x's layout is its stick diagram, a `.stk` file in its package, as `layout = \"x.stk\"`, or its procedural layout, a `.stk.star` file in its package",
             "not %r" % layout,
         )
-    _says(env, ["x.stk"], "not [\"x.stk\"]")
     return unittest.end(env)
 
 _other_test = unittest.make(_other_impl)

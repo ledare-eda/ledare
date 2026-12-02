@@ -18,12 +18,18 @@ makes the edit with `stick_frontend::edit`: a merge's wires as the block
 stands them, and `resolve` of the result on each PDK. A variant's own
 parameters are checked by its own build, which draws it from the edited
 diagram. It prints the edited text, or with `--in-place` writes it into
-the diagram, or prints why the edit is refused and exits 1.
+the diagram, or prints why the edit is refused and exits 1. It edits the
+diagram in the workspace that `bazel run` runs in, so it refuses, exit 2,
+before it reads or writes anything, a block of another module's
+repository, whose sources aren't there.
 
 Its own arguments, which the macro gives it before the user's, each file
 by its path in the runfiles:
 
     --source=<path>            the diagram, from the workspace's root
+    --repository=<name>        of a block of another module, its
+                               repository's canonical name, which the
+                               edit refuses
     --stick-edit=<rlocation>   the program
     --descriptors=<rlocation>  the protos of the block's code
     --message=<full.Name>      the block's parameters message full name
@@ -42,6 +48,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from python.runfiles import runfiles
 
@@ -52,6 +59,28 @@ def _runfile(rlocation: str) -> Path:
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(located)
+
+
+class _Repository(argparse.Action):
+    """`--repository`, of another module's block: given once, as the macro
+    gives it, and not empty, so that a later one, as an edit's argument,
+    can't name none and let the edit read and write the workspace's file."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[Any] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest):
+            parser.error("--repository is given twice")
+        if not values:
+            parser.error(
+                "--repository is empty: it names the repository of another "
+                "module's block, whose diagram the edit refuses"
+            )
+        setattr(namespace, self.dest, values)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -66,7 +95,16 @@ def main(argv: Sequence[str]) -> int:
     ):
         parser.add_argument(flag, required=True)
     parser.add_argument("--variant", action="append", default=[])
+    parser.add_argument("--repository", action=_Repository, default="")
     args, edit = parser.parse_known_args(argv)
+    if args.repository:
+        print(
+            f"stick_edit edits {args.source} in the workspace that `bazel run` runs "
+            f"in, but this block is of another module, @@{args.repository}, whose "
+            "sources aren't there: edit its diagram in that module's own workspace",
+            file=sys.stderr,
+        )
+        return 2
     workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
     if workspace is None:
         print(

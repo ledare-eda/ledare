@@ -99,8 +99,10 @@ library must work with blocks in other projects. The DRC package lives in
 `third_party/drc/` and depends on no circuit or framework package, nor names any
 of its users, Ledare included. Internal framework targets default to
 `//ledare:internal`, while the public block-authoring, measurement, formatting,
-and tool surface is explicitly `//visibility:public`.
-[Details](decisions/blocks.md#all-blocks).
+and tool surface is explicitly `//visibility:public`. `ledare_block` and
+`ledare_variant` are symbolic macros, with typed attributes, whose every target
+states its visibility, with the calling package, and is visible to //ledare,
+which defines them. [Details](decisions/blocks.md#all-blocks).
 
 **Ledare is a Bazel module that other projects use, so none of its tools, rules,
 macros, visibility or checks names or requires this repository's conventions

@@ -108,6 +108,16 @@ ext_proto_fixture(
     dev_dependency = True,
 )
 
+# Test-only external repository with a block of its own, as another module
+# that uses Ledare has, for what Ledare's tools do with a block of another
+# repository (ledare/tests/other_repository_test).
+other_repository_fixture = use_repo_rule("//ledare/tests/other_repository_test:other_repository.bzl", "other_repository_fixture")
+
+other_repository_fixture(
+    name = "ledare_other_repository_fixture",
+    dev_dependency = True,
+)
+
 # OR-Tools' linear-solver BUILD loads Skylib for a build setting. Ledare also
 # uses it for analysis tests.
 bazel_dep(name = "bazel_skylib", version = "1.9.0")

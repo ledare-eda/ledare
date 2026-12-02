@@ -87,41 +87,81 @@ views, what a project's table writer uses (`//ledare/tables:table_file`, and
 targets that public legacy macros pass through public rule attributes — is
 marked `//visibility:public` (`visibility("public")` on public `.bzl` files).
 
-Every target that `ledare_block` and `ledare_variant` make states its
-visibility, those that their helpers and other `.bzl` files' rules make for them
-too, with the calling package in it (proposals/symbolic_block_macros.md, step
-8): one that took its package's default takes
-`native.package_default_visibility()`, the macros' `visibility` where the BUILD
-file gives none among them, and every other takes what it stated with the
-calling package, `native.package_relative_label(":__pkg__")`, so that a
-`//visibility:private` target is the calling package's, and a stated list (an
-unfinished target's `name_library`'s `_UNFINISHED_USERS`, the grants to
-`//framework_tests/private` and the facts' to `//ledare`) gains it (`_private`,
-`_package_default` and `_stated` in ledare.bzl). A legacy macro's target is
-visible to its own package whatever it states, and a symbolic macro's only to
-what it states, so the conversion keeps each target's visibility exactly (the
-user's decision of 2026-12-02), and the step showed it: every rule of the two
-macros' has the visibility that it had, its stated list or its package's
-default, with its own package. The exception in this repository is a block's
-layout file: the macros export no source file (`native.exports_files` of the
-layout and of `srcs` went, as a symbolic macro can't export a file that its name
-doesn't prefix), so the file takes its package's default, as the block's other
-files do, which the user accepted after step 8's review ("A block's layout is
-its stick diagram or its procedural layout, ...", below). No block here has
-`srcs`; a project's block that has them finds them at its package's default too.
-*Rejected:* making `//ledare:internal` itself `//visibility:public` (would
-expose every internal helper, test fixture and implementation detail, let
-`third_party/drc/` depend on Ledare, and remove `framework_tests/public_api/`'s
-visibility boundary); converting `ledare_block` and `ledare_variant` to Bazel
-symbolic `macro(...)` to hide macro-instantiated targets (they relied on
-Starlark `struct` arguments, which `spec_of_data` and `simulation_schedule` were
-until `ledare_verification` and `simulation_stages` replaced them,
-`native.existing_rule`, `native.exports_files`, `native.glob`, and
-non-`name`-prefixed package test suites, which symbolic macros disallow; step 8
-of proposals/symbolic_block_macros.md removed the last of them, and its step 9
-converts the macros); tightening the macros' targets as it states them (a target
-that a BUILD file names would become invisible only where it is used, which is
-the conversion's risk; it comes after, as the proposal's "Visibility" says).
+`ledare_block` and `ledare_variant` are Bazel symbolic macros, `macro(...)`,
+with no legacy wrapper (the user's decision of 2026-12-02;
+proposals/symbolic_block_macros.md, step 9). Each attribute is typed and none is
+configurable, as the macros read each to choose their targets, so Bazel refuses
+a value of another type before the implementation runs, which checks what a type
+can't say (ledare/block_attributes.bzl, ledare/layout_file.bzl and
+`schematic_problems`), and a label reaches it as a `Label` of the calling
+package. Every target that they make states its visibility, those that their
+helpers and other `.bzl` files' rules make for them too, with the calling
+package in it (the proposal's step 8): one that took its package's default takes
+`native.package_default_visibility()`, `name` and what other packages may name
+beside it the macros' `visibility`, which Bazel gives with the calling package
+in it, and as the package's default where the BUILD file gives none, and every
+other what it stated with the calling package,
+`native.package_relative_label(":__pkg__")`, so that a `//visibility:private`
+target is the calling package's, and a stated list (an unfinished target's
+`name_library`'s `_UNFINISHED_USERS`, the grants to `//framework_tests/private`
+and the facts' to `//ledare`) gains it (`_private` and `_package_default` in
+ledare.bzl). A legacy macro's target was visible to its own package whatever it
+stated, and a symbolic macro's is visible to what it states alone and to the
+package that defines the macro, so the conversion kept each target's visibility
+exactly (the user's decision of 2026-12-02), as steps 8 and 9 showed: every rule
+of the two macros' has the visibility that it had, its stated list or its
+package's default, with its own package, and each is named `name` or `name_...`.
+The exception in this repository is a block's layout file: the macros export no
+source file (`native.exports_files` of the layout and of `srcs` went in step 8,
+as a symbolic macro can't export a file that its name doesn't prefix), so the
+file takes its package's default, as the block's other files do, which the user
+accepted after step 8's review ("A block's layout is its stick diagram or its
+procedural layout, ...", below). No block here has `srcs`; a project's block
+that has them finds them at its package's default too.
+
+What the conversion gives is that //ledare's package sees every target that the
+macros make, in any package, where a legacy macro's targets were what they
+stated and their package's alone. A block's targets name another block's by
+labels that they derive from a child's or a variant's block's label, which Bazel
+checks from //ledare, where the macros are defined: a child's `name_schematic`,
+`name_schematic_circuits`, `name_cells` and `name_schematic_views`, and a
+variant's block's `name_schematic` and `name_measurement_types`. So a
+hand-written alias of one of those, which a BUILD file declares where it names
+an alias as a child or as a variant's block, grants `//ledare:__pkg__` its
+visibility (ledare/tests/parameters_view_test's `leaf_alias_schematic` and
+`leaf_alias_schematic_circuits`; docs/writing_a_block.md, "Blocks of blocks"),
+as a measurement type's `name_library` and a target's `name_facts` grant it
+theirs. And a framework target that only the macros bind can be tightened to
+//ledare alone, and a generated target that no BUILD file names needs no
+visibility of its own, which comes after (the proposal's "Visibility"). A
+symbolic macro of a project's own can call them, as a sweep's will
+(proposals/bazel_sweeps.md; framework_tests/public_api's `wrapped_block`); under
+one, `native.package_default_visibility()` is still the BUILD file's package's,
+so the targets that take it export what the wrapper may leave private, which the
+user accepts for a sweep, whose targets are scratch (the proposal's "The user's
+decisions", 14). *Rejected:* making `//ledare:internal` itself
+`//visibility:public` (would expose every internal helper, test fixture and
+implementation detail, let `third_party/drc/` depend on Ledare, and remove
+`framework_tests/public_api/`'s visibility boundary); keeping `ledare_block` and
+`ledare_variant` legacy macros, as they were until the proposal's step 9 (a
+legacy macro's targets are its package's, so every framework target that the
+macros bound had to be public and none that they made could be hidden; a
+symbolic macro can't call one that looks the package over or registers a
+finalizer, as a sweep's must; and its arguments were checked by hand-written
+type checks; it was the only way while the macros relied on what a symbolic
+macro refuses, Starlark `struct` arguments, which `spec_of_data` and
+`simulation_schedule` were until `ledare_verification` and `simulation_stages`
+replaced them, `native.existing_rule`, `native.exports_files`, `native.glob`,
+and package test suites whose names the block's doesn't prefix, which the
+proposal's steps 4 to 8 removed); a legacy wrapper around a symbolic core (no
+BUILD file would change, but the public symbol would stay a legacy macro, which
+a symbolic macro can call only where it neither looks the package over nor
+registers a finalizer); converting one macro first (a symbolic variant can't
+name a legacy block's targets by a derived label, which Bazel checks from
+//ledare, where the legacy block's private targets aren't visible); tightening
+the macros' targets as they are converted (a target that a BUILD file names
+would become invisible only where it is used, which is the conversion's risk; it
+comes after, as the proposal's "Visibility" says).
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script,
@@ -285,7 +325,8 @@ routing IR's units), the test stays in Ledare. Standalone fixture block packages
 live under `ledare/tests/` to keep the framework's top-level directory focused
 on its implementation. The one narrow exception is
 `framework_tests/public_api/`, which verifies declaring, purity-checking and
-running custom measurement types and accessing standalone public CLI tools/views
+running custom measurement types, wrapping `ledare_block` and `ledare_variant`
+in a symbolic macro of its own, and accessing standalone public CLI tools/views
 through Ledare's public surface alone. It sits outside `//ledare:internal` and
 `measurement.bzl`'s `_FRAMEWORK`. Real blocks outside `//ledare:internal`
 (`//blocks/buck_stage`, `//blocks/current_mirror`, `//blocks/dac_comparator` and
@@ -647,16 +688,18 @@ parameters that no target declares, the sweep and a standalone golden test
 (routing.md, "A tool that draws a diagram block at parameters that no target
 declares runs the same steps in its process, ..."). No program that draws
 nothing carries it: each block's `name_check_imports_test`, judged at analysis,
-holds that the programs of its checks carry neither the file nor what draws a
-diagram or a script (`//ledare/layout/stick:diagram`,
-`//ledare/layout/procedural:script`), nor the routing or CP-SAT, with which the
-routing's lowering, the program `lower`, solves
-(routing/lowering/solve/cpsat.h), nor any PDK's files or Ledare's copies of the
-models; and `name_planner_imports_test` that its spec checks' planners and
-reports' programs carry no scipy (netlists_and_simulation.md, "A spec check's
-simulations and reports are rules that read the block's ..."). So an edit of
-what draws reruns none of those programs. An unfinished block's `name_schematic`
-fails to build, as its `name` does, and its checks depend on
+holds that the programs of its checks carry neither the file, which it names by
+its label, so that it matches the file's own short path, which is
+`../<repository>/...` of another module's block, where a path from the
+workspace's root would match nothing, nor what draws a diagram or a script
+(`//ledare/layout/stick:diagram`, `//ledare/layout/procedural:script`), nor the
+routing or CP-SAT, with which the routing's lowering, the program `lower`,
+solves (routing/lowering/solve/cpsat.h), nor any PDK's files or Ledare's copies
+of the models; and `name_planner_imports_test` that its spec checks' planners
+and reports' programs carry no scipy (netlists_and_simulation.md, "A spec
+check's simulations and reports are rules that read the block's ..."). So an
+edit of what draws reruns none of those programs. An unfinished block's
+`name_schematic` fails to build, as its `name` does, and its checks depend on
 `name_library_schematic`. A block that uses another's code other than as a child
 depends on its `name_schematic` in `deps`, as the resistor preamp's bench
 extends the preamp's. No check draws the other block's cells (layout_library.md,
@@ -760,34 +803,42 @@ another block's layout file, as data of a tool or a test, which none does. A
 block's `layout` refuses a label of another package (`layout_problem`,
 ledare/layout_file.bzl), but not a target of its own package that resolves to
 another's file, an `alias` or a `filegroup`, which the default admits and none
-writes. *Rejected:* a layout function that draws the diagram in its process,
-`diagram.draw(layout)`, with a file of the diagram's arguments found by the
-layout's generator in the runfiles and the parameters' descriptors written from
-Python's (a Python parent, a sweep and a test drew the child again in their own
-process, which children placed as data, layout_library.md, "A placed block's
-cell is the one that its own layout drew, ...", made needless; block code that
-ran programs needed the purity test's exceptions; and every ancestor solved the
-child's lowering again); a diagram beside a layout of Python's (two ways of one
-cell to keep in step, which no first-ported block needs); a layout of Python's
-beside the two, `layout_py` with `layout_py_srcs`, which drew in the build's
-process on `Layout` (deleted at step 1 of proposals/done/layout_in_rust.md, so
-that what a block's build runs to draw is no Python of the block's and
-`Layout`'s own drawing API need never be ported, its Decided 1 and 5); the
-block's proto target named in its BUILD (a second name of what its code's
-dependencies state); `diagram_variants`, which listed a block's variants for its
-edit tool (each variant's own build checks it, "A block on a stick diagram has
-`name_stick_edit`, ..."); the subcells listed in the BUILD, as targets of their
-own (`ledare_subcell`), or the levels found from the diagram (an editor of a
-block's layout would edit BUILD files, and the build needs no list: it learns
-the subcells at execution, and only their levels' number at analysis, which the
-diagram can't give before it is read); `subcell_depth` by variant (a variant
-draws its block's diagram, whose calls are its block's); keeping the layout file
-private by a line of each block's BUILD file,
-`exports_files(["<block>.stk"], visibility = ["//visibility:private"])` (a line
-in every block package for a boundary that no block crosses, which a new block
-must remember); a lint that refuses a target naming another package's layout
-file (a check of its own for what no block does, where the package's default
-already bounds who could).
+writes. A known limitation follows: the stick edit of a block of the main
+repository whose `layout` is such a target, of another module's diagram, is
+given the target's path in the main repository (`--source`), not its file's, and
+its `--repository` refusal, which the macro gives from the block's own
+repository when its BUILD file loads, doesn't reach it; the macro can't resolve
+the target then, and a check at analysis that resolved it would either fail the
+build of the block's `name_stick_edit`, and with it its package's `:all`, for a
+layout that this decision admits, or need a rule and a file of its own for every
+block's edit, for a layout that none states. *Rejected:* a layout function that
+draws the diagram in its process, `diagram.draw(layout)`, with a file of the
+diagram's arguments found by the layout's generator in the runfiles and the
+parameters' descriptors written from Python's (a Python parent, a sweep and a
+test drew the child again in their own process, which children placed as data,
+layout_library.md, "A placed block's cell is the one that its own layout drew,
+...", made needless; block code that ran programs needed the purity test's
+exceptions; and every ancestor solved the child's lowering again); a diagram
+beside a layout of Python's (two ways of one cell to keep in step, which no
+first-ported block needs); a layout of Python's beside the two, `layout_py` with
+`layout_py_srcs`, which drew in the build's process on `Layout` (deleted at step
+1 of proposals/done/layout_in_rust.md, so that what a block's build runs to draw
+is no Python of the block's and `Layout`'s own drawing API need never be ported,
+its Decided 1 and 5); the block's proto target named in its BUILD (a second name
+of what its code's dependencies state); `diagram_variants`, which listed a
+block's variants for its edit tool (each variant's own build checks it, "A block
+on a stick diagram has `name_stick_edit`, ..."); the subcells listed in the
+BUILD, as targets of their own (`ledare_subcell`), or the levels found from the
+diagram (an editor of a block's layout would edit BUILD files, and the build
+needs no list: it learns the subcells at execution, and only their levels'
+number at analysis, which the diagram can't give before it is read);
+`subcell_depth` by variant (a variant draws its block's diagram, whose calls are
+its block's); keeping the layout file private by a line of each block's BUILD
+file, `exports_files(["<block>.stk"], visibility = ["//visibility:private"])` (a
+line in every block package for a boundary that no block crosses, which a new
+block must remember); a lint that refuses a target naming another package's
+layout file (a check of its own for what no block does, where the package's
+default already bounds who could).
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each
@@ -798,10 +849,14 @@ block's schema and its built files on each PDK, `name_<pdk>_parameters_binary`
 and `name_<pdk>_schematic_circuit` (ledare/layout/stick/edit.py): a merge's
 wires as the block stands them, and the result's checks. A variant's own actions
 read the edited diagram, and fail at its places where the edit breaks it there.
-*Rejected:* the edit made in every declared variant, which the block listed
-(`diagram_variants`: a BUILD can't see the variants declared after it or in
-other packages, and each variant's files were made in the tool's process from
-its parameters library).
+It edits the diagram in the workspace that `bazel run` runs in, the main
+repository's, so of a block of another module's repository, whose sources aren't
+there, the macro gives it the repository (`--repository`), and it refuses before
+it reads anything, rather than read and write the main repository's file at that
+path (//ledare/tests/other_repository_test). *Rejected:* the edit made in every
+declared variant, which the block listed (`diagram_variants`: a BUILD can't see
+the variants declared after it or in other packages, and each variant's files
+were made in the tool's process from its parameters library).
 
 <a id="block-schematic"></a>
 
@@ -972,11 +1027,17 @@ children test reads, and from which a variant's parameters are built
 checks are made in any package from its target and whether its block has a
 layout, which no other package can read of the block, so the variant states it
 (`has_layout`), and its parameters and requirements check it against the block's
-provider ("A variant is made from its block's target, ...", below). Beside
-checking its attributes, `ledare_block` itself makes only what a variant makes
-another way, or not at all: the block's code (`name_code`); the built binary
-parameters and requirements on each process (`_block_proto_binary` for Stage 1
-raw `.txtpb` inputs, and `_block_parameters` / `_block_requirements` running
+provider ("A variant is made from its block's target, ...", below). Both are
+symbolic macros, whose attributes Bazel types before they run, none
+configurable, as each chooses targets ("Internal framework targets default to
+`//ledare:internal`, ...", above), so what they check is what a type can't say:
+a key of a PDK of Ledare's, a layout's or a schematic's extension, a file of the
+package. A variant's `simulation_stages` is 0 where it states none, which takes
+its block's, as an int attribute has no None. Beside checking its attributes,
+`ledare_block` itself makes only what a variant makes another way, or not at
+all: the block's code (`name_code`); the built binary parameters and
+requirements on each process (`_block_proto_binary` for Stage 1 raw `.txtpb`
+inputs, and `_block_parameters` / `_block_requirements` running
 `//ledare/params:merge_parameters` for Stage 2), whose `.binpb` files `name`
 returns, so that they can't read `name` (a variant builds its own from its
 block's provider, with `_block_parameters` and `_block_requirements` given the

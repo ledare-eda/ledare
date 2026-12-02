@@ -145,6 +145,17 @@ py_library(
     ],
 )
 
+# Its refusal of a block of another module's repository, whose diagram
+# isn't in the workspace that `bazel run` runs in (edit_test.py);
+# //ledare/tests/other_repository_test runs a block's own.
+py_test(
+    name = "edit_test",
+    size = "small",
+    srcs = ["edit_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":edit"],
+)
+
 # The descriptor sets of the parameters of the tests' schematics, as a
 # block on a diagram gets its code's (`name_parameters_descriptors`).
 descriptor_set(
