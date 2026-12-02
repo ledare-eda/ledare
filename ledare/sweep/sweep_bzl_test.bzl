@@ -106,8 +106,9 @@ def _sweep_impl(ctx):
     whole; fields that aren't a dict; and a name by which two of its
     targets would have one, on its process: the sweep's own, `all`, `table`;
     another variant's values, `values_x` beside `x`, whose spec check before
-    layout, `s_values_x_gf180mcuD`, is `x`'s values; and another variant's
-    target, `x_facts` beside `x`. Not `values` alone, nor `values_x_custom`
+    layout, `s_values_x_gf180mcuD`, is `x`'s values; another variant's
+    target, `x_facts` beside `x`; and a file that another variant's target
+    names as its output, `x_gf180mcuD_parameters.binpb` beside `x`. Not `values` alone, nor `values_x_custom`
     beside `x`, which name none of the others' targets.
     """
     env = unittest.begin(ctx)
@@ -147,6 +148,10 @@ def _sweep_impl(ctx):
             {"x": "{}", "x_facts": "{}"},
             "s: the variant `x` and the variant `x_facts` would both declare `s_x_facts`: name the variant otherwise",
         ),
+        (
+            {"x": "{}", "x_gf180mcuD_parameters.binpb": "{}"},
+            "s: the variant `x` and the variant `x_gf180mcuD_parameters.binpb` would both declare `s_x_gf180mcuD_parameters.binpb`: name the variant otherwise",
+        ),
     ]:
         asserts.equals(env, problem, sweep_problem("s", variants, "gf180mcuD"))
 
@@ -159,15 +164,17 @@ def _sweep_impl(ctx):
     )
 
     # Of a block without a layout, or of a sweep that draws none, the names
-    # of the targets that it then declares: no layout's, `x_gf180mcuD_gds`.
-    gds = {"x": "{}", "x_gf180mcuD_gds": "{}"}
-    asserts.equals(
-        env,
-        "s: the variant `x` and the variant `x_gf180mcuD_gds` would both declare `s_x_gf180mcuD_gds`: name the variant otherwise",
-        sweep_problem("s", gds, "gf180mcuD"),
-    )
-    asserts.equals(env, None, sweep_problem("s", gds, "gf180mcuD", has_layout = False))
-    asserts.equals(env, None, sweep_problem("s", gds, "gf180mcuD", layout = False))
+    # of the targets and outputs that it then declares: no layout's,
+    # `x_gf180mcuD_gds`, nor its file, `x_gf180mcuD.gds`.
+    for target in ("x_gf180mcuD_gds", "x_gf180mcuD.gds"):
+        variants = {"x": "{}", target: "{}"}
+        asserts.equals(
+            env,
+            "s: the variant `x` and the variant `%s` would both declare `s_%s`: name the variant otherwise" % (target, target),
+            sweep_problem("s", variants, "gf180mcuD"),
+        )
+        asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD", has_layout = False))
+        asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD", layout = False))
     return unittest.end(env)
 
 _sweep_test = unittest.make(_sweep_impl)

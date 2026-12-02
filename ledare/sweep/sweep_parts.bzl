@@ -163,6 +163,48 @@ _DRAWING_TARGETS = [
     "sweep_arguments",
 ]
 
+# The files that a variant's targets name as their outputs, which have names
+# in its package as its targets do, and so may take another's name, as
+# `<variant>_<pdk>_parameters.binpb`: by what follows the variant's name and
+# `_`, every variant's (`_VARIANT_OUTPUTS`) and those of a layout drawn
+# (`_DRAWN_OUTPUTS`). `sweep_targets_test` holds these too.
+_VARIANT_OUTPUTS = [
+    "{pdk}_bench_view.binpb",
+    "{pdk}_bench_view.html",
+    "{pdk}_bench_view_summary.txt",
+    "{pdk}_info_view.html",
+    "{pdk}_net_images.binpb",
+    "{pdk}_parameters.binpb",
+    "{pdk}_parameters_file.binpb",
+    "{pdk}_prelayout_spec_view.binpb",
+    "{pdk}_prelayout_spec_view.html",
+    "{pdk}_prelayout_spec_view_summary.txt",
+    "{pdk}_requirements.binpb",
+    "{pdk}_schematic_circuit.binpb",
+    "{pdk}_signoff_data.binpb",
+    "{pdk}_signoff_view.html",
+]
+
+_DRAWN_OUTPUTS = [
+    "{pdk}.gds",
+    "{pdk}.png",
+    "{pdk}.spice",
+    "{pdk}_cells.binpb",
+    "{pdk}_circuit.binpb",
+    "{pdk}_drawing.binpb",
+    "{pdk}_drc_report.binpb",
+    "{pdk}_extracted.spice",
+    "{pdk}_gds_view.html",
+    "{pdk}_lvs.report",
+    "{pdk}_lvs_report.binpb",
+    "{pdk}_signoff_report.binpb",
+    "{pdk}_spec_view.binpb",
+    "{pdk}_spec_view.html",
+    "{pdk}_spec_view_summary.txt",
+    "{pdk}_view.html",
+    "{pdk}_view_summary.txt",
+]
+
 def sweep_child(name, variant, field):
     """The names of the variant that a sweep makes of a child, and its values.
 
@@ -267,17 +309,33 @@ def variant_targets(name, pdk, has_layout = True, layout = True):
         suffixes += _DRAWING_TARGETS
     return [name + ("_" + suffix.format(pdk = pdk) if suffix else "") for suffix in suffixes]
 
+def variant_outputs(name, pdk, has_layout = True, layout = True):
+    """The names of the files that a variant's targets name as their outputs.
+
+    Args:
+      name: The variant's name.
+      pdk: Its process.
+      has_layout: Whether its block has a layout.
+      layout: Whether it draws the layout that it has.
+
+    Returns:
+      A list of the names.
+    """
+    suffixes = _VARIANT_OUTPUTS + (_DRAWN_OUTPUTS if has_layout and layout else [])
+    return [name + "_" + suffix.format(pdk = pdk) for suffix in suffixes]
+
 def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True, children = {}, children_without_layout = [], exceptions = False, placements = []):
-    """Every target that a sweep declares, by whose it is.
+    """Every target that a sweep declares, and each file that they name as an output, by whose it is.
 
     The sweep's own: its suite, `name`, its table, its record's target, its
     manifest and its reader's arguments, and of its own exceptions file its
     facts, their extraction, its merge and its entry; each variant's, its
-    targets (`variant_targets`), its values on the process and its entries;
-    each child variant's, the same but entries, with its values; and each
-    placement's parent's, of a test's sweep (`rules_for_tests.sweep`), and its
-    parameters. A name that two of them would declare is one that Bazel
-    refuses when the BUILD file loads, which `sweep_problem` names first.
+    targets (`variant_targets`) and their outputs (`variant_outputs`), its
+    values on the process and its entries; each child variant's, the same but
+    entries, with its values; and each placement's parent's, of a test's sweep
+    (`rules_for_tests.sweep`), and its parameters. A name that two of them
+    would have, a target's or an output's, is one that Bazel refuses when the
+    BUILD file loads, which `sweep_problem` names first.
 
     Args:
       name: The sweep's name.
@@ -293,15 +351,20 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
       placements: The parents that a test's sweep places children with.
 
     Returns:
-      A dict from each target's name to whose it is, a list of each that
-      declares it, in the sweep's order: "the sweep", "the variant `<v>`",
-      "the variant `<v>`'s child in `<field>`" or "the placement `<p>`".
+      A struct of `names`, a dict from each name, a target's or an output's,
+      to whose it is, a list of each that declares it, in the sweep's order:
+      "the sweep", "the variant `<v>`", "the variant `<v>`'s child in
+      `<field>`" or "the placement `<p>`"; `targets`, the targets' names; and
+      `outputs`, the outputs' names.
     """
     found = {}
+    targets = []
+    outputs = []
 
-    def declare(targets, whose):
-        for target in targets:
-            found.setdefault(target, []).append(whose)
+    def declare(names, whose, files = False):
+        for name in names:
+            found.setdefault(name, []).append(whose)
+        (outputs if files else targets).extend(names)
 
     own = ["", "all", "manifest", "table", "table_arguments"]
     if exceptions:
@@ -311,14 +374,15 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
         target = name + "_" + variant
         whose = "the variant `%s`" % variant
         declare(variant_targets(target, pdk, has_layout, layout), whose)
+        declare(variant_outputs(target, pdk, has_layout, layout), whose, files = True)
         declare(["%s_values_%s_%s" % (name, variant, pdk)], whose)
         declare(["%s_%s_entry" % (target, check) for check in checks], whose)
         for field in children.get(variant, []):
             child = sweep_child(name, variant, field)
-            declare(
-                variant_targets(child.target, pdk, field not in children_without_layout, layout) + [child.values + "_" + pdk],
-                "the variant `%s`'s child in `%s`" % (variant, field),
-            )
+            child_layout = field not in children_without_layout
+            whose = "the variant `%s`'s child in `%s`" % (variant, field)
+            declare(variant_targets(child.target, pdk, child_layout, layout) + [child.values + "_" + pdk], whose)
+            declare(variant_outputs(child.target, pdk, child_layout, layout), whose, files = True)
     for parent in placements:
         declare([name + "_" + parent, "%s_%s_%s_parameters" % (name, parent, pdk)], "the placement `%s`" % parent)
-    return found
+    return struct(names = found, targets = targets, outputs = outputs)

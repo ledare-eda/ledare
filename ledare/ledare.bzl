@@ -6122,12 +6122,13 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
 
     A variant's name is of `_SWEEP_NAME_CHARACTERS`, its fields a dict as
     `json.encode` gives it, which `sweep_parts` can split into the block's
-    own and its children's; and no two of the sweep's targets have one
-    name, of those that it declares on its process with or without its
-    layout (`sweep_targets`): the sweep's own, its variants', their values
-    and entries, and its child variants' and their values, as `x` and
-    `x_facts` would, as `x` declares `<name>_x_facts`, which Bazel would
-    refuse when the BUILD file loads.
+    own and its children's; and no two of the sweep's targets, nor of the
+    files that they name as outputs, have one name, of those that it
+    declares on its process with or without its layout (`sweep_targets`):
+    the sweep's own, its variants', their values and entries, and its child
+    variants' and their values, as `x` and `x_facts` would, as `x` declares
+    `<name>_x_facts`, or `x` and `x_<pdk>_parameters.binpb`, a file of `x`'s
+    parameters, which Bazel would refuse when the BUILD file loads.
 
     Args:
       name: The sweep's name.
@@ -6169,7 +6170,7 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         exceptions = exceptions,
         placements = placements,
     )
-    for target, whose in found.items():
+    for target, whose in found.names.items():
         if len(whose) > 1:
             return "%s: %s and %s would both declare `%s`: name the variant otherwise" % (name, whose[0], whose[1], target)
     return None
