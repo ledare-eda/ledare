@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "spec_of_data")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -107,6 +108,20 @@ _VARIANTS = {
 # regression ceiling of its own (requirements/ratio1).
 _VARIANT_REQUIREMENTS = ["ratio1"]
 
+# Each variant's parameters, its values over the block's, on each process.
+[
+    ledare_values(
+        name = "values_current_mirror_%s_parameters" % variant,
+        block = ":current_mirror",
+        kind = "parameters",
+        values = {
+            pdk: json.encode(values | ({"dummies": 1} if pdk in _DUMMIED.get(variant, []) else {}))
+            for pdk in _PARAMETERS_FILES
+        },
+    )
+    for variant, values in _VARIANTS.items()
+]
+
 [
     ledare_variant(
         name = "current_mirror_" + variant,
@@ -114,8 +129,8 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
         exceptions = ":current_mirror_shared_exceptions",
         golden_spdx = "//tools/lint:apache_2_golden_spdx",
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.txtpb",
-        parameters = {
-            pdk: values | ({"dummies": 1} if pdk in _DUMMIED.get(variant, []) else {})
+        parameters_files = {
+            pdk: ":values_current_mirror_%s_parameters_%s" % (variant, pdk)
             for pdk in _PARAMETERS_FILES
         },
         requirements_files = {

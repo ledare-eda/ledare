@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/inverter/inverter.proto
+# proto-message: blocks.inverter.InverterParameters
+#
+# What the buffer's second stage, inverter_x3 (BUILD.bazel), sets of the
+# inverter's parameters on sky130A, merged over the inverter's: its widths,
+# about three times the inverter's, and the well tap between its rows,
+# which the inverter exposes to a variant in another package. Its length
+# stays the inverter's.
+
+# Its single cuts at these sizes, with the well tap, a's and vdd's, are the
+# inverter's stick diagram's (`single_cuts`, blocks/inverter/inverter.stk),
+# and their reasons `inverter_x3_exceptions.txtpb`'s.
+well_tap_between_rows: true
+wn { um: 2.52 }
+wp { um: 6.3 }

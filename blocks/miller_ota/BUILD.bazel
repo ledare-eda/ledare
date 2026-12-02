@@ -10,6 +10,7 @@ load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data", "swept_pool_check_libraries")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -58,6 +59,45 @@ _SPEC_OF_DATA = spec_of_data(
     ],
 )
 
+# What the SAR ADC states about the switched-capacitor stage in front
+# of it, whose amplifier this is (blocks/cdac/requirements/sar_adc.bzl):
+# the load, the converter's resolution, the settling time, the
+# capacitors, the output's range, the offset as fractions of it, the
+# phase margin, where the chip runs for its lifetime, and on sky130A
+# the supply current that the stage's amplifier may draw.
+ledare_values(
+    name = "values_miller_ota_requirements",
+    files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    kind = "requirements",
+    message = "blocks.miller_ota.MillerOtaRequirements",
+    values = {
+        process: json.encode({
+            "converter_bits": SAR_ADC[process]["converter_bits"],
+            "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
+            "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
+            "lifetime": SAR_ADC[process]["lifetime"],
+            "load": SAR_ADC[process]["stage_load"],
+            "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
+            "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
+            "max_settling_time": SAR_ADC[process]["stage_settling_time"],
+            "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
+            "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
+            "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
+        } | (
+            # On gf180mcuD it holds itself to less than the stage's budget:
+            # what the folded cascode draws (requirements/gf180mcuD.txtpb).
+            {} if process == "gf180mcuD" else {
+                "max_supply_current": SAR_ADC[process]["stage_supply_current"],
+            }
+        ))
+        for process in _PARAMETERS_FILES
+    },
+    deps = [":miller_ota_proto"],
+)
+
 ledare_block(
     name = "miller_ota",
     srcs = [],
@@ -80,37 +120,9 @@ ledare_block(
     layout_golden = "miller_ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.miller_ota.MillerOtaParameters",
-    # What the SAR ADC states about the switched-capacitor stage in front
-    # of it, whose amplifier this is (blocks/cdac/requirements/sar_adc.bzl):
-    # the load, the converter's resolution, the settling time, the
-    # capacitors, the output's range, the offset as fractions of it, the
-    # phase margin, where the chip runs for its lifetime, and on sky130A
-    # the supply current that the stage's amplifier may draw.
-    requirements = {
-        process: {
-            "converter_bits": SAR_ADC[process]["converter_bits"],
-            "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
-            "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
-            "lifetime": SAR_ADC[process]["lifetime"],
-            "load": SAR_ADC[process]["stage_load"],
-            "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
-            "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
-            "max_settling_time": SAR_ADC[process]["stage_settling_time"],
-            "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
-            "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
-            "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
-        } | (
-            # On gf180mcuD it holds itself to less than the stage's budget:
-            # what the folded cascode draws (requirements/gf180mcuD.txtpb).
-            {} if process == "gf180mcuD" else {
-                "max_supply_current": SAR_ADC[process]["stage_supply_current"],
-            }
-        )
-        for process in _PARAMETERS_FILES
-    },
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.txtpb",
-        "sky130A": "requirements/sky130A.txtpb",
+        process: ":values_miller_ota_requirements_" + process
+        for process in _PARAMETERS_FILES
     },
     schematic = "miller_ota.schi",
     spec = _SPEC_OF_DATA,

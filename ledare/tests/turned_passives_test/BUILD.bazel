@@ -6,8 +6,9 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_exceptions", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
 load(":spec_view_analysis_test.bzl", "spec_view_actions_test")
 
@@ -71,7 +72,7 @@ ledare_exceptions(
 # resistors' mirrored pair laid across in one row, turned 90 and 270, and
 # the capacitor turned 90 in its row above them, their terminals strapped
 # to the ports' columns.
-ledare_block(
+fixture_block(
     name = "turned_rc_drawn",
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -98,7 +99,7 @@ ledare_block(
 
 # `turned_rc` drawn by its procedural layout, turned_rc_script.stk.star:
 # the rows as turned_rc_drawn's, routed in the script's own words.
-ledare_block(
+fixture_block(
     name = "turned_rc_script",
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -126,7 +127,7 @@ ledare_block(
 # `turned_rc` drawn by its stick diagram with the capacitor turned 270, its
 # bottom plate's cuts above its top plates: the other quarter turn, through
 # the stick diagram's own row declaration.
-ledare_block(
+fixture_block(
     name = "turned_rc_drawn_270",
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -154,7 +155,7 @@ ledare_block(
 # `turned_rc` drawn by its procedural layout with the capacitor turned 270, its
 # bottom plate's cuts above its top plates: the other quarter turn, through
 # the procedural layout's own row declaration.
-ledare_block(
+fixture_block(
     name = "turned_rc_script_270",
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",

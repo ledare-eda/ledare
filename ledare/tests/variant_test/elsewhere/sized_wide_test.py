@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A variant's parameters and requirements, as its description gives
-them: per process, its block's built files first, then the variant's
-file, then its dict."""
+them: per process, its block's built files first, then its values, the
+overlay that `ledare_values` wrote of its file and its dict."""
 
 from __future__ import annotations
 
@@ -39,23 +39,39 @@ class MergeOrderTest(unittest.TestCase):
         self.assertEqual(value_in(r.min_area, "m^2"), 1e-12)
 
     def test_compiled_binpb_targets(self) -> None:
-        # Partial overlay `.txtpb` files compile via `binary_proto --allow_partial`
-        # even when omitting `LEGACY_REQUIRED` fields (`l`, `max_gate_coupling`).
-        raw_p = sized_pb2.SizedParameters()
-        raw_p.ParseFromString(
-            (_PACKAGE / "sized_wide_gf180mcuD_parameters_file.binpb").read_bytes()
+        # Its own partial `.txtpb` files compile via `binary_proto
+        # --allow_partial` even when omitting `LEGACY_REQUIRED` fields (`l`,
+        # `max_gate_coupling`).
+        own_p = sized_pb2.SizedParameters.FromString(
+            (
+                _PACKAGE / "values_sized_wide_parameters_gf180mcuD_file.binpb"
+            ).read_bytes()
         )
-        self.assertFalse(raw_p.HasField("l"))
-        self.assertEqual(raw_p.w.um, 2.0)
-        self.assertEqual(raw_p.fingers, 2)
+        self.assertFalse(own_p.HasField("l"))
+        self.assertEqual(own_p.w.um, 2.0)
+        self.assertEqual(own_p.fingers, 2)
 
-        raw_r = sized_pb2.SizedRequirements()
-        raw_r.ParseFromString(
-            (_PACKAGE / "sized_wide_gf180mcuD_requirements_file.binpb").read_bytes()
-        )
-        self.assertFalse(raw_r.HasField("max_gate_coupling"))
-        self.assertAlmostEqual(raw_r.max_area.value, 60e-12)
-        self.assertAlmostEqual(raw_r.min_area.value, 1e-12)
+        # The overlays: the dict over the file, and nothing else, which the
+        # variant's Stage 1 passes through.
+        for name in (
+            "values_sized_wide_parameters_gf180mcuD.binpb",
+            "sized_wide_gf180mcuD_parameters_file.binpb",
+        ):
+            raw_p = sized_pb2.SizedParameters.FromString((_PACKAGE / name).read_bytes())
+            self.assertFalse(raw_p.HasField("l"))
+            self.assertEqual(raw_p.w.um, 3.0)
+            self.assertEqual(raw_p.fingers, 2)
+
+        for name in (
+            "values_sized_wide_requirements_gf180mcuD.binpb",
+            "sized_wide_gf180mcuD_requirements_file.binpb",
+        ):
+            raw_r = sized_pb2.SizedRequirements.FromString(
+                (_PACKAGE / name).read_bytes()
+            )
+            self.assertFalse(raw_r.HasField("max_gate_coupling"))
+            self.assertAlmostEqual(raw_r.max_area.value, 50e-12)
+            self.assertAlmostEqual(raw_r.min_area.value, 1e-12)
 
         merged_r = sized_pb2.SizedRequirements.FromString(
             (_PACKAGE / "sized_wide_gf180mcuD_requirements.binpb").read_bytes()

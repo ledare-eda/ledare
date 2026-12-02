@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -54,23 +55,23 @@ _SPEC_OF_DATA = spec_of_data(
     ],
 )
 
-ledare_block(
-    name = "power_switch",
-    exceptions = "power_switch_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
-    layout = "power_switch.stk",
-    layout_golden = "power_switch_layout_golden.txtpb",
-    parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.power_switch.PowerSwitchParameters",
-    # The SAR ADC's analog domain, which the switch powers, draws what its
-    # blocks may: the stage's amplifier and the preamplifier
-    # (blocks/cdac/requirements/sar_adc.bzl). Provisional on sky130A,
-    # where the preamplifier's is an exploration ceiling. And where the
-    # converter's chip runs for its lifetime. The current is the sum of
-    # the two, which SAR_ADC states in one unit, as the sum's; one in
-    # another fails here, as no arithmetic converts units.
-    requirements = {
-        process: {
+# The SAR ADC's analog domain, which the switch powers, draws what its
+# blocks may: the stage's amplifier and the preamplifier
+# (blocks/cdac/requirements/sar_adc.bzl). Provisional on sky130A,
+# where the preamplifier's is an exploration ceiling. And where the
+# converter's chip runs for its lifetime. The current is the sum of
+# the two, which SAR_ADC states in one unit, as the sum's; one in
+# another fails here, as no arithmetic converts units.
+ledare_values(
+    name = "values_power_switch_requirements",
+    files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    kind = "requirements",
+    message = "blocks.power_switch.PowerSwitchRequirements",
+    values = {
+        process: json.encode({
             "lifetime": SAR_ADC[process]["lifetime"],
             "load_current": {
                 "unit": SAR_ADC[process]["stage_supply_current"]["unit"],
@@ -83,12 +84,23 @@ ledare_block(
                 "SAR_ADC's stage_supply_current and preamplifier_supply_current " +
                 "on %s are in two units: state them in one" % process,
             ),
-        }
+        })
         for process in _PARAMETERS_FILES
     },
+    deps = [":power_switch_proto"],
+)
+
+ledare_block(
+    name = "power_switch",
+    exceptions = "power_switch_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    layout = "power_switch.stk",
+    layout_golden = "power_switch_layout_golden.txtpb",
+    parameters_files = _PARAMETERS_FILES,
+    parameters_type = "blocks.power_switch.PowerSwitchParameters",
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.txtpb",
-        "sky130A": "requirements/sky130A.txtpb",
+        process: ":values_power_switch_requirements_" + process
+        for process in _PARAMETERS_FILES
     },
     schematic = "power_switch.schi.star",
     spec = _SPEC_OF_DATA,

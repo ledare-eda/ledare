@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/voltage_divider/voltage_divider.proto
+# proto-message: blocks.voltage_divider.VoltageDividerParameters
+#
+# The even chain on gf180mcuD (voltage_divider_units2_2 and
+# voltage_divider_units2_2_procedural in BUILD.bazel), merged over the
+# block's parameters: two units above the tap and two below, which turns
+# the first unit over, where the block's chain of three doesn't.
+
+top_units: 2 bottom_units: 2

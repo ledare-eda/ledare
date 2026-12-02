@@ -103,23 +103,20 @@ descriptor_set(
 # (README.md, "Resistor current"). Its whole suite has 28 tests; the
 # qualification sweep reruns the other points on demand
 # (qualification/README.md).
+# The even chain's parameters, which voltage_divider_units2_2_procedural
+# shares (parameters/units2_2/).
+_UNITS2_2 = {
+    "gf180mcuD": "parameters/units2_2/gf180mcuD.txtpb",
+    "sky130A": "parameters/units2_2/sky130A.txtpb",
+}
+
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "voltage_divider_units2_2_layout_golden.txtpb",
-    parameters = {
-        "gf180mcuD": {
-            "bottom_units": 2,
-            "top_units": 2,
-        },
-        "sky130A": {
-            "bottom_units": 2,
-            "top_units": 2,
-            "unit_length": {"um": 14},
-        },
-    },
+    parameters_files = _UNITS2_2,
 )
 
 # The diagram, which Ledare's tests in framework_tests take as a specimen:
@@ -249,17 +246,7 @@ ledare_variant(
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "voltage_divider_units2_2_procedural_layout_golden.txtpb",
-    parameters = {
-        "gf180mcuD": {
-            "bottom_units": 2,
-            "top_units": 2,
-        },
-        "sky130A": {
-            "bottom_units": 2,
-            "top_units": 2,
-            "unit_length": {"um": 14},
-        },
-    },
+    parameters_files = _UNITS2_2,
 )
 
 # What draws the block's script in a test's process (ScriptLayout,

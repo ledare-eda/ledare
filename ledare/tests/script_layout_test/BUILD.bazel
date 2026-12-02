@@ -8,11 +8,12 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
+load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -139,7 +140,7 @@ generator_file(
 # other branch of its choice by the sizes; and its single cuts, which its
 # parameters state, the host states before the script runs, and the
 # drawing states with the rows' statements.
-ledare_variant(
+fixture_variant(
     name = "drawn_variant",
     block = ":drawn",
     exceptions = ":shared_exceptions",
@@ -170,7 +171,7 @@ ledare_variant(
 # but for its pins there: the child of `stacked`, which stands two of it edge
 # to edge, their pins meeting. Its script is the block's, which states
 # `abut` where the parameters ask it.
-ledare_variant(
+fixture_variant(
     name = "drawn_abutting",
     block = ":drawn",
     exceptions = ":shared_exceptions",
@@ -363,7 +364,7 @@ _PAIRED_CUTS = "a via lands on each of the children's pin columns, a via's pad w
 # (ledare/layout/child_cells.py). On both PDKs, each net's pins landed on m4
 # over the cells, X2's routes the image of
 # X1's, and the ground's pins passed through as the block's.
-ledare_block(
+fixture_block(
     name = "paired",
     children = {"drawn": ":drawn"},
     exceptions = ":shared_exceptions",
@@ -514,7 +515,7 @@ _STACKED_CUTS = "the child's pin columns are m3's least width, a via's pad, whic
 # so it is drawn on gf180mcuD; and the schematic places `q` at the top edge,
 # so of its four pins passed through, the drawing pins X1's alone, which
 # reach it.
-ledare_block(
+fixture_block(
     name = "stacked",
     children = {"drawn": ":drawn_abutting"},
     exceptions = ":shared_exceptions",
@@ -573,12 +574,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
     layout_golden = "placing_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.script_layout_test.PlacingParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "placing.schi.star",
     spec = spec_of_data(
         bench = "placing.bench",
@@ -784,7 +785,7 @@ ledare_block(
 # the block's own routes join them, one side the image of the other. Its
 # symmetry test compares the flat cell, the block's wires between the
 # subcells' pins among it, as any wire.
-ledare_block(
+fixture_block(
     name = "cut_across",
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -854,7 +855,7 @@ py_test(
 # own layout and places no subcell, so that its plan writes nothing, its two
 # levels' templates expand to no action and the block's steps read level 1
 # as none, at the block's `subcell_depth` of 2.
-ledare_variant(
+fixture_variant(
     name = "drawn_nested_flat",
     block = ":drawn_nested",
     exceptions = ":shared_exceptions",
@@ -1009,7 +1010,7 @@ ledare_block(
 # writes what a pattern writes, through the drawing, DRC and LVS, the form
 # of a row with an axis that a list takes, of the schematic's instances
 # alone, as a subcell stands in no row with one.
-ledare_block(
+fixture_block(
     name = "paired_list",
     children = {"drawn": ":drawn"},
     exceptions = ":shared_exceptions",
@@ -1047,7 +1048,7 @@ ledare_block(
 # build gives the script's actions, at the row's right, their grounds'
 # pins joined on m4. A subcell without an axis of its own, which draws no
 # member of a pair, stands among other cells as a placed block's cell does.
-ledare_block(
+fixture_block(
     name = "sliced_row",
     children = {"drawn": ":drawn"},
     exceptions = ":shared_exceptions",

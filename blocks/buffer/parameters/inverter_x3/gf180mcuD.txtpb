@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/inverter/inverter.proto
+# proto-message: blocks.inverter.InverterParameters
+#
+# What the buffer's second stage, inverter_x3 (BUILD.bazel), sets of the
+# inverter's parameters on gf180mcuD, merged over the inverter's: its
+# widths, three times the inverter's, which the inverter exposes to a
+# variant in another package. Its length stays the inverter's.
+
+wn { um: 3.0 }
+wp { um: 7.5 }

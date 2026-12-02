@@ -16,6 +16,7 @@ load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -1341,7 +1342,7 @@ py_test(
 # parasitic symmetry and golden. What they find of the sliced arrangement,
 # beside the block's common centroid, is in
 # current_dac_bits_exceptions.txtpb.
-ledare_block(
+fixture_block(
     name = "current_dac_bits",
     exceptions = "current_dac_bits_exceptions.txtpb",
     golden_spdx = _GOLDEN_SPDX,
