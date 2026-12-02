@@ -27,7 +27,9 @@ kept the exposed fields' rule to parameters. A fifth gave `ledare_values` a
 variant's kind, every stated visibility the calling package, and a hand-written
 alias of a block's companion a grant to Ledare. A sixth gave every target an
 extraction and an answers' compile, so that no path depends on whether a block
-has exceptions, and had step 2 hold every built file equal.
+has exceptions, and had step 2 hold every built file equal. The proposal merged
+then, on the user's decision and with no review's approval; a seventh review,
+which finished after, had `ledare_values` check what a variant states.
 [Open questions](#open-questions) lists what was not verified.
 
 ## What
@@ -423,10 +425,16 @@ ledare_block(
   block and on the file, and the file on the variant's block alone.
 - **For a variant it writes an overlay,** the fields that the dict and the file
   set, which the variant's merge applies over its block's as it applies a
-  variant's file today, and which is checked as one is. Parameters outside the
-  block's package may set only the fields that the block exposes; requirements
-  may set any, in any package, as `sized_wide` loosens its block's from another
-  package today.
+  variant's file today.
+- **It checks what a variant states, not what the overlay holds.** The merger
+  checks every field that a variant's file sets and every key of its dict today
+  (`check_settable` in `ledare/params/merge.rs`): parameters outside the block's
+  package may set only the fields that the block exposes, and none may set a
+  field that a child fills in; requirements may set any, in any package, as
+  `sized_wide` loosens its block's from another package today. A key can leave
+  nothing in the overlay, as an empty list does, so checking the overlay would
+  pass what is refused now. `ledare_values` makes both checks on the file and
+  the dict before it joins them, from the block's provider and its own label.
 - **One overlay can't say what two steps undo.** Today the merge applies a
   variant's file and then its dict, and a step can remove what the one before it
   left: a dict empties a list or a map that the block sets, which a file can't,
@@ -776,8 +784,10 @@ renames, with what it changes.
 2. **`ledare_values` and the fixtures' helpers.** Move every inline dict,
    holding each target's built parameters and requirements byte for byte to what
    they were, which finds a variant whose dict undid what its file or its block
-   left. Add `processes`, say how the parameters view names where a value is
-   from, then delete `parameters` and `requirements`.
+   left. Keep the checks of what a variant may set on what it states, its file's
+   fields and its dict's keys, which a test of a refused key holds. Add
+   `processes`, say how the parameters view names where a value is from, then
+   delete `parameters` and `requirements`.
 3. **Free the word.** Make the renames of [The word](#the-word), with their
    citations, imports and labels.
 4. **`ledare_verification`.** Replace `spec_of_data` and `simulation_schedule`,
@@ -795,7 +805,8 @@ renames, with what it changes.
    the files that the simulations read, every target's compile of both answers
    files from the planned file, the pool's programs' and the electromigration
    report's, the qualification table's binary and launcher on the reasons' file,
-   and the test that holds them.
+   the mismatch estimates of the in-process pool's tests (`_pool_inputs`) from
+   the extraction's file, and the test that holds them.
 8. **Visibility, goldens, suites and what a symbolic macro refuses.** State
    every target's visibility, with the calling package in each; delete
    `native.exports_files`, the goldens' `glob` and the `native.existing_rule` of
