@@ -11,13 +11,13 @@ Use these files to get started with
   [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
   (`xcode-select --install`) for the system SDK.
 - Git on your `PATH`.
-- An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Chat.
-  This is not required by Ledare, but is used in this guide.
 - [Bazelisk](https://github.com/bazelbuild/bazelisk), available as `bazel` in
   your terminal. On macOS, run `brew install bazelisk`. On Linux, download the
   binary from the
   [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page and
   place it as an executable file named `bazel` on your `PATH`.
+- An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Chat.
+  This is not required by Ledare, but is used in this guide.
 
 ### Configure Bazel caching (optional)
 
