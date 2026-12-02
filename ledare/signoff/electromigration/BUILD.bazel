@@ -631,11 +631,11 @@ py_library(
 
 signoff_pool_inputs(
     library = ":inverter_pools",
+    visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
     ],
-    visibility = ["//ledare/signoff:__subpackages__"],
 )
 
 # What the electromigration check's tests, here and in ledare/sweep, share,
@@ -753,9 +753,9 @@ py_test(
     # report as the target's test does; and the Python's operating point's
     # currents, recorded.
     data = [
+        "testdata/simulated_midway_gf180mcuD.readings.txtpb",
         ":biased_gf180mcuD_pool",
         ":logic_gf180mcuD_pool",
-        "testdata/simulated_midway_gf180mcuD.readings.txtpb",
         "//ledare/signoff/reading_tests:reading",
     ],
     python_version = PYTHON_VERSION,

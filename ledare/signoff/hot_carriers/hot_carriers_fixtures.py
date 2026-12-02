@@ -63,11 +63,11 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.inverters import LogicSpec, inverter_spec
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
-from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.hot_carriers import hot_carriers_program
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings import VoltageReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec

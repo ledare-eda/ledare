@@ -84,8 +84,8 @@ from ledare.signoff.electromigration.inverters import (
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_files import PoolFixture, Program
-from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.fixture_specs import fixture_specs
+from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings import VoltageReadings, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.voltages import voltages_program

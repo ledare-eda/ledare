@@ -247,20 +247,22 @@ signoff_pool_inputs(
 )
 
 signoff_fixture_recordings(
+    name = "diode_bias_recordings_test",
     block = "//t:protected",
     cases = {
-        # The DC state and the activity alone at the pool's first condition.
-        "simulated_dc": {
-            "max_conditions": 1,
+        "action": {
             "pdks": ["gf180mcuD"],
             "spec": "inverter_biased",
         },
+        # The activity alone at the pool's first condition.
         "simulated_cycling": {
             "max_conditions": 1,
             "pdks": ["gf180mcuD"],
             "spec": "inverter_logic",
         },
-        "action": {
+        # The DC state alone at the pool's first condition.
+        "simulated_dc": {
+            "max_conditions": 1,
             "pdks": ["gf180mcuD"],
             "spec": "inverter_biased",
         },

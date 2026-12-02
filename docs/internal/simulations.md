@@ -358,13 +358,13 @@ A sweep runs a spec's tests in its own process through the runner's crate
 or script measures its bench's instances one call at a time (`data_run.calls`
 and `data_run.answered_alone`; [measurement_types.md](../measurement_types.md)),
 each under its explicit worker budget and through the same protocol as a check,
-with no testbench of its own. A sign-off check's pool runs in process by the
-Rust programs that its actions run (`ledare/signoff/local_pool.py`), a sweep's,
-a fixtures' generator's and a test's, through the loop of a pool's stages that a
-sweep's spec runs too (`ledare/spec/stages.py`). Each solver session there has a
-finite 3600-second deadline, which allows the existing slow extracted DC sweeps,
-and each of them takes `timeout=...` to change it; the actions of Bazel's pools
-and spec checks' reports have none
+with no testbench of its own. A sweep's sign-off pools run in process by the
+Rust programs that their actions run (`ledare/signoff/local_pool.py`), through
+the loop of a pool's stages that a sweep's spec runs too
+(`ledare/spec/stages.py`). Each solver session there has a finite 3600-second
+deadline, which allows the existing slow extracted DC sweeps, and each of them
+takes `timeout=...` to change it; the actions of Bazel's pools and spec checks'
+reports have none
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 "A simulation pool's actions and a spec check's report actions have no deadline
 of their own"). A test that simulates a testbench of its own, as the PDKs'
@@ -376,6 +376,31 @@ simulated, as a script's call is (`sessions.simulated`, beside it); where its
 Monte Carlo samples share sessions, it shares their results
 (`ledare/sim/session_cache.py`), so that each session simulates once. Each finds
 ngspice in its runfiles with `kernel.ngspice`.
+
+## The sign-off checks' fixtures' pools
+
+A sign-off check's test fixture is a circuit that a test's Python builds, not a
+block. Its pools are the pool rules' targets all the same
+(`ledare/signoff/fixture_pools.bzl`): a test-only generator, an action that runs
+`ledare/signoff/pool_inputs.py` on a case of its package's module (`POOLS`),
+writes the fixture's circuit, parameters and requirements, and of a symmetry
+fixture its extracted netlist; the fixture spec's hooks target is its spec. The
+electromigration, channel and symmetry rules of `ledare/spec/simulation.bzl`
+take the fixture in a block's place (`fixture`), with the planners'
+`--max-conditions` (`max_conditions`), so its stages are the actions that a
+block's are, cached alike. Its readings, `<name>/<check>.binpb` of each check
+that the BUILD file names, or `<name>.binpb` of a calibration, are what the
+fixture's tests read (`ledare/signoff/fixture_pools.py`) and what a package's
+recorder and recordings test read in place of simulating
+(`signoff_fixture_recordings`):
+
+```sh
+# A fixture's pools and readings, and the tests that read them:
+bazel build //ledare/signoff/voltages:simulated_gf180mcuD_pool
+bazel test //ledare/signoff/voltages:voltages_recordings_test
+# Its recordings written again from its pools' readings, on x86:
+bazel run //ledare/signoff/voltages:record_readings -- "$PWD"
+```
 
 ## Measurement API boundary tests
 

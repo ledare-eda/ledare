@@ -14,6 +14,10 @@ Python that its step 8 kept. Nothing here is built; a prototype, uncommitted,
 shows the parts that the design rests on ([The prototype](#the-prototype)).
 Figures were measured on 2026-12-01 at main `a150faf0e`, on this machine: 32
 CPUs, Bazel 9.3.3. The lead decided its Decisions 1 to 8 on 2026-12-02 (below).
+Step 4's first part landed on 2026-12-02: the sign-off checks' fixtures' pools
+are the pool rules' targets, their readings the same bytes as in process
+([Sign-off's fixture tests that simulate in process](#sign-offs-fixture-tests-that-simulate-in-process));
+local_pool.py and stages.py stay for the in-process sweep, which step 3 deletes.
 
 Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
 made `ledare_block` and `ledare_variant` symbolic macros. What that changes
@@ -1062,6 +1066,17 @@ fixtures are `.spec` files of their own (measurement_api.md, Decided 8), of
 circuits that Python builds, not blocks. Decided (the lead's decision 10): they
 move onto the pool rules at step 4, and local_pool.py and stages.py go, with
 preparation.py's `merge` and what session_cache.py keeps for stages.py.
+
+Step 4's first part moved them: each simulated fixture's circuit, parameters and
+requirements are a test-only generator's outputs (ledare/signoff/
+pool_inputs.py), its spec the fixture spec's hooks target; the electromigration,
+channel and symmetry rules take it in a block's place, with `max_conditions` as
+the planners' `--max-conditions` (ledare/signoff/fixture_pools.bzl); and the
+tests above, the five recorders and recordings tests among them, read their
+readings as files. Every reading and recording is the bytes that the pools run
+in process wrote. What stays in process is local_pool.py's and stages.py's own
+tests (local_pool_test.py, stages_test.py), which test the code that the sweep
+runs, and go with it.
 
 ## The spec classes as data
 

@@ -85,8 +85,14 @@ symmetry check.""",
 )
 
 def _fixture_files(fixture):
-    """What the sign-off pools' programs are given of `fixture`, as of a
-    block (`signoff_block_files`): a list of (flag, File) pairs."""
+    """The files that the sign-off pools' programs are given of a fixture.
+
+    Args:
+      fixture: The fixture's SignoffFixtureInfo.
+
+    Returns:
+      A list of (flag, File) pairs, as of a block (`signoff_block_files`).
+    """
     return [
         ("--circuit", fixture.circuit),
         ("--parameters-file", fixture.parameters),

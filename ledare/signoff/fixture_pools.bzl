@@ -326,8 +326,14 @@ def signoff_fixture_symmetry(name, generator, module, case, pdk, block, spec, ma
     )
 
 def fixture_spec(spec):
-    """The label of the hooks of the fixture spec `spec`
-    (ledare/signoff/fixture_specs), which a fixture's pools take."""
+    """The label of a fixture spec's hooks, which a fixture's pools take.
+
+    Args:
+      spec: The fixture spec's name in ledare/signoff/fixture_specs.
+
+    Returns:
+      The Label of its `<spec>_verification_hooks_spec`.
+    """
     return Label("//ledare/signoff/fixture_specs:%s_verification_hooks_spec" % spec)
 
 def signoff_pool_inputs(library, name = "pool_inputs", deps = [], visibility = ["//visibility:private"]):
@@ -361,7 +367,7 @@ def signoff_pool_inputs(library, name = "pool_inputs", deps = [], visibility = [
         actions = [":" + name],
     )
 
-def signoff_fixture_recordings(check, module, block, cases):
+def signoff_fixture_recordings(name, check, module, block, cases):
     """A pool check's package's simulated fixtures and their recordings.
 
     Of each case of `cases` on each of its PDKs, its pools and their
@@ -369,11 +375,11 @@ def signoff_fixture_recordings(check, module, block, cases):
     what the package's generator, `:pool_inputs` (`signoff_pool_inputs`),
     writes of the case of `module`'s `POOLS`; their recorder,
     `record_readings`, which writes the package's recordings of them, run by
-    hand on x86 (record_readings.py), and the recordings test,
-    `<check>_recordings_test`, which holds each recording to them
-    (recordings_held.py).
+    hand on x86 (record_readings.py), and the recordings test, `<name>`,
+    which holds each recording to them (recordings_held.py).
 
     Args:
+      name: The recordings test's name, `<check>_recordings_test`.
       check: The package's check, whose readings are recorded.
       module: The module whose `POOLS` holds the cases.
       block: The target that the programs name the fixtures by.
@@ -413,7 +419,7 @@ def signoff_fixture_recordings(check, module, block, cases):
         deps = [Label("//ledare/signoff:record_readings")],
     )
     py_test(
-        name = check + "_recordings_test",
+        name = name,
         # Small: it reads the readings that its pools' targets wrote.
         size = "small",
         args = args,

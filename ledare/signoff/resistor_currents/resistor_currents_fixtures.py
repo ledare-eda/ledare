@@ -52,8 +52,8 @@ from ledare.signoff import fixture_files, pool_readings, recordings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.fixture_files import PoolFixture, Program
-from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.flat_devices import flat_devices
+from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,

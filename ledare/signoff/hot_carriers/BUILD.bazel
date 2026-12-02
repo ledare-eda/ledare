@@ -272,6 +272,7 @@ signoff_pool_inputs(
 )
 
 signoff_fixture_recordings(
+    name = "hot_carriers_recordings_test",
     block = "//t",
     cases = {
         "simulated": {

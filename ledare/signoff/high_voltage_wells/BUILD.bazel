@@ -204,6 +204,7 @@ signoff_pool_inputs(
 )
 
 signoff_fixture_recordings(
+    name = "high_voltage_wells_recordings_test",
     block = "//t",
     cases = {
         # The activity at the first two of the pool's conditions.

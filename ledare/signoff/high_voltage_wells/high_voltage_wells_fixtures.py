@@ -74,8 +74,8 @@ from ledare.signoff.electromigration.inverters import (
     inverter_spec,
 )
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
-from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.high_voltage_wells import high_voltage_wells_program
+from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings import VoltageReadings, Voltages, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition

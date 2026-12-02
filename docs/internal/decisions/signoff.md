@@ -313,17 +313,19 @@ the same means as the sign-off checks'.** Each such check has a program of its
 own (proposals/done/layout_in_rust.md, step 16j). Its package's generator
 writes, of each fixture (signoff/fixture_files.py's `PoolFixture`), the circuit,
 the descriptor, the readings (signoff/readings.proto), made up in its Python as
-readings.py records them or simulated in process as a sweep reads them, once,
-recorded (signoff/recordings.py, `testdata/<case>_<pdk>.readings.txtpb`), which
-the generator reads in their place, so that a fixture's inputs, and so its
-reports and their golden, are the same bytes on every CPU, as a simulation's
-last digits are its CPU's (the voltages' golden failed on arm64 when its
-generator simulated); a package's recorder writes them by hand on x86
-(record_readings.py), laid out by the repository's textproto formatter, and its
-recordings test simulates them again and holds each to it as a parsed message,
+readings.py records them or simulated by its pools' targets ("A sign-off check's
+test fixture's pools are the pool rules' targets, ..."), once, recorded
+(signoff/recordings.py, `testdata/<case>_<pdk>.readings.txtpb`), which the
+generator reads in their place, so that a fixture's inputs, and so its reports
+and their golden, are the same bytes on every CPU, as a simulation's last digits
+are its CPU's (the voltages' golden failed on arm64 when its generator
+simulated); a package's recorder writes them by hand on x86 of its pools'
+readings (record_readings.py), laid out by the repository's textproto formatter,
+and its recordings test holds each to its pools' readings as a parsed message,
 exactly on x86 and within `RTOL` of each repeated field's largest figure
 elsewhere (recordings_held.py), so that a recording can't outlive the spec,
-bench or models that made it. *Rejected:* the generator simulating, its golden
+bench or models that made it (signoff/fixture_pools.bzl's
+`signoff_fixture_recordings`). *Rejected:* the generator simulating, its golden
 of x86's bits; its figures rounded before its programs read them (that moves
 x86's reports, and a figure at a rounding's edge still rounds apart); the PDK's
 sign-off file, the case's answer in place of the PDK's where it changes it, and,
@@ -382,6 +384,37 @@ behind); the type held by the golden test alone (a swap passes once the golden
 is written again); the generator writing each report's type beside it for the
 golden test to read (a file of one name beside every report, where the program's
 module names its type already).
+
+**A sign-off check's test fixture's pools are the pool rules' targets, the
+fixture in a block's place, and its tests and recorder read their readings as
+files.** A fixture is a circuit that a test's Python builds, not a block: its
+package's module gives each case's spec on a PDK (`POOLS`,
+signoff/pool_inputs.py), and a test-only generator, an action's program that
+holds no judging code (`signoff_pool_inputs`), writes its circuit, parameters
+and requirements, and of a symmetry fixture its extracted netlist, by Magic
+where the case is drawn, and what it takes of the estimates; its spec's hooks
+are the fixture spec's `<spec>_verification_hooks_spec`, which the generator
+holds the case's class to. The electromigration, channel and symmetry pool rules
+(spec/simulation.bzl) take it in a block's place (`fixture`,
+`SignoffFixtureInfo`), with the planners' `--max-conditions` (`max_conditions`,
+a fixture's alone), so that its stages are planned, merged, simulated and read
+by the actions that a block's are, and its readings are written by the readings'
+programs that a block's readings' actions run, of the checks that its test
+names, its pool of channels where the hot carrier check is among them
+(signoff/fixture_pools.bzl). The tests and the recordings read the files
+(signoff/fixture_pools.py, recordings.py); the readings were the bytes that the
+pools run in process wrote when they moved (proposals/bazel_sweeps.md, the
+lead's decision 10). *Why:* one implementation of a pool's lifecycle, Bazel's,
+so that the in-process pool code can go with the in-process sweep; and a
+fixture's simulations cached as a block's are, which no test reruns. *Rejected:*
+the pools run in process (signoff/local_pool.py, spec/stages.py), which the
+lead's decision 10 removes; a forged `LedareBlockInfo` and layout of a fixture
+(a fixture would pass as a block at every edge that consumes one); rules of the
+fixtures' own beside the pool rules (two implementations of the pools'
+arguments); a fixture's readings written by a block's readings' rule
+(`_pool_readings`), which writes every check's and plans the pool of channels
+always, where a fixture's test names its checks and its planning's bound, as the
+pools in process did.
 
 **The tests of a layout's checks whose verdicts read the PDK's sign-off answers
 have a program of their own, which the other tests' doesn't contain.** The DRC
@@ -653,11 +686,12 @@ measuring crates, `reports_read_no_rust_benches_test`; the limits that the
 reports hold are signoff/electromigration/limits.py, apart) and reads its file
 in place of the spec and the pools, so that Bazel keys the report on the file's
 bytes, and an edit of the block's code, its spec or the pools' benches that
-leaves a check's file the same reruns nothing of that check. A sweep and a test
-write the same readings in process by the same programs, the pools planned,
-simulated and read by the Rust programs that the actions run
-(signoff/local_pool.py), and a fixture's made-up readings are built by the
-Python's functions (`of_spec`). The seven that read the pool beside the
+leaves a check's file the same reruns nothing of that check. A sweep writes the
+same readings in process by the same programs, the pools planned, simulated and
+read by the Rust programs that the actions run (signoff/local_pool.py); a test's
+fixture's are its pools' targets' ("A sign-off check's test fixture's pools are
+the pool rules' targets, ..."); and a fixture's made-up readings are built by
+the Python's functions (`of_spec`). The seven that read the pool beside the
 electromigration check each define `measure`, their function of what they
 measure from (signoff/pool.py's `Given`), which runs their Rust program, the
 action's, as a process on the files that the action reads

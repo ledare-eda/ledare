@@ -958,9 +958,10 @@ py_library(
 )
 
 # Sign-off's pools run in process by the Rust programs that their actions
-# run, for a sweep's variant, a fixtures' generator and a test
-# (local_pool.py): the planners, the planning tool, the readers, and the
-# loop of a pool's stages that a sweep's spec check runs too.
+# run, for a sweep's variant (local_pool.py): the planners, the planning
+# tool, the readers, and the loop of a pool's stages that a sweep's spec
+# check runs too. The checks' fixtures' pools are the pool rules' targets
+# (fixture_pools.bzl).
 py_library(
     name = "local_pool",
     srcs = ["local_pool.py"],
@@ -1119,12 +1120,12 @@ py_test(
     size = "small",
     srcs = ["fixture_pools_test.py"],
     data = [
+        "testdata/local_pool_mirror_gf180mcuD.readings.txtpb",
+        "testdata/local_pool_mirror_unbiased_gf180mcuD.readings.txtpb",
         ":diode_both_gf180mcuD_pool",
         ":logic_200_gf180mcuD_pool",
         ":mirror_gf180mcuD_calibration",
         ":mirror_unbiased_gf180mcuD_calibration",
-        "testdata/local_pool_mirror_gf180mcuD.readings.txtpb",
-        "testdata/local_pool_mirror_unbiased_gf180mcuD.readings.txtpb",
     ] + [
         "testdata/local_pool_diode_both_%s_gf180mcuD.readings.binpb.gz" % check
         for check in POOL_CHECKS

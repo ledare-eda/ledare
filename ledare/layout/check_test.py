@@ -49,8 +49,8 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric

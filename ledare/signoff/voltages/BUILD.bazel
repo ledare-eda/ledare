@@ -266,20 +266,22 @@ signoff_pool_inputs(
 )
 
 signoff_fixture_recordings(
+    name = "voltages_recordings_test",
     block = "//t:inverter",
     cases = {
-        # The activity and the DC state at the pool's first two conditions.
+        "action": {
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_biased",
+        },
+        # The activity at the pool's first two conditions.
         "activity_simulated": {
             "max_conditions": 2,
             "pdks": ["gf180mcuD"],
             "spec": "inverter_logic",
         },
+        # The DC state at the pool's first two conditions.
         "simulated": {
             "max_conditions": 2,
-            "pdks": ["gf180mcuD"],
-            "spec": "inverter_biased",
-        },
-        "action": {
             "pdks": ["gf180mcuD"],
             "spec": "inverter_biased",
         },

@@ -284,6 +284,7 @@ signoff_pool_inputs(
 )
 
 signoff_fixture_recordings(
+    name = "resistor_currents_recordings_test",
     block = "//t",
     cases = {
         "simulated": {
