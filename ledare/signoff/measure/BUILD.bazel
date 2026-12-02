@@ -200,6 +200,8 @@ rust_library(
         "pool_readings.rs",
         "pool_readings_tests.rs",
         "pools_testing.rs",
+        "spool.rs",
+        "spool_tests.rs",
         "stage_testing.rs",
         "testing.rs",
     ],

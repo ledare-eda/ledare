@@ -7589,12 +7589,14 @@ def _pool_readings_impl(ctx):
         outputs = files.values(),
         mnemonic = "LedarePoolReadings",
         progress_message = "Reading the pool of %{label}",
-        # The program reads one session's plot at a time and spools large
-        # sequences beside its outputs before streaming them into each
-        # check's file: its peak RSS was 12,672 kB on StrongARM and
-        # 13,356 kB on double tail on gf180mcuD (450 pool entries and 450
-        # channel entries, 623.8 MB across the nine output files, down from
-        # 260,780 kB and 260,360 kB before spooling).
+        # The program reads one session's plot at a time and spools the
+        # encoded records of `currents`, `cycled_voltages`, and `channels`
+        # to anonymous temporary files beside its outputs before streaming
+        # them into each check's file (DC-only sequences and per-entry
+        # bookkeeping stay in memory): peak RSS was 13,204 kB on StrongARM
+        # and 12,892 kB on double tail on gf180mcuD (450 pool entries and
+        # 450 channel entries, 623.8 MB across the nine output files, down
+        # from 260,780 kB and 260,360 kB before spooling).
         memory = 512,
     )
     return [

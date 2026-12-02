@@ -812,37 +812,49 @@ the target writes); the tolerance in one module with the measuring steps (the
 voltage test, which holds a node within its tolerance, would load the checks'
 measuring).
 
-**The sign-off pool reader spools large readings sequences to temporary files
-beside its declared outputs so its memory does not grow with the pool's entry
-count.** `pool_readings_rust` (`ledare/signoff/measure/pool_readings.rs`,
-`_pool_readings` in `ledare/ledare.bzl`) decodes one session's result at a time,
-but cannot write each check's file directly while reading the pool: any failed
-entry discards its sequence's earlier records, duplicate `(state, condition)`
-pairs are rejected across the whole pool before a reading failure is reported,
-`voltages` places every DC state before every activity while the pool is read
-condition by condition, several checks share the same sequences with different
-surrounding fields, and `HotCarriersReadings` wraps its pool part in a
-length-prefixed field. Spooling `currents`, `cycled_voltages`, and the hot
-carrier check's `channels` as encoded `Reading` records to lazily opened
-temporary files beside the first declared `--readings` output keeps at most one
-entry's decoded result, period, and encoded record in memory at once (while
-DC-only `held_currents` and `held_voltages` are small and stay in memory). Each
-check's file is assembled at the end by copying pieces through a bounded 64 KiB
-buffer using each spool file's tracked byte length, without reading spools back
-into memory. Spool files are created with `create_new` under a PID-and-counter
-name to tolerate stale files left by a killed run and concurrent actions sharing
-an output directory, and are removed on drop on both success and failure. On the
-largest pools in this repository (StrongARM and double tail on `gf180mcuD`, 450
-electromigration pool entries and 450 channel pool entries, 623.8 MB across nine
-files), peak RSS fell from 260,780 kB to 12,672 kB on StrongARM and from 260,360
-kB to 13,356 kB on double tail with byte-identical outputs. *Rejected:* keeping
-every sequence's encoded records in memory (memory grew with the pool's entries,
-reaching ~260 MB in this repository and 52 GB on a downstream block,
-out-of-memorying a 48 GB machine); spooling in the system temporary directory
-(`TMPDIR` / `/tmp`, which is memory-backed tmpfs on some machines and would
-defeat the fix); a second pass over the simulation results (decodes and extracts
-every transient raw plot twice, doubling I/O and CPU on large pools while still
-needing a length pass for length-prefixed wrappers).
+**The sign-off pool reader spools its three waveform-carrying readings sequences
+to anonymous temporary files beside its declared outputs so those records do not
+accumulate in memory.** `pool_readings_rust`
+(`ledare/signoff/measure/pool_readings.rs`, `_pool_readings` in
+`ledare/ledare.bzl`) decodes one session's result at a time, but cannot write
+each check's file directly while reading the pool: any failed entry discards its
+sequence's earlier records, duplicate `(state, condition)` pairs are rejected
+across the whole pool before a reading failure is reported, `voltages` places
+every DC state before every activity while the pool is read condition by
+condition, several checks share the same sequences with different surrounding
+fields, and `HotCarriersReadings` wraps its pool part in a length-prefixed
+field. Spooling the encoded `Reading` records of `currents`, `cycled_voltages`,
+and the hot carrier check's `channels` through `ledare/signoff/measure/spool.rs`
+keeps those three sequences' records bounded to at most one entry's decoded
+result, period, and encoded record in memory at once; the small DC-only
+sequences (`held_currents`, `held_voltages`) and per-entry bookkeeping (`ats`,
+`seen`, and the pool plans) still grow with the pool. Each spool file is created
+lazily on the first record written to a sequence that a requested check actually
+reads (skipping unused waveform sequences) in the directory of the first
+declared `--readings` output, opened with `create_new` and unlinked immediately
+while keeping the open handle so no named file remains on disk outside that
+short create-to-unlink window to collide with an output or need cleanup on exit,
+and the OS reclaims the inode when the last handle closes. Each check's file is
+assembled at the end using each spool's tracked byte length and positional reads
+(`FileExt::read_at`, with a per-copy offset so shared pieces can be copied
+repeatedly or concurrently without sharing a cursor) through a bounded 64 KiB
+buffer. A spool I/O error fails the action as a fault of the machine
+(`Fault::Io`, like `Unread::Io`) so Bazel caches nothing of it; the outputs'
+directory must therefore be writable, which Bazel and `local_pool.py` provide.
+On the largest pools in this repository (StrongARM and double tail on
+`gf180mcuD`, 450 electromigration pool entries and 450 channel pool entries,
+623.8 MB across nine files), peak RSS fell from 260,780 kB to 13,204 kB on
+StrongARM and from 260,360 kB to 12,892 kB on double tail with byte-identical
+outputs. *Rejected:* keeping every sequence's encoded records in memory (memory
+grew with the pool's entries, reaching ~260 MB in this repository and 52 GB on a
+downstream block, out-of-memorying a 48 GB machine); spooling in the system
+temporary directory (`TMPDIR` / `/tmp`, which is memory-backed tmpfs on some
+machines and would defeat the fix); named spool files removed on `Drop` (a
+permission change or matching output path could leave stale files behind,
+truncate a live spool, or unlink a requested output); a second pass over the
+simulation results (decodes and extracts every transient raw plot twice,
+doubling I/O and CPU on large pools while still needing a length pass for
+length-prefixed wrappers).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:

@@ -4,11 +4,12 @@
 //! The crate `signoff_layout_pools`: the two pools that a check of a layout
 //! plans from its circuit, the electromigration check's and the hot carrier
 //! check's of channels, as their Rust planners plan them (`em_plan`,
-//! `channels_plan`, on what they share, `layout_pool`), and the readings
-//! that every check of the pool reads of them (`pool_readings`), on the
-//! crate `signoff_measure`'s testbenches, readers and hooks and the stages
-//! that every sign-off pool shares (`signoff_prepared`)
-//! (proposals/done/measurement_api.md, step 7c).
+//! `channels_plan`, on what they share, `layout_pool`), the readings that
+//! every check of the pool reads of them (`pool_readings`), and the
+//! anonymous byte spool (`spool`) that keeps large byte streams on disk
+//! rather than in memory, on the crate `signoff_measure`'s testbenches,
+//! readers and hooks and the stages that every sign-off pool shares
+//! (`signoff_prepared`) (proposals/done/measurement_api.md, step 7c).
 //!
 //! A citation of a retired Python implementation in this crate's comments, as
 //! "(simulation.py's `_DcTerminals`)", names what the Rust replaced, which step
@@ -18,6 +19,7 @@ pub mod channels_plan;
 pub mod em_plan;
 pub mod layout_pool;
 pub mod pool_readings;
+pub mod spool;
 
 // The tests' fixtures: signoff_measure's, of which these tests use some,
 // which name its modules from the crate's root, and this crate's own.

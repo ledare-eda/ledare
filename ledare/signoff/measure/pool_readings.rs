@@ -23,25 +23,28 @@
 //! check first reads it: each entry's sessions' results read in turn, each
 //! held to its read-back of the stress and then decoded, and read, an
 //! activity's period of its transient's plot, which is then dropped, so that
-//! no more than one session's plot is held at once. Large sequences
-//! (`currents`, `cycled_voltages`, and the hot carrier check's channels) are
-//! spooled as encoded records to temporary files beside the declared outputs
-//! while each entry is read, so memory does not grow with the pool's entry
-//! count; each check's file is then assembled by streaming pieces through a
-//! bounded buffer, and the spool files are removed before exit on both
-//! success and failure. What reading the pool raises that a check reports,
-//! pool_measuring.py's `ERRORS`, is the check's `error`; what readings.py's
-//! `FAILURES` names, of its class exactly, its `failure`, as the hot carrier
-//! check's channels' failure is of channel_readings.py's; anything else fails
-//! the action, as it would have failed the check's.
+//! no more than one session's plot is held at once. The encoded records of
+//! the three waveform-carrying sequences (`currents`, `cycled_voltages`, and
+//! the hot carrier check's `channels`) are spooled as each entry is read to
+//! anonymous temporary files beside the first declared `--readings` output
+//! (created with `create_new` and unlinked immediately, leaving no named
+//! file on disk outside that short window), so those sequences' records do
+//! not accumulate in memory; DC-only sequences (`held_currents`,
+//! `held_voltages`) and per-entry bookkeeping (`ats`, `seen`) stay in
+//! memory. Each check's file is then assembled by reading spooled pieces by
+//! position (`read_at`) through a bounded buffer, and the kernel reclaims
+//! each anonymous spool when its last handle closes. What reading the pool
+//! raises that a check reports, pool_measuring.py's `ERRORS`, is the
+//! check's `error`; what readings.py's `FAILURES` names, of its class
+//! exactly, its `failure`, as the hot carrier check's channels' failure is
+//! of channel_readings.py's; anything else, including a spool I/O error,
+//! fails the action, as it would have failed the check's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Display;
 use std::hash::Hash;
-use std::io::{Read as IoRead, Write};
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::io::Write;
+use std::path::PathBuf;
 
 use buffa::{Message, MessageField};
 use channel_readings_rust_proto::ledare::HotCarriersReadings;
@@ -60,6 +63,7 @@ use spec_decode::results::Results;
 
 use crate::em_plan::{dc_state, period};
 use crate::layout_pool::{Entry, Flags, Given, Measure, POOL_FLAGS, main_of};
+use crate::spool::{self, Spool};
 use signoff_measure::extract::{Analysis, channels_of, metered_currents, metered_voltages};
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
 use signoff_measure::identity::pool_identity::Kind;
@@ -565,274 +569,13 @@ fn terminals(
     })
 }
 
-/// Bounded buffer size used when copying spooled sequences into output files.
-const SPOOL_BUFFER_BYTES: usize = 64 * 1024;
-
-/// Monotonic counter distinguishing spool files created in one process.
-static SPOOL_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// Where large sequences of readings are spooled to disk beside the action's
-/// outputs instead of being held in memory: each spooled sequence writes its
-/// own temporary file in `directory` and removes it when dropped.
-#[derive(Clone, Debug)]
-struct Spool {
-    directory: PathBuf,
-}
-
-impl Spool {
-    /// A spool placing its temporary files in `directory`.
-    fn new(directory: PathBuf) -> Spool {
-        Spool { directory }
-    }
-
-    /// A new empty spool file for `name`, tolerating stale files left in
-    /// `directory` by a killed run by advancing past existing names.
-    fn create(&self, name: &str) -> Result<SpoolWriter, Fault> {
-        let pid = std::process::id();
-        let mut last = None;
-        for _ in 0..10_000 {
-            let seq = SPOOL_COUNTER.fetch_add(1, Ordering::Relaxed);
-            let path = self
-                .directory
-                .join(format!(".pool_readings.{pid}.{seq}.{name}.spool"));
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(file) => {
-                    return Ok(SpoolWriter {
-                        file,
-                        temp: TempFile { path },
-                        len: 0,
-                    });
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    last = Some((path, error));
-                }
-                Err(error) => return Err(Fault::Io(format!("{}: {error}", path.display()))),
-            }
-        }
-        let (path, error) = last.expect("at least one attempt");
-        Err(Fault::Io(format!("{}: {error}", path.display())))
-    }
-}
-
-/// The directory beside the first declared readings file, where temporary
-/// spool files live for the run.
-fn spool_directory(files: &[(String, PathBuf)]) -> PathBuf {
-    let parent = files
-        .first()
-        .and_then(|(_, path)| path.parent())
-        .filter(|path| !path.as_os_str().is_empty());
-    parent.unwrap_or_else(|| Path::new(".")).to_path_buf()
-}
-
-/// A temporary spool file on disk, removed when dropped.
-#[derive(Debug)]
-struct TempFile {
-    path: PathBuf,
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-/// An open spool file being appended to: records are written directly to the
-/// OS file so none stay in user-space memory after `write_all`. Dropping it
-/// closes the file handle before `TempFile::drop` unlinks the path.
-struct SpoolWriter {
-    file: std::fs::File,
-    temp: TempFile,
-    len: u64,
-}
-
-impl SpoolWriter {
-    /// Appends `bytes` to the spool file.
-    fn write_all(&mut self, bytes: &[u8]) -> Result<(), Fault> {
-        self.file
-            .write_all(bytes)
-            .map_err(|e| Fault::Io(format!("{}: {e}", self.temp.path.display())))?;
-        self.len += bytes.len() as u64;
-        Ok(())
-    }
-
-    /// Closes the write handle and keeps the file on disk until every handle
-    /// to the returned `SpoolFile` drops.
-    fn finish(self) -> SpoolFile {
-        drop(self.file);
-        SpoolFile {
-            temp: self.temp,
-            len: self.len,
-        }
-    }
-}
-
-/// A finished temporary spool file on disk whose byte length is known
-/// without loading it back, removed when the last `Rc<SpoolFile>` drops.
-#[derive(Debug)]
-struct SpoolFile {
-    temp: TempFile,
-    len: u64,
-}
-
-impl SpoolFile {
-    /// Streams the spool file's bytes into `out` through a bounded buffer,
-    /// checking that its length matches what was written.
-    fn copy_to(&self, out: &mut impl Write) -> std::io::Result<()> {
-        if self.len == 0 {
-            return Ok(());
-        }
-        let open = |e: std::io::Error| {
-            std::io::Error::new(e.kind(), format!("{}: {e}", self.temp.path.display()))
-        };
-        let mut reader = std::fs::File::open(&self.temp.path).map_err(open)?;
-        let mut buffer = vec![0u8; SPOOL_BUFFER_BYTES];
-        let mut copied: u64 = 0;
-        loop {
-            let read = match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(open(error)),
-            };
-            out.write_all(&buffer[..read])?;
-            copied += read as u64;
-        }
-        if copied != self.len {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!(
-                    "{}: spool length changed (expected {} bytes, read {})",
-                    self.temp.path.display(),
-                    self.len,
-                    copied
-                ),
-            ));
-        }
-        Ok(())
-    }
-}
-
-/// Bytes that several checks' files share: small pieces kept in memory, or a
-/// spooled sequence on disk whose length is known without loading it.
-#[derive(Clone, Debug)]
-enum Piece {
-    Memory(Rc<Vec<u8>>),
-    Spooled(Rc<SpoolFile>),
-}
-
-impl Default for Piece {
-    fn default() -> Piece {
-        Piece::Memory(Rc::new(Vec::new()))
-    }
-}
-
-impl Piece {
-    /// An in-memory piece holding `bytes`.
-    fn memory(bytes: Vec<u8>) -> Piece {
-        Piece::Memory(Rc::new(bytes))
-    }
-
-    /// Its length in bytes, without reading a spooled file back.
-    fn len(&self) -> u64 {
-        match self {
-            Piece::Memory(bytes) => bytes.len() as u64,
-            Piece::Spooled(spool) => spool.len,
-        }
-    }
-
-    /// Writes its bytes to `out`, streaming a spooled file through a bounded
-    /// buffer.
-    fn write_to(&self, out: &mut impl Write) -> std::io::Result<()> {
-        match self {
-            Piece::Memory(bytes) => out.write_all(bytes),
-            Piece::Spooled(spool) => spool.copy_to(out),
-        }
-    }
-}
-
-/// Where a `Sequence` appends encoded `Reading` records as entries are read:
-/// in memory for small DC-only sequences (and in-memory test runs), or into
-/// a lazily opened temporary spool file beside the outputs for sequences
-/// carrying activity waveforms.
-enum Sink {
-    Memory(Vec<u8>),
-    Spool {
-        spool: Spool,
-        name: &'static str,
-        writer: Option<SpoolWriter>,
-    },
-}
-
-impl Sink {
-    /// A sink that keeps records in memory.
-    fn memory() -> Sink {
-        Sink::Memory(Vec::new())
-    }
-
-    /// A sink that lazily opens a spool file named for `name` in `spool` on
-    /// its first write.
-    fn spooled(spool: Spool, name: &'static str) -> Sink {
-        Sink::Spool {
-            spool,
-            name,
-            writer: None,
-        }
-    }
-
-    /// Appends `bytes` to memory or to the spool file, opening it on first
-    /// write.
-    fn write_all(&mut self, bytes: &[u8]) -> Result<(), Fault> {
-        match self {
-            Sink::Memory(records) => {
-                records.extend_from_slice(bytes);
-                Ok(())
-            }
-            Sink::Spool {
-                spool,
-                name,
-                writer,
-            } => {
-                let open = match writer {
-                    Some(open) => open,
-                    None => writer.insert(spool.create(name)?),
-                };
-                open.write_all(bytes)
-            }
-        }
-    }
-
-    /// Drops any records written so far, freeing memory or removing the
-    /// spool file immediately.
-    fn discard(&mut self) {
-        match self {
-            Sink::Memory(records) => *records = Vec::new(),
-            Sink::Spool { writer, .. } => *writer = None,
-        }
-    }
-
-    /// Finalises the records written so far into a shared `Piece`.
-    fn finish(&mut self) -> Piece {
-        match self {
-            Sink::Memory(records) => Piece::memory(std::mem::take(records)),
-            Sink::Spool { writer, .. } => match writer.take() {
-                Some(open) => Piece::Spooled(Rc::new(open.finish())),
-                None => Piece::default(),
-            },
-        }
-    }
-}
-
 /// Writes `at`'s reading, of `measured`, as the repeated field `number` of
-/// the readings, into `sink`, dropping the encoded record on return.
+/// the readings, into `writer`, dropping the encoded record on return.
 fn write_record(
     (state, condition): &At,
     measured: Measured,
     number: u32,
-    sink: &mut Sink,
+    writer: &mut spool::Writer,
 ) -> Result<(), Fault> {
     let encoded = Reading {
         state: state.clone(),
@@ -843,43 +586,38 @@ fn write_record(
     .encode_to_vec();
     let mut head = Vec::with_capacity(16);
     upb_maps::delimited_head(number, encoded.len(), &mut head);
-    sink.write_all(&head)?;
-    sink.write_all(&encoded)
+    writer
+        .append(&head)
+        .and_then(|()| writer.append(&encoded))
+        .map_err(|error| Fault::Io(error.to_string()))
 }
 
 /// Of a sequence of readings that a check reads in turn, the DC states and
 /// the activities at their conditions, `ats`, which none may hold twice, and
 /// the first that failed to read, or each one's reading's bytes, of each
 /// repeated field that holds them (`write_record`), either kept in memory
-/// for DC-only sequences or spooled to a temporary file so that record bytes
-/// do not accumulate in memory, as the Python read them in turn, stopping at
-/// the first that raised.
+/// for DC-only sequences or spooled to an anonymous file (`crate::spool`) so
+/// those sequences' encoded records do not accumulate in memory, as the
+/// Python read them in turn, stopping at the first that raised.
+#[derive(Default)]
 struct Sequence {
     ats: Vec<At>,
     failed: Option<Fault>,
-    sink: Sink,
-    shared: Piece,
+    writer: spool::Writer,
+    shared: spool::Bytes,
 }
 
 impl Sequence {
-    /// A sequence keeping its encoded records in memory.
-    fn memory() -> Sequence {
+    /// A sequence spooling its encoded records to `spool` under `name`, or
+    /// keeping them in memory when `spool` is `None`.
+    fn of(spool: Option<&Spool>, name: &'static str) -> Sequence {
+        let writer = match spool {
+            Some(spool) => spool::Writer::spooled(spool.clone(), name),
+            None => spool::Writer::memory(),
+        };
         Sequence {
-            ats: Vec::new(),
-            failed: None,
-            sink: Sink::memory(),
-            shared: Piece::default(),
-        }
-    }
-
-    /// A sequence spooling its encoded records to a temporary file named for
-    /// `name` in `spool`.
-    fn spooled(spool: Spool, name: &'static str) -> Sequence {
-        Sequence {
-            ats: Vec::new(),
-            failed: None,
-            sink: Sink::spooled(spool, name),
-            shared: Piece::default(),
+            writer,
+            ..Sequence::default()
         }
     }
 
@@ -898,12 +636,30 @@ impl Sequence {
             return Ok(());
         }
         match found {
-            Ok(value) => write_record(at, measured(value), number, &mut self.sink),
+            Ok(value) => write_record(at, measured(value), number, &mut self.writer),
             Err(fault) => {
                 self.failed = Some(fault.clone());
-                self.sink.discard();
+                self.writer.discard();
                 Ok(())
             }
+        }
+    }
+
+    /// Writes `at`'s reading when `keep` is true, or only records `at` and
+    /// any failure of `found` without touching the writer otherwise.
+    fn push_if<T>(
+        &mut self,
+        keep: bool,
+        at: &At,
+        found: &Result<T, Fault>,
+        number: u32,
+        measured: impl FnOnce(&T) -> Measured,
+    ) -> Result<(), Fault> {
+        if keep {
+            self.push(at, found, number, measured)
+        } else {
+            self.note(at.clone(), found);
+            Ok(())
         }
     }
 
@@ -915,13 +671,13 @@ impl Sequence {
             && let Err(fault) = found
         {
             self.failed = Some(fault.clone());
-            self.sink.discard();
+            self.writer.discard();
         }
     }
 
-    /// Its readings' shared piece, or why not: an entry twice, before any
+    /// Its readings' shared bytes, or why not: an entry twice, before any
     /// reading that raised, as `_once` holds them before they are read.
-    fn read(&self) -> Result<Piece, Fault> {
+    fn read(&self) -> Result<spool::Bytes, Fault> {
         once(&self.ats)?;
         match &self.failed {
             Some(fault) => Err(fault.clone()),
@@ -929,36 +685,35 @@ impl Sequence {
         }
     }
 
-    /// Finalises its records into a shared piece held by the parts that
-    /// write them.
+    /// Finalises its records into shared bytes held by the parts that write
+    /// them.
     fn share(&mut self) {
-        self.shared = self.sink.finish();
+        self.shared = self.writer.finish();
     }
 
-    /// Record bytes held in memory by this sequence (0 for a spooled
-    /// sequence, whose records live on disk).
+    /// Record bytes held in memory by this sequence (0 when spooled).
     #[cfg(test)]
     fn in_memory_bytes(&self) -> usize {
-        let sink = match &self.sink {
-            Sink::Memory(bytes) => bytes.len(),
-            Sink::Spool { .. } => 0,
-        };
-        let shared = match &self.shared {
-            Piece::Memory(bytes) => bytes.len(),
-            Piece::Spooled(_) => 0,
-        };
-        sink + shared
+        self.writer.in_memory_bytes() + self.shared.in_memory_bytes()
     }
 }
 
+/// Which waveform-carrying sequences of the electromigration check's pool
+/// the requested checks actually write, so unused ones need not be encoded
+/// or spooled.
+#[derive(Clone, Copy, Debug)]
+struct Needed {
+    currents: bool,
+    cycled_voltages: bool,
+}
+
 /// What the checks read of the electromigration check's pool, each entry
-/// bound and read once, in the pool's order, and written as each is read,
-/// so that at most one entry's decoded result, period, and encoded record
-/// are in memory at once: each DC state's currents and each activity's over
-/// its period (`currents`, spooled when a spool is given), the DC states'
-/// currents and voltages alone (`held_currents`, `held_voltages`, small and
-/// kept in memory), and each activity's terminals' voltages
-/// (`cycled_voltages`, spooled when a spool is given).
+/// bound and read once, in the pool's order, and written as each is read:
+/// for the spooled sequences (`currents` and `cycled_voltages`), at most one
+/// entry's decoded result, period, and encoded record are in memory at once;
+/// the DC-only sequences (`held_currents`, `held_voltages`) and per-entry
+/// `ats` bookkeeping remain in memory.
+#[derive(Default)]
 struct Read {
     currents: Sequence,
     held_currents: Sequence,
@@ -968,27 +723,19 @@ struct Read {
 
 impl Read {
     /// Of `pool`, of the spec's hooks `hooks` and its block under test
-    /// `dut`, bound and read, spooling large sequences into `spool` when
-    /// given; returns what fails to bind or spool it.
+    /// `dut`, bound and read, spooling needed waveform sequences into
+    /// `spool` when given; returns what fails to bind or spool it.
     fn of(
         pool: &mut Pool<'_>,
         hooks: &dyn HooksSource,
         dut: &Package,
         spool: Option<&Spool>,
+        needed: Needed,
     ) -> Result<Read, Fault> {
-        let mut found = match spool {
-            Some(spool) => Read {
-                currents: Sequence::spooled(spool.clone(), "currents"),
-                held_currents: Sequence::memory(),
-                held_voltages: Sequence::memory(),
-                cycled_voltages: Sequence::spooled(spool.clone(), "cycled_voltages"),
-            },
-            None => Read {
-                currents: Sequence::memory(),
-                held_currents: Sequence::memory(),
-                held_voltages: Sequence::memory(),
-                cycled_voltages: Sequence::memory(),
-            },
+        let mut found = Read {
+            currents: Sequence::of(spool, "currents"),
+            cycled_voltages: Sequence::of(spool, "cycled_voltages"),
+            ..Read::default()
         };
         bind(pool, |entry, at, invocation, data| {
             match &entry.measure {
@@ -1003,7 +750,9 @@ impl Read {
                                 .collect(),
                         )
                     };
-                    found.currents.push(&at, &state, 6, currents)?;
+                    found
+                        .currents
+                        .push_if(needed.currents, &at, &state, 6, currents)?;
                     found.held_currents.push(&at, &state, 6, currents)?;
                     found.held_voltages.push(&at, &state, 7, |state| {
                         held(
@@ -1017,12 +766,18 @@ impl Read {
                 }
                 _ => {
                     let period = period_of(hooks, dut, entry, data);
-                    found.currents.push(&at, &period, 6, |period| {
-                        cycled(&period.times, terminals(&period.currents))
-                    })?;
-                    found.cycled_voltages.push(&at, &period, 7, |period| {
-                        cycled(&period.times, terminals(&period.volts))
-                    })?;
+                    found
+                        .currents
+                        .push_if(needed.currents, &at, &period, 6, |period| {
+                            cycled(&period.times, terminals(&period.currents))
+                        })?;
+                    found.cycled_voltages.push_if(
+                        needed.cycled_voltages,
+                        &at,
+                        &period,
+                        7,
+                        |period| cycled(&period.times, terminals(&period.volts)),
+                    )?;
                     // The checks that read the DC states alone read every
                     // activity's currents too, as the Python's `prepared`
                     // did before it kept the states', so what an activity
@@ -1047,7 +802,7 @@ impl Read {
     /// the currents, then the voltages, those of the DC states alone where
     /// it reads no periods (pool_readings.py's `_part`).
     fn part(&self, reads: Reads) -> Result<Part, Fault> {
-        let kept = (|| -> Result<Vec<Piece>, Fault> {
+        let kept = (|| -> Result<Vec<spool::Bytes>, Fault> {
             let mut records = Vec::new();
             if reads.currents {
                 let currents = if reads.periods {
@@ -1073,31 +828,31 @@ impl Read {
     }
 }
 
-/// A pool's part of a check's readings as shared pieces (small bytes in
-/// memory, large sequences in temporary spool files): its fields before the
-/// children's (`read`, the currents, the voltages and the error) and after
-/// them its failure; and whether it read the pool and raised nothing, after
-/// which the hot carrier check reads its channels.
+/// A pool's part of a check's readings as shared `spool::Bytes` (small
+/// pieces in memory, waveform sequences in anonymous spool files): its
+/// fields before the children's (`read`, the currents, the voltages and the
+/// error) and after them its failure; and whether it read the pool and
+/// raised nothing, after which the hot carrier check reads its channels.
 #[derive(Clone, Debug, Default)]
 pub struct Part {
-    head: Vec<Piece>,
-    tail: Piece,
+    head: Vec<spool::Bytes>,
+    tail: spool::Bytes,
     clean: bool,
 }
 
 impl Part {
     /// Of a pool read, its readings' records.
-    fn read(records: Vec<Piece>) -> Part {
+    fn read(records: Vec<spool::Bytes>) -> Part {
         let read = PoolReadings {
             read: true,
             ..Default::default()
         }
         .encode_to_vec();
-        let mut head = vec![Piece::memory(read)];
+        let mut head = vec![spool::Bytes::memory(read)];
         head.extend(records);
         Part {
             head,
-            tail: Piece::default(),
+            tail: spool::Bytes::default(),
             clean: true,
         }
     }
@@ -1126,8 +881,8 @@ impl Part {
             ),
         };
         Part {
-            head: vec![Piece::memory(head.encode_to_vec())],
-            tail: Piece::memory(tail.encode_to_vec()),
+            head: vec![spool::Bytes::memory(head.encode_to_vec())],
+            tail: spool::Bytes::memory(tail.encode_to_vec()),
             clean: false,
         }
     }
@@ -1138,20 +893,17 @@ impl Part {
 /// a condition twice refused, as the readings record them, each MOSFET's
 /// channel current, "id", then its drain's and its source's voltages, "d"
 /// and "s" (channels.py's `bound`, `readings` and `channels_from`,
-/// channel_readings.py's `channels_part`): their bytes as a `Piece` for
-/// repeated field 2 of `HotCarriersReadings`, spooled to `spool` when given
-/// or held in memory otherwise.
+/// channel_readings.py's `channels_part`): their bytes as `spool::Bytes`
+/// for repeated field 2 of `HotCarriersReadings`, spooled to `spool` when
+/// given or held in memory otherwise.
 fn channels_piece(
     mut pool: Pool<'_>,
     hooks: &dyn HooksSource,
     dut: &Package,
     spool: Option<&Spool>,
-) -> Result<Piece, Fault> {
+) -> Result<spool::Bytes, Fault> {
     let mut seen = BTreeSet::new();
-    let mut found = match spool {
-        Some(spool) => Sequence::spooled(spool.clone(), "channels"),
-        None => Sequence::memory(),
-    };
+    let mut found = Sequence::of(spool, "channels");
     bind(&mut pool, |entry, at, _, data| {
         let read = (|| -> Result<_, Fault> {
             let built = period(hooks, entry.measure.name(), &entry.condition)?;
@@ -1216,24 +968,23 @@ fn channels_piece(
 /// own pool of channels, `pool`, encoded in memory as repeated field 2 of
 /// `HotCarriersReadings` (`channels_piece`).
 pub fn channels(pool: Pool<'_>, hooks: &dyn HooksSource, dut: &Package) -> Result<Vec<u8>, Fault> {
-    match channels_piece(pool, hooks, dut, None)? {
-        Piece::Memory(bytes) => Ok(Rc::try_unwrap(bytes).unwrap_or_else(|rc| (*rc).clone())),
-        Piece::Spooled(_) => unreachable!("in-memory channels returned a spooled piece"),
-    }
+    Ok(channels_piece(pool, hooks, dut, None)?
+        .into_memory()
+        .expect("in-memory channels returned a spooled piece"))
 }
 
 /// A check's readings, as its file holds them: what the spec declares and
 /// its use, the block under test, its children, and the pool's part; of the
-/// hot carrier check, its channels too, or what reading them raised. Large
-/// sequences stay in temporary spool files until `write_to` copies them out
-/// in a bounded buffer, and are removed once every `Written` holding them
-/// drops.
+/// hot carrier check, its channels too, or what reading them raised.
+/// Waveform-carrying sequences stay in anonymous spool files (`crate::spool`)
+/// until `write_to` copies them out through a bounded buffer, and the OS
+/// reclaims each spool once every `Written` holding it drops.
 #[derive(Clone, Debug)]
 pub struct Written {
-    base: Piece,
-    children: Piece,
+    base: spool::Bytes,
+    children: spool::Bytes,
     part: Part,
-    channels: Option<Piece>,
+    channels: Option<spool::Bytes>,
 }
 
 impl Written {
@@ -1241,7 +992,7 @@ impl Written {
     /// Python writes them deterministically, in pieces: fields 1 to 4 of the
     /// spec, the pool's part's up to 8, the children, 9, then its failure,
     /// 10 and 11.
-    fn pool(&self) -> Vec<&Piece> {
+    fn pool(&self) -> Vec<&spool::Bytes> {
         let mut pieces = vec![&self.base];
         pieces.extend(self.part.head.iter());
         pieces.push(&self.children);
@@ -1253,7 +1004,7 @@ impl Written {
     /// `HotCarriersReadings`: its readings of the pool, field 1, then its
     /// channels, or their failure, with the length of the pool's first,
     /// summed from each piece's length without reading spooled files back.
-    fn pieces(&self) -> (Vec<u8>, Vec<&Piece>) {
+    fn pieces(&self) -> (Vec<u8>, Vec<&spool::Bytes>) {
         let pool = self.pool();
         let Some(channels) = &self.channels else {
             return (Vec::new(), pool);
@@ -1285,7 +1036,7 @@ impl Written {
         let (prefix, pieces) = self.pieces();
         out.write_all(&prefix)?;
         for piece in pieces {
-            piece.write_to(out)?;
+            piece.copy_to(out)?;
         }
         Ok(())
     }
@@ -1306,9 +1057,9 @@ struct Target<'p, 'a> {
     spool: Option<&'a Spool>,
 }
 
-/// Builds each check's `Written` readings for `target`, spooling large
-/// sequences into `target.spool` when given or keeping them in memory
-/// otherwise.
+/// Builds each check's `Written` readings for `target`, spooling needed
+/// waveform sequences into `target.spool` when given or keeping them in
+/// memory otherwise.
 fn write_readings<'p>(
     target: Target<'p, '_>,
     pool: impl FnOnce(Vec<Entry>) -> Pool<'p>,
@@ -1323,10 +1074,10 @@ fn write_readings<'p>(
         found.push((
             reads,
             Written {
-                base: Piece::memory(base.encode_to_vec()),
-                children: Piece::memory(children_bytes(&children)),
+                base: spool::Bytes::memory(base.encode_to_vec()),
+                children: spool::Bytes::memory(children_bytes(&children)),
                 part: Part::default(),
-                channels: reads.channels.then(Piece::default),
+                channels: reads.channels.then(spool::Bytes::default),
             },
         ));
     }
@@ -1341,8 +1092,22 @@ fn write_readings<'p>(
     };
     // The pool bound and read once, where the first check reads it; what
     // fails to bind it, each check's that reads it.
+    let needed = Needed {
+        currents: found
+            .iter()
+            .any(|(reads, _)| reads.currents && reads.periods),
+        cycled_voltages: found
+            .iter()
+            .any(|(reads, _)| reads.voltages && reads.periods),
+    };
     let mut pool = pool(crate::em_plan::catalog(Some(hooks), &conditions));
-    let read = Read::of(&mut pool, hooks, &target.given.circuit, target.spool);
+    let read = Read::of(
+        &mut pool,
+        hooks,
+        &target.given.circuit,
+        target.spool,
+        needed,
+    );
     drop(pool);
     let mut parts: HashMap<Reads, Part> = HashMap::new();
     for (reads, written) in &mut found {
@@ -1386,7 +1151,7 @@ fn write_readings<'p>(
         written.channels = Some(match read {
             Ok(records) => records,
             Err(fault) => match recorded(fault, &CHANNEL_FAILURES, false)? {
-                Record::Failure(class, words) => Piece::memory(
+                Record::Failure(class, words) => spool::Bytes::memory(
                     HotCarriersReadings {
                         failure: words,
                         failure_type: class,
@@ -1513,90 +1278,100 @@ pub fn run(
     argv: &[String],
     hooks: impl FnOnce(&Given) -> Result<Option<Box<dyn HooksSource>>, Fault>,
 ) -> Result<Result<(), Fault>, String> {
-    {
-        let mut takes: Vec<&str> = POOL_FLAGS.to_vec();
-        takes.extend(READINGS_FLAGS);
-        let flags = Flags::parse(argv, &takes, &[])?;
-        let paths = flags.paths("pool-answers")?;
-        if flags.all("readings").is_empty() {
-            return Err("the following arguments are required: --readings".to_string());
-        }
-        let manifest = PathBuf::from(flags.required("simulation-manifest")?);
-        let children = children_arguments(flags.all("child"))?;
-        let declarations = flags.one("declarations")?.map(PathBuf::from);
-        let channel_manifest = flags.one("channel-manifest")?.map(PathBuf::from);
-        let paths_of =
-            |name: &str| -> Vec<PathBuf> { flags.all(name).iter().map(PathBuf::from).collect() };
-        let (results, mismatch, channel_results) = (
-            paths_of("simulation-results"),
-            paths_of("simulation-mismatch-results"),
-            paths_of("channel-results"),
-        );
-        Ok((|| -> Result<(), Fault> {
-            let files = readings_paths(flags.all("readings"))?;
-            let given = Given::read(&paths)?;
-            let hooks = hooks(&given)?;
-            let planned: Preparation = decoded(&read(&manifest)?)?;
-            let tech = given.tech()?;
-            let declarations = match &declarations {
-                Some(path) => Some(decoded::<Declarations>(&read(path)?)?),
-                None => None,
-            };
-            let mut given_children = Vec::with_capacity(children.len());
-            for (field, target, generator, path) in &children {
-                given_children.push(Child {
-                    field: field.clone(),
-                    target: target.clone(),
-                    generator: read(generator)?,
-                    parameters: read(path)?,
-                });
-            }
-            let children = children_of(declarations.as_ref(), &given_children);
-            let checks: Vec<String> = files.iter().map(|(check, _)| check.clone()).collect();
-            let spool = Spool::new(spool_directory(&files));
-            let found = write_readings(
-                Target {
-                    given: &given,
-                    hooks: hooks.as_deref(),
-                    tech: &tech,
-                    checks: &checks,
-                    children: &children,
-                    spool: Some(&spool),
-                },
-                |entries| Pool {
-                    results: Results::new(results, mismatch, &planned.combined),
-                    planned,
-                    cells: &given.cells,
-                    identity: given.identity(Kind::ELECTROMIGRATION),
-                    entries,
-                },
-                |entries| -> ChannelPool<'_> {
-                    let manifest = channel_manifest?;
-                    let given = &given;
-                    Some(Box::new(move || {
-                        let planned: Preparation = decoded(&read(&manifest)?)?;
-                        Ok(Pool {
-                            results: Results::new(channel_results, Vec::new(), &planned.combined),
-                            planned,
-                            cells: &given.cells,
-                            identity: given.identity(Kind::CHANNELS),
-                            entries,
-                        })
-                    }))
-                },
-            )?;
-            for ((_, path), written) in files.iter().zip(found) {
-                let failed = |e: std::io::Error| Fault::Io(format!("{}: {e}", path.display()));
-                let mut out = std::io::BufWriter::with_capacity(
-                    SPOOL_BUFFER_BYTES,
-                    std::fs::File::create(path).map_err(failed)?,
-                );
-                written.write_to(&mut out).map_err(failed)?;
-                out.flush().map_err(failed)?;
-            }
-            Ok(())
-        })())
+    run_with(argv, hooks, |_, _| {})
+}
+
+/// `run`, invoking `observe` with each check's name and assembled `Written`
+/// right before writing its file so tests going through `run`'s path can
+/// verify which pieces are spooled and which remain in memory.
+fn run_with(
+    argv: &[String],
+    hooks: impl FnOnce(&Given) -> Result<Option<Box<dyn HooksSource>>, Fault>,
+    mut observe: impl FnMut(&str, &Written),
+) -> Result<Result<(), Fault>, String> {
+    let mut takes: Vec<&str> = POOL_FLAGS.to_vec();
+    takes.extend(READINGS_FLAGS);
+    let flags = Flags::parse(argv, &takes, &[])?;
+    let paths = flags.paths("pool-answers")?;
+    if flags.all("readings").is_empty() {
+        return Err("the following arguments are required: --readings".to_string());
     }
+    let manifest = PathBuf::from(flags.required("simulation-manifest")?);
+    let children = children_arguments(flags.all("child"))?;
+    let declarations = flags.one("declarations")?.map(PathBuf::from);
+    let channel_manifest = flags.one("channel-manifest")?.map(PathBuf::from);
+    let paths_of =
+        |name: &str| -> Vec<PathBuf> { flags.all(name).iter().map(PathBuf::from).collect() };
+    let (results, mismatch, channel_results) = (
+        paths_of("simulation-results"),
+        paths_of("simulation-mismatch-results"),
+        paths_of("channel-results"),
+    );
+    Ok((|| -> Result<(), Fault> {
+        let files = readings_paths(flags.all("readings"))?;
+        let given = Given::read(&paths)?;
+        let hooks = hooks(&given)?;
+        let planned: Preparation = decoded(&read(&manifest)?)?;
+        let tech = given.tech()?;
+        let declarations = match &declarations {
+            Some(path) => Some(decoded::<Declarations>(&read(path)?)?),
+            None => None,
+        };
+        let mut given_children = Vec::with_capacity(children.len());
+        for (field, target, generator, path) in &children {
+            given_children.push(Child {
+                field: field.clone(),
+                target: target.clone(),
+                generator: read(generator)?,
+                parameters: read(path)?,
+            });
+        }
+        let children = children_of(declarations.as_ref(), &given_children);
+        let checks: Vec<String> = files.iter().map(|(check, _)| check.clone()).collect();
+        let spool = Spool::beside(&files[0].1);
+        let found = write_readings(
+            Target {
+                given: &given,
+                hooks: hooks.as_deref(),
+                tech: &tech,
+                checks: &checks,
+                children: &children,
+                spool: Some(&spool),
+            },
+            |entries| Pool {
+                results: Results::new(results, mismatch, &planned.combined),
+                planned,
+                cells: &given.cells,
+                identity: given.identity(Kind::ELECTROMIGRATION),
+                entries,
+            },
+            |entries| -> ChannelPool<'_> {
+                let manifest = channel_manifest?;
+                let given = &given;
+                Some(Box::new(move || {
+                    let planned: Preparation = decoded(&read(&manifest)?)?;
+                    Ok(Pool {
+                        results: Results::new(channel_results, Vec::new(), &planned.combined),
+                        planned,
+                        cells: &given.cells,
+                        identity: given.identity(Kind::CHANNELS),
+                        entries,
+                    })
+                }))
+            },
+        )?;
+        for ((check, path), written) in files.iter().zip(found) {
+            observe(check, &written);
+            let failed = |e: std::io::Error| Fault::Io(format!("{}: {e}", path.display()));
+            let mut out = std::io::BufWriter::with_capacity(
+                spool::COPY_BUFFER_BYTES,
+                std::fs::File::create(path).map_err(failed)?,
+            );
+            written.write_to(&mut out).map_err(failed)?;
+            out.flush().map_err(failed)?;
+        }
+        Ok(())
+    })())
 }
 
 #[cfg(test)]
