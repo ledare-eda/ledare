@@ -5046,22 +5046,23 @@ stricter than capm.2b_a, which measures from the met3 under capm grown by 0.14
 um, and so refuses a wire that the deck passes, as the review of step 2 found a
 parent's m3 of `vss` 1.135 um beside a placed capacitor's right contact, 1.685
 um from what the deck measures. Main refused that wire too, its row's bound
-holding every net 1.2 um from the cell's box, and the descriptor gives no figure
-of capm.3's enclosure by which the rows could size the deck's region; so the
-measure stays conservative, and no layout that main drew is refused by it.
-Sky130A's drawn space is its least, so it gives no other space but a wide
-piece's. The decks' other rules of a cell's capacitor whatever the net stay held
-as before step 2: its top plate's no-straddle by the plate's projection onto the
-layers that it may not straddle, a shape drawn before the routing that the
-routing may only enclose (`spacing::plate_obstacles`, capm.10 on m1 and m2,
-which passives_check_test's `test_a_wire_doesnt_straddle_a_placed_top_plate`
-holds), its spaces from m3 and via2 by the cells' crosses (capm.11, capm.8), its
-cuts' GDS layer by the bound (via3 on sky130A, via4 on gf180mcuD), and the cuts
-on a bottom plate's metal by the pins' `no_cuts` (MIMTM.10). *Rejected:* no
-space between shapes of one net (the decks check one); the object's own space
-whatever the net (it refused a drawing that the decks pass and that the lowering
-draws between its own shapes of one net); the least alone of one net (both PDKs'
-decks hold a bottom plate from their own net's metal that doesn't touch it); the
+holding every net 1.2 um from the cell's box. The descriptor does give capm.3's
+enclosure (m3 around capm, 140 nm), by which the rows could size the deck's
+region, but measuring from it is left for a later change: the measure stays
+conservative, and no layout that main drew is refused by it. Sky130A's drawn
+space is its least, so it gives no other space but a wide piece's. The decks'
+other rules of a cell's capacitor whatever the net stay held as before step 2:
+its top plate's no-straddle by the plate's projection onto the layers that it
+may not straddle, a shape drawn before the routing that the routing may only
+enclose (`spacing::plate_obstacles`, capm.10 on m1 and m2, which
+passives_check_test's `test_a_wire_doesnt_straddle_a_placed_top_plate` holds),
+its spaces from m3 and via2 by the cells' crosses (capm.11, capm.8), its cuts'
+GDS layer by the bound (via3 on sky130A, via4 on gf180mcuD), and the cuts on a
+bottom plate's metal by the pins' `no_cuts` (MIMTM.10). *Rejected:* no space
+between shapes of one net (the decks check one); the object's own space whatever
+the net (it refused a drawing that the decks pass and that the lowering draws
+between its own shapes of one net); the least alone of one net (both PDKs' decks
+hold a bottom plate from their own net's metal that doesn't touch it); the
 bottom plate's space of one net on gf180mcuD alone, of the plates that the decks
 grow (sky130A's capm.2b_a holds the drawn plate from every net, which the
 review's specimen broke); the drawn plate's space of one net in the proof on

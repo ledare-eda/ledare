@@ -2718,24 +2718,27 @@ them, which main's row bound had refused, and DRC failed MIMTM.11 alone
 (passives_check_test's
 `test_a_parents_metal_joins_no_placed_bottom_plates_within_their_blocks`). As in
 main, a parent may still join two plates through pins at the blocks' edges,
-outside them, where nothing but DRC checks the plates' total area; and nothing
-holds a block that leaves the plate's metal open, as `rc` leaves m3 and m4.
-*Rejected:* the lowering's reservation of the plate's metal restored whole, with
-its candidates for the order completion (the refusal alone holds what main held,
-and no layout routes there to steer); a check of MIMTM.11's area on the parent's
-merged metal (no figure of the descriptor gives it, and main had none). Until
-its step 3, a block may still leave a layer open with a stick diagram's or a
-procedural layout's `leave_open` statement, which its drawing states so, none by
-default: no squares and no mark there, so that a parent's fill may stand over
-it, which the block's results leave out and its sign-off says; a layer that a
-mark keeps with another opens both, and a block leaves open only what every
-block that it places leaves open too (`fill_exclusion::open_over_blocks`). Where
-a block declares mirror images, its fill is its own image across the axis, and
-across the middle row too where its layout is its own image top to bottom as a
-whole (`Fill.mirrored`, `Cell.top_to_bottom`): a stick diagram of one frame with
-a `mirror_y` without `within`, or a script that states `top_to_bottom`, which
-its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
-program sets on the cell (draw/applied.rs), so that a block marks its cell alike
+outside them, where nothing but DRC checks the plates' total area. Since step 2
+such a join may also cross another block between them, as a wide resistor, to
+those edge pins, which main's reservation refused over that block; DRC fails
+MIMTM.11 there alike, as the review of step 2 found. Nothing holds a block that
+leaves the plate's metal open, as `rc` leaves m3 and m4. *Rejected:* the
+lowering's reservation of the plate's metal restored whole, with its candidates
+for the order completion (the refusal alone holds what main held, and no layout
+routes there to steer); a check of MIMTM.11's area on the parent's merged metal
+(no figure of the descriptor gives it, and main had none). Until its step 3, a
+block may still leave a layer open with a stick diagram's or a procedural
+layout's `leave_open` statement, which its drawing states so, none by default:
+no squares and no mark there, so that a parent's fill may stand over it, which
+the block's results leave out and its sign-off says; a layer that a mark keeps
+with another opens both, and a block leaves open only what every block that it
+places leaves open too (`fill_exclusion::open_over_blocks`). Where a block
+declares mirror images, its fill is its own image across the axis, and across
+the middle row too where its layout is its own image top to bottom as a whole
+(`Fill.mirrored`, `Cell.top_to_bottom`): a stick diagram of one frame with a
+`mirror_y` without `within`, or a script that states `top_to_bottom`, which its
+expansion or its host says (`Expanded.top_to_bottom`) and the drawing program
+sets on the cell (draw/applied.rs), so that a block marks its cell alike
 whichever draws it. The generator fills the part that is mirrored with the
 images of the rest standing beside it, which may add exclusion but never hide a
 boundary that a rule measures from either side (`FillLayer.boundaries`: on
