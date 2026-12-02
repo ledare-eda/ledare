@@ -135,12 +135,12 @@ e4_test!(
     run_a_column_unordered_against_rows_of_cells_lowers_over_them
 );
 e4_test!(
-    a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands_beside,
-    run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands_beside
+    a_column_unordered_against_a_row_of_cells_that_fills_its_layer_lowers,
+    run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_lowers
 );
 e4_test!(
-    a_column_that_over_fixes_across_a_cells_reserved_metal_is_refused,
-    run_a_column_that_over_fixes_across_a_cells_reserved_metal_is_refused
+    a_column_that_over_fixes_across_a_cells_interior_lowers_over_it,
+    run_a_column_that_over_fixes_across_a_cells_interior_lowers_over_it
 );
 e4_test!(
     a_column_over_a_cell_that_leaves_its_layer_open_lowers_in_a_mixed_row,
@@ -155,6 +155,6 @@ e4_test!(
     run_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end
 );
 e4_test!(
-    a_track_over_metal_that_a_child_fills_is_kept_off_it,
-    run_a_track_over_metal_that_a_child_fills_is_kept_off_it
+    a_track_over_metal_that_a_child_fills_lowers_over_it,
+    run_a_track_over_metal_that_a_child_fills_lowers_over_it
 );

@@ -84,7 +84,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1a65ddf7599e04c89d2305432162f7524c31514b3b39a96083c0cd3cd8f4ab7f"
+    sha256: "dd9844e20278f3101e9d6fc31eceabb85e407eaf37245a52c7fd4307e7596d15"
     rows: "overflow"
     cell { placed { name: "X3" cell: "double" x: -2250 } }
   }
@@ -116,7 +116,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "dfd75a004708d692b487e2a4347aa145b8715aa0aad44fb1e333d2eb1479aa08"
+    sha256: "de6f7eba486fd026947ca55362c81ac9592d8c6cc80825adde6766128562a788"
     rows: "chain"
     cell { placed { name: "X0" cell: "C299" x: -74900 } }
   }
@@ -2773,7 +2773,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "029843ced2b160441962ee0a7f979a668f5474ef53827fb78f7e1da5e305e066"
+    sha256: "f9c3b9ab02cdece420787e64a930cb2c3784cb57d8c4b52485ceca6ffe6442a3"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2788,7 +2788,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "029843ced2b160441962ee0a7f979a668f5474ef53827fb78f7e1da5e305e066"
+    sha256: "f9c3b9ab02cdece420787e64a930cb2c3784cb57d8c4b52485ceca6ffe6442a3"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2803,7 +2803,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9a05aa9c87a6ca941d402d50efa604d7e1fe60681aef8da353c6409b67a02a65"
+    sha256: "903b5b12ee2b7cb4d1560eaed83c80c4a82272a1c2c0fffde99d4ab3fdae554f"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2818,7 +2818,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9a05aa9c87a6ca941d402d50efa604d7e1fe60681aef8da353c6409b67a02a65"
+    sha256: "903b5b12ee2b7cb4d1560eaed83c80c4a82272a1c2c0fffde99d4ab3fdae554f"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2833,7 +2833,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "68238b89ada32e9358001df2a03c9dbee05d6144aa8a76382dab02ed043eada2"
+    sha256: "62e6e7de15bdae102c178016970e76ac6faf91c95fdf32f227b2b924f17c8445"
     rows: "pair"
     cell {
       placed {
@@ -13659,7 +13659,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "900b48cd5120755b82fd39633f6454f8046d084e6a69c3e53db3588c6644af71"
+    sha256: "c46dc8f4be5c41c9c6b9fe3280312561825f61e30c53794c6b4c023015898f84"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13691,14 +13691,14 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.94 um\nminimum gaps (nm): ()"
     terminal: "refuse"
   }
-  requests: "683733095013f915c638795056867e0ea9526969b2b1a390fbedbe872f74a4e0"
+  requests: "e349e36627cdb534ff59985dfa12a745b912106bf16556724c23aa065cd999e2"
 }
 cases {
   name: "__main__.LoweringTest.test_a_fill_exclusion_names_a_subcell_alike#1"
   stdout {}
   stderr {}
   placed {
-    sha256: "900b48cd5120755b82fd39633f6454f8046d084e6a69c3e53db3588c6644af71"
+    sha256: "c46dc8f4be5c41c9c6b9fe3280312561825f61e30c53794c6b4c023015898f84"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13730,7 +13730,7 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.94 um\nminimum gaps (nm): ()"
     terminal: "refuse"
   }
-  requests: "683733095013f915c638795056867e0ea9526969b2b1a390fbedbe872f74a4e0"
+  requests: "e349e36627cdb534ff59985dfa12a745b912106bf16556724c23aa065cd999e2"
 }
 cases {
   name: "__main__.LoweringTest.test_a_fill_exclusion_names_a_subcell_alike#2"
@@ -13739,7 +13739,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\ndrawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.94 um\nminimum gaps (nm): ()\n"
   }
-  requests: "683733095013f915c638795056867e0ea9526969b2b1a390fbedbe872f74a4e0"
+  requests: "e349e36627cdb534ff59985dfa12a745b912106bf16556724c23aa065cd999e2"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -13826,7 +13826,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "bb610a281b6c60773a46e5f1bfd4c270e71515d97f6c37f9c3b99300dec0277b"
+    sha256: "5c313308c6209bbcf493dcedcea5d19529502c7041966276871f5c52d10d73c1"
     rows: "comparator"
     rows: "arrays"
     cell {
@@ -13839,7 +13839,7 @@ cases {
     }
     lowerings: 1
   }
-  requests: "993173dadc6d4962a418f7b8939c2a2b870f08f5897b41085520150c5007dd61"
+  requests: "7e9955ccfba9ff0ded60c2ee23792da73880da680d38de233802e663b3819195"
 }
 cases {
   name: "__main__.LoweringTest.test_a_pass_through_of_no_contact_is_refused_alike#0"
@@ -13848,7 +13848,7 @@ cases {
   stderr {
     whole: "The layout of //test:dac on gf180mcuD can\'t be drawn from its stick diagram, dac.stk (step draw): nothing that reads the layout can be built until it can.\nno row of this placement has contact \'comparator.XC.missing\'\n"
   }
-  requests: "993173dadc6d4962a418f7b8939c2a2b870f08f5897b41085520150c5007dd61"
+  requests: "7e9955ccfba9ff0ded60c2ee23792da73880da680d38de233802e663b3819195"
 }
 cases {
   name: "__main__.LoweringTest.test_a_pins_length_is_read_as_python_reads_it#0"
@@ -14060,7 +14060,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "97b2226884a5213326a993cfc7254389ad914324fe3050cee8171040c4c9fe84"
+    sha256: "5271f0e888e1587be8ba290ea47d0feb53f636fe140647682999c9d2c89b3ada"
     rows: "whole"
     cell { placed { name: "outer" cell: "drawn_nested_063a67a9072d/outer" } }
   }
@@ -14070,7 +14070,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "e9f1a6d589c713ec1ca6308f40c8197aa498e0cf42e575a2b3d59d8876b62809"
+    sha256: "5d4ee7d6284da84a0e018611de938112d87f0b09c1d345a52d5cb6826ea39908"
     stated: 1
     rows: "whole"
     cell {
@@ -14080,14 +14080,14 @@ cases {
     }
     lowerings: 1
   }
-  requests: "a75a0000bf4bb302a6a28a9e4f919178fbba6d89d05554ea96303987361d7f45"
+  requests: "3ea8adf0243df28c35f785e669969519a7e034c692f91e439572a8ed0ab3de99"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#3"
   stdout {}
   stderr {}
   placed {
-    sha256: "70c2cf0b242081e3ab343666ca59f09ed1e125d7ebfdea2b102c3b8c03ceaf5f"
+    sha256: "4f4de5f0108d9c9ae12256566bb520e4db024e3906360591f0c53b0f999c16c1"
     stated: 1
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14133,13 +14133,13 @@ cases {
     checked { name: "connectivity" }
     terminal: "freeze"
   }
-  requests: "a75a0000bf4bb302a6a28a9e4f919178fbba6d89d05554ea96303987361d7f45"
+  requests: "3ea8adf0243df28c35f785e669969519a7e034c692f91e439572a8ed0ab3de99"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#4"
   stdout {}
   stderr {}
-  requests: "a75a0000bf4bb302a6a28a9e4f919178fbba6d89d05554ea96303987361d7f45"
+  requests: "3ea8adf0243df28c35f785e669969519a7e034c692f91e439572a8ed0ab3de99"
   written {
     flag: "--gds"
     left: FILE
@@ -14196,8 +14196,8 @@ cases {
   written {
     flag: "--lowered-rows"
     left: FILE
-    sha256: "b73f7a06e5aa94a7aeae147ac7a1b1e416d952dfaebe50d98a6be417bbd659f1"
-    size: 1503
+    sha256: "229ad0dc96519400ab2e1c0cbb766ecc5beeb69211f1dfbcc3df883ff79d056d"
+    size: 21539
   }
 }
 cases {
@@ -14221,7 +14221,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "f6a772d1adf3148dcedbcfac7e7bffdf670e0cd2fb871f5058484c18b94d61f3"
+    sha256: "12eadf245ee658cb22e9cfc3045664440b9080426b6a5aace2c6d75b39cb6b2b"
     rows: "core"
     cell {
       placed {
@@ -14239,7 +14239,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "a0c54e6730fab97564057fdbe7774d48dc4b2d27168ba1a7eae14bb34617ff98"
+    sha256: "a296580be09d37db5ece87280b9949a1934a0b7dec7f2e486e1c1a75216f6b54"
     rows: "core"
     cell {
       shapes { name: "m3" count: 5 }
@@ -14254,14 +14254,14 @@ cases {
     }
     lowerings: 1
   }
-  requests: "a2378437b00e38025c9f5fe6b499b6cc71a83cc038d34f53a79738c7ec734a8e"
+  requests: "b27d79f811ac413b6e70c1be7d55ce98a12e57990768ff5443533f90e0a322cf"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#8"
   stdout {}
   stderr {}
   placed {
-    sha256: "6a147b3da75e115f7369a76c5256d79fdd644652a0f3f9a76ca0391cc3bf99b2"
+    sha256: "b8f48b533b1d5668f8eb82cb42416729130b4958dd655bfe10b6f977eb988a79"
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
     rows: "core"
@@ -14302,13 +14302,13 @@ cases {
     checked { name: "connectivity" }
     terminal: "freeze"
   }
-  requests: "a2378437b00e38025c9f5fe6b499b6cc71a83cc038d34f53a79738c7ec734a8e"
+  requests: "b27d79f811ac413b6e70c1be7d55ce98a12e57990768ff5443533f90e0a322cf"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#9"
   stdout {}
   stderr {}
-  requests: "a2378437b00e38025c9f5fe6b499b6cc71a83cc038d34f53a79738c7ec734a8e"
+  requests: "b27d79f811ac413b6e70c1be7d55ce98a12e57990768ff5443533f90e0a322cf"
   written { flag: "--gds" left: NOTHING }
   written {
     flag: "--cells"
@@ -14679,7 +14679,7 @@ cases {
   name: "__main__.LoweringTest.test_a_subcells_own_drawing_writes_its_files_alike#0"
   stdout {}
   stderr {}
-  requests: "78bfa89b7fe97c66c751df84e9d7cadaec29c5bb770dd12d70601dce93a094a0"
+  requests: "23231495e38f9843e0f03b0988f67c9863c323edb002ea616296ebc323bb9320"
   written { flag: "--gds" left: NOTHING }
   written {
     flag: "--cells"
@@ -14732,7 +14732,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "5fb1167130d1387f830be453273db5b99a2e57c5e0b5cd33543a8a41901bf91b"
+    sha256: "39eaa761c068462f4758fed3dc0d8f4c0da18c9972287f5caef46cef78028ede"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14773,7 +14773,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "flatten"
   }
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#1"
@@ -14785,7 +14785,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14806,7 +14806,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "5b0bbbff38cc329be3a0b35c83efef02b27b525335459c8ed3c0437c99c80e33"
+    sha256: "e1979363de8a996f4b763c503e587c9abbcaa29ab95a1662448496454149ba63"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14847,7 +14847,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "flatten"
   }
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#3"
@@ -14859,7 +14859,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14880,7 +14880,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "546d5021a2aa1eac40a4565fbfb7a907281d5aea42eafe2acd812b1b7585d107"
+    sha256: "6e34c8c4ac770b301b43d42f9729bf5fbbf58fb811c6382911aeb57e101d960b"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14921,7 +14921,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "flatten"
   }
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#5"
@@ -14933,7 +14933,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14954,7 +14954,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "686f569ed2f29bb923e3730ef88d70db97c3659e475a8028fed4574336659e37"
+    sha256: "62ee748feeaeed982ca2ed86c393bebc5167f12531443745516de67fa7d7601c"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14995,7 +14995,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "flatten"
   }
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#7"
@@ -15007,7 +15007,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15028,7 +15028,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "6b4ee885c226b9b155ad83c6a8d5ae9f70a7d1a23de2e606045e79d972d1cd81"
+    sha256: "babda72cae994960201dc36d7d0cc3c9bdf3e2cdd45fa8dd909485b466313eab"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15069,7 +15069,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "flatten"
   }
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#9"
@@ -15081,7 +15081,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15123,7 +15123,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "09e92828ef1dbc436db102ec4e9a1a96f62cc0d067006851dc82372e89ce59cb"
+    sha256: "33dc0ea8ba62a7126e5ab9efb5e4b1888db6644c033634c81564673751463ec7"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15164,7 +15164,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "flatten"
   }
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#13"
@@ -15173,7 +15173,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
-  requests: "4aeae2ce987a7a590e7ac0e76323504edb9abbf8bf3a8fc41d34666de3704b7b"
+  requests: "9548197146de716f0da3a6ce3afb9ccdca658075540b5d6805ab8d034532ce00"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15889,7 +15889,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49992b3ec05218c00ecfb23c644481f36898ab50812a24d1cb211986661c5084"
+    sha256: "507f4c06a18e25a516bfddf3241631dcd0f454b26172c0886db737e3e7d4e827"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -15931,14 +15931,14 @@ cases {
     checked { name: "connectivity" }
     terminal: "freeze"
   }
-  requests: "683733095013f915c638795056867e0ea9526969b2b1a390fbedbe872f74a4e0"
+  requests: "e349e36627cdb534ff59985dfa12a745b912106bf16556724c23aa065cd999e2"
 }
 cases {
   name: "__main__.LoweringTest.test_subcells_are_flattened_alike#1"
   stdout {}
   stderr {}
   placed {
-    sha256: "d9f55b8a34866145a6407f1c202c3c1603aa0785c1e972779589872832caac05"
+    sha256: "7a5100075f9a8d512411424151915e4acca308caffb2dd9e4be1a7059f41408e"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -15980,7 +15980,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "freeze"
   }
-  requests: "683733095013f915c638795056867e0ea9526969b2b1a390fbedbe872f74a4e0"
+  requests: "e349e36627cdb534ff59985dfa12a745b912106bf16556724c23aa065cd999e2"
 }
 cases {
   name: "__main__.LoweringTest.test_subcells_are_flattened_alike#2"
@@ -15990,7 +15990,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "16994c63c8ea0bfb1060772759b2bae5e995cc4c059faa5adac32b25ca02a698"
+    sha256: "ebacf68a1b59e59b926d9ebf8a3e7f427ad932d4a52b8233cb8eeb394ca74908"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -16031,7 +16031,7 @@ cases {
     checked { name: "connectivity" }
     terminal: "flatten"
   }
-  requests: "683733095013f915c638795056867e0ea9526969b2b1a390fbedbe872f74a4e0"
+  requests: "e349e36627cdb534ff59985dfa12a745b912106bf16556724c23aa065cd999e2"
 }
 cases {
   name: "__main__.LoweringTest.test_the_drawn_is_written_again_as_python_writes_it#0"

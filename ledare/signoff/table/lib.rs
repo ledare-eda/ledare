@@ -122,6 +122,7 @@ pub mod diode_bias;
 pub mod drc;
 pub mod electromigration;
 pub mod estimates;
+pub mod fill;
 pub mod gate;
 pub mod heading;
 pub mod high_voltage_wells;

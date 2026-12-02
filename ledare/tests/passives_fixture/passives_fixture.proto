@@ -10,6 +10,7 @@ edition = "2023";
 
 package ledare.tests.passives_fixture;
 
+import "ledare/parameters.proto";
 import "ledare/units.proto";
 
 message RcParameters {
@@ -34,4 +35,12 @@ message RcAndRParameters {
 message TwoDiodesParameters {
   DiodeParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
   DiodeParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message CrossedParameters {
+  RcParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  RcParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
+  // Where t's pin stands on the left edge: at the height where X1's fill
+  // holds squares, so that the parent's wire from it crosses them.
+  repeated ledare.EdgePin pins = 3;
 }

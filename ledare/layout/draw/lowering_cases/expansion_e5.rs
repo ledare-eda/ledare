@@ -3,21 +3,22 @@
 
 //! Final 12 tests ported from `ledare/layout/stick/expansion/lowered_test.py`
 //! (9 remaining `LoweredTest` tests + 3 `SubcellReservedTest` tests; MR E5,
-//! `proposals/done/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17). The three of subcells
+//! assert, since proposals/fill_under_parents.md's step 2, that a column
+//! across a subcell's blocks lowers over them.
 //!
 //! All 12 cases send their lowering requests exclusively through production
 //! `draw_lowering::lowered`, which E5's parity gate held at its merge.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use buffa::MessageField;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape};
 use expansion_rust_proto::ledare::stick::Expanded;
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing as graph;
-use lowering_rust_proto::ledare::lowering;
 
-use crate::{LoweredFixture, PDKS, PlacedFixture, SubcellSpec, testdata_path, unlocated_words};
+use crate::{LoweredFixture, PDKS, PlacedFixture, SubcellSpec, testdata_path};
 
 fn ok_lower(fixture: &str, pdk: &str) -> LoweredFixture {
     LoweredFixture::lower(fixture, pdk, false).unwrap_or_else(|err| {
@@ -462,7 +463,12 @@ pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused() {
     );
 }
 
-pub fn run_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block() {
+/// A column across a block that a subcell places, which once was refused
+/// as it stood over the block's fill on m3 (`lowered_test.py`'s
+/// `SubcellReservedTest`), lowers over it: a parent routes over a block on
+/// `m1` to `m5`, where its fill gives way (proposals/fill_under_parents.md,
+/// step 2), and `finish` takes it.
+pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block() {
     let text = std::fs::read_to_string(testdata_path("subcell_reserved"))
         .expect("read subcell_reserved.stk");
     let outer = "def wrap():\n\
@@ -523,47 +529,6 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_b
         ),
     ];
     for pdk in PDKS {
-        let want_unlocated = if pdk == "gf180mcuD" {
-            "\
-c/bottom-planks (m3, bias) and row.wide (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide below c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 30.28 um:
-    order completed: row.wide below c/bottom-planks: row.wide below c/bottom-planks on m3: c.bottom.y >= 30.42 um
-    c.bottom within the cell's bottom edge: $bottom >= c.bottom.y - 0.14 um
-    shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks below row.wide on m3: these 3 can't all hold, as they add up to 0 >= 31.86 um:
-    order completed: c/bottom-planks below row.wide: c/bottom-planks below row.wide on m3: c@strap.bias.planks-c.y <= -0.42 um
-    planks above wide as far as the rules ask: $row.planks >= 30.3 um
-    c@strap.bias.planks-c: native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.14 um
-  c/bottom-planks left of row.wide on m3: these 3 can't all hold, as they add up to 0 >= 14.56 um:
-    order completed: c/bottom-planks left of row.wide: c/bottom-planks left of row.wide on m3: c.bottom.x <= -15.42 um
-    c@strap.bias.planks-c: native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.86 um
-    c/bottom-planks: up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide left of c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 15.36 um:
-    order completed: row.wide left of c/bottom-planks: row.wide left of c/bottom-planks on m3: c.bottom.x >= 15.42 um
-    c/bottom-planks: up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c: native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.06 um
-Change what these rows state, or the explicit path. No detour was chosen."
-        } else {
-            "\
-c/bottom-planks (m3, bias) and row.wide (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide below c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 30.3 um:
-    order completed: row.wide below c/bottom-planks: row.wide below c/bottom-planks on m3: c.bottom.y >= 30.45 um
-    c.bottom within the cell's bottom edge: $bottom >= c.bottom.y - 0.15 um
-    shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks below row.wide on m3: these 3 can't all hold, as they add up to 0 >= 31.88 um:
-    order completed: c/bottom-planks below row.wide: c/bottom-planks below row.wide on m3: c@strap.bias.planks-c.y <= -0.45 um
-    planks above wide as far as the rules ask: $row.planks >= 30.28 um
-    c@strap.bias.planks-c: native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.15 um
-  c/bottom-planks left of row.wide on m3: these 3 can't all hold, as they add up to 0 >= 14.6 um:
-    order completed: c/bottom-planks left of row.wide: c/bottom-planks left of row.wide on m3: c.bottom.x <= -15.45 um
-    c@strap.bias.planks-c: native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.85 um
-    c/bottom-planks: up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide left of c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 15.4 um:
-    order completed: row.wide left of c/bottom-planks: row.wide left of c/bottom-planks on m3: c.bottom.x >= 15.45 um
-    c/bottom-planks: up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c: native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.05 um
-Change what these rows state, or the explicit path. No detour was chosen."
-        };
         for (name, label, case_text, depth, want_mirror, want_rotation) in &cases {
             let tag = format!("subcell_reserved_{pdk}_{label}");
             let spec = SubcellSpec {
@@ -576,10 +541,13 @@ Change what these rows state, or the explicit path. No detour was chosen."
                 opened: &[],
                 shapes: &[],
             };
-            let Err(failed) = LoweredFixture::lower_subcell(&spec) else {
-                panic!("subcell_reserved ({pdk}, {label}) unexpectedly lowered");
-            };
-            let placements: Vec<_> = failed
+            let mut f = LoweredFixture::lower_subcell(&spec).unwrap_or_else(|err| {
+                panic!(
+                    "subcell_reserved ({pdk}, {label}) unexpectedly refused:\n{}",
+                    err.refusal.failure.said()
+                )
+            });
+            let placements: Vec<_> = f
                 .rows
                 .placed_rows
                 .iter()
@@ -597,65 +565,43 @@ Change what these rows state, or the explicit path. No detour was chosen."
                 (*want_mirror, *want_rotation),
                 "pdk={pdk} case={label}: unexpected subcell orientation"
             );
-            let lowering_refusal = failed
-                .refusal
-                .lowering
-                .as_deref()
-                .unwrap_or_else(|| panic!("pdk={pdk} case={label}: expected lowering refusal"));
-            let failure = lowering_refusal
-                .failure
-                .as_ref()
-                .expect("structured failure");
+            // The row's bound stands for no metal of the routing, and gives
+            // the subcell's cell's box.
+            let bound = f.objects()["row.wide"];
             assert!(
-                matches!(
-                    failure.failure,
-                    Some(lowering::failure::Failure::Unproven(_))
-                ),
-                "pdk={pdk} case={label}: expected Unproven, got {:?}",
-                failure.failure
+                !bound
+                    .layers
+                    .iter()
+                    .any(|l| ["m1", "m2", "m3", "m4", "m5"].contains(&l.as_str())),
+                "pdk={pdk} case={label}: {:?}",
+                bound.layers
             );
-            let unlocated = unlocated_words(lowering_refusal);
-            let located = failed.refusal.failure.said();
-            assert_eq!(
-                unlocated, want_unlocated,
-                "pdk={pdk} case={label}: unlocated mismatch"
-            );
-            let wide_line = match *label {
-                "upright" => "                wide := cells(held()),",
-                "mirrored" => r#"                wide := cells(held(), mirrored = ["held"]),"#,
-                "turned" => r#"                wide := cells(held(), turned = {"held": 180}),"#,
-                "quarter" => r#"                wide := cells(held(), turned = {"held": 90}),"#,
-                "nested" => "                wide := cells(wrap()),",
-                other => unreachable!("{other}"),
+            let [cell] = bound.cells.as_slice() else {
+                panic!("pdk={pdk} case={label}: {:?}", bound.cells);
             };
-            let carets = "^".repeat(wide_line.trim().trim_end_matches(',').len());
-            let located_body = want_unlocated
-                .replace("c/bottom-planks", "c/bottom-planks (layout:6:17)")
-                .replace("row.wide", "row.wide (layout:16:17)")
-                .replace("c.bottom ", "c.bottom (layout:6:17) ")
-                .replace(
-                    "c@strap.bias.planks-c:",
-                    "c@strap.bias.planks-c (layout:19:32):",
-                );
-            let want_located = format!(
-                "{located_body}\n\
-Where the diagram writes them:\n\
-layout:6:17: c/bottom-planks: a piece of `c`\n\
-\x20               c := column(\n\
-\x20               ^^^^^^^^^^^^\n\
-layout:16:17: row.wide: the bound of `wide`, as the rows place it\n\
-{wide_line}\n\
-\x20               {carets}\n\
-layout:6:17: c.bottom: the end of `c` at the cell's bottom edge\n\
-\x20               c := column(\n\
-\x20               ^^^^^^^^^^^^\n\
-layout:19:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of \"bias\", which it stands on on its own metal, m3\n\
-\x20               strap(\"bias\", [contacts(planks, \"bias\"), c], layer = \"m3\"),\n\
-\x20                              ^^^^^^^^^^^^^^^^^^^^^^^^"
+            assert_eq!(cell.instance, *name, "pdk={pdk} case={label}");
+            let cell_box = cell_tree::rect(cell.rect.as_option());
+            let run: Vec<Rect> = f
+                .drawn
+                .shapes
+                .iter()
+                .filter_map(|o| {
+                    let s = o.shape.as_option()?;
+                    (o.owner.starts_with("c/") && s.layer == "m3")
+                        .then(|| cell_tree::rect(s.rect.as_option()))
+                })
+                .collect();
+            assert!(
+                run.iter().any(|r| cell_box.x0 < r.x1
+                    && r.x0 < cell_box.x1
+                    && cell_box.y0 < r.y1
+                    && r.y0 < cell_box.y1),
+                "pdk={pdk} case={label}: run={run:?} cell={cell_box:?}"
             );
             assert_eq!(
-                located, want_located,
-                "pdk={pdk} case={label}: located mismatch"
+                f.over_reserved(),
+                Vec::<String>::new(),
+                "pdk={pdk} case={label}"
             );
         }
     }
@@ -715,18 +661,8 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers() {
                 f.objects()["row.wide"].cells
             );
         };
-        assert_eq!(cell_bound.instance, "X5", "mirrored={mirrored}");
-        assert!(
-            cell_bound.layers.iter().any(|l| l == "m3"),
-            "mirrored={mirrored}: {:?}",
-            cell_bound.layers
-        );
-        assert!(
-            !cell_bound.layers.iter().any(|l| l == "m4"),
-            "mirrored={mirrored}: {:?}",
-            cell_bound.layers
-        );
-        let cell_box = cell_tree::rect(cell_bound.rect.as_option());
+        assert_eq!(cell_bound.instance, "held", "mirrored={mirrored}");
+        let held_box = cell_tree::rect(cell_bound.rect.as_option());
 
         let placements: Vec<_> = f
             .rows
@@ -752,17 +688,14 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers() {
             rotation: want_rotation,
             mirror: want_mirror,
         };
-        assert_eq!(
-            cell_box,
-            requested.rect(&Rect::new(60_000, 0, 90_000, 30_000)),
-            "mirrored={mirrored}"
-        );
+        let cell_box = requested.rect(&Rect::new(60_000, 0, 90_000, 30_000));
         assert_eq!(
             (cell_box.x0, cell_box.x1),
             want_x,
             "mirrored={mirrored}: cell_box={cell_box:?}"
         );
         let held = requested.rect(&Rect::new(0, 0, 90_000, 30_000));
+        assert_eq!(held_box, held, "mirrored={mirrored}");
         assert_eq!(
             (held.x0, held.x1),
             (-45_000, 45_000),
@@ -787,15 +720,6 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers() {
             !inside.is_empty(),
             "mirrored={mirrored}: run={run:?} held={held:?}"
         );
-        for r in &run {
-            assert!(
-                !(cell_box.x0 < r.x1
-                    && r.x0 < cell_box.x1
-                    && cell_box.y0 < r.y1
-                    && r.y0 < cell_box.y1),
-                "mirrored={mirrored}: r={r:?} overlaps cell_box={cell_box:?}"
-            );
-        }
         assert_eq!(
             f.over_reserved(),
             Vec::<String>::new(),
@@ -826,29 +750,22 @@ pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers(
             err.refusal.failure.said()
         )
     });
+    // The row's bound stands for no metal of the routing, whatever its
+    // blocks leave open, and gives the subcell's cell's box.
     let row_mixed = f.objects()["row.mixed"];
     assert!(
-        row_mixed.layers.iter().any(|l| l == "m3"),
+        !row_mixed
+            .layers
+            .iter()
+            .any(|l| ["m1", "m2", "m3", "m4", "m5"].contains(&l.as_str())),
         "{:?}",
         row_mixed.layers
     );
-    let boxes: BTreeMap<&str, Rect> = row_mixed
-        .cells
-        .iter()
-        .map(|c| (c.instance.as_str(), cell_tree::rect(c.rect.as_option())))
-        .collect();
-    assert_eq!(boxes.keys().copied().collect::<Vec<_>>(), vec!["XK", "XV"]);
-    let layers: HashMap<&str, &[String]> = row_mixed
-        .cells
-        .iter()
-        .map(|c| (c.instance.as_str(), c.layers.as_slice()))
-        .collect();
-    assert!(
-        !layers["XK"].iter().any(|l| l == "m3"),
-        "{:?}",
-        layers["XK"]
-    );
-    assert!(layers["XV"].iter().any(|l| l == "m3"), "{:?}", layers["XV"]);
+    let [cell] = row_mixed.cells.as_slice() else {
+        panic!("{:?}", row_mixed.cells);
+    };
+    assert_eq!(cell.instance, "held");
+    let held = cell_tree::rect(cell.rect.as_option());
     let run: Vec<Rect> = f
         .drawn
         .shapes
@@ -860,11 +777,10 @@ pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers(
         })
         .collect();
     assert!(!run.is_empty(), "c draws nothing on m3");
-    let xk = boxes["XK"];
     assert!(
         run.iter()
-            .any(|r| xk.x0 < r.x1 && r.x0 < xk.x1 && r.y0 < xk.y1),
-        "run={run:?} xk={xk:?}"
+            .any(|r| held.x0 < r.x1 && r.x0 < held.x1 && r.y0 < held.y1),
+        "run={run:?} held={held:?}"
     );
     assert_eq!(f.over_reserved(), Vec::<String>::new());
 }

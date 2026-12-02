@@ -166,7 +166,7 @@ fn a_blocks_lines_in_order() {
         Family::ELECTROMIGRATION
     );
     assert_eq!(found[at("Antenna (listed)")].family, Family::DECK);
-    // Every family's lines: LVS, DRC, the deck's, the gaps', G13's and the
+    // Every family's lines: LVS, DRC, the deck's, the gaps', the fill's, G13's and the
     // rows', the sign-off report's hazards and those that the PDK answers
     // unchecked, a guideline's through `as_guideline`, the matching lines,
     // symmetry and the drops, the spec, the voltage rows, Unlisted of an
@@ -178,6 +178,7 @@ fn a_blocks_lines_in_order() {
             Family::DRC,
             Family::DECK,
             Family::GAPS_ALIKE,
+            Family::FILL_REMOVED,
             Family::G13,
             Family::ROWS,
             Family::SIGNOFF,

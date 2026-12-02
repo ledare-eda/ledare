@@ -53,8 +53,8 @@ fn a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused() {
 }
 
 #[test]
-fn a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block() {
-    expansion_e5::run_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block();
+fn a_column_across_a_block_that_a_subcell_places_lowers_over_the_block() {
+    expansion_e5::run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block();
 }
 
 #[test]

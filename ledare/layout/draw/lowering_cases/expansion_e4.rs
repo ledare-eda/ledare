@@ -270,10 +270,12 @@ pub fn run_a_column_on_a_cells_pin_on_its_own_metal_lowers_within_the_pin() {
     assert!(fill_layers.contains(&"m3"), "fill layers: {fill_layers:?}");
     assert_eq!(f.over_reserved(), Vec::<String>::new());
 
-    // The same column beside the pin, over XV's inside.
+    // The same column beside the pin, over XV's inside: taken, as a
+    // parent's metal stands over a block's fill on m1 to m5, which gives
+    // way to it; of diffusion there, refused.
     let beside = Rect::new(pin.x1, r.y0, pin.x1 + r.x1 - r.x0, r.y1);
-    f.drawing.cell.shapes.push(cell_rust_proto::ledare::Shape {
-        layer: "m3".into(),
+    let shape = |layer: &str| cell_rust_proto::ledare::Shape {
+        layer: layer.into(),
         net: "vss".into(),
         rect: MessageField::some(cell_rust_proto::ledare::Rect {
             x0: beside.x0,
@@ -283,15 +285,19 @@ pub fn run_a_column_on_a_cells_pin_on_its_own_metal_lowers_within_the_pin() {
             ..Default::default()
         }),
         ..Default::default()
-    });
+    };
+    f.drawing.cell.shapes.push(shape("m3"));
+    assert_eq!(f.over_reserved(), Vec::<String>::new());
+    f.drawing.cell.shapes.push(shape("diff"));
     let problems = f.over_reserved();
     let [refused] = problems.as_slice() else {
         panic!("expected 1 over_reserved problem, got {problems:?}");
     };
     assert_eq!(
         refused,
-        "m3 at (0.2, 0)-(0.5, 2.4) um is over XV (strip_5e64a141ef2b), whose own fill is on m3: \
-         route over a block on a layer that it leaves open (Layout.leave_open)"
+        "diff at (0.2, 0)-(0.5, 2.4) um is over XV (strip_5e64a141ef2b), whose own fill is on \
+         diff, which gives way to a parent's metal only on the metals that blocks route on: \
+         route over a block on those, or on a layer that it leaves open (Layout.leave_open)"
     );
 }
 
@@ -1121,19 +1127,22 @@ pub fn run_a_column_unordered_against_rows_of_cells_lowers_over_them() {
     );
 }
 
-pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands_beside() {
+/// A column unordered against a row of cells whose cell fills its layer,
+/// which once stood beside the row, kept off the cell's fill: it takes no
+/// order against the row's bound, which stands for no metal of the
+/// routing, and keeps the spaces of the cells' own shapes on its layer,
+/// objects of their own (proposals/fill_under_parents.md, step 2).
+pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_lowers() {
     for pdk in PDKS {
         let mut f = ok_lower("cells_unordered_beside", pdk);
         assert!(
-            f.drawn.orders.iter().any(|o| {
+            !f.drawn.orders.iter().any(|o| {
                 o.items.iter().any(|i| i == "row.wide")
                     && o.items.iter().any(|i| i.starts_with("c/"))
-                    && o.layers == vec!["m3"]
             }),
             "{pdk}: {:?}",
             f.drawn.orders
         );
-        let bound = cell_tree::rect(f.objects()["row.wide"].rect.as_option());
         let run: Vec<Rect> = f
             .drawn
             .shapes
@@ -1145,162 +1154,43 @@ pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands
             })
             .collect();
         assert!(!run.is_empty(), "{pdk}: c draws nothing on m3");
-        for r in &run {
-            assert!(r.x1 <= bound.x0, "{pdk}: ({r}, {bound})");
-        }
         assert_eq!(f.over_reserved(), Vec::<String>::new(), "{pdk}");
     }
 }
 
-pub fn run_a_column_that_over_fixes_across_a_cells_reserved_metal_is_refused() {
-    let expected = [
-        (
-            "gf180mcuD",
-            "\
-c/bottom-planks (m3, bias) and row.wide (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide below c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 30.28 um:
-    order completed: row.wide below c/bottom-planks: row.wide below c/bottom-planks on m3: c.bottom.y >= 30.42 um
-    c.bottom within the cell's bottom edge: $bottom >= c.bottom.y - 0.14 um
-    shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks below row.wide on m3: these 3 can't all hold, as they add up to 0 >= 31.86 um:
-    order completed: c/bottom-planks below row.wide: c/bottom-planks below row.wide on m3: c@strap.bias.planks-c.y <= -0.42 um
-    planks above wide as far as the rules ask: $row.planks >= 30.3 um
-    c@strap.bias.planks-c: native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.14 um
-  c/bottom-planks left of row.wide on m3: these 3 can't all hold, as they add up to 0 >= 14.56 um:
-    order completed: c/bottom-planks left of row.wide: c/bottom-planks left of row.wide on m3: c.bottom.x <= -15.42 um
-    c@strap.bias.planks-c: native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.86 um
-    c/bottom-planks: up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide left of c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 15.36 um:
-    order completed: row.wide left of c/bottom-planks: row.wide left of c/bottom-planks on m3: c.bottom.x >= 15.42 um
-    c/bottom-planks: up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c: native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.06 um
-Change what these rows state, or the explicit path. No detour was chosen.",
-            "\
-c/bottom-planks (cells_unordered_across.stk:16:17) (m3, bias) and row.wide (cells_unordered_across.stk:26:17) (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide (cells_unordered_across.stk:26:17) that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 30.28 um:
-    order completed: row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.y >= 30.42 um
-    c.bottom (cells_unordered_across.stk:16:17) within the cell's bottom edge: $bottom >= c.bottom.y - 0.14 um
-    shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 31.86 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: c@strap.bias.planks-c.y <= -0.42 um
-    planks above wide as far as the rules ask: $row.planks >= 30.3 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.14 um
-  c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 14.56 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: c.bottom.x <= -15.42 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.86 um
-    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 15.36 um:
-    order completed: row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.x >= 15.42 um
-    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.06 um
-Change what these rows state, or the explicit path. No detour was chosen.
-Where the diagram writes them:
-cells_unordered_across.stk:16:17: c/bottom-planks: a piece of `c`
-                c := column(
-                ^^^^^^^^^^^^
-cells_unordered_across.stk:26:17: row.wide: the bound of `wide`, as the rows place it
-                wide := cells(\"X5\"),
-                ^^^^^^^^^^^^^^^^^^^
-cells_unordered_across.stk:16:17: c.bottom: the end of `c` at the cell's bottom edge
-                c := column(
-                ^^^^^^^^^^^^
-cells_unordered_across.stk:29:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of \"bias\", which it stands on on its own metal, m3
-                strap(\"bias\", [contacts(planks, \"bias\"), c], layer = \"m3\"),
-                               ^^^^^^^^^^^^^^^^^^^^^^^^",
-        ),
-        (
-            "sky130A",
-            "\
-c/bottom-planks (m3, bias) and row.wide (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide below c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 30.3 um:
-    order completed: row.wide below c/bottom-planks: row.wide below c/bottom-planks on m3: c.bottom.y >= 30.45 um
-    c.bottom within the cell's bottom edge: $bottom >= c.bottom.y - 0.15 um
-    shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks below row.wide on m3: these 3 can't all hold, as they add up to 0 >= 31.88 um:
-    order completed: c/bottom-planks below row.wide: c/bottom-planks below row.wide on m3: c@strap.bias.planks-c.y <= -0.45 um
-    planks above wide as far as the rules ask: $row.planks >= 30.28 um
-    c@strap.bias.planks-c: native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.15 um
-  c/bottom-planks left of row.wide on m3: these 3 can't all hold, as they add up to 0 >= 14.6 um:
-    order completed: c/bottom-planks left of row.wide: c/bottom-planks left of row.wide on m3: c.bottom.x <= -15.45 um
-    c@strap.bias.planks-c: native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.85 um
-    c/bottom-planks: up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide left of c/bottom-planks on m3: these 3 can't all hold, as they add up to 0 >= 15.4 um:
-    order completed: row.wide left of c/bottom-planks: row.wide left of c/bottom-planks on m3: c.bottom.x >= 15.45 um
-    c/bottom-planks: up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c: native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.05 um
-Change what these rows state, or the explicit path. No detour was chosen.",
-            "\
-c/bottom-planks (cells_unordered_across.stk:16:17) (m3, bias) and row.wide (cells_unordered_across.stk:26:17) (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide (cells_unordered_across.stk:26:17) that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 30.3 um:
-    order completed: row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.y >= 30.45 um
-    c.bottom (cells_unordered_across.stk:16:17) within the cell's bottom edge: $bottom >= c.bottom.y - 0.15 um
-    shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 31.88 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: c@strap.bias.planks-c.y <= -0.45 um
-    planks above wide as far as the rules ask: $row.planks >= 30.28 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.15 um
-  c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 14.6 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: c.bottom.x <= -15.45 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.85 um
-    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 15.4 um:
-    order completed: row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.x >= 15.45 um
-    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.05 um
-Change what these rows state, or the explicit path. No detour was chosen.
-Where the diagram writes them:
-cells_unordered_across.stk:16:17: c/bottom-planks: a piece of `c`
-                c := column(
-                ^^^^^^^^^^^^
-cells_unordered_across.stk:26:17: row.wide: the bound of `wide`, as the rows place it
-                wide := cells(\"X5\"),
-                ^^^^^^^^^^^^^^^^^^^
-cells_unordered_across.stk:16:17: c.bottom: the end of `c` at the cell's bottom edge
-                c := column(
-                ^^^^^^^^^^^^
-cells_unordered_across.stk:29:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of \"bias\", which it stands on on its own metal, m3
-                strap(\"bias\", [contacts(planks, \"bias\"), c], layer = \"m3\"),
-                               ^^^^^^^^^^^^^^^^^^^^^^^^",
-        ),
-    ];
-    for (pdk, want_unlocated, want_located) in expected {
-        let err = LoweredFixture::lower("cells_unordered_across", pdk, false)
-            .err()
-            .unwrap_or_else(|| panic!("cells_unordered_across ({pdk}) must be refused"));
-        let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
-            panic!("{pdk}: expected Refused, got {:?}", err.refusal.failure);
-        };
-        let lowering_refusal = err
-            .refusal
-            .lowering
-            .as_deref()
-            .unwrap_or_else(|| panic!("{pdk}: missing structured lowering refusal"));
-        let failure = lowering_refusal
-            .failure
-            .as_ref()
-            .expect("structured lowering failure");
-        let Some(lowering::failure::Failure::Unproven(unproven)) = &failure.failure else {
-            panic!("{pdk}: expected Unproven, got {failure:?}");
-        };
-        let Some(lowering::unproven::Lacking::Unseparated(unsep)) = &unproven.lacking else {
-            panic!("{pdk}: expected Unseparated, got {:?}", unproven.lacking);
-        };
-        assert_eq!(unsep.first, "c/bottom-planks", "{pdk}");
-        assert_eq!(unsep.second, "row.wide", "{pdk}");
-        assert_eq!(unsep.first_layer, "m3", "{pdk}");
-        assert_eq!(unsep.second_layer, "m3", "{pdk}");
-        assert_eq!(unsep.first_net, "bias", "{pdk}");
-        assert_eq!(unsep.second_net, "", "{pdk}");
-        assert_eq!(unlocated_words(lowering_refusal), want_unlocated, "{pdk}");
-        assert_eq!(words, want_located, "{pdk}");
+/// A column that `over` fixes across a cell's interior, which once was
+/// refused as it stood over the cell's fill on m3, lowers over it, and
+/// `finish` takes it (proposals/fill_under_parents.md, step 2).
+pub fn run_a_column_that_over_fixes_across_a_cells_interior_lowers_over_it() {
+    for pdk in PDKS {
+        let mut f = ok_lower("cells_unordered_across", pdk);
+        let bound = cell_tree::rect(f.objects()["row.wide"].rect.as_option());
+        let run: Vec<Rect> = f
+            .drawn
+            .shapes
+            .iter()
+            .filter_map(|o| {
+                let s = o.shape.as_option()?;
+                (o.owner.starts_with("c/") && s.layer == "m3")
+                    .then(|| cell_tree::rect(s.rect.as_option()))
+            })
+            .collect();
+        assert!(
+            run.iter()
+                .any(|r| bound.x0 < r.x1 && r.x0 < bound.x1 && bound.y0 < r.y1 && r.y0 < bound.y1),
+            "{pdk}: {run:?} vs {bound}"
+        );
+        assert_eq!(f.over_reserved(), Vec::<String>::new(), "{pdk}");
     }
 }
 
 pub fn run_a_column_over_a_cell_that_leaves_its_layer_open_lowers_in_a_mixed_row() {
     let mut f = ok_lower("cells_mixed_layers", "sky130A");
     let mixed = f.objects()["row.mixed"];
+    // The row's bound stands for no metal of the routing, though a cell of
+    // it states none of them open.
     assert!(
-        mixed.layers.iter().any(|l| l == "m3"),
+        !mixed.layers.iter().any(|l| l == "m3"),
         "row.mixed layers: {:?}",
         mixed.layers
     );
@@ -1381,58 +1271,20 @@ pub fn run_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end() 
     }
 }
 
-pub fn run_a_track_over_metal_that_a_child_fills_is_kept_off_it() {
-    let err = LoweredFixture::lower("cells_reserved", "gf180mcuD", false)
-        .err()
-        .expect("cells_reserved (gf180mcuD) must be refused");
-    let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
-        panic!("expected Refused, got {:?}", err.refusal.failure);
-    };
-    let lowering_refusal = err
-        .refusal
-        .lowering
-        .as_deref()
-        .expect("missing structured lowering refusal");
-    let failure = lowering_refusal
-        .failure
-        .as_ref()
-        .expect("structured lowering failure");
-    let Some(lowering::failure::Failure::Conflict(cf)) = &failure.failure else {
-        panic!("expected Conflict, got {failure:?}");
-    };
-    let conflict = cf.conflict.as_option().expect("conflict payload");
-    let reasons: Vec<&str> = conflict.rows.iter().map(|r| r.reason.as_str()).collect();
-    assert_eq!(
-        reasons,
-        vec![
-            "above(t_bias, wide): t_bias.bias/wide.X5.p.0-wide.X5.p.1 above row.wide on m3",
-            "t_bias.bias/wide.X5.p.0.via at wide.X5.p.0",
-            "wide.X5.p.0: native m2 pin window upper y",
-        ]
+/// A row of cells' own track over metal that its child fills, landed on
+/// the child's pins, which once its order against the row's bound held off
+/// the child and the lowering refused: it takes no order against its own
+/// row and lowers over it, and `finish` takes it
+/// (proposals/fill_under_parents.md, step 2, Open questions 2).
+pub fn run_a_track_over_metal_that_a_child_fills_lowers_over_it() {
+    let mut f = ok_lower("cells_reserved", "gf180mcuD");
+    assert!(
+        !f.graph.orders.iter().any(|o| {
+            o.items.iter().any(|i| i == "row.wide")
+                && o.items.iter().any(|i| i.starts_with("t_bias"))
+        }),
+        "{:?}",
+        f.graph.orders
     );
-    let want_unlocated = "\
-contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 15.16 um:
-  above(t_bias, wide): t_bias.bias/wide.X5.p.0-wide.X5.p.1 above row.wide on m3: t_bias.bias/wide.X5.p.0.via.y >= 30.42 um
-  t_bias.bias/wide.X5.p.0.via at wide.X5.p.0: wide.X5.p.0.y = t_bias.bias/wide.X5.p.0.via.y
-  wide.X5.p.0: native m2 pin window upper y: wide.X5.p.0.y <= 15.26 um";
-    let want_located = "\
-contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 15.16 um:
-  above(t_bias, wide): t_bias.bias/wide.X5.p.0-wide.X5.p.1 (cells_reserved.stk:14:46) above row.wide (cells_reserved.stk:12:17) on m3: t_bias.bias/wide.X5.p.0.via.y >= 30.42 um
-  t_bias.bias/wide.X5.p.0.via (cells_reserved.stk:14:59) at wide.X5.p.0 (cells_reserved.stk:14:59): wide.X5.p.0.y = t_bias.bias/wide.X5.p.0.via.y
-  wide.X5.p.0 (cells_reserved.stk:14:59): native m2 pin window upper y: wide.X5.p.0.y <= 15.26 um
-Where the diagram writes them:
-cells_reserved.stk:12:17: row.wide: the bound of `wide`, as the rows place it
-                wide := cells(
-                ^^^^^^^^^^^^^^
-cells_reserved.stk:14:46: t_bias.bias/wide.X5.p.0-wide.X5.p.1: a piece of the wire of \"bias\" on `t_bias`
-                    above = [t_bias := track(wire(\"bias\", contacts(wide, \"bias\"), layer = \"m3\"))],
-                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_reserved.stk:14:59: t_bias.bias/wide.X5.p.0.via: the via of the wire of \"bias\" on `t_bias` on one of `wide`'s pins of \"bias\"
-                    above = [t_bias := track(wire(\"bias\", contacts(wide, \"bias\"), layer = \"m3\"))],
-                                                          ^^^^^^^^^^^^^^^^^^^^^^
-cells_reserved.stk:14:59: wide.X5.p.0: one of `wide`'s pins of \"bias\"
-                    above = [t_bias := track(wire(\"bias\", contacts(wide, \"bias\"), layer = \"m3\"))],
-                                                          ^^^^^^^^^^^^^^^^^^^^^^";
-    assert_eq!(unlocated_words(lowering_refusal), want_unlocated);
-    assert_eq!(words, want_located);
+    assert_eq!(f.over_reserved(), Vec::<String>::new());
 }

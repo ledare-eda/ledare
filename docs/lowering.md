@@ -252,31 +252,21 @@ routing it joins, before it solves anything, and a drawn cut on metal that the
 drawing joins to the pin's, through metal drawn before the routing, a contact
 that the graph leaves out, a fill or a touching wire, as drawn; a pin that a
 meet joins to another refuses what the other refuses. A row of cells' bound
-gives its cells too (`Object.cells`), each its instance, its box and the layers
-that it doesn't leave open; a subcell, whose box is no block's, gives each block
-that it places instead, at any depth, where it stands, with the layers that the
-block's own cell doesn't leave open; and on each layer that the PDK fills and a
-cell doesn't leave open, no shape of the routing stands over what of that cell's
-box its fill may reach, the box within the ring that the fill keeps clear at its
-edge (`FillLayer.edge_nm`), but within one of the row's pins on that layer, on
-each side where the pin stops short of the region's edge: a column on a pin, a
-via's pad at a pin and a continued rail stand so, and the seam between two cells
-is no cell's. The proof holds it for every shape, ordered or not, by the
-differences, and the drawing again on its final geometry; where the differences
-prove a shape, a choice via's at every way of its cuts, neither clear of a cell
-nor on a pin, the order completion offers its relations to the bound, so that a
-column that can stand beside the row does, and one whose joins hold it over a
-cell is refused, an Unproven that names the shape, the bound and the cell, by
-the row's reserved metal. With `layers=["m2"]` an order separates only their
-shapes on the same one of those layers, and any of their shapes from a layerless
-object such as a rail: where they face. The layer names may include cuts, for
-example `layers=["via1"]`, to order the cuts while allowing their metal pads to
-overlap. An item with no shape on the order's layers is refused, since the order
-would separate nothing. Shapes the order no longer separates are still checked,
-and an unproven separation is still an error. A shape drawn before the routing
-is held by the smallest object whose rectangle contains it of those that stand
-for its layer, none of no layer, and completion orders a route against that
-holder.
+stands for none of the routing's metals, `m1` to `m5`, which every cell leaves
+open, so that the routing may stand over a cell there, the cell's fill giving
+way to it in the parent's layout; the cell's own shapes there are objects of
+their own, each with its space, and, where less, the space that its own net's
+shapes keep from it (`Object.net_spaces`), which the orders, the order
+completion and the proof read of a shape of the object's net. With
+`layers=["m2"]` an order separates only their shapes on the same one of those
+layers, and any of their shapes from a layerless object such as a rail: where
+they face. The layer names may include cuts, for example `layers=["via1"]`, to
+order the cuts while allowing their metal pads to overlap. An item with no shape
+on the order's layers is refused, since the order would separate nothing. Shapes
+the order no longer separates are still checked, and an unproven separation is
+still an error. A shape drawn before the routing is held by the smallest object
+whose rectangle contains it of those that stand for its layer, none of no layer,
+and completion orders a route against that holder.
 
 A within holds an item within an object across x, which no order can, as an
 order keeps two things apart: graph.py's
@@ -749,20 +739,18 @@ An order keeps the layer's wide-metal space from a segment at least the layer's
 wide width (`LayoutRules`' `wide_width_nm`, 3.000 um on sky130A, inclusive, as
 its sign-off deck holds HugeM, and 10.005 um on gf180mcuD), as its length is
 free, from another shape of its layer and from an object that stands for that
-layer, alone, as a child's shape on a layer that the child leaves open does, or
-among others, as a row's bound does; an object keeps its own space
-(`Object.spaces`), a child's shape the wide metal's where it is wide, and a row
-of cells' bound, on each metal and cut of the routing that it stands for, the
-largest space any rule asks between a layer that its cells fill and that one, as
-at a seam between two cells, less that layer's inset from the bound's edge, but
-on the routing's own metal what each of the cells' shapes there asks by its
-piece, the wide metal's from wide metal alone, less its own inset; two cells
-across a seam, side by side or one above the other, still keep the seam's
-table's space whatever their metal's width. The proof measures the shapes as
-drawn, each rectangle by its own width, and a stub of a wide plate whose metal
-the decks hold to the wide metal's space as they hold it (`Layer.wide_stubs`):
-on gf180mcuD's m5, whole (MT.2b), an order reads a shape at the widest width of
-its piece of metal as the graph joins it (`placing::PieceWidths`) and the proof
+layer, alone, as a child's shape on `m1` to `m5` does, or among others, as a
+row's bound does; an object keeps its own space (`Object.spaces`), a child's
+shape the wide metal's where it is wide, and a row of cells' bound, on each cut
+of the routing that it stands for, the largest space any rule asks between a
+layer that its cells don't leave open and that one, as at a seam between two
+cells, less that layer's inset from the bound's edge; two cells across a seam,
+side by side or one above the other, still keep the seam's table's space
+whatever their metal's width. The proof measures the shapes as drawn, each
+rectangle by its own width, and a stub of a wide plate whose metal the decks
+hold to the wide metal's space as they hold it (`Layer.wide_stubs`): on
+gf180mcuD's m5, whole (MT.2b), an order reads a shape at the widest width of its
+piece of metal as the graph joins it (`placing::PieceWidths`) and the proof
 proves the space; on sky130A's m1 to m4, within a halo of the space (m3.3c and
 its siblings), which today's orders, of whole footprints, don't keep, the proof
 measures the held metal as drawn and refuses it, as it does two shapes drawn

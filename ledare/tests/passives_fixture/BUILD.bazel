@@ -20,7 +20,10 @@ _PDKS = ("gf180mcuD", "sky130A")
 proto_library(
     name = "passives_fixture_proto",
     srcs = ["passives_fixture.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
 )
 
 py_proto_library(
@@ -134,6 +137,98 @@ ledare_block(
             "diode_exceptions.txtpb",
         ),
     )
+]
+
+# A parent's wire through a placed block's interior: two RCs, X1 mirrored,
+# and t's wire on m5 from the parent's left edge across X1 to X1's b, at the
+# height where rc's fill holds squares on m5 (rc frame 26 to 33.5 um on
+# gf180mcuD, 30.6 to 35.6 um on sky130A, the cell's bottom 1.83 and 3.01 um
+# below the parent's y = 0), so that X1's fill gives way to it and X2's stays
+# whole (crossed_test).
+ledare_block(
+    name = "crossed",
+    children = {
+        "first": ":rc",
+        "second": ":rc",
+    },
+    exceptions = "rc_exceptions.txtpb",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "crossed.stk",
+    layout_golden = "crossed_layout_golden.txtpb",
+    parameters = {
+        pdk: {"pins": [{
+            "at": {"nm": at},
+            "port": "t",
+        }]}
+        for pdk, at in (
+            ("gf180mcuD", 33000),
+            ("sky130A", 36000),
+        )
+    },
+    parameters_type = "ledare.tests.passives_fixture.CrossedParameters",
+    schematic = "crossed.schi.star",
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":fixture_descriptors",
+        parameters_type = "ledare.tests.passives_fixture.CrossedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "crossed.spec",
+        types = [],
+    ),
+    deps = [":passives_fixture_py_pb2"],
+)
+
+# What the fill left out of each of crossed's placements, which crossed_test
+# reads beside its filled GDS.
+[
+    filegroup(
+        name = "crossed_%s_fill_removed" % pdk,
+        srcs = [":crossed_%s_layout" % pdk],
+        output_group = "fill_removed",
+    )
+    for pdk in _PDKS
+]
+
+# That crossed's placements hold different fill, X1's less the squares
+# under t's wire, which its sign-off lists and its extraction keeps on t; and
+# that a square put back is refused: on gf180mcuD, one beside the wire by
+# DRC (DM5.3), and on each process, one on it by the extraction
+# (crossed_test.py). Medium: a DRC run and two extractions on gf180mcuD.
+[
+    py_test(
+        name = "crossed_test_" + pdk,
+        size = "medium",
+        srcs = ["crossed_test.py"],
+        args = [
+            "--pdk=" + pdk,
+            "--magic=$(rlocationpath //third_party/magic)",
+            "--gds=$(rlocationpath :crossed_%s.gds)" % pdk,
+            "--fill_removed=$(rlocationpath :crossed_%s_fill_removed)" % pdk,
+            "--signoff=$(rlocationpath :crossed_%s_signoff_report.binpb)" % pdk,
+            "--extracted=$(rlocationpath :crossed_%s_extracted.spice)" % pdk,
+        ],
+        data = [
+            ":crossed_%s.gds" % pdk,
+            ":crossed_%s_extracted.spice" % pdk,
+            ":crossed_%s_fill_removed" % pdk,
+            ":crossed_%s_signoff_report.binpb" % pdk,
+            "//third_party/magic",
+        ],
+        main = "crossed_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            "//ledare/layout:extraction_check",
+            "//ledare/layout/fill:fill_removed_py_pb2",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_descriptor",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff:report_py_pb2",
+            "//ledare/signoff/drc:drc_check",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
 ]
 
 # What the build wrote of two_diodes, which passives_check_test reads: the

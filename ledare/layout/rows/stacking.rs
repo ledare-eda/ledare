@@ -94,7 +94,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use devices::mos;
 use devices::passives::Drawing;
 use devices::{Rect, Shape, floor};
-use pdk_rust_proto::ledare::Cut;
+use pdk_rust_proto::ledare::{CapacitorLayout, Cut};
 use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
@@ -253,6 +253,40 @@ pub(crate) fn own_spaces(tech: &Tech, least_rows: LeastRows, shapes: &[Shape]) -
     )
 }
 
+/// Of `shapes`, a cell's, the space that the routing's shapes of each one's
+/// own net keep from it, which no turn changes
+/// ([`crate::instances::Open::net_space`]): what the decks ask between two
+/// shapes of its layer whatever their nets, its layer's least space
+/// (`spacing::layer_space`), and more from wide metal, by the rectangle's
+/// own width as `spacing::obstacles_of` sizes it and by its piece
+/// ([`wide_metal`]), as gf180mcuD's M*.2a and M*.2b check them; and a MIM
+/// capacitor's bottom plate's space where its decks grow the plate and hold
+/// it from every shape of its metal, its own net's included
+/// (`Capacitor.plate_reach_nm`, gf180mcuD's MIMTM.1), of every shape of the
+/// plate's piece, as [`bottom_plates`] gives it, more than the grown plate
+/// asks, never less; but not Ledare's relaxed space (`Tech::drawn_space`),
+/// which the layout keeps between two nets' metal alone, nor a bottom
+/// plate's that the decks ask of unrelated metal alone (sky130A's
+/// capm.11), as the lowering keeps two of its own shapes of one net
+/// (`proofs::check_separation`).
+pub(crate) fn own_net_spaces(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>> {
+    let wide = wide_metal(tech, shapes)?;
+    let grown = plates_of(tech, shapes, |c| c.plate_reach_nm > 0);
+    let mut found = Vec::with_capacity(shapes.len());
+    for ((s, wide), grown) in shapes.iter().zip(wide).zip(grown) {
+        let mut space = spacing::layer_space(tech, &s.layer, &s.layer)?;
+        if !tech.is_cut(&s.layer) {
+            // One past 64 bits is past every wide metal's width, as
+            // `spacing::obstacles_of` reads it.
+            let side = |found: Option<i64>| found.unwrap_or(i64::MAX);
+            let narrow = side(s.rect.checked_width()).min(side(s.rect.checked_height()));
+            space = space.max(tech.wide_space(&s.layer, narrow)?);
+        }
+        found.push(space.max(wide).max(grown));
+    }
+    Ok(found)
+}
+
 /// Of `shapes`, a cell's or several cells' where they stand, the space
 /// that a MIM capacitor's bottom plate keeps from other metal of its layer
 /// for each shape of the plate, 0 for any other: a piece of the shapes on a
@@ -262,8 +296,13 @@ pub(crate) fn own_spaces(tech: &Tech, least_rows: LeastRows, shapes: &[Shape]) -
 /// only where a shape overlaps the top plate); other metal of the layer,
 /// which joins no top plate's, isn't, though its cell draws a capacitor.
 pub(crate) fn bottom_plates(tech: &Tech, shapes: &[Shape]) -> Vec<i64> {
+    plates_of(tech, shapes, |_| true)
+}
+
+/// [`bottom_plates`] of the capacitors that `which` takes alone.
+fn plates_of(tech: &Tech, shapes: &[Shape], which: impl Fn(&CapacitorLayout) -> bool) -> Vec<i64> {
     let mut spaces = vec![0; shapes.len()];
-    for c in &tech.pdk().layout.capacitors {
+    for c in tech.pdk().layout.capacitors.iter().filter(|c| which(c)) {
         let plates: Vec<Rect> = shapes
             .iter()
             .filter(|s| s.layer == c.plate)

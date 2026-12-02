@@ -1081,21 +1081,23 @@ where a diagram's `"""` block is prose, whose lines its front end joins, a
 script's triple-quoted string keeps its newlines and indent, so a long reason is
 written as strings joined by `+`.
 
-**A parent routes over a block only on the layers that the block leaves open,**
-as a block carries its own fill on every layer that its PDK fills, m3 and m4
-among them on sky130A. A script leaves them open with Stick's word,
+**A parent routes over a block on any of `m1` to `m5`,** where the block's fill
+gives way to its metal in the parent's layout
+([layout.md, Fill](layout.md#fill)), and states nothing for it. Until
+`leave_open` goes, a block may also leave a layer open with Stick's word,
 `leave_open(layer, ..., why = ...)`, a layer or more that the PDK draws, each
 left open once over the script's calls, and the reason, which the drawing
 records on the cell (`leave_open`): the block's own fill draws no squares and no
 mark over its box on them, and a parent's `finish` refuses its shapes over the
-block on any other layer that the block fills. The fixture's script leaves m3
-and m4 open on both PDKs, where its parent's stick diagram lays its tracks on m4
-over the cell and lands them on its pins by vias: on sky130A the cell would
-carry its own fill there; on gf180mcuD, whose fill keeps a ring 6 um wide inside
-a block's box clear, a cell that small has no dummy squares, but the fill marks
-its box closed on each layer that it doesn't leave open with that layer's
-blockage, `Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes
-off, so that a parent's fill reaches over it:
+block on a layer that the block fills other than `m1` to `m5`, its diffusion,
+its poly or sky130A's li. The fixture's script leaves m3 and m4 open on both
+PDKs, where its parent's stick diagram lays its tracks on m4 over the cell and
+lands them on its pins by vias: on sky130A the cell would carry its own fill
+there; on gf180mcuD, whose fill keeps a ring 6 um wide inside a block's box
+clear, a cell that small has no dummy squares, but the fill marks its box closed
+on each layer that it doesn't leave open with that layer's blockage,
+`Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes off, so that
+a parent's fill reaches over it:
 
 ```python
 leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")

@@ -97,6 +97,35 @@ message SignoffReport {
   // explains a DMF.5 marker only where each end at the cut is its
   // drawing's or has its own reason.
   repeated EndPadLanding end_pad_landings = 19;
+  // Each placement of a block below the layout's top cell, at any depth,
+  // whose fill gave way to the metal that its placers draw over it, in the
+  // order of the fill's walk, with how many polygons of each fill layer it
+  // holds fewer than the block's own fill (ledare/layout/fill/
+  // fill_removed.proto, which the layout's fill action writes beside its
+  // GDS, `<layout>_fill_removed.binpb`), which the sign-off table lists;
+  // none of a layout that places no block or whose blocks' fill gave nothing
+  // up, and none of a report written without the fill's record.
+  repeated RemovedFill removed_fill = 20;
+}
+
+// A placement of a block whose fill gave way under its placers' metal
+// (`SignoffReport.removed_fill`).
+message RemovedFill {
+  // The placement's way down from the layout's top cell, each instance's
+  // name, a member of an array's with its column and row in brackets
+  // ("X1[0,2]"), joined by "/": "XC/X3".
+  string path = 1;
+  // The block's cell.
+  string cell = 2;
+  // Of each fill layer of which it holds fewer polygons than the block's
+  // own fill, in the descriptor's order, the drawn layer that it fills and
+  // how many fewer.
+  repeated RemovedLayer layers = 3;
+}
+
+message RemovedLayer {
+  string layer = 1;
+  uint64 polygons = 2;
 }
 
 message StatedGapsAlike {

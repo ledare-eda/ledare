@@ -52,7 +52,6 @@ use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 use placed::{MatchedGroup, MatchedMember};
 use placing::{Expr, Footprint, Wide, um};
-use proofs::{Reserving, fill_ring};
 use python_format::{format_g, format_general};
 use request::Request;
 use results::{Band, Crossing};
@@ -68,18 +67,16 @@ use tech::Tech;
 /// conductors, its coverage, the member, its channel, and the channel as a
 /// footprint that moves with its row and frame. A placed block's gate,
 /// from the rows' records (placed.proto's `MatchedMember`), gives too the
-/// block's cell, as `Object.cells` names it, and the row of cells' bound
-/// (`placed`, by which a conflict over it names the row of cells, which a
-/// client places); the layers on which the routing needs no keep-off over
-/// it (`filled`): those that the cell fills where the gate lies within what
-/// of its box the fill reaches, which the reservation holds the routing
-/// off but on the row's pins, where the routing's metal is the pin's net
-/// and covers only what the pin covers (`proofs::reserved`); the names that
+/// block's cell, as the record names it (`MatchedMember.instance`), and the
+/// bound of the row of cells that places it (`placed`, by which a conflict
+/// over it names the row of cells, which a client places); the names that
 /// a conflict over it gives besides its shape's owner, the bound and, of a
 /// statement by paths, the statement (`places`); and that it is a record's
 /// (`recorded`), over which only what moves with it counts before the
 /// routing (`Moves::invariant`). A gate of the layout's own gives none of
-/// them, and counts what stands over it where the pass places the rows.
+/// them, and counts what stands over it where the pass places the rows. A
+/// placed block's gate is held as a leaf's on every layer, as the routing
+/// may stand over a placed block on `m1` to `m5`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gate {
     pub statement: String,
@@ -88,7 +85,6 @@ pub struct Gate {
     pub channel: Rect,
     pub at: Footprint,
     pub placed: Option<(String, String)>,
-    pub filled: BTreeSet<String>,
     pub places: Vec<String>,
     pub recorded: bool,
 }
@@ -109,7 +105,6 @@ impl Gate {
             channel,
             at,
             placed: None,
-            filled: BTreeSet::new(),
             places: Vec::new(),
             recorded: false,
         }
@@ -780,8 +775,8 @@ fn kept_rows(rows: Vec<WideRow>) -> Result<Vec<Row>, Error> {
 /// What the keep-off reads of the shapes drawn before the routing
 /// (`Before`): the shapes, what moves each with the rows and frames, each
 /// row's and frame's offset by its variable, and the objects that the
-/// routing keeps its shapes from, among which a row of cells' bound gives
-/// its cells (`Object.cells`).
+/// routing keeps its shapes from, among them each row of cells' bound,
+/// which a conflict over a placed block's gate names.
 #[derive(Clone, Copy)]
 pub struct Before<'a> {
     pub shapes: &'a [Shape],
@@ -809,9 +804,7 @@ pub struct Before<'a> {
 /// (`crossing`), which the solve places so that each member's share under
 /// them is the same (`covered_equally`), as the discovery problem reads
 /// them, or as it found them (`crossings`, `classifying`), on rows that the
-/// gaps pin. A footprint on a layer that a placed block's cell fills needs
-/// no choice over a gate of the block's that lies within what of the cell
-/// its fill reaches (`Gate.filled`). A row that no solve holds, a
+/// gaps pin. A row that no solve holds, a
 /// conflict, where a shape drawn before the routing stands over a gate of
 /// a statement of coverage "none" and moves with it (`invariant_covered`).
 /// With them, the members held for no
@@ -847,7 +840,7 @@ pub fn kept_off<S: Solver + Clone>(
         .collect();
     let mosfets = statements::mosfets(&request.circuit.module);
     let own_shapes = own_shapes(request, before.shapes);
-    let placing = GatePlaces::of(request, before, tech);
+    let placing = GatePlaces::of(request, before);
     let mut gates = stated_gates(request, graph, &own_shapes, &mosfets, &placing)?;
     let covered = invariant_covered(&gates, before);
     // Each member's gate area and the area of it under the conductors of
@@ -966,18 +959,16 @@ struct Given<'a> {
 /// How the keep-off places a gate (`GatePlaces`): each of the shapes drawn
 /// before the routing with the variables that move it, each row's and
 /// frame's offset, the frame of each row by its variable where frames stand
-/// side by side, the bounds of the rows of cells with their cells, and the
-/// PDK's fill's ring of each layer that it fills.
+/// side by side, and the objects, among them the rows of cells' bounds.
 struct GatePlaces<'a> {
     moves: Moves<'a>,
     rows_at: &'a Ordered<String, i64>,
     frames: Ordered<String, String>,
-    reserving: Vec<Reserving>,
-    rings: Vec<(String, i64)>,
+    objects: &'a Ordered<String, lowered_rows::Object>,
 }
 
 impl<'a> GatePlaces<'a> {
-    fn of(request: &Request, before: &Before<'a>, tech: &Tech) -> GatePlaces<'a> {
+    fn of(request: &Request, before: &Before<'a>) -> GatePlaces<'a> {
         let rows: Option<&Rows> = request.placed.native_rows.as_ref();
         let mut frames = Ordered::new();
         if let Some(rows) = rows.filter(|r| !r.frames.is_empty()) {
@@ -985,17 +976,11 @@ impl<'a> GatePlaces<'a> {
                 frames.insert(r.name.clone(), format!("$frame.{}", r.frame));
             }
         }
-        let rings = COVERING
-            .iter()
-            .chain(&UNDER_COVERING)
-            .filter_map(|layer| fill_ring(tech, layer).map(|ring| (layer.to_string(), ring)))
-            .collect();
         GatePlaces {
             moves: before.moves,
             rows_at: before.rows_at,
             frames,
-            reserving: proofs::reserving(request, before.objects),
-            rings,
+            objects: before.objects,
         }
     }
 
@@ -1018,9 +1003,9 @@ impl<'a> GatePlaces<'a> {
     /// `held`'s gate, `rect`, a placed block's, of `statement` at
     /// `coverage`, moving with the row of cells that places it and that
     /// row's frame, as the rows' record of it gives them; with its cell and
-    /// its row's bound, the layers on which it lies within what of the
-    /// cell's box its fill reaches, and `places`, the names besides the
-    /// bound by which a conflict over it says where it is stated.
+    /// its row's bound, where the objects hold it, and `places`, the names
+    /// besides the bound by which a conflict over it says where it is
+    /// stated.
     fn placed(
         &self,
         statement: &str,
@@ -1041,22 +1026,10 @@ impl<'a> GatePlaces<'a> {
         );
         let mut gate = Gate::own(statement, coverage, &held.member, *rect, at);
         gate.recorded = true;
-        let reserving = self
-            .reserving
-            .iter()
-            .find(|r| r.cells.iter().any(|c| c.instance == held.instance));
-        if let Some(reserving) = reserving {
-            gate.placed = Some((held.instance.clone(), reserving.bound.clone()));
-            gate.places.push(reserving.bound.clone());
-            for (layer, ring) in &self.rings {
-                let within = reserving
-                    .regions(layer, *ring)
-                    .into_iter()
-                    .any(|(instance, region)| instance == held.instance && region.contains(rect));
-                if within {
-                    gate.filled.insert(layer.clone());
-                }
-            }
+        let bound = format!("row.{}", held.row);
+        if self.objects.get(bound.as_str()).is_some() {
+            gate.placed = Some((held.instance.clone(), bound.clone()));
+            gate.places.push(bound);
         }
         gate.places.extend(places.iter().cloned());
         gate
@@ -1523,12 +1496,7 @@ fn holds<S: Solver + Clone>(
 /// keep it off already: beside a band's gates or between two where it
 /// fits, below or above them, or on one side of each gate; or, under a
 /// statement of equal coverage, its crossing of the band (`crossing`,
-/// `crossed`). A gate needs none on a layer that its placed block's cell
-/// fills where it lies within what of the cell its fill reaches
-/// (`Gate.filled`): the reservation holds `f` off that there, or within one
-/// of the row's pins, on the pin's net, as the separate check of shorts
-/// holds, where `f` covers no more of the gate than the pin covers already
-/// (`proofs::reserved`). Each difference of a choice over a placed block's
+/// `crossed`). Each difference of a choice over a placed block's
 /// gates names, besides `f`'s owner, the row of cells' bound, and of a
 /// statement by paths the statement (`Gate.places`), which a client
 /// places.
@@ -1548,17 +1516,15 @@ fn footprint_kept<S: Solver + Clone>(
         // Of a group's gates, those of the members whose own nets f's net
         // isn't one of, on a conductor that MP.10 counts, as the drawing's
         // check and `finish` count it (`counts_over_gate`); of a statement's,
-        // on a conductor that the same metal reads. Of either, but those
-        // within a placed block's fill on f's layer.
+        // on a conductor that the same metal reads.
         let band: Vec<Gate> = whole
             .iter()
             .filter(|g| {
-                let counted = if intent {
+                if intent {
                     counts_over_gate(&f.layer, &f.net, Some(entry(given.own, &g.member)))
                 } else {
                     COVERING.contains(&f.layer.as_str())
-                };
-                counted && !g.filled.contains(&f.layer)
+                }
             })
             .cloned()
             .collect();
@@ -3421,8 +3387,7 @@ pub fn check_held(
             "{}: other nets' conductors cover {} um2 of {}'s {} um2 of gates{placed} as drawn, \
              {} %, past {limit}: what the solve doesn't hold stands over them, a shape drawn \
              before the routing that doesn't move with the gates' row and frame, where the rows \
-             stand, a fill that the lowering draws after the solve, or the routing on a layer \
-             that a placed block fills, within one of its pins, of another net than the pin's",
+             stand, or a fill that the lowering draws after the solve",
             h.group,
             um2(&union),
             h.member,

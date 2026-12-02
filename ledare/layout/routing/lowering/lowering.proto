@@ -973,11 +973,17 @@ message Unseparated {
     BOTTOM_PLATE = 3;
     SPACING = 4;
     ARRAY = 5;
-    // A row of cells' reserved metal: the first stands over a cell of the
-    // row that the second, its bound, names, on a layer that the bound
-    // stands for, off the row's pins, its gap 0.
-    RESERVED = 6;
+    // 6 was RESERVED, a row of cells' reserved metal, which the lowering
+    // held the routing off until every cell left `m1` to `m5` open
+    // (proposals/fill_under_parents.md, step 2).
+    reserved 6;
+    reserved "RESERVED";
   }
+
+  // 11 held the instance of the row of cells whose cell the first stood
+  // over, of RESERVED.
+  reserved 11;
+  reserved "cell";
 
   string first = 1;
   string first_layer = 2;
@@ -989,9 +995,6 @@ message Unseparated {
   int64 gap = 8;
   string statement = 9;
   bool one_net = 10;
-  // Of RESERVED, the instance of the row of cells whose cell the first
-  // stands over, "" of every other.
-  string cell = 11;
 }
 
 // Two shapes that the proof lacks apart (results.py's `Lack`), and whether

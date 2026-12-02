@@ -61,8 +61,7 @@ struct Rewritten {
 
 impl Expander<'_> {
     /// The columns' stations on cells' rail pins that stand upright, on
-    /// their own metal, which [`Expander::continue_upright`] may continue:
-    /// read before [`Expander::check_flush`] takes the stations.
+    /// their own metal, which [`Expander::continue_upright`] may continue.
     pub(super) fn upright_stands(&self) -> Vec<Stand> {
         self.flush
             .iter()

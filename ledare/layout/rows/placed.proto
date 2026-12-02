@@ -112,13 +112,10 @@ message MatchedMember {
   // layout's by that one, at every depth, and any other by its path
   // ("XC/tail").
   repeated string nets = 2;
-  // The cell that holds it, as `Object.cells` names that cell
-  // (`RowCell.instance`), which reserves the layers that it fills: the
-  // block that the row of cells places, "XC" for "XC/M1" and for
-  // "XC/X3/M1", the outer block for a block that another places; and,
-  // through a subcell, whose box reserves nothing of its own, the block
-  // that the subcell places, by its own path, "X1" for "X1/M1" and for
-  // "X1/X3/M1".
+  // The cell that holds it: the block that the row of cells places, "XC"
+  // for "XC/M1" and for "XC/X3/M1", the outer block for a block that
+  // another places; and, through a subcell, the block that the subcell
+  // places, by its own path, "X1" for "X1/M1" and for "X1/X3/M1".
   string instance = 3;
   // The row of cells that places it, by name, which it moves with: that
   // row's frame is the one that `Rows.rows` gives.
@@ -272,25 +269,25 @@ message Object {
   // The layers that it stands for, every layer where it gives none but
   // `no_layers` says that it stands for none: a row's bound its own
   // layers; a row of cells' those that a cell of it doesn't leave open,
-  // and those on the GDS layer of one that its cells draw and fill; and a
-  // cell's shape on a layer that it leaves open that layer, the routing's
-  // layers on its GDS layer, and those that the decks ask more of than the
-  // rules between the two, as a MIM top plate's via3 on sky130A.
+  // none of the routing's metals, which every cell leaves open, and those
+  // on the GDS layer of one that its cells draw and fill; and a cell's
+  // shape on a layer that it leaves open, `m1` to `m5` among them, that
+  // layer, the routing's layers on its GDS layer, and those that the decks
+  // ask more of than the rules between the two, as a MIM top plate's via3
+  // on sky130A.
   repeated string layers = 3;
   // Its space of its own from the routing's shapes, by the layer of the
   // shape that faces it, a metal or a cut, which an order keeps between
-  // them and the order completion takes as a candidate's: a cell's metal on
-  // a layer that it leaves open the space that other shapes there keep from
-  // it, as the wide-metal rule asks more of a wide one, and a cell's shape
-  // on an open layer the seam's space between its layer and another that
-  // it stands for; a row of cells' bound, on each metal and cut of the
-  // routing that it stands for, the largest seam's space between a layer
-  // that its cells fill and that one (rows/seams.rs), less how far within
-  // the bound its cells' shapes on that layer come nearest an edge, but of
-  // the routing's own metal what each of the cells' shapes there asks by
-  // its piece, the wide metal's from wide metal alone, less its own inset,
-  // where that is more than the layer's least space, which an order keeps
-  // from a bound anyway; a capacitor row's bound its bottom plate's.
+  // them and the order completion takes as a candidate's: a cell's metal
+  // on a layer that it leaves open, `m1` to `m5` among them, the space that
+  // other nets' shapes there keep from it, as the wide-metal rule asks more
+  // of a wide one, and a cell's shape on an open layer the seam's space
+  // between its layer and another that it stands for; a row of cells' bound, on each cut of the routing that
+  // it stands for, the largest seam's space between a layer that its cells
+  // don't leave open and that one (rows/seams.rs), less how far within the
+  // bound its cells' shapes on that layer come nearest an edge, where that
+  // is more than the layer's least space, which an order keeps from a
+  // bound anyway; a capacitor row's bound its bottom plate's.
   repeated Space spaces = 4;
   // Of a native row's: the row that holds it, "" for none.
   string row = 5;
@@ -313,24 +310,32 @@ message Object {
   // bound, as drawn.
   repeated Cross crosses = 9;
   // Of a row of cells' bound, and of no other object: its cells, left to
-  // right, over each of which the lowering holds no metal of the routing's
-  // on a layer that the PDK fills and the cell doesn't leave open, but where
-  // it stands on a pin of the row's, as `finish` refuses a parent's metal
-  // over a cell's box on a layer that the cell fills, and the gap between
-  // two cells is no cell's. A subcell's cell gives none of its own box,
-  // which is no block's, but each block that it places, at any depth, where
-  // the row stands it, with the layers that the block's own cell doesn't
-  // leave open, as the blocks inside it are what fill.
+  // right, a subcell's as any other's, each its instance and its box, which
+  // the layout view draws. The lowering reads none of them: it reads a
+  // cell's own shapes on the routing's metals as objects of their own.
   repeated RowCell cells = 10;
+  // Of a cell's metal, and of no other object: its space from the
+  // routing's shapes of its own net, by layer, where it is less than its own
+  // (`spaces`): what the decks ask between two shapes of its layer whatever
+  // their nets, its layer's least space and the wide metal's, and a MIM
+  // capacitor's bottom plate's where the decks hold the grown plate from
+  // every net's metal (gf180mcuD's MIMTM.1), without Ledare's relaxed space,
+  // which the layout keeps between two nets' metal alone, as gf180mcuD's
+  // 0.31 um on m2 over its least 0.28 (rows/stacking.rs, `own_net_spaces`).
+  repeated Space net_spaces = 11;
 }
 
 // A cell of a row of cells as its bound gives it (`Object.cells`): its
-// instance, its box where the rows place it, and the layers that it doesn't
-// leave open, each conductor and cut, none where it leaves every one open.
+// instance and its box where the rows place it. Field 3 held the layers
+// that it didn't leave open, over which the lowering held the routing off
+// the cell's fill, until every cell left `m1` to `m5` open
+// (proposals/fill_under_parents.md, step 2).
 message RowCell {
+  reserved 3;
+  reserved "layers";
+
   string instance = 1;
   ledare.Rect rect = 2;
-  repeated string layers = 3;
 }
 
 // A space between two layers (`Object.crosses`): `nm` between a shape on

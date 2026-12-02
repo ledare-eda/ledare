@@ -1388,12 +1388,12 @@ fn a_cells_pin_above_its_wires_layer_is_refused_as_landings_rise() {
 }
 
 #[test]
-fn a_track_of_a_row_of_cells_on_a_layer_that_its_cells_fill_keeps_off_the_row() {
+fn a_track_of_a_row_of_cells_takes_no_order_against_its_own_row() {
     // A track of `vdd` on m2, which the stages fill, landed on their m1
-    // rails by vias up: ordered above the row's own bound on m2, as the
-    // lowering is to keep it off the metal that the children reserve; and
-    // one on m1 that continues their vss rails, which lands on the row's
-    // pins on its own layer, none, as the pins hold it there.
+    // rails by vias up, and one on m1 that continues their vss rails: none
+    // ordered against the row's own bound, as a row's own track may
+    // complete over its row, whose cells' fill gives way to it
+    // (proposals/fill_under_parents.md, step 2).
     let found = expanded(&stages(
         "                    above = [t_vdd := track(wire(\"vdd\", contacts(stages, \"vdd\"), layer = \"m2\", to = [\"left\"]))],
                     below = [t_vss := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\", to = [\"right\"]))],
@@ -1408,17 +1408,7 @@ fn a_track_of_a_row_of_cells_on_a_layer_that_its_cells_fill_keeps_off_the_row() 
         .filter(|o| o.items.contains(&"row.stages".to_string()))
         .map(|o| (o.label.as_str(), &o.items[..], &o.layers[..]))
         .collect();
-    assert_eq!(
-        own,
-        [(
-            "above(t_vdd, stages)",
-            &[
-                "t_vdd.vdd/left-stages.X1.vdd".to_string(),
-                "row.stages".to_string()
-            ][..],
-            &["m2".to_string()][..],
-        )]
-    );
+    assert_eq!(own, []);
 }
 
 #[test]
@@ -2008,11 +1998,11 @@ fn a_transistor_rows_track_or_a_channel_track_keeps_its_order_against_the_cells_
 }
 
 #[test]
-fn a_column_on_a_short_pin_on_its_own_metal_is_refused_whatever_the_keywords_order() {
+fn a_column_on_a_short_pin_on_its_own_metal_goes_on_over_the_cell_whatever_the_keywords_order() {
     // `up`, on m3, stands on XV's h pin, on m3, which XV fills, short of
-    // its top edge, and runs up to the top edge: refused at the column
-    // whether the frame writes its columns before its straps or after,
-    // as the edge is checked once every column is made.
+    // its top edge, and runs up to the top edge: expanded whether the frame
+    // writes its columns before its straps or after, as a parent's metal
+    // may stand over a block on m1 to m5, whose fill gives way to it.
     let columns = "columns = [
                 left_end(strips),
                 up := column(\"mid\", over = contact_set(strips, \"mid\"), to = \"top\"),
@@ -2033,12 +2023,7 @@ fn a_column_on_a_short_pin_on_its_own_metal_is_refused_whatever_the_keywords_ord
 )
 "
         );
-        let refused = expanded(&text).unwrap_err();
-        assert!(
-            refused
-                .iter()
-                .any(|m| m.contains("up to its top edge, where the pin doesn't reach")),
-            "{refused:?}"
-        );
+        let found = expanded(&text).unwrap();
+        closed(&found);
     }
 }

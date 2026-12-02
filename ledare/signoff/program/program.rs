@@ -18,9 +18,10 @@ use buffa::{DecodeOptions, Message};
 use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::{Device, Package};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use fill_removed_rust_proto::ledare::fill::{FillRemoved, PathStep};
 use model_bins_rust_proto::ledare::ModelBins;
 use pdk_rust_proto::ledare::Pdk;
-use report_rust_proto::ledare::{SignoffError, SignoffReport};
+use report_rust_proto::ledare::{RemovedFill, RemovedLayer, SignoffError, SignoffReport};
 use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_cells::{Cells, Failure, python};
 use signoff_hazards::Answer;
@@ -77,6 +78,50 @@ fn decoded<M: Message>(bytes: &[u8], kind: &str) -> Result<M, Raised> {
         .with_element_memory_limit(usize::MAX)
         .decode_from_slice(bytes)
         .map_err(|_| decode_error(kind))
+}
+
+/// A step of a placement's way down from the top cell, as the report names
+/// it (`RemovedFill.path`): its instance's name, a member of an array's
+/// with its column and row in brackets.
+fn step_name(step: &PathStep) -> String {
+    match step.member.as_option() {
+        Some(member) => format!("{}[{},{}]", step.name, member.column, member.row),
+        None => step.name.clone(),
+    }
+}
+
+/// `report` with each placement of `removed`, a layout's fill's record of
+/// what it left out of its blocks' fill (ledare/layout/fill/
+/// fill_removed.proto), that gave some up, in its order
+/// (`SignoffReport.removed_fill`); a record that doesn't decode is refused,
+/// as `FillRemoved.FromString` raises.
+pub fn with_removed_fill(report: &mut SignoffReport, removed: &[u8]) -> Result<(), Raised> {
+    let found: FillRemoved = decoded(removed, "ledare.fill.FillRemoved")?;
+    for placement in &found.placements {
+        if placement.removed.is_empty() {
+            continue;
+        }
+        report.removed_fill.push(RemovedFill {
+            path: placement
+                .path
+                .iter()
+                .map(step_name)
+                .collect::<Vec<String>>()
+                .join("/"),
+            cell: placement.cell.clone(),
+            layers: placement
+                .removed
+                .iter()
+                .map(|r| RemovedLayer {
+                    layer: r.layer.clone(),
+                    polygons: r.polygons,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+    Ok(())
 }
 
 /// The error of a library that the tree refused, as `Library.FromString`

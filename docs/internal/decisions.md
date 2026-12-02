@@ -465,17 +465,21 @@ of it, so an edit of a subcell that changes neither reruns none of them.
 [cells as data](decisions/layout_library.md#hierarchy-and-pins);
 [a diagram's](decisions/routing.md#stick-diagrams).
 
-**A block carries its own fill, and a parent routes over a block only on the
-layers that the block leaves open.** The PDK's own generator fills each block's
-cell; its extraction reads the fill as floating metal, and every check and
-post-layout spec includes it. Marks over the box keep a parent's fill and a
-chip's off it. A parent's shape over a block on a layer that the block fills
-fails `finish`, which names both; the lowering holds the routing that it draws
-off a row of cells' cells so, where their fill may reach, but on their pins, and
-refuses what it can't keep off. A placed block's fill gives way to the metal
-that its placers draw over it, in a fill cell of the placement's own, which the
-top's fill cell places, and the extraction refuses a fill square that touches
-its conductor. [Details](decisions/layout_library.md#composition);
+**A block carries its own fill, and a parent routes over a block on `m1` to
+`m5`, where the block's fill gives way to its metal.** The PDK's own generator
+fills each block's cell; its extraction reads the fill as floating metal, and
+every check and post-layout spec includes it. Marks over the box keep a parent's
+fill and a chip's off it. A placed block's fill gives way to the metal that its
+placers draw over it on the metals that blocks route on, in a fill cell of the
+placement's own, which the top's fill cell places, and the extraction refuses a
+fill square that touches its conductor; the parent's sign-off table lists the
+squares that each placement gave up. `finish` refuses a parent's shape over a
+block's fill on the other layers that the PDK fills, diffusion, poly and
+sky130A's li. The lowering reads a row of cells' cells' own shapes on `m1` to
+`m5` as objects of their own, with their spaces, of their own net the decks'
+space alone, and holds no routing off a cell's fill; a row's own tracks may
+complete over it. Until `leave_open` goes, a block may still leave a layer open,
+with no fill or mark there. [Details](decisions/layout_library.md#composition);
 [the lowering's](decisions/routing.md#the-lowering);
 [the extraction's](decisions/verification.md#extraction).
 

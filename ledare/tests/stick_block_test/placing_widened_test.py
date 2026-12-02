@@ -4,18 +4,23 @@
 """A lowering that widens the gap between two rows of cells, on `placing`'s
 own outputs as its actions wrote them, on both PDKs.
 
-`placing`'s diagram lays a track of its own on m2, which its cells fill,
-between its two rows of cells, which the rows' step stacks as near as the
-rules between their shapes allow: the lowering's solve widens the gap
-between them for the track, and the drawing step places the rows again
-where it widened them (layout.py, `_widened`). The test reads the rows as
-`place_rows` placed them, before the lowering, and the cell that the layout
-action drew, and holds that
+`placing`'s diagram lays a track of its own on m2 between its two rows of
+cells, which the rows' step stacks as near as the rules between their
+shapes allow. On gf180mcuD the track keeps from the cells' own metal on m2
+more than the gap leaves it: the lowering's solve widens the gap between
+them for the track, and the drawing step places the rows again where it
+widened them (layout.py, `_widened`). On sky130A the cells' own metal on m2
+leaves the track room in the gap, as the rows no longer hold the routing off
+their fill there (proposals/fill_under_parents.md, step 2), and the rows
+stand as placed. The test reads the rows as `place_rows` placed them, before
+the lowering, and the cell that the layout action drew, and holds that
 
-- the gap between the rows is wider in the drawn cell than as placed;
+- the gap between the rows is wider in the drawn cell than as placed on
+  gf180mcuD, the upper row moved up, away from the lower, and on sky130A
+  each row stands where it was placed;
 - each cell moved with its row, by its row's move, and none across: each
   of its pins, where the drawn cell places it, is its contact as placed,
-  moved so; and the upper row moved up, away from the lower;
+  moved so;
 - the routes land on the pins where the cells moved: on each d and g pin,
   which its tracks land on from m4, a via3 cut, and every via3 cut of the
   parent's over a cell stands within a pin of its net, with m3's enclosure
@@ -114,8 +119,12 @@ class WidenedTest(unittest.TestCase):
                 self.assertEqual(set(d.rows), set(_ROWS))
                 placed = d.rows["upper"].envelope.y0 - d.rows["lower"].envelope.y1
                 drawn = d.box("upper").y0 - d.box("lower").y1
-                self.assertGreater(drawn, placed)
-                self.assertGreater(d.moved("upper"), d.moved("lower"))
+                if d.pdk == "gf180mcuD":
+                    self.assertGreater(drawn, placed)
+                    self.assertGreater(d.moved("upper"), d.moved("lower"))
+                else:
+                    self.assertEqual(drawn, placed)
+                    self.assertEqual((d.moved("upper"), d.moved("lower")), (0, 0))
 
     def test_each_cell_moved_with_its_row(self) -> None:
         """Each contact of a row, as placed, moved up by the row's move, is

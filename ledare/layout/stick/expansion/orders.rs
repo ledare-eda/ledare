@@ -53,15 +53,11 @@
 //!   orders against the straps on that row's line; a row of transistors'
 //!   own track and a track in `rows`, which reach a row's contacts by
 //!   escapes outside its bound, keep theirs.
-//! - **A track of a row of cells** against the row's own bound too, above
-//!   it for a track of its `above` and below it for one of its `below`, on
-//!   the wire's layer where the bound stands for it, a layer that a cell of
-//!   the row fills, so that the lowering keeps it off the metal that a
-//!   child reserves; on a layer that every cell leaves open, none, as the
-//!   track passes over the row there and the cells' shapes are objects of
-//!   their own (decisions/routing.md, "A row of cells places the
-//!   schematic's instances ..."). A straight run that lands on a pin of the
-//!   row's on its own layer takes none, as the pin holds it there.
+//! - **A track of a row of cells** takes no order against the row's own
+//!   bound: it may complete over the row, whose cells' shapes on the
+//!   routing's metals are objects of their own, as a parent routes over a
+//!   block on `m1` to `m5` (decisions/routing.md, "A row of cells places
+//!   the schematic's instances ...").
 //! - **Two tracks** of a frame, a row's own among them, on each layer
 //!   where both have wires ([`Bound::Tracks`]), every two whether or not
 //!   their wires pass each other: of each two wires on the layer, the first
@@ -117,7 +113,7 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ContactSet, Def, Edge, Id, Side as RowSide, Statement, StatementKind,
+    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind,
 };
 
 use super::stations::line_of_via;
@@ -1180,9 +1176,8 @@ impl<'a> Expander<'a> {
     /// Track `track` below band `above` and above band `below`, and the
     /// straps on their lines, each straight run of each of its wires
     /// ([`Expander::beyond_row`]); `row` is the row whose `above` or `below`
-    /// holds it, beyond which the bands stand, and where it is a row of
-    /// cells, against the row itself on the layers that its cells fill
-    /// ([`Expander::own_row_order`]).
+    /// holds it, beyond which the bands stand. A row of cells' own track
+    /// takes no order against the row itself: it may stand over the row.
     fn track_against(&mut self, track: Id, above: Option<Id>, below: Option<Id>, row: Option<Id>) {
         let variant = self.variant;
         let range = variant.thing(track).range;
@@ -1191,11 +1186,6 @@ impl<'a> Expander<'a> {
         };
         for &wire in &t.wires {
             for (item, run) in self.wire_items(wire) {
-                if let (Some(row), Some((_, side))) = (row, t.row)
-                    && matches!(variant.thing(row).def, Def::Cells(_))
-                {
-                    self.own_row_order(track, wire, &item, &run, row, side);
-                }
                 // A run of a row of cells' own track that lands on the pins
                 // of the row of cells beyond it, on its own layer, is held
                 // there by the pin, as on its own row's: no order against
@@ -1280,72 +1270,6 @@ impl<'a> Expander<'a> {
                 what,
             );
         }
-    }
-
-    /// A straight run, `run`, of wire `wire` of track `track`, a track of
-    /// row of cells `row`'s `above` (`RowSide::Up`) or `below`, against the
-    /// row's bound: above it or below it, on the wire's layer where the
-    /// bound stands for it, a layer that a cell of the row fills, so that
-    /// the lowering keeps the run off metal that a child reserves, which
-    /// `finish` refuses the parent's metal over (the crate `fill_exclusion`'s
-    /// `over_reserved`); on a layer that every cell leaves open, none, as
-    /// the run passes over the row there. A run that lands on a pin of the
-    /// row's on its own layer takes none: the pin, the child's own metal,
-    /// holds it there, as a continued rail's does, and the order would keep
-    /// it off its own pin. Its item `item`, of one place across the run.
-    fn own_row_order(
-        &mut self,
-        track: Id,
-        wire: Id,
-        item: &Metal,
-        run: &[usize],
-        row: Id,
-        side: RowSide,
-    ) {
-        let variant = self.variant;
-        let layer = variant.wire(wire).layer.clone();
-        let name = variant.thing(row).label.clone().unwrap_or_default();
-        let fills = self
-            .placed
-            .object(&name, Role::BOUND)
-            .is_some_and(|b| !b.no_layers && (b.layers.is_empty() || b.layers.contains(&layer)));
-        let lands = self
-            .wires_made
-            .get(&wire)
-            .is_some_and(|made| made.lands_on(run, row));
-        if !fills || lands {
-            return;
-        }
-        let range = variant.thing(track).range;
-        let Some(object) = self.row_object(row, Role::BOUND, range, "an order") else {
-            return;
-        };
-        let (items, label, how) = match side {
-            RowSide::Up => (
-                [item.name.clone(), object],
-                format!("above({}, {})", self.label(track), self.label(row)),
-                "above",
-            ),
-            RowSide::Down => (
-                [object, item.name.clone()],
-                format!("above({}, {})", self.label(row), self.label(track)),
-                "below",
-            ),
-        };
-        let what = format!(
-            "the order of {} {how} its own row {} on {layer}, which a cell of the row fills",
-            variant.name(track),
-            variant.name(row),
-        );
-        self.order(
-            Direction::TOP_TO_BOTTOM,
-            &label,
-            items,
-            std::slice::from_ref(&layer),
-            true,
-            range,
-            what,
-        );
     }
 
     /// Track `track`'s item `item` against each strap between things side

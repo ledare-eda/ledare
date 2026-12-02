@@ -223,3 +223,81 @@ fn a_library_s_dummies_by_their_module() {
     assert_eq!(found.len(), 1);
     assert_eq!(found["a"], [dummy]);
 }
+
+#[test]
+fn a_placements_removed_fill_is_reported_by_its_path_and_none_that_gave_nothing_up() {
+    // Three placements of the fill's record: X1, whose fill gave up 7
+    // squares of m3 and 2 of m4; X2, whose fill is whole; and a member of an
+    // array inside X3, which gave up 1 of m5. The report lists X1 and the
+    // member, by their paths, each with its cell and counts.
+    use fill_removed_rust_proto::ledare::fill::{ArrayMember, LayerCount, PlacedFill};
+    let step = |name: &str, member: Option<(u32, u32)>| PathStep {
+        name: name.into(),
+        member: match member {
+            Some((column, row)) => buffa::MessageField::some(ArrayMember {
+                column,
+                row,
+                ..Default::default()
+            }),
+            None => buffa::MessageField::none(),
+        },
+        ..Default::default()
+    };
+    let count = |layer: &str, polygons: u64| LayerCount {
+        layer: layer.into(),
+        polygons,
+        ..Default::default()
+    };
+    let removed = FillRemoved {
+        placements: vec![
+            PlacedFill {
+                path: vec![step("X1", None)],
+                cell: "unit".into(),
+                fill_cell: "unit_pruned_0123456789ab_fill".into(),
+                removed: vec![count("m3", 7), count("m4", 2)],
+                ..Default::default()
+            },
+            PlacedFill {
+                path: vec![step("X2", None)],
+                cell: "unit".into(),
+                fill_cell: "unit_fill".into(),
+                ..Default::default()
+            },
+            PlacedFill {
+                path: vec![step("X3", None), step("XA", Some((0, 2)))],
+                cell: "leaf".into(),
+                fill_cell: "leaf_pruned_ba9876543210_fill".into(),
+                removed: vec![count("m5", 1)],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut report = SignoffReport::default();
+    with_removed_fill(&mut report, &removed.encode_to_vec()).expect("it reads");
+    // Each placement's path, cell and counts by layer.
+    type Listed<'a> = (&'a str, &'a str, Vec<(&'a str, u64)>);
+    let found: Vec<Listed<'_>> = report
+        .removed_fill
+        .iter()
+        .map(|r| {
+            (
+                r.path.as_str(),
+                r.cell.as_str(),
+                r.layers
+                    .iter()
+                    .map(|l| (l.layer.as_str(), l.polygons))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("X1", "unit", vec![("m3", 7), ("m4", 2)]),
+            ("X3/XA[0,2]", "leaf", vec![("m5", 1)]),
+        ]
+    );
+    let refused = with_removed_fill(&mut report, b"\xff").expect_err("refused");
+    assert_eq!(refused.class, "google.protobuf.message.DecodeError");
+}

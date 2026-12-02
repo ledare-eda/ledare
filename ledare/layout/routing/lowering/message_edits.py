@@ -146,11 +146,6 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
             "no spaces of its own",
         ),
         (
-            "an empty cell",
-            lambda m: m.objects[0].cells.add(),
-            "objects[0].cells[0].rect: empty rectangle (0, 0)-(0, 0) um",
-        ),
-        (
             "an empty channel of a placed block's group",
             lambda m: m.matched_groups[0].held[1].channels[0].Clear(),
             "matched_groups[0].held[1].channels[0]: empty rectangle (0, 0)-(0, 0) um",

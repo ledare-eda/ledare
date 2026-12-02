@@ -555,8 +555,9 @@ ledare_variant(
 # turned a half) and the lower as its pair's halves stand (one mirrored,
 # the other as its target drew it). Its tracks over the rows land on the
 # cells' pins on m4, its wires continue the cells' rail pins on m2, and a track
-# of its own on m2 between the rows, which the cells fill, makes its
-# lowering widen the gap between them (placing_widened_test.py). Its
+# of its own on m2 between the rows makes its lowering widen the gap between
+# them on gf180mcuD, where the cells' own m2 leaves the track no room in it
+# (placing_widened_test.py). Its
 # layout's checks, DRC, LVS and the matching test among them, and golden
 # read it as any block's.
 ledare_block(
@@ -809,8 +810,9 @@ py_test(
 
 # A lowering that widens the gap between two rows of cells, on `placing`'s
 # rows as `place_rows` placed them and its cell as its layout action drew
-# it, on both PDKs (placing_widened_test.py): the gap wider, each cell
-# moved with its row, and the routes on the pins where they moved.
+# it, on both PDKs (placing_widened_test.py): the gap wider on gf180mcuD and
+# as placed on sky130A, each cell moved with its row, and the routes on the
+# pins where they moved.
 py_test(
     name = "placing_widened_test",
     size = "small",

@@ -131,11 +131,6 @@ class LackingTest(unittest.TestCase):
             ),
             (Unseparated(*pair, "array", 300), " of 0.3 um, as cuts of an array"),
             (
-                Unseparated(*pair, "reserved", cell="X5"),
-                ", as the first stands over X5, a cell of b that fills m1, where "
-                "the routing stands only on a pin of the row's",
-            ),
-            (
                 Unseparated(*pair, one_net=True),
                 ", as shapes of one net that the routing doesn't join on m1",
             ),

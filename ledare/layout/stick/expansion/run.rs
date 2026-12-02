@@ -56,7 +56,6 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
-use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
     Def, Edge, Half, Id, Line, Of, Part as SetPart, Place, Point, Set, Side, StatementKind,
@@ -204,16 +203,16 @@ impl Made {
     }
 }
 
-/// A column that stands on a cell's pin on its own metal, which
-/// [`Expander::check_flush`] checks once every column is made: its station,
-/// the pin's contact and window as placed, the pin's row and its set in the
-/// diagram's words.
+/// A column that stands on a cell's pin on its own metal: its station, the
+/// pin's contact and window as placed, and its set in the diagram's words.
+/// Over a cell, the column may go on from the pin on any of `m1` to `m5`,
+/// where the cells' shapes are objects of their own, as a parent routes
+/// over a block there.
 pub(super) struct Flush {
     pub column: Id,
     pub station: String,
     pub contact: String,
     pub window: Rect,
-    row: Id,
     pub set: String,
     /// Whether the pin is a cell's rail pin that stands upright, which the
     /// column may continue ([`Expander::continue_upright`]).
@@ -1440,8 +1439,8 @@ impl<'a> Expander<'a> {
 
     /// Makes `station`, where `column` stands on `t`'s pin on its own metal,
     /// a pin of the graph's on the contact ([`Expander::station_pin`]), and
-    /// keeps what [`Expander::check_flush`] checks of it once every column
-    /// is made. Whether it made it.
+    /// keeps it among the columns' stations on pins ([`Flush`]). Whether it
+    /// made it.
     fn flush_station(&mut self, column: Id, station: &str, t: &Taken) -> bool {
         let layer = self.variant.column(column).layer.clone();
         let what = format!(
@@ -1459,83 +1458,10 @@ impl<'a> Expander<'a> {
             station: station.to_string(),
             contact: t.contact.name.clone(),
             window: window(t.contact),
-            row: self.lines.band(t.band),
             set: t.set.clone(),
             upright: t.contact.kind.as_known() == Some(Kind::RAIL) && t.contact.upright,
         });
         true
-    }
-
-    /// Refuses at the column each column that stands on a cell's pin on its
-    /// own metal ([`Flush`]) and goes on from it where it can't be drawn:
-    /// on a layer that a cell of the pin's row fills, toward a side, up or
-    /// down, where the column goes on from the pin, the pin doesn't reach
-    /// the row's edge, as over a cell a parent's metal on such a layer
-    /// stands within the cell's own metal alone (the crate `fill_exclusion`'s
-    /// `over_reserved`), which the pin is, and the lowering holds the
-    /// column within the pin across, its end on the pin. A side where the
-    /// column's next node is another station of it on the same pin needs
-    /// no edge: the piece between them, both its ends held within the pin,
-    /// stands on the pin. The row's bound, the box of its cells, gives the
-    /// edge, not the pin's own cell's box (`Object.cells`): a pin that
-    /// reaches its own cell's edge in a row of taller cells is refused too.
-    /// Checked once every column is made, in whatever order the text writes
-    /// the frame's keywords.
-    pub(super) fn check_flush(&mut self) {
-        let variant = self.variant;
-        for flush in std::mem::take(&mut self.flush) {
-            let layer = variant.column(flush.column).layer.clone();
-            let name = variant.thing(flush.row).label.clone().unwrap_or_default();
-            let Some(bound) = self.placed.object(&name, Role::BOUND) else {
-                continue;
-            };
-            let fills =
-                !bound.no_layers && (bound.layers.is_empty() || bound.layers.contains(&layer));
-            if !fills {
-                continue;
-            }
-            let (top, bottom) = (bound.rect.y1, bound.rect.y0);
-            let Some(made) = self.columns_made.get(&flush.column) else {
-                continue;
-            };
-            let chain: Vec<&String> = made.chain.iter().map(|(node, _)| node).collect();
-            let Some(at) = chain.iter().position(|node| **node == flush.station) else {
-                continue;
-            };
-            // Whether the node next to it on a side, if any, leaves the pin.
-            let leaves = |next: Option<&&String>| {
-                next.is_some_and(|node| {
-                    self.flush_stations.get(node.as_str()) != Some(&flush.contact)
-                })
-            };
-            let pin = flush.window;
-            let mut short = Vec::new();
-            if leaves(at.checked_sub(1).and_then(|i| chain.get(i))) && pin.y1 < top {
-                short.push("up to its top edge");
-            }
-            if leaves(chain.get(at + 1)) && pin.y0 > bottom {
-                short.push("down to its bottom edge");
-            }
-            if short.is_empty() {
-                continue;
-            }
-            self.fail(
-                variant.thing(flush.column).range,
-                format!(
-                    "{} stands on one of {}, {}, on its own metal, {layer}, which a cell of {} \
-                     fills, and goes on from it {}, where the pin doesn't reach: over a cell, \
-                     a parent's metal on a layer that the cell fills stands on the cell's own \
-                     metal alone, as `finish` checks, so stand it on a pin that reaches the \
-                     row's edge where the column goes on, or land on the pin from a layer that \
-                     the cells leave open",
-                    variant.name(flush.column),
-                    flush.set,
-                    flush.contact,
-                    variant.name(flush.row),
-                    short.join(" and ")
-                ),
-            );
-        }
     }
 
     /// The name of the station where `column` joins `line`.

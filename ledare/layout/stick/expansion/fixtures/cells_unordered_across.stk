@@ -3,9 +3,9 @@
 
 """
     A column of bias on m3, standing on XK's pin on m3, which XK leaves open, by a strap on the pin,
-    unordered against X5's row below it, and run down across X5, which fills m3, to the bottom edge:
-    its `over` holds it over X5's middle, where no shape of X5's contests it, and the lowering
-    refuses it, naming the column and the row.
+    unordered against X5's row below it, and run down across X5 to the bottom edge: its `over` holds
+    it over X5's middle, where no shape of X5's contests it, and it lowers there, as X5's fill gives
+    way to its placer's metal on m3.
 """
 
 layout(

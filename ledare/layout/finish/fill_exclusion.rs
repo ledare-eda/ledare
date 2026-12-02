@@ -206,19 +206,27 @@ pub fn unexcluded(
 }
 
 /// What of a cell's own `shapes` stands over a block that it places, of
-/// `placed`, on a layer that the PDK fills, of `edges`, and the block
-/// doesn't leave open, where the block's own fill may be: inside its box,
-/// beyond the ring at its edge that its fill keeps clear, `edges` nm wide
-/// by layer, and beyond its own shapes and pins on that layer; and each two
-/// blocks whose boxes overlap, of which either has fill of its own
-/// (as fill_exclusion.py's `over_reserved` did). `edges` are a dict's items, a
-/// layer once each. A ring is a width, which a PDK gives of 0 or more; one
-/// less than 0 grows the box, as Python's `Rect.grown` did, which refused
-/// one past 64 bits (`Overflow`).
+/// `placed`, on a layer that the PDK fills, of `edges`, but those of
+/// `crossed`, and the block doesn't leave open, where the block's own fill
+/// may be: inside its box, beyond the ring at its edge that its fill keeps
+/// clear, `edges` nm wide by layer, and beyond its own shapes and pins on
+/// that layer; and each two blocks whose boxes overlap, of which either has
+/// fill of its own (as fill_exclusion.py's `over_reserved` did). `edges` are
+/// a dict's items, a layer once each. `crossed` are the metals that blocks
+/// route on (`LayoutRules.metals`, `m1` to `m5`), over which a parent's
+/// shape stands on a block's fill, which gives way to it in the parent's
+/// layout (decisions/layout_library.md, "A placed block's fill gives way to
+/// the metal that its placers draw over it, ..."): a short with the block's
+/// own shapes there is the connection check's, and a space to them DRC's.
+/// The fill that the extraction leaves out, the dummy diffusion and poly,
+/// and sky130A's `li`, which no parent routes on, stay held. A ring is a
+/// width, which a PDK gives of 0 or more; one less than 0 grows the box, as
+/// Python's `Rect.grown` did, which refused one past 64 bits (`Overflow`).
 pub fn over_reserved(
     shapes: &[Shape<'_>],
     placed: &[Reserving<'_>],
     edges: &[(&str, i64)],
+    crossed: &[&str],
 ) -> Result<Vec<String>, Overflow> {
     let mut problems = Vec::new();
     for instance in placed {
@@ -226,7 +234,7 @@ pub fn over_reserved(
         let bbox = instance.bbox;
         let reserved: HashMap<&str, i64> = edges
             .iter()
-            .filter(|(layer, _)| !block.leaves_open(layer))
+            .filter(|(layer, _)| !block.leaves_open(layer) && !crossed.contains(layer))
             .map(|(layer, edge)| (*layer, *edge))
             .collect();
         let mut own: HashMap<&str, Vec<Rect>> = HashMap::new();
@@ -273,8 +281,10 @@ pub fn over_reserved(
                 continue;
             }
             problems.push(format!(
-                "{layer} at {rect} is over {name} ({cell}), whose own fill is on {layer}: \
-                 route over a block on a layer that it leaves open (Layout.leave_open)",
+                "{layer} at {rect} is over {name} ({cell}), whose own fill is on {layer}, \
+                 which gives way to a parent's metal only on the metals that blocks route \
+                 on: route over a block on those, or on a layer that it leaves open \
+                 (Layout.leave_open)",
                 layer = shape.layer,
                 rect = shape.rect,
                 name = block.name,

@@ -4,9 +4,9 @@
 """
     A column of bias on m3, standing on XK's pin on m3, which XK leaves open, by a strap on the pin,
     unordered against the row below it, which places the subcell `held`, and run down across it to
-    the bottom edge: `held` places X5, which fills m3, so its `over` holds the column over X5's
-    middle, where no shape of X5's contests it, and the lowering refuses it, naming the column, the
-    row and X5, as it refuses the column across X5 placed by the block itself
+    the bottom edge: `held` places X5, so its `over` holds the column over X5's middle, where no
+    shape of X5's contests it, and it lowers there, as X5's fill gives way to the metal of every
+    cell above it on m3, as it does to the column across X5 placed by the block itself
     (fixtures/cells_unordered_across.stk).
 """
 

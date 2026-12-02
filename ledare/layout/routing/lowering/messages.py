@@ -220,7 +220,6 @@ _BY: dict[By, lowering_pb2.Unseparated.By] = {
     "bottom_plate": lowering_pb2.Unseparated.BOTTOM_PLATE,
     "spacing": lowering_pb2.Unseparated.SPACING,
     "array": lowering_pb2.Unseparated.ARRAY,
-    "reserved": lowering_pb2.Unseparated.RESERVED,
 }
 _PASSES: dict[Pass, lowering_pb2.Pass] = {
     "single_cut": lowering_pb2.SINGLE_CUT,
@@ -1519,7 +1518,6 @@ def _unproven_message(error: Unproven) -> lowering_pb2.Unproven:
             gap=lacking.gap,
             statement=lacking.statement,
             one_net=lacking.one_net,
-            cell=lacking.cell,
         )
         present(message.unseparated, unseparated)
     return message
@@ -1566,7 +1564,6 @@ def _unproven_of(message: lowering_pb2.Unproven, field: str) -> Unproven:
             s.gap,
             s.statement,
             s.one_net,
-            s.cell,
         )
     else:
         raise ValueError(

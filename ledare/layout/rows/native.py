@@ -711,14 +711,10 @@ class NativeRows:
     object_crosses: Mapping[str, tuple[tuple[str, str, int], ...]] = MappingProxyType(
         {}
     )
-    # A row of cells' bound's cells, left to right, each (instance, box,
-    # the layers that it doesn't leave open), over which the lowering holds
-    # the routing's metal off those layers where the PDK fills them, but on
-    # the row's pins; of a subcell, the blocks that it places instead
-    # (placed.proto's `Object.cells`).
-    object_cells: Mapping[str, tuple[tuple[str, Rect, tuple[str, ...]], ...]] = (
-        MappingProxyType({})
-    )
+    # A row of cells' bound's cells, left to right, each (instance, box), a
+    # subcell's as any other's, which the layout view draws (placed.proto's
+    # `Object.cells`).
+    object_cells: Mapping[str, tuple[tuple[str, Rect], ...]] = MappingProxyType({})
     # The matched groups of the blocks that the rows of cells place, at any
     # depth, inside subcells too, that a lowering holds, sorted by name, and
     # the channels that the rows of cells' cells draw, by the cell that
@@ -1140,9 +1136,7 @@ def _view(
         ),
         object_cells=MappingProxyType(
             {
-                o.name: tuple(
-                    (c.instance, _rect(c.rect), tuple(c.layers)) for c in o.cells
-                )
+                o.name: tuple((c.instance, _rect(c.rect)) for c in o.cells)
                 for o in objects
                 if o.cells
             }

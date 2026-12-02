@@ -128,9 +128,9 @@ class MatchedMember:
     terminals' nets as the layout names them, sorted, each once, a net that
     the instances join to one of the layout's by that one and any other by
     its path, as the matching test (`Nets`) names them; the cell of the row
-    of cells that holds it, ``instance``, as `NativeRows.object_cells` names
-    that cell, the block that the row places, or, through a subcell, the
-    block that the subcell places; the row that places it, which it moves
+    of cells that holds it, ``instance``, the block that the row places, or,
+    through a subcell, the block that the subcell places; the row that
+    places it, which it moves
     with; and its fingers' channels where the rows put them, from the
     bottom left, as fingers.py recognises them in its block's own cell."""
 

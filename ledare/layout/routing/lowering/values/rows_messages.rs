@@ -15,7 +15,7 @@ use buffa::EnumValue;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use geometry::Rect;
 use ledare_literals::quoted;
-use lowered_rows::{Contact, Frame, Kind, Object, Role, Row, RowCell, Rows};
+use lowered_rows::{Contact, Frame, Kind, Object, Role, Row, Rows};
 use placed::{
     Align, Apart, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach, Stepped,
 };
@@ -241,9 +241,10 @@ pub fn shape_of_message(m: &ShapeMessage, field: &str) -> Result<Shape, String> 
 }
 
 /// The object that `m` holds (`object_of_message`): refused where its role
-/// is none of an object's, its rectangle, `field`'s, or one of its cells' is
-/// empty, a space's layer comes twice, or it stands for no layer but lists
-/// layers or spaces.
+/// is none of an object's, its rectangle, `field`'s, is empty, a space's
+/// layer comes twice, or it stands for no layer but lists layers or spaces.
+/// Its cells (`Object.cells`), which the layout view draws, the lowering
+/// doesn't read.
 pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String> {
     use view::object::Role as R;
     let role = match m.role {
@@ -266,21 +267,14 @@ pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String
         ));
     }
     let rect = rect_of(&m.rect, &format!("{field}.rect"))?;
-    let cells = m
-        .cells
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            Ok(RowCell {
-                instance: c.instance.clone(),
-                rect: rect_of(&c.rect, &format!("{field}.cells[{i}].rect"))?,
-                layers: c.layers.clone(),
-            })
-        })
-        .collect::<Result<Vec<RowCell>, String>>()?;
     let spaces = unique(
         &format!("object {}'s spaces", quoted(&m.name)),
         m.spaces.iter().map(|s| Ok((s.layer.clone(), s.nm))),
+        |k| quoted(k),
+    )?;
+    let net_spaces = unique(
+        &format!("object {}'s spaces from its own net", quoted(&m.name)),
+        m.net_spaces.iter().map(|s| Ok((s.layer.clone(), s.nm))),
         |k| quoted(k),
     )?;
     Ok(Object {
@@ -296,7 +290,7 @@ pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String
             .iter()
             .map(|c| (c.layer.clone(), c.other.clone(), c.nm))
             .collect(),
-        cells,
+        net_spaces,
     })
 }
 

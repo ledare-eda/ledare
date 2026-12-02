@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    XK, which leaves m3 open, beside XV, which fills it, in the one row of cells of the subcell
-    `held`, which the block's own layout places: a column of bias on m3, within the row's ends,
-    joined to XK's pin by a track on m4 over the row, and run down to the bottom edge, where its
-    wire pulls it over XK. The row's bound stands for m3, as XV fills it, but XK's fill reaches no
-    m3, and `held`'s box reserves nothing of its own, so the lowering lets the column stand over XK,
-    as over XK placed by the block itself (fixtures/cells_mixed_layers.stk).
+    XK, which leaves m3 open, beside XV, which states nothing open, in the one row of cells of the
+    subcell `held`, which the block's own layout places: a column of bias on m3, within the row's
+    ends, joined to XK's pin by a track on m4 over the row, and run down to the bottom edge, where
+    its wire pulls it over XK. The row's bound stands for no metal of the routing, as every cell's
+    fill gives way to the metal of every cell above it, so the lowering lets the column stand over
+    XK, as over XK placed by the block itself (fixtures/cells_mixed_layers.stk).
 """
 
 

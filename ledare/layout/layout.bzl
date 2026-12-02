@@ -43,6 +43,10 @@ fingers in the cells.""",
 layout, a binary Drawing (ledare/layout/golden.proto), with what only a
 layout being drawn knows: what it drew of each device and its rows'
 description.""",
+        "fill_removed": """The File of what the fill left out of each
+placement of a block's fill under its placers' metal, a binary FillRemoved
+(ledare/layout/fill/fill_removed.proto), which the sign-off report lists;
+None of a layout that no fill action wrote.""",
         "gds": """The File of the layout, GDS: as drawn, with the PDK's
 own fill and the marks that keep a chip's fill off it
 (layout/fill/fill.rs).""",
@@ -1157,6 +1161,7 @@ def _block_layout_impl(ctx):
             cells = ctx.outputs.cells,
             circuit = ctx.outputs.circuit,
             drawing = ctx.outputs.drawing,
+            fill_removed = fill_removed,
             gds = ctx.outputs.gds,
             pdk = pdk,
             spice = ctx.outputs.spice,
@@ -1388,6 +1393,10 @@ layout_drc = rule(
 def _layout_signoff_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.outputs.report
+
+    # What the fill left out of the blocks' fill, which the report lists.
+    fill_removed = getattr(layout, "fill_removed", None)
+    removed = [fill_removed] if fill_removed else []
     single_cpu_action(
         ctx,
         runner = ctx.attr._signoff[DefaultInfo].files_to_run,
@@ -1398,8 +1407,8 @@ def _layout_signoff_impl(ctx):
             "--pdk=" + layout.pdk,
             "--answers=" + ctx.file.answers.path,
             "--report=" + report.path,
-        ],
-        inputs = [layout.cells, layout.circuit, ctx.file.answers],
+        ] + ["--fill_removed=" + f.path for f in removed],
+        inputs = [layout.cells, layout.circuit, ctx.file.answers] + removed,
         outputs = [report],
         mnemonic = "LedareSignoff",
         progress_message = "Checking the cells of %{label} for what sign-off checks",
@@ -1411,7 +1420,9 @@ def _layout_signoff_impl(ctx):
 # catalogue that read the cells and the circuit that the layout action drew,
 # the tap distance and the well bias, as a build action, which writes its
 # SignoffReport whether or not the layout passes, without what the block
-# lists, which the test, `name_<pdk>_signoff`, reads. Its program carries
+# lists, which the test, `name_<pdk>_signoff`, reads; and the placements whose
+# fill gave way under their placers' metal, of the fill's record beside the
+# GDS, which the sign-off table lists. Its program carries
 # every PDK's descriptor, as DRC's carries every PDK's decks, and reads the
 # catalogue filled from Ledare's estimates of the checks' figures from the
 # layout's PDK's answers file of them (`answers`).

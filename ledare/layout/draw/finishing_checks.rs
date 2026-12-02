@@ -929,8 +929,19 @@ impl Finishing<'_, '_> {
                 relaxed_strip: *strip,
             })
             .collect();
-        let problems =
-            fill_exclusion::over_reserved(&cell, &reserving, rings).map_err(|o| match o {
+        // The metals that blocks route on, over which a parent's metal stands
+        // on a block's fill, which gives way to it.
+        let crossed: Vec<&str> = self
+            .inputs
+            .tech
+            .pdk()
+            .layout
+            .metals
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let problems = fill_exclusion::over_reserved(&cell, &reserving, rings, &crossed).map_err(
+            |o| match o {
                 fill_exclusion::Overflow::Negated => {
                     self.raised("OverflowError", "Python int too large to convert to C long")
                 }
@@ -938,7 +949,8 @@ impl Finishing<'_, '_> {
                     "OverflowError",
                     "a coordinate past the 64 bits that a Rect or a Transform holds",
                 ),
-            })?;
+            },
+        )?;
         Ok(AssembledOverReserved {
             problems,
             boxes,

@@ -33,8 +33,10 @@ pub enum Role {
 /// its rectangle, the layers that it stands for (every layer where none,
 /// but none at all where `no_layers`: a row of cells' bound where every
 /// cell leaves every layer open, from which an order keeps nothing), its
-/// spaces by layer, of a native row's its row, role and net, and of a row
-/// of cells' bound the seam's spaces between layers and its cells' boxes.
+/// spaces by layer, of a native row's its row, role and net, of a cell's
+/// shape on a layer that it leaves open the less that shapes of its own net
+/// keep from it, and of a row of cells' bound the seam's spaces between
+/// layers.
 #[derive(Clone, Debug)]
 pub struct Object {
     pub rect: Rect,
@@ -48,21 +50,11 @@ pub struct Object {
     /// cells draw and a layer of the routing, `(layer, other, nm)`, where
     /// more than the rules' (placed.proto's `Object.crosses`).
     pub crosses: Vec<(String, String, i64)>,
-    /// Of a row of cells' bound, its cells, left to right, over each of
-    /// which the lowering holds the routing's metal off the layers that the
-    /// cell doesn't leave open, where the PDK fills them, but on the row's
-    /// pins (placed.proto's `Object.cells`, `proofs::reserved`).
-    pub cells: Vec<RowCell>,
-}
-
-/// A cell of a row of cells as its bound gives it (`RowCell`): its
-/// instance, its box where the rows place it, and the layers that it
-/// doesn't leave open, none where it leaves every one open.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RowCell {
-    pub instance: String,
-    pub rect: Rect,
-    pub layers: Vec<String>,
+    /// Of a cell's shape on a layer that it leaves open, its space from the
+    /// routing's shapes of its own net, by layer, where less than its own
+    /// (placed.proto's `Object.net_spaces`): what the decks ask whatever the
+    /// nets, without Ledare's relaxed space ([`Object::space_from`]).
+    pub net_spaces: Ordered<String, i64>,
 }
 
 impl Object {
@@ -77,8 +69,26 @@ impl Object {
             net: String::new(),
             no_layers: false,
             crosses: Vec::new(),
-            cells: Vec::new(),
+            net_spaces: Ordered::new(),
         }
+    }
+
+    /// Its space of its own from a shape of the routing's on `layer` of
+    /// `net` (`space_from`): of a shape of its own net, the less that its
+    /// own net keeps where it gives one (`net_spaces`), as the lowering keeps
+    /// two of its own shapes of one net the least space and the wide
+    /// metal's (`proofs::check_separation`), which the decks check whatever
+    /// the nets, and not Ledare's relaxed space, which it keeps between two
+    /// nets (`spacings::Asked::between`); else its space (`spaces`). None
+    /// where it keeps none of its own on `layer`.
+    pub fn space_from(&self, layer: &str, net: &str) -> Option<i64> {
+        if !self.net.is_empty()
+            && self.net == net
+            && let Some(&nm) = self.net_spaces.get(layer)
+        {
+            return Some(nm);
+        }
+        self.spaces.get(layer).copied()
     }
 }
 
