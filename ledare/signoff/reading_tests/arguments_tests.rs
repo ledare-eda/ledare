@@ -7,9 +7,49 @@
 use std::ffi::OsString;
 
 use buffa::DecodeOptions;
-use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedTransientFigure, TransientFigures};
+use exceptions_rust_proto::ledare::{
+    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateOverride,
+    ExtractedTransientFigure, TransientFigures,
+};
 
 use super::*;
+
+/// A file of an extraction's `EstimateReasons`, `name` in the test's
+/// directory, of `declined` and `overridden`, each an estimate and why.
+fn reasons_file(
+    name: &str,
+    declined: &[(&str, &str)],
+    overridden: &[(&str, &str)],
+) -> std::path::PathBuf {
+    let root =
+        std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let path = root.join(name);
+    std::fs::write(
+        &path,
+        EstimateReasons {
+            declined: declined
+                .iter()
+                .map(|&(estimate, why)| ExtractedEstimateDecline {
+                    estimate: estimate.into(),
+                    why: why.into(),
+                    ..Default::default()
+                })
+                .collect(),
+            overridden: overridden
+                .iter()
+                .map(|&(estimate, why)| ExtractedEstimateOverride {
+                    estimate: estimate.into(),
+                    why: why.into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
+    path
+}
 
 fn parsed(argv: &[&str]) -> Result<ListingArguments, Refused> {
     let mut all: Vec<String> = vec![COMMAND.to_string(), "--out=x".to_string()];
@@ -17,8 +57,8 @@ fn parsed(argv: &[&str]) -> Result<ListingArguments, Refused> {
     read(&tests_program::command::parse(crate::PROG, ARGUMENTS, &all).unwrap())
 }
 
-/// The declines, the overrides and the figures, each in its arguments'
-/// order, and listing.py's refusal of one that isn't one.
+/// The declines and the overrides, by PDK, and the figures, each in its
+/// files' order, and listing.rs's refusal of an argument that isn't one.
 #[test]
 fn the_estimates_and_figures_are_listing_s() {
     let root =
@@ -52,20 +92,24 @@ fn the_estimates_and_figures_are_listing_s() {
     )
     .unwrap();
     let tf_arg = format!("--transient-figures=gf|{}", tf_path.display());
+    let gf = reasons_file(
+        "gf_reasons.binpb",
+        &[("b", "why b"), ("a", "why a")],
+        &[("e", "ours")],
+    );
+    let sky = reasons_file("sky_reasons.binpb", &[], &[("e", "theirs")]);
     let found = parsed(&[
-        "--declined-estimate=b|why b",
-        "--declined-estimate=a|why a",
-        "--estimate-override=gf|e|ours",
-        "--estimate-override=sky|e|theirs",
+        &format!("--estimates=gf|{}", gf.display()),
+        &format!("--estimates=sky|{}", sky.display()),
         &tf_arg,
     ])
     .unwrap();
-    let declined: Vec<(&str, &str)> = found
+    let declined: Vec<(&str, &str, &str)> = found
         .declined
         .iter()
-        .map(|d| (d.estimate.as_str(), d.why.as_str()))
+        .map(|d| (d.pdk.as_str(), d.estimate.as_str(), d.why.as_str()))
         .collect();
-    assert_eq!(declined, [("b", "why b"), ("a", "why a")]);
+    assert_eq!(declined, [("gf", "b", "why b"), ("gf", "a", "why a")]);
     let overridden: Vec<(&str, &str, &str)> = found
         .overridden
         .iter()
@@ -83,7 +127,7 @@ fn the_estimates_and_figures_are_listing_s() {
         "ValueError"
     );
     assert_eq!(
-        parsed(&["--declined-estimate=nobar"]).unwrap_err().class,
+        parsed(&["--estimates=nobar"]).unwrap_err().class,
         "ValueError"
     );
 }
@@ -169,10 +213,11 @@ fn the_mode_writes_its_file() {
     let root =
         std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
     let out = root.join("arguments.binpb");
+    let reasons = reasons_file("writes_reasons.binpb", &[("e", "why")], &[]);
     let argv: Vec<OsString> = [
         "arguments".to_string(),
         format!("--out={}", out.display()),
-        "--declined-estimate=e|why".into(),
+        format!("--estimates=gf|{}", reasons.display()),
     ]
     .iter()
     .map(OsString::from)
@@ -202,11 +247,13 @@ fn the_arguments_of_a_file() {
         value: value.into(),
         ..Default::default()
     };
+    let reasons = reasons_file(
+        "given_reasons.binpb",
+        &[("e", &long), ("f", "a\0b\nc")],
+        &[],
+    );
     let written = GivenArguments {
-        arguments: vec![
-            given("--declined-estimate", &format!("e|{long}")),
-            given("--declined-estimate", "f|a\0b\nc"),
-        ],
+        arguments: vec![given("--estimates", &format!("gf|{}", reasons.display()))],
         ..Default::default()
     };
     std::fs::write(&file, written.encode_to_vec()).unwrap();
@@ -281,8 +328,8 @@ fn the_mode_writes_its_refusal() {
             .unwrap();
         (ended, found)
     };
-    let (ended, found) = run(&["--declined-estimate=a\r\nb"]);
-    let words = "--declined-estimate=a\r\nb isn't <estimate>|<why>";
+    let (ended, found) = run(&["--estimates=a\r\nb"]);
+    let words = "--estimates=a\r\nb isn't <pdk>|<rlocation>";
     assert_eq!(ended.status, 1);
     assert_eq!(
         String::from_utf8(ended.stderr).unwrap(),
@@ -343,10 +390,11 @@ fn a_failed_write_leaves_the_file_as_it_was() {
         std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
     let out = root.join("limited.binpb");
     std::fs::write(&out, b"before").unwrap();
+    let reasons = reasons_file("limited_reasons.binpb", &[("e", &"x".repeat(200_000))], &[]);
     let argv: Vec<OsString> = [
         "arguments".to_string(),
         format!("--out={}", out.display()),
-        format!("--declined-estimate=e|{}", "x".repeat(200_000)),
+        format!("--estimates=gf|{}", reasons.display()),
     ]
     .iter()
     .map(OsString::from)
@@ -392,7 +440,7 @@ fn a_failed_write_leaves_the_file_as_it_was() {
 fn an_in_is_alone() {
     for given in [
         &["--out=x", "--in=a", "--in=b"][..],
-        &["--out=x", "--in=a", "--declined-estimate=e|w"][..],
+        &["--out=x", "--in=a", "--estimates=gf|w"][..],
         &["--out=x", "--listed-child=t|c|r", "--in=a"][..],
     ] {
         let mut argv = vec![OsString::from("arguments")];
@@ -414,10 +462,11 @@ fn an_out_of_a_long_name() {
     let root =
         std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
     let out = root.join("o".repeat(250));
+    let reasons = reasons_file("long_name_reasons.binpb", &[("e", "w")], &[]);
     let argv: Vec<OsString> = [
         "arguments".to_string(),
         format!("--out={}", out.display()),
-        "--declined-estimate=e|w".into(),
+        format!("--estimates=gf|{}", reasons.display()),
     ]
     .iter()
     .map(OsString::from)

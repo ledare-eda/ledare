@@ -382,11 +382,15 @@ check_arguments_test(
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_data_spec.binpb"),
         ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"),
         ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb"),
+        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_exceptions_extract/gf180mcuD/mismatch_estimates.binpb"),
+        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_exceptions_extract/gf180mcuD/planned_estimates.binpb"),
+        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_exceptions_extract/gf180mcuD/stress_estimates.binpb"),
     ],
     files = [
         "--generator",
         "--parameters-file",
         "--requirements-file",
+        "--taken-estimates",
     ],
     target_under_test = ":required_high_sweep_arguments",
 )

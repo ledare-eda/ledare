@@ -49,13 +49,7 @@ pub const READING: Program = Program {
 fn options(command: &str) -> Vec<Option_> {
     let store = |name: &'static str| Option_::stored(name, true);
     let append = Option_::appended;
-    let taking = || {
-        vec![
-            append("--declined-estimate"),
-            append("--estimate-override"),
-            append("--estimate-figure"),
-        ]
-    };
+    let taking = || vec![append("--estimates")];
     let mut found = vec![Option_::help(), store("--report")];
     match command {
         "lvs" => found.push(store("--netgen_report")),

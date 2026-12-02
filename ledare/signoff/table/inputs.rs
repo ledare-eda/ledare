@@ -467,6 +467,30 @@ fn transient_figures(process: &Process, find: &Find<'_>) -> Result<Dict<Transien
     listing::transient_figures(&arguments, &mut reader).map_err(failure_words)
 }
 
+/// What the block takes of Ledare's estimates on `process`, with why, from
+/// its extraction's file of every estimate there (`--estimates`,
+/// `listing::taken`); none where it names none, of a block without an
+/// exceptions file.
+fn estimates_taken(process: &Process, find: &Find<'_>) -> Result<listing::Taken, String> {
+    let arguments: Vec<String> = process
+        .estimates
+        .iter()
+        .map(|rlocation| format!("{}|{rlocation}", process.pdk))
+        .collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let mut reader = |rlocation: &str| {
+        let path = located(rlocation, find);
+        let words = path.display().to_string();
+        std::fs::read(&path)
+            .map(|bytes| (words, bytes))
+            .map_err(|error| Unread {
+                cause: String::new(),
+                words: Some(format!("{}: {error}", path.display())),
+            })
+    };
+    listing::taken(&arguments, &process.pdk, &mut reader).map_err(failure_words)
+}
+
 /// The Rust table's file of `process` given by `flag`, by its path.
 fn given<'a>(
     process: &'a Process,
@@ -509,15 +533,10 @@ pub fn read_process(
 
     let reports = read(process, find)?;
 
-    let declined: Vec<&str> = block.declined.iter().map(String::as_str).collect();
-    let overridden: Vec<&str> = block.overridden.iter().map(String::as_str).collect();
-    let figures: Vec<&str> = block.figures.iter().map(String::as_str).collect();
-    let pdk = process.pdk.as_str();
-    let mut estimates = listing::declined(&declined)?;
-    if let Some(given) = listing::overridden(&overridden)?.get(pdk) {
-        for (name, why) in &given.items {
-            estimates.set(name, why.clone());
-        }
+    let all = estimates_taken(process, find)?;
+    let mut estimates = all.declined.clone();
+    for (name, why) in &all.overridden.items {
+        estimates.set(name, why.clone());
     }
     let names: HashSet<String> = block
         .read()
@@ -525,7 +544,7 @@ pub fn read_process(
         .filter(|estimate| estimate.pdks.contains(&process.pdk))
         .map(|estimate| estimate.name.clone())
         .collect();
-    let taken = listing::taken(&declined, &overridden, &figures, pdk)?.of(&names);
+    let taken = all.of(&names);
     let transient_figures = transient_figures(process, find)?;
     let declines = declines(process, find);
     Ok(ProcessInputs {

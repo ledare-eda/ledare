@@ -974,6 +974,7 @@ py_library(
     deps = [
         ":programs",
         "//ledare:runfiles",
+        "//ledare:taken_estimates",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
@@ -1584,6 +1585,7 @@ py_test(
     deps = [
         ":pool",
         "//ledare:runfiles",
+        "//ledare:taken_estimates",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:answers_tool",

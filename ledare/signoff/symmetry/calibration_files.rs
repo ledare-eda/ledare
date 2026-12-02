@@ -8,8 +8,9 @@
 //! name and its descriptor, the circuit that the layout action drew, the
 //! extracted netlist, the block's parameters, its spec of data's hooks and
 //! its use's requirements, together; Ledare's estimates of a mismatch on
-//! the process, each the part that programs read, the names of those that
-//! the block declines and its own figures; the coefficients of the PDK's
+//! the process, each the part that programs read, and the block's
+//! extraction's file of what it takes of them (`TakenEstimates`), the names
+//! of those that it declines and its own figures; the coefficients of the PDK's
 //! estimates of each finger's stress, each its estimate's part; and the
 //! pool's results.
 
@@ -17,6 +18,7 @@ use std::path::PathBuf;
 
 use circuit_rust_proto::ledare::Package;
 use estimate_part_rust_proto::ledare::EstimatePart;
+use exceptions_rust_proto::ledare::TakenEstimates;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::CombinedSession;
 use signoff_command::{Arguments, Option_};
@@ -39,8 +41,7 @@ pub fn block_options() -> Vec<Option_> {
         path("--spec-file", false).together("spec"),
         path("--requirements-file", false).together("spec"),
         Option_::appended("--estimate").path(),
-        Option_::appended("--declined-estimate"),
-        Option_::appended("--estimate-override"),
+        Option_::appended("--taken-estimates").path(),
         Option_::appended("--stress-coefficients").path(),
         Option_::appended("--simulation-results").path(),
         Option_::appended("--simulation-mismatch-results").path(),
@@ -59,8 +60,7 @@ pub struct Files {
     pub spec: Option<PathBuf>,
     pub requirements: Option<PathBuf>,
     pub estimates: Vec<PathBuf>,
-    pub declined: Vec<String>,
-    pub overrides: Vec<String>,
+    pub taken: Vec<PathBuf>,
     pub stress: Vec<PathBuf>,
     pub results: Vec<PathBuf>,
     pub mismatch_results: Vec<PathBuf>,
@@ -70,7 +70,6 @@ pub struct Files {
 pub fn files(given: &Arguments) -> Files {
     let path = |name: &str| given.path(name).map(PathBuf::from);
     let paths = |name: &str| given.paths(name).into_iter().map(PathBuf::from).collect();
-    let words = |name: &str| given.all(name).into_iter().map(str::to_string).collect();
     Files {
         block: given.one("--block").to_string(),
         pdk: given.one("--pdk").to_string(),
@@ -81,8 +80,7 @@ pub fn files(given: &Arguments) -> Files {
         spec: path("--spec-file"),
         requirements: path("--requirements-file"),
         estimates: paths("--estimate"),
-        declined: words("--declined-estimate"),
-        overrides: words("--estimate-override"),
+        taken: paths("--taken-estimates"),
         stress: paths("--stress-coefficients"),
         results: paths("--simulation-results"),
         mismatch_results: paths("--simulation-mismatch-results"),
@@ -113,9 +111,30 @@ pub fn circuit(files: &Files) -> Result<(Package, Vec<u8>), Fault> {
     Ok((decoded(&bytes)?, bytes))
 }
 
+/// What the block takes of Ledare's estimates, of the extraction's files
+/// at `paths`: the names that they decline and the block's own figures,
+/// each "<estimate>|<value>", its value as Rust writes a float, which reads
+/// back the same, as the pool's planning reads them (`Given`).
+pub fn taken(paths: &[PathBuf]) -> Result<(Vec<String>, Vec<String>), Fault> {
+    let mut declined = Vec::new();
+    let mut overrides = Vec::new();
+    for path in paths {
+        let found: TakenEstimates = decoded(&read(path)?)?;
+        declined.extend(found.declined.iter().cloned());
+        overrides.extend(
+            found
+                .overridden
+                .iter()
+                .map(|taken| format!("{}|{}", taken.estimate, taken.value)),
+        );
+    }
+    Ok((declined, overrides))
+}
+
 /// What the pool is of, of `files`, whose descriptor, circuit and
 /// extracted netlist are `pdk`, `circuit` and `spice`.
 pub fn given(files: &Files, pdk: Vec<u8>, circuit: Vec<u8>, spice: &str) -> Result<Given, Fault> {
+    let (declined, overrides) = taken(&files.taken)?;
     Ok(Given {
         block: files.block.clone(),
         pdk,
@@ -129,8 +148,8 @@ pub fn given(files: &Files, pdk: Vec<u8>, circuit: Vec<u8>, spice: &str) -> Resu
             .iter()
             .map(|path| read(path))
             .collect::<Result<_, _>>()?,
-        declined: files.declined.clone(),
-        overrides: files.overrides.clone(),
+        declined,
+        overrides,
     })
 }
 

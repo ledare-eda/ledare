@@ -173,7 +173,7 @@ fn the_blocks_own_figure() {
     );
     assert!(
         line.result.contains(
-            "Its BUILD.bazel gives 0.5 V for core: nmos in place of Ledare's rough estimate, \
+            "Its exceptions file gives 0.5 V for core: nmos in place of Ledare's rough estimate, \
              0.3 V for core: nmos: its diodes' leakage measured"
         ),
         "{}",

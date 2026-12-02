@@ -63,16 +63,6 @@ parent's schematic file reads (from the child's
 child's processes to the File of its schematic symbol
 (`name_<pdk>_symbol.binpb`) (never its `scene`). Empty for a block that
 names no children; a variant's are its block's.""",
-        "declined_estimates": """Dict from an estimate of Ledare's of what
-a PDK doesn't publish that the block declines (`ESTIMATES` in
-ledare/listing.bzl) to why, as `ledare_block`'s and `ledare_variant`'s
-`declined_estimates` states it, the same on every process that has the
-estimate. A decline of a model's data reaches the spec checks' planning
-and reports, its name alone (`estimate_arguments` in listing.bzl), whose
-samples then leave the estimate's units at their nominal values; the
-reasons reach the spec tests, the tables and the sign-off view's manual
-data action (`name_<pdk>_signoff_data`) alone. Empty for none; a
-variant's is its own.""",
         "diagram": """For a block whose layout is its stick diagram
 (`ledare_block`'s `layout`, a `.stk` file), a struct of what draws it:
 `file`, the diagram; `descriptors`, the descriptor set of the protos of the
@@ -91,14 +81,29 @@ the extracted `CheckExceptions` File holding only whether `electromigration`
 opts out (no items or reason), which the children test reads so edits to
 electromigration shortfalls or reasons don't invalidate it; None for a
 target without an `exceptions` file.""",
-        "estimate_overrides": """Dict from process to the block's own
-figures there in place of Ledare's estimates, as `ledare_block`'s and
-`ledare_variant`'s `estimate_overrides` has them: a dict from an
-estimate's name to a dict of `value`, in the estimate's unit, and `why`.
-The values reach the spec checks' planning and reports, which deal a
-mismatch by them, and the reasons the spec tests, the tables and the
-sign-off view's manual data action (`name_<pdk>_signoff_data`) alone. A
-process without overrides has no key; a variant's are its own.""",
+        "estimate_reasons": """Dict from process to dict from a reader of
+`ESTIMATE_REASON_READERS` (ledare/listing.bzl) to the extracted binary
+`EstimateReasons` File (`name_exceptions_extract`): what the target takes
+of the estimates that the reader reads there, each decline and override of
+its exceptions file (`estimate_decline`, `estimate_override`) with why, and
+of a check's figures its own figures, which the spec tests, the checks'
+tests, the qualification and sign-off tables and the sign-off view's
+manual data action (`name_<pdk>_signoff_data`) read. Empty for a target
+without an `exceptions` file; a variant's are its own. None of its files
+reach the runfiles of what depends on the block.""",
+        "estimates": """Dict from process to dict from a kind of
+`ESTIMATE_KINDS` (ledare/listing.bzl), `mismatch`, `stress` or `planned`,
+to the extracted binary `TakenEstimates` File (`name_exceptions_extract`):
+the names of Ledare's estimates of that kind that the target declines
+there and its own figures in place of others', without reasons, which the
+spec checks' planning, the symmetry check's pool and readings, the block's
+own answers files of the pool's programs and of the electromigration
+report (`_planned_answers` in ledare.bzl), and the sweep read. Every
+target has them on every process, empty files where it takes none or has
+no `exceptions` file, at the same paths, so that a simulation's inputs
+don't change when a target gains its first exceptions file. A variant's
+are its own. None of its files reach the runfiles of what depends on the
+block.""",
         "exceptions": """Dict from process to dict from check key to the
 extracted binary `CheckExceptions` File (`name_exceptions_extract`), for a target
 with an `exceptions` file; empty otherwise. None of its files reach the

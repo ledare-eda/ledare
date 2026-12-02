@@ -14,9 +14,10 @@ syntax = "proto3";
 package ledare;
 
 message ListingArguments {
-  // Of `--declined-estimate=<estimate>|<why>`.
+  // Of `--estimates=<pdk>|<rlocation>`, each a target's extraction's
+  // `EstimateReasons` file, its declines, by PDK.
   repeated DeclinedEstimate declined = 1;
-  // Of `--estimate-override=<pdk>|<estimate>|<why>`.
+  // Of `--estimates=<pdk>|<rlocation>`, its overrides, by PDK.
   repeated OverriddenEstimate overridden = 2;
   // Of `--transient-figures=<pdk>|<rlocation>`.
   repeated GivenTransientFigure transient_figures = 3;
@@ -79,6 +80,7 @@ message ChildOptedOut {
 message DeclinedEstimate {
   string estimate = 1;
   string why = 2;
+  string pdk = 3;
 }
 
 message OverriddenEstimate {

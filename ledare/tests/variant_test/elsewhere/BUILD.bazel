@@ -370,8 +370,12 @@ check_arguments_test(
     arguments = [
         (LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/sized_unfinished_gf180mcuD_postlayout_report_0.txtpb"),
         ("--listed=postlayout|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/sized_unfinished_exceptions_extract/gf180mcuD/postlayout.binpb"),
+        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/sized_unfinished_exceptions_extract/gf180mcuD/estimates_spec.binpb"),
     ],
-    files = ["--listed"],
+    files = [
+        "--estimates",
+        "--listed",
+    ],
     target_under_test = ":sized_unfinished_gf180mcuD_postlayout_arguments",
 )
 

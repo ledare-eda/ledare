@@ -14,7 +14,6 @@ from ledare.pdk import check_estimates
 from ledare.quantity.quantity import value_in
 from ledare.signoff.electromigration.limits import (
     derating,
-    estimate_overrides,
     limits_of,
     uncovered,
 )
@@ -111,9 +110,7 @@ class LimitsTest(unittest.TestCase):
     def test_an_overridden_column_is_the_blocks_derating(self) -> None:
         """Every figure of the column, the block's share of the hottest's;
         Ledare's derating stays what the report names."""
-        found = limits_of(
-            GF180, [self.column], overrides=estimate_overrides(["estimated_column|0.4"])
-        )
+        found = limits_of(GF180, [self.column], overrides={"estimated_column": 0.4})
         tech = Tech(found.pdk)
         self.assertAlmostEqual(_limit(tech, "m1", 150), 0.4 * 0.67)
         self.assertAlmostEqual(_limit(tech, "via1", 150, "bidirectional"), 0.4 * 0.28)
@@ -138,8 +135,6 @@ class LimitsTest(unittest.TestCase):
             with self.subTest(declined=declined, overrides=overrides):
                 with self.assertRaises(ValueError):
                     limits_of(GF180, [self.column], [self.plate], declined, overrides)
-        with self.assertRaisesRegex(ValueError, "isn't <estimate>"):
-            estimate_overrides(["estimated_column"])
 
 
 if __name__ == "__main__":

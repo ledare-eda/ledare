@@ -370,9 +370,6 @@ fn delimiters_in_values_are_kept() {
         "--check=a=b|c",
         "--unfinishing=u=v|w",
         "--unsimulated=monte_carlo|why = a|b",
-        "--declined-estimate=e|why|with=pipes",
-        "--estimate-override=sky130A|e|why=a|b",
-        "--estimate-figure=sky130A|e||2.5",
         "--estimate=n|p,q|a|u|v=w",
         "--estimate-reader=r|a,b=c",
         "--process=p=q|r",
@@ -380,6 +377,7 @@ fn delimiters_in_values_are_kept() {
         "--listed=drc|l=a|b",
         "--listed-guidelines=g=a|b",
         "--transient-figures=t=a|b",
+        "--estimates=e=a|b",
         "--answers=a=b|c",
         "--descriptor=d=e|f",
     ])
@@ -391,9 +389,6 @@ fn delimiters_in_values_are_kept() {
     assert_eq!(block.label, "//a:b=c|d");
     assert!(block.checks.contains("a=b|c") && block.unfinishing.contains("u=v|w"));
     assert_eq!(block.unsimulated, strings(&["monte_carlo|why = a|b"]));
-    assert_eq!(block.declined, strings(&["e|why|with=pipes"]));
-    assert_eq!(block.overridden, strings(&["sky130A|e|why=a|b"]));
-    assert_eq!(block.figures, strings(&["sky130A|e||2.5"]));
     assert_eq!(block.estimates[0].unit, "u|v=w");
     assert_eq!(block.readers[0].1, strings(&["a", "b=c"]));
     let process = &block.processes[0];
@@ -402,6 +397,7 @@ fn delimiters_in_values_are_kept() {
     assert_eq!(process.listed, strings(&["drc|l=a|b"]));
     assert_eq!(process.listed_guidelines, strings(&["g=a|b"]));
     assert_eq!(process.transient_figures, strings(&["t=a|b"]));
+    assert_eq!(process.estimates, strings(&["e=a|b"]));
     assert_eq!(process.answers.as_deref(), Some("a=b|c"));
     assert_eq!(process.descriptor.as_deref(), Some("d=e|f"));
 }

@@ -3,13 +3,11 @@
 
 //! What a block lists for its checks, as a check's test reads it from its
 //! arguments, as listing.py read it (proposals/done/layout_in_rust.md, step 16i):
-//! the extracted `CheckExceptions` and `TransientFigures` files that its
-//! `--listed`, `--listed-child` and `--transient-figures` arguments name
-//! (`listed`, `listed_children`, `transient_figures`,
-//! `transient_figures_by_pdk`), and its `--declined-estimate`,
-//! `--estimate-override` and `--estimate-figure` arguments (`declined`,
-//! `overridden`, `figures`, `taken`), with what is stale of what it takes
-//! (`stale`). A judge's crate (decisions/signoff.md, "No action's
+//! the extracted `CheckExceptions`, `TransientFigures` and `EstimateReasons`
+//! files that its `--listed`, `--listed-child`, `--transient-figures` and
+//! `--estimates` arguments name (`listed`, `listed_children`,
+//! `transient_figures`, `transient_figures_by_pdk`, `estimates`, `taken`),
+//! with what is stale of what it takes (`stale`). A judge's crate (decisions/signoff.md, "No action's
 //! program contains a test's judging code"), which the tests' programs and
 //! the sign-off table link; its binding went with listing.py (16i-15k).
 //!
@@ -18,7 +16,7 @@
 use std::collections::{HashMap, HashSet};
 
 use buffa::DecodeOptions;
-use exceptions_rust_proto::ledare::{CheckExceptions, TransientFigures};
+use exceptions_rust_proto::ledare::{CheckExceptions, EstimateReasons, TransientFigures};
 
 /// A listed shortfall's reason and its pin (`Entry`): for a PDK figure, a
 /// bound on its ratio; for redundant cuts and Us of diffusion, their count.
@@ -282,85 +280,117 @@ pub fn listed_children<E>(
     Ok((entries, unchecked))
 }
 
-/// Why the block declines each of Ledare's estimates that it declines, of
-/// `--declined-estimate` arguments, "<estimate>|<why>" (`declined`).
-pub fn declined(arguments: &[&str]) -> Result<Dict<String>, String> {
-    let mut found = Dict::new();
-    for &argument in arguments {
-        let Some((estimate, why)) = argument.split_once('|') else {
-            return Err(format!(
-                "--declined-estimate={argument} isn't <estimate>|<why>"
-            ));
-        };
-        if estimate.is_empty() {
-            return Err(format!(
-                "--declined-estimate={argument} isn't <estimate>|<why>"
-            ));
-        }
-        if found.contains(estimate) {
-            return Err(format!("--declined-estimate names {estimate} twice"));
-        }
-        found.set(estimate, why.to_owned());
-    }
-    Ok(found)
-}
-
-/// Why the block gives its own figure in place of each of Ledare's
-/// estimates that it overrides, by PDK, then estimate, of
-/// `--estimate-override` arguments, "<pdk>|<estimate>|<why>" (`overridden`).
-pub fn overridden(arguments: &[&str]) -> Result<Dict<Dict<String>>, String> {
-    let mut found: Dict<Dict<String>> = Dict::new();
-    for &argument in arguments {
-        let fields: Vec<&str> = argument.splitn(3, '|').collect();
-        if fields.len() != 3 || fields[0].is_empty() || fields[1].is_empty() {
-            return Err(format!(
-                "--estimate-override={argument} isn't <pdk>|<estimate>|<why>"
-            ));
-        }
-        let (pdk, estimate, why) = (fields[0], fields[1], fields[2]);
-        let by = found.entry(pdk, Dict::new);
-        if by.contains(estimate) {
-            return Err(format!(
-                "--estimate-override names {estimate} on {pdk} twice"
-            ));
-        }
-        by.set(estimate, why.to_owned());
-    }
-    Ok(found)
-}
-
-/// An argument's figure as Rust reads a float, which listing.bzl writes of
-/// a number that it checked (`"%s" % value`), with no space or underscore;
-/// "<text> isn't a number" where it refuses it.
-fn float(text: &str) -> Result<f64, String> {
-    text.parse::<f64>()
-        .map_err(|_| format!("{} isn't a number", ledare_literals::quoted(text)))
-}
-
 /// The block's own figures in place of Ledare's estimates of a check's
 /// figures, by PDK, then estimate, then figure, "" of an estimate that has
-/// one, of `--estimate-figure` arguments,
-/// "<pdk>|<estimate>|<figure>|<value>" (`figures`).
+/// one.
 pub type Figures = Dict<Dict<Dict<f64>>>;
 
-pub fn figures(arguments: &[&str]) -> Result<Figures, String> {
-    let mut found: Figures = Dict::new();
+/// What a block takes of Ledare's estimates, with why, by PDK, of its
+/// extraction's files of them (`Estimates`): why it declines each that it
+/// declines, why it overrides each that it overrides, by estimate, and of a
+/// check's figures, its own figures, by estimate, then figure.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Estimates {
+    pub declined: Dict<Dict<String>>,
+    pub overridden: Dict<Dict<String>>,
+    pub figures: Figures,
+}
+
+/// The `EstimateReasons` of the file at `rlocation`.
+fn read_estimate_reasons<E>(
+    rlocation: &str,
+    read: &mut Reader<'_, E>,
+) -> Result<EstimateReasons, Failure<E>> {
+    let (path, raw) = read(rlocation).map_err(|unread| match unread.words {
+        Some(words) => Failure::Unreadable {
+            words: format!("cannot read EstimateReasons from {rlocation}: {words}"),
+            cause: unread.cause,
+            check: "estimates".to_owned(),
+            rlocation: rlocation.to_owned(),
+        },
+        None => Failure::Raised(unread.cause),
+    })?;
+    DecodeOptions::new()
+        .with_element_memory_limit(usize::MAX)
+        .decode_from_slice(&raw)
+        .map_err(|_| {
+            let decode = "Error parsing message with type 'ledare.EstimateReasons'".to_string();
+            Failure::Corrupt {
+                words: format!("corrupt EstimateReasons in {path}: {decode}"),
+                decode,
+                check: "estimates".to_owned(),
+                path,
+            }
+        })
+}
+
+/// What the block takes of Ledare's estimates, by PDK, of `--estimates`
+/// arguments, "<pdk>|<rlocation>", each naming its extraction's
+/// `EstimateReasons` file of what the reader reads on the process, which
+/// `read` gives (`name_exceptions_extract`, ledare/ledare.bzl): a process
+/// named twice, an estimate taken twice on one, and a figure of an estimate
+/// that the block doesn't override, which no extraction writes, refused.
+pub fn estimates<E>(arguments: &[&str], read: &mut Reader<'_, E>) -> Result<Estimates, Failure<E>> {
+    let mut found = Estimates::default();
+    let mut seen: HashSet<&str> = HashSet::new();
     for &argument in arguments {
-        let fields: Vec<&str> = argument.split('|').collect();
-        if fields.len() != 4 || fields[0].is_empty() || fields[1].is_empty() {
-            return Err(format!(
-                "--estimate-figure={argument} isn't <pdk>|<estimate>|<figure>|<value>"
-            ));
+        let Some((pdk, rlocation)) = argument.split_once('|') else {
+            return Err(Failure::value(format!(
+                "--estimates={argument} isn't <pdk>|<rlocation>"
+            )));
+        };
+        if pdk.is_empty() || rlocation.is_empty() {
+            return Err(Failure::value(format!(
+                "--estimates={argument} isn't <pdk>|<rlocation>"
+            )));
         }
-        let (pdk, estimate, figure, value) = (fields[0], fields[1], fields[2], fields[3]);
-        let given = found.entry(pdk, Dict::new).entry(estimate, Dict::new);
-        if given.contains(figure) {
-            let named = if figure.is_empty() { "figure" } else { figure };
-            return Err(format!(
-                "--estimate-figure names {estimate}'s {named} on {pdk} twice"
-            ));
+        if !seen.insert(pdk) {
+            return Err(Failure::value(format!("--estimates names {pdk} twice")));
         }
-        given.set(figure, float(value)?);
+        let message = read_estimate_reasons(rlocation, read)?;
+        let twice = |estimate: &str| {
+            Failure::value(format!(
+                "--estimates={argument} takes {estimate} on {pdk} twice"
+            ))
+        };
+        let declined = found.declined.entry(pdk, Dict::new);
+        for decline in &message.declined {
+            if declined.contains(&decline.estimate) {
+                return Err(twice(&decline.estimate));
+            }
+            declined.set(&decline.estimate, decline.why.clone());
+        }
+        let declined: HashSet<String> = declined
+            .items
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
+        let overridden = found.overridden.entry(pdk, Dict::new);
+        let figures = found.figures.entry(pdk, Dict::new);
+        for over in &message.overridden {
+            if overridden.contains(&over.estimate) || declined.contains(&over.estimate) {
+                return Err(twice(&over.estimate));
+            }
+            overridden.set(&over.estimate, over.why.clone());
+            if over.figures.is_empty() {
+                continue;
+            }
+            let given = figures.entry(&over.estimate, Dict::new);
+            for figure in &over.figures {
+                if given.contains(&figure.name) {
+                    let named = if figure.name.is_empty() {
+                        "figure"
+                    } else {
+                        &figure.name
+                    };
+                    return Err(Failure::value(format!(
+                        "--estimates={argument} gives {}'s {named} on {pdk} twice",
+                        over.estimate
+                    )));
+                }
+                given.set(&figure.name, figure.value);
+            }
+        }
     }
     Ok(found)
 }
@@ -395,44 +425,25 @@ impl Taken {
     }
 }
 
-/// What the block takes of Ledare's estimates on `pdk`, of its
-/// `--declined-estimate`, `--estimate-override` and `--estimate-figure`
-/// arguments (`taken`): a ValueError's words where a figure has no
-/// override, or an argument is refused, in that order: the figures, then the
-/// overrides, then the declines.
-pub fn taken(
-    declined_arguments: &[&str],
-    overridden_arguments: &[&str],
-    figure_arguments: &[&str],
-    pdk: &str,
-) -> Result<Taken, String> {
-    let found = figures(figure_arguments)?
-        .get(pdk)
-        .cloned()
-        .unwrap_or_default();
-    let whys = overridden(overridden_arguments)?
-        .get(pdk)
-        .cloned()
-        .unwrap_or_default();
-    let mut stray: Vec<&str> = found
-        .items
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .filter(|name| !whys.contains(name))
-        .collect();
-    if !stray.is_empty() {
-        stray.sort_unstable();
-        stray.dedup();
-        return Err(format!(
-            "{} on {pdk} has a figure without its --estimate-override",
-            stray.join(", ")
-        ));
+impl Estimates {
+    /// What the block takes on `pdk`, none where it takes none there.
+    pub fn on(&self, pdk: &str) -> Taken {
+        Taken {
+            declined: self.declined.get(pdk).cloned().unwrap_or_default(),
+            overridden: self.overridden.get(pdk).cloned().unwrap_or_default(),
+            figures: self.figures.get(pdk).cloned().unwrap_or_default(),
+        }
     }
-    Ok(Taken {
-        declined: declined(declined_arguments)?,
-        overridden: whys,
-        figures: found,
-    })
+}
+
+/// What the block takes of Ledare's estimates on `pdk`, of its
+/// `--estimates` arguments (`estimates`), which `read` gives.
+pub fn taken<E>(
+    arguments: &[&str],
+    pdk: &str,
+    read: &mut Reader<'_, E>,
+) -> Result<Taken, Failure<E>> {
+    Ok(estimates(arguments, read)?.on(pdk))
 }
 
 /// What is wrong with what a target takes of Ledare's estimates that

@@ -95,6 +95,36 @@ pub struct ParsedTransientFigure {
     pub why: Option<Located<String>>,
 }
 
+/// Parsed `ledare.EstimateDeclineEntry` with source lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedEstimateDecline {
+    pub line: usize,
+    pub pdks: Vec<Located<String>>,
+    pub targets: Vec<Located<String>>,
+    pub estimate: Option<Located<String>>,
+    pub why: Option<Located<String>>,
+}
+
+/// Parsed `ledare.EstimateFigureEntry` with source lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedEstimateFigure {
+    pub line: usize,
+    pub name: Option<Located<String>>,
+    pub value: Option<ParsedDouble>,
+}
+
+/// Parsed `ledare.EstimateOverrideEntry` with source lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedEstimateOverride {
+    pub line: usize,
+    pub pdks: Vec<Located<String>>,
+    pub targets: Vec<Located<String>>,
+    pub estimate: Option<Located<String>>,
+    pub value: Option<ParsedDouble>,
+    pub figures: Vec<ParsedEstimateFigure>,
+    pub why: Option<Located<String>>,
+}
+
 /// Parsed `ledare.Exceptions` top-level message with source lines.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ParsedFile {
@@ -103,6 +133,8 @@ pub struct ParsedFile {
     pub guideline_declines: Vec<ParsedEntry>,
     pub unchecked: Vec<ParsedUnchecked>,
     pub transient_figures: Vec<ParsedTransientFigure>,
+    pub estimate_declines: Vec<ParsedEstimateDecline>,
+    pub estimate_overrides: Vec<ParsedEstimateOverride>,
 }
 
 /// A syntax error from textproto lexing or parsing.
@@ -1233,6 +1265,151 @@ impl<'a> Parser<'a> {
         Ok(entry)
     }
 
+    /// A singular field's second occurrence in `message`, refused as
+    /// protobuf's text format refuses it.
+    fn repeated_singular(line: usize, message: &str, field: &str) -> ParseError {
+        ParseError {
+            line,
+            message: format!(
+                "Message type \"{message}\" should not have multiple \"{field}\" fields."
+            ),
+        }
+    }
+
+    /// A field that `message` doesn't have, refused as protobuf's text
+    /// format refuses it.
+    fn unknown_field(line: usize, message: &str, field: &str) -> ParseError {
+        ParseError {
+            line,
+            message: format!("Message type \"{message}\" has no field named \"{field}\"."),
+        }
+    }
+
+    fn parse_estimate_decline(
+        &mut self,
+        start_line: usize,
+        end_punct: char,
+    ) -> Result<ParsedEstimateDecline, ParseError> {
+        const MESSAGE: &str = "ledare.EstimateDeclineEntry";
+        let mut entry = ParsedEstimateDecline {
+            line: start_line,
+            pdks: Vec::new(),
+            targets: Vec::new(),
+            estimate: None,
+            why: None,
+        };
+        self.parse_message_fields(Some(end_punct), MESSAGE, |p, field, line| {
+            match field {
+                "pdk" => entry.pdks.extend(p.read_repeated_strings()?),
+                "target" => entry.targets.extend(p.read_repeated_strings()?),
+                "estimate" => {
+                    if entry.estimate.is_some() {
+                        return Err(Self::repeated_singular(line, MESSAGE, field));
+                    }
+                    p.expect_punct(':')?;
+                    entry.estimate = Some(p.read_string()?);
+                }
+                "why" => {
+                    if entry.why.is_some() {
+                        return Err(Self::repeated_singular(line, MESSAGE, field));
+                    }
+                    p.expect_punct(':')?;
+                    let value = p.read_string()?.value;
+                    entry.why = Some(Located { value, line });
+                }
+                other => return Err(Self::unknown_field(line, MESSAGE, other)),
+            }
+            Ok(())
+        })?;
+        Ok(entry)
+    }
+
+    fn parse_estimate_figure(
+        &mut self,
+        start_line: usize,
+        end_punct: char,
+    ) -> Result<ParsedEstimateFigure, ParseError> {
+        const MESSAGE: &str = "ledare.EstimateFigureEntry";
+        let mut figure = ParsedEstimateFigure {
+            line: start_line,
+            name: None,
+            value: None,
+        };
+        self.parse_message_fields(Some(end_punct), MESSAGE, |p, field, line| {
+            match field {
+                "name" => {
+                    if figure.name.is_some() {
+                        return Err(Self::repeated_singular(line, MESSAGE, field));
+                    }
+                    p.expect_punct(':')?;
+                    figure.name = Some(p.read_string()?);
+                }
+                "value" => {
+                    if figure.value.is_some() {
+                        return Err(Self::repeated_singular(line, MESSAGE, field));
+                    }
+                    p.expect_punct(':')?;
+                    figure.value = Some(p.read_double()?);
+                }
+                other => return Err(Self::unknown_field(line, MESSAGE, other)),
+            }
+            Ok(())
+        })?;
+        Ok(figure)
+    }
+
+    fn parse_estimate_override(
+        &mut self,
+        start_line: usize,
+        end_punct: char,
+    ) -> Result<ParsedEstimateOverride, ParseError> {
+        const MESSAGE: &str = "ledare.EstimateOverrideEntry";
+        let mut entry = ParsedEstimateOverride {
+            line: start_line,
+            pdks: Vec::new(),
+            targets: Vec::new(),
+            estimate: None,
+            value: None,
+            figures: Vec::new(),
+            why: None,
+        };
+        self.parse_message_fields(Some(end_punct), MESSAGE, |p, field, line| {
+            match field {
+                "pdk" => entry.pdks.extend(p.read_repeated_strings()?),
+                "target" => entry.targets.extend(p.read_repeated_strings()?),
+                "estimate" => {
+                    if entry.estimate.is_some() {
+                        return Err(Self::repeated_singular(line, MESSAGE, field));
+                    }
+                    p.expect_punct(':')?;
+                    entry.estimate = Some(p.read_string()?);
+                }
+                "value" => {
+                    if entry.value.is_some() {
+                        return Err(Self::repeated_singular(line, MESSAGE, field));
+                    }
+                    p.expect_punct(':')?;
+                    entry.value = Some(p.read_double()?);
+                }
+                "figure" => {
+                    let parsed = p.read_repeated_messages(line, Self::parse_estimate_figure)?;
+                    entry.figures.extend(parsed);
+                }
+                "why" => {
+                    if entry.why.is_some() {
+                        return Err(Self::repeated_singular(line, MESSAGE, field));
+                    }
+                    p.expect_punct(':')?;
+                    let value = p.read_string()?.value;
+                    entry.why = Some(Located { value, line });
+                }
+                other => return Err(Self::unknown_field(line, MESSAGE, other)),
+            }
+            Ok(())
+        })?;
+        Ok(entry)
+    }
+
     fn parse_file(&mut self) -> Result<ParsedFile, ParseError> {
         let mut file = ParsedFile::default();
         self.parse_message_fields(None, "ledare.Exceptions", |p, field, line| {
@@ -1255,6 +1432,14 @@ impl<'a> Parser<'a> {
                 "transient_figure" => {
                     let parsed = p.read_repeated_messages(line, Self::parse_transient_figure)?;
                     file.transient_figures.extend(parsed);
+                }
+                "estimate_decline" => {
+                    let parsed = p.read_repeated_messages(line, Self::parse_estimate_decline)?;
+                    file.estimate_declines.extend(parsed);
+                }
+                "estimate_override" => {
+                    let parsed = p.read_repeated_messages(line, Self::parse_estimate_override)?;
+                    file.estimate_overrides.extend(parsed);
                 }
                 other => {
                     return Err(ParseError {

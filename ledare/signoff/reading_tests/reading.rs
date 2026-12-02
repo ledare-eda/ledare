@@ -14,26 +14,25 @@
 //! reading lvs --report=<rlocation> --netgen_report=<rlocation>
 //! reading symmetry --report=<rlocation> [--listed=<check>|<rlocation> ...]
 //! reading matching --report=<rlocation> [--listed=matching|<rlocation>]
-//!     [--declined-estimate=...] [--estimate-override=...]
-//!     [--estimate-figure=...]
+//!     [--estimates=...]
 //! reading electromigration --report=<rlocation> --block=<label>
 //!     [--listed=electromigration|<rlocation>]
 //!     [--listed-child=<target>|electromigration|<rlocation> ...]
-//!     [--declined-estimate=<estimate>|<why> ...]
-//!     [--estimate-override=<pdk>|<estimate>|<why> ...]
-//!     [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
+//!     [--estimates=<pdk>|<rlocation> ...]
 //! reading voltages --report=<rlocation> --block=<label>
 //!     [--listed=voltages|<rlocation>]
 //!     [--transient-figures=<rlocation> ...]
-//!     [--declined-estimate=...] [--estimate-override=...]
-//!     [--estimate-figure=...]
+//!     [--estimates=...]
 //! reading resistor_currents|preferred_resistor_currents|high_voltage_wells
 //!     --report=<rlocation> --block=<label> [--listed=<check>|<rlocation>]
 //! reading poly_currents|narrow_poly|hot_carriers|diode_bias
 //!     --report=<rlocation> --block=<label> [--listed=<check>|<rlocation>]
-//!     [--declined-estimate=...] [--estimate-override=...]
-//!     [--estimate-figure=...]
+//!     [--estimates=...]
 //! ```
+//!
+//! `--estimates` names the target's extraction's file of what it takes of
+//! the estimates that the check reads on the process, with why and its own
+//! figures (`EstimateReasons`, listing.rs's `taken`).
 //!
 //! Its command line takes one of the twelve subcommands followed by exact
 //! `--option=value` flags (`command`, step 19d-1), with `@<rlocation>`

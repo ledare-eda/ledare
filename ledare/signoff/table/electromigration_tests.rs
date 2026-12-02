@@ -381,7 +381,7 @@ fn a_declined_licon_leaves_its_layer_unchecked() {
     assert_eq!(line.rating.as_known(), Some(Rating::UNCHECKED));
     assert!(
         line.result.contains(
-            "`contact` unchecked: Ledare's rough estimate declined, as its BUILD.bazel lists: \
+            "`contact` unchecked: Ledare's rough estimate declined, as its exceptions file lists: \
              a test's"
         ),
         "{}",
@@ -412,7 +412,7 @@ fn the_blocks_own_figures() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert!(
         line.result.contains(
-            "Its BUILD.bazel gives 0.3 mA a contact in place of Ledare's rough estimate, 0.18 \
+            "Its exceptions file gives 0.3 mA a contact in place of Ledare's rough estimate, 0.18 \
              mA a contact: a test's"
         ),
         "{}",
@@ -427,7 +427,7 @@ fn the_blocks_own_figures() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert!(
         line.result.contains(
-            "Its BUILD.bazel gives 0.5 times the 90 °C limits in place of Ledare's rough \
+            "Its exceptions file gives 0.5 times the 90 °C limits in place of Ledare's rough \
              estimate, 0.374 times the 90 °C limits: a test's"
         ),
         "{}",

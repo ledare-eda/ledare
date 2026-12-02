@@ -7,6 +7,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load(":block_info.bzl", "LedareBlockInfo")
 load(":internal.bzl", "INTERNAL")
+load(":listing.bzl", "ESTIMATE_KINDS", "ESTIMATE_REASON_READERS")
 
 visibility(INTERNAL)
 
@@ -94,8 +95,26 @@ def _block_info_test_impl(ctx):
             for expected in ctx.attr.validations:
                 asserts.true(env, expected in actual, "%s's _validation contains %s (got %s)" % (target.label, expected, actual))
     asserts.equals(env, ctx.attr.unsimulated, info.unsimulated)
-    asserts.equals(env, ctx.attr.declined_estimates, info.declined_estimates)
-    asserts.equals(env, json.decode(ctx.attr.estimate_overrides), info.estimate_overrides)
+
+    # What the target takes of Ledare's estimates: its own extraction's
+    # files, of every kind on every process, of every target, with or
+    # without an exceptions file; and its files of reasons, of every reader,
+    # of a target with one alone.
+    package, _, target_name = info.block.removeprefix("//").partition(":")
+    extraction = ctx.attr.estimates_extraction or "%s/%s_exceptions_extract" % (package, target_name)
+    asserts.equals(env, sorted(info.processes), sorted(info.estimates.keys()), "%s's processes of estimates" % info.block)
+    for pdk, by_kind in info.estimates.items():
+        asserts.equals(env, sorted(ESTIMATE_KINDS), sorted(by_kind.keys()), "%s's kinds of estimates on %s" % (info.block, pdk))
+        for kind, found in by_kind.items():
+            asserts.equals(env, "%s/%s/%s_estimates.binpb" % (extraction, pdk, kind), found.short_path)
+    if info.exceptions:
+        asserts.equals(env, sorted(info.processes), sorted(info.estimate_reasons.keys()), "%s's processes of reasons" % info.block)
+        for pdk, by_reader in info.estimate_reasons.items():
+            asserts.equals(env, sorted(ESTIMATE_REASON_READERS), sorted(by_reader.keys()))
+            for reader, found in by_reader.items():
+                asserts.equals(env, "%s/%s/estimates_%s.binpb" % (extraction, pdk, reader), found.short_path)
+    else:
+        asserts.equals(env, {}, info.estimate_reasons)
     asserts.equals(env, json.decode(ctx.attr.simulations), json.decode(json.encode(info.simulations)))
     asserts.equals(env, json.decode(ctx.attr.symmetry_simulations), json.decode(json.encode(info.symmetry_simulations)))
     asserts.equals(env, ctx.attr.diagram or None, info.diagram.file.short_path if info.diagram else None)
@@ -137,7 +156,15 @@ def _block_info_test_impl(ctx):
         for file in by_check.values()
     ] + list(info.guideline_files.values()) + list(info.transient_figures_files.values()) + (
         [info.electromigration_opt_out] if info.electromigration_opt_out else []
-    )
+    ) + [
+        file
+        for by_kind in info.estimates.values()
+        for file in by_kind.values()
+    ] + [
+        file
+        for by_reader in info.estimate_reasons.values()
+        for file in by_reader.values()
+    ]
     for file in [info.generator] + info.parameters_files.values() + info.requirements_files.values() + exception_files:
         asserts.false(env, file.short_path in runfiles, "%s's runfiles have %s" % (target.label, file.short_path))
     return analysistest.end(env)
@@ -161,8 +188,6 @@ block_info_test = analysistest.make(
         # reads, from the child's `name_schematic_circuits`; not checked if
         # empty.
         "children_circuits": attr.string_list_dict(),
-        # Dict from an estimate of Ledare's that the block declines to why.
-        "declined_estimates": attr.string_dict(),
         # The short path of the block's stick diagram, or none; a variant's
         # is its block's, and its `layout` too.
         "diagram": attr.string(),
@@ -171,9 +196,10 @@ block_info_test = analysistest.make(
         "diagram_pdks": attr.string_list(),
         # Expected short path of `info.electromigration_opt_out`, or empty for None.
         "electromigration_opt_out": attr.string(),
-        # A dict from process to estimate to its override, as json.encode
-        # gives it.
-        "estimate_overrides": attr.string(default = "{}"),
+        # The short path of the target's extraction's directory, whose files
+        # of estimates it has; empty for `<package>/<name>_exceptions_extract`
+        # of the block's label.
+        "estimates_extraction": attr.string(),
         # Dict from process to list of expected check keys or "<check>=<short path>"
         # entries in `info.exceptions`.
         "exceptions": attr.string_list_dict(),

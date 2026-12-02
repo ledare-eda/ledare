@@ -7,7 +7,8 @@
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, ExtractedItem, ExtractedTransientFigure, TransientFigures,
+    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
+    ExtractedEstimateOverride, ExtractedItem, ExtractedTransientFigure, TransientFigures,
 };
 
 use super::*;
@@ -166,53 +167,66 @@ fn a_parent_s_children_are_by_their_targets() {
     );
 }
 
-#[test]
-fn the_estimates_taken_are_read_as_listing_py_reads_them() {
-    let declined_found = declined(&["a|why", "b|"]).unwrap();
-    assert_eq!(declined_found.get("b").map(String::as_str), Some(""));
-    assert_eq!(
-        declined(&["a|x", "a|y"]).unwrap_err(),
-        "--declined-estimate names a twice"
-    );
-    assert_eq!(
-        overridden(&["gf|e"]).unwrap_err(),
-        "--estimate-override=gf|e isn't <pdk>|<estimate>|<why>"
-    );
-    // The why keeps its bars: a split of two.
-    let over = overridden(&["gf|e|a|b"]).unwrap();
-    assert_eq!(
-        over.get("gf").unwrap().get("e").map(String::as_str),
-        Some("a|b")
-    );
-    let found = figures(&["gf|e||1000", "gf|e|peak|2e3"]).unwrap();
-    assert_eq!(
-        found.get("gf").unwrap().get("e").unwrap().get(""),
-        Some(&1000.0)
-    );
-    assert_eq!(
-        found.get("gf").unwrap().get("e").unwrap().get("peak"),
-        Some(&2000.0)
-    );
-    // A figure as Rust reads a float, which listing.bzl writes of a number
-    // that it checked: no underscore between digits, nor a space around it,
-    // which Python's `float` took.
-    for (argument, words) in [
-        ("gf|e||1.2.3", "'1.2.3' isn't a number"),
-        ("gf|e||1_000", "'1_000' isn't a number"),
-        ("gf|e|peak| 2e3 ", "' 2e3 ' isn't a number"),
-    ] {
-        assert_eq!(figures(&[argument]).unwrap_err(), words, "{argument}");
+/// An override of an extraction's: its estimate, why and its figures, each
+/// by its name.
+type Override<'a> = (&'a str, &'a str, &'a [(&'a str, f64)]);
+
+/// An extraction's `EstimateReasons` of `declined`, each an estimate and
+/// why, and `overridden`.
+fn reasons_bytes(declined: &[(&str, &str)], overridden: &[Override<'_>]) -> Vec<u8> {
+    EstimateReasons {
+        declined: declined
+            .iter()
+            .map(|&(estimate, why)| ExtractedEstimateDecline {
+                estimate: estimate.into(),
+                why: why.into(),
+                ..Default::default()
+            })
+            .collect(),
+        overridden: overridden
+            .iter()
+            .map(|&(estimate, why, figures)| ExtractedEstimateOverride {
+                estimate: estimate.into(),
+                why: why.into(),
+                figures: figures
+                    .iter()
+                    .map(|&(name, value)| ExtractedEstimateFigure {
+                        name: name.into(),
+                        value,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
     }
-    assert_eq!(
-        figures(&["gf|e||1", "gf|e||2"]).unwrap_err(),
-        "--estimate-figure names e's figure on gf twice"
-    );
-    assert_eq!(
-        taken(&[], &["gf|f|own"], &["gf|e||1", "gf|d||2"], "gf").unwrap_err(),
-        "d, e on gf has a figure without its --estimate-override"
-    );
-    let found = taken(&["x|no"], &["gf|e|own"], &["gf|e||1"], "gf").unwrap();
+    .encode_to_vec()
+}
+
+#[test]
+fn the_estimates_taken_are_read_from_the_extractions_files() {
+    let mut read = reader(vec![
+        (
+            "gf.binpb",
+            reasons_bytes(&[("x", "no")], &[("e", "own", &[("", 1.0)])]),
+        ),
+        (
+            "sky.binpb",
+            reasons_bytes(&[], &[("e", "a|b", &[("peak", 2000.0), ("", 3.0)])]),
+        ),
+    ]);
+    let found = taken(&["gf|gf.binpb"], "gf", &mut read).unwrap();
     assert!(found.declined.contains("x") && found.overridden.contains("e"));
+    assert_eq!(found.figures.get("e").unwrap().get(""), Some(&1.0));
+    // The why keeps its bars, and a figure of several by its name.
+    let both = estimates(&["gf|gf.binpb", "sky|sky.binpb"], &mut read).unwrap();
+    let sky = both.on("sky");
+    assert_eq!(sky.overridden.get("e").map(String::as_str), Some("a|b"));
+    assert_eq!(sky.figures.get("e").unwrap().get("peak"), Some(&2000.0));
+    assert!(sky.declined.is_empty());
+    // A process that none names takes nothing.
+    assert_eq!(both.on("other"), Taken::default());
     let held: Dict<bool> = {
         let mut held = Dict::new();
         held.set("e", false);
@@ -226,6 +240,63 @@ fn the_estimates_taken_are_read_as_listing_py_reads_them() {
             "the target declines x on gf, which the voltages check didn't hold: remove it",
         ]
     );
+}
+
+/// What no extraction writes is refused, and a file that can't be read or
+/// doesn't decode, as a listing's is.
+#[test]
+fn estimates_refuse_what_no_extraction_writes() {
+    let mut read = reader(vec![
+        ("gf.binpb", reasons_bytes(&[("x", "no")], &[])),
+        ("twice.binpb", reasons_bytes(&[("x", "a"), ("x", "b")], &[])),
+        (
+            "both.binpb",
+            reasons_bytes(&[("x", "a")], &[("x", "b", &[])]),
+        ),
+        (
+            "figures.binpb",
+            reasons_bytes(&[], &[("e", "a", &[("", 1.0), ("", 2.0)])]),
+        ),
+        ("bad.binpb", vec![0xff]),
+    ]);
+    for (arguments, expected) in [
+        (
+            vec!["gf.binpb"],
+            "--estimates=gf.binpb isn't <pdk>|<rlocation>",
+        ),
+        (vec!["gf|"], "--estimates=gf| isn't <pdk>|<rlocation>"),
+        (
+            vec!["gf|gf.binpb", "gf|gf.binpb"],
+            "--estimates names gf twice",
+        ),
+        (
+            vec!["gf|twice.binpb"],
+            "--estimates=gf|twice.binpb takes x on gf twice",
+        ),
+        (
+            vec!["gf|both.binpb"],
+            "--estimates=gf|both.binpb takes x on gf twice",
+        ),
+        (
+            vec!["gf|figures.binpb"],
+            "--estimates=gf|figures.binpb gives e's figure on gf twice",
+        ),
+        (
+            vec!["gf|missing.binpb"],
+            "cannot read EstimateReasons from missing.binpb: [Errno 2] No such file or directory",
+        ),
+        (
+            vec!["gf|bad.binpb"],
+            "corrupt EstimateReasons in /runfiles/bad.binpb: Error parsing message with type 'ledare.EstimateReasons'",
+        ),
+    ] {
+        assert_eq!(
+            words(estimates(&arguments, &mut read).unwrap_err()),
+            expected,
+            "{arguments:?}"
+        );
+    }
+    assert_eq!(estimates(&[], &mut read).unwrap(), Estimates::default());
 }
 
 fn transient_figures_bytes(items: &[(&str, f64, f64, &str)]) -> Vec<u8> {
@@ -303,72 +374,6 @@ fn transient_figures_from_files_and_by_pdk() {
 
 /// A PDK's figures by class, as text.
 type Classes = Vec<(String, f64, f64, String)>;
-
-/// A decline's reason, the same on every PDK, and an override's, by PDK; a
-/// reason keeps every `|`; none given, none read.
-#[test]
-fn reasons_by_estimate() {
-    let found = declined(&["estimated_resistor_mismatch|why, with | in it"]).unwrap();
-    assert_eq!(
-        found.items,
-        [(
-            "estimated_resistor_mismatch".to_owned(),
-            "why, with | in it".to_owned()
-        )]
-    );
-    let found = overridden(&[
-        "gf180mcuD|estimated_resistor_mismatch|why | this",
-        "sky130A|estimated_well_bias|another",
-    ])
-    .unwrap();
-    let by_pdk: Vec<(String, Vec<(String, String)>)> = found
-        .items
-        .iter()
-        .map(|(pdk, reasons)| (pdk.clone(), reasons.items.clone()))
-        .collect();
-    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
-    assert_eq!(
-        by_pdk,
-        [
-            (
-                "gf180mcuD".to_string(),
-                vec![pair("estimated_resistor_mismatch", "why | this")]
-            ),
-            (
-                "sky130A".to_string(),
-                vec![pair("estimated_well_bias", "another")]
-            ),
-        ]
-    );
-    assert!(declined(&[]).unwrap().items.is_empty());
-    assert!(overridden(&[]).unwrap().items.is_empty());
-}
-
-/// What no rule writes of a decline or an override is refused.
-#[test]
-fn estimates_refuse_what_no_rule_writes() {
-    let cases: Vec<(String, &str)> = vec![
-        (
-            declined(&["estimated_resistor_mismatch"]).unwrap_err(),
-            "--declined-estimate=estimated_resistor_mismatch isn't <estimate>|<why>",
-        ),
-        (
-            declined(&["estimated_x|a", "estimated_x|b"]).unwrap_err(),
-            "--declined-estimate names estimated_x twice",
-        ),
-        (
-            overridden(&["estimated_resistor_mismatch|why"]).unwrap_err(),
-            "--estimate-override=estimated_resistor_mismatch|why isn't <pdk>|<estimate>|<why>",
-        ),
-        (
-            overridden(&["gf180mcuD|estimated_x|a", "gf180mcuD|estimated_x|b"]).unwrap_err(),
-            "--estimate-override names estimated_x on gf180mcuD twice",
-        ),
-    ];
-    for (words, expected) in cases {
-        assert_eq!(words, expected);
-    }
-}
 
 /// The block's own figures for its transients, by PDK and then class, each
 /// with its reason, which keeps every `|`; none given, none read.

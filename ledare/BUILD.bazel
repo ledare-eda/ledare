@@ -544,6 +544,15 @@ py_proto_library(
     deps = [":exceptions_proto"],
 )
 
+# What a target takes of Ledare's estimates of a kind on a process, read from
+# its extraction's file, which the programs that simulate or compile answers
+# read (`TakenEstimates`).
+py_library(
+    name = "taken_estimates",
+    srcs = ["taken_estimates.py"],
+    deps = [":exceptions_py_pb2"],
+)
+
 buffa_rust_library(
     name = "exceptions_rust_proto",
     proto = ":exceptions_proto",

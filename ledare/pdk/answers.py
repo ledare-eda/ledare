@@ -12,14 +12,17 @@ leaves out is filled from Ledare's estimate ...").
         [--estimate=<estimate_read.binpb> ...] --out=<path>
     answers --descriptor=<pdk.binpb> [--estimate=<estimate_read.binpb> ...]
         [--planned=<estimate_read.binpb> ...]
-        [--declined-estimate=<estimate> ...]
-        [--estimate-override=<estimate>|<value> ...] --out=<path>
+        [--taken-estimates=<path>] --out=<path>
 
 Given the PDK's sign-off file, its whole catalogue (`signoff.whole`)
 filled from the estimates of a check's figures (`--estimate`, each a
 `PdkEstimate`), as a SignoffAnswers; otherwise its descriptor's answers
 (`DescriptorSignoff`) filled first from those that the pool's planning
-reads (`--planned`), as the block takes them, then from the others
+reads (`--planned`), as the block takes them, which its extraction's file
+of them gives (`--taken-estimates`, a `TakenEstimates`: the names that it
+declines and its own figures, without reasons; none, or an empty file,
+where it takes none, which writes the PDK's own file's bytes), then from the
+others
 (planned_estimates.py, `take`), each an `EstimatePart`, as a
 DescriptorAnswers. The estimates are each the part of one that a program
 reads (`<pdk>_<name>_read.binpb`), in the order that the action names
@@ -37,6 +40,7 @@ from typing import TypeVar
 
 from google.protobuf.message import Message
 
+from ledare import taken_estimates
 from ledare.pdk import (
     check_estimates,
     descriptor_answers,
@@ -82,11 +86,11 @@ def written(args: argparse.Namespace) -> bytes:
     """The file that the arguments ask for."""
     descriptor = pdk_pb2.Pdk.FromString(Path(args.descriptor).read_bytes())
     if args.signoff:
-        if args.planned or args.declined_estimate or args.estimate_override:
+        if args.planned or args.taken_estimates:
             raise ValueError(
                 "the catalogue's readers read no estimate that the pool's "
-                "planning reads: --planned, --declined-estimate and "
-                "--estimate-override are the descriptor's answers'"
+                "planning reads: --planned and --taken-estimates are the "
+                "descriptor's answers'"
             )
         filled = catalogue(
             descriptor,
@@ -96,12 +100,15 @@ def written(args: argparse.Namespace) -> bytes:
         return signoff_answers.record(filled).SerializeToString(deterministic=True)
 
     part = estimate_part_pb2.EstimatePart
+    declined, overrides = taken_estimates.read(
+        [args.taken_estimates] if args.taken_estimates else []
+    )
     taken = planned_estimates.take(
         descriptor,
         parts(descriptor.name, args.planned, part),
         parts(descriptor.name, args.estimate, part),
-        args.declined_estimate,
-        planned_estimates.overrides(args.estimate_override),
+        declined,
+        overrides,
     )
     return descriptor_answers.record(taken).SerializeToString(deterministic=True)
 
@@ -114,8 +121,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--signoff")
     parser.add_argument("--estimate", action="append", default=[])
     parser.add_argument("--planned", action="append", default=[])
-    parser.add_argument("--declined-estimate", action="append", default=[])
-    parser.add_argument("--estimate-override", action="append", default=[])
+    parser.add_argument("--taken-estimates")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     Path(args.out).write_bytes(written(args))

@@ -4,8 +4,9 @@
 //! CLI implementation for `exceptions_extract`.
 //!
 //! Validates a block's exceptions file and extracts deterministic per-check
-//! `CheckExceptions`, per-PDK `GuidelineDeclines`, and per-PDK
-//! `TransientFigures` binary protos.
+//! `CheckExceptions`, per-PDK `GuidelineDeclines` and `TransientFigures`, per
+//! PDK and kind of estimate `TakenEstimates`, and per PDK and reader
+//! `EstimateReasons` binary protos.
 //!
 //! Accepts `@<argfile>` (direct filesystem paths from Bazel actions, falling
 //! back to Bazel runfiles lookup). Options are parsed with `lexopt` strictly as
@@ -26,14 +27,16 @@ use lexopt::Arg;
 
 use crate::items::py_trim;
 use crate::validate::{
-    CheckSpec, TargetSpec, ValidationContext, opt_out_message, parse_and_extract, py_repr,
+    CheckSpec, ESTIMATE_KINDS, EstimateSpec, Estimates, TargetSpec, ValidationContext,
+    opt_out_message, parse_and_extract, py_repr,
 };
 
 const USAGE: &str = "usage: exceptions_extract [-h] --file=PATH --target=TARGET --reader=SPEC \
                      [--known-pdk=PDK] [--unfinished=PDK] [--check=SPEC] \
                      [--guideline-check=SPEC] [--guideline-matching-rule=SPEC] \
+                     [--estimate=SPEC] [--estimate-reader=SPEC] \
                      [--out-check=SPEC] [--out-guidelines=SPEC] [--out-transient-figures=SPEC] \
-                     [--out-opt-out=SPEC]";
+                     [--out-estimates=SPEC] [--out-estimate-reasons=SPEC] [--out-opt-out=SPEC]";
 
 fn write_usage_error<W: Write>(stderr: &mut W, message: &str) {
     let clean = message.replace('\n', "\\n").replace('\r', "\\r");
@@ -194,6 +197,87 @@ pub(crate) fn check_opt_out_follows(checks: &BTreeMap<String, CheckSpec>) -> Res
     Ok(())
 }
 
+/// Ledare's estimates, of `--estimate` arguments,
+/// "<name>|<pdk>,...|<fills>|<figure>,...|<unit>|<plans:0|1>", and their
+/// readers, of `--estimate-reader` arguments, "<reader>|<estimate>,...",
+/// each naming estimates of `--estimate`.
+fn parse_estimates(raw_estimates: &[String], raw_readers: &[String]) -> Result<Estimates, String> {
+    let mut found = Estimates::default();
+    for raw in raw_estimates {
+        let parts: Vec<&str> = raw.split('|').collect();
+        if parts.len() != 6 || parts[0].is_empty() || parts[1].is_empty() {
+            return Err(format!(
+                "--estimate={} must be <name>|<pdk>,...|<fills>|<figure>,...|<unit>|<plans:0|1>",
+                py_repr(raw)
+            ));
+        }
+        let name = parts[0];
+        if found.estimates.contains_key(name) {
+            return Err(format!("--estimate names {} more than once", py_repr(name)));
+        }
+        let flag = format!("--estimate={raw}");
+        let fills = parts[2];
+        if !matches!(fills, "mismatch" | "stress" | "signoff") {
+            return Err(format!(
+                "{flag}: fills must be mismatch, stress or signoff, got {}",
+                py_repr(fills)
+            ));
+        }
+        let spec = EstimateSpec {
+            pdks: parts[1].split(',').map(str::to_string).collect(),
+            fills: fills.to_string(),
+            figures: if parts[3].is_empty() {
+                Vec::new()
+            } else {
+                parts[3].split(',').map(str::to_string).collect()
+            },
+            unit: parts[4].to_string(),
+            plans: parse_flag01(parts[5], &flag, "plans")?,
+        };
+        // What a simulation reads is a value of one figure, as its file
+        // holds one (`TakenEstimate`).
+        if spec.kind().is_some() && (!spec.figures.is_empty() || spec.unit.is_empty()) {
+            return Err(format!(
+                "{flag}: a simulation reads it, but it isn't of one figure, which a simulation's file holds"
+            ));
+        }
+        found.estimates.insert(name.to_string(), spec);
+    }
+    for raw in raw_readers {
+        let Some((reader, names)) = raw.split_once('|') else {
+            return Err(format!(
+                "--estimate-reader={} must be <reader>|<estimate>,...",
+                py_repr(raw)
+            ));
+        };
+        if reader.is_empty() {
+            return Err(format!(
+                "--estimate-reader={} must be <reader>|<estimate>,...",
+                py_repr(raw)
+            ));
+        }
+        if found.readers.contains_key(reader) {
+            return Err(format!(
+                "--estimate-reader names {} more than once",
+                py_repr(reader)
+            ));
+        }
+        let mut reads = BTreeSet::new();
+        for name in names.split(',').filter(|name| !name.is_empty()) {
+            if !found.estimates.contains_key(name) {
+                return Err(format!(
+                    "--estimate-reader={}: {} is no --estimate",
+                    py_repr(raw),
+                    py_repr(name)
+                ));
+            }
+            reads.insert(name.to_string());
+        }
+        found.readers.insert(reader.to_string(), reads);
+    }
+    Ok(found)
+}
+
 fn parse_pair_map(
     raw_pairs: &[String],
     flag: &str,
@@ -222,6 +306,16 @@ fn format_raw_spec(raw: &OsStr) -> String {
 }
 
 fn parse_out_checks(raw_outputs: &[OsString]) -> Result<Vec<(String, String, PathBuf)>, String> {
+    parse_out_pdk_key_file(raw_outputs, "--out-check", "check")
+}
+
+/// Outputs of `flag`, each "<pdk>|<key>|<path>", where `key` names what
+/// the second field is.
+fn parse_out_pdk_key_file(
+    raw_outputs: &[OsString],
+    flag: &str,
+    key: &str,
+) -> Result<Vec<(String, String, PathBuf)>, String> {
     let mut outputs = Vec::with_capacity(raw_outputs.len());
     for raw in raw_outputs {
         let mut parts = raw.as_bytes().splitn(3, |&b| b == b'|');
@@ -229,25 +323,21 @@ fn parse_out_checks(raw_outputs: &[OsString]) -> Result<Vec<(String, String, Pat
             (parts.next(), parts.next(), parts.next())
         else {
             return Err(format!(
-                "--out-check={} must be <pdk>|<check>|<path>",
+                "{flag}={} must be <pdk>|<{key}>|<path>",
                 format_raw_spec(raw)
             ));
         };
         if raw_pdk.is_empty() || raw_check.is_empty() || raw_path.is_empty() {
             return Err(format!(
-                "--out-check={} must be <pdk>|<check>|<path>",
+                "{flag}={} must be <pdk>|<{key}>|<path>",
                 format_raw_spec(raw)
             ));
         }
-        let pdk = std::str::from_utf8(raw_pdk).map_err(|_| {
-            format!(
-                "--out-check: PDK is not UTF-8: {:?}",
-                OsStr::from_bytes(raw_pdk)
-            )
-        })?;
+        let pdk = std::str::from_utf8(raw_pdk)
+            .map_err(|_| format!("{flag}: PDK is not UTF-8: {:?}", OsStr::from_bytes(raw_pdk)))?;
         let check = std::str::from_utf8(raw_check).map_err(|_| {
             format!(
-                "--out-check: check is not UTF-8: {:?}",
+                "{flag}: {key} is not UTF-8: {:?}",
                 OsStr::from_bytes(raw_check)
             )
         })?;
@@ -432,6 +522,10 @@ struct RawArgs {
     out_checks: Vec<OsString>,
     out_guidelines: Vec<OsString>,
     out_transient_figures: Vec<OsString>,
+    estimates: Vec<String>,
+    estimate_readers: Vec<String>,
+    out_estimates: Vec<OsString>,
+    out_estimate_reasons: Vec<OsString>,
     out_opt_outs: Vec<OsString>,
 }
 
@@ -480,6 +574,10 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "out-check" => "--out-check",
                     "out-guidelines" => "--out-guidelines",
                     "out-transient-figures" => "--out-transient-figures",
+                    "estimate" => "--estimate",
+                    "estimate-reader" => "--estimate-reader",
+                    "out-estimates" => "--out-estimates",
+                    "out-estimate-reasons" => "--out-estimate-reasons",
                     "out-opt-out" => "--out-opt-out",
                     other => {
                         return Err(format!("unexpected option {:?}", format!("--{other}")));
@@ -493,7 +591,13 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "--out-check" => parsed.out_checks.push(raw_value),
                     "--out-guidelines" => parsed.out_guidelines.push(raw_value),
                     "--out-transient-figures" => parsed.out_transient_figures.push(raw_value),
+                    "--out-estimates" => parsed.out_estimates.push(raw_value),
+                    "--out-estimate-reasons" => parsed.out_estimate_reasons.push(raw_value),
                     "--out-opt-out" => parsed.out_opt_outs.push(raw_value),
+                    "--estimate" => parsed.estimates.push(require_utf8(flag, raw_value)?),
+                    "--estimate-reader" => {
+                        parsed.estimate_readers.push(require_utf8(flag, raw_value)?)
+                    }
                     "--target" => parsed.target = Some(require_utf8(flag, raw_value)?),
                     "--reader" => parsed.readers.push(require_utf8(flag, raw_value)?),
                     "--known-pdk" => parsed.known_pdks.push(require_utf8(flag, raw_value)?),
@@ -585,6 +689,9 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         out_checks,
         out_guidelines,
         out_transient_figures,
+        estimates,
+        out_estimates,
+        out_estimate_reasons,
         out_opt_outs,
     ) = match (|| {
         let readers = parse_readers(&raw.readers, &target)?;
@@ -596,6 +703,13 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         let out_guidelines = parse_out_pdk_file(&raw.out_guidelines, "--out-guidelines")?;
         let out_transient_figures =
             parse_out_pdk_file(&raw.out_transient_figures, "--out-transient-figures")?;
+        let estimates = parse_estimates(&raw.estimates, &raw.estimate_readers)?;
+        let out_estimates = parse_out_pdk_key_file(&raw.out_estimates, "--out-estimates", "kind")?;
+        let out_estimate_reasons = parse_out_pdk_key_file(
+            &raw.out_estimate_reasons,
+            "--out-estimate-reasons",
+            "reader",
+        )?;
         let out_opt_outs = parse_out_opt_outs(&raw.out_opt_outs)?;
         Ok::<_, String>((
             readers,
@@ -605,6 +719,9 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
             out_checks,
             out_guidelines,
             out_transient_figures,
+            estimates,
+            out_estimates,
+            out_estimate_reasons,
             out_opt_outs,
         ))
     })() {
@@ -641,6 +758,7 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         known_pdks: known_pdk_set.as_ref(),
         unfinished_pdks: &unfinished_set,
         item_checks: None,
+        estimates: Some(&estimates),
     };
 
     let extracted = match parse_and_extract(&source_text, &ctx) {
@@ -691,6 +809,38 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         }
     }
 
+    for (pdk, kind, _) in &out_estimates {
+        if !extracted.taken.contains_key(&(pdk.clone(), kind.clone())) {
+            write_usage_error(
+                stderr,
+                &format!(
+                    "--out-estimates requests ({}, {}), which is not in the target's PDKs and the kinds of estimates ({})",
+                    py_repr(pdk),
+                    py_repr(kind),
+                    ESTIMATE_KINDS.join(", ")
+                ),
+            );
+            return 2;
+        }
+    }
+
+    for (pdk, reader, _) in &out_estimate_reasons {
+        if !extracted
+            .reasons
+            .contains_key(&(pdk.clone(), reader.clone()))
+        {
+            write_usage_error(
+                stderr,
+                &format!(
+                    "--out-estimate-reasons requests ({}, {}), which is not in the target's PDKs and the --estimate-reader readers",
+                    py_repr(pdk),
+                    py_repr(reader)
+                ),
+            );
+            return 2;
+        }
+    }
+
     for (check, _) in &out_opt_outs {
         if !checks.get(check).is_some_and(|spec| spec.opt_out) {
             write_usage_error(
@@ -722,6 +872,22 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
 
     for (pdk, path) in &out_transient_figures {
         let bytes = extracted.transient_figures[pdk].encode_to_vec();
+        if let Err(error) = write_proto(path, &bytes) {
+            let _ = writeln!(stderr, "{}: {error}", path.display());
+            return 1;
+        }
+    }
+
+    for (pdk, kind, path) in &out_estimates {
+        let bytes = extracted.taken[&(pdk.clone(), kind.clone())].encode_to_vec();
+        if let Err(error) = write_proto(path, &bytes) {
+            let _ = writeln!(stderr, "{}: {error}", path.display());
+            return 1;
+        }
+    }
+
+    for (pdk, reader, path) in &out_estimate_reasons {
+        let bytes = extracted.reasons[&(pdk.clone(), reader.clone())].encode_to_vec();
         if let Err(error) = write_proto(path, &bytes) {
             let _ = writeln!(stderr, "{}: {error}", path.display());
             return 1;

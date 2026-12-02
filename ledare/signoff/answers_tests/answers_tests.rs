@@ -18,7 +18,7 @@ fn strings(argv: &[&str]) -> Vec<String> {
 fn refusals_report_single_line_usage_and_error() {
     let main = "usage: answers_reading [-h] {drc,signoff} ...\n";
     let drc = "usage: answers_reading drc [-h] --report=REPORT --files=FILES [--listed=LISTED] [--listed-guidelines=LISTED_GUIDELINES] [--signoff-report=SIGNOFF_REPORT]\n";
-    let signoff = "usage: answers_reading signoff [-h] --report=REPORT [--listed=LISTED] [--declined-estimate=DECLINED_ESTIMATE] [--estimate-override=ESTIMATE_OVERRIDE] [--estimate-figure=ESTIMATE_FIGURE]\n";
+    let signoff = "usage: answers_reading signoff [-h] --report=REPORT [--listed=LISTED] [--estimates=ESTIMATES]\n";
 
     let cases: &[(&[&str], String)] = &[
         (

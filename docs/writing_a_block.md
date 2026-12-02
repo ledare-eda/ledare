@@ -1559,7 +1559,7 @@ The check measures each item's value and its time past its DC figure in a
 period, and the test holds the class's items over their figures over the
 activities' periods to the block's figure, every quantity but a junction's
 forward bias, which stays held as above, and of every item but one whose figure
-the block gives its own in place of Ledare's estimate of (`estimate_overrides`):
+the block gives its own in place of Ledare's estimate of (`estimate_override`):
 an item within it needs no entry, one past it is listed as above, and a figure
 that holds nothing fails. Its sign-off table rates the line against the figure,
 and its sweep's `volts` column counts as the test holds them. No PDK publishes a
@@ -1616,7 +1616,7 @@ cathode, the core NMOS's of an N+ diode in the substrate, the core PMOS's of a
 P+ diode in an n-well, SkyWater's 0.3 V and 0.1 V, and on GF180MCU, which gives
 none, Ledare's rough estimate of the same. A diode over it, `D1` or `X1:D1`,
 fails the test, and no block lists it: the block keeps the diode reverse-biased,
-or gives the estimate a figure of its own in `estimate_overrides`, with why,
+or gives the estimate a figure of its own in an `estimate_override`, with why,
 which holds its MOSFETs of that junction too. A decline of that estimate fails
 where it holds a diode. The electromigration test's opt-out is each of the
 seven's too, as the voltage test's: the exceptions file's extraction gives each
@@ -1802,59 +1802,66 @@ rests on one says so, and how far to trust it: "Spec: OK, with Ledare's
 estimated resistor mismatch"; "Well bias: OK, against Ledare's rough estimate".
 A shortfall against one is a shortfall, which the block fixes or lists as any
 other. Where you judge an estimate too strict or too loose for the block, give
-your own figure in its place, with why, in `estimate_overrides`, by PDK; or
-decline it, with why, in `declined_estimates`, so that the block's results don't
-rest on it. Either says so in every result that it moves:
+your own figure in its place, with why, in an `estimate_override` entry of its
+exceptions file; or decline it, with why, in an `estimate_decline` entry, so
+that the block's results don't rest on it. Either says so in every result that
+it moves. Each is scoped by `pdk` and `target` as the file's other entries are;
+without `pdk`, it applies on each of the block's processes that has the
+estimate:
 
-```starlark
-ledare_block(
-    # Existing block definition...
-    declined_estimates = {"estimated_resistor_mismatch": "why"},
-)
+```
+estimate_decline {
+  estimate: "estimated_resistor_mismatch"
+  why: "..."
+}
 ```
 
-or, in the estimate's unit, which `ESTIMATES` in `ledare/listing.bzl` gives, a
-number for an estimate of one figure, and for one of several, as |V_GB| per
-class and polarity, a number for each that you give, by its name:
+or, in the estimate's unit, which `ESTIMATES` in `ledare/listing.bzl` gives,
+`value` for an estimate of one figure, and for one of several, as |V_GB| per
+class and polarity, a `figure` for each that you give, by its name:
 
-```starlark
-ledare_block(
-    # Existing block definition...
-    estimate_overrides = {
-        "gf180mcuD": {
-            "estimated_resistor_mismatch": {"value": 2.5, "why": "..."},
-        },
-        "sky130A": {
-            "estimated_gate_body_voltage": {
-                "value": {"core: pmos": 2.0},
-                "why": "...",
-            },
-        },
-    },
-)
+```
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.5
+  why: "..."
+}
+estimate_override {
+  pdk: "sky130A"
+  estimate: "estimated_gate_body_voltage"
+  figure {
+    name: "core: pmos"
+    value: 2.0
+  }
+  why: "..."
+}
 ```
 
 An estimate of a rule, as the well bias's, takes no figure: decline it, or list
-what falls short of it. The BUILD file fails to load on an estimate that none of
-the block's PDKs has, or on a figure that it doesn't have, on either without
-why, on an estimate both declined and overridden, and on one of a check's
-figures in a block without a layout; and a test fails on a decline or an
-override of an estimate that nothing in the block rests on, and on an override
-that gives the estimate's own figure. A decline or an override of a check's
-figure reaches its test, the sign-off table and the sign-off view's manual data
-action (`<name>_<pdk>_signoff_data`) alone: the check's action measured against
-Ledare's estimate, and reruns for neither. But sky130A's electromigration limits
-at 125 °C (`estimated_electromigration_at_125c`) are a column that the pool's
-planning reads, by which every check of the pool finds the use's temperature
-covered, so a decline or an override of it reaches the planning and those
-checks' actions: an override gives your own derating of the 90 °C limits in
-place of its 0.374, at most 1, which the check then holds the layout to. A
-decline can't pass: at a use's 90 °C, as most sky130A uses state, nothing rests
-on the column, and the test refuses the decline; at 125 °C, as the inverter's
-use states, the use is then covered by no limits, which fails the checks. So if
-you judge the column wrong for a block at 125 °C, override it. A variant's are
-its own, and a parent's spec follows the parent's alone, also for its children's
-devices.
+what falls short of it. The file's extraction (`<name>_exceptions_extract`)
+fails on an estimate that a process lacks, or on a figure that it doesn't have,
+on either without why, on an estimate both declined and overridden on a process,
+on a figure that isn't above 0, and on one of a check's figures in a block
+without a layout; and a test fails on a decline or an override of an estimate
+that nothing in the block rests on, and on an override that gives the estimate's
+own figure. What the simulations read of them is a file of the extraction's that
+holds the names and the figures alone, so an edit of a reason reruns no
+simulation, only the tests and tables that print it. A decline or an override of
+a check's figure reaches its test, the sign-off table and the sign-off view's
+manual data action (`<name>_<pdk>_signoff_data`) alone: the check's action
+measured against Ledare's estimate, and reruns for neither. But sky130A's
+electromigration limits at 125 °C (`estimated_electromigration_at_125c`) are a
+column that the pool's planning reads, by which every check of the pool finds
+the use's temperature covered, so a decline or an override of it reaches the
+planning and those checks' actions: an override gives your own derating of the
+90 °C limits in place of its 0.374, at most 1, which the check then holds the
+layout to. A decline can't pass: at a use's 90 °C, as most sky130A uses state,
+nothing rests on the column, and the test refuses the decline; at 125 °C, as the
+inverter's use states, the use is then covered by no limits, which fails the
+checks. So if you judge the column wrong for a block at 125 °C, override it. A
+variant's are its own, and a parent's spec follows the parent's alone, also for
+its children's devices.
 
 Layout golden tests are opt-in. Set
 `layout_golden = "inverter_layout_golden.txtpb"` (or a path in a subdirectory
@@ -2177,11 +2184,11 @@ test, as it has no sources.
   ```
 
 - **Its own facts.** A variant states its own `layout_golden`, `golden_spdx`,
-  `size`, `shard_count`, `exceptions`, `unfinished`, `unsimulated`,
-  `declined_estimates` and `estimate_overrides`, with Ledare's defaults (it may
-  share its block's exceptions file through a `ledare_exceptions` target that
-  names both, whose file names both): no entry is inherited from the block, as
-  each reason is a claim about sizes, or a use, that may not hold at the
+  `size`, `shard_count`, `exceptions` (with its declines and overrides of
+  Ledare's estimates), `unfinished` and `unsimulated`, with Ledare's defaults
+  (it may share its block's exceptions file through a `ledare_exceptions` target
+  that names both, whose file names both): no entry is inherited from the block,
+  as each reason is a claim about sizes, or a use, that may not hold at the
   variant's. `unfinished` makes its `name` fail to build, as a block's. Its
   simulations' schedule is its block's, unless it states `simulations`, which
   then replaces it.

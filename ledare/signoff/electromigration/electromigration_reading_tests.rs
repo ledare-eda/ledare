@@ -236,7 +236,7 @@ fn a_declined_layer_is_unlimited_and_left_out() {
     let contact = &marked.nets[0].layers[1];
     assert_eq!(
         contact.declined,
-        "Ledare's rough estimate declined, as its BUILD.bazel lists: its own"
+        "Ledare's rough estimate declined, as its exceptions file lists: its own"
     );
     assert!(contact.over.is_empty());
     assert_eq!(
@@ -372,7 +372,7 @@ fn a_decline_of_an_estimate_that_the_report_doesnt_name_says_ledares() {
     as_taken(&mut declined, &taken(&[("licon", "why")], &[]), &mut events).expect("taken");
     assert_eq!(
         declined.nets[0].layers[1].declined,
-        "Ledare's estimate declined, as its BUILD.bazel lists: why"
+        "Ledare's estimate declined, as its exceptions file lists: why"
     );
 }
 
@@ -811,7 +811,7 @@ fn a_layers_figure_declined_leaves_it_unchecked() {
     let contact = &report.nets[0].layers[1];
     assert_eq!(
         contact.declined,
-        "Ledare's rough estimate declined, as its BUILD.bazel lists: why"
+        "Ledare's rough estimate declined, as its exceptions file lists: why"
     );
     assert_eq!((contact.worst.limit_ma, contact.worst.ratio), (0.0, 0.0));
     let problems = known_problems(
@@ -826,7 +826,7 @@ fn a_layers_figure_declined_leaves_it_unchecked() {
              which alone limits contact"
         ]
     );
-    assert!(summary(&report).contains("declined, as its BUILD.bazel lists: why"));
+    assert!(summary(&report).contains("declined, as its exceptions file lists: why"));
 }
 
 /// A layer's own figure holds it: a stricter one puts its worst cut over,

@@ -123,11 +123,11 @@ message ChosenStress {
   // declines it, would shift: those of its classes' cells whose SA and SB
   // are above 0 (ledare/sim/stress.py, `fingers`).
   int32 fingers = 8;
-  // Whether the block declines it (`declined_estimates`), so that its
+  // Whether the block declines it (`estimate_decline`), so that its
   // fingers took none; and the block's own scale of its coefficients, by
-  // which they took it, where it gives one (`estimate_overrides`), 0 where
-  // it doesn't. Its reasons are its BUILD.bazel's, which reach the tests
-  // and tables alone.
+  // which they took it, where it gives one (`estimate_override`), 0 where
+  // it doesn't. Its reasons are its exceptions file's, which reach the
+  // tests and tables alone.
   bool declined = 9;
   double own_scale = 10;
   // What the check's sessions simulated of it, at every stage, as the
@@ -190,12 +190,12 @@ message ChosenMismatch {
   // order of their names: which dealt it, or, where the block declines the
   // estimate, which left it at its nominal value.
   repeated string tests = 11;
-  // Of an estimate, whether the block declines it, as its BUILD.bazel
-  // lists (`declined_estimates`), so that the samples left its cell's units
+  // Of an estimate, whether the block declines it, as its exceptions file
+  // lists (`estimate_decline`), so that the samples left its cell's units
   // at their nominal values; and the block's own A in place of the
   // estimate's, in % um, by which they dealt them, where it gives one
-  // (`estimate_overrides`), 0 where it doesn't. Its reasons are its
-  // BUILD.bazel's, which reach the tests and tables alone.
+  // (`estimate_override`), 0 where it doesn't. Its reasons are its
+  // exceptions file's, which reach the tests and tables alone.
   bool declined = 12;
   double own_percent_um = 13;
 }

@@ -16,9 +16,7 @@
 //!     [--listed=drc|<rlocation> ...] [--listed=<hazard>|<rlocation> ...]
 //!     [--listed-guidelines=<rlocation> ...] [--signoff-report=<rlocation>]
 //! answers_reading signoff --report=<rlocation> [--listed=<hazard>|<rlocation> ...]
-//!     [--declined-estimate=<estimate>|<why> ...]
-//!     [--estimate-override=<pdk>|<estimate>|<why> ...]
-//!     [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
+//!     [--estimates=<pdk>|<rlocation> ...]
 //! answers_reading counts --check=signoff --report=<path> --out=<path>
 //! ```
 //!
@@ -65,9 +63,7 @@ fn options(command: &str) -> Vec<Option_> {
     } else {
         found.extend([
             Option_::appended("--listed"),
-            Option_::appended("--declined-estimate"),
-            Option_::appended("--estimate-override"),
-            Option_::appended("--estimate-figure"),
+            Option_::appended("--estimates"),
         ]);
     }
     found

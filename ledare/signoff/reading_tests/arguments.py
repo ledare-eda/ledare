@@ -155,24 +155,27 @@ def _read(
         return found
 
 
-def declined(arguments: Sequence[str]) -> dict[str, str]:
-    """`--declined-estimate` arguments, "<estimate>|<why>", why the block
-    declines each of Ledare's estimates that it declines, by estimate, as
-    listing.py's `declined` reads them."""
-    return _declined(_read([("--declined-estimate", a) for a in arguments]))
+def estimates(
+    arguments: Sequence[str],
+) -> tuple[dict[str, dict[str, str]], dict[str, dict[str, str]]]:
+    """`--estimates` arguments, "<pdk>|<rlocation>", each naming a target's
+    extraction's `EstimateReasons` file of what a reader reads on the
+    process: why the block declines each of Ledare's estimates that it
+    declines, and why it gives its own figure in place of each that it
+    overrides, each by PDK, then estimate, as listing.rs's `estimates`
+    reads them."""
+    found = _read([("--estimates", a) for a in arguments])
+    return _declined(found), _overridden(found)
 
 
-def _declined(found: listing_arguments_pb2.ListingArguments) -> dict[str, str]:
-    """`found`'s declines, by estimate."""
-    return {d.estimate: d.why for d in found.declined}
-
-
-def overridden(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
-    """`--estimate-override` arguments, "<pdk>|<estimate>|<why>", why the
-    block gives its own figure in place of each of Ledare's estimates that
-    it overrides, by PDK, then estimate, as listing.py's `overridden` reads
-    them."""
-    return _overridden(_read([("--estimate-override", a) for a in arguments]))
+def _declined(
+    found: listing_arguments_pb2.ListingArguments,
+) -> dict[str, dict[str, str]]:
+    """`found`'s declines, by PDK, then estimate."""
+    by: dict[str, dict[str, str]] = {}
+    for d in found.declined:
+        by.setdefault(d.pdk, {})[d.estimate] = d.why
+    return by
 
 
 def _overridden(
@@ -202,10 +205,11 @@ def transient_figures(
 
 @dataclass(frozen=True)
 class Listing:
-    """What a block's arguments say of its declines, its overrides and the
-    entries that it lists, as `listing_of` reads them in one run."""
+    """What a block's arguments say of its declines and its overrides, each
+    by PDK, then estimate, and the entries that it lists, as `listing_of`
+    reads them in one run."""
 
-    declined: dict[str, str]
+    declined: dict[str, dict[str, str]]
     overridden: dict[str, dict[str, str]]
     entries: dict[str, dict[str, "Entry"]]
 
@@ -246,13 +250,13 @@ def listing_of(
     *,
     listed: Sequence[str] = (),
     checks: Collection[str] = (),
-    declined: Sequence[str] = (),
-    overridden: Sequence[str] = (),
+    taken: Sequence[str] = (),
     checked: Callable[[dict[str, dict[str, Entry]]], object] | None = None,
 ) -> Listing:
     """The entries that `--listed` arguments list for each check of
-    `checks` (`listed_entries`), and the declines and the overrides
-    (`declined`, `overridden`), read in one run of the program, each kind
+    `checks` (`listed_entries`), and the declines and the overrides of
+    `--estimates` arguments (`taken`, `estimates`), read in one run of the
+    program, each kind
     refused before the next is read in that order, as a caller that read
     them one call at a time in it met them. `checked`, the caller's check of
     the entries, runs on them before a later kind's refusal is raised, as a
@@ -263,11 +267,10 @@ def listing_of(
         found = _read(
             [("--check", c) for c in checks]
             + [("--listed", a) for a in listed]
-            + [("--declined-estimate", a) for a in declined]
-            + [("--estimate-override", a) for a in overridden]
+            + [("--estimates", a) for a in taken]
         )
     except Exception:
-        if checked is not None and (declined or overridden):
+        if checked is not None and taken:
             checked(listed_entries(listed, checks))
         raise
     entries = _entries(found, checks)

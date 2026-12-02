@@ -66,7 +66,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import arguments, block_spec, parameters
+from ledare import arguments, block_spec, parameters, taken_estimates
 from ledare import child as child_lib
 from ledare import children as children_lib
 from ledare import requirements as requirements_lib
@@ -407,11 +407,12 @@ class Block:
     # The checks that read the electromigration check's pool beside it,
     # which a block with a layout has.
     pool_checks: Sequence[PoolCheck] = ()
-    # Ledare's estimates that the block's BUILD.bazel declines, and its own
-    # figures in place of others', by process, those of a mismatch that its
-    # spec checks there get, which the variants' samples deal as the
-    # block's checks' do (`taken`), and those that the pool's planning
-    # reads, as its pool's actions get them (`limits`).
+    # Ledare's estimates that the block's exceptions file declines, and its
+    # own figures in place of others', by process, those of a mismatch and
+    # a stress that its spec checks there get, which the variants' samples
+    # deal as the block's checks' do (`taken`), and those that the pool's
+    # planning reads, as its pool's actions get them (`limits`), each from
+    # its extraction's file of them (`--taken-estimates`).
     declined_estimates: Mapping[str, Collection[str]] = field(default_factory=dict)
     estimate_overrides: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     # Its own figures for its devices' transients, by process, then device
@@ -436,7 +437,7 @@ def taken(
     """What the variants of `sweep` take of `estimated`, Ledare's estimates
     on its PDK that its runs deal, of a mismatch and of a finger's stress:
     those that they decline, and their own figures in place of others', by
-    name: the block's BUILD.bazel's, but of an estimate that the sweep's
+    name: the block's exceptions file's, but of an estimate that the sweep's
     file declines or overrides, the sweep's (decision 2 of
     proposals/done/estimates.md). Raises SweepError for one in the sweep's
     file that isn't of `estimated`, that it both declines and overrides, or
@@ -480,7 +481,7 @@ def limits(block: Block, pdk: pdk_lib.Pdk) -> Limits:
     """The PDK's electromigration limits filled from Ledare's estimates of
     them, as the block's pool's actions fill them (`limits_of`): those that
     the pool's planning reads, a column above the PDK's hottest, as the
-    block's BUILD.bazel takes them, which a sweep's file doesn't, and the
+    block's exceptions file takes them, which a sweep's file doesn't, and the
     check's figures alone, as a licon's, which the check holds whatever the
     block takes of them."""
     estimated = check_estimates.load(
@@ -2073,11 +2074,10 @@ def parser() -> argparse.ArgumentParser:
         dest="pool_checks",
         help="check|program module|shortfalls module:function|cells",
     )
+    # The block's extraction's files of what it takes of Ledare's
+    # estimates, of each kind on each process (`TakenEstimates`).
     parser.add_argument(
-        "--declined-estimate", action="append", default=[], help="pdk|estimate"
-    )
-    parser.add_argument(
-        "--estimate-override", action="append", default=[], help="pdk|estimate|value"
+        "--taken-estimates", action="append", default=[], help="pdk|rlocation"
     )
     # Of a spec of data, the module of the gradients that every spec
     # assumes.
@@ -2099,14 +2099,18 @@ def block_of(args: argparse.Namespace) -> Block:
     for entry in args.children:
         pdk, _, child = entry.partition("=")
         children.setdefault(pdk, []).append(child)
+    files: dict[str, list[Path]] = {}
+    for entry in args.taken_estimates:
+        pdk, _, rlocation = entry.partition("|")
+        files.setdefault(pdk, []).append(_runfile(rlocation))
     declined: dict[str, list[str]] = {}
-    for entry in args.declined_estimate:
-        pdk, _, estimate = entry.partition("|")
-        declined.setdefault(pdk, []).append(estimate)
     overrides: dict[str, dict[str, float]] = {}
-    for entry in args.estimate_override:
-        pdk, estimate, value = entry.split("|")
-        overrides.setdefault(pdk, {})[estimate] = float(value)
+    for pdk, paths in files.items():
+        names, figures = taken_estimates.read(paths)
+        if names:
+            declined[pdk] = sorted(names)
+        if figures:
+            overrides[pdk] = figures
 
     return Block(
         label=args.block,

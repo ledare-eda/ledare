@@ -237,9 +237,9 @@ A sweep file is a textproto of `ledare.Sweep`
   PDK doesn't publish that every variant declines, by name, and the sweep's own
   figures in place of others', by name, in each one's unit (`ESTIMATES` in
   `ledare/listing.bzl`), without a reason. A sweep runs with the block's own
-  declines and overrides, from its BUILD.bazel, as its tests do; the file's take
-  the place of the block's for the same estimate. So a sweep measures what an
-  estimate costs the block, or how it fares at another figure:
+  declines and overrides, from its exceptions file, as its tests do; the file's
+  take the place of the block's for the same estimate. So a sweep measures what
+  an estimate costs the block, or how it fares at another figure:
   `declined_estimates: "estimated_resistor_mismatch"` leaves gf180mcuD's
   `poly_high` units at their nominal values, and
   `estimate_overrides { key: "estimated_resistor_mismatch" value: 2.5 }` deals
@@ -254,7 +254,7 @@ A sweep file is a textproto of `ledare.Sweep`
   column counts shortfalls against Ledare's rough estimate of the well bias
   (...)", and so `em` against sky130A's limits at 125 °C and its licon's.
   sky130A's column at 125 °C, which the pool's planning reads, a sweep takes as
-  the block's BUILD.bazel takes it, its decline or its own derating, as the
+  the block's exceptions file takes it, its decline or its own derating, as the
   block's pool's actions do. A sweep file can't decline or override one of a
   check's figures yet.
 

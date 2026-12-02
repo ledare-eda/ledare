@@ -432,7 +432,7 @@ fn the_spec_line_says_why_the_block_declines_or_scales_the_stress() {
     assert!(line.result.contains(
         "After layout its 6 extracted fingers are left without Ledare's rough estimate of the \
          diffusion's stress, from another PDK's figure, SKY130's coefficients, as GF's cards set \
-         it to 0. Its BUILD.bazel declines it: why | not"
+         it to 0. Its exceptions file declines it: why | not"
     ));
     assert!(line.sentences.iter().any(|s| matches!(
         &s.of,
@@ -455,7 +455,7 @@ fn the_spec_line_says_why_the_block_declines_or_scales_the_stress() {
     assert!(line.result.contains(
         "After layout its 6 extracted fingers take the block's own scale, 0.5 times the \
          coefficients of Ledare's rough estimate of the diffusion's stress, from another PDK's \
-         figure, SKY130's coefficients, as GF's cards set it to 0. Its BUILD.bazel gives that \
+         figure, SKY130's coefficients, as GF's cards set it to 0. Its exceptions file gives that \
          scale: why | not"
     ));
     scaled(1.0, false, 6, &mut after);
@@ -504,7 +504,7 @@ fn the_spec_line_names_what_the_block_declines_or_overrides() {
     assert!(line.result.contains(
         "Its Monte Carlo tests leave `poly_high` at nominal, declining Ledare's estimate, 3.47 % \
          µm, from another PDK's figure, SKY130's res_high_po, as GF publishes none: `delay`. Its \
-         BUILD.bazel declines it: why | not. "
+         exceptions file declines it: why | not. "
     ));
     assert_eq!(
         line.rests_on
@@ -526,7 +526,7 @@ fn the_spec_line_names_what_the_block_declines_or_overrides() {
     assert!(line.result.contains(
         "Its Monte Carlo tests vary `poly_high` by the block's own figure, 2.5 % µm, in place of \
          Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po, as GF \
-         publishes none: `delay`. Its BUILD.bazel gives that figure: why | not. "
+         publishes none: `delay`. Its exceptions file gives that figure: why | not. "
     ));
     for report in before.iter_mut().chain(after.iter_mut()) {
         report.chosen[0].tests.clear();
@@ -534,8 +534,8 @@ fn the_spec_line_names_what_the_block_declines_or_overrides() {
     let line = spec_line(&before, &after, &listed, true).unwrap();
     assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
     assert!(line.result.contains(
-        "before layout, estimate_overrides gives 2.5 % µm for estimated_resistor_mismatch on \
-         sky130A, but nothing in the block rests on it on sky130A"
+        "before layout, its exceptions file gives 2.5 % µm for estimated_resistor_mismatch \
+         on sky130A (estimate_override), but nothing in the block rests on it on sky130A"
     ));
     assert!(
         line.resting

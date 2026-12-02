@@ -220,7 +220,7 @@ fn key_error(key: &str) -> String {
 }
 
 /// That the block declines the estimate, with its reason, "Ledare's rough
-/// estimate declined, as its BUILD.bazel lists: <why>" (`_declined`).
+/// estimate declined, as its exceptions file lists: <why>" (`_declined`).
 /// Refused, in Python's words, where the block doesn't decline it, or its
 /// firmness is empty.
 pub fn declined(found: &EstimatedFigure, taken: &Taken) -> Result<Sentence, String> {
@@ -231,7 +231,7 @@ pub fn declined(found: &EstimatedFigure, taken: &Taken) -> Result<Sentence, Stri
     }
     Ok(sentence(
         format!(
-            "{} declined, as its BUILD.bazel lists: {why}",
+            "{} declined, as its exceptions file lists: {why}",
             first_upper(&found.firmness)
         ),
         noted(found, estimate_note::Kind::DECLINED),
@@ -258,7 +258,7 @@ fn figures<'a>(found: impl IntoIterator<Item = (&'a str, f64)>, unit: &str) -> S
 
 /// The block's own figures in place of the estimate's, `estimated`, by the
 /// figure's name, "" of an estimate of one, against them, with why: "Its
-/// BUILD.bazel gives 2 % in place of Ledare's rough estimate, 3 %: <why>"
+/// exceptions file gives 2 % in place of Ledare's rough estimate, 3 %: <why>"
 /// (`_given`). Refused, in Python's words, where the block gives no
 /// figures or no reason for it.
 pub fn given(
@@ -279,7 +279,7 @@ pub fn given(
     let why = taken.overridden.get(name).ok_or_else(|| key_error(name))?;
     Ok(sentence(
         format!(
-            "Its BUILD.bazel gives {own} in place of {}, {estimate}: {why}",
+            "Its exceptions file gives {own} in place of {}, {estimate}: {why}",
             found.firmness
         ),
         noted(found, estimate_note::Kind::GIVEN),

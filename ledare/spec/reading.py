@@ -22,8 +22,7 @@ Usage (see ledare/ledare.bzl):
 
     reading <report's rlocation> ... [--test=method ...]
         [--listed=postlayout|<rlocation> ...]
-        [--declined-estimate=<estimate>|<why> ...]
-        [--estimate-override=<pdk>|<estimate>|<why> ...]
+        [--estimates=<pdk>|<rlocation> ...]
 
 A report is named by its path in the runfiles, or by a path; an argument
 `@<rlocation>` is a file of arguments, one a line, as the test gets its
@@ -140,11 +139,11 @@ def describe_chosen(
     the mismatch that Ledare reads from the PDK's documented matching,
     5.27 % µm, as the PDK's models draw none: mismatch.". An estimate that
     the block declines or gives its own figure for says so, and whose call
-    it is: its BUILD.bazel's, with its reason where `reasons` gives it, by
+    it is: its exceptions file's, with its reason where `reasons` gives it, by
     the estimate's name, or of those that `swept` names, a sweep's file's,
     which gives none: "... leave `poly_high` at nominal, declining Ledare's
-    estimated resistor mismatch, 3.47 % µm (...): offset. Its BUILD.bazel
-    declines it: <why>."."""
+    estimated resistor mismatch, 3.47 % µm (...): offset. Its exceptions
+    file declines it: <why>."."""
     return _reading.describe_chosen(
         report.SerializeToString(), dict(reasons), set(swept)
     )
@@ -162,10 +161,10 @@ def describe_stressed(
     take Ledare's rough estimate of the diffusion's stress (another PDK's
     figure: SKY130's coefficients), as <what the PDK publishes of it>.";
     where the block declines it, "... 6 extracted fingers are left without
-    Ledare's roughly estimated diffusion's stress (...). Its BUILD.bazel
-    declines it: <why>."; where it scales it, "... 6 extracted fingers
+    Ledare's roughly estimated diffusion's stress (...). Its exceptions
+    file declines it: <why>."; where it scales it, "... 6 extracted fingers
     take the block's own diffusion's stress, 0.5 times the coefficients of
-    Ledare's rough estimate (...). Its BUILD.bazel gives that scale:
+    Ledare's rough estimate (...). Its exceptions file gives that scale:
     <why>."; with whose call it is, as `describe_chosen` says it. Without
     `counted`, as a sweep's table says it of variants of other fingers,
     "its extracted fingers" in place of how many."""
@@ -296,16 +295,18 @@ def known_expectations(listed: Sequence[str]) -> dict[tuple[str, str], str]:
 
 
 def what_is_listed(
-    listed: Sequence[str], declined: Sequence[str], overridden: Sequence[str]
-) -> tuple[dict[tuple[str, str], str], dict[str, str], dict[str, dict[str, str]]]:
+    listed: Sequence[str], taken: Sequence[str]
+) -> tuple[
+    dict[tuple[str, str], str], dict[str, dict[str, str]], dict[str, dict[str, str]]
+]:
     """What the target lists for `postlayout` (`known_expectations`), then
-    its declines and its overrides, read in one run of the tests' program,
-    each refused in that order."""
+    its declines and its overrides, by PDK, then estimate, of its
+    extraction's files of them (`--estimates`), read in one run of the
+    tests' program, each refused in that order."""
     given = listed_arguments.listing_of(
         listed=listed,
         checks=(POSTLAYOUT,),
-        declined=declined,
-        overridden=overridden,
+        taken=taken,
         checked=lambda entries: expectations_of(entries[POSTLAYOUT]),
     )
     return expectations_of(given.entries[POSTLAYOUT]), given.declined, given.overridden
@@ -389,18 +390,10 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--test", action="append", default=[])
     parser.add_argument("--listed", action="append", default=[])
     parser.add_argument(
-        "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
-    )
-    parser.add_argument(
-        "--estimate-override",
-        action="append",
-        default=[],
-        help="<pdk>|<estimate>|<why>",
+        "--estimates", action="append", default=[], help="<pdk>|<rlocation>"
     )
     args = arguments.parse(parser, argv)
-    listed, declined, overridden = what_is_listed(
-        args.listed, args.declined_estimate, args.estimate_override
-    )
+    listed, declined, overridden = what_is_listed(args.listed, args.estimates)
     checks = merge(read(args.reports))
     if len(checks) != 1:
         print(
@@ -425,7 +418,11 @@ def main(argv: Sequence[str]) -> int:
         report = select(report, args.test)
     # Its shards' summaries, in order.
     reports_lib.summarize(report)
-    print_summary(report, listed, {**declined, **overridden.get(report.pdk, {})})
+    print_summary(
+        report,
+        listed,
+        {**declined.get(report.pdk, {}), **overridden.get(report.pdk, {})},
+    )
     found = problems(report, listed, args.test)
     if not report.measurements and not report.errors:
         found.append("the reports record no evaluation")

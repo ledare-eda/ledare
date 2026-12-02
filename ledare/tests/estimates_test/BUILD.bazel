@@ -20,6 +20,16 @@ package(
     default_testonly = True,
 )
 
+# The targets whose extractions `taken_estimates_test` reads.
+_TAKEN_ESTIMATES_TARGETS = [
+    "parent",
+    "resistor_declined",
+    "resistor_overridden",
+    "transistor",
+    "transistor_column_declined",
+    "transistor_column_overridden",
+]
+
 _REPORT_TEST_DEPS = [
     "//ledare/pdk",
     "//ledare/pdk:gf180mcuD_descriptor",
@@ -69,23 +79,18 @@ py_test(
     deps = _REPORT_TEST_DEPS,
 )
 
-# Why the resistor's twin gives its own figure: a test's, 2.5 % um, the
-# proposal's example (proposals/done/estimates.md, "4. How to override or opt
-# out").
-_OWN_FIGURE = "a test of an override, with $ and | and ' in its reason"
-
-# The resistor, its own figure in place of Ledare's estimate on gf180mcuD:
-# its samples deal the resistor's units by 2.5 % um, which reaches its spec
-# checks' planning and reports as a value alone, and its report, its spec
-# test, its qualification table and its sign-off table say so, with the
-# reason, which reaches its tests and tables alone.
+# The resistor, its own figure in place of Ledare's estimate on gf180mcuD,
+# a test's, 2.5 % um, the proposal's example (proposals/done/estimates.md,
+# "4. How to override or opt out"), in its exceptions file: its samples deal
+# the resistor's units by 2.5 % um, which reaches its spec checks' planning
+# and reports as a value alone, through its extraction's file of what it
+# takes of a mismatch, and its report, its spec test, its qualification
+# table and its sign-off table say so, with the reason, which reaches its
+# tests and tables alone.
 ledare_variant(
     name = "resistor_overridden",
     block = ":resistor",
-    estimate_overrides = {"gf180mcuD": {"estimated_resistor_mismatch": {
-        "value": 2.5,
-        "why": _OWN_FIGURE,
-    }}},
+    exceptions = "resistor_overridden_exceptions.txtpb",
     has_layout = False,
     processes = ["gf180mcuD"],
 )
@@ -104,19 +109,35 @@ py_test(
     deps = _REPORT_TEST_DEPS,
 )
 
-# The resistor, declining Ledare's estimate: its samples leave the
-# resistor's units at their nominal values, so that its statistic of
-# resistors alone is refused again, as before the estimate. Its spec test
-# would fail on that refusal, as it should, so its target and its check are
-# made by the rules that `ledare_variant` makes them by, without the test:
-# the variant's `name` (`_block`) and the check's planner, simulations and
-# reports (`_spec_check_report`), which get the decline from its
-# LedareBlockInfo as every block's do.
+# The resistor, declining Ledare's estimate in its exceptions file: its
+# samples leave the resistor's units at their nominal values, so that its
+# statistic of resistors alone is refused again, as before the estimate. Its
+# spec test would fail on that refusal, as it should, so its target and its
+# check are made by the rules that `ledare_variant` makes them by, without
+# the test: the variant's facts and its exceptions' extraction, its `name`
+# (`_block`) and the check's planner, simulations and reports
+# (`_spec_check_report`), which get the decline from its LedareBlockInfo, its
+# extraction's file, as every block's do.
+rules_for_tests.facts(
+    name = "resistor_declined_facts",
+    exceptions = "@@//ledare/tests/estimates_test:resistor_declined_exceptions.txtpb",
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    target = "resistor_declined",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "resistor_declined_exceptions_extract",
+    exceptions = "resistor_declined_exceptions.txtpb",
+    facts = ":resistor_declined_facts",
+)
+
 rules_for_tests.block(
     name = "resistor_declined",
     testonly = True,
     block = "//ledare/tests/estimates_test:resistor_declined",
-    declined_estimates = {"estimated_resistor_mismatch": "a test of a decline, with $ and | and ' in its reason"},
+    exceptions = ":resistor_declined_exceptions_extract",
     parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
@@ -162,9 +183,11 @@ py_test(
 )
 
 # The declined estimate's name reaches the block under test, which the
-# check's planning and reports read, without its reason, and so does the
-# overridden figure, without its reason; neither reaches the reports' own
-# arguments. The resistor's bench and spec, which each check plans from.
+# check's planning and reports read, through its extraction's file of what
+# it takes of a mismatch, which holds no reason (`taken_estimates_test`), and
+# so does the overridden figure; neither reaches the reports' own arguments,
+# nor the exceptions file or a file of reasons any action. The resistor's
+# bench and spec, which each check plans from.
 _DATA = {
     "--bench": "ledare/tests/estimates_test/resistor.bench",
     "--descriptors": "ledare/tests/estimates_test/resistor_descriptors.binpb",
@@ -176,18 +199,15 @@ _ESTIMATE_FLAGS = [
     "--estimate-override",
 ]
 
-_DECLINED = [
-    "--block=//ledare/tests/estimates_test:resistor_declined",
-    "--declined-estimate=estimated_resistor_mismatch",
-]
-
 spec_runner_simulations_test(
     name = "resistor_declined_spec_simulations_test",
-    arguments = _DECLINED,
+    absent = _ESTIMATE_FLAGS,
+    arguments = ["--block=//ledare/tests/estimates_test:resistor_declined"],
     data = _DATA,
     files = {
         "--parameters-file": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.binpb",
+        "--taken-estimates": "ledare/tests/estimates_test/resistor_declined_exceptions_extract/gf180mcuD/mismatch_estimates.binpb",
     },
     measures = True,
     target_under_test = ":resistor_declined_gf180mcuD_simulations",
@@ -201,18 +221,15 @@ spec_runner_report_test(
     target_under_test = ":resistor_declined_gf180mcuD_report",
 )
 
-_OVERRIDDEN = [
-    "--block=//ledare/tests/estimates_test:resistor_overridden",
-    "--estimate-override=estimated_resistor_mismatch|2.5",
-]
-
 spec_runner_simulations_test(
     name = "resistor_overridden_spec_simulations_test",
-    arguments = _OVERRIDDEN,
+    absent = _ESTIMATE_FLAGS,
+    arguments = ["--block=//ledare/tests/estimates_test:resistor_overridden"],
     data = _DATA,
     files = {
         "--parameters-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_requirements.binpb",
+        "--taken-estimates": "ledare/tests/estimates_test/resistor_overridden_exceptions_extract/gf180mcuD/mismatch_estimates.binpb",
     },
     measures = True,
     target_under_test = ":resistor_overridden_gf180mcuD_simulations",
@@ -262,8 +279,9 @@ ledare_block(
 )
 
 # Its child's override reaches neither its block under test, which its
-# planning and its reports read, nor its reports, which take none of the
-# parent's own (decision 6).
+# planning and its reports read, and which reads its own extraction's file,
+# of no exceptions file, empty (`taken_estimates_test`), nor its reports,
+# which take none of the parent's own (decision 6).
 spec_runner_simulations_test(
     name = "parent_spec_simulations_test",
     absent = _ESTIMATE_FLAGS,
@@ -272,6 +290,7 @@ spec_runner_simulations_test(
     files = {
         "--parameters-file": "ledare/tests/estimates_test/parent_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/estimates_test/parent_gf180mcuD_requirements.binpb",
+        "--taken-estimates": "ledare/tests/estimates_test/parent_exceptions_extract/gf180mcuD/mismatch_estimates.binpb",
     },
     measures = True,
     target_under_test = ":parent_gf180mcuD_simulations",
@@ -309,23 +328,16 @@ py_proto_library(
 )
 
 # A transistor on sky130A whose sign-off checks hold Ledare's estimates of
-# what SkyWater doesn't publish (ledare/pdk/sky130A_estimates.txtpb):
-# it declines the well bias's, which its body is on all the same, so that
-# its sign-off table's line is Unchecked, with the reason, and gives its own
-# figure in place of the tap contacts', 5 %, stricter than GF180MCU's 3 %,
-# which its test holds its region's contacts to, though the check's action
-# measured them against the estimate's, and its table names as the block's
-# (proposals/done/estimates.md, "The sign-off table"). Neither reaches an
-# action.
+# what SkyWater doesn't publish (ledare/pdk/sky130A_estimates.txtpb): its
+# exceptions file declines the well bias's, which its body is on all the
+# same, so that its sign-off table's line is Unchecked, with the reason, and
+# gives its own figure in place of the tap contacts', 5 %, stricter than
+# GF180MCU's 3 %, which its test holds its region's contacts to, though the
+# check's action measured them against the estimate's, and its table names as
+# the block's (proposals/done/estimates.md, "The sign-off table"). Neither
+# reaches an action.
 fixture_block(
     name = "transistor",
-    declined_estimates = {
-        "estimated_well_bias": "a test of a decline of a check's figure, with $ and | in its reason",
-    },
-    estimate_overrides = {"sky130A": {"estimated_tap_contacts": {
-        "value": 5,
-        "why": "a test of an override of a check's figure, stricter than the estimate",
-    }}},
     exceptions = "transistor_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "transistor.stk",
@@ -350,27 +362,22 @@ fixture_block(
 # What the block takes of sky130A's electromigration limits at 125 °C, a
 # column that the pool's planning reads, reaches the actions of its own
 # answers files of the pool's programs and of the electromigration check's
-# report, as a name and a value, never as a reason, which reaches the tests
-# and tables alone, and the planning and each of the checks' report actions
-# read those files: the transistor, declining the
-# column and giving its own derating in place of it
+# report, through its extraction's file of what the planning reads, a name
+# and a value, never a reason (`taken_estimates_test`), which reaches the
+# tests and tables alone, and the planning and each of the checks' report
+# actions read those files: the transistor, declining the column and giving
+# its own derating in place of it, each in an exceptions file of its own
 # (decisions/pdks_and_tools.md, "A check's figure that the PDK leaves out is
 # filled from Ledare's estimate ..."). Neither has tests of its own: the
 # transistor's spec declares no DC state and no activity, so nothing in it
 # rests on the column, and its electromigration test would refuse either.
-_COLUMN_DECLINED = "a test of a decline of the column, with $ and | in its reason"
-
-_COLUMN_OVERRIDDEN = "a test of a derating of the block's own"
-
 pool_estimates_tests(
     name = "transistor_column_declined",
     of = "transistor",
     absent = [
-        _COLUMN_DECLINED,
         "a test of a decline",
     ],
-    arguments = ["--declined-estimate=estimated_electromigration_at_125c"],
-    declined_estimates = {"estimated_electromigration_at_125c": _COLUMN_DECLINED},
+    exceptions = "transistor_column_declined_exceptions.txtpb",
     pdk = "sky130A",
 )
 
@@ -378,15 +385,31 @@ pool_estimates_tests(
     name = "transistor_column_overridden",
     of = "transistor",
     absent = [
-        _COLUMN_OVERRIDDEN,
         "a test of a derating",
     ],
-    arguments = ["--estimate-override=estimated_electromigration_at_125c|0.5"],
-    estimate_overrides = {"sky130A": {"estimated_electromigration_at_125c": {
-        "value": 0.5,
-        "why": _COLUMN_OVERRIDDEN,
-    }}},
+    exceptions = "transistor_column_overridden_exceptions.txtpb",
     pdk = "sky130A",
+)
+
+# What each target's extraction writes of what it takes of Ledare's
+# estimates: per process and kind, the names and the figures alone, sorted,
+# which the actions above read, and per process and reader, with the
+# reasons, which the tests and tables read; and, of a target without an
+# exceptions file, empty files of each kind at the same paths.
+py_test(
+    name = "taken_estimates_test",
+    size = "small",
+    srcs = ["taken_estimates_test.py"],
+    args = [
+        "$(rlocationpaths :%s_exceptions_extract)" % target
+        for target in _TAKEN_ESTIMATES_TARGETS
+    ],
+    data = [":%s_exceptions_extract" % target for target in _TAKEN_ESTIMATES_TARGETS],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The lines of its targets' tables that each case is about, as the
@@ -419,7 +442,7 @@ rendered_table_test(
 rendered_table_test(
     name = "resistor_overridden_signoff_table_test",
     lines = [
-        "| Spec: OK, with the block's own resistor mismatch, in place of Ledare's estimate | Its expectation met. Its Monte Carlo tests vary `poly_high` by the block's own figure, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread`. Its BUILD.bazel gives that figure: a test of an override, with $ and \\| and ' in its reason | Its requirements, before layout, at their conditions: it has no layout |",
+        "| Spec: OK, with the block's own resistor mismatch, in place of Ledare's estimate | Its expectation met. Its Monte Carlo tests vary `poly_high` by the block's own figure, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread`. Its exceptions file gives that figure: a test of an override, with $ and \\| and ' in its reason | Its requirements, before layout, at their conditions: it has no layout |",
     ],
     path = "ledare/tests/estimates_test/resistor_overridden_signoff.md",
     table = ":resistor_overridden_signoff_table_launcher",
@@ -428,7 +451,7 @@ rendered_table_test(
 rendered_table_test(
     name = "resistor_overridden_qualification_table_test",
     lines = [
-        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the block's own resistor mismatch, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po): spread. Its BUILD.bazel gives that figure: a test of an override, with $ and | and ' in its reason.",
+        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the block's own resistor mismatch, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po): spread. Its exceptions file gives that figure: a test of an override, with $ and | and ' in its reason.",
     ],
     parts = [
         "| spread† | spread_3sigma | ",
@@ -443,11 +466,11 @@ rendered_table_test(
     name = "transistor_signoff_table_test",
     lines = [
         "## sky130A guidelines: 11 OK (1 against Ledare's estimate), 3 Unchecked, 1 Not followed",
-        "| Well bias: Unchecked | Ledare's rough estimate declined, as its BUILD.bazel lists: a test of a decline of a check's figure, with $ and \\| in its reason | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\"); for reliability |",
+        "| Well bias: Unchecked | Ledare's rough estimate declined, as its exceptions file lists: a test of a decline of a check's figure, with $ and \\| in its reason | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\"); for reliability |",
     ],
     parts = [
         "| Tap contacts: OK, against the block's own figure, in place of Ledare's estimate | ",
-        "Its BUILD.bazel gives 5 % in place of Ledare's rough estimate, 3 %: a test of an override of a check's figure, stricter than the estimate | The block's own figure, in place of Ledare's rough estimate,",
+        "Its exceptions file gives 5 % in place of Ledare's rough estimate, 3 %: a test of an override of a check's figure, stricter than the estimate | The block's own figure, in place of Ledare's rough estimate,",
     ],
     path = "ledare/tests/estimates_test/transistor_signoff.md",
     table = ":transistor_signoff_table_launcher",

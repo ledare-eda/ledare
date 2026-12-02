@@ -122,10 +122,3 @@ def uncovered(error: str, limits: Limits | None) -> str:
         f"{error}; the target declines {', '.join(names)}, Ledare's estimate of "
         "the limits above the PDK's hottest, which would cover it"
     )
-
-
-def estimate_overrides(arguments: Sequence[str]) -> dict[str, float]:
-    """A pool action's `--estimate-override` arguments, "<estimate>|<value>"
-    (`planned_estimate_arguments` in ledare/listing.bzl), by estimate
-    (ledare/pdk/planned_estimates.py, `overrides`)."""
-    return planned_estimates.overrides(arguments)

@@ -1166,10 +1166,10 @@ fn a_plans_maps_encode_as_upb_writes_them() {
     assert_eq!(found, wanted);
 }
 
-/// A block's own figures, `--estimate-override=<estimate>|<value>`, each
-/// read as Rust reads a float, which listing.bzl writes of a number that it
-/// checked; a figure that isn't one, a ValueError in Ledare's words, and an
-/// estimate named twice or without its figure, refused.
+/// A block's own figures, each "<estimate>|<value>", read as Rust reads a
+/// float, which Rust writes of one; a figure that isn't one, a ValueError in
+/// Ledare's words, and an estimate named twice or without its figure,
+/// refused.
 #[test]
 fn a_blocks_own_figures_are_read_as_floats() {
     let given = |arguments: &[&str]| {
@@ -1193,13 +1193,11 @@ fn a_blocks_own_figures_are_read_as_floats() {
     assert_eq!(
         given(&["e|1", "e|2"]),
         Err(value_error(
-            "--estimate-override=e|2 isn't <estimate>|<value>, once"
+            "the override e|2 isn't <estimate>|<value>, once"
         ))
     );
     assert_eq!(
         given(&["e"]),
-        Err(value_error(
-            "--estimate-override=e isn't <estimate>|<value>, once"
-        ))
+        Err(value_error("the override e isn't <estimate>|<value>, once"))
     );
 }

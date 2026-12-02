@@ -11,13 +11,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, ExceptionEntry, ExceptionItem, Exceptions, GuidelineDeclines,
-    TransientFigureEntry, TransientFigures, exception_entry,
+    CheckExceptions, EstimateReasons, ExceptionEntry, ExceptionItem, Exceptions, GuidelineDeclines,
+    TakenEstimates, TransientFigureEntry, TransientFigures, exception_entry,
 };
 
 use crate::{
-    CheckSpec, Extracted, ITEM_CHECKS, ItemValidator, TargetSpec, ValidationContext, cli,
-    is_guideline_item, opt_out_message, parse_and_extract, parse_problems, validate_message,
+    CheckSpec, EstimateSpec, Estimates, Extracted, ITEM_CHECKS, ItemValidator, TargetSpec,
+    ValidationContext, cli, is_guideline_item, opt_out_message, parse_and_extract, parse_problems,
+    validate_message,
 };
 
 const WHY: &str = "a test of the exceptions file";
@@ -279,6 +280,7 @@ struct TestOpts<'a> {
     spec: bool,
     unfinished_pdks: &'a [&'a str],
     item_checks: Option<BTreeMap<String, ItemValidator>>,
+    estimates: Option<&'a Estimates>,
 }
 
 impl Default for TestOpts<'_> {
@@ -293,6 +295,7 @@ impl Default for TestOpts<'_> {
             spec: true,
             unfinished_pdks: &[],
             item_checks: None,
+            estimates: None,
         }
     }
 }
@@ -325,6 +328,7 @@ fn problems_with(text: &str, opts: TestOpts<'_>) -> Vec<String> {
         known_pdks: opts.known_pdks.as_ref(),
         unfinished_pdks: &unfinished,
         item_checks: opts.item_checks.as_ref(),
+        estimates: opts.estimates,
     };
     parse_problems(text, &ctx).expect("valid caller target")
 }
@@ -1258,6 +1262,7 @@ fn figure_at_most_and_custom_rules() {
             TestOpts {
                 checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
+                estimates: None,
                 layout: false,
                 ..Default::default()
             },
@@ -1270,6 +1275,7 @@ fn figure_at_most_and_custom_rules() {
             TestOpts {
                 checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
+                estimates: None,
                 layout: false,
                 ..Default::default()
             },
@@ -1346,6 +1352,7 @@ fn whitespace_parity_with_listing_bzl_and_multiline_drc_item() {
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
+        estimates: None,
     };
     let extracted = parse_and_extract(multiline_drc, &ctx).expect("multiline drc extracts");
     let drc_items = &extracted.checks[&("sky130A".to_string(), "drc".to_string())].items;
@@ -1679,7 +1686,7 @@ fn diode_bias_undeclinable() {
             &[
                 "is a diode that its rule",
                 "which no block accepts",
-                "estimate_overrides",
+                "an estimate_override entry",
             ],
         );
     }
@@ -1745,6 +1752,7 @@ fn the_pool_checks_follow_the_electromigration_opt_out() {
         known_pdks: Some(&known),
         unfinished_pdks: &empty_unfinished,
         item_checks: None,
+        estimates: None,
     };
     let drops = "unchecked { check: \"drops\" why: \"clocked\" }\n";
     let opted = parse_and_extract(
@@ -1842,6 +1850,7 @@ fn extract_ab(text: &str, target: &str) -> Result<Extracted, crate::ExceptionsEr
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
+            estimates: None,
         },
     )
 }
@@ -2663,6 +2672,7 @@ known_violation {
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
+            estimates: None,
         },
     )
     .expect("ext_a extracts");
@@ -2678,6 +2688,7 @@ known_violation {
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
+            estimates: None,
         },
     )
     .expect("ext_b extracts");
@@ -2879,6 +2890,7 @@ guideline_decline {
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
+            estimates: None,
         },
     )
     .expect_err("target not in readers must return Err");
@@ -3334,6 +3346,7 @@ fn validate_message_in_memory() {
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
+            estimates: None,
         },
     )
     .expect("in-memory validation succeeds");
@@ -3406,6 +3419,7 @@ fn fixture_validates_and_extracts_for_both_targets() {
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
+            estimates: None,
         },
     )
     .expect("primary extracts");
@@ -3422,6 +3436,7 @@ fn fixture_validates_and_extracts_for_both_targets() {
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
+            estimates: None,
         },
     )
     .expect("alt extracts");
@@ -3550,6 +3565,7 @@ fn editing_one_why_only_changes_that_checks_extracted_bytes() {
         known_pdks: Some(&known),
         unfinished_pdks: &empty_unfinished,
         item_checks: None,
+        estimates: None,
     };
     let before = parse_and_extract(&text, &ctx).expect("before extracts");
     let after = parse_and_extract(&edited, &ctx).expect("after extracts");
@@ -4259,6 +4275,7 @@ transient_figure {{
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
+        estimates: None,
     };
     let extracted = parse_and_extract(&valid, &ctx).expect("valid transient figures");
     let sky = &extracted.transient_figures["sky130A"].figures;
@@ -4475,6 +4492,7 @@ transient_figure {
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
+        estimates: None,
     };
     let ctx_b = ValidationContext {
         target: "b",
@@ -4611,4 +4629,755 @@ transient_figure {
     assert!(
         String::from_utf8_lossy(&stderr).contains("--out-transient-figures requests 'sky130A'")
     );
+}
+
+// =========================================================================
+// What a target takes of Ledare's estimates: `estimate_decline` and
+// `estimate_override`, validated as `check_estimates` in listing.bzl held
+// `declined_estimates` and `estimate_overrides` when a BUILD file loaded,
+// and extracted per process and kind, without reasons, and per process and
+// reader, with them.
+// =========================================================================
+
+/// Estimates of the tests' own, as listing_bzl_test.bzl had them: a
+/// mismatch of gf180mcuD's, one of both PDKs', a finger's stress of
+/// gf180mcuD's, a column that the pool's planning reads, and of sky130A's
+/// check figures one of one figure, one of several and a rule, which states
+/// none; read by the spec, the voltage test, the sign-off test, the
+/// electromigration test and the table.
+fn test_estimates() -> Estimates {
+    let spec =
+        |pdks: &[&str], fills: &str, figures: &[&str], unit: &str, plans: bool| EstimateSpec {
+            pdks: pdks.iter().map(|p| (*p).to_string()).collect(),
+            fills: fills.to_string(),
+            figures: figures.iter().map(|f| (*f).to_string()).collect(),
+            unit: unit.to_string(),
+            plans,
+        };
+    let estimates = BTreeMap::from([
+        (
+            "estimated_both".to_string(),
+            spec(&["gf180mcuD", "sky130A"], "mismatch", &[], "% um", false),
+        ),
+        (
+            "estimated_column".to_string(),
+            spec(&["sky130A"], "signoff", &[], "times", true),
+        ),
+        (
+            "estimated_figures".to_string(),
+            spec(
+                &["sky130A"],
+                "signoff",
+                &["core: nmos", "core: pmos"],
+                "V",
+                false,
+            ),
+        ),
+        (
+            "estimated_fraction".to_string(),
+            spec(&["sky130A"], "signoff", &[], "%", false),
+        ),
+        (
+            "estimated_mismatch".to_string(),
+            spec(&["gf180mcuD"], "mismatch", &[], "% um", false),
+        ),
+        (
+            "estimated_stress".to_string(),
+            spec(
+                &["gf180mcuD"],
+                "stress",
+                &[],
+                "times the coefficients",
+                false,
+            ),
+        ),
+        (
+            "estimated_well".to_string(),
+            spec(&["sky130A"], "signoff", &[], "", false),
+        ),
+    ]);
+    let set = |names: &[&str]| {
+        names
+            .iter()
+            .map(|n| (*n).to_string())
+            .collect::<BTreeSet<_>>()
+    };
+    let readers = BTreeMap::from([
+        ("electromigration".to_string(), set(&["estimated_column"])),
+        (
+            "signoff".to_string(),
+            set(&["estimated_fraction", "estimated_well"]),
+        ),
+        (
+            "spec".to_string(),
+            set(&["estimated_both", "estimated_mismatch", "estimated_stress"]),
+        ),
+        ("table".to_string(), estimates.keys().cloned().collect()),
+        ("voltages".to_string(), set(&["estimated_figures"])),
+    ]);
+    Estimates { estimates, readers }
+}
+
+fn estimate_problems(text: &str, layout: bool, spec: bool, processes: &[&str]) -> Vec<String> {
+    let estimates = test_estimates();
+    problems_with(
+        text,
+        TestOpts {
+            processes,
+            layout,
+            spec,
+            estimates: Some(&estimates),
+            ..TestOpts::default()
+        },
+    )
+}
+
+fn estimate_problems_of(text: &str) -> Vec<String> {
+    estimate_problems(text, true, true, KNOWN_PDKS)
+}
+
+fn decline(estimate: &str, more: &str) -> String {
+    format!("estimate_decline {{\n  estimate: \"{estimate}\"\n{more}  why: \"{WHY}\"\n}}\n")
+}
+
+fn override_of(estimate: &str, more: &str) -> String {
+    format!("estimate_override {{\n  estimate: \"{estimate}\"\n{more}  why: \"{WHY}\"\n}}\n")
+}
+
+fn extract_estimates(
+    text: &str,
+    target: &str,
+    readers: &BTreeMap<String, TargetSpec>,
+) -> Extracted {
+    let meta = listing_metadata();
+    let known = known_pdks_set();
+    let unfinished = BTreeSet::new();
+    let estimates = test_estimates();
+    let ctx = ValidationContext {
+        source: SOURCE,
+        target,
+        readers,
+        checks: &meta.checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: Some(&known),
+        unfinished_pdks: &unfinished,
+        item_checks: None,
+        estimates: Some(&estimates),
+    };
+    parse_and_extract(text, &ctx).unwrap_or_else(|error| panic!("{text} extracts: {error}"))
+}
+
+#[test]
+fn estimates_well_formed() {
+    let valid = format!(
+        "target: \"t\"\n{}{}{}{}{}{}",
+        decline("estimated_mismatch", ""),
+        decline("estimated_well", ""),
+        override_of("estimated_both", "  pdk: \"sky130A\"\n  value: 3\n"),
+        override_of("estimated_stress", "  value: 0.5\n"),
+        override_of(
+            "estimated_figures",
+            "  figure { name: \"core: pmos\" value: 2.45 }\n  figure { name: \"core: nmos\" value: 1.9 }\n"
+        ),
+        override_of("estimated_column", "  value: 1\n"),
+    );
+    assert_eq!(estimate_problems_of(&valid), Vec::<String>::new());
+
+    // A decline of an estimate of a check's figures with no figure, and of
+    // a rule, which a block declines or lists the shortfalls of.
+    let rule = format!(
+        "target: \"t\"\n{}",
+        decline("estimated_well", "  pdk: \"sky130A\"\n")
+    );
+    assert_eq!(estimate_problems_of(&rule), Vec::<String>::new());
+}
+
+#[test]
+fn estimates_that_are_no_estimate_or_not_of_the_process() {
+    assert_one(
+        &estimate_problems_of(&format!("target: \"t\"\n{}", decline("estimated_none", ""))),
+        &[
+            &format!("{SOURCE}:3:"),
+            "estimate_decline: 'estimated_none' is no estimate of Ledare's; those are estimated_both, estimated_column, estimated_figures, estimated_fraction, estimated_mismatch, estimated_stress, estimated_well (ESTIMATES in ledare/listing.bzl)",
+        ],
+    );
+    // Without a pdk, on each of the target's processes that has it, and
+    // refused where none has it.
+    assert_one(
+        &estimate_problems(
+            &format!("target: \"t\"\n{}", decline("estimated_figures", "")),
+            true,
+            true,
+            &["gf180mcuD"],
+        ),
+        &["estimate_decline: t's estimated_figures is no estimate of gf180mcuD: it is sky130A's"],
+    );
+    // With a pdk, refused on each that lacks it.
+    assert_one(
+        &estimate_problems_of(&format!(
+            "target: \"t\"\n{}",
+            override_of("estimated_mismatch", "  pdk: \"sky130A\"\n  value: 2.5\n")
+        )),
+        &[
+            &format!("{SOURCE}:4:"),
+            "estimate_override: estimated_mismatch is no estimate of sky130A: it is gf180mcuD's",
+        ],
+    );
+    // A process that the target lacks, or that is no PDK.
+    assert_one(
+        &estimate_problems(
+            &format!(
+                "target: \"t\"\n{}",
+                override_of("estimated_mismatch", "  pdk: \"sky130A\"\n  value: 2.5\n")
+            ),
+            true,
+            true,
+            &["gf180mcuD"],
+        ),
+        &["estimate_override: t has no parameters on sky130A, only on gf180mcuD"],
+    );
+    assert_one(
+        &estimate_problems_of(&format!(
+            "target: \"t\"\n{}",
+            decline("estimated_mismatch", "  pdk: \"tt\"\n")
+        )),
+        &["estimate_decline names unknown pdk 'tt'"],
+    );
+    assert_one(
+        &estimate_problems_of("target: \"t\"\nestimate_decline {\n  why: \"w\"\n}\n"),
+        &[&format!("{SOURCE}:2:"), "estimate_decline has no estimate"],
+    );
+}
+
+#[test]
+fn estimates_where_nothing_rests_on_them() {
+    let mismatch = format!("target: \"t\"\n{}", decline("estimated_mismatch", ""));
+    assert_one(
+        &estimate_problems(&mismatch, true, false, KNOWN_PDKS),
+        &[
+            "estimate_decline: t's estimated_mismatch is a mismatch, which only a spec's Monte Carlo samples deal, but t has no spec",
+        ],
+    );
+    let stress = format!("target: \"t\"\n{}", decline("estimated_stress", ""));
+    assert_one(
+        &estimate_problems(&stress, true, false, KNOWN_PDKS),
+        &[
+            "estimate_decline: t's estimated_stress is a finger's stress, which only a spec's simulations after layout give, but t has no spec",
+        ],
+    );
+    assert_one(
+        &estimate_problems(&stress, false, true, KNOWN_PDKS),
+        &[
+            "estimate_decline: t's estimated_stress is a finger's stress, which only a spec's simulations after layout give, but t has no layout",
+        ],
+    );
+    let scaled = format!(
+        "target: \"t\"\n{}",
+        override_of("estimated_stress", "  pdk: \"gf180mcuD\"\n  value: 0.5\n")
+    );
+    assert_one(
+        &estimate_problems(&scaled, false, true, KNOWN_PDKS),
+        &[
+            "estimate_override: t's estimated_stress is a finger's stress, which only a spec's simulations after layout give, but t has no layout",
+        ],
+    );
+    let well = format!("target: \"t\"\n{}", decline("estimated_well", ""));
+    assert_one(
+        &estimate_problems(&well, false, true, KNOWN_PDKS),
+        &[
+            "estimate_decline: t's estimated_well is a check's figure, which only a layout's checks hold, but t has no layout",
+        ],
+    );
+}
+
+#[test]
+fn estimate_overrides_figures() {
+    let of = |estimate: &str, more: &str| {
+        estimate_problems_of(&format!("target: \"t\"\n{}", override_of(estimate, more)))
+    };
+    assert_one(
+        &of("estimated_well", "  pdk: \"sky130A\"\n  value: 2\n"),
+        &[
+            "estimate_override of estimated_well: estimated_well is a rule, which states no figure to give in its place: a target declines it, or lists what falls short of it",
+        ],
+    );
+    for (more, part) in [
+        (
+            "  value: 0\n",
+            "estimate_override of estimated_mismatch has value 0, not a number above 0 in % um, the estimate's unit; a target that wants none declines the estimate",
+        ),
+        ("  value: -1.0\n", "has value -1.0, not a number above 0"),
+        ("  value: nan\n", "has value nan, not a number above 0"),
+        (
+            "",
+            "estimate_override of estimated_mismatch has no value, the target's figure in place of the estimate's",
+        ),
+        (
+            "  figure { name: \"core: pmos\" value: 0.3 }\n",
+            "estimate_override of estimated_mismatch names figure 'core: pmos', but estimated_mismatch has one figure, named by the estimate alone: give value, a number in % um",
+        ),
+    ] {
+        assert_one(&of("estimated_mismatch", more), &[part]);
+    }
+    for (more, part) in [
+        (
+            "  value: 2.0\n",
+            "estimate_override of estimated_figures gives value 2.0, but estimated_figures has several figures, core: nmos, core: pmos: give a figure, its name and value in V, for each that the target gives its own figure for",
+        ),
+        (
+            "",
+            "estimate_override of estimated_figures gives no figure, but estimated_figures has several figures",
+        ),
+        (
+            "  figure { name: \"thick_oxide: pmos\" value: 5.0 }\n",
+            "estimate_override of estimated_figures names 'thick_oxide: pmos', which is no figure of estimated_figures; its figures are core: nmos, core: pmos",
+        ),
+        (
+            "  figure { name: \"core: pmos\" value: 0 }\n",
+            "estimate_override of estimated_figures gives core: pmos 0, not a number above 0 in V, the estimate's unit",
+        ),
+        (
+            "  figure { name: \"core: pmos\" }\n",
+            "estimate_override of estimated_figures gives figure 'core: pmos' no value",
+        ),
+        (
+            "  figure { value: 1 }\n",
+            "estimate_override of estimated_figures gives a figure with no name",
+        ),
+        (
+            "  figure { name: \"core: pmos\" value: 2 }\n  figure { name: \"core: pmos\" value: 3 }\n",
+            "estimate_override of estimated_figures gives figure 'core: pmos' more than once (first at line 4)",
+        ),
+    ] {
+        assert_one(&of("estimated_figures", more), &[part]);
+    }
+    // A column above the PDK's hottest, which the pool's planning reads,
+    // holds nothing more loosely than the hottest.
+    assert_one(
+        &of("estimated_column", "  value: 1.5\n"),
+        &[
+            "estimate_override of estimated_column has value 1.5, above 1 in times: a column above the PDK's hottest holds no wire or cut more loosely than the hottest, as a limit falls with temperature",
+        ],
+    );
+}
+
+#[test]
+fn estimate_reasons_and_duplicates() {
+    assert_one(
+        &estimate_problems_of(
+            "target: \"t\"\nestimate_decline {\n  estimate: \"estimated_mismatch\"\n  why: \" \"\n}\n",
+        ),
+        &[
+            &format!("{SOURCE}:4:"),
+            "estimate_decline of estimated_mismatch has a why that is blank",
+        ],
+    );
+    assert_one(
+        &estimate_problems_of(
+            "target: \"t\"\nestimate_decline {\n  estimate: \"estimated_mismatch\"\n}\n",
+        ),
+        &["estimate_decline of estimated_mismatch has a why that is blank"],
+    );
+    assert_one(
+        &estimate_problems_of(
+            "target: \"t\"\nestimate_override {\n  estimate: \"estimated_mismatch\"\n  value: 2\n  why: \"a\\rb\"\n}\n",
+        ),
+        &["estimate_override of estimated_mismatch has a why that has a carriage return"],
+    );
+    let both = format!(
+        "target: \"t\"\n{}{}",
+        decline("estimated_both", ""),
+        override_of("estimated_both", "  pdk: \"sky130A\"\n  value: 2.5\n")
+    );
+    assert_one(
+        &estimate_problems_of(&both),
+        &[
+            &format!("{SOURCE}:6:"),
+            "estimate_override: t on sky130A overrides estimated_both, which it declines too (line 2): a target declines an estimate or gives its own figure in its place, not both",
+        ],
+    );
+    // Declining on one process and overriding on another is two choices.
+    let apart = format!(
+        "target: \"t\"\n{}{}",
+        decline("estimated_both", "  pdk: \"gf180mcuD\"\n"),
+        override_of("estimated_both", "  pdk: \"sky130A\"\n  value: 2.5\n")
+    );
+    assert_eq!(estimate_problems_of(&apart), Vec::<String>::new());
+    let twice = format!(
+        "target: \"t\"\n{}{}",
+        decline("estimated_both", ""),
+        decline("estimated_both", "  pdk: \"sky130A\"\n")
+    );
+    assert_one(
+        &estimate_problems_of(&twice),
+        &[
+            "estimate_decline: t on sky130A declines estimated_both more than once (first at line 2)",
+        ],
+    );
+    let overridden_twice = format!(
+        "target: \"t\"\n{}{}",
+        override_of("estimated_mismatch", "  value: 2\n"),
+        override_of("estimated_mismatch", "  value: 3\n")
+    );
+    assert_one(
+        &estimate_problems_of(&overridden_twice),
+        &[
+            "estimate_override: t on gf180mcuD overrides estimated_mismatch more than once (first at line 2)",
+        ],
+    );
+}
+
+#[test]
+fn estimates_extracted_by_kind_and_reader() {
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let text = format!(
+        "target: \"t\"\n{}{}{}{}{}{}",
+        decline("estimated_mismatch", ""),
+        decline("estimated_well", ""),
+        override_of("estimated_both", "  pdk: \"sky130A\"\n  value: 3\n"),
+        override_of("estimated_stress", "  value: 0.5\n"),
+        override_of(
+            "estimated_figures",
+            "  figure { name: \"core: pmos\" value: 2.45 }\n  figure { name: \"core: nmos\" value: 1.9 }\n"
+        ),
+        override_of("estimated_column", "  value: 0.5\n"),
+    );
+    let extracted = extract_estimates(&text, "t", &readers);
+    let taken =
+        |pdk: &str, kind: &str| extracted.taken[&(pdk.to_string(), kind.to_string())].clone();
+    let names = |found: &TakenEstimates| -> (Vec<String>, Vec<(String, f64)>) {
+        (
+            found.declined.clone(),
+            found
+                .overridden
+                .iter()
+                .map(|o| (o.estimate.clone(), o.value))
+                .collect(),
+        )
+    };
+    assert_eq!(
+        names(&taken("gf180mcuD", "mismatch")),
+        (vec!["estimated_mismatch".to_string()], vec![])
+    );
+    assert_eq!(
+        names(&taken("sky130A", "mismatch")),
+        (vec![], vec![("estimated_both".to_string(), 3.0)])
+    );
+    assert_eq!(
+        names(&taken("gf180mcuD", "stress")),
+        (vec![], vec![("estimated_stress".to_string(), 0.5)])
+    );
+    assert_eq!(
+        names(&taken("sky130A", "planned")),
+        (vec![], vec![("estimated_column".to_string(), 0.5)])
+    );
+    // What no simulation reads, a check's figure that the planning doesn't
+    // read, reaches none of the kinds.
+    for kind in ESTIMATE_KINDS_FOR_TESTS {
+        let found = taken("sky130A", kind);
+        assert!(!found.declined.contains(&"estimated_well".to_string()));
+        assert!(
+            found
+                .overridden
+                .iter()
+                .all(|o| o.estimate != "estimated_figures")
+        );
+    }
+    assert_eq!(names(&taken("gf180mcuD", "planned")), (vec![], vec![]));
+
+    let reasons =
+        |pdk: &str, reader: &str| extracted.reasons[&(pdk.to_string(), reader.to_string())].clone();
+    let spec = reasons("gf180mcuD", "spec");
+    assert_eq!(
+        spec.declined
+            .iter()
+            .map(|d| (d.estimate.as_str(), d.why.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("estimated_mismatch", WHY)]
+    );
+    // The spec's reasons of a mismatch carry no figure: its reports give it.
+    assert_eq!(spec.overridden.len(), 1);
+    assert_eq!(spec.overridden[0].estimate, "estimated_stress");
+    assert!(spec.overridden[0].figures.is_empty());
+    let voltages = reasons("sky130A", "voltages");
+    assert!(voltages.declined.is_empty());
+    assert_eq!(voltages.overridden.len(), 1);
+    assert_eq!(
+        voltages.overridden[0]
+            .figures
+            .iter()
+            .map(|f| (f.name.as_str(), f.value))
+            .collect::<Vec<_>>(),
+        vec![("core: nmos", 1.9), ("core: pmos", 2.45)]
+    );
+    let electromigration = reasons("sky130A", "electromigration");
+    assert_eq!(
+        electromigration.overridden[0]
+            .figures
+            .iter()
+            .map(|f| (f.name.as_str(), f.value))
+            .collect::<Vec<_>>(),
+        vec![("", 0.5)]
+    );
+    let signoff = reasons("sky130A", "signoff");
+    assert_eq!(
+        signoff
+            .declined
+            .iter()
+            .map(|d| d.estimate.as_str())
+            .collect::<Vec<_>>(),
+        vec!["estimated_well"]
+    );
+    let table = reasons("sky130A", "table");
+    assert_eq!(
+        table
+            .declined
+            .iter()
+            .map(|d| d.estimate.as_str())
+            .collect::<Vec<_>>(),
+        vec!["estimated_well"]
+    );
+    assert_eq!(
+        table
+            .overridden
+            .iter()
+            .map(|o| o.estimate.as_str())
+            .collect::<Vec<_>>(),
+        vec!["estimated_both", "estimated_column", "estimated_figures"]
+    );
+    assert!(reasons("gf180mcuD", "voltages").overridden.is_empty());
+}
+
+/// The kinds of estimates that the simulations read, as the tests name them.
+const ESTIMATE_KINDS_FOR_TESTS: [&str; 3] = ["mismatch", "planned", "stress"];
+
+#[test]
+fn estimates_taken_files_hold_no_reason_comment_or_other_entry() {
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let text = format!(
+        "target: \"t\"\n{}{}{}",
+        decline("estimated_mismatch", ""),
+        override_of("estimated_both", "  pdk: \"sky130A\"\n  value: 3\n"),
+        override_of("estimated_column", "  value: 0.5\n"),
+    );
+    let before = extract_estimates(&text, "t", &readers);
+    // A reason, a comment, an entry of another check, and an estimate that
+    // no simulation reads, edited: no kind's bytes change.
+    let edited = format!(
+        "# a comment\ntarget: \"t\"\n{}{}{}{}unchecked {{\n  check: \"drops\"\n  why: \"w\"\n}}\n",
+        decline("estimated_mismatch", "").replace(WHY, "another reason"),
+        override_of("estimated_both", "  pdk: \"sky130A\"\n  value: 3\n").replace(WHY, "its own"),
+        override_of("estimated_column", "  value: 0.5\n"),
+        override_of("estimated_fraction", "  value: 2\n"),
+    );
+    let after = extract_estimates(&edited, "t", &readers);
+    for (key, found) in &before.taken {
+        assert_eq!(
+            found.encode_to_vec(),
+            after.taken[key].encode_to_vec(),
+            "{key:?} keeps its bytes"
+        );
+    }
+    assert_ne!(
+        before.reasons[&("gf180mcuD".to_string(), "spec".to_string())].encode_to_vec(),
+        after.reasons[&("gf180mcuD".to_string(), "spec".to_string())].encode_to_vec()
+    );
+    // An edit of a value reaches its kind on its process alone.
+    let revalued = text.replace("value: 3", "value: 4");
+    let after = extract_estimates(&revalued, "t", &readers);
+    for (key, found) in &before.taken {
+        let changed = found.encode_to_vec() != after.taken[key].encode_to_vec();
+        assert_eq!(
+            changed,
+            *key == ("sky130A".to_string(), "mismatch".to_string()),
+            "{key:?}"
+        );
+    }
+    // A target with no estimate, as one with no exceptions file, takes an
+    // empty file of each kind.
+    let none = extract_estimates("target: \"t\"\n", "t", &readers);
+    for found in none.taken.values() {
+        assert!(found.encode_to_vec().is_empty());
+    }
+}
+
+#[test]
+fn estimates_of_a_shared_file_by_target() {
+    let readers = BTreeMap::from([
+        ("a".to_string(), TargetSpec::new(KNOWN_PDKS)),
+        ("b".to_string(), TargetSpec::new(["gf180mcuD"])),
+    ]);
+    let text = format!(
+        "target: \"a\"\ntarget: \"b\"\n{}{}",
+        decline("estimated_mismatch", "  target: \"b\"\n"),
+        override_of("estimated_both", "  value: 2\n"),
+    );
+    let a = extract_estimates(&text, "a", &readers);
+    let b = extract_estimates(&text, "b", &readers);
+    let key = ("gf180mcuD".to_string(), "mismatch".to_string());
+    assert!(a.taken[&key].declined.is_empty());
+    assert_eq!(a.taken[&key].overridden.len(), 1);
+    assert_eq!(
+        b.taken[&key].declined,
+        vec!["estimated_mismatch".to_string()]
+    );
+    assert_eq!(b.taken[&key].overridden.len(), 1);
+    assert!(
+        !b.taken
+            .contains_key(&("sky130A".to_string(), "mismatch".to_string()))
+    );
+    assert_eq!(
+        a.taken[&("sky130A".to_string(), "mismatch".to_string())]
+            .overridden
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn estimates_in_memory() {
+    use exceptions_rust_proto::ledare::{
+        EstimateDeclineEntry, EstimateFigureEntry, EstimateOverrideEntry,
+    };
+    let meta = listing_metadata();
+    let known = known_pdks_set();
+    let unfinished = BTreeSet::new();
+    let estimates = test_estimates();
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let ctx = ValidationContext {
+        source: SOURCE,
+        target: "t",
+        readers: &readers,
+        checks: &meta.checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: Some(&known),
+        unfinished_pdks: &unfinished,
+        item_checks: None,
+        estimates: Some(&estimates),
+    };
+    let message = Exceptions {
+        target: vec!["t".to_string()],
+        estimate_decline: vec![EstimateDeclineEntry {
+            estimate: Some("estimated_mismatch".to_string()),
+            why: Some(WHY.to_string()),
+            ..Default::default()
+        }],
+        estimate_override: vec![EstimateOverrideEntry {
+            estimate: Some("estimated_figures".to_string()),
+            figure: vec![EstimateFigureEntry {
+                name: Some("core: pmos".to_string()),
+                value: Some(0.0),
+                ..Default::default()
+            }],
+            why: Some(WHY.to_string()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let found = validate_message(&message, &ctx).expect("valid target");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("gives core: pmos 0.0, not a number above 0 in V"));
+}
+
+#[test]
+fn cli_writes_estimate_files() {
+    let tmp = TempDir::new("cli_estimates");
+    let root = tmp.path();
+    let src = root.join("t_exceptions.txtpb");
+    fs::write(
+        &src,
+        format!(
+            "target: \"t\"\n{}{}",
+            decline("estimated_mismatch", ""),
+            override_of("estimated_column", "  value: 0.5\n")
+        ),
+    )
+    .unwrap();
+    let estimates = test_estimates();
+    let mut args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD,sky130A|1|1".to_string(),
+    ];
+    args.extend(cli_metadata_args());
+    for (name, spec) in &estimates.estimates {
+        args.push(format!(
+            "--estimate={name}|{}|{}|{}|{}|{}",
+            spec.pdks.join(","),
+            spec.fills,
+            spec.figures.join(","),
+            spec.unit,
+            if spec.plans { 1 } else { 0 }
+        ));
+    }
+    for (reader, reads) in &estimates.readers {
+        args.push(format!(
+            "--estimate-reader={reader}|{}",
+            reads.iter().cloned().collect::<Vec<_>>().join(",")
+        ));
+    }
+    let mismatch = root.join("gf180mcuD/mismatch_estimates.binpb");
+    let planned = root.join("sky130A/planned_estimates.binpb");
+    let empty = root.join("sky130A/mismatch_estimates.binpb");
+    let reasons = root.join("gf180mcuD/estimates_spec.binpb");
+    args.extend([
+        format!("--out-estimates=gf180mcuD|mismatch|{}", mismatch.display()),
+        format!("--out-estimates=sky130A|planned|{}", planned.display()),
+        format!("--out-estimates=sky130A|mismatch|{}", empty.display()),
+        format!(
+            "--out-estimate-reasons=gf180mcuD|spec|{}",
+            reasons.display()
+        ),
+    ]);
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run(&args, &mut stderr),
+        0,
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let found = TakenEstimates::decode_from_slice(&fs::read(&mismatch).unwrap()).unwrap();
+    assert_eq!(found.declined, vec!["estimated_mismatch".to_string()]);
+    let found = TakenEstimates::decode_from_slice(&fs::read(&planned).unwrap()).unwrap();
+    assert_eq!(found.overridden[0].estimate, "estimated_column");
+    assert_eq!(found.overridden[0].value, 0.5);
+    assert!(fs::read(&empty).unwrap().is_empty());
+    let found = EstimateReasons::decode_from_slice(&fs::read(&reasons).unwrap()).unwrap();
+    assert_eq!(found.declined[0].why, WHY);
+
+    // A kind or a reader that isn't one, or an estimate that a simulation
+    // reads but isn't of one figure, exits 2.
+    for (extra, words) in [
+        (
+            format!(
+                "--out-estimates=gf180mcuD|signoff|{}",
+                root.join("bad.binpb").display()
+            ),
+            "--out-estimates requests ('gf180mcuD', 'signoff')",
+        ),
+        (
+            format!(
+                "--out-estimate-reasons=gf180mcuD|nobody|{}",
+                root.join("bad.binpb").display()
+            ),
+            "--out-estimate-reasons requests ('gf180mcuD', 'nobody')",
+        ),
+        (
+            "--estimate=estimated_odd|gf180mcuD|mismatch|a,b|V|0".to_string(),
+            "a simulation reads it, but it isn't of one figure",
+        ),
+        (
+            "--estimate-reader=other|estimated_none".to_string(),
+            "'estimated_none' is no --estimate",
+        ),
+    ] {
+        let mut bad = args.clone();
+        bad.push(extra);
+        let mut stderr = Vec::new();
+        assert_eq!(cli::run(&bad, &mut stderr), 2);
+        let said = String::from_utf8_lossy(&stderr);
+        assert!(said.contains(words), "{said}");
+    }
 }

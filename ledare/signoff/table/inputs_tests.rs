@@ -310,7 +310,10 @@ fn what_the_block_lists() {
 /// the process has; and its own figures for its transients there.
 #[test]
 fn what_the_block_takes_of_ledares_estimates() {
-    use exceptions_rust_proto::ledare::{ExtractedTransientFigure, TransientFigures};
+    use exceptions_rust_proto::ledare::{
+        EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
+        ExtractedEstimateOverride, ExtractedTransientFigure, TransientFigures,
+    };
     let at = directory("taken");
     let tf = written(
         &at,
@@ -326,17 +329,38 @@ fn what_the_block_takes_of_ledares_estimates() {
             ..Default::default()
         },
     );
-    let (mut block, mut process) = block_of(
+    // The extraction's file of the process's: of an estimate that the
+    // table reads on it and of one that it doesn't, which it leaves out of
+    // what the block takes there.
+    let decline = |estimate: &str, why: &str| ExtractedEstimateDecline {
+        estimate: estimate.into(),
+        why: why.into(),
+        ..Default::default()
+    };
+    let reasons = written(
         &at,
-        &[
-            "--declined-estimate=estimated_well_bias|not for it",
-            "--declined-estimate=estimated_gf_only|elsewhere",
-            "--estimate-override=sky130A|estimated_tap_contacts|its own",
-            "--estimate-override=gf180mcuD|estimated_other|not here",
-            "--estimate-figure=sky130A|estimated_tap_contacts||2.5",
-        ],
+        "estimates_table.binpb",
+        &EstimateReasons {
+            declined: vec![
+                decline("estimated_well_bias", "not for it"),
+                decline("estimated_gf_only", "elsewhere"),
+            ],
+            overridden: vec![ExtractedEstimateOverride {
+                estimate: "estimated_tap_contacts".into(),
+                why: "its own".into(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: String::new(),
+                    value: 2.5,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
     );
+    let (mut block, mut process) = block_of(&at, &[]);
     process.transient_figures = vec![tf];
+    process.estimates = vec![reasons];
     let estimate = |name: &str, pdks: &[&str], answers: &str| Estimate {
         name: name.to_string(),
         pdks: pdks.iter().map(|p| p.to_string()).collect(),
@@ -415,7 +439,8 @@ fn the_rust_tables_own_files() {
 /// The first refusal of a process, in table.py's order: what the block
 /// lists (`listing.listed`, before its lines), then the reports, DRC's
 /// before KLayout's rules and KLayout's before LVS's (`read`), then the
-/// estimates' arguments (`Listed`'s); each fixed in turn gives the next.
+/// extraction's file of the estimates that the block takes
+/// (`--estimates`); each fixed in turn gives the next.
 #[test]
 fn the_first_refusal_across_the_inputs() {
     let at = directory("first_refusal");
@@ -426,8 +451,9 @@ fn the_first_refusal_across_the_inputs() {
     std::fs::create_dir_all(&files).expect("made");
     std::fs::write(files.join("drc.lyrdb"), "<report-database><categories>").expect("written");
     let missing = at.join("missing.binpb").to_string_lossy().into_owned();
-    let (mut block, mut process) = block_of(&at, &["--check=drc", "--declined-estimate=no reason"]);
+    let (block, mut process) = block_of(&at, &["--check=drc"]);
     process.listed = vec![format!("drc|{missing}")];
+    process.estimates = vec![missing.clone()];
     process.reports = vec![
         ("drc".to_string(), vec![unnamed_drc.clone()]),
         (
@@ -467,12 +493,14 @@ fn the_first_refusal_across_the_inputs() {
         format!("{unnamed_lvs} is no LvsReport: it names no cell")
     );
     process.reports.pop();
-    assert!(
-        first(&block, &process).contains("no reason"),
-        "{}",
-        first(&block, &process)
+    assert_eq!(
+        first(&block, &process),
+        format!(
+            "cannot read EstimateReasons from {missing}: {missing}: No such file or \
+             directory (os error 2)"
+        )
     );
-    block.declined.clear();
+    process.estimates.clear();
     assert!(read_process(&block, &process, &nothing).is_ok());
 }
 

@@ -27,7 +27,7 @@ load(":block_attributes.bzl", "children_problem", "layout_golden_problem", "proc
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_unsimulated", "estimate_extraction_arguments", "estimates_of", "unsimulated_arguments", "unsimulated_words")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
@@ -270,16 +270,56 @@ check's accepted shortfalls and opt-outs live in the target's exceptions file;
 _ExceptionsInfo = provider(
     doc = "Extracted binary exception files for one target.",
     fields = {
-        "checks": "Dict from pdk to dict from check key to CheckExceptions binary File.",
-        "electromigration_opt_out": "CheckExceptions binary File holding only whether electromigration opts out.",
-        "guidelines": "Dict from pdk to GuidelineDeclines binary File.",
-        "transient_figures": "Dict from pdk to TransientFigures binary File.",
+        "checks": "Dict from pdk to dict from check key to CheckExceptions binary File; empty without an exceptions file.",
+        "electromigration_opt_out": "CheckExceptions binary File holding only whether electromigration opts out; None without an exceptions file.",
+        "estimate_reasons": "Dict from pdk to dict from a reader of `ESTIMATE_REASON_READERS` to EstimateReasons binary File; empty without an exceptions file.",
+        "estimates": "Dict from pdk to dict from a kind of `ESTIMATE_KINDS` to TakenEstimates binary File, of every target, empty files without an exceptions file.",
+        "guidelines": "Dict from pdk to GuidelineDeclines binary File; empty without an exceptions file.",
+        "transient_figures": "Dict from pdk to TransientFigures binary File; empty without an exceptions file.",
         "validation": "Depset of File(s) produced by extraction, wired into `_validation`.",
     },
 )
 
+def _estimate_files(ctx, processes):
+    """The files of what a target takes of each kind of estimate.
+
+    `<name>/<pdk>/<kind>_estimates.binpb` of each of `processes` and
+    `ESTIMATE_KINDS`, at the same path whether or not the target has an
+    exceptions file, so that what a simulation reads changes neither its
+    path nor its bytes when the target gains its first.
+    """
+    return {
+        pdk: {
+            kind: ctx.actions.declare_file("%s/%s/%s_estimates.binpb" % (ctx.label.name, pdk, kind))
+            for kind in ESTIMATE_KINDS
+        }
+        for pdk in processes
+    }
+
 def _exceptions_extract_impl(ctx):
     facts = ctx.attr.facts[_FactsInfo]
+    estimates_out = _estimate_files(ctx, facts.processes)
+    if not ctx.attr.exceptions:
+        # A target that names no exceptions takes none of Ledare's
+        # estimates: its files of them are empty, the bytes of an empty
+        # `TakenEstimates`, which the extraction writes too of a file that
+        # declines and overrides nothing.
+        empty = [found for by_kind in estimates_out.values() for found in by_kind.values()]
+        for found in empty:
+            ctx.actions.write(found, "")
+        return [
+            DefaultInfo(files = depset(empty)),
+            _ExceptionsInfo(
+                checks = {},
+                electromigration_opt_out = None,
+                estimate_reasons = {},
+                estimates = estimates_out,
+                guidelines = {},
+                transient_figures = {},
+                validation = depset(),
+            ),
+            OutputGroupInfo(_validation = depset()),
+        ]
     if _SharedExceptionsInfo in ctx.attr.exceptions:
         # A file that several targets read: its readers are those that its
         # `ledare_exceptions` lists, each of which names it (which the
@@ -316,6 +356,7 @@ def _exceptions_extract_impl(ctx):
     checks_out = {}
     guidelines_out = {}
     transient_figures_out = {}
+    reasons_out = {}
     outputs = []
     raw_args = [
         "--file=" + source_file.path,
@@ -343,6 +384,7 @@ def _exceptions_extract_impl(ctx):
     for pdk, rule_names in sorted(GUIDELINE_MATCHING_RULES.items()):
         for rule_name in sorted(rule_names):
             raw_args.append("--guideline-matching-rule=%s|%s" % (pdk, rule_name))
+    raw_args.extend(estimate_extraction_arguments())
     for pdk in facts.processes:
         by_check = {}
         for check_name in sorted(CHECKS):
@@ -359,6 +401,15 @@ def _exceptions_extract_impl(ctx):
         transient_figures_out[pdk] = tf_out
         outputs.append(tf_out)
         raw_args.append("--out-transient-figures=%s|%s" % (pdk, tf_out.path))
+        for kind, found in sorted(estimates_out[pdk].items()):
+            outputs.append(found)
+            raw_args.append("--out-estimates=%s|%s|%s" % (pdk, kind, found.path))
+        reasons_out[pdk] = {}
+        for reader in sorted(ESTIMATE_REASON_READERS):
+            found = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
+            reasons_out[pdk][reader] = found
+            outputs.append(found)
+            raw_args.append("--out-estimate-reasons=%s|%s|%s" % (pdk, reader, found.path))
     opt_out = ctx.actions.declare_file("%s/electromigration_opt_out.binpb" % ctx.label.name)
     outputs.append(opt_out)
     raw_args.append("--out-opt-out=electromigration|" + opt_out.path)
@@ -381,6 +432,8 @@ def _exceptions_extract_impl(ctx):
         _ExceptionsInfo(
             checks = checks_out,
             electromigration_opt_out = opt_out,
+            estimate_reasons = reasons_out,
+            estimates = estimates_out,
             guidelines = guidelines_out,
             transient_figures = transient_figures_out,
             validation = validation,
@@ -390,13 +443,19 @@ def _exceptions_extract_impl(ctx):
 
 # A target's extraction of its exceptions file, `name_exceptions_extract`,
 # which validates the file against every target that reads it and writes this
-# target's entries, per process and check.
+# target's entries, per process and check, and what it takes of Ledare's
+# estimates, per process and kind, without reasons, and per process and
+# reader, with them. Every block and variant has one, of no file where it
+# names none, which writes empty files of the kinds of estimates alone, so
+# that the paths of what a simulation reads don't depend on whether it has
+# an exceptions file (proposals/symbolic_block_macros.md, "Exceptions").
 _exceptions_extract = rule(
     implementation = _exceptions_extract_impl,
     attrs = {
         # The exceptions that the target names: a `.txtpb` source file, which
-        # it alone reads, or a `ledare_exceptions` target.
-        "exceptions": attr.label(allow_single_file = [".txtpb"], mandatory = True),
+        # it alone reads, or a `ledare_exceptions` target; none where it
+        # names none.
+        "exceptions": attr.label(allow_single_file = [".txtpb"]),
         # The target's own facts, `name_facts`.
         "facts": attr.label(mandatory = True, providers = [_FactsInfo]),
         "_extract": attr.label(default = "//ledare/exceptions:exceptions_extract", executable = True, cfg = "exec"),
@@ -2515,7 +2574,7 @@ def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
         fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
     code = ctx.attr.deps[0]
-    exceptions_info = ctx.attr.exceptions[_ExceptionsInfo] if ctx.attr.exceptions else None
+    exceptions_info = ctx.attr.exceptions[_ExceptionsInfo]
 
     # A variant's `deps` is its block's target, which it forwards as a
     # block forwards its code, and whose LedareBlockInfo gives what the
@@ -2530,7 +2589,7 @@ def _block_impl(ctx):
     # reads LedareBlockInfo reads these from the same target. No default
     # files: `$(locations ...)` of a block names none of its sources, which
     # are private to its package.
-    providers = _forwarded(code, validation = exceptions_info.validation if exceptions_info else None)
+    providers = _forwarded(code, validation = exceptions_info.validation)
 
     # A block's layout is one of a stick diagram and a procedural layout,
     # either of which places children in rows of cells (decisions/blocks.md,
@@ -2674,9 +2733,11 @@ def _block_impl(ctx):
         block = ctx.attr.block,
         children = shared.children,
         diagram = shared.diagram,
-        electromigration_opt_out = exceptions_info.electromigration_opt_out if exceptions_info else None,
-        exceptions = exceptions_info.checks if exceptions_info else {},
-        guideline_files = exceptions_info.guidelines if exceptions_info else {},
+        electromigration_opt_out = exceptions_info.electromigration_opt_out,
+        estimates = exceptions_info.estimates,
+        estimate_reasons = exceptions_info.estimate_reasons,
+        exceptions = exceptions_info.checks,
+        guideline_files = exceptions_info.guidelines,
         owner = base.owner if base else ctx.attr.block,
         generator = shared.generator,
         generator_identity = shared.generator_identity,
@@ -2696,9 +2757,7 @@ def _block_impl(ctx):
         process_library = shared.process_library,
         symmetry_simulations = symmetry_simulations,
         unsimulated = dict(ctx.attr.unsimulated),
-        declined_estimates = dict(ctx.attr.declined_estimates),
-        estimate_overrides = {pdk: json.decode(overrides) for pdk, overrides in ctx.attr.estimate_overrides.items()},
-        transient_figures_files = exceptions_info.transient_figures if exceptions_info else {},
+        transient_figures_files = exceptions_info.transient_figures,
     ))
     providers.append(_BlockViewChildrenInfo(children = view_children))
     params_view_variant_of = code[_BlockParametersViewInfo] if base and _BlockParametersViewInfo in code else None
@@ -2745,10 +2804,6 @@ _block = rule(
         # `_schematic_view` and `_block_schematic_views` read them; not a
         # variant's, as `children`.
         "children_views": attr.label_list(providers = [_BlockSchematicViewsInfo]),
-        # Dict from an estimate of Ledare's that the block declines to why
-        # (`declined_estimates`; a block's or a variant's own, never its
-        # block's).
-        "declined_estimates": attr.string_dict(),
         # The block's code, `name_code`, or a variant's block's target: a
         # list of one, under the name that the aspects which follow a
         # library's dependencies (ty's, and _depended_on) follow.
@@ -2761,11 +2816,10 @@ _block = rule(
         # from its block.
         "diagram": attr.label(allow_single_file = [".stk"]),
         "diagram_descriptors": attr.label(allow_single_file = [".binpb"]),
-        # Dict from process to `estimate_overrides` there, as json.encode
-        # gives it (a block's or a variant's own, never its block's).
-        "estimate_overrides": attr.string_dict(),
-        # The target's `name_exceptions_extract` when it names exceptions.
-        "exceptions": attr.label(providers = [_ExceptionsInfo]),
+        # The target's `name_exceptions_extract`, which every block and
+        # variant has, of the exceptions that it names or of none (a
+        # block's or a variant's own, never its block's).
+        "exceptions": attr.label(mandatory = True, providers = [_ExceptionsInfo]),
         # A fixture's own program that edits what its layout actions drew
         # (`ledare_block`'s `layout_edit`), made by `ledare_layout_edit`,
         # which a variant takes from its block.
@@ -3519,15 +3573,16 @@ def _spec_arguments_impl(ctx):
     check_process(info, pdk)
     reports = ctx.files.reports
     listed = _listed_arguments(ctx, info, pdk, ["postlayout"]) if ctx.attr.postlayout else struct(args = [], files = [])
+    reasons = _estimate_reasons(ctx, info, [pdk], "spec")
     out = _arguments_file(
         ctx,
         [_rlocationpath(ctx, report) for report in reports] +
         listed.args +
-        estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk], reads = ["mismatch", "stress"]),
+        reasons.args,
     )
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + reports + listed.files),
+        runfiles = ctx.runfiles(files = [out] + reports + listed.files + reasons.files),
     )]
 
 # The arguments of a spec test, a file of them, one a line, which the test
@@ -3667,8 +3722,9 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
     """Declare a block's or a variant's facts, and its exceptions' extraction.
 
     Every target has `name_facts`, which a `ledare_exceptions` that lists it
-    reads; one that names exceptions, a file or a `ledare_exceptions`
-    target, has `name_exceptions_extract` too.
+    reads, and `name_exceptions_extract`, of the exceptions that it names,
+    a file or a `ledare_exceptions` target, or of none, whose files of
+    Ledare's estimates are then empty.
 
     Args:
       name: The block's or the variant's name.
@@ -3679,7 +3735,7 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
       exceptions: The exceptions that it names, or None.
 
     Returns:
-      The label of its extraction, or None where it names no exceptions.
+      The label of its extraction.
     """
     _facts(
         name = name + "_facts",
@@ -3693,8 +3749,6 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
         # it by a label that it derives, which is checked from //ledare.
         visibility = [Label("//ledare:__pkg__")],
     )
-    if exceptions == None:
-        return None
     _exceptions_extract(
         name = name + "_exceptions_extract",
         exceptions = exceptions,
@@ -3789,8 +3843,6 @@ def ledare_block(
         exceptions = None,
         unfinished = [],
         unsimulated = {},
-        declined_estimates = {},
-        estimate_overrides = {},
         children = {},
         deps = [],
         size = "small",
@@ -4424,13 +4476,40 @@ def ledare_block(
       exceptions: Label of the target's exceptions textproto file in the
         package (e.g. `"inverter_exceptions.txtpb"`), a `ledare.Exceptions`
         message (`ledare/exceptions.proto`) holding its `known_violation`,
-        `guideline_decline`, `unchecked`, and `transient_figure` entries,
-        where the target alone reads it; or, where several targets read one
-        file, the label of the `ledare_exceptions` target that names them
-        (e.g. `":strongarm_shared_exceptions"`), told apart by the extension.
+        `guideline_decline`, `unchecked`, `transient_figure`,
+        `estimate_decline` and `estimate_override` entries, where the target
+        alone reads it; or, where several targets read one file, the label
+        of the `ledare_exceptions` target that names them (e.g.
+        `":strongarm_shared_exceptions"`), told apart by the extension.
         Checked and extracted per check and process by
-        `name_exceptions_extract` (`//ledare/exceptions:exceptions_extract`).
-        See `CHECKS` in `ledare/listing.bzl` and `ledare/exceptions/`.
+        `name_exceptions_extract` (`//ledare/exceptions:exceptions_extract`),
+        which every target has, of no file where it names none. See
+        `CHECKS` and `ESTIMATES` in `ledare/listing.bzl` and
+        `ledare/exceptions/`.
+
+        An `estimate_decline` names one of Ledare's estimates of what a PDK
+        doesn't publish (`ESTIMATES`, as "estimated_resistor_mismatch") that
+        the target declines, with why, on the processes that it names, or
+        on each that has it: its checks hold it to none of the estimate, as
+        its spec checks' Monte Carlo samples leave a mismatch's units at
+        their nominal values, and its results say so, with the reason. An
+        `estimate_override` gives the target's own figure in its place, a
+        number above 0 in the estimate's unit, `value`, or of an estimate of
+        several figures a `figure` for each that it gives, by name, with
+        why: its spec checks' samples deal a mismatch by the target's
+        figure, and its results say so, with the reason. The extraction
+        fails on an estimate that a process lacks, a mismatch's in a target
+        without a spec, a finger's stress without a spec and a layout, a
+        check's figure without a layout, one both declined and overridden
+        on a process, an override of a rule, which states no figure, or of a
+        figure that isn't above 0; and the tests fail where nothing in the
+        block rests on one, as the reports record it, or where an override
+        gives the estimate's own figure (proposals/done/estimates.md, "4.
+        How to override or opt out"). The simulations and the answers'
+        compiles read, per process, a file of the extraction of the names
+        and the figures of each kind that they read, without reasons, so
+        that an edit of a reason reruns none of them; the tests and tables
+        read the reasons from files of their own.
       unfinished: Processes on which the target's `exceptions` file lists a
         shortfall that a foundry or its use rejects (`drc`, a hazard that a
         deck answers, `tap_distance`, `device_sizes` or `postlayout`),
@@ -4452,30 +4531,6 @@ def ledare_block(
         `name` and `name_<pdk>_gds` fail to build, saying so
         (decisions/specs.md, "A target may leave its spec's tests of Monte
         Carlo samples ...").
-      declined_estimates: Dict from an estimate of Ledare's of what a PDK
-        doesn't publish (`ESTIMATES` in ledare/listing.bzl, as
-        "estimated_resistor_mismatch") to why the block declines it, the
-        same on every process that has it, which mustn't be blank or break
-        a line: its checks hold it to none of the estimate, as its spec
-        checks' Monte Carlo samples leave a mismatch's units at their
-        nominal values, which they get the name of alone, and its results
-        say so, with the reason. It fails to load on an estimate that none
-        of the block's processes has, a mismatch's in a block without a
-        spec, and one that `estimate_overrides` names too; and the spec
-        test fails where nothing in the block rests on it, as the reports
-        record it (proposals/done/estimates.md, "4. How to override or opt
-        out").
-      estimate_overrides: Dict from PDK name to a dict from an estimate of
-        Ledare's to the block's own figure in its place there, a dict of
-        `value`, a number above 0 in the estimate's unit (`ESTIMATES`), and
-        `why`, such as `{"gf180mcuD": {"estimated_resistor_mismatch":
-        {"value": 2.5, "why": "..."}}}`: its spec checks' samples deal a
-        mismatch by the block's figure, which they get the value of alone,
-        and its results say so, with the reason. It fails to load on an
-        estimate that the process doesn't have, and as
-        `declined_estimates` does; and the spec test fails where nothing in
-        the block rests on it there, or where it gives the estimate's own
-        figure.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK, a file of the package or
         one that a rule writes, as `ledare_values` (ledare/values.bzl) writes
@@ -4617,7 +4672,6 @@ def ledare_block(
 
     _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated, spec = bool(spec))
-    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = has_layout)
     golden_problem = layout_golden_problem(name, has_layout, layout_golden, golden_spdx)
     if golden_problem:
         fail(golden_problem)
@@ -4775,8 +4829,6 @@ def ledare_block(
         requirements_files = requirement_targets,
         exceptions = exceptions_extract,
         unsimulated = unsimulated,
-        declined_estimates = declined_estimates,
-        estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
         stages = schedule.stages,
         visibility = library_visibility,
     )
@@ -4818,8 +4870,6 @@ def ledare_block(
         visibility = library_visibility,
         cells_visibility = visibility,
         unsimulated = unsimulated,
-        declined_estimates = declined_estimates,
-        estimate_overrides = estimate_overrides,
         drawn_schematic = schematic_kind(schematic_label) == ".schi",
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
@@ -4913,8 +4963,6 @@ def ledare_variant(
         exceptions = None,
         unfinished = [],
         unsimulated = {},
-        declined_estimates = {},
-        estimate_overrides = {},
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -5017,10 +5065,6 @@ def ledare_variant(
         of a layout, which are of a layout.
       unsimulated: As `ledare_block`'s, for the variant: not the block's,
         as each target chooses what its checks leave out.
-      declined_estimates: As `ledare_block`'s, for the variant: not the
-        block's, as the reason is about the variant's sizes and use.
-      estimate_overrides: As `ledare_block`'s, for the variant: not the
-        block's.
       size: Size of the variant's layout's golden test (default small), when
         `layout_golden` is set, as `ledare_block`'s `size` says. It isn't
         inherited from the block: a variant of a block that needs another
@@ -5041,7 +5085,10 @@ def ledare_variant(
         `layout_golden`.
       exceptions: As `ledare_block`'s, for the variant; where it shares its
         block's file, a `ledare_exceptions` target that names both, and the
-        file names both targets.
+        file names both targets. What it takes of Ledare's estimates is its
+        own, never its block's, as the reason is about the variant's sizes
+        and use: an `estimate_decline` or `estimate_override` scoped to the
+        block alone (`target:`) doesn't reach it.
       unfinished: As `ledare_block`'s, for the variant: processes on which
         its `exceptions` file lists what marks it unfinished. Only with
         `exceptions`.
@@ -5060,7 +5107,6 @@ def ledare_variant(
     processes = of_processes.processes
     _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated)
-    check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
     golden_problem = layout_golden_problem(name, has_layout, layout_golden, golden_spdx, variant = True)
     if golden_problem:
         fail(golden_problem)
@@ -5152,8 +5198,6 @@ def ledare_variant(
         requirements_files = built["requirements"],
         exceptions = exceptions_extract,
         unsimulated = unsimulated,
-        declined_estimates = declined_estimates,
-        estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
         stages = schedule.stages,
         visibility = library_visibility,
     )
@@ -5188,8 +5232,6 @@ def ledare_variant(
         visibility = library_visibility,
         cells_visibility = visibility,
         unsimulated = unsimulated,
-        declined_estimates = declined_estimates,
-        estimate_overrides = estimate_overrides,
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
     )
@@ -5278,14 +5320,6 @@ def _merged_parameters(name, package, processes, parameters_files, parameters_ty
         )
         built[pdk] = ":" + target
     return built
-
-def _quoted(text):
-    """`text` as one argument of a test's or a binary's `args`.
-
-    Bazel replaces `$(...)` and `$$` in them, then splits them as a shell
-    would.
-    """
-    return "'" + text.replace("$", "$$").replace("'", "'\\''") + "'"
 
 # The checks that DRC's action runs, which the DRC test reads: `drc`, and
 # the hazards that a deck answers (`deck` in CHECKS).
@@ -5707,13 +5741,15 @@ def _pool_inputs_impl(ctx):
     # the pool's actions take its hooks' bundle.
     whole = info.spec_data.file if info.spec_data else None
     block_files = file_arguments(signoff_block_files(info, layout, pdk, whole), path)
-    files = block_files.files + [ctx.file.pool_answers, extracted]
+    taken = info.estimates[pdk]["mismatch"]
+    files = block_files.files + [ctx.file.pool_answers, extracted, taken]
     listed = _arguments_file(
         ctx,
         ["--block=" + info.block, "--pdk=" + pdk] + block_files.args + [
             "--pool-answers=" + path(ctx.file.pool_answers),
             "--extracted=" + path(extracted),
-        ] + estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch"),
+            "--taken-estimates=" + path(taken),
+        ],
     )
     return [DefaultInfo(
         files = depset([listed]),
@@ -5729,9 +5765,10 @@ def _pool_inputs_impl(ctx):
 # parameters, of a block with a spec its whole spec of data (`DataSpec`), as
 # a sweep gives it to the programs, where the pool's actions take its hooks'
 # bundle, and its use's requirements, the pool's answers of the PDK's
-# limits as the block takes them, the extracted netlist, and what the block
-# takes of the PDK's estimates of a mismatch, which its calibration's units
-# deal; and, in its runfiles, those files. The PDK's descriptor, its
+# limits as the block takes them, the extracted netlist, and its
+# extraction's file of what the block takes of the PDK's estimates of a
+# mismatch (`--taken-estimates`), which its calibration's units deal; and,
+# in its runfiles, those files. The PDK's descriptor, its
 # estimates of a mismatch and the coefficients of its stress are the PDK's,
 # which the program loads by its name; a parent's children, which its
 # electromigration check's readings name, it doesn't give. Its one action
@@ -6006,10 +6043,10 @@ def _matching_arguments_impl(ctx):
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + listed.args + _estimates_taken(info, ctx.attr.pdk, "matching"))
+    ] + listed.args + _estimates_taken(ctx, info, ctx.attr.pdk, "matching").args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed.files),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files + _estimates_taken(ctx, info, ctx.attr.pdk, "matching").files),
     )]
 
 # The matching test's arguments, a file of them, one a line, which the test
@@ -6439,8 +6476,9 @@ _pool_report = rule(
     implementation = _pool_report_impl,
     attrs = {
         # The PDK's answers file of the check's set of readers
-        # (`answers` of its traits), the block's own where it takes an
-        # estimate that the pool's planning reads (`_planned_answers`).
+        # (`answers` of its traits), the block's own where the set reads
+        # the estimates that the pool's planning reads
+        # (`_planned_answers`).
         "answers": attr.label(allow_single_file = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The check's key, one of `_POOL_CHECKS`.
@@ -6450,10 +6488,10 @@ _pool_report = rule(
         "descriptor": attr.label(allow_single_file = [".binpb"]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The PDK's answers file of the pool's programs, the block's own
-        # where it takes an estimate that the pool's planning reads
-        # (`_planned_answers`); none of the electromigration check, whose
-        # own holds the limits.
+        # The PDK's answers file of the pool's programs, the block's own,
+        # compiled from what it takes of the estimates that the pool's
+        # planning reads (`_planned_answers`); none of the electromigration
+        # check, whose own holds the limits.
         "pool_answers": attr.label(allow_single_file = [".binpb"]),
         # The pools' readings, `name_<pdk>_electromigration_readings`.
         "readings": attr.label(mandatory = True, providers = [LedareReadingsInfo]),
@@ -6550,9 +6588,9 @@ _pool_readings = rule(
         "channels": attr.label(mandatory = True, providers = [SimulationsInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The PDK's answers file of the pool's programs, the block's own
-        # where it takes an estimate that the pool's planning reads
-        # (`_planned_answers`).
+        # The PDK's answers file of the pool's programs, the block's own,
+        # compiled from what it takes of the estimates that the pool's
+        # planning reads (`_planned_answers`).
         "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The files' prefix, `name_<pdk>`.
         "prefix": attr.string(mandatory = True),
@@ -6588,9 +6626,10 @@ def _pool_arguments_impl(ctx):
     transient_file = info.transient_figures_files.get(pdk) if check == "voltages" else None
     transient_args = ["--transient-figures=" + _rlocationpath(ctx, transient_file)] if transient_file else []
     transient_files = [transient_file] if transient_file else []
+    taken = _estimates_taken(ctx, info, pdk, check)
     listed = (listed_own.args +
               listed_children.args +
-              _estimates_taken(info, pdk, check) +
+              taken.args +
               transient_args)
     out = _arguments_file(ctx, [
         check,
@@ -6599,7 +6638,7 @@ def _pool_arguments_impl(ctx):
     ] + listed)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed_own.files + listed_children.files + transient_files),
+        runfiles = ctx.runfiles(files = [out, report] + listed_own.files + listed_children.files + transient_files + taken.files),
     )]
 
 # The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
@@ -6627,30 +6666,30 @@ _pool_arguments = rule(
 
 def _planned_answers_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    taken = planned_estimate_arguments(info.declined_estimates, info.estimate_overrides, ctx.attr.pdk)
-    if not taken:
-        return [DefaultInfo(files = ctx.attr.shared[DefaultInfo].files)]
+    check_process(info, ctx.attr.pdk)
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    answers_action(ctx, out, taken)
+    answers_action(ctx, out, info.estimates[ctx.attr.pdk]["planned"])
     return [DefaultInfo(files = depset([out]))]
 
 # The PDK's answers file of a set of readers that reads the estimates that
 # the pool's planning reads (`planned` in ANSWERS, ledare/pdk/answers.bzl),
-# as the block takes them: the PDK's own (`shared`), where the block takes
-# none, so that its actions read the same file as every such block's, and
-# otherwise, `<name>.binpb`, the block's, which an action writes from its
-# arguments of what it takes, without why (`planned_estimate_arguments`
-# in ledare/listing.bzl), so that a block's decline or override of a column
-# that planning reads reaches the pool's actions, and of a check's figure
-# alone none of them (decisions/pdks_and_tools.md, "A check's figure that
-# the PDK leaves out is filled from Ledare's estimate ...").
+# as the block takes them, `<name>.binpb`, the block's own, which an action
+# compiles from its extraction's file of what it takes of those estimates,
+# without why (`planned` of `ESTIMATE_KINDS` in ledare/listing.bzl), so that
+# a block's decline or override of a column that planning reads reaches the
+# pool's actions, and of a check's figure alone none of them
+# (decisions/pdks_and_tools.md, "A check's figure that the PDK leaves out is
+# filled from Ledare's estimate ..."). Every block compiles its own, of an
+# empty file where it takes none, whose bytes are the PDK's shared file's
+# (`//ledare/pdk:<pdk>_<answers>_answers`): a rule can't read the
+# extraction's file when it chooses, and choosing by whether the block has
+# exceptions would rerun its pools when it gained its first, so neither a
+# path nor a byte of what its pools read depends on it.
 _planned_answers = rule(
     implementation = _planned_answers_impl,
     attrs = dict(ANSWERS_ATTRS, **{
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "pdk": attr.string(mandatory = True),
-        # The PDK's `//ledare/pdk:<pdk>_<answers>_answers`.
-        "shared": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     }),
 )
 
@@ -6669,7 +6708,6 @@ def _block_answers(name, block, pdk, answers):
         testonly = True,
         block = block,
         pdk = pdk,
-        shared = Label("//ledare/pdk:%s_%s_answers" % (pdk, answers)),
         descriptor = inputs.descriptor,
         signoff = inputs.signoff,
         estimates = inputs.estimates,
@@ -6780,22 +6818,48 @@ _SIGNOFF_CHECKS = [
     "routing_over_resistors",
 ]
 
-def _estimates_taken(info, pdk, reader):
+def _estimate_reasons(ctx, info, pdks, reader, path = None):
+    """What a test or a table reads of what the block takes of the estimates.
+
+    Of those that `reader`, a key of `ESTIMATE_REASON_READERS` in
+    listing.bzl, reads: `--estimates=<pdk>|<path>` of each of `pdks` on
+    which the target's extraction has a file of them, with why and, of a
+    check's figures, the target's figures (`EstimateReasons`), which a
+    target without an exceptions file has none of; and those files.
+
+    Args:
+      ctx: The rule's context.
+      info: The block's LedareBlockInfo.
+      pdks: The processes whose reports the test or the table reads.
+      reader: The reader.
+      path: How a file is named, by default its path in the runfiles.
+
+    Returns:
+      A struct of `args` and `files`.
+    """
+    args = []
+    files = []
+    for pdk in pdks:
+        found = info.estimate_reasons.get(pdk, {}).get(reader)
+        if found:
+            args.append("--estimates=%s|%s" % (pdk, path(found) if path else _rlocationpath(ctx, found)))
+            files.append(found)
+    return struct(args = args, files = files)
+
+def _estimates_taken(ctx, info, pdk, reader):
     """What a check's test reads of what the block takes of the estimates.
 
     Of Ledare's estimates of its figures on `pdk` that `reader`'s program
     reads (`ESTIMATE_READERS` in listing.bzl): the estimates that the block
     declines and those that it gives its own figures for, with why, and
-    those figures; none of a check that reads none. Its action gets none of
-    them: it measured against every estimate (decisions/signoff.md, "A
-    check's action measures, and its test judges by what the block
-    lists").
+    those figures, from its extraction's file of them (`_estimate_reasons`);
+    none of a check that reads none. Its action gets none of them: it
+    measured against every estimate (decisions/signoff.md, "A check's
+    action measures, and its test judges by what the block lists").
     """
     if reader not in ESTIMATE_READERS:
-        return []
-    reads = ESTIMATE_READERS[reader]
-    return (estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk], reads = reads) +
-            estimate_figure_arguments(info.estimate_overrides, [pdk], reads = reads))
+        return struct(args = [], files = [])
+    return _estimate_reasons(ctx, info, [pdk], reader)
 
 def _signoff_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -6806,10 +6870,10 @@ def _signoff_arguments_impl(ctx):
     out = _arguments_file(ctx, [
         "signoff",
         "--report=" + _rlocationpath(ctx, report),
-    ] + listed.args + _estimates_taken(info, pdk, "signoff"))
+    ] + listed.args + _estimates_taken(ctx, info, pdk, "signoff").args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed.files),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files + _estimates_taken(ctx, info, pdk, "signoff").files),
     )]
 
 # The sign-off test's arguments, a file of them, one a line, which the test
@@ -7430,9 +7494,14 @@ def _sweep_arguments_impl(ctx):
 
     # Ledare's estimates that the block declines, and its own figures in
     # place of others', on each process, which its variants' samples deal
-    # as its spec checks' there do: what those get, their names and
+    # and its pool's planning reads as its spec checks' and its pool's
+    # there do: the files that those read, of each kind, their names and
     # values, never their reasons.
-    args += sweep_estimate_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
+    for pdk in info.processes:
+        for kind in sorted(info.estimates[pdk]):
+            taken = info.estimates[pdk][kind]
+            args.append("--taken-estimates=%s|%s" % (pdk, _rlocationpath(ctx, taken)))
+            files.append(taken)
 
     # The block's own figures for its devices' transients, by which its
     # `volts` column counts the voltages as its voltage test holds them
@@ -7658,8 +7727,6 @@ def _block_checks(
         spec = True,
         measurement_types = None,
         unsimulated = {},
-        declined_estimates = {},
-        estimate_overrides = {},
         drawn_schematic = False,
         raw_parameters_files = {},
         raw_requirements_files = {}):
@@ -7717,10 +7784,6 @@ def _block_checks(
       unsimulated: What the block's spec checks leave out, and why, which
         its qualification table says, and which its GDS fails to build
         with.
-      declined_estimates: Ledare's estimates that the block declines, with
-        why, which its qualification table says, as the reports don't.
-      estimate_overrides: The block's own figures in place of Ledare's
-        estimates, by process, with why, as `declined_estimates`.
       drawn_schematic: Whether the block is known at load time to have a drawn
         `.schi` schematic (true for `.schi` `ledare_block`s; false for scripts
         and `ledare_variant`s, which detect a drawn scene from
@@ -8188,7 +8251,7 @@ def _block_checks(
     # The datasheet of its spec's reports, for every block and variant with
     # a spec.
     if spec:
-        _qualification_table(name, reports, processes, unsimulated, declined_estimates, estimate_overrides)
+        _qualification_table(name, block, reports)
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
@@ -8256,7 +8319,31 @@ def _block_checks(
         }) if layout else []),
     )
 
-def _qualification_table(name, reports, processes, unsimulated = {}, declined_estimates = {}, estimate_overrides = {}):
+def _qualification_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    reasons = _estimate_reasons(ctx, info, info.processes, "spec")
+    out = _arguments_file(ctx, unsimulated_arguments(info.unsimulated) + reasons.args)
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + reasons.files),
+    )]
+
+# The qualification table's reasons, a file of arguments, one a line, which
+# its binary and its launcher read (`@` and its path in the runfiles): what
+# the block's spec checks leave out, and why (`--unsimulated`), which the
+# reports don't say, as their actions get the kinds alone; and, on each of
+# its processes, its extraction's file of what it takes of Ledare's
+# estimates of a model's data, with why (`--estimates`), as their actions
+# get the names and the figures alone; from its LedareBlockInfo, with those
+# files in its runfiles.
+_qualification_arguments = rule(
+    implementation = _qualification_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    },
+)
+
+def _qualification_table(name, block, reports):
     """The binary that renders a block's qualification table, and its launcher.
 
     The binary, `name_qualification_table`, prints the datasheet of the
@@ -8268,33 +8355,35 @@ def _qualification_table(name, reports, processes, unsimulated = {}, declined_es
     block's spec checks' reports, so that `bazel run` of the binary builds
     them first, and neither reads a report that an earlier build left in
     `bazel-testlogs` or `bazel-bin` (decisions/specs.md, "A block's
-    qualification table is rendered from its reports, ...").
+    qualification table is rendered from its reports, ..."), with the
+    reasons that the reports don't hold, from the block's LedareBlockInfo
+    (`name_qualification_arguments`).
 
     Args:
       name: The block's name.
+      block: The block's `name` (`name_library` for an unfinished block),
+        which returns its LedareBlockInfo.
       reports: The labels of the block's checks' reports.
-      processes: The block's processes.
-      unsimulated: What the block's spec checks leave out, and why
-        (`ledare_block`'s `unsimulated`), which the table says, as the
-        reports don't: their actions get the kinds alone.
-      declined_estimates: Ledare's estimates that the block declines, and
-        why (`ledare_block`'s `declined_estimates`), as `unsimulated`: the
-        actions get the names alone.
-      estimate_overrides: The block's own figures in place of Ledare's
-        estimates, by process, and why (`estimate_overrides`): the actions
-        get the values alone.
     """
     package = native.package_name()
     binary = name + "_qualification_table"
-    reasons = unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch", "stress"])
+    arguments = name + "_qualification_arguments"
+    _qualification_arguments(
+        name = arguments,
+        testonly = True,
+        block = block,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
     target = "--target=//%s:%s" % (package, binary)
+    reasons = "@$(rlocationpath :%s)" % arguments
     py_binary(
         python_version = PYTHON_VERSION,
         name = binary,
         testonly = True,
         main_module = "ledare.spec.qualification",
-        args = [target] + [_quoted(line) for line in reasons] + ["$(rlocationpaths %s)" % report for report in reports],
-        data = reports,
+        args = [target, reasons] + ["$(rlocationpaths %s)" % report for report in reports],
+        data = [":" + arguments] + reports,
         deps = [Label("//ledare/spec:qualification")],
     )
     ledare_table(
@@ -8302,8 +8391,8 @@ def _qualification_table(name, reports, processes, unsimulated = {}, declined_es
         testonly = True,
         writer = ":" + binary,
         path = name + "_qualification.md",
-        writer_args = [target] + reasons + ["$(rlocationpaths %s)" % report for report in reports],
-        data = reports,
+        writer_args = [target, reasons] + ["$(rlocationpaths %s)" % report for report in reports],
+        data = [":" + arguments] + reports,
         visibility = ["//visibility:private"],
     )
 
@@ -8516,8 +8605,6 @@ def _signoff_table_arguments_impl(ctx):
     args += ["--check=" + check for check in sorted(CHECKS)]
     args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
     args += unsimulated_arguments(info.unsimulated)
-    args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, processes)
-    args += estimate_figure_arguments(info.estimate_overrides, processes)
 
     # Each estimate of a check's figures and each of its readers.
     args += [
@@ -8577,6 +8664,14 @@ def _signoff_table_arguments_impl(ctx):
         if transient_file:
             args.append("--transient-figures=" + path_of(ctx, transient_file))
             files.append(transient_file)
+
+        # What the block takes of Ledare's estimates there, with why, and
+        # its own figures of a check's, from its extraction's file of every
+        # estimate (`table` of `ESTIMATE_REASON_READERS`).
+        reasons = info.estimate_reasons.get(pdk, {}).get("table")
+        if reasons:
+            args.append("--estimates=" + path_of(ctx, reasons))
+            files.append(reasons)
     out = _arguments_file(ctx, args)
     return [
         DefaultInfo(
@@ -8593,14 +8688,14 @@ def _signoff_table_arguments_impl(ctx):
 # binary reads (`@` and its path in the runfiles; see
 # ledare/signoff/table/arguments.rs): what the block is (its label, whether
 # it has a layout and a spec), the checks whose listed shortfall marks a
-# block unfinished, from `CHECKS`, what it takes of Ledare's estimates,
-# with why, and each estimate of a check's figures and each of their
-# readers (`--estimate`, `--estimate-reader`); then, on each of its
-# processes, the PDK's answers of the table's set and its descriptor
-# (`--answers`, `--descriptor`), every check's report there, the spec's
-# shards compiled to binary (`_compiled_reports`), the circuit that its
-# layout drew and its extracted exceptions, guideline declines and transient
-# figures, from its LedareBlockInfo. With the reports and extracted exceptions
+# block unfinished, from `CHECKS`, and each estimate of a check's figures
+# and each of their readers (`--estimate`, `--estimate-reader`); then, on
+# each of its processes, the PDK's answers of the table's set and its
+# descriptor (`--answers`, `--descriptor`), every check's report there, the
+# spec's shards compiled to binary (`_compiled_reports`), the circuit that
+# its layout drew and its extracted exceptions, guideline declines,
+# transient figures and what it takes of Ledare's estimates, with why
+# (`--estimates`), from its LedareBlockInfo. With the reports and extracted exceptions
 # in its runfiles. With `exec_paths`, paths are written relative to the execution
 # root (`file.path`) for build actions (`_signoff_data`); with `processes`,
 # only the named PDKs are emitted.

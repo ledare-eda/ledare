@@ -316,7 +316,7 @@ fn a_decline_is_shown_with_its_reason() {
     assert_eq!(line.rating.as_known(), Some(Rating::UNCHECKED));
     assert_eq!(
         line.result,
-        "Ledare's rough estimate declined, as its BUILD.bazel lists: the least is needed for \
+        "Ledare's rough estimate declined, as its exceptions file lists: the least is needed for \
          speed"
     );
     assert_eq!(problems(&line), Vec::<String>::new());
@@ -339,7 +339,7 @@ fn the_blocks_own_fraction_is_said_with_its_reason() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert!(
         line.result.contains(
-            "Its BUILD.bazel gives 0.8 of the most V_DS in place of Ledare's rough estimate, 0.5 \
+            "Its exceptions file gives 0.8 of the most V_DS in place of Ledare's rough estimate, 0.5 \
              of the most V_DS: a test's"
         ),
         "{}",

@@ -7,6 +7,58 @@ use std::path::PathBuf;
 
 use super::*;
 
+/// An override of an extraction's: its estimate, why and its figures, each
+/// by its name, "" of one.
+type Override<'a> = (&'a str, &'a str, &'a [(&'a str, f64)]);
+
+/// The argument of a file in `at`, `name`, of what the target takes of
+/// Ledare's estimates on `pdk`, as its extraction writes it
+/// (`EstimateReasons`): each of `declined` with why, and each of
+/// `overridden` with why and its figures, by name, "" of one.
+fn estimates(
+    at: &Path,
+    name: &str,
+    pdk: &str,
+    declined: &[(&str, &str)],
+    overridden: &[Override<'_>],
+) -> String {
+    use buffa::Message;
+    use exceptions_rust_proto::ledare::{
+        EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
+        ExtractedEstimateOverride,
+    };
+    let path = at.join(name);
+    let reasons = EstimateReasons {
+        declined: declined
+            .iter()
+            .map(|&(estimate, why)| ExtractedEstimateDecline {
+                estimate: estimate.into(),
+                why: why.into(),
+                ..Default::default()
+            })
+            .collect(),
+        overridden: overridden
+            .iter()
+            .map(|&(estimate, why, figures)| ExtractedEstimateOverride {
+                estimate: estimate.into(),
+                why: why.into(),
+                figures: figures
+                    .iter()
+                    .map(|&(name, value)| ExtractedEstimateFigure {
+                        name: name.into(),
+                        value,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    std::fs::write(&path, reasons.encode_to_vec()).unwrap();
+    format!("--estimates={pdk}|{}", path.display())
+}
+
 /// A new directory of the test's own, in Bazel's TEST_TMPDIR.
 fn directory(name: &str) -> PathBuf {
     let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
@@ -786,7 +838,7 @@ fn the_matching_test_marks_what_it_lists() {
         &[
             report,
             format!("--listed={listed}"),
-            "--declined-estimate=e|no such".to_string(),
+            estimates(&at, "declined.binpb", "sky130A", &[("e", "no such")], &[]),
         ],
     );
     let mut out = Vec::new();
@@ -822,7 +874,7 @@ fn the_matching_test_marks_what_it_lists() {
         &[
             format!("--report={}", path.display()),
             format!("--listed=matching|{}", at.join("none.binpb").display()),
-            "--declined-estimate=e|no such".to_string(),
+            estimates(&at, "declined.binpb", "sky130A", &[("e", "no such")], &[]),
         ],
     );
     let mut out = Vec::new();
@@ -963,7 +1015,7 @@ fn the_matching_test_writes_the_report_as_taken() {
         "matching",
         &[
             format!("--report={}", path.display()),
-            "--declined-estimate=e|declined".to_string(),
+            estimates(&at, "declined.binpb", "sky130A", &[("e", "declined")], &[]),
         ],
     );
     let mut out = Vec::new();
@@ -1051,10 +1103,17 @@ fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
         all.extend(more.iter().map(|m| m.to_string()));
         of_command("voltages", &all)
     };
-    let declined = said_of(voltages, &given(&["--declined-estimate=e|for speed"]), &at).unwrap();
+    let declined_estimates = estimates(
+        &at,
+        "declined.binpb",
+        "gf180mcuD",
+        &[("e", "for speed")],
+        &[],
+    );
+    let declined = said_of(voltages, &given(&[&declined_estimates]), &at).unwrap();
     let written = std::fs::read_to_string(at.join("voltages_report.txtpb")).unwrap();
     assert!(
-        written.contains("declined, as its BUILD.bazel lists: for speed\""),
+        written.contains("declined, as its exceptions file lists: for speed\""),
         "{written}"
     );
     assert!(declined.0, "{}", declined.1);
@@ -1074,15 +1133,14 @@ fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
     assert!(listed.contains("  target: \"block\"\n"), "{said}");
     // The block's own figure of the estimate's, held by both findings: its
     // problem once, first.
-    let (_, said) = said_of(
-        voltages,
-        &given(&[
-            "--estimate-override=gf180mcuD|e|why",
-            "--estimate-figure=gf180mcuD|e|core: nmos|1.0",
-        ]),
+    let overridden = estimates(
         &at,
-    )
-    .unwrap();
+        "own_1.binpb",
+        "gf180mcuD",
+        &[],
+        &[("e", "why", &[("core: nmos", 1.0)])],
+    );
+    let (_, said) = said_of(voltages, &given(&[&overridden]), &at).unwrap();
     let (_, after) = said.split_once("The voltage check fails:\n").expect(&said);
     assert!(
         after.starts_with("  the target gives e's own figure"),
@@ -1134,8 +1192,13 @@ fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
         said_of(
             voltages,
             &given(&[
-                "--estimate-override=gf180mcuD|e|why",
-                "--estimate-figure=gf180mcuD|e|core: nmos|2.0",
+                &estimates(
+                    &at,
+                    "own_2.binpb",
+                    "gf180mcuD",
+                    &[],
+                    &[("e", "why", &[("core: nmos", 2.0)])]
+                ),
                 &core_tf_arg,
             ]),
             &at,
@@ -1309,10 +1372,13 @@ fn the_diode_bias_test_holds_a_diode_to_the_block_s_figure() {
     // Its own figure, which the diode is within: held, and passing.
     let (passed, said) = said_of(
         diode_bias,
-        &given(&[
-            "--estimate-override=gf180mcuD|e|ours",
-            "--estimate-figure=gf180mcuD|e|core: nmos|0.6",
-        ]),
+        &given(&[&estimates(
+            &at,
+            "own.binpb",
+            "gf180mcuD",
+            &[],
+            &[("e", "ours", &[("core: nmos", 0.6)])],
+        )]),
         &at,
     )
     .unwrap();
@@ -1320,7 +1386,8 @@ fn the_diode_bias_test_holds_a_diode_to_the_block_s_figure() {
     assert!(written.contains("limit_v: 0.6"), "{written}");
     assert!(passed, "{said}");
     // A decline of the estimate, which no block declines.
-    let (passed, said) = said_of(diode_bias, &given(&["--declined-estimate=e|no"]), &at).unwrap();
+    let declined = estimates(&at, "declined.binpb", "gf180mcuD", &[("e", "no")], &[]);
+    let (passed, said) = said_of(diode_bias, &given(&[&declined]), &at).unwrap();
     assert!(!passed);
     let (_, problems) = said
         .split_once("\n\nThe diode bias check fails:\n")
@@ -1403,10 +1470,13 @@ fn the_voltage_test_holds_its_transients_to_the_block_s_figures() {
     std::fs::write(&path, two.encode_to_vec()).unwrap();
     let (_, said) = said_of(
         voltages,
-        &given(&of(&[
-            "--estimate-override=gf180mcuD|e|why",
-            "--estimate-figure=gf180mcuD|e|core: nmos|1.0",
-        ])),
+        &given(&of(&[&estimates(
+            &at,
+            "own_1.binpb",
+            "gf180mcuD",
+            &[],
+            &[("e", "why", &[("core: nmos", 1.0)])],
+        )])),
         &at,
     )
     .unwrap();
@@ -1438,8 +1508,13 @@ fn the_voltage_test_holds_its_transients_to_the_block_s_figures() {
     assert_eq!(
         voltages(
             &given(&[
-                "--estimate-override=gf180mcuD|e|why".into(),
-                "--estimate-figure=gf180mcuD|e|core: nmos|2.0".into(),
+                estimates(
+                    &at,
+                    "own_2.binpb",
+                    "gf180mcuD",
+                    &[],
+                    &[("e", "why", &[("core: nmos", 2.0)])]
+                ),
                 core_tf,
                 format!("--listed=voltages|{}", opted.display()),
             ]),

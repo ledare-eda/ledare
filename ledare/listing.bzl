@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Checks' metadata and BUILD-time attributes (`unsimulated`, `declined_estimates`,
-`estimate_overrides`).
+"""Checks' metadata, Ledare's estimates, and a BUILD-time attribute (`unsimulated`).
 
 `CHECKS` names each check that a target's `exceptions` file may list
 (decisions/signoff.md, "A check's accepted shortfalls are entries of the
@@ -22,23 +21,15 @@ and views that say why.
 `ESTIMATES` names Ledare's estimates of what a PDK doesn't publish, with
 the PDKs that have each, what it fills and its unit, from which
 ledare/pdk/BUILD.bazel declares their binaries and ledare.bzl the
-programs that read them. Two attributes state what a block takes of them:
-
-    declined_estimates = {"<estimate>": "why"}
-    estimate_overrides = {
-        "<pdk>": {"<estimate>": {"value": 2.5, "why": "..."}},
-    }
-
-the estimates that the block declines, the same on every PDK that has
-each, and its own figures in place of others', by PDK, in each one's unit;
-`estimate_problems` is what loading a BUILD file fails on
-(`check_estimates`). An estimate of a model's data reaches the spec
-checks' planning and reports, its name where the block declines it and
-its value where it overrides it, never its reason
-(`estimate_arguments`), as it reaches the sweep
-(`sweep_estimate_arguments`), and the tests, tables and sign-off view's
-manual data action (`name_<pdk>_signoff_data`) get the reasons
-(`estimate_reason_arguments`).
+programs that read them. A target declines one or gives its own figure in
+its place in its exceptions file (`estimate_decline`, `estimate_override`
+in ledare/exceptions.proto), which its extraction validates against
+`ESTIMATES` (`estimate_extraction_arguments`) and splits: per process and
+kind of estimate (`ESTIMATE_KINDS`), the names that it declines and its
+figures, without reasons, which the simulations and the answers' compiles
+read, and per process and reader (`ESTIMATE_REASON_READERS`), with reasons,
+which the tests, the tables and the sign-off view's manual data action
+(`name_<pdk>_signoff_data`) read.
 """
 
 # ledare.bzl and the fixtures of Ledare's own tests load it.
@@ -612,7 +603,9 @@ def unsimulated_words(unsimulated):
 #   out, which the spec checks give each finger of an extracted netlist
 #   (ledare/sim/stress.py), so that they and the sweep depend on it; or
 #   `signoff`, a check's figures, which the check's program reads, filling
-#   the catalogue (ledare/pdk/check_estimates.py);
+#   the catalogue (ledare/pdk/check_estimates.py), which no simulation
+#   reads but where the pool's planning reads it (`plans`), so that what a
+#   block takes of it reaches its tests and tables alone;
 # - `answers`: of a check's figures, the field of the catalogue (`Signoff`)
 #   whose answer it fills, by which `ESTIMATE_READERS` gives it to the
 #   programs that read that field; "" of a model's data;
@@ -629,8 +622,9 @@ def unsimulated_words(unsimulated):
 #   finds that a use's temperature is covered (`conditions_of`), so that
 #   the answers files of every program that plans or reads the pool hold
 #   it (ledare/pdk/answers.bzl), and a block's decline or override of it
-#   reaches them, through the block's own (`planned_estimate_arguments`),
-#   as a mismatch's reaches the spec checks' planning. Its one figure, the
+#   reaches them, through the block's own, compiled from its extraction's
+#   file of what it takes of them (`planned` of `ESTIMATE_KINDS`), as a
+#   mismatch's reaches the spec checks' planning. Its one figure, the
 #   share of the hottest column that it takes, a block's own of which
 #   replaces Ledare's, is at most 1: a block may loosen Ledare's estimate,
 #   but not past the PDK's own figures at a cooler temperature, as a limit
@@ -916,325 +910,71 @@ def _reads(listed, reads):
         return listed.fills in reads
     return listed.answers in reads
 
-def _taken_problem(estimate, processes, estimates, spec, layout):
-    """What is wrong with a block's decline or override of `estimate`, or None.
+def _read_by(reads, estimates):
+    """The names of `estimates` that a reader of `reads` reads, in order."""
+    return sorted([name for name, listed in estimates.items() if _reads(listed, reads)])
 
-    An estimate that `estimates` doesn't name, or that none of `processes`
-    has, or of a model's data in a block without a spec, whose Monte Carlo
-    samples would rest on it, or of a finger's stress in a block without a
-    spec or a layout, as only an extracted netlist's fingers take it, or of
-    a check's figures in a block without a layout, as only a layout's
-    checks hold them.
-    """
-    listed = estimates.get(estimate)
-    if not listed:
-        return "is no estimate of Ledare's; those are %s (ESTIMATES in ledare/listing.bzl)" % (", ".join(sorted(estimates)) or "none")
-    if not [pdk for pdk in processes if pdk in listed.pdks]:
-        return "is no estimate of %s: it is %s's" % (" or ".join(processes), ", ".join(listed.pdks))
-    if listed.fills == "mismatch" and not spec:
-        return "is a mismatch, which only a spec's Monte Carlo samples deal, but the block has no spec"
-    if listed.fills == "stress" and not (spec and layout):
-        return "is a finger's stress, which only a spec's simulations after layout give, but the block has no %s" % ("spec" if not spec else "layout")
-    if listed.fills == "signoff" and not layout:
-        return "is a check's figure, which only a layout's checks hold, but the block has no layout"
-    return None
+# The kinds of what a target takes of Ledare's estimates that an action
+# reads, each a file of its extraction per process, `<pdk>/<kind>_estimates.binpb`
+# (`TakenEstimates` in ledare/exceptions.proto), which holds the names that it
+# declines and its figures, without reasons, and is empty for a target that
+# takes none or has no exceptions file, so that a path or a byte of what a
+# simulation reads changes only with what it reads: `mismatch`, which the
+# spec checks' planning, the symmetry check's and the sweep deal; `stress`,
+# which the spec checks' extracted fingers take; and `planned`, what the
+# pool's planning reads (`plans`), which the target's answers files are
+# compiled from (`_planned_answers` in ledare/ledare.bzl).
+ESTIMATE_KINDS = ["mismatch", "planned", "stress"]
 
-def _value_problem(estimate, listed, value):
-    """What is wrong with `value`, a block's figure for `estimate`, or None.
+# The readers of what a target takes of Ledare's estimates with why, each a
+# file of its extraction per process, `<pdk>/estimates_<reader>.binpb`
+# (`EstimateReasons` in ledare/exceptions.proto), by the names of the
+# estimates that it reads: the spec tests' and the qualification table's,
+# of a mismatch and a stress; each check's test of `ESTIMATE_READERS`, of
+# the figures that its program reads; and the sign-off table's and the
+# sign-off view's data, of every estimate. So an edit of a reason reruns the
+# tests and tables that read that estimate alone, and no action.
+ESTIMATE_REASON_READERS = dict(
+    {
+        "spec": _read_by(["mismatch", "stress"], ESTIMATES),
+        "table": _read_by(None, ESTIMATES),
+    },
+    **{reader: _read_by(answers, ESTIMATES) for reader, answers in ESTIMATE_READERS.items()}
+)
 
-    `listed` is the estimate's entry in `ESTIMATES`. An estimate of one
-    figure takes a number in its unit, one of several a dict from the names
-    of those that the block gives its own figure for to a number each, and
-    a rule, which states no figure, none; a figure is of a magnitude, as a
-    mismatch's coefficient or a voltage, so it is above 0, and a block that
-    wants none declines the estimate. A column's that the pool's planning
-    reads (`plans`), the share of the PDK's hottest column that it takes,
-    is at most 1, as a hotter column holds nothing more loosely than a
-    cooler one.
-    """
-    if not listed.unit:
-        return "is a rule, which states no figure to give in its place: a block declines it, or lists what falls short of it"
-    if listed.figures:
-        if type(value) != "dict" or not value:
-            return "has value %r, but %s has several figures, %s: give value as a dict from each that the block gives its own figure for to a number in %s" % (value, estimate, ", ".join(listed.figures), listed.unit)
-        for figure, number in sorted(value.items()):
-            if figure not in listed.figures:
-                return "names %r, which is no figure of %s; its figures are %s" % (figure, estimate, ", ".join(listed.figures))
-            if type(number) not in ("int", "float") or number <= 0:
-                return "gives %s %r, not a number above 0 in %s, the estimate's unit" % (figure, number, listed.unit)
-        return None
-    if type(value) == "dict":
-        return "names %s, but %s has one figure, named by the estimate alone: give value as a number in %s" % (", ".join(sorted(value)) or "no figure", estimate, listed.unit)
-    if type(value) not in ("int", "float") or value <= 0:
-        return "has value %r, not a number above 0 in %s, the estimate's unit; a block that wants none declines the estimate" % (value, listed.unit)
-    if getattr(listed, "plans", False) and value > 1:
-        return "has value %r, above 1 in %s: a column above the PDK's hottest holds no wire or cut more loosely than the hottest, as a limit falls with temperature" % (value, listed.unit)
-    return None
+def estimate_extraction_arguments(estimates = ESTIMATES, readers = ESTIMATE_REASON_READERS):
+    """The extraction's arguments of Ledare's estimates and their readers.
 
-def estimate_problems(name, processes, declined_estimates, estimate_overrides, spec = True, layout = True, estimates = ESTIMATES):
-    """What is wrong with what `name` takes of Ledare's estimates.
-
-    `declined_estimates` is a dict from an estimate that the block declines
-    to why, the same on every PDK that has it, and `estimate_overrides` a
-    dict from each of its PDKs to a dict from an estimate to the block's
-    figure in its place, `value` in the estimate's unit, and `why`. Each
-    names an estimate of `estimates` that one of the block's PDKs has, an
-    override the PDK's own, and one of a model's data only in a block with
-    a spec; each has a reason, which mustn't be blank or break a line, as
-    it is a line of its tests' arguments; an override's value is a number
-    above 0, as the estimate's one figure is; and no estimate is both
-    declined and overridden. That something in the block rests on what it
-    declines or overrides, and that an override isn't the estimate's own
-    figure, which `estimates` doesn't hold, only the reports can tell: the
-    spec test refuses either (ledare/spec/reading.py, `problems`).
+    `--estimate=<name>|<pdk>,...|<fills>|<figure>,...|<unit>|<plans>` of
+    each estimate, by which the extraction (ledare/exceptions/) validates
+    an `estimate_decline` and an `estimate_override`: one that the process
+    lacks, of a model's data without a spec, of a finger's stress without
+    a spec and a layout, of a check's figures without a layout, declined
+    and overridden both, a rule overridden, and an override's figures by
+    the estimate's; and `--estimate-reader=<reader>|<estimate>,...` of
+    each reader of the reasons, whose files it writes.
 
     Args:
-      name: The block's or the variant's name.
-      processes: Its processes.
-      declined_estimates: Its `declined_estimates`.
-      estimate_overrides: Its `estimate_overrides`.
-      spec: Whether it has a spec.
-      layout: Whether it has a layout.
-      estimates: The estimates that it may take, `ESTIMATES`, which a test
-        of this replaces with its own.
-
-    Returns:
-      A list of problems, each naming the attribute, the target and where;
-      empty for none.
-    """
-    if type(declined_estimates) != "dict":
-        return ["declined_estimates: %s's is a %s, not a dict from an estimate of Ledare's to why the block declines it" % (name, type(declined_estimates))]
-    if type(estimate_overrides) != "dict":
-        return ["estimate_overrides: %s's is a %s, not a dict from a PDK to its estimates' figures" % (name, type(estimate_overrides))]
-    problems = []
-    for estimate, why in sorted(declined_estimates.items()):
-        problem = _taken_problem(estimate, processes, estimates, spec, layout)
-        if not problem:
-            problem = _reason_problem(why)
-            problem = "has a why that " + problem if problem else None
-        if problem:
-            problems.append("declined_estimates: %s's %s %s" % (name, estimate, problem))
-    for pdk, overrides in sorted(estimate_overrides.items()):
-        where = "estimate_overrides: %s on %s" % (name, pdk)
-        if pdk not in processes:
-            problems.append("%s: it has no parameters on %s, only on %s" % (where, pdk, ", ".join(processes)))
-            continue
-        if type(overrides) != "dict" or not overrides:
-            problems.append("%s is %r, not a dict from each estimate that the block gives its own figure for to the figure and why" % (where, overrides))
-            continue
-        for estimate, entry in sorted(overrides.items()):
-            problem = _taken_problem(estimate, [pdk], estimates, spec, layout)
-            if problem:
-                pass
-            elif estimate in declined_estimates:
-                problem = "is declined too: a block declines an estimate or gives its own figure in its place, not both"
-            elif not estimates[estimate].unit:
-                problem = "is a rule, which states no figure to give in its place: a block declines it, or lists what falls short of it"
-            elif type(entry) != "dict":
-                problem = "is a %s, not a dict of value and why" % type(entry)
-            else:
-                stray = sorted([key for key in entry if key not in ("value", "why")])
-                if stray:
-                    problem = "has %s, which no override takes: an override is value and why" % ", ".join(stray)
-                elif "value" not in entry:
-                    problem = "has no value, the block's figure in place of the estimate's"
-                elif "why" not in entry:
-                    problem = "has no why"
-                else:
-                    problem = _reason_problem(entry["why"])
-                    problem = "has a why that " + problem if problem else _value_problem(estimate, estimates[estimate], entry["value"])
-            if problem:
-                problems.append("%s: %s %s" % (where, estimate, problem))
-    return problems
-
-def check_estimates(name, processes, declined_estimates, estimate_overrides, spec = True, layout = True):
-    """Fails, naming each problem, unless `name`'s estimates are well formed.
-
-    What it takes of Ledare's estimates: `ledare_block` and
-    `ledare_variant` call it when their BUILD file loads
-    (`estimate_problems`).
-    """
-    problems = estimate_problems(name, processes, declined_estimates, estimate_overrides, spec = spec, layout = layout)
-    if problems:
-        fail("\n".join(problems))
-
-def _value(value):
-    """`value`, a number, as an argument writes it: "2.5", "3"."""
-    return "%s" % value
-
-def estimate_arguments(declined_estimates, estimate_overrides, pdk, fills, estimates = ESTIMATES):
-    """An action's arguments of what the block takes of `pdk`'s estimates.
-
-    Of the estimates that fill `fills`: `--declined-estimate=<estimate>`
-    for each that it declines and `--estimate-override=<estimate>|<value>`
-    for each that it gives its own figure for there, in the order of their
-    names. They change what the action computes, as the spec checks'
-    planning deals a mismatch by them, so they reach it without their
-    reasons, which reach the tests, tables and sign-off view's manual data
-    action (`name_<pdk>_signoff_data`) alone
-    (`estimate_reason_arguments`), so that an edit of a reason reruns no
-    check's action; and only where the block takes one, so that no other
-    block's command line changes.
-
-    Args:
-      declined_estimates: A LedareBlockInfo's `declined_estimates`.
-      estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
-      pdk: The process.
-      fills: What the estimates fill that the action reads,
-        `PdkEstimate.fills`: `mismatch` for the spec checks'.
       estimates: `ESTIMATES`, which a test of this replaces with its own.
+      readers: `ESTIMATE_REASON_READERS`, which a test replaces too.
 
     Returns:
-      A list of arguments, which the spec test reads
-      (ledare/spec/reading.py).
-    """
-    read = [
-        estimate
-        for estimate, listed in estimates.items()
-        if pdk in listed.pdks and listed.fills == fills
-    ]
-    overrides = estimate_overrides.get(pdk, {})
-    return ["--declined-estimate=" + estimate for estimate in sorted(declined_estimates) if estimate in read] + [
-        "--estimate-override=%s|%s" % (estimate, _value(entry["value"]))
-        for estimate, entry in sorted(overrides.items())
-        if estimate in read
-    ]
-
-def planned_estimate_arguments(declined_estimates, estimate_overrides, pdk, estimates = ESTIMATES):
-    """An action's arguments of what the block takes of `pdk`'s planned estimates.
-
-    Of the estimates that the pool's planning reads (`plans`), as
-    `estimate_arguments` writes those of a kind: `--declined-estimate` for
-    each that the block declines and `--estimate-override` for each that it
-    gives its own figure for, without their reasons, which the actions of the
-    block's own answers files of the pool's programs and of the
-    electromigration check's report take (`_planned_answers` in
-    ledare/ledare.bzl), whose files the planning and the actions of the
-    checks that read the pool read, as they change which temperatures the
-    limits cover and what the electromigration check holds a layout to; and
-    only where the block takes one, so that every other block's actions read
-    the PDK's own files.
-
-    Args:
-      declined_estimates: A LedareBlockInfo's `declined_estimates`.
-      estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
-      pdk: The process.
-      estimates: `ESTIMATES`, which a test of this replaces with its own.
-
-    Returns:
-      A list of arguments, which the pool's programs read.
-    """
-    read = [
-        estimate
-        for estimate, listed in estimates.items()
-        if pdk in listed.pdks and getattr(listed, "plans", False)
-    ]
-    overrides = estimate_overrides.get(pdk, {})
-    return ["--declined-estimate=" + estimate for estimate in sorted(declined_estimates) if estimate in read] + [
-        "--estimate-override=%s|%s" % (estimate, _value(entry["value"]))
-        for estimate, entry in sorted(overrides.items())
-        if estimate in read
-    ]
-
-def sweep_estimate_arguments(declined_estimates, estimate_overrides, pdks, estimates = ESTIMATES):
-    """A sweep's arguments of what the block takes of Ledare's estimates.
-
-    What each of `pdks`' spec checks get (`estimate_arguments`, of a
-    mismatch, which a sweep's variants deal), and its pool's actions
-    (`planned_estimate_arguments`, of what the pool's planning reads), each
-    after its process: `--declined-estimate=<pdk>|<estimate>` and
-    `--estimate-override=<pdk>|<estimate>|<value>`, so that a sweep on a
-    process takes what the block's actions there take, and nothing that
-    none of them reads, as an estimate of a check's figure alone.
-
-    Args:
-      declined_estimates: A LedareBlockInfo's `declined_estimates`.
-      estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
-      pdks: The block's processes.
-      estimates: `ESTIMATES`, which a test of this replaces with its own.
-
-    Returns:
-      A list of arguments, which ledare/sweep/sweep.py reads.
+      A list of arguments.
     """
     return [
-        argument.replace("=", "=%s|" % pdk, 1)
-        for pdk in pdks
-        for argument in estimate_arguments(declined_estimates, estimate_overrides, pdk, "mismatch", estimates = estimates) +
-                        estimate_arguments(declined_estimates, estimate_overrides, pdk, "stress", estimates = estimates) +
-                        planned_estimate_arguments(declined_estimates, estimate_overrides, pdk, estimates = estimates)
-    ]
-
-def estimate_reason_arguments(declined_estimates, estimate_overrides, pdks, reads = None, estimates = ESTIMATES):
-    """A test's or a table's arguments of what the block takes, with why.
-
-    Of Ledare's estimates on `pdks` that the test or the table reads:
-    `--declined-estimate=<estimate>|<why>` for each that it declines that
-    one of `pdks` has, and `--estimate-override=<pdk>|<estimate>|<why>` for
-    each that it gives its own figure for on one of them, whose value the
-    reports give of a mismatch, and `estimate_figure_arguments` of a check's
-    figures.
-
-    Args:
-      declined_estimates: A LedareBlockInfo's `declined_estimates`.
-      estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
-      pdks: The processes whose reports the test or the table reads.
-      reads: What the test reads: "mismatch" and "stress", of a spec's, or
-        the fields of the catalogue whose answers its check reads
-        (`ESTIMATE_READERS`);
-        None, of the sign-off table, every estimate.
-      estimates: `ESTIMATES`, which a test of this replaces with its own.
-
-    Returns:
-      A list of arguments, which ledare/listing.rs's `declined` and
-      `overridden` read.
-    """
-    return [
-        "--declined-estimate=%s|%s" % (estimate, why)
-        for estimate, why in sorted(declined_estimates.items())
-        if [pdk for pdk in pdks if pdk in estimates[estimate].pdks] and _reads(estimates[estimate], reads)
+        "--estimate=%s|%s|%s|%s|%s|%d" % (
+            name,
+            ",".join(listed.pdks),
+            listed.fills,
+            ",".join(listed.figures),
+            listed.unit,
+            1 if getattr(listed, "plans", False) else 0,
+        )
+        for name, listed in sorted(estimates.items())
     ] + [
-        "--estimate-override=%s|%s|%s" % (pdk, estimate, entry["why"])
-        for pdk in pdks
-        for estimate, entry in sorted(estimate_overrides.get(pdk, {}).items())
-        if _reads(estimates[estimate], reads)
+        "--estimate-reader=%s|%s" % (reader, ",".join(names))
+        for reader, names in sorted(readers.items())
     ]
-
-def estimate_figure_arguments(estimate_overrides, pdks, reads = None, estimates = ESTIMATES):
-    """A test's or a table's arguments of the block's own figures of a check.
-
-    Of Ledare's estimates of a check's figures on `pdks` that the test or
-    the table reads (`reads`, as `estimate_reason_arguments` takes it):
-    `--estimate-figure=<pdk>|<estimate>|<figure>|<value>` for each figure
-    that the block gives in place of the estimate's, `<figure>` its name,
-    "core: pmos", or empty where the estimate has one figure. They reach
-    the tests, the tables and the sign-off view's manual data action alone,
-    never the check's action, which measured against the estimate
-    (decisions/signoff.md, "A check's action measures, and its test
-    judges by what the block lists"); a mismatch's value reaches its
-    planning (`estimate_arguments`), whose reports give it.
-
-    Args:
-      estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
-      pdks: The processes whose reports the test or the table reads.
-      reads: What the test reads, as `estimate_reason_arguments` takes it.
-      estimates: `ESTIMATES`, which a test of this replaces with its own.
-
-    Returns:
-      A list of arguments, which ledare/listing.rs's `figures` reads.
-    """
-    found = []
-    for pdk in pdks:
-        for estimate, entry in sorted(estimate_overrides.get(pdk, {}).items()):
-            listed = estimates[estimate]
-            if listed.fills != "signoff" or not _reads(listed, reads):
-                continue
-            value = entry["value"]
-            given = sorted(value.items()) if type(value) == "dict" else [("", value)]
-            found += [
-                "--estimate-figure=%s|%s|%s|%s" % (pdk, estimate, figure, _value(number))
-                for figure, number in given
-            ]
-    return found
 
 def _reason_problem(why):
     """What is wrong with `why`, a reason, or None."""

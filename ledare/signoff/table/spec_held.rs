@@ -151,12 +151,12 @@ pub fn note_words(found: &Note, kind: Holds) -> Option<String> {
 
 /// The words of a decline on a line of the resistors' (`EstimateNote`'s
 /// class, firmness and reason), as table.py writes it: "Its Monte Carlo
-/// tests leave `poly_high` at nominal, as its BUILD.bazel declines Ledare's
+/// tests leave `poly_high` at nominal, as its exceptions file declines Ledare's
 /// estimate: why", the reason's clause where it gives one; of the composer
 /// and of the gate.
 pub fn decline_words(declined: &EstimateNote) -> String {
     let mut words = format!(
-        "Its Monte Carlo tests leave {} at nominal, as its BUILD.bazel declines {}",
+        "Its Monte Carlo tests leave {} at nominal, as its exceptions file declines {}",
         code(&declined.device_class),
         declined.firmness
     );

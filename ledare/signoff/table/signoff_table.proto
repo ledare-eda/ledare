@@ -396,7 +396,7 @@ message EstimateNote {
   }
   Kind kind = 2;
   // Of a decline on a spec-held line (spec_held.rs, "Its Monte Carlo tests
-  // leave `poly_high` at nominal, as its BUILD.bazel declines Ledare's
+  // leave `poly_high` at nominal, as its exceptions file declines Ledare's
   // estimate: why"), of which its words are made (`spec_held::
   // decline_words`): the class that its tests leave at nominal, as the
   // report names it (`ChosenMismatch.device_class`), what the block
@@ -564,11 +564,11 @@ message HeldEstimate {
   enum Taken {
     TAKEN_UNSPECIFIED = 0;
     AS_LEDARES = 1;   // held as Ledare estimates it
-    DECLINED = 2;     // the block declines it (`declined_estimates`)
-    OVERRIDDEN = 3;   // the block gives its own figure (`estimate_overrides`)
+    DECLINED = 2;     // the block declines it (`estimate_decline`)
+    OVERRIDDEN = 3;   // the block gives its own figure (`estimate_override`)
   }
   Taken taken = 7;
-  // The block's reason, from its BUILD.bazel.
+  // The block's reason, from its exceptions file.
   string why = 8;
   // Ledare's figures and the block's in their place, by figure name, ""
   // where it has one, in `unit` (`_given`).

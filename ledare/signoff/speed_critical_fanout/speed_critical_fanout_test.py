@@ -158,10 +158,18 @@ class SignoffTestTest(unittest.TestCase):
         self.assertIn("beyond the 1.05", printed)
 
     def test_a_declined_estimate_leaves_it_unjudged(self) -> None:
-        code, printed = self._test(
-            "sky130A",
-            "--declined-estimate=estimated_speed_critical_fanout|a test's decline",
+        reasons = self.directory / "estimates_signoff.binpb"
+        reasons.write_bytes(
+            exceptions_pb2.EstimateReasons(
+                declined=[
+                    exceptions_pb2.ExtractedEstimateDecline(
+                        estimate="estimated_speed_critical_fanout",
+                        why="a test's decline",
+                    )
+                ]
+            ).SerializeToString()
         )
+        code, printed = self._test("sky130A", f"--estimates=sky130A|{reasons}")
         self.assertEqual(code, 0, printed)
         self.assertIn("speed_critical_fanout: declined", printed)
 
