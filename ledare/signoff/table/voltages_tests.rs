@@ -147,8 +147,8 @@ fn listed(known: &[&str], taken: Taken) -> Listed {
     }
 }
 
-/// The block's own figure for `core`'s transients, as its BUILD.bazel
-/// gives it (`--transient-figure`).
+/// The block's own figure for `core`'s transients, as its exceptions file
+/// gives it (`--transient-figures`).
 fn core_figure(peak: f64, duty: f64, why: &str) -> Dict<listing::TransientFigure> {
     let mut figures = Dict::new();
     figures.set(
@@ -803,8 +803,8 @@ fn transients_against_the_blocks_own_figure() {
             "Its activities put 2 items past 1.95 V, within the block's own figure for \
              `core`'s transients, at most 1.1 of the figure that holds each at DC for at most \
              5 % of a period: worst 1.08 of 1.95 V, `M3: V_GS`, and past it for at most 3 % of \
-             a period, `M3: V_GS`. Its BUILD.bazel gives it in place of the DC figure: the \
-             models a little past them"
+             a period, `M3: V_GS`. A `transient_figure` entry in its exceptions file gives it in \
+             place of the DC figure: the models a little past them"
         ),
         "{}",
         line.result
@@ -1844,9 +1844,10 @@ fn an_empty_reason_renders_as_table_py_renders_it() {
     let figure = core_figure(1.1, 0.05, "");
     let transients = row(&rows(&kicked(0.02, false), &[], &figure), "transients").clone();
     assert!(
-        transients
-            .result
-            .contains("Its BUILD.bazel gives it in place of the DC figure:. No activity"),
+        transients.result.contains(
+            "A `transient_figure` entry in its exceptions file gives it in place of the DC \
+                 figure:. No activity"
+        ),
         "{}",
         transients.result
     );

@@ -1519,24 +1519,37 @@ in its exceptions file with its cause's reason and the stimulus that it depends
 on.
 
 A transient is held by the figures that hold DC unless the block gives its own
-figure for a class's transients in `transient_figures`, by PDK: a peak, the most
-that a value may be as a ratio to the figure that holds it at DC, and a duty,
-the most of a period that it may stay past that figure, with why,
-`{"gf180mcuD": {"core": {"peak": 1.05, "duty": 0.05, "why": "..."}}}`. The check
-measures each item's value and its time past its DC figure in a period, and the
-test holds the class's items over their figures over the activities' periods to
-the block's figure, every quantity but a junction's forward bias, which stays
-held as above, and of every item but one whose figure the block gives its own in
-place of Ledare's estimate of (`estimate_overrides`): an item within it needs no
-entry, one past it is listed as above, and a figure that holds nothing fails.
-Its sign-off table rates the line against the figure, and its sweep's `volts`
-column counts as the test holds them. No PDK publishes a figure for a
-transient's excursions, so a figure is the block's judgment, whose reason says
-what it rests on: on sky130A, the models used past their validated range. The
-logic blocks give one (`LOGIC_TRANSIENT_FIGURES` in blocks/voltages.bzl). Where
-the test fails, it prints the least figure for each class that would hold every
-one of its items over its DC figure, those within the block's figure too, but
-those that an override of an estimate holds, beside what to list.
+figure for a class's transients as a `transient_figure` entry in its exceptions
+file, scoped by `target` (when shared) and `pdk` like the file's other entries:
+a peak, the most that a value may be as a ratio to the figure that holds it at
+DC, and a duty, the most of a period that it may stay past that figure, with
+why:
+
+```protobuf
+transient_figure {
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.05
+  duty: 0.05
+  why: "..."
+}
+```
+
+The check measures each item's value and its time past its DC figure in a
+period, and the test holds the class's items over their figures over the
+activities' periods to the block's figure, every quantity but a junction's
+forward bias, which stays held as above, and of every item but one whose figure
+the block gives its own in place of Ledare's estimate of (`estimate_overrides`):
+an item within it needs no entry, one past it is listed as above, and a figure
+that holds nothing fails. Its sign-off table rates the line against the figure,
+and its sweep's `volts` column counts as the test holds them. No PDK publishes a
+figure for a transient's excursions, so a figure is the block's judgment, whose
+reason says what it rests on: on sky130A, the models used past their validated
+range. The logic blocks give one in their exceptions files (for example,
+`blocks/inverter/inverter_exceptions.txtpb`). Where the test fails, it prints
+the least figure for each class that would hold every one of its items over its
+DC figure, those within the block's figure too, but those that an override of an
+estimate holds, beside what to list.
 
 Seven more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width, each
@@ -2113,13 +2126,13 @@ test, as it has no sources.
 
 - **Its own facts.** A variant states its own `layout_golden`, `golden_spdx`,
   `size`, `shard_count`, `exceptions`, `unfinished`, `unsimulated`,
-  `declined_estimates`, `estimate_overrides` and `transient_figures`, with
-  Ledare's defaults (it may share its block's exceptions file through a
-  `ledare_exceptions` target that names both, whose file names both): no entry
-  is inherited from the block, as each reason is a claim about sizes, or a use,
-  that may not hold at the variant's. `unfinished` makes its `name` fail to
-  build, as a block's. Its simulations' schedule is its block's, unless it
-  states `simulations`, which then replaces it.
+  `declined_estimates` and `estimate_overrides`, with Ledare's defaults (it may
+  share its block's exceptions file through a `ledare_exceptions` target that
+  names both, whose file names both): no entry is inherited from the block, as
+  each reason is a claim about sizes, or a use, that may not hold at the
+  variant's. `unfinished` makes its `name` fail to build, as a block's. Its
+  simulations' schedule is its block's, unless it states `simulations`, which
+  then replaces it.
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.

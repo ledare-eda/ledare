@@ -18,7 +18,7 @@ message ListingArguments {
   repeated DeclinedEstimate declined = 1;
   // Of `--estimate-override=<pdk>|<estimate>|<why>`.
   repeated OverriddenEstimate overridden = 2;
-  // Of `--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`.
+  // Of `--transient-figures=<pdk>|<rlocation>`.
   repeated GivenTransientFigure transient_figures = 3;
   // Of `--listed=<check>|<rlocation>`, of the checks of `--check`: each
   // that the block opts out of, with why.

@@ -185,6 +185,10 @@ py_test(
         spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/drawn_hooks_spec.binpb"),
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
+        transient_figures_files = {
+            pdk: "ledare/tests/stick_block_test/%s_exceptions_extract/%s/transient_figures.binpb" % (name, pdk)
+            for pdk in processes
+        },
         validations = (
             ["ledare/tests/stick_block_test/drawn_exceptions_extract/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
         ) + ["ledare/tests/stick_block_test/%s_exceptions_extract/electromigration_opt_out.binpb" % name],

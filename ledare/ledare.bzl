@@ -27,7 +27,7 @@ load(":block_attributes.bzl", "children_problem", "layout_golden_problem", "proc
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 
 visibility("public")
@@ -274,6 +274,7 @@ _ExceptionsInfo = provider(
         "checks": "Dict from pdk to dict from check key to CheckExceptions binary File.",
         "electromigration_opt_out": "CheckExceptions binary File holding only whether electromigration opts out.",
         "guidelines": "Dict from pdk to GuidelineDeclines binary File.",
+        "transient_figures": "Dict from pdk to TransientFigures binary File.",
         "validation": "Depset of File(s) produced by extraction, wired into `_validation`.",
     },
 )
@@ -315,6 +316,7 @@ def _exceptions_extract_impl(ctx):
         readers = [_reader(facts)]
     checks_out = {}
     guidelines_out = {}
+    transient_figures_out = {}
     outputs = []
     raw_args = [
         "--file=" + source_file.path,
@@ -354,6 +356,10 @@ def _exceptions_extract_impl(ctx):
         guidelines_out[pdk] = guide_out
         outputs.append(guide_out)
         raw_args.append("--out-guidelines=%s|%s" % (pdk, guide_out.path))
+        tf_out = ctx.actions.declare_file("%s/%s/transient_figures.binpb" % (ctx.label.name, pdk))
+        transient_figures_out[pdk] = tf_out
+        outputs.append(tf_out)
+        raw_args.append("--out-transient-figures=%s|%s" % (pdk, tf_out.path))
     opt_out = ctx.actions.declare_file("%s/electromigration_opt_out.binpb" % ctx.label.name)
     outputs.append(opt_out)
     raw_args.append("--out-opt-out=electromigration|" + opt_out.path)
@@ -377,6 +383,7 @@ def _exceptions_extract_impl(ctx):
             checks = checks_out,
             electromigration_opt_out = opt_out,
             guidelines = guidelines_out,
+            transient_figures = transient_figures_out,
             validation = validation,
         ),
         OutputGroupInfo(_validation = validation),
@@ -2659,7 +2666,7 @@ def _block_impl(ctx):
         unsimulated = dict(ctx.attr.unsimulated),
         declined_estimates = dict(ctx.attr.declined_estimates),
         estimate_overrides = {pdk: json.decode(overrides) for pdk, overrides in ctx.attr.estimate_overrides.items()},
-        transient_figures = {pdk: json.decode(figures) for pdk, figures in ctx.attr.transient_figures.items()},
+        transient_figures_files = exceptions_info.transient_figures if exceptions_info else {},
     ))
     providers.append(_BlockViewChildrenInfo(children = view_children))
     params_view_variant_of = code[_BlockParametersViewInfo] if base and _BlockParametersViewInfo in code else None
@@ -2779,9 +2786,6 @@ _block = rule(
         # subcells, `subcell_depth` of `ledare_block`, which a variant takes
         # from its block, as its layout.
         "subcell_depth": attr.int(default = 1),
-        # Dict from process to `transient_figures` there, as json.encode
-        # gives it (a block's or a variant's own, never its block's).
-        "transient_figures": attr.string_dict(),
         # Dict from a kind of simulation that the spec checks leave out to
         # why (`unsimulated`; a block's or a variant's own, never its
         # block's).
@@ -3875,7 +3879,6 @@ def ledare_block(
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
-        transient_figures = {},
         children = {},
         deps = [],
         size = "small",
@@ -4292,7 +4295,8 @@ def ledare_block(
       condition of the electromigration check's pool, from whose simulations
       it reads them, simulating none of its own, the activities' judged as
       the DC states' are, but by the block's own figure for a class's
-      transients where `transient_figures` gives one; but for the shortfalls
+      transients where its exceptions file gives one (`transient_figure`);
+      but for the shortfalls
       that `known_violations` lists for `voltages`, or, where its target's
       `unchecked` names `electromigration`, whose opt-out it follows, that
       it is unchecked (see
@@ -4511,13 +4515,13 @@ def ledare_block(
       exceptions: Label of the target's exceptions textproto file in the
         package (e.g. `"inverter_exceptions.txtpb"`), a `ledare.Exceptions`
         message (`ledare/exceptions.proto`) holding its `known_violation`,
-        `guideline_decline`, and `unchecked` entries, where the target alone
-        reads it; or, where several targets read one file, the label of the
-        `ledare_exceptions` target that names them (e.g.
-        `":strongarm_shared_exceptions"`), told apart by the extension.
-        Checked and extracted per check by `name_exceptions_extract`
-        (`//ledare/exceptions:exceptions_extract`). See `CHECKS` in
-        `ledare/listing.bzl` and `ledare/exceptions/`.
+        `guideline_decline`, `unchecked`, and `transient_figure` entries,
+        where the target alone reads it; or, where several targets read one
+        file, the label of the `ledare_exceptions` target that names them
+        (e.g. `":strongarm_shared_exceptions"`), told apart by the extension.
+        Checked and extracted per check and process by
+        `name_exceptions_extract` (`//ledare/exceptions:exceptions_extract`).
+        See `CHECKS` in `ledare/listing.bzl` and `ledare/exceptions/`.
       unfinished: Processes on which the target's `exceptions` file lists a
         shortfall that a foundry or its use rejects (`drc`, a hazard that a
         deck answers, `tap_distance`, `device_sizes` or `postlayout`),
@@ -4563,32 +4567,6 @@ def ledare_block(
         `declined_estimates` does; and the spec test fails where nothing in
         the block rests on it there, or where it gives the estimate's own
         figure.
-      transient_figures: Dict from PDK name to a dict from a device class
-        to the block's own figure for the transients of its devices of that
-        class there, in place of the voltage figures that hold them at DC,
-        a dict of `peak`, the most that a value may be as a ratio to the
-        figure that holds it at DC, above 1, `duty`, the most of a period
-        that it may stay past that figure, a fraction above 0 and below 1,
-        and `why`, which mustn't be blank or break a line, such as
-        `{"gf180mcuD": {"core": {"peak": 1.05, "duty": 0.05, "why":
-        "..."}}}`: the voltage test holds each item of the class over its
-        figure over the activities' periods, of every quantity but a
-        junction's forward bias, to it, by its value and its time past the
-        figure in a period, which the check's action measures, so that an
-        item within it needs no entry of `known_violations`, and one past it
-        is listed as at DC; and the sign-off table rates the line against
-        it, "transients against the block's own figure", with the figure and
-        the reason. No check's listing, as it states the figure that holds
-        the items and accepts no shortfall, it reaches the voltage test,
-        the block's sweep, the table and the sign-off view's manual data
-        action (`name_<pdk>_signoff_data`) alone (decisions/signoff.md, "A
-        block may hold its devices' transients to a figure of its own,
-        ..."). It doesn't hold
-        an item whose figure `estimate_overrides` gives in place of Ledare's
-        estimate, as the action measured its time past the estimate's. It
-        fails to load in a block without a layout and on a process that the
-        block lacks; and the voltage test fails where it holds no item that
-        meets it.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK. The block's PDKs are the
         keys of this and of `parameters`, each one of `PDKS` in
@@ -4764,7 +4742,6 @@ def ledare_block(
     _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated, spec = bool(spec))
     check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = has_layout)
-    check_transient_figures(name, processes, transient_figures, layout = has_layout)
     golden_problem = layout_golden_problem(name, has_layout, layout_golden, golden_spdx)
     if golden_problem:
         fail(golden_problem)
@@ -4951,7 +4928,6 @@ def ledare_block(
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
-        transient_figures = {pdk: json.encode(figures) for pdk, figures in transient_figures.items()},
         stages = schedule.stages,
         visibility = library_visibility,
     )
@@ -5094,7 +5070,6 @@ def ledare_variant(
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
-        transient_figures = {},
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -5200,8 +5175,6 @@ def ledare_variant(
         block's, as the reason is about the variant's sizes and use.
       estimate_overrides: As `ledare_block`'s, for the variant: not the
         block's.
-      transient_figures: As `ledare_block`'s, for the variant: not the
-        block's, as each is a claim about the variant's sizes and use.
       size: Size of the variant's layout's golden test (default small), when
         `layout_golden` is set, as `ledare_block`'s `size` says. It isn't
         inherited from the block: a variant of a block that needs another
@@ -5243,7 +5216,6 @@ def ledare_variant(
     _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated)
     check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
-    check_transient_figures(name, processes, transient_figures, layout = has_layout)
     golden_problem = layout_golden_problem(name, has_layout, layout_golden, golden_spdx, variant = True)
     if golden_problem:
         fail(golden_problem)
@@ -5341,7 +5313,6 @@ def ledare_variant(
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
-        transient_figures = {pdk: json.encode(figures) for pdk, figures in transient_figures.items()},
         stages = schedule.stages,
         visibility = library_visibility,
     )
@@ -6771,12 +6742,16 @@ def _pool_arguments_impl(ctx):
     # shortfalls in their cells are theirs too.
     listed_own = _listed_arguments(ctx, info, pdk, [check])
     listed_children = _listed_child_arguments(ctx, info.children, pdk, [check]) if _POOL_CHECKS[check].children else struct(args = [], files = [])
+
+    # The block's own figures for its devices' transients, which
+    # the voltage test alone reads.
+    transient_file = info.transient_figures_files.get(pdk) if check == "voltages" else None
+    transient_args = ["--transient-figures=" + _rlocationpath(ctx, transient_file)] if transient_file else []
+    transient_files = [transient_file] if transient_file else []
     listed = (listed_own.args +
               listed_children.args +
               _estimates_taken(info, pdk, check) +
-              # The block's own figures for its devices' transients, which
-              # the voltage test alone reads.
-              (transient_figure_arguments(info.transient_figures, [pdk]) if check == "voltages" else []))
+              transient_args)
     out = _arguments_file(ctx, [
         check,
         "--report=" + _rlocationpath(ctx, report),
@@ -6784,7 +6759,7 @@ def _pool_arguments_impl(ctx):
     ] + listed)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed_own.files + listed_children.files),
+        runfiles = ctx.runfiles(files = [out, report] + listed_own.files + listed_children.files + transient_files),
     )]
 
 # The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
@@ -7621,7 +7596,11 @@ def _sweep_arguments_impl(ctx):
     # The block's own figures for its devices' transients, by which its
     # `volts` column counts the voltages as its voltage test holds them
     # (decided by the user on commit ca077a802), with why, as the test gets them.
-    args += transient_figure_arguments(info.transient_figures, info.processes)
+    for pdk in info.processes:
+        tf_file = info.transient_figures_files.get(pdk)
+        if tf_file:
+            args.append("--transient-figures=%s|%s" % (pdk, _rlocationpath(ctx, tf_file)))
+            files.append(tf_file)
 
     # The children on each process, and whose code each other block that
     # the block depends on is, from which the sweep finds the cells that a
@@ -8682,7 +8661,6 @@ def _signoff_table_arguments_impl(ctx):
     args += unsimulated_arguments(info.unsimulated)
     args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, processes)
     args += estimate_figure_arguments(info.estimate_overrides, processes)
-    args += transient_figure_arguments(info.transient_figures, processes)
 
     # Each estimate of a check's figures and each of its readers.
     args += [
@@ -8738,6 +8716,10 @@ def _signoff_table_arguments_impl(ctx):
         if guideline_file:
             args.append("--listed-guidelines=" + path_of(ctx, guideline_file))
             files.append(guideline_file)
+        transient_file = info.transient_figures_files.get(pdk)
+        if transient_file:
+            args.append("--transient-figures=" + path_of(ctx, transient_file))
+            files.append(transient_file)
     out = _arguments_file(ctx, args)
     return [
         DefaultInfo(
@@ -8760,9 +8742,9 @@ def _signoff_table_arguments_impl(ctx):
 # processes, the PDK's answers of the table's set and its descriptor
 # (`--answers`, `--descriptor`), every check's report there, the spec's
 # shards compiled to binary (`_compiled_reports`), the circuit that its
-# layout drew and its extracted exceptions and guideline declines, from its
-# LedareBlockInfo. With the reports and extracted exceptions in its
-# runfiles. With `exec_paths`, paths are written relative to the execution
+# layout drew and its extracted exceptions, guideline declines and transient
+# figures, from its LedareBlockInfo. With the reports and extracted exceptions
+# in its runfiles. With `exec_paths`, paths are written relative to the execution
 # root (`file.path`) for build actions (`_signoff_data`); with `processes`,
 # only the named PDKs are emitted.
 _signoff_table_arguments = rule(

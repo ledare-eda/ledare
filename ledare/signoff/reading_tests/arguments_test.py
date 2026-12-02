@@ -64,15 +64,27 @@ class ArgumentsTest(unittest.TestCase):
             arguments.overridden(["gf|e|ours", "sky|e|theirs", "gf|f|more"]),
             {"gf": {"e": "ours", "f": "more"}, "sky": {"e": "theirs"}},
         )
+        figures = _directory() / "gf_figures.binpb"
+        figures.write_bytes(
+            exceptions_pb2.TransientFigures(
+                figures=[
+                    exceptions_pb2.ExtractedTransientFigure(
+                        device_class="io", peak=1.5, duty=0.25, why="the pads|ring"
+                    )
+                ]
+            ).SerializeToString()
+        )
         self.assertEqual(
-            arguments.transient_figures(["gf|io|1.5|0.25|the pads|ring"]),
+            arguments.transient_figures([f"gf|{figures}"]),
             {"gf": {"io": arguments.TransientFigure(1.5, 0.25, "the pads|ring")}},
         )
         self.assertEqual(arguments.declined([]), {})
 
     def test_a_refusal_is_listing_s(self) -> None:
-        with self.assertRaisesRegex(ValueError, r"^'x' isn't a number$"):
-            arguments.transient_figures(["gf|io|x|1|w"])
+        with self.assertRaisesRegex(
+            ValueError, r"^--transient-figures=gf isn't <pdk>\|<rlocation>$"
+        ):
+            arguments.transient_figures(["gf"])
         with self.assertRaises(ValueError):
             arguments.declined(["nobar"])
 
@@ -209,8 +221,8 @@ class ArgumentsTest(unittest.TestCase):
                 "surrogates not allowed",
             ),
             (
-                lambda: arguments.transient_figures(["gf|io|1.5|0.25|\ud800"]),
-                "'utf-8' codec can't encode character '\\ud800' in position 15: "
+                lambda: arguments.transient_figures(["gf|_main/figures-\ud800"]),
+                "'utf-8' codec can't encode character '\\ud800' in position 17: "
                 "surrogates not allowed",
             ),
             (

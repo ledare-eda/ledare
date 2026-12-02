@@ -51,7 +51,7 @@ BUILD.bazel gives in the estimate's place.";
 /// judgment.
 pub const OWN_TRANSIENTS_INTRO: &str = "A line with transients against the block's own figure \
 holds its devices' transients past their DC voltage figures to a peak and a time past them per \
-period that its BUILD.bazel gives, with why: the block's judgment, not the foundry's or the PDK's figure.";
+period given by a `transient_figure` entry in its exceptions file, with why: the block's judgment, not the foundry's or the PDK's figure.";
 
 /// A part's name in its heading.
 fn part_words(basis: Basis) -> Result<&'static str, String> {

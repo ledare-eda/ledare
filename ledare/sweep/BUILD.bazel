@@ -160,6 +160,7 @@ py_test(
         ":pool_checks_listed",
         ":sweep",
         ":sweep_py_pb2",
+        "//ledare:exceptions_py_pb2",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
         "//ledare:parameters_test_py_pb2",

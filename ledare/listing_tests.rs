@@ -6,7 +6,9 @@
 //! and fixture's files and on mutations of them, until 16i-15k deleted both.
 
 use buffa::Message;
-use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
+use exceptions_rust_proto::ledare::{
+    CheckExceptions, ExtractedItem, ExtractedTransientFigure, TransientFigures,
+};
 
 use super::*;
 
@@ -226,19 +228,72 @@ fn the_estimates_taken_are_read_as_listing_py_reads_them() {
     );
 }
 
+fn transient_figures_bytes(items: &[(&str, f64, f64, &str)]) -> Vec<u8> {
+    TransientFigures {
+        figures: items
+            .iter()
+            .map(|&(class, peak, duty, why)| ExtractedTransientFigure {
+                device_class: class.into(),
+                peak,
+                duty,
+                why: why.into(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
 #[test]
-fn transient_figures_are_by_pdk_then_class() {
-    let found = transient_figures(&["gf|io|1.5|0.25|the pads|ring"]).unwrap();
+fn transient_figures_from_files_and_by_pdk() {
+    let mut read = reader(vec![
+        (
+            "gf.binpb",
+            transient_figures_bytes(&[("io", 1.5, 0.25, "the pads|ring")]),
+        ),
+        (
+            "dup.binpb",
+            transient_figures_bytes(&[("io", 1.1, 0.1, "a"), ("io", 1.2, 0.2, "b")]),
+        ),
+        ("bad.binpb", vec![0xff]),
+    ]);
+    let one = transient_figures(&["gf.binpb"], &mut read).unwrap();
+    let figure = one.get("io").unwrap();
+    assert_eq!((figure.peak, figure.duty), (1.5, 0.25));
+    assert_eq!(figure.why, "the pads|ring");
+    assert_eq!(
+        words(transient_figures(&[""], &mut read).unwrap_err()),
+        "--transient-figures= names no file"
+    );
+    assert_eq!(
+        words(transient_figures(&["dup.binpb"], &mut read).unwrap_err()),
+        "--transient-figures=dup.binpb names io twice"
+    );
+    assert_eq!(
+        words(transient_figures(&["gf.binpb", "gf.binpb"], &mut read).unwrap_err()),
+        "--transient-figures=gf.binpb names io twice"
+    );
+    assert_eq!(
+        words(transient_figures(&["missing.binpb"], &mut read).unwrap_err()),
+        "cannot read TransientFigures from missing.binpb: [Errno 2] No such file or directory"
+    );
+    assert_eq!(
+        words(transient_figures(&["bad.binpb"], &mut read).unwrap_err()),
+        "corrupt TransientFigures in /runfiles/bad.binpb: Error parsing message with type 'ledare.TransientFigures'"
+    );
+
+    let found = transient_figures_by_pdk(&["gf|gf.binpb"], &mut read).unwrap();
     let figure = found.get("gf").unwrap().get("io").unwrap();
     assert_eq!((figure.peak, figure.duty), (1.5, 0.25));
     assert_eq!(figure.why, "the pads|ring");
     assert_eq!(
-        transient_figures(&["gf|io|x|1|w"]).unwrap_err(),
-        "'x' isn't a number"
+        words(transient_figures_by_pdk(&["gf|gf.binpb", "gf|gf.binpb"], &mut read).unwrap_err()),
+        "--transient-figures names gf twice"
     );
     assert_eq!(
-        transient_figures(&["gf|io|1|1|w", "gf|io|1|1|w"]).unwrap_err(),
-        "--transient-figure names io on gf twice"
+        words(transient_figures_by_pdk(&["gf|dup.binpb"], &mut read).unwrap_err()),
+        "--transient-figures=gf|dup.binpb names io on gf twice"
     );
 }
 
@@ -319,12 +374,21 @@ fn estimates_refuse_what_no_rule_writes() {
 /// with its reason, which keeps every `|`; none given, none read.
 #[test]
 fn transient_figures_by_pdk_and_class() {
-    let found = transient_figures(&[
-        "gf180mcuD|core|1.05|0.05|why, with | in it",
-        "sky130A|core|1.1|0.05|another",
-        "sky130A|thick_oxide|1.2|0.1|a third",
-    ])
-    .unwrap();
+    let mut read = reader(vec![
+        (
+            "gf.binpb",
+            transient_figures_bytes(&[("core", 1.05, 0.05, "why, with | in it")]),
+        ),
+        (
+            "sky.binpb",
+            transient_figures_bytes(&[
+                ("core", 1.1, 0.05, "another"),
+                ("thick_oxide", 1.2, 0.1, "a third"),
+            ]),
+        ),
+    ]);
+    let found =
+        transient_figures_by_pdk(&["gf180mcuD|gf.binpb", "sky130A|sky.binpb"], &mut read).unwrap();
     let all: Vec<(String, Classes)> = found
         .items
         .iter()
@@ -356,28 +420,46 @@ fn transient_figures_by_pdk_and_class() {
             ),
         ]
     );
-    assert!(transient_figures(&[]).unwrap().items.is_empty());
+    assert!(
+        transient_figures_by_pdk(&[], &mut read)
+            .unwrap()
+            .items
+            .is_empty()
+    );
 }
 
-/// A figure without its reason, its PDK or its class is refused, and so are
-/// a class named twice on a PDK and a peak that isn't a number.
+/// An argument without its PDK or file, a PDK named twice, an unreadable file
+/// or a corrupt file is refused.
 #[test]
 fn transient_figures_refuse_what_no_rule_writes() {
-    for argument in [
-        "sky130A|core|1.1|0.05",
-        "|core|1.1|0.05|why",
-        "sky130A||1.1|0.05|why",
-    ] {
+    let mut read = reader(vec![
+        (
+            "sky.binpb",
+            transient_figures_bytes(&[("core", 1.1, 0.05, "a")]),
+        ),
+        ("corrupt.binpb", vec![0xff, 0xff]),
+    ]);
+    for argument in ["sky130A", "|sky.binpb", "sky130A|"] {
         assert_eq!(
-            transient_figures(&[argument]).unwrap_err(),
-            format!("--transient-figure={argument} isn't <pdk>|<class>|<peak>|<duty>|<why>")
+            words(transient_figures_by_pdk(&[argument], &mut read).unwrap_err()),
+            format!("--transient-figures={argument} isn't <pdk>|<rlocation>")
         );
     }
     assert_eq!(
-        transient_figures(&["sky130A|core|1.1|0.05|a", "sky130A|core|1.2|0.1|b"]).unwrap_err(),
-        "--transient-figure names core on sky130A twice"
+        words(
+            transient_figures_by_pdk(&["sky130A|sky.binpb", "sky130A|sky.binpb"], &mut read)
+                .unwrap_err()
+        ),
+        "--transient-figures names sky130A twice"
     );
-    assert!(transient_figures(&["sky130A|core|high|0.05|why"]).is_err());
+    assert_eq!(
+        words(transient_figures_by_pdk(&["sky130A|missing.binpb"], &mut read).unwrap_err()),
+        "cannot read TransientFigures from missing.binpb: [Errno 2] No such file or directory"
+    );
+    assert_eq!(
+        words(transient_figures_by_pdk(&["sky130A|corrupt.binpb"], &mut read).unwrap_err()),
+        "corrupt TransientFigures in /runfiles/corrupt.binpb: Error parsing message with type 'ledare.TransientFigures'"
+    );
 }
 
 /// A check's entries by their items' names, as text.

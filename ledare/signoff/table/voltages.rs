@@ -71,7 +71,8 @@ pub const FORWARD_BIAS: &str = "forward_bias";
 
 /// What accepts an item that the block's own figure for its class's
 /// transients holds and that meets it, in place of the figure that holds it
-/// at DC (`Item.accepted_by`): its BUILD.bazel's `transient_figures`.
+/// at DC (`Item.accepted_by`): a `transient_figure` entry in its exceptions
+/// file.
 pub const OWN_FIGURE: &str = "transient_figure";
 
 /// The distinct `words`, in the order first found (`dict.fromkeys`).
@@ -140,7 +141,8 @@ pub fn own_transients(met: &[&Finding]) -> Result<Vec<Sentence>, String> {
             "Its activities put {} item{s} past {of}, within the block's own figure for \
              `{class}`'s transients, at most {} of the figure that holds each at DC for at most \
              {} of a period: worst {top} of {of}, {}, and past it for at most {} of a period, {}. \
-             Its BUILD.bazel gives it in place of the DC figure: {}",
+             A `transient_figure` entry in its exceptions file gives it in place of the DC \
+             figure: {}",
             found.len(),
             format_g(figure.peak),
             percent(figure.duty),

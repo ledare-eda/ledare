@@ -7,16 +7,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, Exceptions, ExtractedGuideline, ExtractedItem, GuidelineDeclines,
-    GuidelineOutput, exception_entry,
+    CheckExceptions, Exceptions, ExtractedGuideline, ExtractedItem, ExtractedTransientFigure,
+    GuidelineDeclines, GuidelineOutput, TransientFigures, exception_entry,
 };
 
 use crate::items::{
     ItemValidator, builtin_item_validator, counted_noun, is_guideline_item, py_trim,
 };
 use crate::textproto::{
-    Located, ParsedDouble, ParsedEntry, ParsedFile, ParsedItem, ParsedOutput, ParsedUnchecked,
-    Subject, parse_exceptions,
+    Located, ParsedDouble, ParsedEntry, ParsedFile, ParsedItem, ParsedOutput,
+    ParsedTransientFigure, ParsedUnchecked, Subject, parse_exceptions,
 };
 
 const MAX_EXACT_DOUBLE_INT: u64 = 1u64 << 53;
@@ -90,6 +90,7 @@ impl CheckSpec {
 pub struct Extracted {
     pub checks: BTreeMap<(String, String), CheckExceptions>,
     pub guidelines: BTreeMap<String, GuidelineDeclines>,
+    pub transient_figures: BTreeMap<String, TransientFigures>,
 }
 
 /// Caller-supplied metadata for validating and extracting an exceptions file.
@@ -158,6 +159,35 @@ fn format_py_float(value: f64) -> String {
     }
 }
 
+fn format_double(parsed: &ParsedDouble) -> String {
+    match parsed.raw.as_deref() {
+        Some(raw) if !raw.chars().any(|c| c.is_whitespace() || c.is_control()) => raw.to_string(),
+        _ => format_py_float(parsed.value),
+    }
+}
+
+/// Name of the first character in `text` that breaks a line (matching
+/// `LINE_BREAKS` in `ledare/listing.bzl`), or `None`.
+fn line_break_name(text: &str) -> Option<&'static str> {
+    for ch in text.chars() {
+        let name = match ch {
+            '\n' => "a line feed",
+            '\u{000b}' => "a line tabulation",
+            '\u{000c}' => "a form feed",
+            '\r' => "a carriage return",
+            '\u{001c}' => "a file separator",
+            '\u{001d}' => "a group separator",
+            '\u{001e}' => "a record separator",
+            '\u{0085}' => "a next line (U+0085)",
+            '\u{2028}' => "a line separator (U+2028)",
+            '\u{2029}' => "a paragraph separator (U+2029)",
+            _ => continue,
+        };
+        return Some(name);
+    }
+    None
+}
+
 fn is_exact_decimal_count(raw: &str) -> Option<u64> {
     let digits = raw.strip_prefix('+').unwrap_or(raw);
     if digits.is_empty()
@@ -181,12 +211,7 @@ fn check_at_most(check: &str, rules: &CheckSpec, item: &ParsedItem) -> Option<(u
             ));
         };
         if !at_most.value.is_finite() || at_most.value <= 1.0 {
-            let shown = match at_most.raw.as_deref() {
-                Some(raw) if !raw.chars().any(|c| c.is_whitespace() || c.is_control()) => {
-                    raw.to_string()
-                }
-                _ => format_py_float(at_most.value),
-            };
+            let shown = format_double(at_most);
             return Some((
                 at_most_line,
                 format!(
@@ -245,6 +270,8 @@ struct Validator<'a> {
     seen_items: BTreeMap<(String, String, String, String), usize>,
     declines_by_pdk: BTreeMap<String, BTreeMap<String, ExtractedGuideline>>,
     seen_guidelines: BTreeMap<(String, String, String), usize>,
+    transient_figures_by_pdk: BTreeMap<String, BTreeMap<String, ExtractedTransientFigure>>,
+    seen_transient_figures: BTreeMap<(String, String, String), usize>,
     actual_unfinished: BTreeMap<String, Vec<(usize, String, String)>>,
 }
 
@@ -272,6 +299,10 @@ impl<'a> Validator<'a> {
             .iter()
             .map(|pdk| (pdk.clone(), BTreeMap::new()))
             .collect();
+        let transient_figures_by_pdk = target_processes
+            .iter()
+            .map(|pdk| (pdk.clone(), BTreeMap::new()))
+            .collect();
         Self {
             ctx,
             problems: Vec::new(),
@@ -285,6 +316,8 @@ impl<'a> Validator<'a> {
             seen_items: BTreeMap::new(),
             declines_by_pdk,
             seen_guidelines: BTreeMap::new(),
+            transient_figures_by_pdk,
+            seen_transient_figures: BTreeMap::new(),
             actual_unfinished: BTreeMap::new(),
         }
     }
@@ -499,17 +532,18 @@ impl<'a> Validator<'a> {
 
     fn validate_pdks(
         &mut self,
-        entry: &ParsedEntry,
+        pdks: &[Located<String>],
+        entry_line: usize,
         kind: &str,
         entry_targets: &[String],
         entry_target_lines: &BTreeMap<String, usize>,
     ) -> BTreeMap<String, Vec<String>> {
-        if entry.pdks.is_empty() {
+        if pdks.is_empty() {
             let mut pdks_by_target = BTreeMap::new();
             for t in entry_targets {
                 let procs = self.ctx.readers[t].processes.clone();
                 if procs.is_empty() {
-                    let line = entry_target_lines.get(t).copied().unwrap_or(entry.line);
+                    let line = entry_target_lines.get(t).copied().unwrap_or(entry_line);
                     self.err(
                         line,
                         format!("{kind} applies to {t}, which has no supported processes"),
@@ -522,7 +556,7 @@ impl<'a> Validator<'a> {
 
         let mut seen_pdk = BTreeSet::new();
         let mut valid_explicit: Vec<(String, usize)> = Vec::new();
-        for loc_pdk in &entry.pdks {
+        for loc_pdk in pdks {
             let pdk = &loc_pdk.value;
             if py_trim(pdk).is_empty() || pdk != py_trim(pdk) {
                 self.err(
@@ -609,7 +643,7 @@ impl<'a> Validator<'a> {
                     } else {
                         procs.join(", ")
                     };
-                    let line = entry_target_lines.get(t).copied().unwrap_or(entry.line);
+                    let line = entry_target_lines.get(t).copied().unwrap_or(entry_line);
                     self.err(
                         line,
                         format!(
@@ -877,7 +911,8 @@ impl<'a> Validator<'a> {
             let (entry_targets, declared_entry_targets, entry_target_lines) =
                 self.resolve_entry_targets(&entry.targets, "known_violation");
             let entry_pdks_by_target = self.validate_pdks(
-                entry,
+                &entry.pdks,
+                entry.line,
                 "known_violation",
                 &entry_targets,
                 &entry_target_lines,
@@ -927,7 +962,8 @@ impl<'a> Validator<'a> {
             let (entry_targets, declared_entry_targets, entry_target_lines) =
                 self.resolve_entry_targets(&entry.targets, "guideline_decline");
             let entry_pdks_by_target = self.validate_pdks(
-                entry,
+                &entry.pdks,
+                entry.line,
                 "guideline_decline",
                 &entry_targets,
                 &entry_target_lines,
@@ -1139,6 +1175,190 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn validate_transient_figures(&mut self, entries: &[ParsedTransientFigure]) {
+        for entry in entries {
+            let (entry_targets, _, entry_target_lines) =
+                self.resolve_entry_targets(&entry.targets, "transient_figure");
+            let entry_pdks_by_target = self.validate_pdks(
+                &entry.pdks,
+                entry.line,
+                "transient_figure",
+                &entry_targets,
+                &entry_target_lines,
+            );
+            for t in &entry_targets {
+                if !self.ctx.readers[t].layout {
+                    self.err(
+                        entry.line,
+                        format!(
+                            "transient_figure: {t} has no layout, whose voltage check alone holds a transient's figure"
+                        ),
+                    );
+                }
+                if let Some(rules) = self.ctx.checks.get("voltages") {
+                    let opt_out = rules.opt_out_of("voltages");
+                    if self.unchecked_by_target[t].contains_key(opt_out) {
+                        let whose = if opt_out == "voltages" {
+                            String::new()
+                        } else {
+                            format!(", by {opt_out}'s opt-out, which voltages follows,")
+                        };
+                        self.err(
+                            entry.line,
+                            format!(
+                                "transient_figure: unchecked says{whose} that voltages has nothing to read for {t}, so it holds no transient's figure"
+                            ),
+                        );
+                    }
+                }
+            }
+
+            let valid_class = match &entry.device_class {
+                None => {
+                    self.err(entry.line, "transient_figure has no device_class");
+                    None
+                }
+                Some(dc) => {
+                    if py_trim(&dc.value).is_empty()
+                        || dc.value != py_trim(&dc.value)
+                        || dc.value.contains('|')
+                        || line_break_name(&dc.value).is_some()
+                    {
+                        self.err(
+                            dc.line,
+                            format!(
+                                "transient_figure: {} isn't a device class's name, without spaces at its ends, a | or a line break",
+                                py_repr(&dc.value)
+                            ),
+                        );
+                        None
+                    } else {
+                        Some((dc.value.as_str(), dc.line))
+                    }
+                }
+            };
+
+            let label = match &entry.device_class {
+                Some(dc) if !py_trim(&dc.value).is_empty() => py_repr(&dc.value),
+                _ => "<missing device_class>".to_string(),
+            };
+
+            let valid_peak = match &entry.peak {
+                None => {
+                    self.err(
+                        entry.line,
+                        format!("transient_figure for {label} has no peak"),
+                    );
+                    None
+                }
+                Some(peak) => {
+                    if !peak.value.is_finite() || peak.value <= 1.0 {
+                        let shown = format_double(peak);
+                        self.err(
+                            peak.line,
+                            format!(
+                                "transient_figure for {label} has peak {shown}, not a finite number above 1, the most that a value may be as a ratio to the figure that holds it at DC"
+                            ),
+                        );
+                        None
+                    } else {
+                        Some(peak.value)
+                    }
+                }
+            };
+
+            let valid_duty = match &entry.duty {
+                None => {
+                    self.err(
+                        entry.line,
+                        format!("transient_figure for {label} has no duty"),
+                    );
+                    None
+                }
+                Some(duty) => {
+                    if !duty.value.is_finite() || duty.value <= 0.0 || duty.value >= 1.0 {
+                        let shown = format_double(duty);
+                        self.err(
+                            duty.line,
+                            format!(
+                                "transient_figure for {label} has duty {shown}, not a finite fraction above 0 and below 1, the most of a period that a value may stay past the figure that holds it at DC"
+                            ),
+                        );
+                        None
+                    } else {
+                        Some(duty.value)
+                    }
+                }
+            };
+
+            let entry_why = match &entry.why {
+                None => {
+                    self.err(
+                        entry.line,
+                        format!("transient_figure for {label} has a why that is blank"),
+                    );
+                    String::new()
+                }
+                Some(w) if py_trim(&w.value).is_empty() => {
+                    self.err(
+                        w.line,
+                        format!("transient_figure for {label} has a why that is blank"),
+                    );
+                    String::new()
+                }
+                Some(w) => {
+                    if let Some(brk) = line_break_name(&w.value) {
+                        self.err(
+                            w.line,
+                            format!("transient_figure for {label} has a why that has {brk}"),
+                        );
+                    }
+                    w.value.clone()
+                }
+            };
+
+            let Some((dc, dc_line)) = valid_class else {
+                continue;
+            };
+            for t in &entry_targets {
+                let Some(pdks) = entry_pdks_by_target.get(t) else {
+                    continue;
+                };
+                for pdk in pdks {
+                    let key = (t.clone(), pdk.clone(), dc.to_string());
+                    if let Some(&first_line) = self.seen_transient_figures.get(&key) {
+                        self.err(
+                            dc_line,
+                            format!(
+                                "transient_figure: {t} on {pdk} gives a figure for {} more than once (first at line {first_line})",
+                                py_repr(dc)
+                            ),
+                        );
+                        continue;
+                    }
+                    self.seen_transient_figures.insert(key, dc_line);
+                    if t == self.ctx.target
+                        && let (Some(peak), Some(duty)) = (valid_peak, valid_duty)
+                    {
+                        self.transient_figures_by_pdk
+                            .get_mut(pdk)
+                            .expect("target pdk slot exists")
+                            .insert(
+                                dc.to_string(),
+                                ExtractedTransientFigure {
+                                    device_class: dc.to_string(),
+                                    peak,
+                                    duty,
+                                    why: entry_why.clone(),
+                                    ..Default::default()
+                                },
+                            );
+                    }
+                }
+            }
+        }
+    }
+
     fn validate_unfinished(&mut self) {
         let actual_pdks: BTreeSet<String> = self.actual_unfinished.keys().cloned().collect();
         for pdk in actual_pdks.difference(self.ctx.unfinished_pdks) {
@@ -1202,7 +1422,29 @@ impl<'a> Validator<'a> {
             );
         }
 
-        (self.problems, Extracted { checks, guidelines })
+        let mut transient_figures = BTreeMap::new();
+        for pdk in target_processes {
+            let figures = self.transient_figures_by_pdk[pdk]
+                .values()
+                .cloned()
+                .collect();
+            transient_figures.insert(
+                pdk.clone(),
+                TransientFigures {
+                    figures,
+                    ..Default::default()
+                },
+            );
+        }
+
+        (
+            self.problems,
+            Extracted {
+                checks,
+                guidelines,
+                transient_figures,
+            },
+        )
     }
 }
 
@@ -1227,6 +1469,7 @@ fn validate_and_extract_parsed(
     validator.validate_unchecked(&parsed.unchecked);
     validator.validate_known_violations(&parsed.known_violations);
     validator.validate_guideline_declines(&parsed.guideline_declines);
+    validator.validate_transient_figures(&parsed.transient_figures);
     validator.validate_unfinished();
     Ok(validator.finish())
 }
@@ -1332,6 +1575,47 @@ fn parsed_from_message(msg: &Exceptions) -> ParsedFile {
                     })
                     .collect(),
                 why: u.why.as_ref().map(|w| Located {
+                    value: w.clone(),
+                    line: 1,
+                }),
+            })
+            .collect(),
+        transient_figures: msg
+            .transient_figure
+            .iter()
+            .map(|tf| ParsedTransientFigure {
+                line: 1,
+                pdks: tf
+                    .pdk
+                    .iter()
+                    .map(|p| Located {
+                        value: p.clone(),
+                        line: 1,
+                    })
+                    .collect(),
+                targets: tf
+                    .target
+                    .iter()
+                    .map(|t| Located {
+                        value: t.clone(),
+                        line: 1,
+                    })
+                    .collect(),
+                device_class: tf.device_class.as_ref().map(|dc| Located {
+                    value: dc.clone(),
+                    line: 1,
+                }),
+                peak: tf.peak.map(|v| ParsedDouble {
+                    value: v,
+                    raw: None,
+                    line: 1,
+                }),
+                duty: tf.duty.map(|v| ParsedDouble {
+                    value: v,
+                    raw: None,
+                    line: 1,
+                }),
+                why: tf.why.as_ref().map(|w| Located {
                     value: w.clone(),
                     line: 1,
                 }),

@@ -6,6 +6,15 @@
 
 target: "kicked"
 
+transient_figure {
+  pdk: "sky130A"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.3
+  why: "a test of a block's own figure for its transients, with $ and | and ' "
+       "in its reason"
+}
+
 guideline_decline {
   check: "redundant_cuts"
   pdk: "sky130A"

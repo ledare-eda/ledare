@@ -2706,9 +2706,10 @@ which is as narrow as Ledare can hold it.
 Two other ways were tried and rejected in review. The estimate overridden to 3.9
 V, the V_GB that SkyWater's V_GS and V_BS ranges allow together, could never
 fail, as the descriptor holds both ranges already. A figure of the block's own
-for its core devices' transients (`transient_figures`), 1.25 of the DC figures
-for 15 % of a period, held M1's V_GB to its peak and its time, but relaxed every
-quantity of every core device in transients with it, V_DS among them.
+for its core devices' transients (`transient_figure` in its exceptions file),
+1.25 of the DC figures for 15 % of a period, held M1's V_GB to its peak and its
+time, but relaxed every quantity of every core device in transients with it,
+V_DS among them.
 
 Tying the pair's bodies to their sources, as the folded cascode does, keeps V_GB
 within the estimate as it stands (V_GB is then V_SG), and was tried: the body

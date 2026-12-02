@@ -41,12 +41,12 @@ fn a_process_holds_the_lines_after_it() {
         "--diagram",
         "--check=drc",
         "--unfinishing=drc",
-        "--transient-figure=sky130A|core|1.1|0.05|why, with | in it",
         "--process=gf180mcuD",
         "--report=spec|a_0.txtpb",
         "--report=spec|a_1.txtpb",
         "--listed=drc|drc.binpb",
         "--listed-guidelines=guidelines.binpb",
+        "--transient-figures=transient_figures.binpb",
         "--process=sky130A",
         "--report=drc|b.binpb",
     ])
@@ -66,12 +66,6 @@ fn a_process_holds_the_lines_after_it() {
     );
     assert_eq!(block.checks, BTreeSet::from(["drc".to_string()]));
     assert_eq!(block.unfinishing, BTreeSet::from(["drc".to_string()]));
-    // The block's own figures for its transients, of every process, as its
-    // sign-off table reads them, whole.
-    assert_eq!(
-        block.transient_figures,
-        strings(&["sky130A|core|1.1|0.05|why, with | in it"])
-    );
     let found: Vec<_> = block
         .processes
         .iter()
@@ -81,6 +75,7 @@ fn a_process_holds_the_lines_after_it() {
                 p.reports.clone(),
                 p.listed.clone(),
                 p.listed_guidelines.clone(),
+                p.transient_figures.clone(),
             )
         })
         .collect();
@@ -92,8 +87,15 @@ fn a_process_holds_the_lines_after_it() {
                 reports(&[("spec", &["a_0.txtpb", "a_1.txtpb"])]),
                 strings(&["drc|drc.binpb"]),
                 strings(&["guidelines.binpb"]),
+                strings(&["transient_figures.binpb"]),
             ),
-            ("sky130A", reports(&[("drc", &["b.binpb"])]), vec![], vec![]),
+            (
+                "sky130A",
+                reports(&[("drc", &["b.binpb"])]),
+                vec![],
+                vec![],
+                vec![],
+            ),
         ]
     );
     assert_eq!(
@@ -124,19 +126,23 @@ fn it_refuses_what_it_doesnt_take() {
     assert_eq!(refused(&["--check"]), "--check names no check");
 }
 
-/// MainTest.test_guideline_decline_argument_has_a_process.
+/// MainTest.test_guideline_decline_argument_has_a_process, and the same
+/// for `--transient-figures`.
 #[test]
 fn guideline_decline_argument_has_a_process() {
     assert!(refused(&["--listed-guidelines=guidelines.binpb"]).contains("names no process"));
+    assert!(refused(&["--transient-figures=tf.binpb"]).contains("names no process"));
     let (_, block) = parsed(&[
         "--process=gf180mcuD",
         "--listed-guidelines=guidelines.binpb",
+        "--transient-figures=tf.binpb",
     ])
     .expect("parsed");
     assert_eq!(
         block.processes[0].listed_guidelines,
         strings(&["guidelines.binpb"])
     );
+    assert_eq!(block.processes[0].transient_figures, strings(&["tf.binpb"]));
 }
 
 /// MainTest.test_listed_rejects_unknown_check_key, its parsing; its case of
@@ -367,13 +373,13 @@ fn delimiters_in_values_are_kept() {
         "--declined-estimate=e|why|with=pipes",
         "--estimate-override=sky130A|e|why=a|b",
         "--estimate-figure=sky130A|e||2.5",
-        "--transient-figure=sky130A|core|1.1|0.05|why, = and |",
         "--estimate=n|p,q|a|u|v=w",
         "--estimate-reader=r|a,b=c",
         "--process=p=q|r",
         "--report=drc|path=a|b",
         "--listed=drc|l=a|b",
         "--listed-guidelines=g=a|b",
+        "--transient-figures=t=a|b",
         "--answers=a=b|c",
         "--descriptor=d=e|f",
     ])
@@ -388,10 +394,6 @@ fn delimiters_in_values_are_kept() {
     assert_eq!(block.declined, strings(&["e|why|with=pipes"]));
     assert_eq!(block.overridden, strings(&["sky130A|e|why=a|b"]));
     assert_eq!(block.figures, strings(&["sky130A|e||2.5"]));
-    assert_eq!(
-        block.transient_figures,
-        strings(&["sky130A|core|1.1|0.05|why, = and |"])
-    );
     assert_eq!(block.estimates[0].unit, "u|v=w");
     assert_eq!(block.readers[0].1, strings(&["a", "b=c"]));
     let process = &block.processes[0];
@@ -399,6 +401,7 @@ fn delimiters_in_values_are_kept() {
     assert_eq!(process.reports("drc"), &strings(&["path=a|b"])[..]);
     assert_eq!(process.listed, strings(&["drc|l=a|b"]));
     assert_eq!(process.listed_guidelines, strings(&["g=a|b"]));
+    assert_eq!(process.transient_figures, strings(&["t=a|b"]));
     assert_eq!(process.answers.as_deref(), Some("a=b|c"));
     assert_eq!(process.descriptor.as_deref(), Some("d=e|f"));
 }

@@ -41,7 +41,16 @@ block's target: ..." changed for it. It settled
 [Open questions](#open-questions), 6: the validator reads of the other readers
 only their processes and whether they have a layout and a spec, which the facts
 carry. `ledare_exceptions` is a symbolic macro, so each facts target is visible
-to `//ledare`, which names it by a label that it derives.
+to `//ledare`, which names it by a label that it derives. Step 6, "Transient
+figures into the exceptions file", landed on 2026-12-02: `transient_figure`
+entries live in `ledare/exceptions.proto` and are validated and extracted per
+process by `ledare/exceptions/`, `transient_figures` is gone from
+`ledare_block`, `ledare_variant`, `_block` and `LedareBlockInfo`,
+`blocks/voltages.bzl` is deleted, and the decisions in `signoff.md` ("A block
+may hold its devices' transients to a figure of its own, ...", "A check's
+accepted shortfalls and opt-outs live in the target's exceptions file; ...", "A
+switching block lists each node...", "The Voltages: transients row..."),
+`decisions.md`, `blocks.md` and `specs.md` were updated for it.
 
 ## What
 

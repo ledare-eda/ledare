@@ -73,6 +73,7 @@ def _block_info_test_impl(ctx):
     else:
         asserts.equals(env, {}, info.exceptions)
     asserts.equals(env, ctx.attr.guideline_files, _short_paths(info.guideline_files))
+    asserts.equals(env, ctx.attr.transient_figures_files, _short_paths(info.transient_figures_files))
     asserts.equals(
         env,
         ctx.attr.electromigration_opt_out or None,
@@ -127,7 +128,7 @@ def _block_info_test_impl(ctx):
         file
         for by_check in info.exceptions.values()
         for file in by_check.values()
-    ] + list(info.guideline_files.values()) + (
+    ] + list(info.guideline_files.values()) + list(info.transient_figures_files.values()) + (
         [info.electromigration_opt_out] if info.electromigration_opt_out else []
     )
     for file in info.parameters_files.values() + info.requirements_files.values() + exception_files:
@@ -200,6 +201,8 @@ block_info_test = analysistest.make(
         "subcell_depth": attr.int(default = 1),
         # The symmetry test's schedule, as `simulations`.
         "symmetry_simulations": attr.string(mandatory = True),
+        # Dict from process to expected short path of `info.transient_figures_files`.
+        "transient_figures_files": attr.string_dict(),
         # Dict from a kind of simulation that its spec checks leave out to
         # why.
         "unsimulated": attr.string_dict(),

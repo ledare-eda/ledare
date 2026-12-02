@@ -650,7 +650,8 @@ message Item {
   //   keep-off, of that drawing's conductors over the group);
   // - "guideline_decline", the block's decline of the guideline;
   // - "transient_figure", the block's own figure for a voltage finding's
-  //   class's transients, which it meets (`transient_figures`);
+  //   class's transients, which it meets (`transient_figure` in its exceptions
+  //   file);
   // - "outcome", the outcome that the finishing pass recorded for a G13
   //   finding; "pad_blocker", the blocker that the end-pad pass measured at
   //   a guideline finding's generated landing.
@@ -693,9 +694,8 @@ message Item {
   // outcome or blocker, the block's own figure's for its class's
   // transients, a junction's statement's, a waiver's. "" where nothing
   // accepts it, and where the reason is empty, which a report may carry
-  // though the exceptions' extraction, the circuit's validation and
-  // `transient_figures` refuse a blank one: so `accepted_by`, not this,
-  // says whether something accepts it.
+  // though the exceptions' extraction and the circuit's validation refuse a
+  // blank one: so `accepted_by`, not this, says whether something accepts it.
   string accepted = 13;
   // The bound of the entry that accepts it, as the block lists it
   // (`listing.Entry.at_most`), the same double to the bit as its

@@ -83,6 +83,18 @@ pub struct ParsedUnchecked {
     pub why: Option<Located<String>>,
 }
 
+/// Parsed `ledare.TransientFigureEntry` with source lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedTransientFigure {
+    pub line: usize,
+    pub pdks: Vec<Located<String>>,
+    pub targets: Vec<Located<String>>,
+    pub device_class: Option<Located<String>>,
+    pub peak: Option<ParsedDouble>,
+    pub duty: Option<ParsedDouble>,
+    pub why: Option<Located<String>>,
+}
+
 /// Parsed `ledare.Exceptions` top-level message with source lines.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ParsedFile {
@@ -90,6 +102,7 @@ pub struct ParsedFile {
     pub known_violations: Vec<ParsedEntry>,
     pub guideline_declines: Vec<ParsedEntry>,
     pub unchecked: Vec<ParsedUnchecked>,
+    pub transient_figures: Vec<ParsedTransientFigure>,
 }
 
 /// A syntax error from textproto lexing or parsing.
@@ -1139,6 +1152,87 @@ impl<'a> Parser<'a> {
         Ok(entry)
     }
 
+    fn parse_transient_figure(
+        &mut self,
+        start_line: usize,
+        end_punct: char,
+    ) -> Result<ParsedTransientFigure, ParseError> {
+        let mut entry = ParsedTransientFigure {
+            line: start_line,
+            pdks: Vec::new(),
+            targets: Vec::new(),
+            device_class: None,
+            peak: None,
+            duty: None,
+            why: None,
+        };
+        self.parse_message_fields(
+            Some(end_punct),
+            "ledare.TransientFigureEntry",
+            |p, field, line| {
+                match field {
+                    "pdk" => {
+                        entry.pdks.extend(p.read_repeated_strings()?);
+                    }
+                    "target" => {
+                        entry.targets.extend(p.read_repeated_strings()?);
+                    }
+                    "device_class" => {
+                        if entry.device_class.is_some() {
+                            return Err(ParseError {
+                                line,
+                                message: "Message type \"ledare.TransientFigureEntry\" should not have multiple \"device_class\" fields.".to_string(),
+                            });
+                        }
+                        p.expect_punct(':')?;
+                        entry.device_class = Some(p.read_string()?);
+                    }
+                    "peak" => {
+                        if entry.peak.is_some() {
+                            return Err(ParseError {
+                                line,
+                                message: "Message type \"ledare.TransientFigureEntry\" should not have multiple \"peak\" fields.".to_string(),
+                            });
+                        }
+                        p.expect_punct(':')?;
+                        entry.peak = Some(p.read_double()?);
+                    }
+                    "duty" => {
+                        if entry.duty.is_some() {
+                            return Err(ParseError {
+                                line,
+                                message: "Message type \"ledare.TransientFigureEntry\" should not have multiple \"duty\" fields.".to_string(),
+                            });
+                        }
+                        p.expect_punct(':')?;
+                        entry.duty = Some(p.read_double()?);
+                    }
+                    "why" => {
+                        if entry.why.is_some() {
+                            return Err(ParseError {
+                                line,
+                                message: "Message type \"ledare.TransientFigureEntry\" should not have multiple \"why\" fields.".to_string(),
+                            });
+                        }
+                        p.expect_punct(':')?;
+                        let value = p.read_string()?.value;
+                        entry.why = Some(Located { value, line });
+                    }
+                    other => {
+                        return Err(ParseError {
+                            line,
+                            message: format!(
+                                "Message type \"ledare.TransientFigureEntry\" has no field named \"{other}\"."
+                            ),
+                        });
+                    }
+                }
+                Ok(())
+            },
+        )?;
+        Ok(entry)
+    }
+
     fn parse_file(&mut self) -> Result<ParsedFile, ParseError> {
         let mut file = ParsedFile::default();
         self.parse_message_fields(None, "ledare.Exceptions", |p, field, line| {
@@ -1157,6 +1251,10 @@ impl<'a> Parser<'a> {
                 "unchecked" => {
                     let parsed = p.read_repeated_messages(line, Self::parse_unchecked)?;
                     file.unchecked.extend(parsed);
+                }
+                "transient_figure" => {
+                    let parsed = p.read_repeated_messages(line, Self::parse_transient_figure)?;
+                    file.transient_figures.extend(parsed);
                 }
                 other => {
                     return Err(ParseError {

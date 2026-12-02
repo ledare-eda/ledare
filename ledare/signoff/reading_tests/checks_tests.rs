@@ -1093,14 +1093,19 @@ fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
         1,
         "{said}"
     );
-    // A figure of the block's own for its transients that isn't one.
+    // A transient figures file that isn't one.
+    let corrupt_tf = at.join("corrupt_tf.binpb");
+    std::fs::write(&corrupt_tf, b"\xff\xff").unwrap();
+    let corrupt_arg = format!("--transient-figures={}", corrupt_tf.display());
     assert_eq!(
-        said_of(
-            voltages,
-            &given(&["--transient-figure=gf180mcuD|core|x|0.5|w"]),
-            &at
-        ),
-        Err(Raised::new("ValueError", "'x' isn't a number"))
+        said_of(voltages, &given(&[&corrupt_arg]), &at),
+        Err(Raised::new(
+            "ValueError",
+            format!(
+                "corrupt TransientFigures in {}: Error parsing message with type 'ledare.TransientFigures'",
+                corrupt_tf.display()
+            )
+        ))
     );
     // A transient of a resistor's, held by the block's figures, which has no
     // cause: `hold`'s KeyError, after its marks.
@@ -1108,13 +1113,30 @@ fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
     odd.transients[0].quantity = "forward V_DB".into();
     odd.transients[0].kind = "res".into();
     std::fs::write(&path, odd.encode_to_vec()).unwrap();
+    let core_tf = at.join("core_tf.binpb");
+    std::fs::write(
+        &core_tf,
+        exceptions_rust_proto::ledare::TransientFigures {
+            figures: vec![exceptions_rust_proto::ledare::ExtractedTransientFigure {
+                device_class: "core".into(),
+                peak: 1.3,
+                duty: 0.05,
+                why: "w".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
+    let core_tf_arg = format!("--transient-figures={}", core_tf.display());
     assert_eq!(
         said_of(
             voltages,
             &given(&[
                 "--estimate-override=gf180mcuD|e|why",
                 "--estimate-figure=gf180mcuD|e|core: nmos|2.0",
-                "--transient-figure=gf180mcuD|core|1.3|0.05|w",
+                &core_tf_arg,
             ]),
             &at,
         ),
@@ -1336,29 +1358,41 @@ fn the_voltage_test_holds_its_transients_to_the_block_s_figures() {
         let (problems, _) = after.split_once("\n\n").unwrap_or((after, ""));
         problems.lines().map(str::to_string).collect()
     };
+    let write_tf = |name: &str, items: &[(&str, f64, f64, &str)]| -> String {
+        let tf_path = at.join(name);
+        std::fs::write(
+            &tf_path,
+            exceptions_rust_proto::ledare::TransientFigures {
+                figures: items
+                    .iter()
+                    .map(|&(device_class, peak, duty, why)| {
+                        exceptions_rust_proto::ledare::ExtractedTransientFigure {
+                            device_class: device_class.into(),
+                            peak,
+                            duty,
+                            why: why.into(),
+                            ..Default::default()
+                        }
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .unwrap();
+        format!("--transient-figures={}", tf_path.display())
+    };
     let unheld = "  the target gives its own figure for io's transients on gf180mcuD, but no \
                   item of the class is over its DC figure over the activities' periods: remove it";
-    let (_, said) = said_of(
-        voltages,
-        &given(&of(&["--transient-figure=gf180mcuD|io|1.5|0.5|w"])),
-        &at,
-    )
-    .unwrap();
+    let io_tf = write_tf("io_tf.binpb", &[("io", 1.5, 0.5, "w")]);
+    let (_, said) = said_of(voltages, &given(&of(&[&io_tf])), &at).unwrap();
     assert_eq!(problems(&said)[0], unheld, "{said}");
     assert_eq!(problems(&said).len(), 3, "{said}");
-    let (_, said) = said_of(
-        voltages,
-        &given(&of(&["--transient-figure=sky130A|io|1.5|0.5|w"])),
-        &at,
-    )
-    .unwrap();
+    let empty_tf = write_tf("empty_tf.binpb", &[]);
+    let (_, said) = said_of(voltages, &given(&of(&[&empty_tf])), &at).unwrap();
     assert_eq!(problems(&said).len(), 2, "{said}");
-    let (_, said) = said_of(
-        voltages,
-        &given(&of(&["--transient-figure=gf180mcuD|core|1.3|0.05|w"])),
-        &at,
-    )
-    .unwrap();
+    let core_tf = write_tf("core_tf.binpb", &[("core", 1.3, 0.05, "w")]);
+    let (_, said) = said_of(voltages, &given(&of(&[&core_tf])), &at).unwrap();
     let written = std::fs::read_to_string(at.join("voltages_report.txtpb")).unwrap();
     assert!(written.contains("met: true"), "{written}");
     assert_eq!(problems(&said).len(), 1, "{said}");
@@ -1406,7 +1440,7 @@ fn the_voltage_test_holds_its_transients_to_the_block_s_figures() {
             &given(&[
                 "--estimate-override=gf180mcuD|e|why".into(),
                 "--estimate-figure=gf180mcuD|e|core: nmos|2.0".into(),
-                "--transient-figure=gf180mcuD|core|1.3|0.05|w".into(),
+                core_tf,
                 format!("--listed=voltages|{}", opted.display()),
             ]),
             &at,

@@ -2371,7 +2371,10 @@ py_library(
         ],
         main = "conformance_test.py",
         python_version = PYTHON_VERSION,
-        deps = ["//ledare:runfiles"] + [
+        deps = [
+            "//ledare:exceptions_py_pb2",
+            "//ledare:runfiles",
+        ] + [
             ":fixtures",
             ":hazard_fixtures",
             ":hazards",

@@ -29,7 +29,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import parameters, parameters_pb2, units
+from ledare import exceptions_pb2, parameters, parameters_pb2, units
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import MosfetSize
@@ -2476,7 +2476,7 @@ class TableTest(unittest.TestCase):
         each item of a class that the block's own figure for its transients
         holds within it needing no entry (decided by the user on commit ca077a802), as
         ledare.bzl gives the block's figures to its sweep
-        (`--transient-figure`), by process: one past it still counts."""
+        (`--transient-figures`), by process: one past it still counts."""
 
         def column(variant: sweep_pb2.VariantReport, figures: sweep.Figures) -> str:
             table = sweep.table(
@@ -2514,9 +2514,21 @@ class TableTest(unittest.TestCase):
             ),
         )
         self.assertEqual(column(variant, {}), "2")
-        (figures,) = listing_arguments.transient_figures(
-            ["sky130A|core|1.1|0.05|a test's"]
-        ).values()
+        with tempfile.TemporaryDirectory() as directory:
+            tf = Path(directory) / "transient_figures.binpb"
+            tf.write_bytes(
+                exceptions_pb2.TransientFigures(
+                    figures=[
+                        exceptions_pb2.ExtractedTransientFigure(
+                            device_class="core",
+                            peak=1.1,
+                            duty=0.05,
+                            why="a test's",
+                        )
+                    ]
+                ).SerializeToString()
+            )
+            (figures,) = listing_arguments.transient_figures([f"sky130A|{tf}"]).values()
         self.assertEqual(column(variant, figures), "1")
         self.assertEqual(
             column(

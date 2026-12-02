@@ -310,8 +310,23 @@ fn what_the_block_lists() {
 /// the process has; and its own figures for its transients there.
 #[test]
 fn what_the_block_takes_of_ledares_estimates() {
+    use exceptions_rust_proto::ledare::{ExtractedTransientFigure, TransientFigures};
     let at = directory("taken");
-    let (mut block, process) = block_of(
+    let tf = written(
+        &at,
+        "transient_figures.binpb",
+        &TransientFigures {
+            figures: vec![ExtractedTransientFigure {
+                device_class: "core".into(),
+                peak: 1.1,
+                duty: 0.05,
+                why: "brief".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (mut block, mut process) = block_of(
         &at,
         &[
             "--declined-estimate=estimated_well_bias|not for it",
@@ -319,10 +334,9 @@ fn what_the_block_takes_of_ledares_estimates() {
             "--estimate-override=sky130A|estimated_tap_contacts|its own",
             "--estimate-override=gf180mcuD|estimated_other|not here",
             "--estimate-figure=sky130A|estimated_tap_contacts||2.5",
-            "--transient-figure=sky130A|core|1.1|0.05|brief",
-            "--transient-figure=gf180mcuD|core|1.2|0.1|elsewhere",
         ],
     );
+    process.transient_figures = vec![tf];
     let estimate = |name: &str, pdks: &[&str], answers: &str| Estimate {
         name: name.to_string(),
         pdks: pdks.iter().map(|p| p.to_string()).collect(),
