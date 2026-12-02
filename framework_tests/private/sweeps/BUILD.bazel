@@ -1,0 +1,323 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "rules_for_tests")
+load("//ledare/schematic/procedural:script.bzl", "generator_file")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//LICENSES:lint.bzl", "license_check")
+load(":wildcard.bzl", "sweep_tests_manual_test")
+
+# Sweeps of a real block, the inverter, as Bazel targets (ledare/sweep/
+# sweep.bzl; proposals/bazel_sweeps.md, step 0), in a package of no special
+# name: what a sweep's record holds, which edges refuse its variants, and
+# that no wildcard runs their tests. attribution/ holds the sweeps whose
+# failures its reader attributes, and forgeries/ the ways to claim a sweep's
+# label that fail when a BUILD file loads.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+# The inverter at its own parameters on gf180mcuD.
+ledare_sweep(
+    name = "own",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    variants = {"base": json.encode({})},
+)
+
+# Its record's measurements are the block's own reports', before and after
+# layout, as the variant is the block at its parameters, and its table's
+# row has every column. Small: it reads the build's outputs.
+py_test(
+    name = "record_test",
+    size = "small",
+    srcs = ["record_test.py"],
+    args = [
+        "--sweep",
+        "$(rlocationpaths :own_all)",
+        "--schematic",
+        "$(rlocationpaths //blocks/inverter:inverter_gf180mcuD_report)",
+        "--extracted",
+        "$(rlocationpaths //blocks/inverter:inverter_gf180mcuD_postlayout_report)",
+    ],
+    data = [
+        ":own_all",
+        "//blocks/inverter:inverter_gf180mcuD_postlayout_report",
+        "//blocks/inverter:inverter_gf180mcuD_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# No test of the sweep's that `bazel test //...` or another wildcard runs:
+# each of its targets that is a test is tagged manual, its variant's and
+# its entries, as `tests(:all)` would list them. Every target named with
+# the sweep's prefix, `own_`, is the sweep's: no other of this package is.
+sweep_tests_manual_test(
+    name = "own_tests_manual_test",
+    sweep = "own",
+)
+
+# The edges that build a block on another, each refusing the sweep's
+# variant, naming it and its sweep, whatever the package; and through a
+# public alias in the sweep's own package, as visibility isn't the guard
+# (decisions/blocks.md, "A sweep's variant is placed only by its own sweep's
+# variants, ..."). Each refused target is made by the rule that the macros
+# use for it (`rules_for_tests`), manual, as a block or a variant that the
+# build refuses would fail `bazel build //...`.
+alias(
+    name = "pub",
+    actual = ":own_base",
+    visibility = ["//visibility:public"],
+)
+
+# What the refused blocks state beside the edge, which the rules read only
+# after they check it.
+py_library(
+    name = "code",
+    tags = ["manual"],
+)
+
+_SWEEP = "@@//framework_tests/private/sweeps:own"
+
+_VARIANT = "//framework_tests/private/sweeps:own_base"
+
+_EXCEPTIONS = ":own_base_exceptions_extract"
+
+_PARAMETERS = {"gf180mcuD": ":own_base_gf180mcuD_parameters"}
+
+# A child: of a block's `name`, directly and through the alias; of its
+# parameters, which fill its children in; and of a generator file of a
+# schematic with no block.
+[
+    rules_for_tests.block(
+        name = name,
+        block = "//framework_tests/private/sweeps:" + name,
+        children = {"first": child},
+        exceptions = _EXCEPTIONS,
+        parameters_files = _PARAMETERS,
+        processes = ["gf180mcuD"],
+        tags = ["manual"],
+        deps = [":code"],
+    )
+    for name, child in [
+        ("no_child", ":own_base"),
+        ("no_child_alias", ":pub"),
+    ]
+]
+
+[
+    fails_to_build_test(
+        name = name + "_test",
+        message = "//framework_tests/private/sweeps:%s: its child `first`, %s, is a variant that the sweep %s made, which only that sweep's own variants can place" % (name, _VARIANT, _SWEEP),
+        target_under_test = ":" + name,
+    )
+    for name in [
+        "no_child",
+        "no_child_alias",
+    ]
+]
+
+rules_for_tests.block_parameters(
+    name = "no_child_parameters",
+    children = {"first": ":own_base"},
+    descriptors = ":own_base_gf180mcuD_parameters",
+    message = "blocks.buffer.BufferParameters",
+    pdk = "gf180mcuD",
+    source = "//framework_tests/private/sweeps:no_child on gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "no_child_parameters_test",
+    message = "//framework_tests/private/sweeps:no_child_parameters: its child `first`, %s, is a variant that the sweep %s made, which only that sweep's own variants can place" % (_VARIANT, _SWEEP),
+    target_under_test = ":no_child_parameters",
+)
+
+generator_file(
+    name = "no_child_generator",
+    children = {"first": ":own_base"},
+    descriptors = ":own_base_gf180mcuD_parameters",
+    host = "//ledare/schematic/format:schi_declarations",
+    parameters_message = "blocks.buffer.BufferParameters",
+    script = "//blocks/buffer:buffer.schi",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "no_child_generator_test",
+    message = "//framework_tests/private/sweeps:no_child_generator: its child `first`, %s, is a variant that the sweep %s made, which only that sweep's own variants can place" % (_VARIANT, _SWEEP),
+    target_under_test = ":no_child_generator",
+)
+
+# A variant's block, directly and through the alias, by each target of the
+# variant that reads it, built directly: its `name`, its code without its
+# layout's, which depends on `name`, its parameters, their file and its
+# requirements, which read the block's provider, not the variant's `name`.
+[
+    rules_for_tests.block(
+        name = name,
+        block = "//framework_tests/private/sweeps:" + name,
+        exceptions = _EXCEPTIONS,
+        parameters_files = _PARAMETERS,
+        processes = ["gf180mcuD"],
+        tags = ["manual"],
+        deps = [base],
+    )
+    for name, base in [
+        ("no_base", ":own_base"),
+        ("no_base_alias", ":pub"),
+    ]
+]
+
+[
+    rules_for_tests.schematic(
+        name = name + "_schematic",
+        block = ":" + name,
+        tags = ["manual"],
+        deps = [":own_base_schematic"],
+    )
+    for name in [
+        "no_base",
+        "no_base_alias",
+    ]
+]
+
+[
+    rules_for_tests.block_parameters(
+        name = name + "_gf180mcuD_parameters",
+        block = base,
+        pdk = "gf180mcuD",
+        source = "//framework_tests/private/sweeps:%s on gf180mcuD" % name,
+        tags = ["manual"],
+    )
+    for name, base in [
+        ("no_base", ":own_base"),
+        ("no_base_alias", ":pub"),
+    ]
+]
+
+[
+    rules_for_tests.block_proto_binary(
+        name = name + "_gf180mcuD_parameters_file_binary",
+        src = ":own_values_base_gf180mcuD",
+        out = name + "_gf180mcuD_parameters_file.binpb",
+        block = base,
+        kind = "parameters",
+        pdk = "gf180mcuD",
+        source = "//framework_tests/private/sweeps:%s on gf180mcuD" % name,
+        tags = ["manual"],
+    )
+    for name, base in [
+        ("no_base", ":own_base"),
+        ("no_base_alias", ":pub"),
+    ]
+]
+
+[
+    rules_for_tests.variant_requirements(
+        name = name + "_gf180mcuD_requirements",
+        block = base,
+        pdk = "gf180mcuD",
+        source = "//framework_tests/private/sweeps:%s on gf180mcuD" % name,
+        tags = ["manual"],
+    )
+    for name, base in [
+        ("no_base", ":own_base"),
+        ("no_base_alias", ":pub"),
+    ]
+]
+
+[
+    fails_to_build_test(
+        name = target + "_test",
+        message = "//framework_tests/private/sweeps:%s: its block, %s, is a variant that the sweep %s made, which no variant can be a variant of" % (
+            # The variant's code without its layout's fails with its `name`.
+            name if target == name + "_schematic" else target,
+            _VARIANT,
+            _SWEEP,
+        ),
+        target_under_test = ":" + target,
+    )
+    for name in [
+        "no_base",
+        "no_base_alias",
+    ]
+    for target in [
+        name,
+        name + "_schematic",
+        name + "_gf180mcuD_parameters",
+        name + "_gf180mcuD_parameters_file_binary",
+        name + "_gf180mcuD_requirements",
+    ]
+]
+
+# A block's code: a library that depends on the variant, directly, through
+# the alias, through another library, and as data.
+py_library(
+    name = "uses_variant",
+    tags = ["manual"],
+    deps = [":own_base"],
+)
+
+py_library(
+    name = "uses_alias",
+    tags = ["manual"],
+    deps = [":pub"],
+)
+
+py_library(
+    name = "uses_library",
+    tags = ["manual"],
+    deps = [":uses_variant"],
+)
+
+py_library(
+    name = "uses_data",
+    data = [":own_base"],
+    tags = ["manual"],
+)
+
+[
+    rules_for_tests.block(
+        name = name,
+        block = "//framework_tests/private/sweeps:" + name,
+        exceptions = _EXCEPTIONS,
+        parameters_files = _PARAMETERS,
+        processes = ["gf180mcuD"],
+        tags = ["manual"],
+        deps = [code],
+    )
+    for name, code in [
+        ("no_library", ":uses_variant"),
+        ("no_library_alias", ":uses_alias"),
+        ("no_library_transitive", ":uses_library"),
+        ("no_library_data", ":uses_data"),
+    ]
+]
+
+[
+    fails_to_build_test(
+        name = name + "_test",
+        message = "//framework_tests/private/sweeps:%s: its code depends on %s, a variant that the sweep %s made, which no block's code can use" % (name, _VARIANT, _SWEEP),
+        target_under_test = ":" + name,
+    )
+    for name in [
+        "no_library",
+        "no_library_alias",
+        "no_library_transitive",
+        "no_library_data",
+    ]
+]
+
+license_check(name = "license_query")

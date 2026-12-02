@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A variant that claims a sweep's label: refused when the file loads, as the
+# public macro takes no `sweep` (check.sh).
+load("//ledare:ledare.bzl", "ledare_variant")
+
+ledare_variant(
+    name = "claimed",
+    block = "//blocks/inverter",
+    processes = ["gf180mcuD"],
+    sweep = "@@//framework_tests/private/sweeps:own",
+)

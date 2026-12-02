@@ -70,6 +70,15 @@ What belongs here, for any block:
 - the tools run on a real block, as `sweep_inverter_test` sweeps the inverter,
   and `sweep_buffer_test` the buffer from the arguments that its target writes,
   whose variant with a wider second stage places a cell that no target declares;
+- sweeps of a real block as Bazel targets (`ledare_sweep`), in
+  [`private/sweeps/`](private/sweeps/BUILD.bazel), a package of no special name:
+  the inverter at its own parameters, whose record's measurements are the
+  block's reports'; each edge that builds a block on another, refusing its
+  variant through an alias, a library and `data`; and that no wildcard runs
+  their tests. Two scripts there, run by hand as no test can run a build, hold
+  how its reader attributes each failure of sweeps whose reports fail by
+  stand-ins (`attribution/check.sh`), and that each way to claim a sweep's label
+  that fails when a BUILD file loads is refused (`forgeries/check.sh`);
 - what a check's reader makes of a real block's report that no fixture of
   Ledare's is like, as `buck_stage_forward_bias_test` holds the voltage check's
   statements of forward-biased junctions on the buck stage's;

@@ -38,6 +38,11 @@ def _values_impl(ctx):
         # which `kind` chooses; what it may set is checked here, on what it
         # states, from the block's provider and this target's own package.
         info = ctx.attr.block[LedareBlockInfo]
+
+        # Of no variant that a sweep made, which no variant is a variant of
+        # (ledare.bzl, `_swept_base`).
+        if info.sweep:
+            fail("%s: its block, %s, is a variant that the sweep %s made, which no variant can be a variant of: a sweep's variant is for exploring, and one to keep is a ledare_variant of the block that the sweep sweeps, at its parameters" % (ctx.label, info.block, info.sweep))
         if kind == "parameters":
             message = info.script.parameters_message
             descriptor_sets = [info.script.descriptors]

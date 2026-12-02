@@ -412,7 +412,9 @@ blocks and their variants.** Each block and variant declares
 `<name>_<check>_tests`, a `test_suite` with the check's tag
 (`ledare_check_<check>`) and no `tests`, which Bazel fills after the package
 loads with every test of the package with the tag, its other blocks' and
-variants' too, later ones included (`_check_suites` in ledare.bzl).
+variants' too, later ones included (`_check_suites` in ledare.bzl), but those
+tagged manual: a sweep's variant, whose tests are, declares none ("A sweep's
+variant is placed only by its own sweep's variants, ...", below).
 `//blocks:<check>_tests`, such as `signoff_tests` or `postlayout_tests`, names
 the suite of the block that each package under `blocks/` is named after, which
 each has. The aggregate discovers block packages, so adding a block or variant
@@ -1121,6 +1123,44 @@ the macro (a flag that the action would trust, where the rule's labels say it);
 the package of the target that the variant names (a variant, in another package,
 of a variant or an alias in the block's would set any field); the owner found by
 comparing modules (exact only by the label).
+
+**A sweep's variant is placed only by its own sweep's variants, checked on its
+provider at every edge that builds a block on another, and `ledare_sweep` alone
+makes a variant a sweep's (the lead's decision 4 on proposals/bazel_sweeps.md;
+its step 0).** `ledare_sweep`, which ledare/sweep/sweep.bzl gives any package,
+makes each of its variants through `_sweep_variant`, a private symbolic macro of
+ledare.bzl that shares `ledare_variant`'s implementation, whose `name` is
+`_sweep_block`, `_block` with `sweep`, the sweep's whole label,
+`native.package_relative_label(name)`, its repository's name included, which
+LedareBlockInfo carries and an alias forwards. Every edge that builds a block on
+another reads it, naming the variant and its sweep: a child, of `_block`,
+`_block_parameters` and `generator_file`, refused but of a variant of the same
+sweep; a variant's block, of `_block` and `_variant_block`, which the rules of a
+variant's parameters, their file and its requirements call, and of
+`ledare_values`, refused of any sweep, as a sweep makes each variant of the
+block itself, so that no target of a variant, built directly, reaches a sweep's
+variant around the check; and a block's code, `_block`'s `deps`, which
+`_depended_on` follows through `deps` and `data` at any depth, an alias's actual
+target among them. Its tests are tagged `manual`, so that no wildcard runs them,
+and it declares no suite of a check ("Generated checks have a tag per check
+...", above). Membership can't be forged: the public `ledare_variant` has no
+`sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
+`_sweep_block` are private to ledare.bzl, and `rules_for_tests.block`, `_block`,
+has no `sweep`; LedareBlockInfo's file loads from `//ledare/...` alone; two
+sweeps of one label are two targets of one name; and a sweep of the same name in
+another package or module has another label. A rule of a project's can still
+drop the provider, forwarding a variant's code alone, which is then no child and
+no variant's block. Until the proposal's step 1, a sweep's variant sets what any
+variant outside its block's package may. framework_tests/private/sweeps holds
+each edge and the forgeries that fail when a file loads. *Rejected:* visibility,
+as a variant's `name` unusable and its library private, which an alias in the
+sweep's package re-exported (the proposal's review); a public `sweep` attribute
+of `ledare_variant`, by which any consumer could claim a sweep's label and place
+its variants; `sweep` on `_block` itself, which `rules_for_tests` gives every
+package that loads ledare.bzl; a sweep's variants by their package's path, as
+`scratch/`'s, a convention of this repository's ("Ledare is a Bazel module that
+other projects use, ...", above); the sweep's package and name without its
+repository (a module's sweep at the same path would pass).
 
 **A block declines one of Ledare's estimates in its exceptions file
 (`estimate_decline`), with why, or gives its own figure in its place

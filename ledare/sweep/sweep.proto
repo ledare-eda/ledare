@@ -178,6 +178,53 @@ message VariantReport {
   // fail with too; empty if they could. Not the variant's error: its
   // checks run all the same.
   string undeclared_error = 13;
+
+  // Of a sweep of Bazel targets (`ledare_sweep`): each check whose report
+  // failed to build, at analysis or after, and whose report has no field
+  // of its own for why, DRC's and symmetry's, and the layout's, whose
+  // cells give the variant's size, by the check's field of this message
+  // ("layout" for the layout), to the words of its failure. The table
+  // shows `error` in that check's column, the size's for the layout, and
+  // lists the words under it; the variant's other columns stand. A check
+  // whose report has such a field holds its failure there: a report's
+  // `error`, an LVS report's `result`, a spec report's or the sign-off
+  // report's repeated `errors` (proposals/bazel_sweeps.md, "The table").
+  map<string, string> check_errors = 24;
+}
+
+// The targets of a sweep of Bazel targets, `ledare_sweep`'s
+// `<name>_manifest.txtpb`, which the macro writes, by which its reader,
+// `<name>_table`, reads a build's event file: the labels of its entries,
+// one a report, with their variants and checks, and of each variant's own
+// targets, whose failure is the variant's. The reader takes those labels
+// and no other, so that another sweep's targets in the same event file
+// are none of its, whatever their names.
+message SweepManifest {
+  // The sweep's label, as `str` of a Label gives it.
+  string sweep = 1;
+  string pdk = 2;
+  // In the order of the sweep's `variants`.
+  repeated string variants = 3;
+  repeated SweepEntry entries = 4;
+  repeated SweepOwnTarget own = 5;
+}
+
+// A sweep's entry: a test target whose default output is one report of a
+// variant, the table's entry in its row and its check's column.
+message SweepEntry {
+  // As `str` of a Label gives it.
+  string label = 1;
+  string variant = 2;
+  // The field of `VariantReport` that the report fills, or "layout".
+  string check = 3;
+}
+
+// A target of a variant's own: its `name`, its code without its layout's,
+// its parameters, their file and their values, and its requirements, every
+// one of which each of its reports needs.
+message SweepOwnTarget {
+  string label = 1;
+  string variant = 2;
 }
 
 // A module that another block's code made, placed at parameters that none
