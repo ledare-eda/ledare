@@ -1652,6 +1652,90 @@ fails_to_build_test(
     target_under_test = ":unlisted_exceptions_extract",
 )
 
+# A listed target's facts must be its own: an alias of another target's
+# facts in their place, `:ghost_facts` for `:real_facts`, is refused, alone
+# or beside the target whose facts it names.
+rules_for_tests.facts(
+    name = "real_facts",
+    exceptions = "@@//ledare/tests/known_failure_test:aliased_facts_exceptions",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    target = "real",
+    visibility = ["//ledare:__pkg__"],
+)
+
+alias(
+    name = "ghost_facts",
+    actual = ":real_facts",
+    tags = ["manual"],
+    visibility = ["//ledare:__pkg__"],
+)
+
+ledare_exceptions(
+    name = "aliased_facts_exceptions",
+    src = "synthetic_exceptions.txtpb",
+    tags = ["manual"],
+    targets = [":ghost"],
+)
+
+fails_to_build_test(
+    name = "aliased_facts_exceptions_test",
+    message = "aliased_facts_exceptions: targets lists :ghost, whose facts, :ghost_facts, are those of @@//ledare/tests/known_failure_test:real",
+    target_under_test = ":aliased_facts_exceptions",
+)
+
+ledare_exceptions(
+    name = "aliased_beside_real_exceptions",
+    src = "synthetic_exceptions.txtpb",
+    tags = ["manual"],
+    targets = [
+        ":ghost",
+        ":real",
+    ],
+)
+
+fails_to_build_test(
+    name = "aliased_beside_real_exceptions_test",
+    message = "aliased_beside_real_exceptions: targets lists :ghost, whose facts, :ghost_facts, are those of @@//ledare/tests/known_failure_test:real",
+    target_under_test = ":aliased_beside_real_exceptions",
+)
+
+# A shared target's name isn't a file's, which a `.txtpb` label names, and
+# its `src` is the file itself, not a filegroup of it.
+ledare_exceptions(
+    name = "named_like_a_file.txtpb",
+    src = "synthetic_exceptions.txtpb",
+    tags = ["manual"],
+    targets = [":real"],
+)
+
+fails_to_build_test(
+    name = "named_like_a_file_test",
+    message = "named_like_a_file.txtpb: a ledare_exceptions target's name mustn't end with .txtpb",
+    target_under_test = ":named_like_a_file.txtpb",
+)
+
+filegroup(
+    name = "wrapped_exceptions",
+    srcs = ["synthetic_exceptions.txtpb"],
+    tags = ["manual"],
+)
+
+ledare_exceptions(
+    name = "wrapped_src_exceptions",
+    src = ":wrapped_exceptions",
+    tags = ["manual"],
+    targets = [":real"],
+)
+
+fails_to_build_test(
+    name = "wrapped_src_exceptions_test",
+    message = "wrapped_src_exceptions: src (@@//ledare/tests/known_failure_test:wrapped_exceptions) must be a source .txtpb file of //ledare/tests/known_failure_test, named as itself, not @@//ledare/tests/known_failure_test:synthetic_exceptions.txtpb",
+    target_under_test = ":wrapped_src_exceptions",
+)
+
 # The voltage test's arguments of a block that lists shortfalls: the
 # mismatched block's, using synthetic_exceptions.txtpb, gets only its
 # `voltages` binary file on gf180mcuD; another check's and another process's

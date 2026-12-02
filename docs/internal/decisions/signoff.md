@@ -806,13 +806,18 @@ an item's `target` narrows its entry's).
   themselves, which depend on their extractions, and those on it. It fails for a
   target of its list whose facts name other exceptions or none, and each
   extraction fails for a shared target whose list lacks its own target, so the
-  readers are held both ways. Each target still extracts the file for itself,
-  its own entries on its own processes into its own files, which no other reader
-  shares: the shared target gives each extraction the file and every reader's
-  facts, against which the validator checks it, as it holds the file's `target:`
-  lines equal to its readers. So a file is read one way: where one target names
-  it directly and others through a shared target, each sees the others' lines as
-  targets that don't read it (`ledare/exceptions/tests.rs`,
+  readers are held both ways. A listed target's facts must name the target
+  itself (`_FactsInfo`'s `label`), so that an alias of another target's facts in
+  their place lists no target under another's name; a shared target's name
+  doesn't end with `.txtpb`, which a file's label does; and its `src` is the
+  source file itself, not a filegroup or an alias of it. Each target still
+  extracts the file for itself, its own entries on its own processes into its
+  own files, which no other reader shares: the shared target gives each
+  extraction the file and every reader's facts, against which the validator
+  checks it, as it holds the file's `target:` lines equal to its readers. So a
+  file is read one way: where one target names it directly and others through a
+  shared target, each sees the others' lines as targets that don't read it
+  (`ledare/exceptions/tests.rs`,
   `file_named_directly_and_through_a_shared_target_fails`). The extraction is
   `name_exceptions_extract`, which leaves `name_exceptions` free. A shared
   target is named after its file, `<stem>_shared_exceptions`, as

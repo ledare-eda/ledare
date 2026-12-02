@@ -88,6 +88,7 @@ file; ...").""",
         "exceptions": "The label of the exceptions that it names, a `.txtpb` file or a `ledare_exceptions` target, as a canonical string, or \"\" where it names none.",
         "has_layout": "Whether it has a layout.",
         "has_spec": "Whether it has a spec.",
+        "label": "The target's label, beside its facts' (`<target>_facts`), which a `ledare_exceptions` compares with the label that it lists, so that an alias in the facts' place names no other target.",
         "processes": "The target's processes, a list of PDK names.",
         "target": "The target's name in its package, as a file's `target:` lines name it.",
         "unfinished": "The processes on which it is declared unfinished.",
@@ -96,6 +97,7 @@ file; ...").""",
 
 def _facts_impl(ctx):
     return [_FactsInfo(
+        label = ctx.label.same_package_label(ctx.attr.target),
         target = ctx.attr.target,
         processes = ctx.attr.processes,
         has_layout = ctx.attr.has_layout,
@@ -137,22 +139,51 @@ _SharedExceptionsInfo = provider(
 )
 
 def _shared_exceptions_impl(ctx):
+    # A shared target is a target, not a file: a `.txtpb` label is a file that
+    # one target reads, which the macros tell apart by the extension.
+    if ctx.label.name.endswith(".txtpb"):
+        fail("%s: a ledare_exceptions target's name mustn't end with .txtpb, which names a file that one target reads: name it after its file, as `<stem>_shared_exceptions`" % ctx.label)
+
+    # Its file is a source file of the package, named as itself, not through
+    # a filegroup or an alias.
     src = ctx.file.src
     if (
         not src.is_source or
+        src.owner != ctx.attr.src.label or
         src.owner.repo_name != ctx.label.repo_name or
         src.owner.package != ctx.label.package
     ):
-        fail("%s: src (%s) must be a source .txtpb file of //%s" % (ctx.label, src.owner, ctx.label.package))
+        fail("%s: src (%s) must be a source .txtpb file of //%s, named as itself, not %s" % (
+            ctx.label,
+            ctx.attr.src.label,
+            ctx.label.package,
+            src.owner,
+        ))
+    if len(ctx.attr.targets) != len(ctx.attr.facts):
+        fail("%s: has %d targets and %d facts" % (ctx.label, len(ctx.attr.targets), len(ctx.attr.facts)))
     readers = {}
-    for target in ctx.attr.facts:
+    for declared, target in zip(ctx.attr.targets, ctx.attr.facts):
         facts = target[_FactsInfo]
-        if target.label.repo_name != ctx.label.repo_name or target.label.package != ctx.label.package:
+        label = Label(declared)
+        if label.repo_name != ctx.label.repo_name or label.package != ctx.label.package:
             fail("%s: targets lists %s, which isn't of //%s: a shared exceptions file's readers are of its package" % (
                 ctx.label,
-                target.label.same_package_label(facts.target),
+                label,
                 ctx.label.package,
             ))
+
+        # The facts that its derived label resolves to must be the listed
+        # target's own, so that an alias in the facts' place can't list
+        # another target under its name.
+        if facts.label != label:
+            fail("%s: targets lists :%s, whose facts, :%s_facts, are those of %s: a target's facts are its own `<target>_facts`" % (
+                ctx.label,
+                label.name,
+                label.name,
+                facts.label,
+            ))
+        if facts.target in readers:
+            fail("%s: targets lists :%s twice" % (ctx.label, facts.target))
         if facts.exceptions != str(ctx.label):
             fail("%s: targets lists :%s, which names %s: give it `exceptions = \":%s\"`, or take it out of targets" % (
                 ctx.label,
@@ -169,9 +200,13 @@ def _shared_exceptions_impl(ctx):
 _shared_exceptions = rule(
     implementation = _shared_exceptions_impl,
     attrs = {
-        # The facts of the targets that read the file, `<target>_facts`.
+        # The facts of the targets that read the file, `<target>_facts`, in
+        # the order of `targets`.
         "facts": attr.label_list(mandatory = True, allow_empty = False, providers = [_FactsInfo]),
         "src": attr.label(allow_single_file = [".txtpb"], mandatory = True),
+        # The canonical labels of the targets that read the file, as
+        # `ledare_exceptions` lists them, which their facts must name.
+        "targets": attr.string_list(mandatory = True),
     },
 )
 
@@ -180,6 +215,7 @@ def _ledare_exceptions_impl(name, visibility, src, targets, **kwargs):
         name = name,
         src = src,
         facts = [target.same_package_label(target.name + "_facts") for target in targets],
+        targets = [str(target) for target in targets],
         visibility = visibility,
         **kwargs
     )
