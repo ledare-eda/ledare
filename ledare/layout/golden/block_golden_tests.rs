@@ -43,6 +43,16 @@ fn the_arguments_are_read_strictly_as_flag_equals_value_and_update() {
     assert_eq!(options.drawing, ["gf180mcuD=_main/d"]);
     assert_eq!(options.cells, ["gf180mcuD=_main/c"]);
     assert_eq!(options.circuit, ["gf180mcuD=_main/k"]);
+    // The main repository's golden names no repository; another module's
+    // its own, which `--update` refuses (golden.rs's `run`).
+    assert_eq!(options.args.repository, "");
+    let options = parsed(strings(&[
+        "--source=cell/t.txtpb",
+        "--target=@@other+//cell:t",
+        "--repository=other+",
+    ]))
+    .unwrap();
+    assert_eq!(options.args.repository, "other+");
     // Values starting with `-`, holding spaces, or empty work when attached with `=`.
     let options = parsed(strings(&[
         "--source=-1",
@@ -844,6 +854,7 @@ fn non_utf8_data_flags_and_newline_args_are_distinct() {
     for (flag, valid) in [
         ("--source", "s"),
         ("--target", "//p:t"),
+        ("--repository", "other+"),
         ("--golden", "g"),
         ("--drawing", "gf180mcuD=_main/d"),
         ("--cells", "gf180mcuD=_main/c"),

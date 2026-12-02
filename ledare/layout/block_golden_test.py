@@ -700,6 +700,60 @@ class HandedOverTest(unittest.TestCase):
         )
         self.assertEqual(ran, [])
 
+    def test_an_update_of_another_modules_golden_is_refused(self) -> None:
+        # Its golden file isn't in the workspace that `bazel run` runs in, so
+        # `--update` is refused, status 2, in golden.rs's words, before an
+        # entry is drawn; without `--update` the repository is handed over.
+        def never() -> Iterator[block_golden.Entry]:
+            raise AssertionError("an entry drawn")
+            yield
+
+        args = block_golden.parser().parse_args(
+            [
+                "--source=cell/t.txtpb",
+                "--target=@@other+//cell:t",
+                "--repository=other+",
+                "--update",
+            ]
+        )
+        ran: list[object] = []
+        with (
+            mock.patch.object(subprocess, "run", lambda *a, **k: ran.append(a)),
+            contextlib.redirect_stdout(io.StringIO()) as printed,
+        ):
+            status = block_golden.handed_over(args, never(), [])
+        self.assertEqual(status, 2)
+        self.assertEqual(
+            printed.getvalue(),
+            "--update writes cell/t.txtpb into the workspace that bazel run runs in, "
+            "but @@other+//cell:t is of another module, @@other+, whose sources "
+            "aren't there: update its golden file in that module's own workspace\n",
+        )
+        self.assertEqual(ran, [])
+
+        args.update = False
+        handed: list[list[str]] = []
+
+        def run(argv: list[str], check: bool) -> subprocess.CompletedProcess[bytes]:
+            handed.append([str(word) for word in argv][1:-1])
+            return subprocess.CompletedProcess(argv, 0)
+
+        with mock.patch.object(subprocess, "run", run):
+            self.assertEqual(block_golden.handed_over(args, [], []), 0)
+        self.assertEqual(
+            handed,
+            [
+                [
+                    "--golden=",
+                    "--source=cell/t.txtpb",
+                    "--target=@@other+//cell:t",
+                    "--repository=other+",
+                    "--written=",
+                    "--dump=",
+                ]
+            ],
+        )
+
 
 if __name__ == "__main__":
     rest = fixture_goldens.configured(sys.argv[1:])

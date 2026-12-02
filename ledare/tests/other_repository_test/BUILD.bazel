@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# A block of another module's repository, as a project that uses Ledare
+# has, `@ledare_other_repository_fixture//cell:cell` (other_repository.bzl),
+# whose sources aren't in the workspace that `bazel run` runs in, the main
+# repository's: its checks' programs are held to carry none of its diagram
+# by the diagram's own file, and its stick edit and its golden test's
+# `--update`, which write into that workspace, refuse it.
+_CELL = "@ledare_other_repository_fixture//cell"
+
+# Its import guard forbids its diagram by its label, and its stick edit is
+# given its repository, which it refuses (cell_tools_test.py).
+genquery(
+    name = "cell_tools",
+    expression = "%s:cell_check_imports_test + %s:cell_stick_edit" % (_CELL, _CELL),
+    opts = ["--output=build"],
+    scope = [
+        _CELL + ":cell_check_imports_test",
+        _CELL + ":cell_stick_edit",
+    ],
+)
+
+py_test(
+    name = "cell_tools_test",
+    size = "small",
+    srcs = ["cell_tools_test.py"],
+    args = ["$(rlocationpath :cell_tools)"],
+    data = [":cell_tools"],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# A diagram of another repository is found by its label, whose file's short
+# path is its repository's, `../<repository>/cell/cell.stk`, where a path
+# from the workspace's root, `cell/cell.stk`, would match nothing.
+filegroup(
+    name = "carries_cell_diagram",
+    data = [_CELL + ":cell.stk"],
+)
+
+no_dependency_test(
+    name = "cell_diagram_found_test",
+    size = "small",
+    expected = True,
+    forbidden_targets = [_CELL + ":cell.stk"],
+    programs = [":carries_cell_diagram"],
+)
+
+# Its golden test's `--update`, run as `bazel run` runs it, in a workspace
+# that holds a file at the golden's path, refuses, as its arguments name its
+# repository, and writes nothing (cell_golden_update_test.py;
+# ledare/layout/golden/golden.rs, `run`).
+py_test(
+    name = "cell_golden_update_test",
+    size = "small",
+    srcs = ["cell_golden_update_test.py"],
+    data = [_CELL + ":cell_layout_golden"],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Its checks' programs carry none of its diagram, nor the sign-off file's
+# messages, nor a test's judging code, as a block of the main repository's.
+test_suite(
+    name = "cell_imports_tests",
+    tests = [
+        _CELL + ":cell_check_imports_test",
+        _CELL + ":cell_judging_imports_test",
+        _CELL + ":cell_signoff_imports_test",
+    ],
+)
+
+license_check(name = "license_query")

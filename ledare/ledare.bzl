@@ -4085,7 +4085,7 @@ def _ledare_block_impl(
         schematic = ":" + library + "_schematic",
         processes = processes,
         layout = has_layout,
-        layout_files = ["%s/%s" % (layout.package, layout.name)] if layout else [],
+        layout_file = layout,
         spec = spec,
         measurement_types = ":" + name + "_measurement_types" if spec else None,
         golden = layout_golden,
@@ -4156,8 +4156,13 @@ def _ledare_block_impl(
             python_version = PYTHON_VERSION,
             name = name + "_stick_edit",
             main_module = "ledare.layout.stick.edit",
+            # The diagram's path from the workspace's root, which the
+            # edit reads and writes in the workspace that `bazel run` runs
+            # in, and, of a block of another module, its repository, whose
+            # sources aren't there, which the edit refuses.
             args = [
                 "--source=%s/%s" % (layout.package, layout.name),
+            ] + _repository_arguments(layout) + [
                 "--stick-edit=$(rlocationpath %s)" % stick_edit,
                 "--descriptors=$(rlocationpath :%s_parameters_descriptors)" % name,
                 "--message=" + parameters_message,
@@ -7412,6 +7417,24 @@ def _check_golden_source(ctx, file):
         found,
     ))
 
+def _repository_arguments(label):
+    """`--repository=<name>` of a block of a repository other than the main one.
+
+    A program that writes a block's source file, `--update` of a golden test
+    or the stick edit's `--in-place`, joins its path to the workspace that
+    `bazel run` runs in, the main repository's, where another module's
+    sources aren't: given the repository, it refuses rather than write
+    another file there. None for the main repository's, so that their
+    arguments are as they were.
+
+    Args:
+      label: A label of the block's package.
+
+    Returns:
+      The arguments, a list of one or none.
+    """
+    return ["--repository=" + label.repo_name] if label.repo_name else []
+
 def _golden_arguments_impl(ctx):
     if ctx.file.golden:
         _check_golden_source(ctx, ctx.file.golden)
@@ -7426,7 +7449,7 @@ def _golden_arguments_impl(ctx):
         out = _arguments_file(ctx, [
             "--source=" + ctx.attr.source,
             "--target=" + ctx.attr.target,
-        ] + drawn.args + golden_args)
+        ] + _repository_arguments(ctx.label) + drawn.args + golden_args)
         return [DefaultInfo(
             files = depset([out]),
             runfiles = ctx.runfiles(files = [out] + drawn.files + golden),
@@ -7452,7 +7475,7 @@ def _golden_arguments_impl(ctx):
         "--layout=" + own.reference,
         "--source=" + ctx.attr.source,
         "--target=" + ctx.attr.target,
-    ] + [
+    ] + _repository_arguments(ctx.label) + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in files.items()
     ] + ["--changes=" + change for change in ctx.attr.changes] + placed.args + golden_args)
@@ -7581,6 +7604,16 @@ def layout_golden_test(
         tags = ["layout_golden"],
     )
 
+def _test_label(name):
+    """The label of the calling package's target `name`, as a golden names it.
+
+    `//<package>:<name>` of the main repository's, as it always was, and
+    the canonical label of another module's, whose golden test's `--update`
+    names it where it refuses.
+    """
+    label = native.package_relative_label(name)
+    return str(label) if label.repo_name else "//%s:%s" % (label.package, label.name)
+
 def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size):
     """A block's own golden test, `name`, which reads its layouts.
 
@@ -7618,7 +7651,7 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
         golden = golden,
         golden_spdx = golden_spdx,
         source = (golden.package + "/" if golden.package else "") + golden.name,
-        target = "//" + native.package_name() + ":" + name,
+        target = _test_label(name),
         tags = ["manual"],
         visibility = _private(),
     )
@@ -7887,7 +7920,7 @@ def _block_checks(
         unfinished = [],
         exceptions = None,
         cells_visibility = None,
-        layout_files = [],
+        layout_file = None,
         spec = True,
         measurement_types = None,
         unsimulated = {},
@@ -7937,10 +7970,12 @@ def _block_checks(
         that isn't finished, `name_library`'s.
       cells_visibility: `name_cells`'s, the block's `name`'s, which the
         blocks that may name it as a child see.
-      layout_files: The short path of the block's stick diagram or
-        procedural layout (`layout`), which `name_check_imports_test` holds
-        the programs of its checks to carry none of, nor what draws; none
-        for a variant, which can't know its block's.
+      layout_file: The Label of the block's stick diagram or procedural
+        layout (`layout`), which `name_check_imports_test` holds the
+        programs of its checks to carry none of, nor what draws, by the
+        file's own short path, which is another module's in its
+        repository's (`../<repository>/...`); None for a variant, which
+        can't know its block's, and for a block without a layout.
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep.
       measurement_types: The block's `name_measurement_types`, the
@@ -8351,7 +8386,7 @@ def _block_checks(
         # framework's actions' own.
         Label("//ledare/layout/stick:diagram"),
         Label("//ledare/layout/procedural:script"),
-    ] if layout_files else []
+    ] if layout_file else []
 
     # A block without a layout has no layout check's programs (`checking`),
     # but its spec checks' (`planners`) still build its code: the test holds
@@ -8362,8 +8397,7 @@ def _block_checks(
             size = "small",
             tags = ["ledare_check_check_imports"],
             programs = checking + planners,
-            forbidden = layout_files,
-            forbidden_targets = pdk_files + drawing,
+            forbidden_targets = pdk_files + drawing + ([layout_file] if layout_file else []),
             why = "The programs of its checks, which read what its layout's action drew and draw nothing, depend on its code without its layout's (name_schematic) and on its PDK's descriptor, no PDK file nor copy of the models (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\"; decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
             visibility = _package_default(),
         )

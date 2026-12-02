@@ -688,16 +688,18 @@ parameters that no target declares, the sweep and a standalone golden test
 (routing.md, "A tool that draws a diagram block at parameters that no target
 declares runs the same steps in its process, ..."). No program that draws
 nothing carries it: each block's `name_check_imports_test`, judged at analysis,
-holds that the programs of its checks carry neither the file nor what draws a
-diagram or a script (`//ledare/layout/stick:diagram`,
-`//ledare/layout/procedural:script`), nor the routing or CP-SAT, with which the
-routing's lowering, the program `lower`, solves
-(routing/lowering/solve/cpsat.h), nor any PDK's files or Ledare's copies of the
-models; and `name_planner_imports_test` that its spec checks' planners and
-reports' programs carry no scipy (netlists_and_simulation.md, "A spec check's
-simulations and reports are rules that read the block's ..."). So an edit of
-what draws reruns none of those programs. An unfinished block's `name_schematic`
-fails to build, as its `name` does, and its checks depend on
+holds that the programs of its checks carry neither the file, which it names by
+its label, so that it matches the file's own short path, which is
+`../<repository>/...` of another module's block, where a path from the
+workspace's root would match nothing, nor what draws a diagram or a script
+(`//ledare/layout/stick:diagram`, `//ledare/layout/procedural:script`), nor the
+routing or CP-SAT, with which the routing's lowering, the program `lower`,
+solves (routing/lowering/solve/cpsat.h), nor any PDK's files or Ledare's copies
+of the models; and `name_planner_imports_test` that its spec checks' planners
+and reports' programs carry no scipy (netlists_and_simulation.md, "A spec
+check's simulations and reports are rules that read the block's ..."). So an
+edit of what draws reruns none of those programs. An unfinished block's
+`name_schematic` fails to build, as its `name` does, and its checks depend on
 `name_library_schematic`. A block that uses another's code other than as a child
 depends on its `name_schematic` in `deps`, as the resistor preamp's bench
 extends the preamp's. No check draws the other block's cells (layout_library.md,
@@ -839,10 +841,14 @@ block's schema and its built files on each PDK, `name_<pdk>_parameters_binary`
 and `name_<pdk>_schematic_circuit` (ledare/layout/stick/edit.py): a merge's
 wires as the block stands them, and the result's checks. A variant's own actions
 read the edited diagram, and fail at its places where the edit breaks it there.
-*Rejected:* the edit made in every declared variant, which the block listed
-(`diagram_variants`: a BUILD can't see the variants declared after it or in
-other packages, and each variant's files were made in the tool's process from
-its parameters library).
+It edits the diagram in the workspace that `bazel run` runs in, the main
+repository's, so of a block of another module's repository, whose sources aren't
+there, the macro gives it the repository (`--repository`), and it refuses before
+it reads anything, rather than read and write the main repository's file at that
+path (//ledare/tests/other_repository_test). *Rejected:* the edit made in every
+declared variant, which the block listed (`diagram_variants`: a BUILD can't see
+the variants declared after it or in other packages, and each variant's files
+were made in the tool's process from its parameters library).
 
 <a id="block-schematic"></a>
 

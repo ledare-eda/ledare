@@ -79,7 +79,8 @@ const CHANGES: [&str; 6] = [
 /// Usage printed for `-h`/`--help` (exit 0) and before each command-line error
 /// (exit 2).
 const USAGE: &str = "usage: block_golden [-h] [--golden=GOLDEN] --source=SOURCE --target=TARGET \
-                     [--spdx-header=RLOCATION] [--update] [--written=WRITTEN] [--dump=DUMP] \
+                     [--repository=REPOSITORY] [--spdx-header=RLOCATION] [--update] \
+                     [--written=WRITTEN] [--dump=DUMP] \
                      [--drawing=PDK=RLOCATION] [--cells=PDK=RLOCATION] \
                      [--circuit=PDK=RLOCATION] [--entries=ENTRIES]";
 
@@ -226,6 +227,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                     "golden" => "--golden",
                     "source" => "--source",
                     "target" => "--target",
+                    "repository" => "--repository",
                     "spdx-header" => "--spdx-header",
                     "written" => "--written",
                     "dump" => "--dump",
@@ -261,6 +263,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                         }
                         match flag {
                             "--golden" => found.args.golden = value,
+                            "--repository" => found.args.repository = value,
                             "--spdx-header" => found.spdx_header_rlocation = value,
                             "--source" => {
                                 saw_source = true;

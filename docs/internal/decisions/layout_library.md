@@ -4300,38 +4300,42 @@ an alias of the Rust program //ledare/layout/golden:golden_update
 `bazel query`, builds them at once, and runs each with
 `bazel run <test> -- --update`, which writes its golden file into the source
 tree through `BUILD_WORKSPACE_DIRECTORY`; the change is committed with its
-golden files, so that its diff shows which layouts changed. A new block's test,
-which `ledare_block` makes and tags, or a framework test of size variants, which
-`layout_golden_test` tags, is found without a list to edit, once its golden file
-exists, empty where it is new (the opt-in's decision above). Running bazel
-inside `bazel run` works, as `bazel run` runs its binary once the command is
-done and Bazel's lock is free, and only `bazel run` gives a test the source tree
-to write into. `bazel run` refuses a sharded test, and an update needs every
-entry, so the tool runs each with `--test_sharding_strategy=disabled`. Target
-patterns after `--` narrow it to the tests under them (a pattern after `-` takes
-away, in order, as Bazel reads patterns), and the other arguments that start
-with `-`, such as `--local_resources=cpu=4`, are options that go to the inner
-`bazel build` and `bazel run`; `$BAZEL` names the bazel to run, such as
-bazelisk. A golden file that can't be parsed, such as one that a merge of two
-changes to what is drawn left conflicts in, fails its test, which says so, and
-`--update` writes it anew, as the merged golden file is what the merged code
-draws. The build goes on past a test that fails to build (`--keep_going`), as a
-block's own golden test does when its layout action can't draw the layout: the
-tool updates every test that built, then names each that didn't with the failed
-actions that the build's events (`--build_event_json_file`) give as its causes,
-and the last line of what each printed (a layout action's error), and fails.
-*Rejected:* stopping at a build that fails, as the tool did while golden tests
-drew their layouts and pinned one that can't be drawn by its error (one block's
-layout that can't be drawn would keep every other golden file from being
-written); a script outside Bazel (one more way of running things, which would
-query and run the tests through Bazel all the same); a list of the golden tests
-kept by hand (a new block's test would be missed until someone noticed);
-updating from `bazel test`, or from one test of every file (a test can't write
-into the source tree); a merge driver for golden files (each clone would have to
-set it up, and what it merged would still have to be checked against what the
-merged code draws); the tool's label moved with its program to `golden/` (every
-golden file's header names the command, so each would change, and every golden
-test rerun).
+golden files, so that its diff shows which layouts changed. That tree is the
+main repository's, so a golden test of another module's repository, whose golden
+file isn't there, is given its repository (`--repository`), and its `--update`
+refuses, status 2, before it draws or writes anything, rather than write the
+main repository's file at the golden's path
+(//ledare/tests/other_repository_test). A new block's test, which `ledare_block`
+makes and tags, or a framework test of size variants, which `layout_golden_test`
+tags, is found without a list to edit, once its golden file exists, empty where
+it is new (the opt-in's decision above). Running bazel inside `bazel run` works,
+as `bazel run` runs its binary once the command is done and Bazel's lock is
+free, and only `bazel run` gives a test the source tree to write into.
+`bazel run` refuses a sharded test, and an update needs every entry, so the tool
+runs each with `--test_sharding_strategy=disabled`. Target patterns after `--`
+narrow it to the tests under them (a pattern after `-` takes away, in order, as
+Bazel reads patterns), and the other arguments that start with `-`, such as
+`--local_resources=cpu=4`, are options that go to the inner `bazel build` and
+`bazel run`; `$BAZEL` names the bazel to run, such as bazelisk. A golden file
+that can't be parsed, such as one that a merge of two changes to what is drawn
+left conflicts in, fails its test, which says so, and `--update` writes it anew,
+as the merged golden file is what the merged code draws. The build goes on past
+a test that fails to build (`--keep_going`), as a block's own golden test does
+when its layout action can't draw the layout: the tool updates every test that
+built, then names each that didn't with the failed actions that the build's
+events (`--build_event_json_file`) give as its causes, and the last line of what
+each printed (a layout action's error), and fails. *Rejected:* stopping at a
+build that fails, as the tool did while golden tests drew their layouts and
+pinned one that can't be drawn by its error (one block's layout that can't be
+drawn would keep every other golden file from being written); a script outside
+Bazel (one more way of running things, which would query and run the tests
+through Bazel all the same); a list of the golden tests kept by hand (a new
+block's test would be missed until someone noticed); updating from `bazel test`,
+or from one test of every file (a test can't write into the source tree); a
+merge driver for golden files (each clone would have to set it up, and what it
+merged would still have to be checked against what the merged code draws); the
+tool's label moved with its program to `golden/` (every golden file's header
+names the command, so each would change, and every golden test rerun).
 
 **Budget a golden test by its entries, and one that draws by the time its layout
 takes to draw.** A block's golden, matching and spec checks read the layout that
