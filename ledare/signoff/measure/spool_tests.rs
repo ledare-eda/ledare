@@ -3,9 +3,11 @@
 
 //! Unit tests for [`crate::spool`]: lazy creation, anonymous unlinked files
 //! with no name on disk after creation, collision avoidance, length queries,
-//! repeated, interleaved, and multi-threaded concurrent positional copies
-//! through a bounded buffer, discard semantics, in-memory mode, and plain
-//! `std::io::Error` propagation.
+//! repeated and interleaved positional copies through a bounded buffer, that
+//! a `Bytes` may be shared between threads, discard semantics, in-memory
+//! mode, and plain `std::io::Error` propagation. The tests start no thread
+//! of their own, as a test target has one CPU
+//! (decisions/netlists_and_simulation.md, "In-process worker budgets").
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -165,12 +167,22 @@ impl Write for InterleavingWriter<'_> {
     }
 }
 
+/// A `Bytes` may be sent to and shared between threads, which its copies by
+/// explicit offset make safe: held at compile time, as a test target has one
+/// CPU and starts no thread to show it. The interleaved copies of
+/// `repeated_and_interleaved_copies_use_bounded_buffers` show that two copies
+/// of one spool share no cursor.
+const _: fn() = || {
+    fn shared<T: Send + Sync>() {}
+    shared::<Bytes>();
+};
+
 /// Multi-buffer spooled data reports its exact length without loading back,
 /// copies through chunks no larger than `COPY_BUFFER_BYTES`, and produces
-/// identical bytes across repeated, interleaved, and concurrent
-/// multi-threaded copies from multiple cloned handles.
+/// identical bytes across repeated and interleaved copies from several
+/// cloned handles.
 #[test]
-fn repeated_interleaved_and_concurrent_copies_use_bounded_buffers() {
+fn repeated_and_interleaved_copies_use_bounded_buffers() {
     let scratch = Scratch::new("spool_copy");
     let expected = pattern(3 * COPY_BUFFER_BYTES + 1379);
 
@@ -205,31 +217,6 @@ fn repeated_interleaved_and_concurrent_copies_use_bounded_buffers() {
     assert_eq!(sink.out, expected);
     assert_eq!(sink.peer_out, expected);
     assert!(sink.max_chunk > 0 && sink.max_chunk <= COPY_BUFFER_BYTES);
-
-    // Copy concurrently from four threads at once via cloned `Bytes` handles.
-    let barrier = std::sync::Barrier::new(4);
-    let results: Vec<Vec<u8>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..4)
-            .map(|_| {
-                let handle = first.clone();
-                let barrier = &barrier;
-                scope.spawn(move || {
-                    barrier.wait();
-                    let mut buf = Vec::new();
-                    let writer: &mut dyn Write = &mut buf;
-                    handle.copy_to(writer).expect("concurrent copy");
-                    buf
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| handle.join().expect("thread finished"))
-            .collect()
-    });
-    for copied in results {
-        assert_eq!(copied, expected);
-    }
 
     // A subsequent copy from `first` starts cleanly at offset 0 again.
     let mut again = Vec::new();

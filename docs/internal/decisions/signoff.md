@@ -834,7 +834,9 @@ reads (skipping unused waveform sequences) in the directory of the first
 declared `--readings` output, opened with `create_new` and unlinked immediately
 while keeping the open handle so no named file remains on disk outside that
 short create-to-unlink window to collide with an output or need cleanup on exit,
-and the OS reclaims the inode when the last handle closes. Each check's file is
+and the OS reclaims the inode when the last handle closes. Only a kill inside
+that window, or an unlink that fails, which fails the action, can leave an empty
+named file. Each check's file is
 assembled at the end using each spool's tracked byte length and positional reads
 (`FileExt::read_at`, with a per-copy offset so shared pieces can be copied
 repeatedly or concurrently without sharing a cursor) through a bounded 64 KiB

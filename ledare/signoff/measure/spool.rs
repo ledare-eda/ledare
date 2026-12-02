@@ -9,7 +9,9 @@
 //!   Each file is opened with `create_new` under a per-process, per-spool
 //!   name and unlinked immediately while its handle stays open, leaving no
 //!   named file on disk outside the short create-to-unlink window to collide
-//!   with an output or require cleanup on exit.
+//!   with an output or require cleanup on exit. An empty named file can be
+//!   left only by a kill inside that window or by an unlink that fails, which
+//!   is returned as an error.
 //! - [`Writer`] appends bytes either in memory ([`Writer::memory`]) or to a
 //!   lazily created anonymous spool ([`Writer::spooled`]), opening the file
 //!   only on the first non-empty write, and finalises them into a shared
