@@ -47,8 +47,12 @@ def _block_info_test_impl(ctx):
             "%s's children's circuits, which its schematic file reads" % info.block,
         )
     asserts.equals(env, ctx.attr.generator, info.generator.short_path, "%s's generator file, a variant's its block's" % info.block)
-    if ctx.attr.generator_identity:
-        asserts.equals(env, ctx.attr.generator_identity, info.generator_identity, "%s's generator's identity" % info.block)
+    asserts.equals(
+        env,
+        ctx.attr.generator.removesuffix(".binpb") + "_identity.binpb",
+        info.generator_identity.short_path,
+        "%s's generator's identity, beside its generator file" % info.block,
+    )
     asserts.equals(env, ctx.attr.spec, info.spec)
     asserts.equals(env, ctx.attr.layout or None, info.layout)
     asserts.equals(env, ctx.attr.layout_edit or None, info.layout_edit.executable.short_path if info.layout_edit else None, "%s's layout's edit" % info.block)
@@ -174,13 +178,9 @@ block_info_test = analysistest.make(
         # entries in `info.exceptions`.
         "exceptions": attr.string_list_dict(),
         # The short path of the block's generator file, which its `name`
-        # writes (`name_library` for a block that isn't finished); a
-        # variant's is its block's.
+        # writes (`name_library` for a block that isn't finished), and its
+        # identity's file beside it; a variant's are its block's.
         "generator": attr.string(mandatory = True),
-        # The identity of the block's generator (`generator_identity` in
-        # schematic/procedural/script.bzl), one for two blocks of one file
-        # where their files' paths differ; not checked if empty.
-        "generator_identity": attr.string(),
         # Dict from process to expected short path of `info.guideline_files`.
         "guideline_files": attr.string_dict(),
         # The short path of the block's stick diagram or procedural layout,

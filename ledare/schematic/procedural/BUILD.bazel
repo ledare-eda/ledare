@@ -289,12 +289,16 @@ py_test(
     ],
 )
 
-# The writer of a block's generator file, `<name>_generator.binpb`, which a
+# The writers of a block's generator file, `<name>_generator.binpb`, which a
 # block's rule runs, and the rule `generator_file` (script.bzl,
-# `generator_file_action`).
+# `generator_file_action`), and of its identity,
+# `<name>_generator_identity.binpb` (`generator_identity_action`).
 py_library(
     name = "generator_file_writer",
-    srcs = ["generator_file.py"],
+    srcs = [
+        "generator_file.py",
+        "generator_identity.py",
+    ],
     visibility = ["//visibility:private"],
     deps = [
         "//ledare:block_py_pb2",
@@ -306,6 +310,13 @@ py_library(
 py_binary(
     name = "generator_file",
     main_module = "ledare.schematic.procedural.generator_file",
+    python_version = PYTHON_VERSION,
+    deps = [":generator_file_writer"],
+)
+
+py_binary(
+    name = "generator_identity",
+    main_module = "ledare.schematic.procedural.generator_identity",
     python_version = PYTHON_VERSION,
     deps = [":generator_file_writer"],
 )

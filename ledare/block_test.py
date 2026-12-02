@@ -35,6 +35,7 @@ def _record(**given: str) -> SchematicGenerator.Generator:
         package="//identities",
         script="ledare/tests/chain_fixture/stage.schi.star",
         text="ports([])\n",
+        parameters_message="ledare.tests.chain_fixture.StageParameters",
         parameters_module="ledare.tests.chain_fixture.chain_fixture_pb2",
         parameters_class="StageParameters",
         host="_main/ledare/schematic/procedural/script_declarations",
@@ -59,6 +60,20 @@ def _chain_of(depth: int, package: str) -> SchematicGenerator:
         record.CopyFrom(_record(package=package, script=f"x/stage_{level}.schi.star"))
         if level + 1 < depth:
             record.children.add(field="below", generator=level + 1)
+    return table
+
+
+def _shared_of(depth: int, package: str) -> SchematicGenerator:
+    """A generator file of a hierarchy `depth` levels deep, each level
+    placing the one below it in two fields, 2 ** (depth - 1) places of the
+    deepest, in one flat table of a record per level."""
+    table = SchematicGenerator()
+    for level in range(depth):
+        record = table.generators.add()
+        record.CopyFrom(_record(package=package, script=f"x/level_{level}.schi.star"))
+        if level + 1 < depth:
+            record.children.add(field="left", generator=level + 1)
+            record.children.add(field="right", generator=level + 1)
     return table
 
 
@@ -92,6 +107,22 @@ class DescriptionPathTest(unittest.TestCase):
         self.assertEqual(
             "other/pkg/name_description.binpb",
             block.description_path("@other//pkg:name", "ledare+"),
+        )
+
+    def test_an_explicit_main_repository_is_the_main_one_from_anywhere(self) -> None:
+        """`@@//` and `@//` are the main repository's from any repository's
+        code, as Bazel resolves them, never the caller's: a description of
+        one name in the caller's repository doesn't win."""
+        for label in ("@@//blocks/ota:ota", "@//blocks/ota:ota", "@@//blocks/ota"):
+            for repository in ("", "ledare+"):
+                with self.subTest(label=label, repository=repository):
+                    self.assertEqual(
+                        "_main/blocks/ota/ota_description.binpb",
+                        block.description_path(label, repository),
+                    )
+        self.assertEqual(
+            "ledare+/pkg/name_description.binpb",
+            block.description_path("@@ledare+//pkg:name", "other+"),
         )
 
     def test_a_label_from_no_root_is_refused(self) -> None:
@@ -189,11 +220,74 @@ class IdentityTest(unittest.TestCase):
         assert isinstance(made, ScriptGenerator)
         self.assertEqual("x/stage_199.schi.star", made.script)
 
+    def test_a_deep_shared_hierarchy_is_read_at_its_size(self) -> None:
+        """A hierarchy 60 levels deep, each level placing the one below in
+        two fields, 2 ** 59 places of the deepest, is 60 records and 60
+        generators, the two fields of a level one object; no identity holds
+        its children's whole, which would grow with the places."""
+        made: Generator[Any] = block.generator(_shared_of(60, "//shared"))
+        depth = 1
+        while isinstance(made, ScriptGenerator) and made.children:
+            self.assertIs(made.children["left"], made.children["right"])
+            made = made.children["left"]
+            depth += 1
+        self.assertEqual(60, depth)
+
     def test_a_table_out_of_order_is_refused(self) -> None:
         table = _chain_of(2, "//disordered")
         table.generators[0].children[0].generator = 0
         with self.assertRaisesRegex(ValueError, "isn't after it in its table"):
             block.generator(table)
+
+    def test_a_field_named_twice_is_refused(self) -> None:
+        table = _chain_of(3, "//twice")
+        table.generators[0].children.add(field="below", generator=2)
+        with self.assertRaisesRegex(ValueError, "names its child below twice"):
+            block.generator(table)
+
+    def test_a_record_held_twice_is_refused(self) -> None:
+        """Two records of one content and one children's are one generator,
+        which the writer writes once, as a table of one place is."""
+        table = _chain_of(2, "//held_twice")
+        table.generators.add().CopyFrom(table.generators[1])
+        table.generators[0].children.add(field="other", generator=2)
+        with self.assertRaisesRegex(ValueError, "records 1 and 2 are one generator"):
+            block.generator(table)
+
+    def test_a_record_that_the_first_doesnt_reach_is_refused(self) -> None:
+        table = _chain_of(2, "//unreached")
+        table.generators.add().CopyFrom(_record(package="//unreached", script="x/y"))
+        with self.assertRaisesRegex(ValueError, "record 2, of x/y, is no generator"):
+            block.generator(table)
+        del table.generators[0].children[:]
+        with self.assertRaisesRegex(ValueError, "record 1, of x/stage_1.schi.star"):
+            block.generator(table)
+
+    def test_a_class_of_another_message_is_refused(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError,
+            "parameters are a ledare.tests.chain_fixture.ChainParameters, but "
+            "ledare.tests.chain_fixture.chain_fixture_pb2.StageParameters is a "
+            "ledare.tests.chain_fixture.StageParameters",
+        ):
+            block.generator(
+                _stage_generator(
+                    package="//message",
+                    parameters_message="ledare.tests.chain_fixture.ChainParameters",
+                )
+            )
+
+    def test_another_class_of_one_identity_is_refused(self) -> None:
+        """The identity names the parameters by their message, as the
+        build's does; a second record of it that names another class of the
+        message, which one build can't write, is refused."""
+        block.generator(_stage_generator(package="//classes"))
+        with self.assertRaisesRegex(
+            ValueError, "different classes of ledare.tests.chain_fixture"
+        ):
+            block.generator(
+                _stage_generator(package="//classes", parameters_module="elsewhere_pb2")
+            )
 
     def test_two_threads_that_load_one_identity_get_one_object(self) -> None:
         """The cache's read and its write are one step: threads that load a

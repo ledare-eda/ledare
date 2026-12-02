@@ -2271,13 +2271,15 @@ layout_action_test(
 # reads its children and its schematic's declarations, by which the
 # electromigration check's readings name the child that each instance
 # places, and gives each check its file; a child's generator it names by its
-# identity, to compare, and reads no generator file.
+# identity's file, an input, whose bytes it compares, and reads no generator
+# file.
 pool_actions_test(
     name = "mismatched_parent_readings_test",
     absent = ["--generator="],
     absent_inputs = ["_generator.binpb"],
     containing = [
-        "--child=mismatched|//ledare/tests/known_failure_test:mismatched|//ledare/tests/known_failure_test:ledare/tests/known_failure_test/mismatched.schi.star(ledare.tests.MinLengthParameters){}|",
+        "--child=mismatched|//ledare/tests/known_failure_test:mismatched|",
+        "/ledare/tests/known_failure_test/mismatched_generator_identity.binpb|",
         "--declarations=",
         "mismatched_parent_gf180mcuD_declarations.binpb",
         "--descriptor=",
@@ -2288,6 +2290,7 @@ pool_actions_test(
         "--simulation-manifest=",
         "--channel-manifest=",
     ],
+    inputs = ["ledare/tests/known_failure_test/mismatched_generator_identity.binpb"],
     mnemonic = "LedarePoolReadings",
     target_under_test = ":mismatched_parent_gf180mcuD_electromigration_readings",
 )

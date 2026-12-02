@@ -32,12 +32,16 @@ def _pool_actions_test_impl(ctx):
         for words in ctx.attr.absent_inputs:
             found = [f.short_path for f in action.inputs.to_list() if words in f.short_path]
             asserts.equals(env, [], found, "%s's %s has no input with %r" % (target.label, action.mnemonic, words))
+        for short_path in ctx.attr.inputs:
+            found = [f for f in action.inputs.to_list() if f.short_path == short_path]
+            asserts.true(env, len(found) > 0, "%s's %s takes %s as an input" % (target.label, action.mnemonic, short_path))
     return analysistest.end(env)
 
 # Tests that each of `target_under_test`'s actions of `mnemonic` has every
 # argument of `arguments`, an argument with each of `containing`, none that
-# holds any of `absent`, and no input, its program's runfiles among them,
-# whose path holds any of `absent_inputs`.
+# holds any of `absent`, every input of `inputs`, by its short path, and no
+# input, its program's runfiles among them, whose path holds any of
+# `absent_inputs`.
 pool_actions_test = analysistest.make(
     _pool_actions_test_impl,
     attrs = {
@@ -45,6 +49,7 @@ pool_actions_test = analysistest.make(
         "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(),
         "containing": attr.string_list(),
+        "inputs": attr.string_list(),
         "mnemonic": attr.string(mandatory = True),
     },
 )

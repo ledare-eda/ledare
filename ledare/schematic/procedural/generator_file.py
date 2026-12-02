@@ -44,7 +44,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ledare.block_pb2 import SchematicGenerator
+from ledare.block_pb2 import GeneratorIdentity, SchematicGenerator
 from ledare.descriptor_set import FILE_SET
 
 # The extensions of a schematic file (script.bzl, `SCHEMATIC_KINDS`).
@@ -96,7 +96,7 @@ def _held(outer: Any, name: str, message: str) -> str | None:
 # A record's content with its children by the keys of their records'
 # contents (`_keys`): equal for two records that are one generator, which
 # the table holds once.
-_Key = tuple[str, str, str, str, str, str, str, tuple[tuple[str, int], ...]]
+_Key = tuple[str, str, str, str, str, str, str, str, tuple[tuple[str, int], ...]]
 
 
 def _content(
@@ -106,6 +106,7 @@ def _content(
         record.package,
         record.script,
         record.text,
+        record.parameters_message,
         record.parameters_module,
         record.parameters_class,
         record.host,
@@ -114,21 +115,60 @@ def _content(
     )
 
 
+def _children(
+    table: Sequence[Any], index: int, local: Sequence[int], what: str
+) -> tuple[tuple[str, int], ...]:
+    """The children of `table`'s record at `index` by their fields, each by
+    its key, `local`'s, of the records after it, which the table must have
+    there; `what` names the table in an error."""
+    record = table[index]
+    for child in record.children:
+        if not index < child.generator < len(table):
+            raise GeneratorError(
+                f"{what} names its record {child.generator} as {record.script}'s "
+                f"child {child.field}, which isn't after it in its table"
+            )
+    return tuple((child.field, local[child.generator]) for child in record.children)
+
+
+def _order(root: int, edges: Sequence[tuple[tuple[str, int], ...]]) -> list[int]:
+    """The keys' reverse post-order from `root`, its children taken by field,
+    with no recursion: `root` first and every key before its children's."""
+    post: list[int] = []
+    seen = {root}
+    stack: list[tuple[int, int]] = [(root, 0)]
+    while stack:
+        found, next_child = stack[-1]
+        below = edges[found]
+        if next_child < len(below):
+            stack[-1] = (found, next_child + 1)
+            child = below[next_child][1]
+            if child not in seen:
+                seen.add(child)
+                stack.append((child, 0))
+        else:
+            stack.pop()
+            post.append(found)
+    return list(reversed(post))
+
+
 def generator(
     *,
     package: str,
     script: str,
     text: str,
+    message: str,
     parameters: tuple[str, str],
     children: Mapping[str, SchematicGenerator],
     host: str,
     finish: str,
 ) -> SchematicGenerator:
     """The generator file of the schematic file `script`, whose text is
-    `text`, of a block of `package`: its parameters' module and class,
-    `parameters`, its children's generator files by their fields, whose
-    records it takes, and the paths in the runfiles of its front end's
-    program, `host`, and the finish's, `finish`.
+    `text`, of a block of `package`: its parameters message's full name,
+    `message`, and its module and class, `parameters`, its children's
+    generator files by their fields, whose records it takes, and the paths
+    in the runfiles of its front end's program, `host`, and the finish's,
+    `finish`.
 
     Its table holds each distinct record once, the block's first and every
     record before its children's: each record's content is keyed by its
@@ -164,48 +204,23 @@ def generator(
             raise GeneratorError(f"the child {field}'s generator file has no generator")
         local: list[int] = [0] * len(table)
         for index in reversed(range(len(table))):
-            record = table[index]
-            for child in record.children:
-                if not index < child.generator < len(table):
-                    raise GeneratorError(
-                        f"the child {field}'s generator file names its record "
-                        f"{child.generator} as {record.script}'s child {child.field}, "
-                        "which isn't after it in its table"
-                    )
             local[index] = key(
-                record,
-                tuple(
-                    (child.field, local[child.generator]) for child in record.children
-                ),
+                table[index],
+                _children(table, index, local, f"the child {field}'s generator file"),
             )
         roots[field] = local[0]
     own = SchematicGenerator.Generator(
         package=package,
         script=script,
         text=text,
+        parameters_message=message,
         parameters_module=module,
         parameters_class=name,
         host=host,
         finish=finish,
     )
     root = key(own, tuple(sorted(roots.items())))
-    # The keys' reverse post-order from the block's, with no recursion.
-    post: list[int] = []
-    seen = {root}
-    stack: list[tuple[int, int]] = [(root, 0)]
-    while stack:
-        found, next_child = stack[-1]
-        below = edges[found]
-        if next_child < len(below):
-            stack[-1] = (found, next_child + 1)
-            child = below[next_child][1]
-            if child not in seen:
-                seen.add(child)
-                stack.append((child, 0))
-        else:
-            stack.pop()
-            post.append(found)
-    order = list(reversed(post))
+    order = _order(root, edges)
     index_of = {found: index for index, found in enumerate(order)}
     written = SchematicGenerator()
     for found in order:
@@ -214,6 +229,51 @@ def generator(
         del record.children[:]
         for field, child in edges[found]:
             record.children.add(field=field, generator=index_of[child])
+    return written
+
+
+def identity(message: SchematicGenerator) -> GeneratorIdentity:
+    """What the generator of the generator file `message` is one of: its
+    table with each record's identity alone, the package of the block
+    whose rule wrote it, its schematic file, its parameters message and its
+    children, each distinct identity once, in the reverse post-order of the
+    block's, as `generator` orders a table, so that two generator files of
+    one identity, whatever else they hold, have it in one set of bytes, and
+    its size grows with the hierarchy's distinct generators alone."""
+    table = message.generators
+    if not table:
+        raise GeneratorError("a generator file without a generator")
+    keys: dict[tuple[str, str, str, tuple[tuple[str, int], ...]], int] = {}
+    records: list[SchematicGenerator.Generator] = []
+    edges: list[tuple[tuple[str, int], ...]] = []
+    local: list[int] = [0] * len(table)
+    for index in reversed(range(len(table))):
+        record = table[index]
+        children = _children(table, index, local, "the generator file")
+        content = (
+            record.package,
+            record.script,
+            record.parameters_message,
+            children,
+        )
+        found = keys.get(content)
+        if found is None:
+            found = keys[content] = len(records)
+            records.append(record)
+            edges.append(children)
+        local[index] = found
+    order = _order(local[0], edges)
+    index_of = {found: index for index, found in enumerate(order)}
+    written = GeneratorIdentity()
+    for found in order:
+        record = records[found]
+        added = written.generators.add(
+            package=record.package,
+            script=record.script,
+            parameters_message=record.parameters_message,
+        )
+        for field, child in edges[found]:
+            added.children.add(field=field, generator=index_of[child])
     return written
 
 
@@ -246,6 +306,7 @@ def main(argv: Sequence[str]) -> int:
             package=args.package,
             script=args.name,
             text=args.script.read_text(encoding="utf-8"),
+            message=args.message,
             parameters=python_class(args.descriptors.read_bytes(), args.message),
             children={
                 field: SchematicGenerator.FromString(path.read_bytes())

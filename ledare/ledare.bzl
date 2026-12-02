@@ -16,7 +16,7 @@ load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareEx
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
-load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
+load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "signoff_block_files", "signoff_pdk_files", "spec_simulations", "symmetry_inputs", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
@@ -627,8 +627,8 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exem
     """The `--child` arguments of `children` on `pdk`, and their files.
 
     Each is `--child=<field>|<label>|<generator file>|<path>`, which
-    ledare/child.py reads, or `<generator identity>` in its place without
-    `generators`, after `prefix`; with `uses`, each followed by
+    ledare/child.py reads, or the generator's identity file in its place
+    without `generators`, after `prefix`; with `uses`, each followed by
     `--child-use=<field>|<spec>|<requirements path>`, the child's use,
     which the children test reads (`cooler`), the path empty when the
     parent is already exempt (`cooler_exempt`) or for a child that has no
@@ -650,11 +650,12 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exem
         so child requirements need not be passed or added to runfiles.
       generators: Whether the tool reads the children's generator files,
         which `files` then holds and `--child` names; else `--child` names
-        each child's generator by its identity (`generator_identity`), as
-        the pool's readings, a Rust program that builds no block, compare
-        them, so that two blocks of one generator are one to it and an
-        edit of a child's schematic that changes no circuit reruns none of
-        them.
+        each child's generator's identity file, which `files` holds
+        (`generator_identity_action` in
+        ledare/schematic/procedural/script.bzl), as the pool's readings, a
+        Rust program that builds no block, compare their bytes, so that two
+        blocks of one generator are one to it and an edit of a child's
+        schematic that changes no circuit reruns none of them.
 
     Returns:
       A struct of `args`, a list of arguments, and `files`, the children's
@@ -668,9 +669,9 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exem
         child = found.info
         check_process(child, pdk)
         file = child.parameters_files[pdk]
-        named = path(child.generator) if generators else child.generator_identity
-        args.append("--child=%s%s|%s|%s|%s" % (prefix, field, child.block, named, path(file)))
-        files += ([child.generator] if generators else []) + [file]
+        named = child.generator if generators else child.generator_identity
+        args.append("--child=%s%s|%s|%s|%s" % (prefix, field, child.block, path(named), path(file)))
+        files += [named, file]
         if uses:
             # A child has a spec, as a block without one can't be used.
             exempt = cooler_exempt or not child.layout
@@ -2598,12 +2599,8 @@ def _block_impl(ctx):
             finish = ctx.executable._finish,
             writer = ctx.executable._generator_writer,
         )
-        identity = generator_identity(
-            ctx.label,
-            ctx.file.script,
-            ctx.attr.parameters_type,
-            {field: target[LedareBlockInfo].generator_identity for field, target in ctx.attr.children.items()},
-        )
+        identity = ctx.actions.declare_file(ctx.label.name + "_generator_identity.binpb")
+        generator_identity_action(ctx, out = identity, generator = generator, writer = ctx.executable._identity_writer)
 
         diagram = struct(
             file = ctx.file.diagram,
@@ -3036,10 +3033,15 @@ def _block_description_impl(ctx):
         message = "ledare.BlockDescription",
         descriptor_sets = ctx.attr._block_proto[ProtoInfo].transitive_descriptor_sets,
     )
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, info.generator] + info.parameters_files.values() + info.requirements_files.values()),
-    )]
+    return [
+        DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(files = [out, info.generator] + info.parameters_files.values() + info.requirements_files.values()),
+        ),
+        # The generator's identity's file, for a test that compares two
+        # blocks' (ledare/tests/schi_block_test, `generator_identities_test`).
+        OutputGroupInfo(generator_identity = depset([info.generator_identity])),
+    ]
 
 # A block's or a variant's description, `<name>_description.binpb`, for
 # tests and tools, which ledare/block.py reads (`load`): from the

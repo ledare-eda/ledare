@@ -282,37 +282,6 @@ def generator_package(label):
         return "@@%s//%s" % (label.repo_name, label.package)
     return "//" + label.package
 
-def generator_identity(label, script, parameters_type, children):
-    """What a block's generator is one of, as text, which a program compares.
-
-    A program that compares generators and reads none takes it. The identity that ledare/block.py makes one object of (`identity`):
-    the package of the block whose rule writes the generator file
-    (`generator_package`), its schematic file, its parameters message and
-    its children's identities by their fields,
-    `<package>:<script>(<message>){<field>=<identity>,...}`. Two blocks of
-    a package on one file, of one message and children, as `ota` and
-    `ota_low_offset`, have one, and a variant its block's, as their files'
-    paths differ; the pool's readings name a child's generator by it
-    (`_child_arguments` in ledare/ledare.bzl), which no edit of a
-    schematic's text changes.
-
-    Args:
-      label: The Label of the target whose rule writes the generator file.
-      script: The File of its schematic file.
-      parameters_type: The full name of its parameters message.
-      children: Dict from a field of the parameters to the identity of the
-        child's generator that fills it in.
-
-    Returns:
-      The identity's text, which holds no `|`.
-    """
-    return "%s:%s(%s){%s}" % (
-        generator_package(label),
-        script.short_path,
-        parameters_type,
-        ",".join(["%s=%s" % (field, children[field]) for field in sorted(children)]),
-    )
-
 def generator_file_action(ctx, out, script, descriptors, parameters_type, children, front_end, finish, writer):
     """The action that writes a generator file, `out`.
 
@@ -363,9 +332,42 @@ def generator_file_action(ctx, out, script, descriptors, parameters_type, childr
         progress_message = "Writing the generator of the schematic of %{label}",
     )
 
+def generator_identity_action(ctx, out, generator, writer):
+    """The action that writes what a generator is one of, `out`.
+
+    A binary `ledare.GeneratorIdentity` (ledare/block.proto), written by
+    ledare/schematic/procedural/generator_identity.py from the generator
+    file `generator`: its table with each record's identity alone, the
+    package of the block whose rule wrote it, its schematic file, its
+    parameters message's full name and its children, each distinct identity
+    once, in an order of the identities alone. Two blocks of a package on
+    one file, of one message and children, as `ota` and `ota_low_offset`,
+    have one in one set of bytes, and a variant its block's, though their
+    generator files differ. A program that compares generators and reads
+    none, as the pool's readings (`_child_arguments` in ledare/ledare.bzl),
+    takes it as an input file: an edit of a schematic's text reruns this
+    action, whose output stays the same, and none of them; and its size
+    grows with the hierarchy's distinct generators, not with its places.
+
+    Args:
+      ctx: The context of the rule that writes it.
+      out: The File to write, declared.
+      generator: The File of the generator file (`generator_file_action`).
+      writer: The FilesToRunProvider of the writer, `generator_identity`.
+    """
+    ctx.actions.run(
+        executable = writer,
+        arguments = ["--generator=" + generator.path, "--output=" + out.path],
+        inputs = [generator],
+        outputs = [out],
+        mnemonic = "LedareGeneratorIdentity",
+        progress_message = "Writing the identity of the generator of %{label}",
+    )
+
 # The attributes of a rule that writes a generator file
-# (`generator_file_action`): the finish's program and the writer. A rule
-# names the front end of its schematic's kind itself.
+# (`generator_file_action`) and its identity (`generator_identity_action`):
+# the finish's program and the writers. A rule names the front end of its
+# schematic's kind itself.
 GENERATOR_FILE_ATTRS = {
     "_finish": attr.label(
         default = FINISH,
@@ -374,6 +376,11 @@ GENERATOR_FILE_ATTRS = {
     ),
     "_generator_writer": attr.label(
         default = "//ledare/schematic/procedural:generator_file",
+        executable = True,
+        cfg = "exec",
+    ),
+    "_identity_writer": attr.label(
+        default = "//ledare/schematic/procedural:generator_identity",
         executable = True,
         cfg = "exec",
     ),

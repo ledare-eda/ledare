@@ -20,8 +20,10 @@ import, as block code may read no files.
 
 A generator has one object in a process for each identity that its file
 states (`identity`): the package of the block whose rule wrote it, its
-schematic file, its parameters' message and its children's identities, which
-is what the module that the build wrote of a schematic file was of. So two
+schematic file, its parameters message's full name and its children's
+identities, which is what the module that the build wrote of a schematic file
+was of, and what the build's identity file states of it
+(ledare/schematic/procedural/generator_identity.py). So two
 blocks of one package on one schematic file (`ota` and `ota_low_offset`), of
 one message and children, share a generator, a block and its variants do,
 and a block of another package on the file has its own; and the comparisons
@@ -36,7 +38,7 @@ from __future__ import annotations
 import functools
 import importlib
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
@@ -55,13 +57,18 @@ M = TypeVar("M", bound=Message)
 # generator (script.bzl, `SCHEMATIC_KINDS`).
 _EXTENSIONS = (".schi.star", ".schi")
 
-# What a generator is one of, as `identity` gives it.
-Identity = tuple[str, str, str, str, tuple[tuple[str, ScriptGenerator[Any]], ...]]
+# What a generator is one of, as `identity` gives it: its children by
+# their objects, each its identity's one, which hash by their objects, so
+# that a key's size and its hash's cost grow with its own fields alone, at
+# any depth and with any sharing of a hierarchy.
+Identity = tuple[str, str, str, tuple[tuple[str, ScriptGenerator[Any]], ...]]
 
-# Each generator that this process has made, by its identity, which
-# `_LOCK` guards, so that two threads that load one identity at once get
-# one object.
+# Each generator that this process has made, by its identity, with what
+# its record held beside it, its text and its parameters' module and class,
+# which a second record of the identity must hold too; `_LOCK` guards both,
+# so that two threads that load one identity at once get one object.
 _GENERATORS: dict[Identity, ScriptGenerator[Any]] = {}
+_SOURCES: dict[Identity, tuple[str, str, str]] = {}
 _LOCK = threading.Lock()
 
 
@@ -75,15 +82,15 @@ def identity(
 ) -> Identity:
     """What the generator of `record`, whose children's generators are
     `children`, each its identity's one object, is one of: the package of
-    the block whose rule wrote it, its schematic file, its parameters'
-    module and class, and its children by their fields. The pool's readings
-    compare children by the same identity, as the build writes it
-    (script.bzl, `generator_identity`)."""
+    the block whose rule wrote it, its schematic file, its parameters
+    message's full name, and its children by their fields. The pool's
+    readings compare children by the same identity, which the build writes
+    from the generator file (script.bzl, `generator_identity_action`), so
+    the two can't disagree."""
     return (
         record.package,
         record.script,
-        record.parameters_module,
-        record.parameters_class,
+        record.parameters_message,
         tuple(sorted(children.items())),
     )
 
@@ -97,11 +104,18 @@ def _made(
     first, which is then returned, so that the cache's read and its write
     are one step."""
     key = identity(record, children)
+    source = (record.text, record.parameters_module, record.parameters_class)
     with _LOCK:
         found = _GENERATORS.get(key)
     if found is None:
         module = importlib.import_module(record.parameters_module)
         parameters_type = getattr(module, record.parameters_class)
+        if parameters_type.DESCRIPTOR.full_name != record.parameters_message:
+            raise ValueError(
+                f"{record.script}'s parameters are a {record.parameters_message}, "
+                f"but {record.parameters_module}.{record.parameters_class} is a "
+                f"{parameters_type.DESCRIPTOR.full_name}"
+            )
         name = PurePosixPath(record.script).name
         stem = next(
             (name.removesuffix(e) for e in _EXTENSIONS if name.endswith(e)),
@@ -119,12 +133,78 @@ def _made(
         )
         with _LOCK:
             found = _GENERATORS.setdefault(key, made)
-    if found.text != record.text:
+            published = _SOURCES.setdefault(key, source)
+    else:
+        with _LOCK:
+            published = _SOURCES[key]
+    if published[0] != source[0]:
         raise ValueError(
             f"two generators of {record.script} in {record.package} hold "
             "different texts of the file, which one build can't write"
         )
+    if published[1:] != source[1:]:
+        raise ValueError(
+            f"two generators of {record.script} in {record.package} name "
+            f"different classes of {record.parameters_message}, "
+            f"{'.'.join(published[1:])} and {'.'.join(source[1:])}"
+        )
     return found
+
+
+def _checked(table: Sequence[SchematicGenerator.Generator]) -> None:
+    """Refuses a table that no writer writes, before any generator of it is
+    made: a record's child that isn't a record after it, a field that a
+    record names twice, a record that is another's twice, by its content
+    and its children's, and a record that the first's hierarchy doesn't
+    reach; one pass from the last record up and one from the first down,
+    with no recursion."""
+    if not table:
+        raise ValueError("a generator file without a generator")
+    # A record's children by their indices, which, as no record after it
+    # is another's twice, stand for its children's content too.
+    keys: dict[tuple[object, ...], int] = {}
+    for index in reversed(range(len(table))):
+        record = table[index]
+        fields: set[str] = set()
+        for child in record.children:
+            if not index < child.generator < len(table):
+                raise ValueError(
+                    f"{record.script}'s child {child.field} is the generator file's "
+                    f"record {child.generator}, which isn't after it in its table"
+                )
+            if child.field in fields:
+                raise ValueError(
+                    f"{record.script}'s record {index} names its child "
+                    f"{child.field} twice"
+                )
+            fields.add(child.field)
+        content = (
+            record.package,
+            record.script,
+            record.text,
+            record.parameters_message,
+            record.parameters_module,
+            record.parameters_class,
+            record.host,
+            record.finish,
+            tuple(sorted((child.field, child.generator) for child in record.children)),
+        )
+        earlier = keys.setdefault(content, index)
+        if earlier != index:
+            raise ValueError(
+                f"the generator file's records {index} and {earlier} are one "
+                f"generator of {record.script}, which a table holds once"
+            )
+    reached = [False] * len(table)
+    reached[0] = True
+    for index, record in enumerate(table):
+        if not reached[index]:
+            raise ValueError(
+                f"the generator file's record {index}, of {record.script}, is no "
+                "generator that its first places, at any depth"
+            )
+        for child in record.children:
+            reached[child.generator] = True
 
 
 def generator(message: SchematicGenerator) -> ScriptGenerator[Any]:
@@ -133,23 +213,17 @@ def generator(message: SchematicGenerator) -> ScriptGenerator[Any]:
     its children's alike, built from the table's last record up, each
     child's before its parent's, with no recursion, so that no depth of a
     hierarchy limits it: the parameters' class imported from its module,
-    which the block's code carries."""
+    which the block's code carries. A table that no writer writes is
+    refused first (`_checked`)."""
     table = message.generators
-    if not table:
-        raise ValueError("a generator file without a generator")
+    _checked(table)
     made: list[ScriptGenerator[Any] | None] = [None] * len(table)
     for index in reversed(range(len(table))):
         record = table[index]
         children: dict[str, ScriptGenerator[Any]] = {}
         for child in record.children:
-            found = (
-                made[child.generator] if index < child.generator < len(table) else None
-            )
-            if found is None:
-                raise ValueError(
-                    f"{record.script}'s child {child.field} is the generator file's "
-                    f"record {child.generator}, which isn't after it in its table"
-                )
+            found = made[child.generator]
+            assert found is not None
             children[child.field] = found
         made[index] = _made(record, children)
     first = made[0]
@@ -192,10 +266,12 @@ def description_path(label: str, repository: str = "") -> str:
     """The path in the runfiles of the description of the block or variant
     `label`, "//blocks/ota:ota", "//blocks/ota", "@repo//pkg:name" or
     "@@<canonical>//pkg:name": its `<name>_description.binpb`, which
-    `:<name>_description` carries. `//` is `repository`'s, the canonical
-    name of the label's writer's repository, "" for the main repository,
-    `_main` in the runfiles; `@repo` stays its apparent name, which the
-    writer's repository's mapping resolves (`load`)."""
+    `:<name>_description` carries. `@@//` and `@//` are the main
+    repository's, `_main` in the runfiles, from any repository, as Bazel
+    resolves them; `//` is `repository`'s, the canonical name of the
+    label's writer's repository, "" for the main repository; `@repo` stays
+    its apparent name, which the writer's repository's mapping resolves
+    (`load`)."""
     written, separator, rest = label.partition("//")
     if not separator or not rest:
         raise ValueError(
@@ -207,7 +283,12 @@ def description_path(label: str, repository: str = "") -> str:
         name = package.rpartition("/")[2]
     if not name:
         raise ValueError(f"{label!r} names no target")
-    found = written.lstrip("@") or repository or "_main"
+    if written in ("@", "@@"):
+        found = "_main"
+    elif written:
+        found = written.lstrip("@")
+    else:
+        found = repository or "_main"
     directory = f"{found}/{package}" if package else found
     return f"{directory}/{name}_description.binpb"
 

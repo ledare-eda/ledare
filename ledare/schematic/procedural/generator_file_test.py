@@ -14,13 +14,14 @@ from typing import Any
 
 from python.runfiles import runfiles
 
-from ledare.block_pb2 import SchematicGenerator
+from ledare.block_pb2 import GeneratorIdentity, SchematicGenerator
 from ledare.descriptor_set import FILE_SET
 from ledare.runfiles import own_path
-from ledare.schematic.procedural import generator_file
+from ledare.schematic.procedural import generator_file, generator_identity
 from ledare.schematic.procedural.generator_file import (
     GeneratorError,
     generator,
+    identity,
     python_class,
 )
 
@@ -44,6 +45,7 @@ def _generator(**given: Any) -> SchematicGenerator:
         "package": "//blocks/cdac",
         "script": "blocks/cdac/cdac.schi.star",
         "text": _TEXT,
+        "message": "blocks.cdac.CdacParameters",
         "parameters": ("blocks.cdac.cdac_pb2", "CdacParameters"),
         "children": {},
         "host": _HOST,
@@ -101,6 +103,7 @@ class GeneratorTest(unittest.TestCase):
                         package="//blocks/cdac",
                         script="blocks/cdac/cdac.schi.star",
                         text=_TEXT,
+                        parameters_message="blocks.cdac.CdacParameters",
                         parameters_module="blocks.cdac.cdac_pb2",
                         parameters_class="CdacParameters",
                         host=_HOST,
@@ -208,6 +211,134 @@ class GeneratorTest(unittest.TestCase):
                 _generator(script=script)
 
 
+def _shared(depth: int, **given: Any) -> SchematicGenerator:
+    """A hierarchy `depth` levels deep, each level placing the one below it
+    in two fields, 2 ** (depth - 1) places of the deepest, written as the
+    build writes it, each level from its child's file; `given` changes
+    every level's arguments."""
+    below = _generator(script="blocks/x/level_0.schi.star", **given)
+    for level in range(1, depth):
+        data = below.SerializeToString(deterministic=True)
+        child = SchematicGenerator.FromString(data)
+        below = _generator(
+            script=f"blocks/x/level_{level}.schi.star",
+            children={"left": child, "right": child},
+            **given,
+        )
+    return below
+
+
+class IdentityTest(unittest.TestCase):
+    def test_a_records_identity_is_its_package_script_message_and_children(
+        self,
+    ) -> None:
+        leaf = _generator(script="blocks/x/leaf.schi.star")
+        parent = _generator(children={"a": leaf})
+        self.assertEqual(
+            GeneratorIdentity(
+                generators=[
+                    GeneratorIdentity.Generator(
+                        package="//blocks/cdac",
+                        script="blocks/cdac/cdac.schi.star",
+                        parameters_message="blocks.cdac.CdacParameters",
+                        children=[SchematicGenerator.Child(field="a", generator=1)],
+                    ),
+                    GeneratorIdentity.Generator(
+                        package="//blocks/cdac",
+                        script="blocks/x/leaf.schi.star",
+                        parameters_message="blocks.cdac.CdacParameters",
+                    ),
+                ]
+            ),
+            identity(parent),
+        )
+
+    def test_a_deep_shared_hierarchy_has_an_identity_of_its_generators(
+        self,
+    ) -> None:
+        """40 levels, each placing the one below in two fields, 2 ** 39
+        places of the deepest: the identity is a record per level, each
+        level's children one record, and its size grows with the levels
+        alone, as an identity that held each child's whole would double at
+        each."""
+        found = identity(_shared(40))
+        self.assertEqual(40, len(found.generators))
+        for index, record in enumerate(found.generators[:-1]):
+            self.assertEqual(
+                [("left", index + 1), ("right", index + 1)],
+                [(child.field, child.generator) for child in record.children],
+            )
+        size = len(found.SerializeToString(deterministic=True))
+        half = len(identity(_shared(20)).SerializeToString(deterministic=True))
+        self.assertLess(size, 3 * half)
+        self.assertLess(size, 4000)
+
+    def test_no_text_host_or_finish_changes_it(self) -> None:
+        """An edit of a schematic's text, which the generator file holds,
+        changes no byte of its identity, which a program that compares
+        generators takes, so that it doesn't rerun; nor do the programs'
+        paths."""
+        first = _shared(5)
+        second = _shared(5, text="ports([])\n", host="_main/x/host", finish="")
+        self.assertNotEqual(first, second)
+        self.assertEqual(
+            identity(first).SerializeToString(deterministic=True),
+            identity(second).SerializeToString(deterministic=True),
+        )
+
+    def test_a_package_script_or_message_changes_it(self) -> None:
+        base = identity(_shared(3))
+        for given in (
+            {"package": "//blocks/other"},
+            {"message": "blocks.cdac.Other"},
+        ):
+            with self.subTest(given=given):
+                self.assertNotEqual(base, identity(_shared(3, **given)))
+        self.assertNotEqual(
+            base, identity(_generator(children={"a": _shared(2), "b": _shared(2)}))
+        )
+
+    def test_records_of_one_identity_are_one(self) -> None:
+        """Two children of one identity whose records differ, by their
+        texts, are one record of the identity, which the loader would refuse
+        to load."""
+        parent = _generator(
+            children={
+                "a": _generator(script="blocks/x/leaf.schi.star"),
+                "b": _generator(script="blocks/x/leaf.schi.star", text="ports([])\n"),
+            }
+        )
+        self.assertEqual(3, len(parent.generators))
+        found = identity(parent)
+        self.assertEqual(2, len(found.generators))
+        self.assertEqual(
+            [("a", 1), ("b", 1)],
+            [(child.field, child.generator) for child in found.generators[0].children],
+        )
+
+    def test_its_program_writes_it(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            written = directory / "x_generator.binpb"
+            output = directory / "x_generator_identity.binpb"
+            shared = _shared(12)
+            written.write_bytes(shared.SerializeToString(deterministic=True))
+            code = generator_identity.main(
+                [f"--generator={written}", f"--output={output}"]
+            )
+            self.assertEqual(0, code)
+            self.assertEqual(
+                identity(shared).SerializeToString(deterministic=True),
+                output.read_bytes(),
+            )
+
+    def test_a_table_out_of_order_is_refused(self) -> None:
+        table = _shared(3)
+        table.generators[0].children[0].generator = 0
+        with self.assertRaisesRegex(GeneratorError, "isn't after it in its table"):
+            identity(table)
+
+
 class MainTest(unittest.TestCase):
     def _write(self, directory: Path, *more: str) -> tuple[int, Path]:
         script = directory / "procedural.schi.star"
@@ -247,6 +378,7 @@ class MainTest(unittest.TestCase):
                     package="//ledare/schematic/procedural",
                     script="ledare/schematic/procedural/procedural.schi.star",
                     text=_TEXT,
+                    message="ledare.procedural_test.ProceduralTestParameters",
                     parameters=(
                         "ledare.schematic.procedural.procedural_test_pb2",
                         "ProceduralTestParameters",

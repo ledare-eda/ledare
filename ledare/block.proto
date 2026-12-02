@@ -30,9 +30,13 @@ message SchematicGenerator {
     string script = 2;
     // The schematic file's text.
     string text = 3;
+    // The parameters message's full name, "blocks.ota.OtaParameters", by
+    // which a generator's identity names it, as the build's does
+    // (`GeneratorIdentity`).
+    string parameters_message = 9;
     // The Python module and class of the parameters message, protoc's
     // module of the file that defines it and the message's name:
-    // "blocks.ota.ota_pb2" and "OtaParameters".
+    // "blocks.ota.ota_pb2" and "OtaParameters", which the loader imports.
     string parameters_module = 4;
     string parameters_class = 5;
     // Its children's generators, sorted by field.
@@ -57,6 +61,35 @@ message SchematicGenerator {
   // deeper, and a generator that two places share is one record. Each
   // record's children come after it, so that a reader that builds them
   // from the last to the first has each child's before its parent's.
+  repeated Generator generators = 1;
+}
+
+// What a block's generator is one of, `<name>_generator_identity.binpb`,
+// which the block's rule extracts from its generator file
+// (ledare/schematic/procedural/generator_identity.py): its table with each
+// record's identity alone, the package of the block whose rule wrote it, its
+// schematic file, its parameters message's full name and its children, as
+// ledare/block.py makes one object of each (`identity`). Two blocks of one
+// generator, as `ota` and `ota_low_offset`, have one in one set of bytes,
+// whatever else their generator files hold; a program that compares
+// generators and reads none, as the pool's readings, reads it, which no edit
+// of a schematic's text changes.
+message GeneratorIdentity {
+  // A generator's identity, a record of the table, as
+  // `SchematicGenerator.Generator`'s fields of the same names.
+  message Generator {
+    string package = 1;
+    string script = 2;
+    string parameters_message = 3;
+    repeated SchematicGenerator.Child children = 4;
+  }
+
+  // The block's generator's identity first, then each that it places, at
+  // any depth, each distinct identity once, in the reverse post-order of
+  // the first, its children by field, each record's children after it: an
+  // order of the identities alone, so that one identity has one set of
+  // bytes, and a size that grows with the hierarchy's distinct generators,
+  // not with the places that share them.
   repeated Generator generators = 1;
 }
 

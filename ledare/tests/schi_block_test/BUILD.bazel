@@ -221,9 +221,6 @@ ledare_block(
         name = "%s_block_info_test" % block,
         block = "//ledare/tests/schi_block_test:" + block,
         generator = "ledare/tests/schi_block_test/%s_generator.binpb" % ("stage" if block == "stage_long" else block),
-        # One for the two blocks of the file, as the pool's readings compare
-        # them, though their generator files differ, and the variant's.
-        generator_identity = "//ledare/tests/schi_block_test:ledare/tests/schi_block_test/stage.schi(ledare.tests.schi_block_test.StageParameters){}",
         parameters_files = {pdk: "ledare/tests/schi_block_test/%s_%s_parameters.binpb" % (block, pdk) for pdk in _PDKS},
         parameters_type = "ledare.tests.schi_block_test.StageParameters",
         processes = _PDKS,
@@ -274,8 +271,6 @@ block_info_test(
         for pdk in _PDKS
     ]},
     generator = "ledare/tests/schi_block_test/chain_generator.binpb",
-    # Its child's identity within its own.
-    generator_identity = "//ledare/tests/schi_block_test:ledare/tests/schi_block_test/chain.schi(ledare.tests.schi_block_test.ChainParameters){stage=//ledare/tests/schi_block_test:ledare/tests/schi_block_test/stage.schi(ledare.tests.schi_block_test.StageParameters){}}",
     parameters_files = {pdk: "ledare/tests/schi_block_test/chain_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.schi_block_test.ChainParameters",
     processes = _PDKS,
@@ -332,6 +327,40 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+_IDENTIFIED = [
+    "stage",
+    "second_stage",
+    "stage_long",
+    "chain",
+]
+
+# Each block's generator's identity's file, which the block's rule wrote
+# beside its generator file, by its description's output group.
+[
+    filegroup(
+        name = "%s_generator_identity" % block,
+        srcs = [":%s_description_file" % block],
+        output_group = "generator_identity",
+    )
+    for block in _IDENTIFIED
+]
+
+# The identities, as the pool's readings compare them: one set of bytes for
+# the two blocks of stage.schi and the variant, and the chain's of its own
+# record and its child's.
+py_test(
+    name = "generator_identities_test",
+    size = "small",
+    srcs = ["generator_identities_test.py"],
+    args = ["--identity=%s=$(rlocationpath :%s_generator_identity)" % (block, block) for block in _IDENTIFIED],
+    data = [":%s_generator_identity" % block for block in _IDENTIFIED],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare:block_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )
