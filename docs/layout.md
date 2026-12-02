@@ -1676,12 +1676,17 @@ A parent's shape over a block on another layer that the block fills, its
 diffusion or its poly, or sky130A's li1, beyond the ring at its edge and its own
 shapes and pins, fails the parent's `finish`, which names both, as two blocks
 whose boxes overlap do; on `m1` to `m5` a short with the block's own shapes is
-the connection check's, and a space to them DRC's. The block's results hold its
-whole fill and nothing that a parent draws over it, and on a layer that it
-leaves open no fill, a parent's fill there included, as its sign-off says. A
-layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's
-li1 with m1). A block leaves a layer open only where every block that it places
-leaves it open too, which `finish` checks.
+the connection check's, and a space to them DRC's. But within a block that draws
+a MIM capacitor, a parent's metal on the capacitor's bottom plate's layer stands
+only on the block's own shapes and pins there, beyond the ring, which `finish`
+checks too, as it would join the plate to other metal into one plate, another
+capacitor's among it, whose top plates' area the decks cap (GF180MCU's
+MIMTM.11): land on such a block's pins from another layer, or join its plate
+beside it. The block's results hold its whole fill and nothing that a parent
+draws over it, and on a layer that it leaves open no fill, a parent's fill there
+included, as its sign-off says. A layer whose fill a PDK's mark keeps out with
+another's opens with it (SKY130's li1 with m1). A block leaves a layer open only
+where every block that it places leaves it open too, which `finish` checks.
 
 Where a parent's metal on `m1` to `m5` stands over a block, the block's fill in
 the parent's layout gives way to it: the parent leaves out, for that placement

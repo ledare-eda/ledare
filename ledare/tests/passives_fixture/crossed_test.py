@@ -188,19 +188,39 @@ class _Fill:
 
     def problems(self, removed: fill_removed_pb2.FillRemoved) -> list[str]:
         """What the placements' fill breaks, on each metal that the block's
-        own fill holds squares on: X2's that isn't the block's
-        whole fill where X2 stands; X1's that isn't a strict subset of it,
-        missing as many squares of each layer as `removed` counts, or that
-        stands within the generator's distance of the parent's metal."""
+        own fill holds squares on: X2's that isn't the block's whole fill
+        where X2 stands; X1's that isn't a strict subset of it, missing as
+        many squares of each layer as `removed` counts, or that stands within
+        the generator's distance of the parent's metal. And what `removed`
+        counts that the geometry can't hold: a placement or a layer counted
+        twice, squares of a layer that the block's own fill holds none of,
+        or of X2."""
         found: list[str] = []
         if sorted(self.placements) != list(_PLACEMENTS):
             return [f"the placements are {sorted(self.placements)}"]
-        counts = {
-            "/".join(step.name for step in p.path): {
-                layer.layer: layer.polygons for layer in p.removed
-            }
-            for p in removed.placements
-        }
+        counts: dict[str, dict[str, int]] = {}
+        for p in removed.placements:
+            path = "/".join(step.name for step in p.path)
+            if path in counts:
+                found.append(f"the report counts {path} twice")
+            layers = counts.setdefault(path, {})
+            for layer in p.removed:
+                if layer.layer in layers:
+                    found.append(f"the report counts {path} on {layer.layer} twice")
+                layers[layer.layer] = layers.get(layer.layer, 0) + layer.polygons
+        if sorted(counts) != list(_PLACEMENTS):
+            found.append(f"the report's placements are {sorted(counts)}")
+        for path, layers in counts.items():
+            for layer, polygons in layers.items():
+                if layer not in self.layers:
+                    found.append(
+                        f"the report counts {polygons} squares of {path} on {layer}, where "
+                        "the block's own fill holds none"
+                    )
+        if counts.get("X2"):
+            found.append(
+                f"the report counts X2's {counts['X2']}, which holds the whole fill"
+            )
         same, beside, euclidean = _DISTANCES[self.pdk.name]
         fewer = 0
         for metal in self.layers:
@@ -403,6 +423,20 @@ class CrossedTest(unittest.TestCase):
         library.write_gds(str(moved))
         found = _Fill(moved, _Files.block_gds, self.pdk).problems(self.removed)
         self.assertTrue(any(p.startswith("X2 on ") for p in found), found)
+
+    def test_a_report_of_squares_that_the_block_never_had_is_caught(self) -> None:
+        """The check above, of a copy of the fill's report that counts 37
+        squares of X1's on m4, which rc leaves open and holds no fill on
+        (the review's mutation of step 2), finds it."""
+        report = fill_removed_pb2.FillRemoved()
+        report.CopyFrom(self.removed)
+        (first,) = [p for p in report.placements if [s.name for s in p.path] == ["X1"]]
+        first.removed.add(layer="m4", polygons=37)
+        found = _Fill(_Files.gds, _Files.block_gds, self.pdk).problems(report)
+        self.assertIn(
+            "the report counts 37 squares of X1 on m4, where the block's own fill holds none",
+            found,
+        )
 
     def test_the_sign_off_lists_x1s_squares(self) -> None:
         report = report_pb2.SignoffReport.FromString(_Files.signoff.read_bytes())

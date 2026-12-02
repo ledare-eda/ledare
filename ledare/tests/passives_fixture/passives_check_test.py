@@ -554,6 +554,80 @@ class PassivesCheckTest(unittest.TestCase):
                 drawn = parent.draw(parameters, self.pdk, children)
                 self._verify(f"plate_straddle_{at}", drawn.schematic, drawn.cell)
 
+    def test_a_parents_metal_joins_no_placed_bottom_plates_within_their_blocks(
+        self,
+    ) -> None:
+        """Two placed MIM capacitors' blocks whose pins of their bottom
+        plates' net, vss, a parent joins on the plates' metal, m4 on
+        gf180mcuD, where MIMTM.11 holds the top plate's area on one merged
+        Metal4 to 10,000 um^2. Through both blocks, from pins inside them
+        (check_plate_bridge_inner.stk.star, the review's specimen of step 2,
+        two 75 um capacitors, 11,250 um^2 on one plate), the drawing refuses
+        it: within a block that draws a capacitor, a parent's metal on its
+        bottom plate's stands only on the block's own shapes and pins, as the
+        row's bound held it there before a parent routed over blocks on m1
+        to m5. From pins at the blocks' edges, below them
+        (check_plate_bridge.stk.star, 70 um capacitors), it draws it, and
+        the layout passes DRC and LVS."""
+        if self.pdk.name != "gf180mcuD":
+            self.skipTest("MIMTM.11 is gf180mcuD's")
+        for size, inner in ((75_000, True), (70_000, False)):
+            with self.subTest(size=size, inner=inner):
+                ports = '[inout("b"), ground("vss")'
+                devices = f'capacitor("C", "mim", a = "b", b = "vss", w = {size}, l = {size})\n'
+                joined = 'b = "b{k}", vss = "vss"'
+                if inner:
+                    ports += ', inout("p"), inout("n")'
+                    devices += (
+                        'capacitor("D", "mim", a = "p", b = "n", w = 6000, l = 6000)\n'
+                    )
+                    joined += ', p = "p{k}", n = "n{k}"'
+                cap = schematic_script(
+                    "plate_cap", f"ports({ports}])\n" + devices, module=__name__
+                )
+                parent_ports = '[inout("b1"), inout("b2"), ground("vss")'
+                if inner:
+                    parent_ports += (
+                        ', inout("p1"), inout("p2"), inout("n1"), inout("n2")'
+                    )
+                bridged = schematic_script(
+                    "plate_bridge",
+                    f"ports({parent_ports}])\n"
+                    + "".join(
+                        f'instance("X{k}", child("cap"), {joined.format(k=k)})\n'
+                        for k in (1, 2)
+                    ),
+                    children={"cap": cap},
+                    module=__name__,
+                )
+                child = self._script_layout(
+                    cap,
+                    "check_plate_inner.stk.star"
+                    if inner
+                    else "check_plate_legs.stk.star",
+                )
+                parent = self._script_layout(
+                    bridged,
+                    "check_plate_bridge_inner.stk.star"
+                    if inner
+                    else "check_plate_bridge.stk.star",
+                )
+                children = child_cells.drawn(
+                    bridged(NoParameters(), self.pdk), self.pdk, [child]
+                )
+                if inner:
+                    with self.assertRaisesRegex(
+                        diagram_drawer.DrawingRefused,
+                        r"m4 at \([^)]*\)-\([^)]*\) um is over X1 \(\S+\), whose MIM "
+                        r"capacitor's bottom plate "
+                        r"is on m4: within the block a parent's m4 stands only on its own "
+                        r"shapes and pins",
+                    ):
+                        parent.draw(NoParameters(), self.pdk, children)
+                    continue
+                drawn = parent.draw(NoParameters(), self.pdk, children)
+                self._verify(f"plate_bridge_{size}", drawn.schematic, drawn.cell)
+
     def _script_layout(
         self, schematic: Generator[Any], script: str
     ) -> script_drawer.ScriptLayout:

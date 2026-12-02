@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A MIM capacitor C of units, its legs down, its contacts its pins, a block
+that check_plate_bridge.stk.star places twice."""
+
+def layout():
+    """Place C's units with their legs down and export both terminals."""
+    place_rows([capacitor_units("c", "C", legs = "down")])
+    export("b", contacts("c", "b")[0])
+    export("vss", contacts("c", "vss")[0])

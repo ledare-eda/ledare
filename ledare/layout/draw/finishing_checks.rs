@@ -935,17 +935,27 @@ impl Finishing<'_, '_> {
             .iter()
             .map(String::as_str)
             .collect();
-        let problems = fill_exclusion::over_reserved(&cell, &reserving, rings, &crossed).map_err(
-            |o| match o {
-                fill_exclusion::Overflow::Negated => {
-                    self.raised("OverflowError", "Python int too large to convert to C long")
-                }
-                fill_exclusion::Overflow::Grown => self.raised(
-                    "OverflowError",
-                    "a coordinate past the 64 bits that a Rect or a Transform holds",
-                ),
-            },
-        )?;
+        // Each MIM capacitor's top plate's layer and its bottom plate's,
+        // whose metal stays held within a block that draws the capacitor.
+        let plates: Vec<(&str, &str)> = self
+            .inputs
+            .tech
+            .pdk()
+            .layout
+            .capacitors
+            .iter()
+            .map(|c| (c.plate.as_str(), c.bottom.as_str()))
+            .collect();
+        let problems = fill_exclusion::over_reserved(&cell, &reserving, rings, &crossed, &plates)
+            .map_err(|o| match o {
+            fill_exclusion::Overflow::Negated => {
+                self.raised("OverflowError", "Python int too large to convert to C long")
+            }
+            fill_exclusion::Overflow::Grown => self.raised(
+                "OverflowError",
+                "a coordinate past the 64 bits that a Rect or a Transform holds",
+            ),
+        })?;
         Ok(AssembledOverReserved {
             problems,
             boxes,
