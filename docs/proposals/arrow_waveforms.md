@@ -314,9 +314,10 @@ How the two kinds of entry are kept apart:
   every pool of the repository, and that a rebuild after it runs no
   `LedareSimulate` action. Every pool is planned again.
 
-For the slice: 15 stored entries in each pool, of 75 logical ones. In today's
-formats that alone makes its readings a fifth, 37.5 GB where they would have
-been 187.7 GB (*calculated*), and the readings action reads each result once.
+For the slice: 15 stored entries in each pool, of 75 logical ones. With the
+readings' protobuf extended by `same_as`, that alone makes its readings a fifth,
+37.5 GB where they would have been 187.7 GB (*calculated*), and the readings
+action reads each result once.
 
 ### The file
 
@@ -767,8 +768,8 @@ a step, the step's brief carries
    tool. Its crates' change to MODULE.bazel and their lockfiles is kept as a
    patch for step 2.
 1. **A pool's entries.** In today's formats, the readings' protobuf with a field
-   more, and with nothing of Arrow, so it can land while step 0 runs. Plans
-   every pool again and reruns every pool's readings and reports; reruns no
+   more, and with nothing of Arrow, so it waits for no other step. Plans every
+   pool again and reruns every pool's readings and reports; reruns no
    simulation. The Python that reads and builds readings in process, and the
    fixtures' generators and recordings, are carried with it while they stay.
 2. **The `waveforms` crate:** writer, reader, the limits above checked on
