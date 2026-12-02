@@ -312,7 +312,7 @@ after layout; 67.11° at the opposite `hl`, `ff`, −40 °C, 3.63 V corner), the
 lowest midpoint unity-gain frequency at `lh`, `ss`, 125 °C and 2.97 V (75.19
 MHz), the tightest rising slew rate at `lh`, `ss`, −40 °C and 3.63 V (94.86 V/µs
 against 90.75 V/µs, 4.5 % margin), and the longest extracted settling times
-43.775 ns rising (`hh`, `ss`, −40 °C, 3.63 V) and 31.225 ns falling (`lh`, `ss`,
+43.775 ns rising (`hh`, `ss`, 125 °C, 3.63 V) and 31.225 ns falling (`lh`, `ss`,
 125 °C, 3.63 V).
 
 The paragraphs and table below record the earlier passive-corner progression on
@@ -384,12 +384,13 @@ unit, 38.4017 fF, the pre-dummy picture's 33.5868 fF, the rows engine's 33.5817
 fF), beside CC's explicit MIM models. Three 3.9 µm RZ strips passed the native
 extraction of the rows engine's layout but, with that parasitic capacitance
 removed, the high-output phase margin was only 59.70° at `ll`, sf, 125 °C and
-1.98 V (2026-10-18). The 4.3 µm strips pass this conservative AC check over all
-four passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540
-operating points and 1260 passing expectations, without errors. In the quads'
-layout with CC in two units (2026-12-01) the minima are 62.26° at the midpoint,
-62.65° at the low endpoint and 61.76° at the high endpoint, all at `ll`, and the
-minimum midpoint bandwidth 73.24 MHz (`lh`), the candidate sweep's
+1.98 V (2026-10-18). In those runs, before the spec named the passive corners,
+the 4.3 µm strips passed this conservative AC check over the four non-typical
+passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540 operating
+points and 1260 passing expectations, without errors. In the quads' layout with
+CC in two units (2026-12-01) the minima are 62.26° at the midpoint, 62.65° at
+the low endpoint and 61.76° at the high endpoint, all at `ll`, and the minimum
+midpoint bandwidth 73.24 MHz (`lh`), the candidate sweep's
 `adopted_two_unit_cc`; with CC in one 14.615 × 26 µm unit in the quads' layout,
 its `selected_three_strip`, 38.4845 fF removed, 62.42°, 62.83° and 61.92°
 (`ll`), and 73.82 MHz (`lh`); in the single-row diagram's layout (2026-11-26)
@@ -414,7 +415,12 @@ the block's full tests — including all five passive corners on
 — with `bazel test //blocks/miller_ota:all`. The legacy
 [passive sweep](sweeps/sky130A_passives.txtpb) and `sky130_passive_sweep` tool
 were used before the spec named passive corners directly (and remain until the
-in-process sweep is removed). For example:
+in-process sweep is removed). Don't use them for the passive corners now: with
+`--passives` other than `typical`, the tool puts the chosen corner's models in
+place of the typical ones, while the spec still measures at `ll`, `lh`, `hl` and
+`hh` too, so its record holds the chosen corner twice, once labelled `tt`, and
+no typical passives. The block's own reports above are correctly labelled. For
+example, a sweep of sizes:
 
 ```sh
 bazel run //blocks/miller_ota:miller_ota_sweep -- blocks/miller_ota/sweeps/sky130A_1pf.txtpb --jobs=1 --workers=8

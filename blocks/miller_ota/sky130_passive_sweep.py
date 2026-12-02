@@ -4,10 +4,16 @@
 """Characterize the Miller OTA with SKY130's independent passive corners.
 
 This exploration tool uses the block's normal sweep and specification, its
-spec of data (miller_ota.spec), whose `output_swing` test checks the phase
-margin at the output's endpoints, whose conditions name no passive corner: it runs them
-with a passive corner of the descriptor's in place of the typical one. It
-leaves the ordinary block spec unchanged.
+spec of data (miller_ota.spec), and runs them with a passive corner of the
+descriptor's in place of the typical one. It leaves the ordinary block spec
+unchanged.
+
+It was written when the spec's conditions named no passive corner. They now
+do: `frequency_response`, `output_swing` and `slewing` measure at all five, so
+with `--passives` other than `typical` its record holds the chosen corner
+twice, once labelled `tt`, and no typical passives. The block's own reports
+measure every passive corner, correctly labelled. The tool goes with the
+in-process sweep (proposals/bazel_sweeps.md, step 3).
 """
 
 from __future__ import annotations
@@ -50,7 +56,10 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Run the Miller OTA sweep with SKY130 passive model corners. "
-            "Other arguments are forwarded to miller_ota_sweep."
+            "Other arguments are forwarded to miller_ota_sweep. Superseded: "
+            "the spec now measures every passive corner, so --passives other "
+            "than typical records the chosen corner twice, once labelled tt; "
+            "use the block's own reports (bazel test //blocks/miller_ota:all)."
         )
     )
     parser.add_argument(
