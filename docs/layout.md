@@ -2562,6 +2562,13 @@ else to show which layouts it changes:
   the test reads from what the block's layout action (`:<block>_<pdk>_layout`)
   drew, rather than drawing it again
   ([Keeping another layout](writing_a_block.md#keeping-another-layout)).
+- `layout_golden` names a file of the package, which must exist, as the test
+  reads it: a new golden is an empty file first, which `--update` writes.
+
+```sh
+touch my_blocks/ota/ota_layout_golden.txtpb
+bazel run //my_blocks/ota:ota_layout_golden -- --update
+```
 
 To include an SPDX notice in a layout golden, set `golden_spdx` alongside
 `layout_golden` on `ledare_block` or `ledare_variant`, or on

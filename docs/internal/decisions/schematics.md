@@ -821,25 +821,24 @@ parameters and, if it draws with one of its own, layout generator in its `srcs`,
 and the first block's library in its `deps` for the schematic and the bench.
 Declarations in one package can use each other's targets. Each file is in one
 block's `srcs`, so that it has one owner and one purity test; Bazel would accept
-a file in two (the macro's `exports_files` of it twice), so that is a
-convention, not a check. The generator and the layout generator are named by
-module, which the library provides, so they may be in another block's library in
-`deps`, as `ota_low_offset` uses the base OTA's schematic and bench, whose
-purity test checks them. `ledare_block` and `ledare_variant` make a target's
-golden test (`<name>_layout_golden`) when it sets `layout_golden =` (the OTAs'
-and the current mirror's are in `golden/`), so each opted-in target pins what
-its layout generator draws from its own sizes. The schematic's mirrored pairs
-come with it, so every variant's layout must mirror them, whether its target
-needs matching or not. *Rejected:* a block per size, as the current mirror's
-five were (each restated the block's generator, spec and layout, and had code,
-binaries and a purity test of no sources of its own); variants as parameter
-files under one block (one spec, one set of limits, and no checks at the
-variants' sizes); spec subclasses for another use (subclasses of a class with
-state are fragile); per-block variant macros, or a struct of a block's arguments
-(boilerplate in every block, and a package naming another package's sources); a
-package per variant (the variants' parameters and results apart from the block
-they size, which they are compared with); a copy of the schematic per variant
-(two drawings to keep alike).
+a file in two, so that is a convention, not a check. The generator and the
+layout generator are named by module, which the library provides, so they may be
+in another block's library in `deps`, as `ota_low_offset` uses the base OTA's
+schematic and bench, whose purity test checks them. `ledare_block` and
+`ledare_variant` make a target's golden test (`<name>_layout_golden`) when it
+sets `layout_golden =` (the OTAs' and the current mirror's are in `golden/`), so
+each opted-in target pins what its layout generator draws from its own sizes.
+The schematic's mirrored pairs come with it, so every variant's layout must
+mirror them, whether its target needs matching or not. *Rejected:* a block per
+size, as the current mirror's five were (each restated the block's generator,
+spec and layout, and had code, binaries and a purity test of no sources of its
+own); variants as parameter files under one block (one spec, one set of limits,
+and no checks at the variants' sizes); spec subclasses for another use
+(subclasses of a class with state are fragile); per-block variant macros, or a
+struct of a block's arguments (boilerplate in every block, and a package naming
+another package's sources); a package per variant (the variants' parameters and
+results apart from the block they size, which they are compared with); a copy of
+the schematic per variant (two drawings to keep alike).
 
 **A variant states its parameters as what differs from its block's, in files,
 and outside the block's package only the fields that the block exposes, which

@@ -4094,10 +4094,17 @@ without its shape's layer or net).
 parameters.** Setting `layout_golden = "<path>"` on `ledare_block` or
 `ledare_variant` creates `<name>_layout_golden` in its package: its layout on
 every PDK of its parameters, with the cells of the blocks it places, an entry
-per PDK, so that a reviewer reads its diff. Leaving `layout_golden` unset
-(`None`) omits `<name>_layout_golden` (and refuses `golden_spdx`). Within
-Ledare, pinning layouts across `blocks/` and framework tests is essential to
-verify that engine refactors, ports and lowering changes preserve geometry
+per PDK, so that a reviewer reads its diff. `<path>` names a file of the package
+that exists, which the test reads and `--update` writes: a new golden is an
+empty file first (`touch` it, then
+`bazel run :<name>_layout_golden -- --update`), which the golden's parser reads
+as one with no entries (ledare/layout/golden/golden.rs), as a label of a missing
+file fails the test's build (the user's decision of 2026-12-02,
+proposals/symbolic_block_macros.md, "Goldens"); `layout_golden_test` takes its
+file so too. Leaving `layout_golden` unset (`None`) omits `<name>_layout_golden`
+(and refuses `golden_spdx`). Within Ledare, pinning layouts across `blocks/` and
+framework tests is essential to verify that engine refactors, ports and lowering
+changes preserve geometry
 (`//framework_tests/private:blocks_layout_goldens_test` enforces that every
 layout target in the block packages aggregated by `//blocks:drc_tests` sets
 `layout_golden`). For downstream projects that author blocks on top of Ledare,
@@ -4121,14 +4128,18 @@ block's (blocks.md, "The double tail's procedural layout is a block of its own,
 `ledare_variant` (high ceremony and merge conflicts for downstream block
 authors); implicit opt-in by checking whether `<name>_layout_golden.txtpb`
 exists via `glob` (deleting or mistyping a golden file would silently disable
-the test); removing `layout_golden` from `ledare_block` and `ledare_variant`
-altogether (loses the fast path that reads the layout action's pre-drawn
-`Drawing` without redrawing, and removes opt-in pinning for frozen blocks);
-qualifying a block over a grid of its parameters, as a pcell is (the whole suite
-at every point, for sizes that nothing uses, or a grid that claims what only its
-points show); keeping size variants in the blocks' goldens, as they were (up to
-86 entries a block, which no reviewer reads, which pin no claim about the block,
-and whose cost took up to 16 shards).
+the test); finding the file that `layout_golden` names with `glob`, and giving
+the test none where it was missing, as the macros did until
+symbolic_block_macros.md's step 8 (a symbolic macro can't call `glob`, and the
+test said only when it ran that its file didn't exist yet); removing
+`layout_golden` from `ledare_block` and `ledare_variant` altogether (loses the
+fast path that reads the layout action's pre-drawn `Drawing` without redrawing,
+and removes opt-in pinning for frozen blocks); qualifying a block over a grid of
+its parameters, as a pcell is (the whole suite at every point, for sizes that
+nothing uses, or a grid that claims what only its points show); keeping size
+variants in the blocks' goldens, as they were (up to 86 entries a block, which
+no reviewer reads, which pin no claim about the block, and whose cost took up to
+16 shards).
 
 **A golden test reads what it pins from the block's target, and a block's own
 reads what its layout actions drew.** A block's golden test, which
@@ -4291,14 +4302,15 @@ an alias of the Rust program //ledare/layout/golden:golden_update
 tree through `BUILD_WORKSPACE_DIRECTORY`; the change is committed with its
 golden files, so that its diff shows which layouts changed. A new block's test,
 which `ledare_block` makes and tags, or a framework test of size variants, which
-`layout_golden_test` tags, is found without a list to edit. Running bazel inside
-`bazel run` works, as `bazel run` runs its binary once the command is done and
-Bazel's lock is free, and only `bazel run` gives a test the source tree to write
-into. `bazel run` refuses a sharded test, and an update needs every entry, so
-the tool runs each with `--test_sharding_strategy=disabled`. Target patterns
-after `--` narrow it to the tests under them (a pattern after `-` takes away, in
-order, as Bazel reads patterns), and the other arguments that start with `-`,
-such as `--local_resources=cpu=4`, are options that go to the inner
+`layout_golden_test` tags, is found without a list to edit, once its golden file
+exists, empty where it is new (the opt-in's decision above). Running bazel
+inside `bazel run` works, as `bazel run` runs its binary once the command is
+done and Bazel's lock is free, and only `bazel run` gives a test the source tree
+to write into. `bazel run` refuses a sharded test, and an update needs every
+entry, so the tool runs each with `--test_sharding_strategy=disabled`. Target
+patterns after `--` narrow it to the tests under them (a pattern after `-` takes
+away, in order, as Bazel reads patterns), and the other arguments that start
+with `-`, such as `--local_resources=cpu=4`, are options that go to the inner
 `bazel build` and `bazel run`; `$BAZEL` names the bazel to run, such as
 bazelisk. A golden file that can't be parsed, such as one that a merge of two
 changes to what is drawn left conflicts in, fails its test, which says so, and

@@ -212,7 +212,7 @@ Makes:
 
 "Spec" keeps its narrow meaning: the `.spec` file, a spec check (a run of
 the verification on a process, before layout or after it) and the
-`ledare_spec_tests` suites.""",
+`<block>_spec_tests` suites.""",
     implementation = _ledare_verification_impl,
     inherit_attrs = "common",
     attrs = {
