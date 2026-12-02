@@ -2566,7 +2566,8 @@ fn the_least_figure_to_suggest() {
     let expected_tail = format!(
         "Or, for the transients of a class on sky130A, a transient_figure entry in the target's \
          exceptions file, with why, which would hold the items over their DC figures over the \
-         activities' periods here, at the least:\n\
+         activities' periods here, at the least (where the file has an entry of the class on \
+         sky130A already, its peak and duty raised to these, as a second is refused):\n\
          transient_figure {{  # 3 items\n  \
          pdk: \"sky130A\"\n  \
          device_class: \"core\"\n  \
@@ -2584,7 +2585,8 @@ fn the_least_figure_to_suggest() {
     let expected_targeted_tail = format!(
         "Or, for the transients of a class on sky130A, a transient_figure entry in the target's \
          exceptions file, with why, which would hold the items over their DC figures over the \
-         activities' periods here, at the least:\n\
+         activities' periods here, at the least (where the file has an entry of the class on \
+         sky130A already, its peak and duty raised to these, as a second is refused):\n\
          transient_figure {{  # 3 items\n  \
          pdk: \"sky130A\"\n  \
          target: \"block\"\n  \

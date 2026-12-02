@@ -1533,8 +1533,9 @@ pub fn to_list(
         lines.push(format!(
             "Or, for the transients of a class on {}, a transient_figure entry in the target's \
              exceptions file, with why, which would hold the items over their DC figures over \
-             the activities' periods here, at the least:",
-            report.pdk
+             the activities' periods here, at the least (where the file has an entry of the \
+             class on {} already, its peak and duty raised to these, as a second is refused):",
+            report.pdk, report.pdk
         ));
         for (class, (peak, duty, count)) in least {
             if duty < 1.0 {
