@@ -227,8 +227,9 @@ and `m3` a grid: a column beside a row needn't keep `m3`'s space from diffusion
 that `m3` never meets. An object whose record says that it stands for no layer
 (`Object.no_layers`), which empty `layers` can't, as they are every layer, faces
 nothing: an order keeps nothing from it, and an order on a layer finds no shape
-of it there. A row of cells' bound would be such an object where it stood for no
-layer: the bound would keep nothing out, while the cells' own shapes on the
+of it there. A row of cells' bound is such an object on a PDK whose descriptor
+has no conductor or cut below the routing's metals, as the bound stands for
+those alone: the bound keeps nothing out, while the cells' own shapes on the
 routing's metals, objects of their layers, still keep routes their spaces
 ([layout.md, Rows of cells](layout.md#rows-of-cells)). An object's space of its
 own is by the layer of the route's shape that faces it, a metal's or a cut's: a

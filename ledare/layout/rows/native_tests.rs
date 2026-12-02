@@ -89,6 +89,7 @@ mod rows_of_cells {
     use crate::declarations::Transistors;
     use crate::declarations::{Half, Pins};
     use crate::fixtures::{cell_modules, descriptor, inverter, libraries};
+    use pdk_rust_proto::ledare::Pdk;
 
     /// Each placement's own digest, so that none lends another its
     /// measures.
@@ -144,7 +145,18 @@ mod rows_of_cells {
         change: impl FnOnce(&mut BTreeMap<String, cell_rust_proto::ledare::Library>),
         place: impl FnOnce(&Given<'_>) -> T,
     ) -> T {
-        let tech = tech(pdk);
+        given_varied(pdk, |_| {}, module, change, place)
+    }
+
+    /// [`given_changed`]'s, the PDK's descriptor changed by `vary`.
+    fn given_varied<T>(
+        pdk: &str,
+        vary: impl FnOnce(&mut Pdk),
+        module: &str,
+        change: impl FnOnce(&mut BTreeMap<String, cell_rust_proto::ledare::Library>),
+        place: impl FnOnce(&Given<'_>) -> T,
+    ) -> T {
+        let tech = varied(pdk, vary);
         let modules = cell_modules();
         let instances: BTreeMap<String, circuit_rust_proto::ledare::Instance> =
             match &modules[module].body {
@@ -642,6 +654,47 @@ mod rows_of_cells {
             .expect("the bound's layers");
         assert!(!bound.iter().any(|l| l == "via3" || l == "m3"), "{bound:?}");
         assert!(found.no_layers.is_empty());
+    }
+
+    #[test]
+    fn a_bound_stands_for_no_layer_on_a_descriptor_of_the_routing_s_layers_alone() {
+        // sky130A's descriptor with no cut but via1 to via4, so that its
+        // conductors, the layers that cuts join, are m1 to m5, and no
+        // electromigration limits, which name the cuts it lost: a legal
+        // descriptor with nothing below the routing's metals, where a row
+        // of cells' bound stands for no layer (`no_layers`), as an empty
+        // `layers` would stand for every layer and keep the routing off the
+        // whole row. Its cells' shapes on the routing's metals are still
+        // objects of their layers.
+        let routing = ["via1", "via2", "via3", "via4"];
+        let metal_only = |pdk: &mut Pdk| {
+            pdk.layout
+                .get_or_insert_default()
+                .cuts
+                .retain(|c| routing.contains(&c.name.as_str()));
+            pdk.signoff.get_or_insert_default().electromigration = Default::default();
+        };
+        let found = given_varied(
+            "sky130A",
+            metal_only,
+            "top",
+            |_| {},
+            |given| super::place(given, &[cells_row(&["X4"])], &[], None, &[], &[]),
+        )
+        .expect("placed");
+        assert_eq!(found.no_layers, BTreeSet::from(["row.stages".to_string()]));
+        assert_eq!(found.object_layers.get("row.stages"), Some(&Vec::new()));
+        assert!(
+            found.rows[0]
+                .metal
+                .iter()
+                .all(|(name, _)| found.object_layers.get(name).is_some_and(|l| !l.is_empty())),
+            "{:?}",
+            found.rows[0].metal
+        );
+        // On sky130A as it is, the bound stands for the layers below.
+        let sky = placed("sky130A", &[cells_row(&["X4"])]).expect("placed");
+        assert!(sky.no_layers.is_empty());
     }
 
     #[test]
