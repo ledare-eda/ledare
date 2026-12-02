@@ -1139,28 +1139,37 @@ sweep; a variant's block, of `_block` and `_variant_block`, which the rules of a
 variant's parameters, their file and its requirements call, and of
 `ledare_values`, refused of any sweep, as a sweep makes each variant of the
 block itself, so that no target of a variant, built directly, reaches a sweep's
-variant around the check; and a block's code, `_block`'s `deps`, which
-`_depended_on` follows through `deps` and `data` at any depth, an alias's actual
-target among them. Its tests are tagged `manual`, so that no wildcard runs them,
-and it declares no suite of a check ("Generated checks have a tag per check
-...", above). Membership can't be forged: the public `ledare_variant` has no
-`sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
-`_sweep_block` are private to ledare.bzl, and `rules_for_tests.block`, `_block`,
-has no `sweep`; LedareBlockInfo's file loads from `//ledare/...` alone; two
-sweeps of one label are two targets of one name; and a sweep of the same name in
-another package or module has another label. A rule of a project's can still
-drop the provider, forwarding a variant's code alone, which is then no child and
-no variant's block. Until the proposal's step 1, a sweep's variant sets what any
-variant outside its block's package may. framework_tests/private/sweeps holds
-each edge and the forgeries that fail when a file loads. *Rejected:* visibility,
-as a variant's `name` unusable and its library private, which an alias in the
-sweep's package re-exported (the proposal's review); a public `sweep` attribute
-of `ledare_variant`, by which any consumer could claim a sweep's label and place
+variant around the check; and a block's code, `_block`'s `deps`, which `_swept`
+follows at any depth through each attribute that forwards a dependency
+(`_FORWARDING`: `deps`, `data`, `srcs`, `tools`, `exports` and `runtime_deps`),
+a filegroup's sources and a genrule's tools among them, an alias's actual target
+too. `_swept` is an aspect of its own, apart from `_depended_on`, so that what
+the children and matching tests gather of a block's code, through `deps` and
+`data`, stays as it was; no action's inputs change, but Bazel's key of each
+binary's and test's repository mapping, which it writes in process, the same
+bytes. Its tests are tagged `manual`, so that no wildcard runs them, and it
+declares no suite of a check ("Generated checks have a tag per check ...",
+above). Membership can't be forged: the public `ledare_variant` has no `sweep`,
+which Bazel refuses when the file loads; `_sweep_variant` and `_sweep_block` are
+private to ledare.bzl, and `rules_for_tests.block`, `_block`, has no `sweep`;
+LedareBlockInfo's file loads from `//ledare/...` alone; two sweeps of one label
+are two targets of one name; and a sweep of the same name in another package or
+module has another label. A rule of a project's can still drop the provider,
+forwarding a variant's code alone, which is then no child and no variant's
+block. Until the proposal's step 1, a sweep's variant sets what any variant
+outside its block's package may. framework_tests/private/sweeps holds each edge
+and the forgeries that fail when a file loads. *Rejected:* visibility, as a
+variant's `name` unusable and its library private, which an alias in the sweep's
+package re-exported (the proposal's review); a public `sweep` attribute of
+`ledare_variant`, by which any consumer could claim a sweep's label and place
 its variants; `sweep` on `_block` itself, which `rules_for_tests` gives every
 package that loads ledare.bzl; a sweep's variants by their package's path, as
 `scratch/`'s, a convention of this repository's ("Ledare is a Bazel module that
 other projects use, ...", above); the sweep's package and name without its
-repository (a module's sweep at the same path would pass).
+repository (a module's sweep at the same path would pass); the library check by
+`_depended_on`, through `deps` and `data` alone, which a filegroup's `srcs`
+passed (the review of step 0), or with `srcs` and `tools` added to it, which
+would change what the children and matching tests gather.
 
 **A block declines one of Ledare's estimates in its exceptions file
 (`estimate_decline`), with why, or gives its own figure in its place

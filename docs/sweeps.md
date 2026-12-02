@@ -612,27 +612,42 @@ bazel run //scratch/sweeps/inverter:widths_table -- --events=/tmp/widths.json \
 bazel build //scratch/sweeps/inverter:widths_all
 ```
 
+With a remote cache or executor, add `--nobuild_event_json_file_path_conversion`
+to the build, so that the event file names each report by its local path, which
+the reader reads, rather than by its remote URI (`bytestream://...`); the
+reports are top-level outputs, which Bazel downloads by default
+(`--remote_download_outputs=toplevel`). The reader names a report that it can't
+read, in its column, never leaving it out without a word.
+
 The table has the sweep file's columns, its legends and its lists, and the
 record is a `ledare.SweepReport`, which `//ledare/spec:datasheet` renders, as
 the binary's are, but for its variants' `parameters`, which are each variant's
 `<name>_<variant>_<pdk>_parameters` target. A check whose report failed to build
 shows `error` in its column, and its words are in the record: in its report's
 `error`, an LVS report's `result` (its column `FAIL`), the sign-off report's
-`errors`, a spec report's errors, which the table lists under "Spec errors", or,
-for DRC, symmetry and the layout, whose cells give the variant's size, the
-record's `check_errors`, which it lists under "Check errors". The variant's
-other columns stand. A failure of one of the variant's own targets, its `name`,
-its parameters or its requirements, is the variant's error, once, its row. A
-solver stage that two variants' reports share is each one's failure. Each
-variant's reports and views are its targets, as a block's are:
+`errors`, or, for DRC, symmetry and the layout, whose cells give the variant's
+size, the record's `check_errors`, which the table lists under "Check errors". A
+spec check's report that failed to build shows `error` in its half of each
+measurement's cell, before or after layout, and its words are listed under "Spec
+errors"; where no variant's spec check built, which leaves no measurement's
+column, a `spec` column shows it. The variant's other columns stand. A failure
+of one of the variant's own targets, its `name`, its parameters or its
+requirements, is the variant's error, once, its row, where it kept every report
+of the variant from building; where some built, as a failed merge of its
+requirements leaves its layout's checks, it is the failure of each report that
+it kept. A solver stage that two variants' reports share is each one's failure.
+An entry that Bazel stopped for another reason than a failure, as `SKIPPED`,
+says so where its report didn't build. Each variant's reports and views are its
+targets, as a block's are:
 `bazel build //scratch/sweeps/inverter:widths_wn1p2um_wp3p0um_gf180mcuD_signoff_view`,
 `_parameters_view`, `_spec_view`, `_render`, `_drc_report`.
 
 A sweep's variant is for exploring, not for use: no block may name it as a
 child, no variant may be of it, and no block's code may depend on it, through an
-alias or a library too, which the build refuses, naming the sweep. Its tests are
-tagged `manual`, so that `bazel test //...` runs none of them; each runs by its
-label. To keep a variant, declare it with `ledare_variant` (see "Variants" in
+alias, a library, its data, a filegroup or a genrule's tools too, which the
+build refuses, naming the sweep. Its tests are tagged `manual`, so that
+`bazel test //...` runs none of them; each runs by its label. To keep a variant,
+declare it with `ledare_variant` (see "Variants" in
 [writing_a_block.md](writing_a_block.md#variants)), or adopt it
 ([Adopting a variant](#adopting-a-variant)).
 

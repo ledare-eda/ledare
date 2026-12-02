@@ -45,21 +45,34 @@ them so; the macro takes `has_layout`, as a variant states it, to sweep a block
 without a layout (not Decision 6's `layout = False`); the manifest is a
 `ledare.SweepManifest`, `<name>_manifest.txtpb`, which the reader carries; the
 layout is an entry of its own, whose cells give the size and whose failure is
-the size's `error`; a failed action of a variant's own target, as its values'
-merge of a field that the block doesn't expose, is the variant's error too, as
-its analysis failure is; `sweep` is on a rule of its own, `_sweep_block`, as
-`rules_for_tests` gives `_block` to every package; `generator_file`'s children
-and `ledare_values`' block are checked too; the constructor inherits
+the size's `error`; the failure of a variant's own target, its analysis or its
+action, as its values' merge of a field that the block doesn't expose, is the
+variant's error where no report of the variant built, and otherwise the failure
+of each report that it kept, as a failed merge of its requirements leaves its
+layout's checks (the review); a spec report that failed to build is `error` in
+its half of each measurement's cell, and a `spec` column where no measurement's
+is left; the reader keeps Bazel's reason for an entry that it stopped without a
+failure, as `SKIPPED`, keys each cause by its event's kind, label and
+configuration, and names a report that built but that it can't read, as a remote
+cache's `bytestream://` one; `sweep` is on a rule of its own, `_sweep_block`, as
+`rules_for_tests` gives `_block` to every package; a block's code is checked by
+an aspect of its own, `_swept`, through every attribute that forwards a
+dependency, a filegroup's `srcs` and a genrule's `tools` among them, apart from
+`_depended_on`, whose gathering stays as it was; `generator_file`'s children and
+`ledare_values`' block are checked too; the constructor inherits
 `ledare_variant`'s attributes, which `ledare_sweep` states each of; the edges
 are refused by the rules that the macros use, made manual, as a refused
 `ledare_block` would fail `bazel build //...`; and the forgeries that fail when
 a BUILD file loads and the attribution of a build's failures are held by two
 scripts run by hand, as no test can load such a file or run a build, beside unit
-tests of the reader of event files shaped as Bazel 9.3.3's. The record's
-variants have no `parameters`, which each variant's `_parameters` target holds;
-`volts` counts against the swept block's figures for its transients, as the
-in-process sweep does. The case of a sweep of the same name in another package
-placing another sweep's child waits on step 1's `children`.
+tests of the reader of event files shaped as Bazel 9.3.3's: the forgeries in a
+temporary copy of the checkout, and the attribution on a fixture that is its
+package's BUILD file for the script's run alone, so that no wildcard builds its
+variants. The record's variants have no `parameters`, which each variant's
+`_parameters` target holds; `volts` counts against the swept block's figures for
+its transients, as the in-process sweep does. The case of a sweep of the same
+name in another package placing another sweep's child waits on step 1's
+`children`.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 
