@@ -1890,57 +1890,62 @@ the whole layout, the cell's own shapes and its placed cells' at any depth where
 they stand, merges it, and refuses each piece whose top plate passes the limit
 (layout/finish/shared_plates.rs, the step `shared_plates`, which runs where a
 descriptor states a limit). The refusal names the piece's layer and box, its top
-plate's area, each instance's part of it, the cell's own too, so that a reader
-finds the blocks and capacitors that the piece joins, and the limit with its
-rule. It measures as the PDK's mim_b.rb does: Metal4, drawn and dummy (46/0 and
-46/4), merged; each polygon of it that touches FuseTop; and of each, FuseTop
-merged and cut to the polygon (`fusetop.and(polygon).area`), refused past 10,000
-µm² (`> 10_000`), the limit itself allowed, as the deck's own fixture of
-MIMTM.11 holds. A probe of the deck through the DRC package's runner, on GDS
-written for it, flat and in placed cells (ten cases, a scratch script's on main
-`06d6f9063`, 2026-12-02), found MIMTM.11 on two 6,000 µm² top plates whose
-Metal4 overlapped, abutted, met at a corner alone, as KLayout merges a layer, or
-was joined by a strap of drawn or dummy Metal4; and none where it stood 1.2 µm
-apart, at 10,000 µm² exactly, where 45 µm of each 60 µm wide FuseTop stood over
-the joined Metal4 (9,000 µm² of 12,000), or where two FuseTops overlapped by
-half (9,000 µm² merged). So `finish` joins shapes that overlap, abut or meet at
-a corner, counts each top plate's part over a piece alone, and counts
-overlapping top plates once, and shared_plates_tests.rs holds each of those
-cases. A layout's fill, drawn after `finish`, joins no piece and adds none to
-one: the generator keeps its squares its space from every drawn metal (on
-GF180MCU's Metal4 1.2 µm) and out of every MIM capacitor (the fill exclusion
-over its bottom plate, "MIM capacitors keep the foundry's fill out from under
-them."), and the extraction refuses a square that touches a conductor, so the
-drawn metal's pieces are the deck's. The check is cheap where most layouts are:
-it reads no placed cell's shapes where neither the cell nor any cell that it
-places draws a top plate, and else walks the placed cells' shapes once, keeping
-the plates' two layers, then sorts the bottom plate's shapes and pairs those
-whose spans meet across x. SKY130's rules cap no merged bottom plate (its
-capm.12 caps each top plate alone, and capm.2b spaces two plates apart), so
-sky130A's descriptor states no limit and nothing is measured there.
-passives_check_test's
+plate's area, the limit with its rule, and each instance's coverage of the
+piece, the cell's own too, which may overlap another's, so that a reader finds
+the blocks and capacitors that the piece joins; where one instance's coverage
+alone passes the limit, it asks for that top plate smaller or its bottom plate
+split, as keeping plates apart can't help. It measures as the PDK's mim_b.rb
+does: Metal4, drawn and dummy (46/0 and 46/4), merged; each polygon of it that
+touches FuseTop; and of each, FuseTop merged and cut to the polygon
+(`fusetop.and(polygon).area`), refused past 10,000 µm² (`> 10_000`), the limit
+itself allowed, as the deck's own fixture of MIMTM.11 holds. A probe of the deck
+through the DRC package's runner, on GDS written for it, flat and in placed
+cells (ten cases, a scratch script's on main `06d6f9063`, 2026-12-02), found
+MIMTM.11 on two 6,000 µm² top plates whose Metal4 overlapped, abutted, met at a
+corner alone, as KLayout merges a layer, or was joined by a strap of drawn or
+dummy Metal4; and none where it stood 1.2 µm apart, at 10,000 µm² exactly, where
+45 µm of each 60 µm wide FuseTop stood over the joined Metal4 (9,000 µm² of
+12,000), or where two FuseTops overlapped by half (9,000 µm² merged). So
+`finish` joins shapes that overlap, abut or meet at a corner, counts each top
+plate's part over a piece alone, and counts overlapping top plates once, and
+shared_plates_tests.rs holds each of those cases. A layout's fill, drawn after
+`finish`, joins no piece and adds none to one: the generator keeps its squares
+its space from every drawn metal (on GF180MCU's Metal4 1.2 µm) and out of every
+MIM capacitor (the fill exclusion over its bottom plate, "MIM capacitors keep
+the foundry's fill out from under them."), and the extraction refuses a square
+that touches a conductor, so the drawn metal's pieces are the deck's. Its cost:
+it first scans the cell's own shapes and the shape lists of each placed tree's
+cells, untransformed, for the top plate's layer, which a parent of resistors
+alone pays too; where that scan finds no top plate, it skips the transformed
+walk of the placed hierarchy and the measure. Else it walks the hierarchy once,
+keeping the plates' two layers, sorts the bottom plate's shapes and pairs those
+whose spans meet across x; a review's probe measured 16,384 isolated plates at
+about 0.25 s. SKY130's rules cap no merged bottom plate (its capm.12 caps each
+top plate alone, and capm.2b spaces two plates apart), so sky130A's descriptor
+states no limit and nothing is measured there. passives_check_test's
 `test_a_parents_metal_joins_placed_bottom_plates_within_their_cap` joins two
 placed capacitors' plates on m4 through both blocks, from pins inside them; from
 pins at their edges, outside them; and from those pins across a wide resistor's
-block between them: of 75 µm capacitors, 11,250 µm² on one plate, `finish`
-refuses each join, where main drew the last two and DRC failed them on MIMTM.11;
-of 70 µm capacitors, 9,800 µm², it draws each, and the layout passes DRC and
-LVS; on sky130A the join of two 25 µm capacitors, 1,250 µm², past the 900 µm²
-that capm.12 allows one top plate, draws and passes both. *Rejected:* the hold
-that this replaced, a parent's metal on the plate's layer, within a block that
-draws a capacitor beyond its fill's ring, only on the block's own shapes and
-pins (`fill_exclusion::over_reserved`'s `plates`,
-proposals/done/fill_under_parents.md's steps 2 and 3): it refused joins within
-the limit, as `two_rc`, `rc_and_r` and `crossed`, whose tracks ran on m5 on
-gf180mcuD for it, and passed joins past it through pins at a block's edge,
-within the ring, or across another block between two, which only DRC then found;
-the lowering's reservation of the plate's metal restored (it held every parent's
-metal off the plates whatever they held together, and a reservation can't see
-the plates that a join reaches); leaving the cap to DRC alone (a layout that
-`finish` drew failed sign-off, its report marking the merged Metal4 without the
-blocks that it joins); a figure of Ledare's for the limit (the descriptor holds
-the rule's own); the measure on every PDK's capacitors (SKY130 has no such
-rule).
+block between them, through its interior beyond its fill's ring, at the height
+that the parent states for its pin of vss, which the test holds: of 75 µm
+capacitors, 11,250 µm² on one plate, `finish` refuses each join, where main drew
+the last two and DRC failed them on MIMTM.11; of 70 µm capacitors, 9,800 µm², it
+draws each, and the layout passes DRC and LVS; on sky130A the join of two 25 µm
+capacitors, 1,250 µm², past the 900 µm² that capm.12 allows one top plate, draws
+and passes both. *Rejected:* the hold that this replaced, a parent's metal on
+the plate's layer, within a block that draws a capacitor beyond its fill's ring,
+only on the block's own shapes and pins (`fill_exclusion::over_reserved`'s
+`plates`, proposals/done/fill_under_parents.md's steps 2 and 3): it refused
+joins within the limit, as `two_rc`, `rc_and_r` and `crossed`, whose tracks ran
+on m5 on gf180mcuD for it, and passed joins past it through pins at a block's
+edge, within the ring, or across another block between two, which only DRC then
+found; the lowering's reservation of the plate's metal restored (it held every
+parent's metal off the plates whatever they held together, and a reservation
+can't see the plates that a join reaches); leaving the cap to DRC alone (a
+layout that `finish` drew failed sign-off, its report marking the merged Metal4
+without the blocks that it joins); a figure of Ledare's for the limit (the
+descriptor holds the rule's own); the measure on every PDK's capacitors (SKY130
+has no such rule).
 
 **Blocks with passives put their pins on columns over the cell's height.** A
 diagram's pin column reaches from the cell's bottom edge to its top,

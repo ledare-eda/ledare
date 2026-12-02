@@ -95,9 +95,10 @@ fn a_strap_that_joins_two_plates_past_the_limit_is_found() {
         two(81_000, 0, &[strap]),
         vec![
             "m4 at (-1, -1)-(142, 101) um, one piece of MIM capacitors' bottom plates' metal, \
-             holds 12000 um^2 of top plate (capm), 6000 um^2 of X1 (cap) and 6000 um^2 of X2 \
-             (cap), past the 10000 um^2 that MIMTM.11 allows on one merged bottom plate: keep \
-             their bottom plates apart on m4, joined on another metal"
+             holds 12000 um^2 of top plate (capm), past the 10000 um^2 that MIMTM.11 allows on \
+             one merged bottom plate; each instance's coverage of it, which may overlap \
+             another's: 6000 um^2 of X1 (cap) and 6000 um^2 of X2 (cap); keep their bottom \
+             plates apart on m4, joined on another metal"
                 .to_string()
         ]
     );
@@ -148,9 +149,10 @@ fn a_piece_at_the_limit_passes_and_one_square_nanometre_more_is_found() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
         found[0].contains(
-            "holds 10000.000001 um^2 of top plate (capm), 5000 um^2 of X1 (cap), 5000 um^2 of \
-             X2 (cap) and 0.000001 um^2 of the cell's own, past the 10000 um^2 that MIMTM.11 \
-             allows"
+            "holds 10000.000001 um^2 of top plate (capm), past the 10000 um^2 that MIMTM.11 \
+             allows on one merged bottom plate; each instance's coverage of it, which may \
+             overlap another's: 5000 um^2 of X1 (cap), 5000 um^2 of X2 (cap) and 0.000001 um^2 \
+             of the cell's own; keep"
         ),
         "{found:?}"
     );
@@ -179,7 +181,10 @@ fn only_the_top_plate_over_a_piece_counts() {
     assert!(
         found[0].starts_with(
             "m4 at (56.2, -1)-(201, 101) um, one piece of MIM capacitors' bottom plates' metal, \
-             holds 14380 um^2 of top plate (capm), 14380 um^2 of the cell's own, past"
+             holds 14380 um^2 of top plate (capm), past the 10000 um^2 that MIMTM.11 allows on \
+             one merged bottom plate; each instance's coverage of it, which may overlap \
+             another's: 14380 um^2 of the cell's own; the top plate of the cell's own over it \
+             alone passes the limit"
         ),
         "{found:?}"
     );
@@ -223,8 +228,47 @@ fn deeper_instances_and_the_cells_own_are_named_by_their_paths() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
         found[0].contains(
-            "holds 12000 um^2 of top plate (capm), 6000 um^2 of X1/C2 (cap), 3000 um^2 of the \
-             cell's own and 3000 um^2 of X3 (cap), past"
+            "holds 12000 um^2 of top plate (capm), past the 10000 um^2 that MIMTM.11 allows on \
+             one merged bottom plate; each instance's coverage of it, which may overlap \
+             another's: 6000 um^2 of X1/C2 (cap), 3000 um^2 of the cell's own and 3000 um^2 of \
+             X3 (cap); keep their bottom plates apart"
+        ),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn coverage_may_overlap_and_one_instance_alone_past_the_limit_is_named() {
+    // X1's top plate, 110 by 100 um, alone passes the limit, joined by a
+    // strap to X2's 60 by 100 um: keeping the plates apart wouldn't help, so
+    // the words ask for X1's top plate smaller or its bottom plate split.
+    let strap = own("m4", r(110_000, 40_000, 132_000, 45_000));
+    let mut shapes: Vec<Flat<'static>> = Vec::new();
+    shapes.extend(cap("X1", 0, 0, 110_000, 100_000));
+    shapes.extend(cap("X2", 131_000, 0, 60_000, 100_000));
+    shapes.push(strap);
+    let found = overloaded(&shapes, &[LIMIT]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].ends_with(
+            "11000 um^2 of X1 (cap) and 6000 um^2 of X2 (cap); the top plate of X1 (cap) over \
+             it alone passes the limit: make that top plate smaller, or split its bottom plate \
+             into pieces that hold no more"
+        ),
+        "{found:?}"
+    );
+    // The cell's own top plate over half of X2's: the piece holds 17,000
+    // um^2 merged, which its coverage by instance, 11,000, 6,000 and 3,000,
+    // overstates by their overlap.
+    shapes.push(own("capm", r(131_000, 0, 161_000, 100_000)));
+    let found = overloaded(&shapes, &[LIMIT]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains(
+            "holds 17000 um^2 of top plate (capm), past the 10000 um^2 that MIMTM.11 allows on \
+             one merged bottom plate; each instance's coverage of it, which may overlap \
+             another's: 11000 um^2 of X1 (cap), 6000 um^2 of X2 (cap) and 3000 um^2 of the \
+             cell's own;"
         ),
         "{found:?}"
     );

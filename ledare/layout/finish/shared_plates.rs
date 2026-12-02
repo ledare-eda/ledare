@@ -111,12 +111,15 @@ fn intersection(a: &Rect, b: &Rect) -> Rect {
 /// Each piece of a capacitor's bottom plate's metal in `shapes` whose top
 /// plate, the merged area of the top plate's layer over the piece, passes
 /// its limit, of `limits`: in words of the piece's layer and box, the area
-/// of top plate over it, each instance's part of it and the cell's own, so
-/// that a reader finds the capacitors and blocks that the piece joins, the
-/// limit and its rule. A piece holds only the part of a top plate that
-/// stands over it, as the deck measures the top plate's layer within the
-/// piece, and an area past 128 bits passes any limit. Nothing where
-/// `shapes` hold no top plate.
+/// of top plate over it, the limit and its rule, and each instance's
+/// coverage of the piece, the cell's own too, which may overlap another's,
+/// so that a reader finds the capacitors and blocks that the piece joins.
+/// Where one instance's coverage alone passes the limit, keeping plates
+/// apart can't help, and the words ask for that top plate smaller or its
+/// bottom plate split; else for the plates kept apart. A piece holds only
+/// the part of a top plate that stands over it, as the deck measures the
+/// top plate's layer within the piece, and an area past 128 bits passes any
+/// limit. Nothing where `shapes` hold no top plate.
 pub fn overloaded(shapes: &[Flat<'_>], limits: &[Limit<'_>]) -> Vec<String> {
     let mut problems = Vec::new();
     for limit in limits {
@@ -168,7 +171,10 @@ pub fn overloaded(shapes: &[Flat<'_>], limits: &[Limit<'_>]) -> Vec<String> {
                     owners.push(owner);
                 }
             }
-            let said: Vec<String> = owners
+            let most = i128::from(limit.area_nm2);
+            // Each owner's words, its coverage, and whether that alone passes
+            // the limit.
+            let covered: Vec<(String, Option<i128>)> = owners
                 .iter()
                 .map(|&owner| {
                     let theirs: Vec<Rect> = parts
@@ -180,22 +186,39 @@ pub fn overloaded(shapes: &[Flat<'_>], limits: &[Limit<'_>]) -> Vec<String> {
                         ("", _) => "the cell's own".to_string(),
                         (path, cell) => format!("{path} ({cell})"),
                     };
-                    format!("{} of {whose}", um2(union_area(&theirs)))
+                    (whose, union_area(&theirs))
                 })
                 .collect();
+            let said: Vec<String> = covered
+                .iter()
+                .map(|(whose, area)| format!("{} of {whose}", um2(*area)))
+                .collect();
+            let alone = covered
+                .iter()
+                .find(|(_, area)| area.is_none_or(|a| a > most));
+            let fix = match alone {
+                Some((whose, _)) => format!(
+                    "the top plate of {whose} over it alone passes the limit: make that top \
+                     plate smaller, or split its bottom plate into pieces that hold no more"
+                ),
+                None => format!(
+                    "keep their bottom plates apart on {}, joined on another metal",
+                    limit.bottom
+                ),
+            };
             let bbox =
                 Rect::bounding(groups[g].iter().map(|&i| rects[i])).expect("a piece has a shape");
             problems.push(format!(
                 "{bottom} at {bbox}, one piece of MIM capacitors' bottom plates' metal, holds \
-                 {total} of top plate ({plate}), {owners}, past the {most} that {rule} allows \
-                 on one merged bottom plate: keep their bottom plates apart on {bottom}, \
-                 joined on another metal",
+                 {total} of top plate ({plate}), past the {limit} that {rule} allows on one \
+                 merged bottom plate; each instance's coverage of it, which may overlap \
+                 another's: {owners}; {fix}",
                 bottom = limit.bottom,
                 total = um2(total),
                 plate = limit.plate,
-                owners = joined(&said),
-                most = um2(Some(i128::from(limit.area_nm2))),
+                limit = um2(Some(most)),
                 rule = limit.rule,
+                owners = joined(&said),
             ));
         }
     }

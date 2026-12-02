@@ -568,12 +568,14 @@ class PassivesCheckTest(unittest.TestCase):
         specimen of proposals/done/fill_under_parents.md's step 2); from pins
         at the blocks' edges, below them (check_plate_bridge.stk.star); and
         from those pins across a wide resistor's block between them, which
-        the resistor's body joins (check_plate_across.stk.star). Of two 75 um
-        capacitors, 11,250 um^2 of top plate on one bottom plate, `finish`
-        refuses each join, naming the rule, the area against the limit and
-        both blocks; main drew the last two, which DRC failed on MIMTM.11.
-        Of two 70 um capacitors, 9800 um^2, it draws each, and the layout
-        passes DRC and LVS. On sky130A, whose rules cap no merged bottom
+        the resistor's body joins (check_plate_across.stk.star), at the
+        height that the parameters state for vss's pin, through the block's
+        interior beyond its fill's ring, which `_assert_bridge_crosses` holds
+        of what is drawn. Of two 75 um capacitors, 11,250 um^2 of top plate
+        on one bottom plate, `finish` refuses each join, naming the rule, the
+        area against the limit and both blocks' coverage; main drew the last
+        two, which DRC failed on MIMTM.11. Of two 70 um capacitors, 9800
+        um^2, it draws each, and the layout passes DRC and LVS. On sky130A, whose rules cap no merged bottom
         plate (its capm.12 caps each top plate alone), the descriptor states
         no limit, and nothing measures the plates' metal, m3: the join
         through both blocks, of two 25 um capacitors, 1,250 um^2 of top
@@ -597,26 +599,70 @@ class PassivesCheckTest(unittest.TestCase):
         for join in joins:
             for size, refused in sizes:
                 with self.subTest(join=join, size=size):
-                    layout, drawn = self._plate_join(join, size)
+                    layout, parameters, drawn = self._plate_join(join, size)
                     if refused:
                         with self.assertRaisesRegex(
                             diagram_drawer.DrawingRefused,
                             r"m4 at \([^)]*\)-\([^)]*\) um, one piece of MIM capacitors' "
                             r"bottom plates' metal, holds 11250 um\^2 of top plate \(capm\), "
-                            r"5625 um\^2 of X1 \(\S+\) and 5625 um\^2 of X2 \(\S+\), past the "
-                            r"10000 um\^2 that MIMTM\.11 allows on one merged bottom plate",
+                            r"past the 10000 um\^2 that MIMTM\.11 allows on one merged bottom "
+                            r"plate; each instance's coverage of it, which may overlap "
+                            r"another's: 5625 um\^2 of X1 \(\S+\) and 5625 um\^2 of X2 "
+                            r"\(\S+\); keep their bottom plates apart on m4",
                         ):
-                            layout.draw(NoParameters(), self.pdk, drawn)
+                            layout.draw(parameters, self.pdk, drawn)
                         continue
-                    cell = layout.draw(NoParameters(), self.pdk, drawn)
+                    cell = layout.draw(parameters, self.pdk, drawn)
+                    if join == "across":
+                        self._assert_bridge_crosses(cell.cell)
                     self._verify(f"plate_{join}_{size}", cell.schematic, cell.cell)
+
+    def _assert_bridge_crosses(self, cell: Cell) -> None:
+        """That the parent's bridge of vss on the plates' metal, m4, crosses
+        the resistor's block R1 where `cell` places it: along a line across
+        x within R1's box beyond the ring at its edge that its fill keeps
+        clear on m4, over R1's fill there, the parent's m4 of vss covers R1
+        from its left side to its right, so that the join that `finish`
+        measures runs across a third block and not around it."""
+        (placed,) = [i.bbox for i in cell.instances if i.name == "R1"]
+        (ring,) = [
+            f.edge_nm
+            for f in self.pdk.descriptor.verification.fill.layers
+            if f.layer == "m4"
+        ]
+        inner = placed.grown(-ring)
+        bridge = [s.rect for s in cell.shapes if s.layer == "m4" and s.net == "vss"]
+
+        def covers(y: float) -> bool:
+            """Whether the bridge's shapes across the line at `y` cover R1's
+            span in x without a gap."""
+            spans = sorted((r.x0, r.x1) for r in bridge if r.y0 < y < r.y1)
+            reached = placed.x0
+            for x0, x1 in spans:
+                if x0 > reached:
+                    break
+                reached = max(reached, x1)
+            return reached >= placed.x1
+
+        lines = [(r.y0 + r.y1) / 2 for r in bridge]
+        crossing = [y for y in lines if inner.y0 < y < inner.y1 and covers(y)]
+        self.assertTrue(
+            crossing,
+            f"no line of m4 of vss crosses R1 at {placed} within its fill, {inner}: "
+            f"{bridge}",
+        )
 
     def _plate_join(
         self, join: str, size: int
-    ) -> tuple[script_drawer.ScriptLayout, child_cells.ChildCells]:
+    ) -> tuple[
+        script_drawer.ScriptLayout,
+        NoParameters | PlatedParameters,
+        child_cells.ChildCells,
+    ]:
         """The parent of `test_a_parents_metal_joins_placed_bottom_plates_within_their_cap`
         that joins two `size` nm capacitors' bottom plates as `join` says,
-        "inner", "edge" or "across", and its children's cells."""
+        "inner", "edge" or "across", its parameters and its children's
+        cells."""
         ports = '[inout("b"), ground("vss")'
         devices = f'capacitor("C", "mim", a = "b", b = "vss", w = {size}, l = {size})\n'
         joined = 'b = "b{k}", vss = "vss"'
@@ -627,7 +673,11 @@ class PassivesCheckTest(unittest.TestCase):
         cap = schematic_script(
             "plate_cap", f"ports({ports}])\n" + devices, module=__name__
         )
-        parent_ports = '[inout("b1"), inout("b2"), ground("vss")'
+        parent_ports = '[inout("b1"), inout("b2")'
+        parent_ports += (
+            ', ground("vss", edge = "left")' if join == "across" else ', ground("vss")'
+        )
+        parameters: NoParameters | PlatedParameters = NoParameters()
         if join == "inner":
             parent_ports += ', inout("p1"), inout("p2"), inout("n1"), inout("n2")'
         instances = "".join(
@@ -645,9 +695,14 @@ class PassivesCheckTest(unittest.TestCase):
         child_script, parent_script = scripts[join]
         layouts = [self._script_layout(cap, child_script)]
         if join == "across":
-            # A resistor 14 um wide and 20 um long, a block wider than twice
-            # m4's fill ring, 6 um, which the bridge crosses from edge to
-            # edge.
+            # A resistor 14 um wide and 20 um long, upright, a block of 15.12
+            # by 22.84 um from the parent's y = 0, wider and taller than twice
+            # m4's fill ring, 6 um. The bridge stands at vss's pin, at the
+            # block's middle, 11.42 um, so it crosses the block's interior,
+            # beyond the ring, where the block's fill is
+            # (`_assert_bridge_crosses`).
+            parameters = PlatedParameters()
+            parameters.pins.add(port="vss", at=units.nm(11_420))
             res = schematic_script(
                 "plate_res",
                 'ports([inout("a0"), inout("b0"), ground("vss")])\n'
@@ -661,14 +716,15 @@ class PassivesCheckTest(unittest.TestCase):
             )
             children["res"] = res
             layouts.append(self._script_layout(res, "check_resistor.stk.star"))
-        bridged = schematic_script(
+        bridged: Generator[Any] = schematic_script(
             "plate_bridge",
             f"ports({parent_ports}])\n" + instances,
+            parameters=PlatedParameters if join == "across" else NoParameters,
             children=children,
             module=__name__,
         )
-        drawn = child_cells.drawn(bridged(NoParameters(), self.pdk), self.pdk, layouts)
-        return self._script_layout(bridged, parent_script), drawn
+        drawn = child_cells.drawn(bridged(parameters, self.pdk), self.pdk, layouts)
+        return self._script_layout(bridged, parent_script), parameters, drawn
 
     def _script_layout(
         self, schematic: Generator[Any], script: str

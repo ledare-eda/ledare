@@ -770,10 +770,12 @@ impl Finishing<'_, '_> {
     /// stand, as `Cell.flat` gives them, each its path and the name of the
     /// cell that draws it: each piece of a capacitor's bottom plate's metal
     /// that holds more top plate than its descriptor's limit
-    /// (`CapacitorLayout.shared_plate`). Read without a walk of the placed
-    /// cells' shapes where neither the cell nor any cell of theirs draws a
-    /// top plate, as most layouts don't, and of the shapes walked, those on
-    /// the plates' layers alone.
+    /// (`CapacitorLayout.shared_plate`). It first scans the cell's own
+    /// shapes and each placed tree's cells' shape lists, untransformed, for
+    /// a top plate's layer; where that scan finds none, it skips the
+    /// transformed walk of the placed hierarchy and the measure. Else it
+    /// walks the hierarchy once and keeps the shapes on the plates' layers
+    /// alone.
     fn shared_plates(&self) -> Result<Vec<String>, Stop> {
         let limits: Vec<shared_plates::Limit<'_>> = self
             .inputs
