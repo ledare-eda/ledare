@@ -56,8 +56,13 @@ pub const LISTED: &str = "m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd ,
     d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i";
 
 /// Maximum number of vector names per `save` line of the
-/// capture.
+/// capture, and of an analysis's list longer than [`SAVE_ARGUMENTS`].
 pub const SAVED_PER_LINE: usize = 40;
+
+/// Most arguments that ngspice's `save` takes (`LOTS` in its `cpdefs.h`): it
+/// refuses a longer line whole, with "save: too many args.", and saves none of
+/// its names.
+pub const SAVE_ARGUMENTS: usize = 1000;
 
 /// Maximum Unicode character length of a saved vector name.
 pub const SAVED_LONGEST: usize = 500;
@@ -665,6 +670,21 @@ pub fn saves(names: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// `save` lines of an analysis's `names`: one line while ngspice takes them on
+/// one (at most [`SAVE_ARGUMENTS`]), which keeps the bytes of every deck that it
+/// accepted, and otherwise lines of at most [`SAVED_PER_LINE`] names. No name is
+/// dropped.
+pub fn analysis_saves(names: &[String]) -> Vec<String> {
+    if names.len() <= SAVE_ARGUMENTS {
+        // An empty list too, as the line that it always was.
+        return vec![format!("save {}", names.join(" "))];
+    }
+    names
+        .chunks(SAVED_PER_LINE)
+        .map(|chunk| format!("save {}", chunk.join(" ")))
+        .collect()
+}
+
 /// Per-device noise total vectors for `devices`.
 pub fn noise_totals(devices: &[String]) -> Vec<String> {
     let mut vectors = Vec::new();
@@ -1093,7 +1113,7 @@ pub fn emit_deck(
     if has_noise {
         saved_vectors.extend(NOISE_VECTORS.iter().map(|s| (*s).to_string()));
     }
-    let mut save_lines = vec![format!("save {}", saved_vectors.join(" "))];
+    let mut save_lines = analysis_saves(&saved_vectors);
     if has_noise {
         save_lines.extend(saves(&noise_totals(&devices)));
     }

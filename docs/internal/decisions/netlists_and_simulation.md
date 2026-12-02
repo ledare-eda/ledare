@@ -492,8 +492,17 @@ nets inside instances only when named (`probes`), and the four noise vectors
 decks that run a `Noise` analysis; that variant then took 1.8 GB. The save list
 is repeated after each `mc_source`, which re-reads the circuit and resets it (a
 test checks this). Results are cached by deck, keeping the 64 most recent, so a
-long-running process doesn't keep them all. What a deck keeps of the rest of the
-circuit is its operating point, once (next entry).
+long-running process doesn't keep them all. ngspice's `save` takes at most 1,000
+names (`LOTS` in its `cpdefs.h`) and refuses a longer line whole ("save: too
+many args."), so that a lifetime check's testbench that meters every device of a
+large block saved none of its nets' voltages: the deck keeps the list on one
+line while it holds 1,000 names or fewer, and otherwise splits it into lines of
+40, as the capture's (`analysis_saves` in ledare/sim/compile/deck.rs;
+ledare/spec/measurements/framework/decks_ngspice_test.py simulates a list of
+1,201). *Rejected:* lines of 40 for every list (would change the bytes, and
+rerun the simulations, of every deck that saves more than 40 vectors, which
+ngspice already took). What a deck keeps of the rest of the circuit is its
+operating point, once (next entry).
 
 **Every simulation keeps an operating point once a request and seed, after the
 seed's analyses: the DC solution of the circuit with every source at its DC
@@ -553,16 +562,17 @@ ngspice builds of each subcircuit cell are a file of their own per PDK, ..."); a
 module of SPICE text's R and C cards, its extraction's parasitics, are by its
 grammar the only cards that it leaves out, so the rule rests on no name's form.
 Only a deck of a `Noise` analysis names them. Its `save` lines hold 40 names
-each, as one of 1,000 names made ngspice save every vector of a noise analysis,
-and no name longer than 500 characters, as ngspice aborts on saving one of 515
-or more, its frontend's buffers being 512 (`BSIZE_SP`): a net or a device of a
-longer name is left out of the capture, and the analyses run as without it. Each
-Monte Carlo seed captures its own, each device's threshold the sample's; in a
-session of several requests, each request its own, as their sources' values, and
-so their operating points, differ. On a PDK whose subcircuits take Ledare's
-estimate of each finger's stress, the capture comes before the seed's read-back
-of it, which reads what it left as it was, as it alters no instance ("Ledare's
-estimate of a PDK's diffusion's stress is written into ...").
+each, as ngspice refuses a `save` of more than 1,000 (previous entry), which
+made it save every vector of a noise analysis, and no name longer than 500
+characters, as ngspice aborts on saving one of 515 or more, its frontend's
+buffers being 512 (`BSIZE_SP`): a net or a device of a longer name is left out
+of the capture, and the analyses run as without it. Each Monte Carlo seed
+captures its own, each device's threshold the sample's; in a session of several
+requests, each request its own, as their sources' values, and so their operating
+points, differ. On a PDK whose subcircuits take Ledare's estimate of each
+finger's stress, the capture comes before the seed's read-back of it, which
+reads what it left as it was, as it alters no instance ("Ledare's estimate of a
+PDK's diffusion's stress is written into ...").
 ledare/spec/measurements/framework/captured_test.py holds every analysis's plot
 and every read-back to the deck without the capture, to the byte, on both PDKs,
 of the sessions that it simulates: operating points with AC analyses, alone and
