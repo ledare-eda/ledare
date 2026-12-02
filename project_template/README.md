@@ -5,29 +5,24 @@ Use these files to get started with
 
 ## Quick-start guide
 
-### Install an agentic coding tool
+### Prerequisites
 
-This step is not required by Ledare itself, but is used in the walkthrough
-below. [T3 Code](https://t3.codes) can display HTML documents inline in its chat
-view, which pairs nicely with Ledare's interactive HTML viewers for schematics,
-layouts, simulation results, and sign-off reports. Command-line agents such as
-Claude Code (`claude`) also work well.
+Ledare needs only a few tools installed on your computer. Bazelisk uses the
+Bazel version pinned in `.bazelversion`, and Bazel downloads the PDKs and tools
+specified by the project and Ledare. Pinning these dependencies in
+`MODULE.bazel` helps make results reproducible across computers.
 
-### Install Bazelisk
-
-Install [Bazelisk](https://github.com/bazelbuild/bazelisk), which automatically
-downloads and runs the Bazel version pinned in `.bazelversion`. Bazel downloads
-the pinned LLVM compiler and builds the EDA toolchain and PDKs automatically
-(Linux x86-64 and Apple Silicon macOS), so no host-installed compiler or EDA
-tools are required. On macOS, install Apple
-[Command Line Tools](https://developer.apple.com/xcode/resources/)
-(`xcode-select --install`) for the system SDK. You also need `git` on your
-`PATH`.
-
-- **macOS:** `brew install bazelisk`
-- **Linux:** Download the Linux binary (for example `bazelisk-linux-amd64`) from
-  the [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page,
-  make it executable, and place it on your `PATH` as `bazel`.
+- **macOS:**
+  [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
+  (`xcode-select --install`) for the system SDK.
+- Git on your `PATH`.
+- [Bazelisk](https://github.com/bazelbuild/bazelisk), available as `bazel` in
+  your terminal. Install it with `brew install bazelisk` on macOS, or download a
+  binary from the
+  [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page and
+  put it on your `PATH` as an executable named `bazel`.
+- An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Code.
+  This is not required by Ledare, but is used in this guide.
 
 ### Configure Bazel caching (optional)
 
@@ -43,18 +38,17 @@ build --experimental_disk_cache_gc_max_age=7d
 startup --max_idle_secs=1800
 ```
 
-Bazel does not automatically clean up per-worktree caches or shut down
+Bazel does not automatically clean up per-worktree caches or quickly shut down
 per-worktree servers. When a worktree is no longer used, run
 `bazel clean --expunge` inside it before deleting the directory (which removes
 its cache and stops its Bazel server).
 
 ### Set up the project directory
 
-Create a new directory, download the project template (this directory), and
-initialize a Git repository:
+In an empty project directory of your choosing, download the project template
+(this directory) and initialize a Git repository:
 
 ```sh
-mkdir my-ledare-project && cd my-ledare-project
 curl -fsSL https://github.com/ledare-eda/ledare/archive/refs/heads/main.tar.gz | \
     tar -xzf - --strip-components=2 ledare-main/project_template
 git init
