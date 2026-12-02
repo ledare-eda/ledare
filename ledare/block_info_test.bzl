@@ -107,7 +107,7 @@ def _block_info_test_impl(ctx):
         asserts.equals(env, sorted(ESTIMATE_KINDS), sorted(by_kind.keys()), "%s's kinds of estimates on %s" % (info.block, pdk))
         for kind, found in by_kind.items():
             asserts.equals(env, "%s/%s/%s_estimates.binpb" % (extraction, pdk, kind), found.short_path)
-    if info.exceptions:
+    if info.exceptions or ctx.attr.reasons:
         asserts.equals(env, sorted(info.processes), sorted(info.estimate_reasons.keys()), "%s's processes of reasons" % info.block)
         for pdk, by_reader in info.estimate_reasons.items():
             asserts.equals(env, sorted(ESTIMATE_REASON_READERS), sorted(by_reader.keys()))
@@ -222,6 +222,10 @@ block_info_test = analysistest.make(
         # The full name of the schematic file's parameters message.
         "parameters_message": attr.string(mandatory = True),
         "processes": attr.string_list(mandatory = True),
+        # Whether it has files of reasons, beside a target with an
+        # exceptions file: a variant that inherits its block's
+        # (`inherit_estimates`), whose block has one.
+        "reasons": attr.bool(),
         "requirements_files": attr.string_dict(mandatory = True),
         # The short path of the block's schematic file, a script or a drawn
         # schematic; a variant's is its block's.

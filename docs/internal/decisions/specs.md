@@ -5702,10 +5702,15 @@ Bazel targets too, `ledare_sweep` (sweeps.md, "A sweep as Bazel targets";
 proposals/bazel_sweeps.md, step 0): a `ledare_variant` of the block for each
 variant, checked by the block's own targets, a target of each report, to which a
 build's event file attributes each failure, and the table of them by this
-sweep's `table`; until the proposal's later steps it sets only the fields that
-the block exposes, takes no `tests`, `clear` or estimates of its own, and
-changes no child, and this sweep stays; its `layout = False` is `schematic_only`
-(below). *Rejected:* a sweep with its own conditions or figures of merit, which
+sweep's `table`. It sets and clears any field of the block's parameters, runs
+the block's spec or a verification of its own, takes the block's declines and
+overrides of Ledare's estimates with its own over them, which an exceptions file
+of its own states, each with a reason, as a block's states it, unlike a sweep
+file's, and which its variants' files of reasons name the sweep in, and makes a
+variant of a child whose fields a variant changes, which the variant places, so
+that no cell is undeclared (proposals/bazel_sweeps.md, step 1); until the
+proposal's later steps it takes no `tests`, and this sweep stays; its
+`layout = False` is `schematic_only` (below). *Rejected:* a sweep with its own conditions or figures of merit, which
 would drift from the spec; a Bazel target per variant, as it built one at a time
 and couldn't be generated from a grid, which `ledare_sweep`'s targets, of
 `grid`, now are, built at once; counting the wires and cuts over their limits (a

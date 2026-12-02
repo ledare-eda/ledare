@@ -175,6 +175,40 @@ py_binary(
     deps = [":sweep_table"],
 )
 
+# What a sweep's variants take of Ledare's estimates: the block's, with the
+# sweep's own declines and overrides over them, which each sweep with an
+# exceptions file runs in `<name>_estimates`'s action (ledare.bzl,
+# `_sweep_estimates`).
+py_library(
+    name = "sweep_estimates_library",
+    srcs = ["sweep_estimates.py"],
+    deps = [
+        "//ledare:arguments",
+        "//ledare:exceptions_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "sweep_estimates",
+    main_module = "ledare.sweep.sweep_estimates",
+    python_version = PYTHON_VERSION,
+    deps = [":sweep_estimates_library"],
+)
+
+# Its merge, and the file that it refuses. Small: it reads protos alone.
+py_test(
+    name = "sweep_estimates_test",
+    size = "small",
+    srcs = ["sweep_estimates_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sweep_estimates_library",
+        "//ledare:exceptions_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
 # What a sweep's BUILD file loads with, `grid`'s variants and what it and
 # `ledare_sweep` refuse (sweep_bzl_test.bzl).
 sweep_bzl_test_suite(name = "sweep_bzl")

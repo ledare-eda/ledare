@@ -1,16 +1,21 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification", "rules_for_tests")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pool_estimates.bzl", "pool_estimates_tests")
 
@@ -509,5 +514,314 @@ rendered_table_test(
     path = "ledare/tests/estimates_test/transistor_signoff.md",
     table = ":transistor_signoff_table_launcher",
 )
+
+# A variant's and a sweep's options for sweeps (proposals/bazel_sweeps.md,
+# step 1), on the resistor and its parent, which simulate in seconds.
+
+# A variant that inherits what its block takes of Ledare's estimates
+# (`inherit_estimates`): resistor_overridden's own figure, 2.5 % um, which
+# its samples deal, where a variant that doesn't deals Ledare's, as the
+# resistor does. Its LedareBlockInfo has its block's extraction's files of
+# them, with their reasons, and of its figures for its transients.
+ledare_variant(
+    name = "resistor_inherited",
+    block = ":resistor_overridden",
+    has_layout = False,
+    inherit_estimates = True,
+    processes = ["gf180mcuD"],
+)
+
+py_test(
+    name = "resistor_inherited_report_test",
+    size = "small",
+    srcs = ["resistor_report_test.py"],
+    args = [
+        "--own=2.5",
+        "$(rlocationpaths :resistor_inherited_gf180mcuD_report)",
+    ],
+    data = [":resistor_inherited_gf180mcuD_report"],
+    main = "resistor_report_test.py",
+    python_version = PYTHON_VERSION,
+    deps = _REPORT_TEST_DEPS,
+)
+
+block_info_test(
+    name = "resistor_inherited_block_info_test",
+    block = "//ledare/tests/estimates_test:resistor_inherited",
+    estimates_extraction = "ledare/tests/estimates_test/resistor_overridden_exceptions_extract",
+    generator = "ledare/tests/estimates_test/resistor_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_inherited_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.NoParameters",
+    processes = ["gf180mcuD"],
+    reasons = True,
+    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_inherited_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/estimates_test/resistor.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/resistor_verification_hooks_spec.binpb",
+    symmetry_stages = 3,
+    target_under_test = ":resistor_inherited",
+    transient_figures_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_overridden_exceptions_extract/gf180mcuD/transient_figures.binpb"},
+)
+
+# A sweep of it, whose variants inherit its estimates so; and a sweep whose
+# own exceptions file declines the estimate that its block overrides, which
+# its variant then declines, its reason naming the sweep, and whose record
+# says that the decline is the sweep's (swept_records_test).
+ledare_sweep(
+    name = "resistor_swept",
+    block = ":resistor_overridden",
+    has_layout = False,
+    pdk = "gf180mcuD",
+    variants = {"base": json.encode({})},
+)
+
+py_test(
+    name = "resistor_swept_report_test",
+    size = "small",
+    srcs = ["resistor_report_test.py"],
+    args = [
+        "--own=2.5",
+        "$(rlocationpaths :resistor_swept_base_gf180mcuD_report)",
+    ],
+    data = [":resistor_swept_base_gf180mcuD_report"],
+    main = "resistor_report_test.py",
+    python_version = PYTHON_VERSION,
+    deps = _REPORT_TEST_DEPS,
+)
+
+ledare_sweep(
+    name = "resistor_declining",
+    block = ":resistor_overridden",
+    exceptions = "resistor_declining_exceptions.txtpb",
+    has_layout = False,
+    pdk = "gf180mcuD",
+    variants = {"base": json.encode({})},
+)
+
+py_test(
+    name = "resistor_declining_report_test",
+    size = "small",
+    srcs = ["declined_report_test.py"],
+    args = ["$(rlocationpaths :resistor_declining_base_gf180mcuD_report)"],
+    data = [":resistor_declining_base_gf180mcuD_report"],
+    main = "declined_report_test.py",
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec:reading"],
+)
+
+# A variant that runs a verification of its own in place of its block's
+# (`verification`), of the block's messages, and a sweep whose variants run
+# it so: their reports hold its test alone.
+ledare_verification(
+    name = "resistor_respecified_verification",
+    bench = "resistor.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "resistor_respecified.spec",
+    deps = ["//ledare:parameters_proto"],
+)
+
+ledare_variant(
+    name = "resistor_respecified",
+    block = ":resistor",
+    has_layout = False,
+    processes = ["gf180mcuD"],
+    verification = ":resistor_respecified_verification",
+)
+
+ledare_sweep(
+    name = "resistor_respecified_swept",
+    block = ":resistor",
+    has_layout = False,
+    pdk = "gf180mcuD",
+    variants = {"base": json.encode({})},
+    verification = ":resistor_respecified_verification",
+)
+
+py_test(
+    name = "respecified_report_test",
+    size = "small",
+    srcs = ["respecified_report_test.py"],
+    args = [
+        "$(rlocationpaths :resistor_respecified_gf180mcuD_report)",
+        "$(rlocationpaths :resistor_respecified_swept_base_gf180mcuD_report)",
+    ],
+    data = [
+        ":resistor_respecified_gf180mcuD_report",
+        ":resistor_respecified_swept_base_gf180mcuD_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec:reading"],
+)
+
+# A variant of the parent whose child is the resistor itself, in place of
+# resistor_overridden (`children`): its LedareBlockInfo's child is the
+# resistor's whole, which its checks read.
+ledare_variant(
+    name = "parent_plain_child",
+    block = ":parent",
+    children = {"resistor": ":resistor"},
+    has_layout = False,
+    processes = ["gf180mcuD"],
+)
+
+block_info_test(
+    name = "parent_plain_child_block_info_test",
+    block = "//ledare/tests/estimates_test:parent_plain_child",
+    children = {"resistor": ":resistor"},
+    generator = "ledare/tests/estimates_test/parent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/parent_plain_child_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.estimates_test.ParentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/parent_plain_child_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/estimates_test/parent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/parent_verification_hooks_spec.binpb",
+    symmetry_stages = 3,
+    target_under_test = ":parent_plain_child",
+)
+
+# What a variant's child must be, each refused by the rule of a variant's
+# `name` that the macro uses, manual: in place of one of its block's
+# children, and of the code of that child.
+[
+    rules_for_tests.block(
+        name = name,
+        block = "//ledare/tests/estimates_test:" + name,
+        children = {field: child},
+        exceptions = ":parent_plain_child_exceptions_extract",
+        parameters_files = {"gf180mcuD": ":parent_plain_child_gf180mcuD_parameters"},
+        processes = ["gf180mcuD"],
+        tags = ["manual"],
+        deps = [":parent"],
+    )
+    for name, field, child in [
+        ("parent_no_field", "load", ":resistor"),
+        ("parent_other_code", "resistor", ":parent"),
+    ]
+]
+
+fails_to_build_test(
+    name = "parent_no_field_test",
+    message = "//ledare/tests/estimates_test:parent_no_field: its child in `load`, //ledare/tests/estimates_test:resistor, is in place of none of its block's: //ledare/tests/estimates_test:parent's children are in `resistor`",
+    target_under_test = ":parent_no_field",
+)
+
+fails_to_build_test(
+    name = "parent_other_code_test",
+    message = "//ledare/tests/estimates_test:parent_other_code: its child in `resistor`, //ledare/tests/estimates_test:parent, isn't of the code of its block's child there, //ledare/tests/estimates_test:resistor_overridden",
+    target_under_test = ":parent_other_code",
+)
+
+# A sweep whose variant changes its child's fields (`children`): the sweep
+# makes a variant of the child, `parent_swept_own_child_resistor`, which the
+# variant places, as only the sweep's own variants may, and which its
+# record and its table name (swept_records_test). Visible to elsewhere/,
+# whose sweep of the same name may not place it.
+ledare_sweep(
+    name = "parent_swept",
+    block = ":parent",
+    child_simulation_stages = {"resistor": "1"},
+    children = {"resistor": ":resistor"},
+    has_layout = False,
+    pdk = "gf180mcuD",
+    variants = {"own": json.encode({"resistor": {}})},
+    visibility = ["//ledare/tests/estimates_test/elsewhere:__pkg__"],
+)
+
+block_info_test(
+    name = "parent_swept_own_block_info_test",
+    block = "//ledare/tests/estimates_test:parent_swept_own",
+    children = {"resistor": ":parent_swept_own_child_resistor"},
+    estimates_extraction = "ledare/tests/estimates_test/parent_exceptions_extract",
+    generator = "ledare/tests/estimates_test/parent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/parent_swept_own_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.estimates_test.ParentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/parent_swept_own_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/estimates_test/parent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/parent_verification_hooks_spec.binpb",
+    symmetry_stages = 3,
+    target_under_test = ":parent_swept_own",
+)
+
+py_test(
+    name = "swept_records_test",
+    size = "small",
+    srcs = ["swept_records_test.py"],
+    data = [
+        ":parent_swept_all",
+        ":resistor_declining_all",
+        ":resistor_declining_estimates",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+# The edges that a variant's `children` opens: another sweep's parent,
+# `parent_placer_foreign`, by the rule of a sweep's variant's `name` and of
+# its parameters, placing `parent_swept`'s child variant, refused, naming
+# that sweep; and a block's child, placed by it, built. elsewhere/ holds a
+# sweep of `parent_swept`'s name in another package placing it.
+rules_for_tests.sweep(
+    name = "parent_placer",
+    block = ":parent",
+    has_layout = False,
+    pdk = "gf180mcuD",
+    placements = {
+        "foreign|resistor": ":parent_swept_own_child_resistor",
+        "plain|resistor": ":resistor",
+    },
+    variants = {"base": json.encode({})},
+)
+
+[
+    fails_to_build_test(
+        name = target + "_test",
+        message = "//ledare/tests/estimates_test:%s: its child `resistor`, //ledare/tests/estimates_test:parent_swept_own_child_resistor, is a variant that the sweep @@//ledare/tests/estimates_test:parent_swept made, which only that sweep's own variants can place" % target,
+        target_under_test = ":" + target,
+    )
+    for target in [
+        "parent_placer_foreign",
+        "parent_placer_foreign_gf180mcuD_parameters",
+    ]
+]
+
+build_test(
+    name = "parent_placer_plain_test",
+    targets = [
+        ":parent_placer_plain",
+        ":parent_placer_plain_gf180mcuD_parameters",
+    ],
+)
+
+# The parent and the targets that a variant of it names by the labels that
+# it derives from its `name`'s, for the sweep of elsewhere/, which no
+# visibility of the parent's own grants, and //ledare, which checks a
+# derived label.
+[
+    alias(
+        name = "parent_elsewhere" + suffix,
+        actual = ":parent" + suffix,
+        visibility = [
+            "//ledare:__pkg__",
+            "//ledare/tests/estimates_test/elsewhere:__pkg__",
+        ],
+    )
+    for suffix in [
+        "",
+        "_measurement_types",
+        "_schematic",
+    ]
+]
 
 license_check(name = "license_query")

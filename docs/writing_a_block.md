@@ -2247,15 +2247,41 @@ test, as it has no sources.
   )
   ```
 
+- **What it clears.** `clear` names fields of the block's parameters that its
+  merge clears before its files merge over them, each a path of field names
+  joined by `.`, `clear = ["wire_width"]`, `["tail.fingers"]`: unset, or for a
+  repeated field or a map, emptied, which no file or dict can say, a singular
+  field too. A quantity is cleared whole. It may clear what it may set, so
+  outside the package of the block whose parameters message it is only a field
+  that the block exposes, and never a field that a child fills in, nor a
+  required one, which the merge would find unset: set it instead.
+
+- **Its own children.** `children` puts a child of its own in place of one of
+  its block's, by the block's field, `children = {"second": ":inverter_x4"}`:
+  the block's child at other parameters, a block or a variant of the same code,
+  with a spec, and a layout where the block has one. Its parameters fill that
+  field from it, its layout places its cell, and its checks read it, as a
+  parent's do its children; the block's other children stay.
+
+- **Its own verification.** `verification` names a `ledare_verification` whose
+  bench and spec its checks run in place of its block's, of the block's
+  parameters message and its requirements message, as its requirements merge
+  over the block's.
+
 - **Its own facts.** A variant states its own `layout_golden`, `golden_spdx`,
   `size`, `shard_count`, `exceptions` (with its declines and overrides of
   Ledare's estimates), `unfinished` and `unsimulated`, with Ledare's defaults
   (it may share its block's exceptions file through a `ledare_exceptions` target
   that names both, whose file names both): no entry is inherited from the block,
   as each reason is a claim about sizes, or a use, that may not hold at the
-  variant's. `unfinished` makes its `name` fail to build, as a block's. Its
-  simulations' stages are its block's, unless it states `simulation_stages`, a
-  positive int, which then replace them (0, the default, takes the block's).
+  variant's. `unfinished` makes its `name` fail to build, as a block's. But
+  `inherit_estimates = True` takes what the block takes of Ledare's estimates,
+  each decline and override with its reason, and the block's own figures for its
+  devices' transients, in place of its own, as a sweep's variants do; such a
+  variant names no `exceptions` of its own, whose declines and overrides the
+  block's would hide. Its simulations' stages are its block's, unless it states
+  `simulation_stages`, a positive int, which then replace them (0, the default,
+  takes the block's).
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.

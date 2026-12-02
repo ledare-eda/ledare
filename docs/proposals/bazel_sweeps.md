@@ -10,12 +10,13 @@ decisions on its first draft, which proposed a driver of the build's programs
 for the in-process path ([Not chosen](#not-chosen) says why it went), and
 revised after Sol's three reviews of the rewrite. It is the later proposal that
 [measurement_api.md](done/measurement_api.md)'s "What stays open" names for the
-Python that its step 8 kept. Step 0 is built (below); a prototype, uncommitted,
-shows the parts that the design rests on ([The prototype](#the-prototype)).
-Figures were measured on 2026-12-01 at main `a150faf0e`, on this machine: 32
-CPUs, Bazel 9.3.3. The lead decided its Decisions 1 to 8 on 2026-12-02 (below).
-Step 4's first part landed on 2026-12-02: the sign-off checks' fixtures' pools
-are the pool rules' targets, their readings the same bytes as in process
+Python that its step 8 kept. Step 0 and step 1's first part are built (below); a
+prototype, uncommitted, shows the parts that the design rests on
+([The prototype](#the-prototype)). Figures were measured on 2026-12-01 at main
+`a150faf0e`, on this machine: 32 CPUs, Bazel 9.3.3. The lead decided its
+Decisions 1 to 8 on 2026-12-02 (below). Step 4's first part landed on
+2026-12-02: the sign-off checks' fixtures' pools are the pool rules' targets,
+their readings the same bytes as in process
 ([Sign-off's fixture tests that simulate in process](#sign-offs-fixture-tests-that-simulate-in-process));
 local_pool.py and stages.py stay for the in-process sweep, which step 3 deletes.
 Step 1's sweep without layout landed on 2026-12-02 (specs.md, "A sweep of Bazel
@@ -85,6 +86,36 @@ variants. The record's variants have no `parameters`, which each variant's
 its transients, as the in-process sweep does. The case of a sweep of the same
 name in another package placing another sweep's child waits on step 1's
 `children`.
+
+Step 1's first part landed on 2026-12-02: `ledare_variant`'s `verification`,
+`children`, `clear` (`//ledare/params:merge_parameters --clear`) and
+`inherit_estimates`; a sweep's variant's any field (Decision 4), through private
+rules of ledare.bzl's own for its values and its merge, `_sweep_values` and
+`_sweep_parameters`; and `ledare_sweep`'s `verification`, `children`,
+`child_simulation_stages`, `clear` and own declines and overrides over the
+block's, whose child variants its table and record name (blocks.md, "A variant
+may put its own children and verification in place of its block's, ..."). Its
+second part, `layout = False` (Decision 6), is a change of its own; `tests` and
+the runner's `--test` land with step 2. Where it departs from the step as
+written: `child_simulation_stages`' counts are strings, `{"load": "3"}`, as no
+attribute of a symbolic macro holds a dict of ints; a sweep's own declines and
+overrides are an exceptions file of its package's, its `exceptions`, of
+`estimate_decline` and `estimate_override` entries alone, each with its reason,
+as a block's are stated since symbolic_block_macros.md's step 7, which the sweep
+extracts as a target's and merges over its block's extraction's files
+(`<name>_estimates`), rather than the macro's dicts; its `clear` is a dict by
+variant, as a sweep file's is a variant's; a child variant is
+`<name>_<variant>_child_<field>`, its values
+`<name>_values_<variant>_child_<field>`, so that no child's field names one of
+its parent's targets, and is checked as of the code of the block's child that it
+replaces, by its generator file, as the block's generator file holds the
+child's; it states the sweep's `has_layout`; a variant with `inherit_estimates`
+names no exceptions file of its own; a required field can't be cleared, as the
+merge checks the base that it clears; and the edges that a child variant opens
+are held in ledare/tests/estimates_test, on the resistor and its parent, by
+`rules_for_tests.sweep`'s `placements`, parents of the fixture's own sweep given
+the children to place, manual, beside a sweep of the buffer in
+framework_tests/private/sweeps/children whose variant places its child variant.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 

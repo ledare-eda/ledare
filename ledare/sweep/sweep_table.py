@@ -147,13 +147,22 @@ def assemble(
     reports: Sequence[tuple[str, str, Path]],
     failures: Mapping[tuple[str, str], str],
     errors: Mapping[str, str],
+    children: Sequence[tuple[str, str, str]] = (),
+    estimates: Sequence[exceptions_pb2.TakenEstimates] = (),
 ) -> sweep_pb2.SweepReport:
     """The record of a sweep: each of `variants`, in their order, of its
     reports' files, each (variant, check, path); each failure of a report,
-    by variant and check, as `record_failure` records it; and each variant's
-    own error. A variant's size is its layout's cells' box, as a sweep in
-    process measures its drawn cell's."""
+    by variant and check, as `record_failure` records it; each variant's
+    own error; each variant's child variants, each (variant, field, label);
+    and what the sweep's own file declines and overrides of Ledare's
+    estimates, of its extraction's files of each kind, which the legend
+    says are the sweep's. A variant's size is its layout's cells' box, as a
+    sweep in process measures its drawn cell's."""
     report = sweep_pb2.SweepReport(block=block, pdk=pdk)
+    for taken in estimates:
+        report.declined_estimates.extend(taken.declined)
+        for found in taken.overridden:
+            report.estimate_overrides[found.estimate] = found.value
     by_name: dict[str, sweep_pb2.VariantReport] = {}
 
     def of(name: str) -> sweep_pb2.VariantReport:
@@ -182,7 +191,28 @@ def assemble(
         record_failure(of(name), check, words, pdk)
     for name, words in sorted(errors.items()):
         of(name).error = words
+    for name, field, label in children:
+        of(name).children[field] = label
     return report
+
+
+def child_lines(report: sweep_pb2.SweepReport) -> list[str]:
+    """The lines under the table that name each variant's child variants,
+    the variants of the block's children that the sweep made, which each
+    variant places in place of the block's child, a line each, or none."""
+    found = [
+        f"  {variant.name}: {field}: {label}"
+        for variant in report.variants
+        for field, label in sorted(variant.children.items())
+    ]
+    if not found:
+        return []
+    return [
+        "",
+        "Child variants: the variants of the block's children that the sweep made, "
+        "which each variant places in place of the block's child:",
+        *found,
+    ]
 
 
 def parser() -> argparse.ArgumentParser:
@@ -241,6 +271,26 @@ def parser() -> argparse.ArgumentParser:
         help="the sweep's manifest, `<name>_manifest.txtpb`, by its path in "
         "the runfiles, or absolute",
     )
+    parser.add_argument(
+        "--child",
+        action="append",
+        default=[],
+        dest="children",
+        help="variant|field|label, each variant's child variant",
+    )
+    parser.add_argument(
+        "--sweep-estimates",
+        action="append",
+        default=[],
+        help="what the sweep's own file declines and overrides of Ledare's "
+        "estimates of a kind, a TakenEstimates, by its path in the runfiles",
+    )
+    parser.add_argument(
+        "--sweep-estimates-file",
+        action="append",
+        default=[],
+        help="the same, by its path, of the table's action",
+    )
     parser.add_argument("--table", help="where to write the table")
     parser.add_argument("--record", help="where to write the record, a SweepReport")
     return parser
@@ -271,8 +321,33 @@ def main(argv: Sequence[str]) -> int:
         reports += read.reports
         failures, errors = read.failures, read.errors
         variants += [name for name in manifest.variants if name not in variants]
-    record = assemble(args.block, args.pdk, variants, reports, failures, errors)
-    text = sweep.table(record, pool_checks, figures_of(figures_path), args.layout)
+    children: list[tuple[str, str, str]] = []
+    for found in args.children:
+        variant, field, label = found.split("|", 2)
+        children.append((variant, field, label))
+    estimates = [
+        exceptions_pb2.TakenEstimates.FromString(path.read_bytes())
+        for path in [
+            *(Path(found) for found in args.sweep_estimates_file),
+            *(_located(found) for found in args.sweep_estimates),
+        ]
+    ]
+    record = assemble(
+        args.block,
+        args.pdk,
+        variants,
+        reports,
+        failures,
+        errors,
+        children,
+        estimates,
+    )
+    text = "\n".join(
+        [
+            sweep.table(record, pool_checks, figures_of(figures_path), args.layout),
+            *child_lines(record),
+        ]
+    )
     if args.table:
         _user_path(args.table).write_text(text + "\n")
     if args.record:

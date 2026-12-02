@@ -586,13 +586,61 @@ variant's name to the fields that it sets over the block's parameters on the
 PDK, as `json.encode` gives them, as no attribute of a macro holds a nested
 dict: `{"base": json.encode({}), "wide": json.encode({"wn": {"um": 1.5}})}`. A
 variant's fields merge over the block's as a variant's file does (see
-[writing_a_block.md](writing_a_block.md#build)), and, as for any variant outside
-its block's package, may set only the fields that the block exposes,
-`[(ledare.variant) = true]` on its parameters message's fields: the inverter
-exposes its widths and its well tap. Every variant keeps the block's
-requirements. `has_layout = False` sweeps a block without a layout, and
-`simulation_stages` states its block's schedule where it isn't Ledare's default,
-as a variant states each.
+[writing_a_block.md](writing_a_block.md#build)). A sweep's variant may set any
+field of the block's parameters, wherever the sweep's package is, where any
+other variant outside its block's package may set only the fields that the block
+exposes, `[(ledare.variant) = true]` on its parameters message's fields:
+`{"l": {"um": 0.5}}` sweeps the inverter's length too, which it doesn't expose.
+Every variant keeps the block's requirements. `has_layout = False` sweeps a
+block without a layout, and `simulation_stages` states its block's schedule
+where it isn't Ledare's default, as a variant states each.
+
+A sweep takes, as a sweep file does:
+
+- `clear`: a dict from a variant's name to the fields of the block's parameters
+  that its merge clears before its fields merge over them, each a path of field
+  names joined by `.`, as a sweep file's `clear`:
+  `clear = {"least_wires": ["wire_width"]}`, a singular field too, which no dict
+  or file can unset. A quantity is cleared whole; a required field can't be
+  cleared, as the merge would find it unset: set it instead.
+- `verification`: a `ledare_verification`, of the block's parameters and
+  requirements messages, whose bench and spec every variant runs in place of the
+  block's, as a sweep file's `--spec=` did: a spec of the tests in question,
+  say, until a sweep of Bazel targets selects them by name, as `tests` does.
+- `exceptions`: a `.txtpb` file of the sweep's package, a `ledare.Exceptions`
+  whose `target` is the sweep's name, of `estimate_decline` and
+  `estimate_override` entries alone, as a block's exceptions file states them:
+  what every variant takes of Ledare's estimates in place of what the block
+  takes of the same estimate. Each variant takes the block's own declines and
+  overrides and its figures for its transients, as its tests do, with the
+  sweep's over them, whose reasons name the sweep; the table's legend says which
+  are the sweep's (`The sweep's file declines it.`), and the record's
+  `declined_estimates` and `estimate_overrides` list them. Any other entry is
+  refused, as a sweep's variant lists no shortfalls of its own.
+- `children`: a dict from a field of the block's children to the child whose
+  fields a variant changes there, as no macro can read a block's children when
+  its BUILD file loads: the block's child, to keep its other fields and its
+  use's requirements, or another block or variant of its code. A variant's dict
+  that sets that field, a dict of the child's fields, and a path of `clear` that
+  begins with it, are the child's: the sweep makes a variant of the child at
+  them, `<name>_<variant>_child_<field>`, which the variant places in that
+  field, so that its layout draws the child variant's own cell and its children
+  test finds no cell undeclared. The table lists each variant's child variants
+  under it, and the record's `children` names them. `child_simulation_stages`
+  states a child's schedule, `{"load": "3"}`, a count as a string, as no
+  attribute holds a dict of ints, which each of its variants states.
+
+```python
+# The buffer's second stage's NMOS widened, a field of its child, which the
+# sweep makes a variant of inverter_x3 at.
+ledare_sweep(
+    name = "stages",
+    block = "//blocks/buffer",
+    children = {"second": "//blocks/buffer:inverter_x3"},
+    pdk = "gf180mcuD",
+    variants = {"wide_second": json.encode({"second": {"wn": {"um": 3.6}}})},
+)
+```
 
 Run it:
 
@@ -672,20 +720,17 @@ Spec errors:
 A sweep's variant is for exploring, not for use: no block may name it as a
 child, no variant may be of it, and no block's code may depend on it, through an
 alias, a library, its data, a filegroup or a genrule's tools too, which the
-build refuses, naming the sweep. Its tests are tagged `manual`, so that
+build refuses, naming the sweep; a child variant that a sweep made is placed by
+that sweep's own variants alone, never by another sweep's, though it be of the
+same name in another package. Its tests are tagged `manual`, so that
 `bazel test //...` runs none of them; each runs by its label. To keep a variant,
 declare it with `ledare_variant` (see "Variants" in
 [writing_a_block.md](writing_a_block.md#variants)), or adopt it
 ([Adopting a variant](#adopting-a-variant)).
 
-What the binary does that a sweep of Bazel targets doesn't yet: a variant that
-sets a field that the block doesn't expose, or clears one (`clear`), or changes
-a child's; `tests`; and `declined_estimates` and `estimate_overrides`.
+What the binary does that a sweep of Bazel targets doesn't yet: `tests`.
 `layout = False` is its `schematic_only`, but that a test that reads the
-layout's size is an error, where `schematic_only` draws the layout for it. A
-sweep's variant takes nothing of its block's exceptions file, as any variant:
-where the block declines or overrides one of Ledare's estimates, which a sweep
-file's variants take from it, a sweep's variant deals the estimate itself.
+layout's size is an error, where `schematic_only` draws the layout for it.
 `volts` counts the voltages against the block's own figures for its transients,
 as the binary's does.
 

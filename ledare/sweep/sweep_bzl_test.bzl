@@ -4,13 +4,14 @@
 """Unit tests of what a sweep's BUILD file loads with: `grid`'s variants,
 named by their fields and values, a quantity's unit with its number, and
 what it refuses, two values of one name; and what `ledare_sweep` refuses of
-its variants. A BUILD file that fails to load can't be a test's target, so
+its variants, and how it splits them into the block's fields and its
+children's. A BUILD file that fails to load can't be a test's target, so
 they call the functions that `grid` and `ledare_sweep` fail with
 (`grid_variants`, `sweep_problem` in ledare/ledare.bzl), as
 ledare/block_attributes_bzl_test.bzl calls block_attributes.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("//ledare:ledare.bzl", "grid_variants", "sweep_problem")
+load("//ledare:ledare.bzl", "grid_variants", "sweep_parts", "sweep_problem")
 
 visibility(["//ledare/..."])
 
@@ -142,6 +143,64 @@ def _sweep_impl(ctx):
 
 _sweep_test = unittest.make(_sweep_impl)
 
+def _children_impl(ctx):
+    """How a sweep splits its variants into the block's and its children's.
+
+    By `sweep_parts`, and what it refuses of them. A field of `children` that a variant's dict sets, a dict, and a path of
+    `clear` that begins with it are the child's, of which it makes a
+    variant; the rest are the block's own, its text as given where it sets
+    no child's. Refused: a child's field that isn't a dict; a clear of a
+    child's field whole; a clear of no variant; and a variant whose child
+    variant another variant's targets would be named as.
+    """
+    env = unittest.begin(ctx)
+    children = {"second": "//blocks/buffer:inverter_x3"}
+    found = sweep_parts(
+        "s",
+        {
+            "base": "{\"first\": {}}",
+            "tapless": "{}",
+            "wide": json.encode({"second": {"wn": {"um": 3}}, "tail": 2}),
+        },
+        children,
+        {"tapless": ["second.well_tap_between_rows", "pins"]},
+    )
+    asserts.equals(env, None, found.problem)
+    asserts.equals(env, "{\"first\": {}}", found.variants["base"].fields)
+    asserts.equals(env, {}, found.variants["base"].children)
+    asserts.equals(env, json.encode({"tail": 2}), found.variants["wide"].fields)
+    asserts.equals(env, [json.encode({"wn": {"um": 3}})], [child.fields for child in found.variants["wide"].children.values()])
+    asserts.equals(env, ["second"], list(found.variants["wide"].children))
+    asserts.equals(env, ["pins"], found.variants["tapless"].clear)
+    asserts.equals(env, "{}", found.variants["tapless"].children["second"].fields)
+    asserts.equals(env, ["well_tap_between_rows"], found.variants["tapless"].children["second"].clear)
+    for variants, clear, problem in [
+        (
+            {"a": json.encode({"second": 3})},
+            {},
+            "s: its variant a sets its child's field `second` to 3, not a dict of the child's fields, which the sweep makes a variant of //blocks/buffer:inverter_x3 at",
+        ),
+        (
+            {"a": "{}"},
+            {"a": ["second"]},
+            "s: its variant a clears its child's field `second`, which the build fills in from the child: clear the child's fields, `second.<field>`",
+        ),
+        (
+            {"a": "{}"},
+            {"b": ["pins"]},
+            "s: its `clear` names \"b\", which is none of its variants (a)",
+        ),
+        (
+            {"a": json.encode({"second": {}}), "a_child_second": "{}"},
+            {},
+            "s: its variant `a_child_second` would name its targets `s_a_child_second_...`, as the sweep's own `s_a_child_second` is named: name the variant otherwise",
+        ),
+    ]:
+        asserts.equals(env, problem, sweep_problem("s", variants, children, clear))
+    return unittest.end(env)
+
+_children_test = unittest.make(_children_impl)
+
 def sweep_bzl_test_suite(name):
     """The tests of a sweep's BUILD file's loading, and their suite.
 
@@ -151,6 +210,7 @@ def sweep_bzl_test_suite(name):
       name: The suite's name, which each test's starts with.
     """
     tests = {
+        "children": _children_test,
         "names": _names_test,
         "refused": _refused_test,
         "sweep": _sweep_test,
