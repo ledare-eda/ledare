@@ -286,14 +286,14 @@ def generator_file_action(ctx, out, script, descriptors, parameters_message, chi
     """The action that writes a generator file, `out`.
 
     A binary `ledare.SchematicGenerator` (ledare/block.proto), written by
-    ledare/schematic/procedural/generator_file.py: a flat table of the
-    generator's record, the schematic file's text, its parameters' module
-    and class, which the writer finds in the descriptor set, the package of
-    `ctx`'s target and the paths in the runfiles of the file's front end's
-    program and the finish's, and of its children's records, taken from
-    their generator files, each once, at any depth. So it names no file,
-    and the Python that reads it needs neither the schematic nor the
-    descriptor set, nor the children's files
+    ledare/schematic/procedural/generator_file.rs: a flat table of the
+    generator's record, the schematic file's text, its parameters message's
+    full name and defining `.proto` file path, which the writer finds in
+    the descriptor set, the package of `ctx`'s target and the paths in the
+    runfiles of the file's front end's program and the finish's, and of its
+    children's records, taken from their generator files, each once, at any
+    depth. So it names no file, and the Python that reads it needs neither
+    the schematic nor the descriptor set, nor the children's files
     (docs/proposals/symbolic_block_macros.md, "The block's description").
 
     Args:
@@ -336,24 +336,25 @@ def generator_identity_action(ctx, out, generator, writer):
     """The action that writes what a generator is one of, `out`.
 
     A binary `ledare.GeneratorIdentity` (ledare/block.proto), written by
-    ledare/schematic/procedural/generator_identity.py from the generator
-    file `generator`: its table with each record's identity alone, the
-    package of the block whose rule wrote it, its schematic file, its
-    parameters message's full name and its children, each distinct identity
-    once, in an order of the identities alone. Two blocks of a package on
-    one file, of one message and children, as `ota` and `ota_low_offset`,
-    have one in one set of bytes, and a variant its block's, though their
-    generator files differ. A program that compares generators and reads
-    none, as the pool's readings (`_child_arguments` in ledare/ledare.bzl),
-    takes it as an input file: an edit of a schematic's text reruns this
-    action, whose output stays the same, and none of them; and its size
-    grows with the hierarchy's distinct generators, not with its places.
+    ledare/schematic/procedural/generator_file.rs (`--generator` mode) from
+    the generator file `generator`: its table with each record's identity
+    alone, the package of the block whose rule wrote it, its schematic
+    file, its parameters message's full name and its children, each
+    distinct identity once, in an order of the identities alone. Two blocks
+    of a package on one file, of one message and children, as `ota` and
+    `ota_low_offset`, have one in one set of bytes, and a variant its
+    block's, though their generator files differ. A program that compares
+    generators and reads none, as the pool's readings (`_child_arguments`
+    in ledare/ledare.bzl), takes it as an input file: an edit of a
+    schematic's text reruns this action, whose output stays the same, and
+    none of them; and its size grows with the hierarchy's distinct
+    generators, not with its places.
 
     Args:
       ctx: The context of the rule that writes it.
       out: The File to write, declared.
       generator: The File of the generator file (`generator_file_action`).
-      writer: The FilesToRunProvider of the writer, `generator_identity`.
+      writer: The FilesToRunProvider of the writer, `generator_file`.
     """
     ctx.actions.run(
         executable = writer,
@@ -366,7 +367,7 @@ def generator_identity_action(ctx, out, generator, writer):
 
 # The attributes of a rule that writes a generator file
 # (`generator_file_action`) and its identity (`generator_identity_action`):
-# the finish's program and the writers. A rule names the front end of its
+# the finish's program and the writer. A rule names the front end of its
 # schematic's kind itself.
 GENERATOR_FILE_ATTRS = {
     "_finish": attr.label(
@@ -376,11 +377,6 @@ GENERATOR_FILE_ATTRS = {
     ),
     "_generator_writer": attr.label(
         default = "//ledare/schematic/procedural:generator_file",
-        executable = True,
-        cfg = "exec",
-    ),
-    "_identity_writer": attr.label(
-        default = "//ledare/schematic/procedural:generator_identity",
         executable = True,
         cfg = "exec",
     ),

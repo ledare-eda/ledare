@@ -851,8 +851,9 @@ A script, `.schi.star`, states no drawing, so its block has no view: its
 
 The tests and tools that build a block's schematic are Python, which read its
 generator. The build writes no Python of the block: its target writes a
-generator file, `inverter_generator.binpb`, of the file's text, its parameters'
-class and its children's generators, as of a script
+generator file, `inverter_generator.binpb`, of the file's text, its parameters
+message and defining `.proto` file, and its children's generators, as of a
+script
 ([schematic_scripts.md, The Python that builds its schematic](schematic_scripts.md#the-python-that-builds-its-schematic)),
 which a test or a tool reads through the block's description:
 `block.load("//blocks/inverter").generator`. Building a block with it runs

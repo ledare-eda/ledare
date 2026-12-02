@@ -1399,15 +1399,19 @@ the build writes no Python module of a block
 (proposals/symbolic_block_macros.md, step 1; the user's decision of
 2026-12-02).** The block's rule writes `name_generator.binpb`, a binary
 `ledare.SchematicGenerator` (ledare/block.proto), from the schematic file
-(blocks.md, "A block's schematic is a file: ..."), a flat table of records, the
-block's first: of each, the file's text, with its path for a problem's place;
-the parameters message's full name, and its Python module and class, which the
-writer finds in the block's descriptor set; its children's records by their
-indices in the table, each after the record that names it; the package of the
-block whose rule wrote it; and the paths in the runfiles of its front end's
-program, the scripts' host or `schi_declarations`, which take one form of flags,
-and of the finish. The writer takes the children's records from their own files,
-each distinct record once however many places name it, so that no depth of a
+(blocks.md, "A block's schematic is a file: ..."), through a Rust binary
+(`ledare/schematic/procedural/generator_file.rs`, reading and writing
+`block.proto` with buffa and inspecting the descriptor set with
+`buffa-descriptor`), a flat table of records, the block's first: of each, the
+file's text, with its path for a problem's place; the parameters message's full
+name and the path of the `.proto` file that defines it (`parameters_proto`, e.g.
+`blocks/ota/ota.proto`), which the writer finds in the block's descriptor set so
+the record stays language-neutral; its children's records by their indices in
+the table, each after the record that names it; the package of the block whose
+rule wrote it; and the paths in the runfiles of its front end's program, the
+scripts' host or `schi_declarations`, which take one form of flags, and of the
+finish. The writer takes the children's records from their own files, each
+distinct record once however many places name it, so that no depth of a
 hierarchy nests the message deeper and the reader builds the table from its last
 record up, with no recursion. So it names no file, and what reads it needs
 neither the schematic file nor the descriptor set, nor the children's files.
@@ -1415,39 +1419,41 @@ LedareBlockInfo carries it, a variant's its block's, and a block that isn't
 finished has one, from `name_library`'s rule. ledare/block.py makes a
 `ScriptGenerator` of it (ledare/schematic/procedural/script.py), which builds a
 block by running both programs from its process, as the build's actions run
-them, the parameters' class imported from the block's code. A generator file
-states its identity, the package, the schematic file, the parameters message's
-full name and the children's identities, what one module that the build wrote of
-a file was of, and the loader makes one object of each in a process, published
-under a lock that two threads' first loads of one identity share, keyed by its
-children's objects, so that no key holds a hierarchy whole: so `ota` and
-`ota_low_offset`, two blocks of one package on one file, of one message and
-children, share a generator, a block and its variants do, and a
+them, deriving Python's `_pb2` module from `parameters_proto` and finding the
+class by the message's name within it while checking that the class's descriptor
+names `parameters_message` and that one identity names one proto. A generator
+file states its identity, the package, the schematic file, the parameters
+message's full name and the children's identities, what one module that the
+build wrote of a file was of, and the loader makes one object of each in a
+process, published under a lock that two threads' first loads of one identity
+share, keyed by its children's objects, so that no key holds a hierarchy whole:
+so `ota` and `ota_low_offset`, two blocks of one package on one file, of one
+message and children, share a generator, a block and its variants do, and a
 `framework_tests` specimen on another package's file has its own, and the
 comparisons by identity of the children test, the matching check's origins, the
 sweep and a layout's child cells (`id(generator)`) hold as they did. The loader
 refuses a table that no writer writes: a child before its parent, a field named
 twice, a record held twice, or a record that the first doesn't reach. The
 block's rule also writes `name_generator_identity.binpb`, a binary
-`ledare.GeneratorIdentity`, from the generator file (script.bzl,
-`generator_identity_action`): its table with each record's identity alone, each
-distinct identity once, in the reverse post-order of the block's, children by
-field, so that one identity is one set of bytes, which LedareBlockInfo's
-`generator_identity` carries. Both sides name the parameters by the message's
-full name, so they can't disagree. The framework's programs that build a
-schematic, the children test, the matching check's origins, a spec check's
-`dut`, the sweep and a block's `name_generated_module_test`, take the file's
-path, `--generator=<path>`, a child's in
-`--child=<field>|<target>|<generator file>|<parameters>` and another block's in
-`--other=<target>|<generator file>|<modules>`, and each action declares the
-files that it names as inputs, from the provider and, for `--other`, the
-`_depended_on` aspect; the drawers take it in a layout's reference,
-`generator=<path>`; the pool's readings, a Rust program that builds no block,
-take a child's identity file in the place of its generator file and compare its
-bytes, so that two blocks of one generator are one to them, as they were by
-`module:function`, and an edit of a schematic's text reruns the small action
-that writes the identity, whose output doesn't change, and none of them; a
-block's `name_generated_module_test` names its description by its path in the
+`ledare.GeneratorIdentity`, from the generator file with the same Rust binary in
+`--generator` mode (script.bzl, `generator_identity_action`): its table with
+each record's identity alone, each distinct identity once, in the reverse
+post-order of the block's, children by field, so that one identity is one set of
+bytes, which LedareBlockInfo's `generator_identity` carries. Both sides name the
+parameters by the message's full name, so they can't disagree. The framework's
+programs that build a schematic, the children test, the matching check's
+origins, a spec check's `dut`, the sweep and a block's
+`name_generated_module_test`, take the file's path, `--generator=<path>`, a
+child's in `--child=<field>|<target>|<generator file>|<parameters>` and another
+block's in `--other=<target>|<generator file>|<modules>`, and each action
+declares the files that it names as inputs, from the provider and, for
+`--other`, the `_depended_on` aspect; the drawers take it in a layout's
+reference, `generator=<path>`; the pool's readings, a Rust program that builds
+no block, take a child's identity file in the place of its generator file and
+compare its bytes, so that two blocks of one generator are one to them, as they
+were by `module:function`, and an edit of a schematic's text reruns the small
+action that writes the identity, whose output doesn't change, and none of them;
+a block's `name_generated_module_test` names its description by its path in the
 runfiles, so that a block of any repository finds its own, and `block.load`
 reads a label's `//` as its caller's repository. A test or a tool reads it
 through the block's description (blocks.md, "A test or a tool reads a block's
@@ -1485,19 +1491,22 @@ share doubles its parent's, so a hierarchy of 11 levels gave 151,511 bytes,
 which Linux refused as one argument, and a schematic's name may hold the
 argument's `|`); a digest of the identity written by an action (a file all the
 same, which the readings compare as cheaply as the table, and which no one can
-read when two blocks' children differ); the parameters' Python module and class
-in the identity (two descriptor sets of one message can name two modules, where
-the build's identity named one message); identity by the file's path (two blocks
-of one file would have two generators, which the children test's case of a
-parent whose generator another block declares rests on, and the pool's readings
-would name an instance of each by its own target, where they named both by the
-first); a reference of a script's own through every tool, as a diagram's
-`stick:` (eleven programs would learn it); the file written by the rule alone
-(at analysis it can read neither the schematic nor the descriptor set, which
-names the parameters' Python module); a block without its intents' sources (its
-intents would read otherwise than a drawing's, for an output that the finish
-writes at no cost); the sources in the nets' images (a file that Stick's checks
-read, for what only Python's inventory reads).
+read when two blocks' children differ); the parameters' `.proto` file (or Python
+module and class) in the identity (two descriptor sets of one message can name
+two paths, where the build's identity named one message); the parameters' Python
+module and class stored in the record itself (ties the binary format to Python,
+where storing `parameters_proto` beside `parameters_message` keeps it
+language-neutral and lets each loader derive its own binding); identity by the
+file's path (two blocks of one file would have two generators, which the
+children test's case of a parent whose generator another block declares rests
+on, and the pool's readings would name an instance of each by its own target,
+where they named both by the first); a reference of a script's own through every
+tool, as a diagram's `stick:` (eleven programs would learn it); the file written
+by the rule alone (at analysis it can read neither the schematic nor the
+descriptor set, which names the parameters' `.proto` file); a block without its
+intents' sources (its intents would read otherwise than a drawing's, for an
+output that the finish writes at no cost); the sources in the nets' images (a
+file that Stick's checks read, for what only Python's inventory reads).
 
 **A block's code makes no generator in code: its schematic is a drawing, a
 `.schi` file, or a script, and no check enforces it.** With every block that

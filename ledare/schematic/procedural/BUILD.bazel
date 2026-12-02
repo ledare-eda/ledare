@@ -3,7 +3,6 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -289,51 +288,43 @@ py_test(
     ],
 )
 
-# The writers of a block's generator file, `<name>_generator.binpb`, which a
+# The writer of a block's generator file, `<name>_generator.binpb`, which a
 # block's rule runs, and the rule `generator_file` (script.bzl,
 # `generator_file_action`), and of its identity,
-# `<name>_generator_identity.binpb` (`generator_identity_action`).
-py_library(
-    name = "generator_file_writer",
-    srcs = [
-        "generator_file.py",
-        "generator_identity.py",
-    ],
-    visibility = ["//visibility:private"],
-    deps = [
-        "//ledare:block_py_pb2",
-        "//ledare:descriptor_set",
-        "//third_party/python:protobuf",
-    ],
-)
-
-py_binary(
+# `<name>_generator_identity.binpb` (`generator_identity_action`, in
+# `--generator` mode).
+rust_binary(
     name = "generator_file",
-    main_module = "ledare.schematic.procedural.generator_file",
-    python_version = PYTHON_VERSION,
-    deps = [":generator_file_writer"],
+    srcs = [
+        "generator_file.rs",
+        "generator_file_tests.rs",
+    ],
+    crate_root = "generator_file.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:block_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
 )
 
-py_binary(
-    name = "generator_identity",
-    main_module = "ledare.schematic.procedural.generator_identity",
-    python_version = PYTHON_VERSION,
-    deps = [":generator_file_writer"],
-)
-
-py_test(
+rust_test(
     name = "generator_file_test",
     size = "small",
-    srcs = ["generator_file_test.py"],
-    data = [":procedural_test_descriptors"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":generator_file_writer",
-        "//ledare:block_py_pb2",
-        "//ledare:descriptor_set",
-        "//ledare:runfiles",
-        "@rules_python//python/runfiles",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":generator_file",
+    data = [
+        ":generator_file",
+        ":procedural_test_descriptors",
     ],
+    edition = RUST_EDITION,
+    env = {
+        "GENERATOR_FILE": "$(rlocationpath :generator_file)",
+        "PROCEDURAL_TEST_DESCRIPTORS": "$(rlocationpath :procedural_test_descriptors)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # The program of a block's `name_generated_module_test`: the circuit that

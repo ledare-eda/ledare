@@ -256,6 +256,11 @@ py_proto_library(
     deps = [":block_proto"],
 )
 
+buffa_rust_library(
+    name = "block_rust_proto",
+    proto = ":block_proto",
+)
+
 # Reads them: a block's generator file, which the framework's programs and
 # the drawers take by its path, and its description, which tests and tools
 # read through the block's `:<name>_description` (block.py).
