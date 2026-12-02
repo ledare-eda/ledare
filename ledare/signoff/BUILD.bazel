@@ -1130,6 +1130,14 @@ py_test(
         "testdata/local_pool_diode_both_%s_gf180mcuD.readings.binpb.gz" % check
         for check in POOL_CHECKS
     ],
+    # The inverter's readings by file, as the runfiles' manifest lists them
+    # (fixture_pools.py's `FILES`).
+    env = {
+        "FIXTURE_READINGS": " ".join([
+            "$(rlocationpaths :diode_both_gf180mcuD_pool)",
+            "$(rlocationpaths :logic_200_gf180mcuD_pool)",
+        ]),
+    },
     python_version = PYTHON_VERSION,
     deps = [
         ":fixture_pools",
@@ -1539,6 +1547,9 @@ py_test(
     # The inverter's readings of every check at its nominal supply, of its
     # pool by the pool rules that a block's are (`nominal_gf180mcuD_pool`).
     data = [":nominal_gf180mcuD_pool"],
+    # Its readings by file, as the runfiles' manifest lists them
+    # (fixture_pools.py's `FILES`).
+    env = {"FIXTURE_READINGS": "$(rlocationpaths :nominal_gf180mcuD_pool)"},
     python_version = PYTHON_VERSION,
     deps = [
         ":fixture_files",
