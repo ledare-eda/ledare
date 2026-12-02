@@ -313,6 +313,149 @@ fn temperatures(
     Ok(found)
 }
 
+/// The conductors of `layout`, bottom up, as `Tech::conductors` gives
+/// them: each layer that a cut joins from above, and each metal
+/// (`LayoutRules.metals`) that one joins from below, in the chain that the
+/// cuts make of them, each joined by its cuts to the next one up alone,
+/// whatever order the cuts are listed in.
+///
+/// Refused where a via or a reader of the conductors would go wrong
+/// without an error. A via draws pads on the conductors alone, so a cut
+/// may join from below no other layer but diffusion, a tap or poly
+/// (`NODE_LAYERS`), on which a device draws, a capacitor's top plate
+/// (`CapacitorLayout.plate`) or a resistor's head (`ResistorLayout.head`),
+/// which its device draws. Every metal is a conductor, which the checks of
+/// conductors (`finish`'s among them) read. One cut alone joins a layer
+/// from below, as `Tech::stack` finds a via's cuts by its lower layer, and
+/// the conductors make one chain, as readers step from one to the next to
+/// find the conductor above it and the cut between them. And the metals
+/// are conductors one after another in its order, as the routing reads the
+/// layers between two metals from them.
+fn conductors_of(name: &str, layout: &LayoutRules) -> Result<Vec<String>> {
+    let is_metal = |layer: &str| layout.metals.iter().any(|m| m == layer);
+    let mut found: Vec<&str> = Vec::new();
+    for cut in &layout.cuts {
+        let metals = cut.below.iter().filter(|layer| is_metal(layer));
+        for layer in metals.chain([&cut.above]) {
+            if !found.contains(&layer.as_str()) {
+                found.push(layer);
+            }
+        }
+    }
+    let drawn: Vec<&str> = NODE_LAYERS
+        .into_iter()
+        .chain(layout.capacitors.iter().map(|c| c.plate.as_str()))
+        .chain(layout.resistors.iter().map(|r| r.head.as_str()))
+        .collect();
+    for cut in &layout.cuts {
+        for below in &cut.below {
+            if !found.contains(&below.as_str()) && !drawn.contains(&below.as_str()) {
+                return Err(Error::Rules(format!(
+                    "{name}'s cut {} joins {below} from below, which no cut joins from above \
+                     and which is no metal, diffusion, tap, poly, capacitor's top plate or \
+                     resistor's head: a via from it would draw no pad on it",
+                    cut.name
+                )));
+            }
+        }
+    }
+    if let Some(metal) = layout.metals.iter().find(|m| !found.contains(&m.as_str())) {
+        return Err(Error::Rules(format!(
+            "{name}'s metal {metal} is joined by no cut: it would be no conductor, which the \
+             checks of conductors pass over"
+        )));
+    }
+    // Each layer's next one up, by the one cut that joins it from below,
+    // as `Tech::stack` and `Tech::cut_between` take the first such cut.
+    let mut up: HashMap<&str, &str> = HashMap::new();
+    let mut by: HashMap<&str, &str> = HashMap::new();
+    for cut in &layout.cuts {
+        for below in &cut.below {
+            if let Some(other) = by.insert(below.as_str(), cut.name.as_str())
+                && other != cut.name
+            {
+                return Err(Error::Rules(format!(
+                    "{name}'s cuts {other} and {} both join {below} from below: one cut alone \
+                     may, as a via's cuts are found from its lower layer and the conductors \
+                     make one chain",
+                    cut.name
+                )));
+            }
+            up.insert(below.as_str(), cut.above.as_str());
+        }
+    }
+    // A descriptor without cuts, as a toy's of a layer or two, has none.
+    if found.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Of the conductors, the one that no other is joined up to.
+    let bottoms: Vec<&str> = found
+        .iter()
+        .copied()
+        .filter(|c| {
+            !up.iter()
+                .any(|(below, above)| found.contains(below) && above == c)
+        })
+        .collect();
+    let chain_error = |what: String| {
+        Error::Rules(format!(
+            "{name}'s cuts don't join its conductors in one chain, each to the next one up: \
+             {what}"
+        ))
+    };
+    let &[bottom] = bottoms.as_slice() else {
+        return Err(chain_error(if bottoms.is_empty() {
+            "every one is joined up to from another, in a loop".to_string()
+        } else {
+            format!(
+                "no cut joins a conductor up to {}, each of which would stand at the bottom",
+                bottoms.join(" or ")
+            )
+        }));
+    };
+    let mut chain = vec![bottom];
+    while let Some(&next) = up.get(chain[chain.len() - 1]) {
+        if chain.contains(&next) {
+            return Err(chain_error(format!("they loop back to {next}")));
+        }
+        chain.push(next);
+    }
+    if chain.len() != found.len() {
+        let off: Vec<&str> = found
+            .iter()
+            .copied()
+            .filter(|c| !chain.contains(c))
+            .collect();
+        return Err(chain_error(format!(
+            "{} stand off the chain from {bottom} up",
+            off.join(", ")
+        )));
+    }
+    // The routing reads the layers that a via between two metals reaches
+    // from the metals between them (`LayoutRules.metals`), which must be
+    // the conductors there.
+    if let Some(first) = layout.metals.first() {
+        let at = chain
+            .iter()
+            .position(|c| c == first)
+            .expect("every metal a conductor");
+        let along = chain.get(at..at + layout.metals.len()).is_some_and(|run| {
+            run.iter()
+                .zip(&layout.metals)
+                .all(|(conductor, metal)| conductor == metal)
+        });
+        if !along {
+            return Err(Error::Rules(format!(
+                "{name}'s metals, {}, aren't its conductors one after another, {}: the routing \
+                 reads the layers between two metals from them",
+                layout.metals.join(", "),
+                chain.join(", ")
+            )));
+        }
+    }
+    Ok(chain.into_iter().map(str::to_string).collect())
+}
+
 /// The layout rules of a PDK.
 pub struct Tech {
     pdk: Pdk,
@@ -322,6 +465,8 @@ pub struct Tech {
     /// copying its names.
     rules: HashMap<String, HashMap<String, usize>>,
     conducting: HashSet<String>,
+    /// `conductors_of`'s, bottom up.
+    conductors: Vec<String>,
     electromigration: ElectromigrationRules,
     /// The temperature of each column of `electromigration`, in °C.
     celsius: Vec<f64>,
@@ -365,12 +510,14 @@ impl Tech {
             _ => ElectromigrationRules::default(),
         };
         let celsius = temperatures(&pdk.name, &electromigration, &cuts)?;
+        let conductors = conductors_of(&pdk.name, layout)?;
         Ok(Tech {
             pdk,
             layers,
             cuts,
             rules,
             conducting,
+            conductors,
             electromigration,
             celsius,
         })
@@ -666,16 +813,20 @@ impl Tech {
             })
     }
 
-    /// The conductors that cuts join, bottom up, starting with the first
-    /// one above diffusion and poly ("li" or "m1").
+    /// The conductors that cuts join, bottom up, from the lowest ("li" on
+    /// sky130A, "m1" on gf180mcuD): each layer that a cut joins from above,
+    /// and each metal (`LayoutRules.metals`) that one joins from below, as
+    /// `m1` is where no cut reaches it from below it, in the chain that the
+    /// cuts make of them, each joined to the next one up. Not diffusion,
+    /// taps or poly, nor a MIM capacitor's top plate or a resistor's head,
+    /// which only a cut's `below` names, which are no metals and which their
+    /// devices draw (`wires` adds the plate). `Tech::new` refuses a
+    /// descriptor whose cuts join from below any other layer, join a layer
+    /// from below by two cuts, leave a metal unjoined or make no such
+    /// chain, or whose metals aren't conductors one after another
+    /// (`conductors_of`).
     pub fn conductors(&self) -> Vec<&str> {
-        let mut stack: Vec<&str> = Vec::new();
-        for cut in &self.layout().cuts {
-            if !stack.contains(&cut.above.as_str()) {
-                stack.push(&cut.above);
-            }
-        }
-        stack
+        self.conductors.iter().map(String::as_str).collect()
     }
 
     /// The indices of the cuts from conductor `bottom` up to `top`, in
@@ -762,10 +913,10 @@ impl Tech {
     }
 
     /// The conductors that the electromigration check's network makes
-    /// wires of, which carry current along them: every conductor that cuts
-    /// join but diffusion, taps and poly (`NODE_LAYERS`), bottom up, then
-    /// those that only a cut's `below` names, such as the top plate of MIM
-    /// capacitors.
+    /// wires of, which carry current along them: every conductor
+    /// (`conductors`), bottom up, then the other layers that a cut joins
+    /// from below but diffusion, taps and poly (`NODE_LAYERS`), which are no
+    /// conductors, such as the top plate of MIM capacitors.
     pub fn wires(&self) -> Vec<&str> {
         let mut found: Vec<&str> = self
             .conductors()

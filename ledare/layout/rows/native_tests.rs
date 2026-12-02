@@ -658,10 +658,11 @@ mod rows_of_cells {
 
     #[test]
     fn a_bound_stands_for_no_layer_on_a_descriptor_of_the_routing_s_layers_alone() {
-        // sky130A's descriptor with no cut but via1 to via4, so that its
-        // conductors, the layers that cuts join, are m1 to m5, and no
-        // electromigration limits, which name the cuts it lost: a legal
-        // descriptor with nothing below the routing's metals, where a row
+        // sky130A's descriptor with no cut but via1 to via4, so that the
+        // layers that its cuts join, and its conductors (`Tech::conductors`),
+        // are m1 to m5 alone, m1 as a metal that via1 joins from below; and
+        // with no electromigration limits, which name the cuts it lost: a
+        // legal descriptor with nothing below the routing's metals, where a row
         // of cells' bound stands for no layer (`no_layers`), as an empty
         // `layers` would stand for every layer and keep the routing off the
         // whole row. Its cells' shapes on the routing's metals are still
