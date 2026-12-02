@@ -103,12 +103,21 @@ def _sweep_impl(ctx):
     """What `ledare_sweep` refuses of its variants.
 
     None; a name that a target's can't be, or that its table can't read
-    whole; fields that aren't a dict; and a name that would name its
-    targets as the sweep's own are, `all`, `manifest`, `table`, or another
-    variant's values'.
+    whole; fields that aren't a dict; and a name by which two of its
+    targets would have one, on its process: the sweep's own, `all`, `table`;
+    another variant's values, `values_x` beside `x`, whose spec check before
+    layout, `s_values_x_gf180mcuD`, is `x`'s values; and another variant's
+    target, `x_facts` beside `x`. Not `values` alone, nor `values_x_custom`
+    beside `x`, which name none of the others' targets.
     """
     env = unittest.begin(ctx)
-    asserts.equals(env, None, sweep_problem("s", {"base": "{}", "wide": json.encode({"wn": {"um": 1.5}})}))
+    asserts.equals(env, None, sweep_problem("s", {"base": "{}", "wide": json.encode({"wn": {"um": 1.5}})}, "gf180mcuD"))
+    for variants in [
+        {"values": "{}"},
+        {"values_x_custom": "{}", "x": "{}"},
+        {"x": "{}", "x_wide": "{}"},
+    ]:
+        asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD"))
     for variants, problem in [
         (
             {},
@@ -124,22 +133,41 @@ def _sweep_impl(ctx):
         ),
         (
             {"all": "{}"},
-            "s: its variant `all` would name its targets `s_all_...`, as the sweep's own `s_all` is named: name the variant otherwise",
+            "s: the sweep and the variant `all` would both declare `s_all`: name the variant otherwise",
         ),
         (
             {"table": "{}"},
-            "s: its variant `table` would name its targets `s_table_...`, as the sweep's own `s_table` is named: name the variant otherwise",
-        ),
-        (
-            {"values": "{}"},
-            "s: its variant `values` would name its targets `s_values_...`, as the sweep's own `s_values_values` is named: name the variant otherwise",
+            "s: the sweep and the variant `table` would both declare `s_table`: name the variant otherwise",
         ),
         (
             {"values_x": "{}", "x": "{}"},
-            "s: its variant `values_x` would name its targets `s_values_x_...`, as the sweep's own `s_values_x` is named: name the variant otherwise",
+            "s: the variant `values_x` and the variant `x` would both declare `s_values_x_gf180mcuD`: name the variant otherwise",
+        ),
+        (
+            {"x": "{}", "x_facts": "{}"},
+            "s: the variant `x` and the variant `x_facts` would both declare `s_x_facts`: name the variant otherwise",
         ),
     ]:
-        asserts.equals(env, problem, sweep_problem("s", variants))
+        asserts.equals(env, problem, sweep_problem("s", variants, "gf180mcuD"))
+
+    # On another process, the names of its targets on that process.
+    asserts.equals(env, None, sweep_problem("s", {"values_x_gf180mcuD": "{}", "x": "{}"}, "sky130A"))
+    asserts.equals(
+        env,
+        "s: the variant `values_x_sky130A` and the variant `x` would both declare `s_values_x_sky130A`: name the variant otherwise",
+        sweep_problem("s", {"values_x_sky130A": "{}", "x": "{}"}, "sky130A"),
+    )
+
+    # Of a block without a layout, or of a sweep that draws none, the names
+    # of the targets that it then declares: no layout's, `x_gf180mcuD_gds`.
+    gds = {"x": "{}", "x_gf180mcuD_gds": "{}"}
+    asserts.equals(
+        env,
+        "s: the variant `x` and the variant `x_gf180mcuD_gds` would both declare `s_x_gf180mcuD_gds`: name the variant otherwise",
+        sweep_problem("s", gds, "gf180mcuD"),
+    )
+    asserts.equals(env, None, sweep_problem("s", gds, "gf180mcuD", has_layout = False))
+    asserts.equals(env, None, sweep_problem("s", gds, "gf180mcuD", layout = False))
     return unittest.end(env)
 
 _sweep_test = unittest.make(_sweep_impl)
@@ -194,10 +222,10 @@ def _children_impl(ctx):
         (
             {"a": json.encode({"second": {}}), "a_child_second-": "{}"},
             {},
-            "s: its variant `a_child_second-` would name its targets `s_a_child_second-_...`, as the sweep's own `s_a_child_second-` is named: name the variant otherwise",
+            "s: the variant `a`'s child in `second` and the variant `a_child_second-` would both declare `s_a_child_second-`: name the variant otherwise",
         ),
     ]:
-        asserts.equals(env, problem, sweep_problem("s", variants, children, clear))
+        asserts.equals(env, problem, sweep_problem("s", variants, "gf180mcuD", children, clear))
 
     # A child variant's names end its field with `-`, which no field's name
     # holds: the targets of a child of `stage`, `<child>_...`, are none of a
@@ -210,31 +238,38 @@ def _children_impl(ctx):
     for name in (stage_facts.target, stage_facts.values):
         asserts.false(env, name.startswith(stage.target + "_") or name.startswith(stage.values + "_"), name)
     siblings = {"stage": "//p:stage", "stage_facts": "//p:stage"}
-    asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"stage": {}, "stage_facts": {}})}, siblings))
-    asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"second": {}}), "a_child_second": "{}"}, children))
+    asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"stage": {}, "stage_facts": {}})}, "gf180mcuD", siblings))
+    asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"second": {}}), "a_child_second": "{}"}, "gf180mcuD", children))
 
-    # Nor is a variant named as a target of a child's, `<child>_...`, nor of
-    # a variant's values, `<values>_<pdk>`.
+    # Nor is a variant named as a target of a child's, nor as a variant's
+    # values, `<values>_<pdk>`.
     asserts.equals(
         env,
-        "s: its variant `wide_child_second-_facts` would be named `s_wide_child_second-_facts`, as a target of the sweep's own `s_wide_child_second-` is, `s_wide_child_second-_...`: name the variant otherwise",
-        sweep_problem("s", {"wide": json.encode({"second": {}}), "wide_child_second-_facts": "{}"}, children),
+        "s: the variant `wide`'s child in `second` and the variant `wide_child_second-_facts` would both declare `s_wide_child_second-_facts`: name the variant otherwise",
+        sweep_problem("s", {"wide": json.encode({"second": {}}), "wide_child_second-_facts": "{}"}, "gf180mcuD", children),
     )
     asserts.equals(
         env,
-        "s: its variant `values_x_gf180mcuD` would be named `s_values_x_gf180mcuD`, as a target of the sweep's own `s_values_x` is, `s_values_x_...`: name the variant otherwise",
-        sweep_problem("s", {"values_x_gf180mcuD": "{}", "x": "{}"}),
+        "s: the variant `values_x_gf180mcuD` and the variant `x` would both declare `s_values_x_gf180mcuD`: name the variant otherwise",
+        sweep_problem("s", {"values_x_gf180mcuD": "{}", "x": "{}"}, "gf180mcuD"),
     )
 
     # The names of the targets that a sweep declares of its own exceptions
     # file, which a variant may have where it names none.
     for variant in ("facts", "exceptions_extract", "estimates"):
-        asserts.equals(env, None, sweep_problem("s", {variant: "{}"}))
+        asserts.equals(env, None, sweep_problem("s", {variant: "{}"}, "gf180mcuD"))
         asserts.equals(
             env,
-            "s: its variant `%s` would name its targets `s_%s_...`, as the sweep's own `s_%s` is named: name the variant otherwise" % (variant, variant, variant),
-            sweep_problem("s", {variant: "{}"}, exceptions = True),
+            "s: the sweep and the variant `%s` would both declare `s_%s`: name the variant otherwise" % (variant, variant),
+            sweep_problem("s", {variant: "{}"}, "gf180mcuD", exceptions = True),
         )
+
+    # And a placement's parent of a test's sweep, as a variant's name.
+    asserts.equals(
+        env,
+        "s: the variant `p` and the placement `p` would both declare `s_p`: name the variant otherwise",
+        sweep_problem("s", {"p": "{}"}, "gf180mcuD", placements = ["p"]),
+    )
     return unittest.end(env)
 
 _children_test = unittest.make(_children_impl)

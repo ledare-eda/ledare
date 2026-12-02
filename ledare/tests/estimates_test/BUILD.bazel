@@ -14,6 +14,7 @@ load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -1044,6 +1045,32 @@ build_test(
         ":transistor_parent_swept_wide",
         ":transistor_parent_swept_wide_child_transistor-_sky130A_gds",
     ],
+)
+
+# That each sweep here declares the targets whose names its variants' are
+# checked against when the BUILD file loads (`sweep_problem`), and no other
+# (ledare/sweep/sweep_targets_test.bzl).
+[
+    sweep_targets_test(
+        name = sweep + "_targets_test",
+        sweep = sweep,
+    )
+    for sweep in [
+        "parent_swept",
+        "resistor_declining",
+        "resistor_respecified_swept",
+        "resistor_swept",
+        "transistor_parent_swept",
+    ]
+]
+
+sweep_targets_test(
+    name = "parent_placer_targets_test",
+    placements = [
+        "foreign",
+        "plain",
+    ],
+    sweep = "parent_placer",
 )
 
 license_check(name = "license_query")
