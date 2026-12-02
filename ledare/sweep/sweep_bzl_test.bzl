@@ -213,6 +213,19 @@ def _children_impl(ctx):
     asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"stage": {}, "stage_facts": {}})}, siblings))
     asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"second": {}}), "a_child_second": "{}"}, children))
 
+    # Nor is a variant named as a target of a child's, `<child>_...`, nor of
+    # a variant's values, `<values>_<pdk>`.
+    asserts.equals(
+        env,
+        "s: its variant `wide_child_second-_facts` would be named `s_wide_child_second-_facts`, as a target of the sweep's own `s_wide_child_second-` is, `s_wide_child_second-_...`: name the variant otherwise",
+        sweep_problem("s", {"wide": json.encode({"second": {}}), "wide_child_second-_facts": "{}"}, children),
+    )
+    asserts.equals(
+        env,
+        "s: its variant `values_x_gf180mcuD` would be named `s_values_x_gf180mcuD`, as a target of the sweep's own `s_values_x` is, `s_values_x_...`: name the variant otherwise",
+        sweep_problem("s", {"values_x_gf180mcuD": "{}", "x": "{}"}),
+    )
+
     # The names of the targets that a sweep declares of its own exceptions
     # file, which a variant may have where it names none.
     for variant in ("facts", "exceptions_extract", "estimates"):

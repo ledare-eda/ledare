@@ -2706,10 +2706,28 @@ sweep.""",
 _FORWARDING = ["data", "deps", "exports", "runtime_deps", "srcs", "tools"]
 
 # The attributes through which a verification (`ledare_verification`)
-# forwards the libraries that its programs import, which `_swept` follows
-# too: its measurement types', the gradients' module's and what imports its
-# spec as a class.
-_VERIFICATION_LIBRARIES = ["measurement_types", "process", "spec_libraries"]
+# forwards what its checks read, which `_swept` follows too: of the
+# verification, its measurement types' libraries, the gradients' module's,
+# what imports its spec as a class, its spec of data and its hooks; of its
+# spec of data (`spec_data`), its bench, its spec, its descriptor set and its
+# measurement types; of its hooks (`hooks_spec`), the spec of data, `data`,
+# already a forwarding attribute; and of a measurement type's description,
+# its program. A file of them that a rule generates, as a `.spec` of a
+# genrule's, is reached as that rule (`apply_to_generating_rules`). Their
+# other attributes are strings, or a rule's private tool, which no BUILD
+# file sets (`_writer`).
+_VERIFICATION_LIBRARIES = [
+    "bench",
+    "descriptors",
+    "hooks",
+    "measurement_types",
+    "process",
+    "program",
+    "spec",
+    "spec_data",
+    "spec_libraries",
+    "types",
+]
 
 def _swept_impl(target, ctx):
     found = []
@@ -2728,9 +2746,9 @@ def _swept_impl(target, ctx):
 # the attributes that forward a dependency (`_FORWARDING`), so that `_block`
 # refuses one through a library, its data, a filegroup or a genrule, and
 # through a file that a rule generates, which the aspect reaches as the rule
-# that generates it (`apply_to_generating_rules`); and in the libraries that
-# a block's verification forwards (`_VERIFICATION_LIBRARIES`), which `_block`
-# and `_verification_measurement_types` refuse. Apart from `_depended_on`,
+# that generates it (`apply_to_generating_rules`); and in what a block's
+# verification forwards to its checks (`_VERIFICATION_LIBRARIES`), which
+# `_block` and `_verification_measurement_types` refuse. Apart from `_depended_on`,
 # so that what the children and matching tests gather of a block's code,
 # through `deps` and `data`, stays as it was.
 _swept = aspect(
@@ -3428,13 +3446,15 @@ def _measurement_types_of(label):
     return label.same_package_label(label.name + "_measurement_types")
 
 def _swept_verification(target, verification):
-    """Fails if a verification's libraries depend on a sweep's variant.
+    """Fails if what a verification gives its checks depends on a sweep's variant.
 
-    Its measurement types', its gradients' module's and what imports its
-    spec as a class, which the programs that read the spec import, at any
-    depth (`_VERIFICATION_LIBRARIES`), as a block's code may not, through
-    `_swept`; of any sweep, a sweep's own variants' verification too, as a
-    verification is a block's bench and spec, of no sweep's.
+    Its libraries, its measurement types', its gradients' module's and what
+    imports its spec as a class, which the programs that read the spec
+    import, and its spec of data, its bench, its spec, its descriptor set and
+    its hooks, which they read, generated or not, at any depth
+    (`_VERIFICATION_LIBRARIES`), as a block's code may not, through `_swept`;
+    of any sweep, a sweep's own variants' verification too, as a verification
+    is a block's bench and spec, of no sweep's.
 
     Args:
       target: What the error names, the block, the variant or its target.
@@ -6171,7 +6191,9 @@ def sweep_problem(name, variants, children = {}, clear = {}, exceptions = False)
     own and its children's; and no target of the sweep's own, nor a
     variant's child variant or its values, is another variant's `name`, nor
     has the prefix of its targets, `<name>_<variant>_`, but the entries,
-    whose suffix no variant's target has.
+    whose suffix no variant's target has. Nor is a variant's `name` a target
+    of a variant's values, of a child variant or of its values, which have
+    targets of their own, `<it>_...`.
 
     Args:
       name: The sweep's name.
@@ -6194,19 +6216,27 @@ def sweep_problem(name, variants, children = {}, clear = {}, exceptions = False)
     parts = _sweep_parts(name, variants, children, clear)
     if parts.problem:
         return parts.problem
+
+    # Each of the sweep's own names, the variant whose it is or None, and
+    # whether it names targets of its own, `<it>_...`: a variant's values,
+    # `<values>_<pdk>`, and a child variant and its values, as any variant.
     sweeps = ["all", "manifest", "table", "table_arguments"] + (["facts", "exceptions_extract", "estimates", "estimates_entry"] if exceptions else [])
-    own = [(name + "_" + found, None) for found in sweeps]
-    own += [(name + "_values_" + variant, None) for variant in variants]
+    own = [(name + "_" + found, None, False) for found in sweeps]
+    own += [(name + "_values_" + variant, None, True) for variant in variants]
     for variant, found in parts.variants.items():
         for field in found.children:
             child = _sweep_child(name, variant, field)
-            own.append((child.target, variant))
-            own.append((child.values, variant))
+            own.append((child.target, variant, True))
+            own.append((child.values, variant, True))
     for variant in variants:
         prefix = name + "_" + variant
-        for target, of in own:
-            if of != variant and (target == prefix or target.startswith(prefix + "_")):
+        for target, of, names in own:
+            if of == variant:
+                continue
+            if target == prefix or target.startswith(prefix + "_"):
                 return "%s: its variant `%s` would name its targets `%s_...`, as the sweep's own `%s` is named: name the variant otherwise" % (name, variant, prefix, target)
+            if names and prefix.startswith(target + "_"):
+                return "%s: its variant `%s` would be named `%s`, as a target of the sweep's own `%s` is, `%s_...`: name the variant otherwise" % (name, variant, prefix, target, target)
     return None
 
 _SweepEntryInfo = provider(

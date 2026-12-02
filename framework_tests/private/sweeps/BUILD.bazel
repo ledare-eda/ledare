@@ -569,6 +569,53 @@ rules_for_tests.verification_measurement_types(
     ]
 ]
 
+# And a verification whose spec a rule generates, with the variant among its
+# sources, which the guard reaches as the rule that generates the file: its
+# spec of data reads it, as the programs that check the block do (the check
+# of the re-review of step 1's first part).
+genrule(
+    name = "spec_of_variant",
+    srcs = [
+        "inverter_no_area.spec",
+        ":own_base",
+    ],
+    outs = ["spec_of_variant.spec"],
+    cmd = "cp $(execpath inverter_no_area.spec) $@",
+    tags = ["manual"],
+)
+
+ledare_verification(
+    name = "generated_spec_verification",
+    bench = "//blocks/inverter:inverter.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    spec = "spec_of_variant.spec",
+    tags = ["manual"],
+    deps = ["//blocks/inverter:inverter_proto"],
+)
+
+rules_for_tests.block(
+    name = "no_generated_spec",
+    block = "//framework_tests/private/sweeps:no_generated_spec",
+    exceptions = _EXCEPTIONS,
+    parameters_files = _PARAMETERS,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    verification = ":generated_spec_verification",
+    deps = ["//blocks/inverter"],
+)
+
+fails_to_build_test(
+    name = "no_generated_spec_test",
+    message = "//framework_tests/private/sweeps:no_generated_spec: its verification, @@//framework_tests/private/sweeps:generated_spec_verification, depends on %s, a variant that the sweep %s made, which no verification can use" % (_VARIANT, _SWEEP),
+    target_under_test = ":no_generated_spec",
+)
+
 # A variant's values (`ledare_values`), of the variant's block, which no
 # sweep's variant is, manual as the values that the build refuses.
 ledare_values(
