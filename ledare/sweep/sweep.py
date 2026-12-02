@@ -1550,17 +1550,40 @@ def quantity(value: float, unit: str, of_quantity: bool = False) -> str:
     return prefixes.joined(f"{value:.3g}", unit, space="")
 
 
+# The test of a spec report's error that says that the report failed to
+# build, which a sweep of Bazel targets records (ledare/sweep/
+# sweep_table.py's `record_failure`): no test's, so its every cell is the
+# error.
+UNBUILT = "(its build)"
+
+
+def _unbuilt(report: spec_report_pb2.SpecReport) -> bool:
+    """Whether `report` is a spec check's that failed to build (`UNBUILT`)."""
+    return any(error.test == UNBUILT for error in report.errors)
+
+
 def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
     """An expectation's worst value in a spec report, with "!" and the
-    number of failing conditions if it fails."""
+    number of failing conditions if it fails; "error" where its test, or the
+    report, failed to build (`UNBUILT`)."""
     for summary in report.expectations:
         if (summary.test, summary.label) == (test, label):
             worst = summary.worst
             text = quantity(worst.value, worst.unit, worst.quantity)
             return text if summary.passed else f"{text}!{summary.failures}"
-    if any(error.test == test for error in report.errors):
+    if any(error.test in (test, UNBUILT) for error in report.errors):
         return "error"
     return "-"
+
+
+def _spec_status(variant: sweep_pb2.VariantReport) -> str:
+    """Whether a variant's spec checks built, before layout and after it,
+    as its measurements' cells show them: "error" of one that failed to
+    build, else "-"."""
+    status = "error" if _unbuilt(variant.schematic) else "-"
+    if variant.HasField("extracted"):
+        status += " / " + ("error" if _unbuilt(variant.extracted) else "-")
+    return status
 
 
 def _symmetry(report: reports_pb2.SymmetryReport) -> str:
@@ -1766,6 +1789,14 @@ def table(
         "volts",
     ]
     header += ["undeclared"] if listed else []
+    # Where no variant's spec check built, which leaves no expectation's
+    # column, a column of whether each built, so that the failure shows in
+    # its row (a sweep of Bazel targets).
+    statuses = not expectations and any(
+        _unbuilt(variant.schematic) or _unbuilt(variant.extracted)
+        for variant in report.variants
+    )
+    header += ["spec"] if statuses else []
     header += [label for _, label in expectations]
     rows = [header]
     for variant in report.variants:
@@ -1804,6 +1835,8 @@ def table(
             row.append(
                 "error" if variant.undeclared_error else str(count) if count else "-"
             )
+        if statuses:
+            row.append(_spec_status(variant))
         for test, label in expectations:
             cell = _cell(variant.schematic, test, label)
             if variant.HasField("extracted"):

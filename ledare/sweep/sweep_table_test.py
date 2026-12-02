@@ -136,7 +136,7 @@ class SweepTableTest(unittest.TestCase):
 
         # A spec report's is a test error of none of its tests.
         (error,) = variants["ok"].extracted.errors
-        self.assertEqual(error.test, "(its build)")
+        self.assertEqual(error.test, sweep.UNBUILT)
         self.assertEqual(error.message, "//p:stage's Simulate failed:\nngspice stopped")
         self.assertEqual(
             variants["lost"].error, "the analysis of //p:s_lost failed: an own target"
@@ -146,6 +146,9 @@ class SweepTableTest(unittest.TestCase):
         rows = {line.split()[0]: line.split() for line in table.splitlines()[1:7]}
         # variant, size, DRC, LVS, sym, match, em, signoff, volts, delay
         self.assertEqual(rows["ok"][1:9], ["-", "0", "ok", "-", "-", "-", "-", "-"])
+        # Its spec check after layout failed to build: its half of each
+        # measurement's cell.
+        self.assertEqual(rows["ok"][9:], ["0", "/", "error"])
         self.assertEqual(rows["drc"][1:4], ["-", "error", "ok"])
         self.assertEqual(rows["lvs"][1:4], ["-", "0", "FAIL"])
         self.assertEqual(rows["sized"][1:4], ["error", "0", "ok"])
@@ -156,6 +159,54 @@ class SweepTableTest(unittest.TestCase):
             "Check errors:\n  drc, DRC: magic stopped\n  sized, size µm: draw stopped",
             table,
         )
+
+    def test_a_spec_check_that_failed_to_build(self) -> None:
+        """A spec report that failed to build shows `error` in each of its
+        measurements' cells, beside a variant that measured them; and where
+        no variant's spec check built, which leaves no measurement's column,
+        a `spec` column says so, before layout and after it."""
+        record = sweep_table.assemble(
+            "//b:block",
+            "gf180mcuD",
+            ["measured", "unbuilt"],
+            [
+                *self.reports("measured"),
+                *[
+                    found
+                    for found in self.reports("unbuilt")
+                    if found[1] != "schematic"
+                ],
+            ],
+            {("unbuilt", "schematic"): "//p:stage's Simulate failed:\nngspice stopped"},
+            {},
+        )
+        table = sweep.table(record, _POOL, {})
+        header, measured, unbuilt = table.splitlines()[:3]
+        self.assertEqual(header.split()[-1], "delay")
+        self.assertNotIn("spec", header.split())
+        self.assertEqual(measured.split()[-1], "0")
+        self.assertEqual(unbuilt.split()[-1], "error")
+
+        record = sweep_table.assemble(
+            "//b:block",
+            "gf180mcuD",
+            ["unbuilt"],
+            [found for found in self.reports("unbuilt") if found[1] != "schematic"],
+            {
+                (
+                    "unbuilt",
+                    "schematic",
+                ): "//p:stage's Simulate failed:\nngspice stopped",
+                (
+                    "unbuilt",
+                    "extracted",
+                ): "//p:after's Simulate failed:\nngspice stopped",
+            },
+            {},
+        )
+        header, row = sweep.table(record, _POOL, {}).splitlines()[:2]
+        self.assertEqual(header.split()[-1], "spec")
+        self.assertEqual(row.split()[-3:], ["error", "/", "error"])
 
     def test_a_record_without_check_errors_lists_none(self) -> None:
         record = sweep_table.assemble(

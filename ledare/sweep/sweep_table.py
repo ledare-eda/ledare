@@ -116,9 +116,9 @@ def record_failure(
     element = getattr(message, "errors").add()
     named = element.DESCRIPTOR.fields_by_name
     if "test" in named:
-        # No test's, which no column shows: the spec errors under the table
-        # list it.
-        element.test = "(its build)"
+        # No test's: every cell of the report is the error, and the spec
+        # errors under the table list it (`sweep.UNBUILT`).
+        element.test = sweep.UNBUILT
     for which in ("message", "reason"):
         if which in named:
             setattr(element, which, words)
