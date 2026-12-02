@@ -14,9 +14,11 @@ own run. What is marked *measured* was measured on that project's machine on
 main's. What is marked *documented* is from Bazel's and arrow-rs's
 documentation, not tried. Every other figure is arithmetic from those.
 
-A separate change, in progress on 2026-12-02, makes the readings action write
-its readings through spool files so that its memory no longer grows with the
-pool. It keeps every file format. This proposal is about the formats.
+A separate change, in review on 2026-12-03, makes the readings action write its
+readings through spool files so that its memory no longer grows with the pool.
+It keeps every file format. This proposal is about the formats, and about what a
+pool plans. The lead decided its first six decisions on 2026-12-02 and
+2026-12-03 ([Decisions for the lead](#decisions-for-the-lead)).
 
 ## What
 
@@ -27,11 +29,14 @@ one column for each vector, float64, uncompressed, written a range of points at
 a time and read through a memory map. Protobuf keeps everything else, and names
 the waveforms it goes with.
 
+- **Pools.** A pool plans one entry for the conditions that its bench's deck
+  can't tell apart, and the entry says which conditions it stands for. This
+  needs no new format.
 - **Readings.** A check's `*_readings.binpb` keeps what the spec declares, the
   use, the block under test, the DC states' values and the errors. An activity's
-  reading names a range of rows in a waveform file that the pool's checks share,
-  one for each kind: currents, voltages, channels. Entries that read the same
-  simulation name the same rows.
+  reading names a range of rows: first in a waveform file that the pool's checks
+  share, one for each kind (currents, voltages, channels), and, once results are
+  Arrow files, in the result itself, so that the readings hold no waveform.
 - **Results.** A solver action's result becomes a directory: a small protobuf
   with the request's digest and the text outputs, and one Arrow file for each
   plot. The kernel writes a plot a range of points at a time and never holds a
@@ -42,10 +47,10 @@ bit_gf180mcuD_electromigration_simulations/results_0/<digest>/
     session.binpb        the digest, the text outputs
     7_0.arrow            the transient: time, v(...), i(...), a column each
 
-bit_gf180mcuD_electromigration_readings.binpb     small: 75 entries, each a row range
-bit_gf180mcuD_currents.arrow                      15 waveforms, one table
-bit_gf180mcuD_voltages.arrow
-bit_gf180mcuD_channels.arrow
+bit_gf180mcuD_electromigration_readings.binpb     small: 15 entries, each a row range
+bit_gf180mcuD_currents.arrow                      15 periods, one table; these three
+bit_gf180mcuD_voltages.arrow                      go once a reading names the
+bit_gf180mcuD_channels.arrow                      result's own rows
 ```
 
 ## Why
@@ -79,10 +84,10 @@ bit_gf180mcuD_channels.arrow
 
 ## Scope
 
-In: the solver kernel's output, its readers (the runner's decoder, the spec
-views, sign-off's planners and readings, the operating point reader), the
-readings of the checks that read the electromigration check's pool, and the
-check reports that read them.
+In: which conditions a sign-off pool plans an entry for; the solver kernel's
+output, its readers (the runner's decoder, the spec views, sign-off's planners
+and readings, the operating point reader), the readings of the checks that read
+the electromigration check's pool, and the check reports that read them.
 
 Out: what ngspice itself holds while it simulates; the memory that Bazel is told
 an action takes; which vectors a deck saves and over what span, which
@@ -149,7 +154,43 @@ activity at each condition. The merge tool keeps one request for each distinct
 digest, and each entry's plan names its session by its digest. Nothing in the
 plan or the readings says that two entries read the same result.
 
+The deck compiler is why the slice's five passive corners give one deck: for a
+testbench that places no PDK passive (`pdk_passives`),
+`ledare/sim/compile/deck.rs` takes the typical passive corner's sections of the
+models, whatever the condition's passive corner.
+
+Sign-off reads a reading's condition in about ten files, a few lines in each: as
+the key by which a report finds a condition's supply or its limits, and as the
+words of a finding, "`<state>` at `<condition>`". That is a count from a search,
+not a reading of each.
+
 ## The design
+
+### A pool's entries
+
+A pool makes one entry for the conditions that its bench's deck can't tell
+apart. The deck compiler gains a function that says, of a bench, which parts of
+a condition its deck reads, by the rule that it compiles with today. The
+catalogs (`catalog` in `em_plan.rs` and in `channels_plan.rs`) keep, of the
+conditions that differ only in what the deck doesn't read, the first in the
+use's order, and give its entry the others as the conditions that it stands for.
+
+- **`Reading` gains `stands_for`,** the descriptions of the other conditions. A
+  check's readings still hold every condition of the use (`Use.conditions`).
+- **A report computes an entry once and reports it at each condition that it
+  stands for,** in the use's order, so that its words and its tables are the
+  same bytes as before.
+- **The check that nothing is at one condition twice** counts the conditions
+  that an entry stands for.
+- **Every pool is planned again,** as the pools' identities change. The requests
+  of the entries that stay are the same bytes, so no simulation reruns.
+- **The conditions are grouped by the compiler's rule, not by comparing compiled
+  decks' digests.** A DC state has two stages, and two entries whose first decks
+  agree aren't shown by that to agree in their second.
+
+For the slice: 15 entries in each pool, not 75. In today's formats that alone
+makes its readings a fifth, about 38 GB where they would have been about 188 GB,
+and the readings action reads each result once.
 
 ### The file
 
@@ -202,28 +243,25 @@ periods one after another, a column `time` and a column for each terminal of
 each device, whose field's metadata names the device and the terminal. All
 periods of a pool have the same columns, as they are of the same block.
 
-- **Entries that read the same simulation name the same rows.** The reader
-  writes a period once for each distinct key: the sessions' digests and their
-  models, the period's start and stop, and the placement of the devices in the
-  bench. A later entry with the same key gets the same `Stored`. It still binds
-  each entry and holds each to its read-back, as today, so what a pool raises
-  and in what order doesn't change.
+- **A period is written once,** as a pool has one entry for each simulation
+  ([A pool's entries](#a-pools-entries)).
 - **A report takes the files that it reads.** `_POOL_CHECKS` says which: the
   electromigration and the resistor checks the currents, the voltage, diode bias
   and high-voltage well checks the voltages, the hot carrier check the channels,
   the poly checks none. A check's key then holds its small file and the one
   waveform file of its kind.
-- **The readings copy the period out of the result.** They don't refer to the
-  result's file. Step 2 then needs nothing of the results' format, so it reruns
-  no simulation, and a report needs neither the bench, to find a terminal's
-  vector, nor the period's first point, which is interpolated and which no row
-  of the result holds. [Decision 4](#decisions-for-the-lead).
+- **The readings copy the period out of the result, until results are Arrow
+  files.** Step 3 then needs nothing of the results' format, so it reruns no
+  simulation.
+  [Readings that name a result's rows](#readings-that-name-a-results-rows) is
+  what follows.
 - **Where a sequence fails, its file is written empty,** and the readings record
   the error as today.
 
 For the slice at 5 ps, by the arithmetic of [Why](#why): the three waveform
 files are about 15 GB together, where the nine readings files would have been
-about 188 GB. The readings action holds one period at a time.
+about 188 GB, and about 38 GB with the pool's entries alone. The readings action
+holds one period at a time.
 
 ### Results
 
@@ -253,6 +291,30 @@ to normalize.
 - **`raw_plot` stays for the tests.** `raw_testing.py` reads ngspice's own
   plots, and the tests hold the Arrow files to it value for value, bit for bit.
 
+### Readings that name a result's rows
+
+Once a result's plots are Arrow files, a reading names the result's own rows,
+and the pool's three waveform files go. `Stored` then holds, beside the rows:
+
+- the session's digest and its plot's name;
+- the column of each terminal of each device, as the bench's placement gives
+  them, as a report holds no bench;
+- the period's first point, each terminal's value interpolated at the period's
+  start, which no row of the result holds.
+
+A report takes the directories of the pool's results as inputs, the
+electromigration check's pool's or the hot carrier check's, and maps the plots
+that its readings name. The readings action still binds each entry and holds its
+session to its read-back before it names its rows, so a report reads no result
+that wasn't held to it; it copies no waveform.
+
+- **The readings hold no waveform.** Once a transient stores only its period, a
+  copied period is nearly as large as its result, so this is about half of the
+  waveforms on disk.
+- **A report's key holds every vector that the pool's decks saved.** That reruns
+  a report where a deck changes and the terminals' values don't, as when a bench
+  saves one more vector.
+
 ## Steps
 
 Each step lands by itself and leaves every test passing.
@@ -266,44 +328,55 @@ Each step lands by itself and leaves every test passing.
    of what the kernel's closure would gain. This step decides whether arrow-rs
    serves, or which format of [Decision 1](#decisions-for-the-lead)'s order
    does, and the batch size.
-1. **The `waveforms` crate:** writer, reader, the limits above checked on
+1. **A pool's entries.** In today's formats, with nothing of Arrow, so it can
+   land while step 0 runs. Plans every pool again and reruns every pool's
+   readings and reports; reruns no simulation.
+2. **The `waveforms` crate:** writer, reader, the limits above checked on
    reading, tests against `raw_testing.py`'s oracle, and a test that holds the
    bytes of a small file, so that an upgrade that moves them is seen. Nothing
    uses it yet.
-2. **Readings.** `Stored`, the three waveform files, the reader's keys, the
-   reports reading through the map. A report reads a `Stored` and a `Cycled`
-   alike. Reruns every pool's readings and the reports of the checks that read
-   activities; reruns no simulation. Acceptance below.
-3. **Results.** The kernel writes the directory; every reader of
+3. **Readings.** `Stored`, the three waveform files, the reports reading through
+   the map. A report reads a `Stored` and a `Cycled` alike. Reruns every pool's
+   readings and the reports of the checks that read activities; reruns no
+   simulation.
+4. **Results.** The kernel writes the directory; every reader of
    [Its readers](#its-readers) reads it, in the same change. It reruns every
    simulation of every block, so it lands with a change that reruns them anyway
    ([Decision 6](#decisions-for-the-lead)).
-4. **Cleanup.** The spool files of the readings action go, as nothing writes
+5. **Readings name a result's rows.** `Stored` names the result; the reports
+   take the results; the pool's three waveform files and their writer go. Reruns
+   every pool's readings and the reports of the checks that read activities.
+6. **Cleanup.** The spool files of the readings action go, as nothing writes
    them; `Results`' cache goes; the decisions are revised
    ([below](#what-it-changes-of-the-decisions)). `Cycled` stays where a
    fixture's recorded readings (`ledare/signoff/recordings.py`) hold a period in
    the recording itself, so that a fixture's inputs are the same bytes on every
    CPU.
 
-Step 3 waits for the sweeps proposal's steps 3 and 4, so that the in-process
-Python that carries a result's bytes isn't ported first and deleted after. Step
-2 waits for whatever of that Python builds or reads a `Cycled` in process; which
-files those are is for step 2's own reading to establish.
+Step 4 waits for the sweeps proposal's steps 3 and 4, so that the in-process
+Python that carries a result's bytes isn't ported first and deleted after. Steps
+1 and 3 wait for whatever of that Python builds or reads readings in process;
+which files those are is for each step's own reading to establish.
 
 ## Acceptance
 
-- **Step 2.** Every check's report and sign-off table is the same bytes as
-  before, on every block of this repository. On a fixture pool whose entries
-  share results as the slice's do, each period is in its waveform file once, and
-  the readings action's peak memory is the same with one condition as with all
-  of them, measured and recorded beside the rule's declared memory.
-- **Step 3.** Every measurement's value, every reading and every report is the
+- **Step 1.** Every check's report and sign-off table is the same bytes as
+  before, on every block of this repository, and no simulation reruns. A fixture
+  pool of a bench without a PDK passive, at a use with several passive corners,
+  has one entry for them, and a bench with one has an entry for each.
+- **Step 3.** Every check's report and sign-off table is the same bytes as
+  before. The readings action's peak memory is the same with one condition as
+  with all of them, and a report's doesn't grow with the periods that it doesn't
+  read, both measured and recorded beside the rules' declared memory.
+- **Step 4.** Every measurement's value, every reading and every report is the
   same bytes as before. The Arrow files hold ngspice's values bit for bit, for
   Op, Dc, Ac, Tran and Noise, signed zeros, infinities and NaNs among them. The
   kernel's peak memory on a plot of the prototype's size is within a stated
   bound of its memory on a small one, measured and recorded.
-- **Both.** `kernel_closure_test` lists what entered, and the pinned-bytes test
-  of step 1 passes.
+- **Step 5.** Every check's report and sign-off table is the same bytes as
+  before, and a pool's readings hold no waveform.
+- **Steps 2 to 5.** `kernel_closure_test` lists what entered, and the
+  pinned-bytes test of step 2 passes.
 
 ## What it changes of the decisions
 
@@ -313,9 +386,10 @@ files those are is for step 2's own reading to establish.
 - [ngspice's raw plots are read by `raw_plot`, never by the kernel](../internal/decisions/netlists_and_simulation.md):
   the kernel writes plots as Arrow files; the reader stays out of its package;
   `raw_plot` reads ngspice's own files for the tests.
-- [The readings decisions](../internal/decisions/signoff.md): a check's key is
-  its readings file and the waveform file of its kind; entries that read one
-  simulation share its period.
+- [The readings decisions](../internal/decisions/signoff.md): a pool has one
+  entry for the conditions that its bench's deck can't tell apart; a check's key
+  is its readings file and the waveform file of its kind, and from step 5 its
+  readings file and the pool's results.
 - `session.proto`'s and `kernel_closure_test`'s accounts of what the kernel
   holds.
 
@@ -335,6 +409,13 @@ files those are is for step 2's own reading to establish.
 - **A reader of many columns reads many batches.** A column is as many slices as
   the plot has batches. Readers that want one slice copy the column. Step 0
   measures what the batch size costs each way.
+- **A finding's words could name another condition.** Where several conditions
+  give the same finding, a report names one. If the one that it names today
+  isn't the first in the use's order, step 1 has to keep its choice to keep its
+  words. Step 1 establishes which it is.
+- **Step 5 replaces what step 3 writes.** The reports' reading through the map
+  stays; the readings action's writer and the rule's three outputs are built and
+  then removed. [Decision 7](#decisions-for-the-lead).
 - **A mapped file that is cut short faults the process.** Bazel's outputs don't
   change once written; the reader checks the footer and the file's length before
   it reads a batch.
@@ -356,11 +437,12 @@ files those are is for step 2's own reading to establish.
    simulation, removes the 188 GB that the bug report's block would still write
    after the spooling fix, and proves the crate before the change that reruns
    everything. Results first settles the format where it is hardest to change.
-   *Proposed:* readings first; step 0 covers the kernel's constraints.
+   *Decided on 2026-12-03:* readings first; step 0 covers the kernel's
+   constraints.
 3. **A complex value as two columns, or as one column of pairs.** Two columns
    keep every column float64. A column of pairs (a fixed-size list of two) keeps
-   ngspice's layout and reads as a complex array. *Proposed:* two columns, for
-   the smaller subset of Arrow.
+   ngspice's layout and reads as a complex array. *Decided on 2026-12-03:* two
+   columns, for the smaller subset of Arrow.
 4. **Readings copy a period, or name the result's rows.** Naming them, a reading
    holds the result's digest, its plot, a range of rows, the column of each
    terminal, and the period's first point. The readings then hold no waveform,
@@ -368,9 +450,13 @@ files those are is for step 2's own reading to establish.
    period, and the readings action copies nothing. It costs three things. Every
    report takes the pool's results directories as inputs. A report's key holds
    every vector that the deck saved, which matters only where a deck changes and
-   the terminals' values don't, as when a bench saves one more vector. And step
-   2 waits for step 3 and its rerun. *Proposed:* copy now; naming can follow
-   step 3 as a change of the readings alone.
+   the terminals' values don't, as when a bench saves one more vector. And the
+   readings' step would wait for the results' step and its rerun. *Decided on
+   2026-12-03:* both, in turn. The readings copy at step 3, and name the
+   result's rows at step 5, a step of this proposal. Half of the waveforms on
+   disk is not a small thing: Bazel's caches for Ledare work already take
+   several hundred gigabytes on each of the lead's two machines, which many
+   users won't have to spare.
 5. **Entries that share a simulation: in the readings, or in the pool's plan.**
    In the readings, the reader still binds each of the slice's 75 entries and
    holds each to its read-back, and writes 15 periods; planning still compiles
@@ -382,18 +468,28 @@ files those are is for step 2's own reading to establish.
    catalogs and identities, so that every pool is planned again, though no
    simulation reruns, as the decks are the same; `Reading.condition`; every
    report's reading of a condition; the check that no entry is at one condition
-   twice; and the fixtures' recordings. *Proposed:* in the readings; the
-   planners' and the reports' time on a block of the slice's size is measured
-   before the plan is changed for it.
-6. **Whether another change to the kernel should land with step 3,** so that one
+   twice; and the fixtures' recordings. *Decided on 2026-12-03:* in the plan, as
+   step 1 ([A pool's entries](#a-pools-entries)). It needs no new format and no
+   simulation, gives the fifth in today's formats, and leaves the readings
+   nothing to find: with it, the readings action needs no key by which two
+   entries share a period.
+6. **Whether another change to the kernel should land with step 4,** so that one
    rerun of every simulation pays for both. *Decided on 2026-12-02:* a rerun of
    every simulation for this alone is to be avoided where it can be; a target,
-   not a requirement. So step 3 lands with a change that reruns every simulation
+   not a requirement. So step 4 lands with a change that reruns every simulation
    anyway, as an upgrade of rustc, prost or ngspice does
    (`kernel_closure_test`'s account), and until then the results stay as they
    are. Not proposed: an action after the kernel's that writes a result's Arrow
    files from its protobuf, which reruns no simulation and holds every result on
    disk twice.
+7. **Whether step 3 is built, as step 5 replaces what it writes.** Without it,
+   the order is the pool's entries, the results, and then readings that name the
+   results' rows, and nothing is built to be removed. With it, the readings stop
+   repeating a period in three checks' files, and a report stops decoding every
+   period into memory, before the results' step, whose date is another change's.
+   The slice's readings at 5 ps would be about 38 GB in the meantime without it
+   and about 15 GB with it, and a report of it would decode about 5.6 GB.
+   *Proposed:* build it; what step 5 removes of it is the smaller part.
 
 ## Not chosen
 
@@ -411,8 +507,11 @@ files those are is for step 2's own reading to establish.
   read in place. That fixes the readers' copies and neither the plot's layout by
   points nor the kernel's memory, and the readings would still repeat.
 - **Reading each result once inside the readings action, with the formats
-  kept.** It saves the action's time and nothing on disk, and this proposal's
-  step 2 replaces it.
+  kept,** and **entries that share a period found by a key in the readings
+  action**: the sessions' digests, the period's start and stop, the devices'
+  placement. Both leave the pool planning, binding and reporting every entry,
+  and the key has to hold everything that a reading is computed from. Step 1
+  removes the need for either.
 
 ## Left for later
 
@@ -425,4 +524,5 @@ files those are is for step 2's own reading to establish.
 - **Stale results.** A stage's results directory kept the results of the
   requests of an earlier build (*reported*), which no reader reads and the disk
   holds.
-- **Entries in the pool's plan,** as [Decision 5](#decisions-for-the-lead) says.
+- **Other pools.** Whether the spec's pools and the symmetry calibration plan
+  conditions that their decks can't tell apart is not looked into.
