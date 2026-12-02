@@ -275,11 +275,19 @@ How the two kinds of entry are kept apart:
   in both pools, and an activity's failure that the checks of the DC states
   alone take. Where a failure's words name an entry, they name the logical one,
   as today.
-- **The readings hold a reading for every logical entry, in today's order.** A
-  `Reading` whose values are an earlier one's of its field holds, in place of
-  them, that one's position (`same_as`). A check's readings still hold every
-  condition of the use (`Use.conditions`), to which each check holds its own
-  (`held_conditions`).
+- **A check's file holds the readings that it holds today, in today's order.**
+  Step 1 adds one field to the existing `Reading`: `same_as`, in place of its
+  values, the position of an earlier `Reading` of the same repeated field of the
+  file as it is written, which holds them. The `Reading` keeps its own state and
+  condition. The reference is always backward, as a group's first logical entry
+  is its stored entry's own. Which readings a file holds doesn't change: the
+  checks that read the DC states alone hold no activity's, though the walk
+  counts the activities for them; the voltages hold the DC states' before the
+  activities'; a sequence that fails holds none, and its error or failure as
+  today; and the channels are a field and a failure of their own, in the hot
+  carrier check's file, with their own catalog's groups. A check's readings
+  still hold every condition of the use (`Use.conditions`), to which each check
+  holds its own (`held_conditions`).
 - **A report sees what it sees today.** The readings' decoders
   (`ledare/signoff/readings.rs`, the channels' in `hot_carriers/channels.rs`,
   and the Python's while it stays) give a report every logical entry, those of a
@@ -404,11 +412,12 @@ result's own rows and holds no waveform: `Reading.measured` gains a case beside
   held its session to its read-back: which of the pool's results directories,
   the session's file, which is a session of several's where the merge made one,
   and the plot in it;
-- **the rows.** The time is the plot's first vector, as `Analysis::x` takes it
-  today. A period is the value at its start and every row whose time is after
-  its start, to the plot's end, once its stop is found within the transient by
-  today's tolerance. Where the times never decrease, which lets a time repeat,
-  those rows are one range, and `Stored` holds its first row;
+- **the rows.** The time is the column that `Analysis::x` gives today: the
+  plot's first vector's name, and of the vectors of that name the last. A period
+  is the value at its start and every row whose time is after its start, once
+  its stop is found within the transient by today's tolerance. Where those rows
+  are exactly the rows from one row to the plot's end, `Stored` holds that row;
+  they may be none, as where the start is at the last time;
 - **each series,** in today's order of devices and terminals, as a recipe over
   the plot's columns: a current or a voltage is a column; a channel's current is
   its drain current's column, a magnitude, signed at each row by its drain's
@@ -417,9 +426,11 @@ result's own rows and holds no waveform: `Reading.measured` gains a case beside
   interpolated of the series as the recipe gives it, as today, which at a time
   that repeats is the last row's of that time.
 
-A plot whose times decrease somewhere keeps today's reading: the readings action
-writes its period as a `Cycled`, chosen row by row as `period` chooses. So
-nothing that reads today is refused.
+Where the rows after the start aren't such a range, as where a time decreases or
+isn't a number, the reading is today's: the readings action writes the period as
+a `Cycled`, chosen row by row as `period` chooses. So nothing that reads today
+is refused. What this section says of memory is of a `Stored`; a `Cycled` is
+read and held as today.
 
 A report's reading goes through the paths that it uses today, which give it a
 series of a `Stored` or of a `Cycled` alike: the devices' currents and voltages
@@ -444,12 +455,16 @@ that holds the recordings are given the results that the readings name.
   read the DC states alone, none. Its key then holds every session, plot and
   text output in them, and it reruns when any of them changes, whether or not
   its readings name it.
-- **A report borrows a series from the map.** It reads a series a batch at a
-  time, and allocates one only where it computes one, as a channel's current.
-  The hot carrier check holds today every period's times, current and voltages
-  of a device before it finds its frontier; it comes to borrow them, so that
-  what it allocates of waveforms doesn't grow with the periods. The points that
-  qualify, which it gathers and sorts, stay the check's own.
+- **A report borrows a `Stored`'s series from the map.** It reads a series a
+  batch at a time, and allocates one only where it computes one, as a channel's
+  current. Two checks hold more today, and changing how they fetch a series
+  isn't enough for them. The electromigration check fetches every device's
+  waveforms of every period and keeps arrays that it derives of each. The hot
+  carrier check holds every period's times, current and voltages of a device
+  before it finds its frontier. Both come to borrow, and to keep of a period
+  what they reduce it to, so that what they allocate of waveforms doesn't grow
+  with the periods. The points that qualify for the hot carrier check's
+  frontier, which it gathers and sorts, stay the check's own.
 - **Where a reading fails,** the readings record the error as today and name no
   plot.
 
@@ -460,8 +475,11 @@ carrier check's were not measured.
 
 ## Steps
 
-Each step lands by itself, leaves every test passing, and revises the decisions
-that it changes ([below](#what-it-changes-of-the-decisions)).
+Each step lands by itself, but step 3 where it shares a rerun with the sweeps
+proposal's step 2, leaves every test passing, and revises the decisions that it
+changes ([below](#what-it-changes-of-the-decisions)). What Sol's reviews left to
+a step, the step's brief carries
+([What the steps' briefs carry](#what-the-steps-briefs-carry)).
 
 0. **Prototype, in `scratch/`.** The Arrow crates in the crate universe. A
    writer and a mapped reader of a synthetic plot of 810 columns and 276,600
@@ -495,6 +513,32 @@ that it changes ([below](#what-it-changes-of-the-decisions)).
    pool's readings and the reports of the checks that read activities; reruns no
    simulation.
 
+## What the steps' briefs carry
+
+From Sol's third review, for the implementing steps and their own reviews:
+
+- **Step 1.** Stored entries have dense names for the plan's lookup, and a
+  failure keeps the logical `bench/<n>`: `data_of` passes the invocation's name
+  into the read-back's error today, so a test fails a stored entry whose name
+  differs from its logical one. The stored entries' coverage is held at each
+  stage's bind and at the last, and a test binds another logical catalog of the
+  same stored names. The merge orders a session's members by their digests, so
+  the invocations' names needn't move the solver's requests.
+- **Step 1.** `same_as` is resolved in both of the Rust decoder's paths, the
+  readings' metadata and the fetch of a device's waveforms, in the channels'
+  decoder and in the Python's. The fixtures' generators may keep writing
+  readings whole. Fresh readings are resolved before they are recorded and
+  compared, the compressed fixture goldens and the framework tests' SHA-256
+  baselines among them, so that today's expected values test the resolved
+  readings.
+- **Step 3.** The operating point reader's values, as its noise totals, are the
+  first vector's of a name. The Python that calls the kernel directly
+  (`ledare/spec/measurements/testing/testing.py` among it) and what stays of the
+  session cache are ported with `kernel.py`.
+- **Step 4.** `local_pool.readings_of` returns readings after it removes the
+  directory that they would name: step 4 follows the local pool's removal, or
+  keeps its results until the readings are read.
+
 ## Acceptance
 
 - **Step 1.** Every check's readings as the decoders give them, every report and
@@ -514,10 +558,11 @@ that it changes ([below](#what-it-changes-of-the-decisions)).
   plot of the prototype's size is within a stated bound of its memory on a small
   one, measured and recorded.
 - **Step 4.** Every check's report and sign-off table is the same bytes as
-  before, and a pool's readings hold no waveform but of a plot whose times
-  decrease. The readings action allocates no waveform, and what a report
-  allocates of waveforms doesn't grow with the periods that it reads, the hot
-  carrier check's among them, measured by what each allocates, as resident
+  before, the electromigration and the hot carrier checks' orders and ties among
+  them. A pool's readings hold no waveform but a `Cycled`'s, of a plot whose
+  rows after a start aren't a range. Of `Stored` readings, the readings action
+  allocates no waveform, and what a report allocates of waveforms doesn't grow
+  with the periods that it reads, measured by what each allocates, as resident
   memory counts the pages that it maps, and recorded beside the rules' declared
   memory.
 - **Steps 2 to 4.** `kernel_closure_test` lists what entered, and the
