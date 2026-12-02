@@ -7,8 +7,9 @@ Use these files to get started with
 
 ### Prerequisites
 
-- **macOS:** Apple Command Line Tools (`xcode-select --install`) for the system
-  SDK.
+- **macOS:**
+  [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
+  (`xcode-select --install`) for the system SDK.
 - Git on your `PATH`.
 - An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Chat.
   This is not required by Ledare, but is used in this guide.
