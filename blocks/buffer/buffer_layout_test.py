@@ -13,9 +13,10 @@ heights, each order of the diagram's tracks on its side of the first's
 widths. A second stage at the first's own widths with the well tap is the
 first's module with another layout, which one cell's hierarchy can't hold.
 The buffer is drawn from its stick diagram, and its stages from the
-inverter's, in the test's process, as a sweep draws them.
+inverter's, in the test's process, as a sweep draws them; its built cells
+and filled GDS are read as the build wrote them.
 
-    buffer_layout_test --cells=<pdk>=<rlocation> ...
+    buffer_layout_test --cells=<pdk>=<rlocation> ... --gds=<pdk>=<rlocation> ...
         --buffer-diagram=<rlocation> --inverter-diagram=<rlocation>
         --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
@@ -29,6 +30,7 @@ import sys
 import unittest
 from pathlib import Path
 
+import gdstk
 from python.runfiles import runfiles
 
 from blocks.buffer import buffer_parameters
@@ -36,9 +38,11 @@ from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter.inverter import inverter
 from ledare.layout import cell_pb2, child_cells
+from ledare.layout import gds as gds_lib
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
+from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 
@@ -73,6 +77,7 @@ class _Files:
     test's process, and each PDK's built cells, from the test's arguments."""
 
     cells: dict[str, Path] = {}
+    gds: dict[str, Path] = {}
     buffer: diagram_drawer.DiagramLayout
     inverter: diagram_drawer.DiagramLayout
 
@@ -141,13 +146,13 @@ class JoinTest(unittest.TestCase):
             ):
                 _draw(_params(pdk, k), pdk)
 
-    def test_the_joins_run_over_the_stages_on_the_layers_they_leave_open(
-        self,
-    ) -> None:
-        # Each stage's cell, drawn from the inverter's diagram, leaves m3 and
-        # m4 open (`leave_open`), and the buffer's own wires, its diagram's
-        # tracks on m4, run over both stages there. On a layer that a stage
-        # fills, beyond the ring at its edge, its `finish` refuses any.
+    def test_the_joins_run_over_the_stages_whose_marks_stay(self) -> None:
+        # The buffer's own wires, its diagram's tracks on m4, run over both
+        # stages, each drawn from the inverter's diagram, which states
+        # nothing for them: a stage's fill gives way to a parent's metal on
+        # m1 to m5. Its marks stay whole over its box, m3's and m4's among
+        # them, in each placement's fill cell of the buffer's filled GDS,
+        # so that a chip's fill keeps off it.
         for pdk in _RANGE:
             with self.subTest(pdk=pdk):
                 cell = from_library(
@@ -155,11 +160,27 @@ class JoinTest(unittest.TestCase):
                 )
                 self.assertEqual(len(cell.instances), 2)
                 for instance in cell.instances:
-                    self.assertEqual(instance.cell.opened(), {"m3", "m4"})
                     over = {
                         s.layer for s in cell.shapes if s.rect.overlaps(instance.bbox)
                     }
                     self.assertIn("m4", over)
+                library = gdstk.read_gds(str(_Files.gds[pdk]), unit=gds_lib.UNIT)
+                (top,) = library.top_level()
+                assert isinstance(top, gdstk.Cell)
+                (holder,) = [c for c in library.cells if c.name == top.name + SUFFIX]
+                assert isinstance(holder, gdstk.Cell)
+                placed = [r.cell for r in holder.references]
+                self.assertEqual(len(placed), 2)
+                fill = pdk_lib.load(pdk).descriptor.verification.fill
+                marks = [m for m in fill.marks if {"m3", "m4"} & set(m.keeps)]
+                self.assertEqual(len(marks), 2, [m.name for m in marks])
+                for stage in placed:
+                    assert isinstance(stage, gdstk.Cell)
+                    drawn = {(p.layer, p.datatype) for p in stage.polygons}
+                    for mark in marks:
+                        self.assertIn(
+                            (mark.gds.layer, mark.gds.datatype), drawn, mark.name
+                        )
 
     def test_not_at_the_first_stages_widths_with_a_well_tap(self) -> None:
         # Cells are named after their schematic's module, and the well tap
@@ -172,6 +193,7 @@ class JoinTest(unittest.TestCase):
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--cells", action="append", default=[], help="pdk=rlocation")
+    p.add_argument("--gds", action="append", default=[], help="pdk=rlocation")
     p.add_argument("--buffer-diagram", required=True)
     p.add_argument("--inverter-diagram", required=True)
     p.add_argument("--descriptors", required=True)
@@ -183,6 +205,9 @@ def main(argv: list[str]) -> None:
     for item in args.cells:
         pdk, _, rlocation = item.partition("=")
         _Files.cells[pdk] = _runfile(rlocation)
+    for item in args.gds:
+        pdk, _, rlocation = item.partition("=")
+        _Files.gds[pdk] = _runfile(rlocation)
     programs = diagram.Programs(
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),

@@ -4,12 +4,16 @@
 """
     A parent's wire through a block's interior: two RCs side by side, X1 mirrored, so that its
     resistor stands at its right edge and its pins of b and a left of it, and the ports' tracks over
-    them on m4, which they leave open. t's wire on m5 runs from the parent's left edge, at the
-    height that its parameters state for t's pin, where rc's fill holds squares on m5, across X1's
-    column of vss and its capacitor to X1's pin of b, on which it lands by vias, crossing no
-    resistor. X1's fill gives way to it in the parent's layout, X2's stays whole, and the parent
-    states nothing of it.
+    them on m4 on sky130A. t's wire on m5 runs from the parent's left edge, at the height that its
+    parameters state for t's pin, where rc's fill holds squares on m5, across X1's column of vss and
+    its capacitor to X1's pin of b, on which it lands by vias, crossing no resistor. X1's fill gives
+    way to it in the parent's layout, both placements' to the ports' tracks, and the parent states
+    nothing of it. The ports' tracks are on m5 on gf180mcuD, where m4 is the RCs' MIM capacitors'
+    bottom plates' metal, on which a parent's metal stands within a block only on its own shapes and
+    pins.
 """
+
+tracks = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
     frames = [
@@ -27,13 +31,19 @@ layout(
                             wire("t", contacts(stages, "t"), layer = "m5", to = "left", pin = True),
                         ),
                         t_a := track(
-                            wire("a", contacts(stages, "a"), layer = "m4", to = "left", pin = True),
+                            wire(
+                                "a",
+                                contacts(stages, "a"),
+                                layer = tracks,
+                                to = "left",
+                                pin = True,
+                            ),
                         ),
                         t_n := track(
                             wire(
                                 "n",
                                 contacts(stages, "n"),
-                                layer = "m4",
+                                layer = tracks,
                                 to = "right",
                                 pin = True,
                             ),
@@ -42,7 +52,7 @@ layout(
                             wire(
                                 "y",
                                 contacts(stages, "y"),
-                                layer = "m4",
+                                layer = tracks,
                                 to = "right",
                                 pin = True,
                             ),
@@ -51,7 +61,7 @@ layout(
                             wire(
                                 "vss",
                                 contacts(stages, "vss"),
-                                layer = "m4",
+                                layer = tracks,
                                 to = ["left", "right"],
                                 pin = True,
                             ),

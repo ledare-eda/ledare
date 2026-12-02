@@ -4,10 +4,10 @@
 """
     The RC of Ledare's passives fixture: the resistor over its body's tap, the columns of a and b,
     the capacitor and the column of vss, left to right, the capacitor's bottom level with the tap's,
-    each column a pin from the cell's bottom edge to its top, leaving m3 and m4 open for a parent's
-    tracks over it, above the capacitor. The tap's rail reaches vss's pin by a column beside the
-    resistor and a wire above the capacitor, as no metal of the rail's may pass under the
-    capacitor's top plate on sky130A.
+    each column a pin from the cell's bottom edge to its top, under a parent's tracks over it, above
+    the capacitor, on m4 on sky130A and m5 on gf180mcuD, where m4 is the capacitor's bottom plate's
+    metal. The tap's rail reaches vss's pin by a column beside the resistor and a wire above the
+    capacitor, as no metal of the rail's may pass under the capacitor's top plate on sky130A.
 """
 
 sky130 = pdk() == "sky130A"
@@ -77,6 +77,5 @@ layout(
         above(b_wide, b_r, when = sky130),
         width(["b"], 4000 if sky130 else None, layers = ["m4"]),
         above(vss_top, vss_cap),
-        leave_open("m3", "m4", why = "a parent's tracks run over it on m4"),
     ],
 )

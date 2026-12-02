@@ -227,37 +227,36 @@ and `m3` a grid: a column beside a row needn't keep `m3`'s space from diffusion
 that `m3` never meets. An object whose record says that it stands for no layer
 (`Object.no_layers`), which empty `layers` can't, as they are every layer, faces
 nothing: an order keeps nothing from it, and an order on a layer finds no shape
-of it there. A row of cells' bound is such an object where every cell of it
-leaves every layer open: the bound keeps nothing out, while the cells' own
-shapes on the layers that they leave open, objects of their layers, still keep
-routes their spaces ([layout.md, Rows of cells](layout.md#rows-of-cells)). An
-object's space of its own is by the layer of the route's shape that faces it, a
-metal's or a cut's: a row of cells' bound keeps a route's via3 the 0.4 um that a
-MIM top plate flush with its edge asks of it on sky130A, as it keeps its m3 the
-plate's 0.5 um, and the order completion makes a candidate of each route's shape
-that no difference proves that far from such an object, but one that the proof
-takes it as one conductor with, as a landing is with its pin's metal, and of
-each route's shape and a shape drawn before it on the same GDS layer where the
-shape's object stands for the route's layer, as a cell's open `capm_via` does
-for via3; and the separation proof measures both, so that where every order of
-such a pair is ruled out the lowering refuses the drawing, naming the pair,
-rather than draw it, and the drawing checks them again on its final geometry,
-the cuts that it fills after the solve among it. A cell's pin, inside the bound,
-refuses the cuts that a via there would draw too near the cell's shapes, or that
-the PDK refuses on a MIM capacitor's bottom plate, as gf180mcuD's MIMTM.10
-refuses via3 on its m4 (`Contact.no_cuts`): the lowering refuses a via that
-draws one where it joins the pin's metal on the pin's layer, at the pin or at
-the end of the routing's wires of that layer joined to it, whatever else of the
-routing it joins, before it solves anything, and a drawn cut on metal that the
-drawing joins to the pin's, through metal drawn before the routing, a contact
-that the graph leaves out, a fill or a touching wire, as drawn; a pin that a
-meet joins to another refuses what the other refuses. A row of cells' bound
-stands for none of the routing's metals, `m1` to `m5`, which every cell leaves
-open, so that the routing may stand over a cell there, the cell's fill giving
-way to it in the parent's layout; the cell's own shapes there are objects of
-their own, each with its space, and, where less, the space that its own net's
-shapes keep from it (`Object.net_spaces`), which the orders, the order
-completion and the proof read of a shape of the object's net. With
+of it there. A row of cells' bound would be such an object where it stood for no
+layer: the bound would keep nothing out, while the cells' own shapes on the
+routing's metals, objects of their layers, still keep routes their spaces
+([layout.md, Rows of cells](layout.md#rows-of-cells)). An object's space of its
+own is by the layer of the route's shape that faces it, a metal's or a cut's: a
+row of cells' bound keeps a route's via3 the 0.4 um that a MIM top plate flush
+with its edge asks of it on sky130A, as it keeps its m3 the plate's 0.5 um, and
+the order completion makes a candidate of each route's shape that no difference
+proves that far from such an object, but one that the proof takes it as one
+conductor with, as a landing is with its pin's metal, and of each route's shape
+and a shape drawn before it on the same GDS layer where the shape's object
+stands for the route's layer, as a cell's open `capm_via` does for via3; and the
+separation proof measures both, so that where every order of such a pair is
+ruled out the lowering refuses the drawing, naming the pair, rather than draw
+it, and the drawing checks them again on its final geometry, the cuts that it
+fills after the solve among it. A cell's pin, inside the bound, refuses the cuts
+that a via there would draw too near the cell's shapes, or that the PDK refuses
+on a MIM capacitor's bottom plate, as gf180mcuD's MIMTM.10 refuses via3 on its
+m4 (`Contact.no_cuts`): the lowering refuses a via that draws one where it joins
+the pin's metal on the pin's layer, at the pin or at the end of the routing's
+wires of that layer joined to it, whatever else of the routing it joins, before
+it solves anything, and a drawn cut on metal that the drawing joins to the
+pin's, through metal drawn before the routing, a contact that the graph leaves
+out, a fill or a touching wire, as drawn; a pin that a meet joins to another
+refuses what the other refuses. A row of cells' bound stands for none of the
+routing's metals, `m1` to `m5`, so that the routing may stand over a cell there,
+the cell's fill giving way to it in the parent's layout; the cell's own shapes
+there are objects of their own, each with its space, and, where less, the space
+that its own net's shapes keep from it (`Object.net_spaces`), which the orders,
+the order completion and the proof read of a shape of the object's net. With
 `layers=["m2"]` an order separates only their shapes on the same one of those
 layers, and any of their shapes from a layerless object such as a rail: where
 they face. The layer names may include cuts, for example `layers=["via1"]`, to
@@ -743,14 +742,14 @@ layer, alone, as a child's shape on `m1` to `m5` does, or among others, as a
 row's bound does; an object keeps its own space (`Object.spaces`), a child's
 shape the wide metal's where it is wide, and a row of cells' bound, on each cut
 of the routing that it stands for, the largest space any rule asks between a
-layer that its cells don't leave open and that one, as at a seam between two
-cells, less that layer's inset from the bound's edge; two cells across a seam,
-side by side or one above the other, still keep the seam's table's space
-whatever their metal's width. The proof measures the shapes as drawn, each
-rectangle by its own width, and a stub of a wide plate whose metal the decks
-hold to the wide metal's space as they hold it (`Layer.wide_stubs`): on
-gf180mcuD's m5, whole (MT.2b), an order reads a shape at the widest width of its
-piece of metal as the graph joins it (`placing::PieceWidths`) and the proof
+layer below the routing's metals that its cells draw and that one, as at a seam
+between two cells, less that layer's inset from the bound's edge; two cells
+across a seam, side by side or one above the other, still keep the seam's
+table's space whatever their metal's width. The proof measures the shapes as
+drawn, each rectangle by its own width, and a stub of a wide plate whose metal
+the decks hold to the wide metal's space as they hold it (`Layer.wide_stubs`):
+on gf180mcuD's m5, whole (MT.2b), an order reads a shape at the widest width of
+its piece of metal as the graph joins it (`placing::PieceWidths`) and the proof
 proves the space; on sky130A's m1 to m4, within a halo of the space (m3.3c and
 its siblings), which today's orders, of whole footprints, don't keep, the proof
 measures the held metal as drawn and refuses it, as it does two shapes drawn

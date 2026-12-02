@@ -163,8 +163,8 @@ ledare_block(
 # and t's wire on m5 from the parent's left edge across X1 to X1's b, at the
 # height where rc's fill holds squares on m5 (rc frame 26 to 33.5 um on
 # gf180mcuD, 30.6 to 35.6 um on sky130A, the cell's bottom 1.83 and 3.01 um
-# below the parent's y = 0), so that X1's fill gives way to it and X2's stays
-# whole (crossed_test).
+# below the parent's y = 0), so that X1's fill gives way to it, and both
+# placements' to the ports' tracks on m4 (crossed_test).
 ledare_block(
     name = "crossed",
     children = {
@@ -210,9 +210,10 @@ ledare_block(
 ]
 
 # That crossed's placements hold different fill where they stand, in its
-# filled GDS flattened against rc's own (rc_<pdk>.gds): X2 rc's whole fill,
-# X1 less the squares by t's wire, which its sign-off lists and its
-# extraction keeps on t; and
+# filled GDS flattened against rc's own (rc_<pdk>.gds): each rc's whole fill
+# less the squares by the parent's metal, X2's by the ports' tracks on m4 and
+# X1's by t's wire too, which its sign-off lists and its extraction keeps on
+# t; and
 # that a square put back is refused: on gf180mcuD, one beside the wire by
 # DRC (DM5.3), and on each process, one on it by the extraction
 # (crossed_test.py). Medium: a DRC run and two extractions on gf180mcuD.

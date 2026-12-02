@@ -36,8 +36,7 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    Cell, ExternalGds, Geometry, Library, OpenLayers, Pin, Placement, Shape, cell,
-    shape::Source as ShapeSource,
+    Cell, ExternalGds, Geometry, Library, Pin, Placement, Shape, cell, shape::Source as ShapeSource,
 };
 use cell_tree::Tree;
 use child_cells::{Child, Children};
@@ -66,8 +65,6 @@ use units_rust_proto::ledare::{Length, length};
 const SINGLE_CUTS_WHY: &str = "the supply's landing and the output's access on the PMOS \
     stand too near for the lowering to prove two cuts' pads \
     apart on both: with vdd's one cut, y's vias hold two";
-
-const OPEN_LAYERS_WHY: &str = "a parent routes over it on m4 and lands on its pins on m3";
 
 /// An n-well beside the inverter, far to the right of its rows, which no tap
 /// of the inverter's ties.
@@ -577,11 +574,6 @@ fn draw_inverter_unfinalized(cfg: InverterConfig<'_>) -> (Drawing, Inputs, Modul
     let expanded = Expanded {
         graph: MessageField::some(cfg.graph),
         abut: cfg.abut,
-        open_layers: vec![OpenLayers {
-            layers: vec!["m3".into(), "m4".into()],
-            why: OPEN_LAYERS_WHY.into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     let said = Said {
@@ -1001,7 +993,7 @@ impl WideCase {
             (vec![plated[0], plated[1], q_ext], vec![island[0], p_ext])
         };
 
-        // Finish the child cell with `open_layers` on `self.layer`.
+        // Finish the child cell.
         let child_module = Module {
             name: "wide_child".into(),
             kind: EnumValue::from(module::Kind::MANUFACTURABLE),
@@ -1029,13 +1021,6 @@ impl WideCase {
             statements: Statements::default(),
         };
         let mut child_drawing = Drawing::default();
-        draw_lowering::applied::open_layers(
-            &mut child_drawing,
-            &child_inputs,
-            &[self.layer.into()],
-            "the parent draws the other side",
-        )
-        .expect("child open_layers");
         for &(rect, net) in &inner {
             add_block(&mut child_drawing, self.layer, rect, net);
         }

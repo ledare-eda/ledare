@@ -456,7 +456,7 @@ class PassivesCheckTest(unittest.TestCase):
         """A parent's wire of a placed MIM capacitor's bottom plate's net, on
         the plate's metal, apart from the plate and joined to it through the
         metal above (check_plate_wire.stk.star, the review's specimen of
-        proposals/fill_under_parents.md's step 2), which sky130A's capm.2b_a
+        proposals/done/fill_under_parents.md's step 2), which sky130A's capm.2b_a
         holds 1.2 um from the plate whatever its net. Where vss's pin puts the
         wire 0.77 um from the plate, which the lowering drew and capm.2b_a
         broke while only the plate's other nets kept its space, the lowering

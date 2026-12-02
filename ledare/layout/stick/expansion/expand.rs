@@ -322,7 +322,6 @@ pub fn expand_freeing(
         pins_at: written.pins_at,
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
-        open_layers: written.open_layers,
         passed: written.passed,
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
@@ -647,8 +646,8 @@ impl Expander<'_> {
                 Some(Role::BOUND) => format!("the bound of {name}, as the rows place it"),
                 Some(Role::RAIL) => format!("the rail of {name}, as the rows place it"),
                 Some(Role::METAL) if matches!(def, Def::Cells(_)) => format!(
-                    "the metal on {net:?} of {name}'s cells on a layer that they leave open, as \
-                     the rows place it"
+                    "the metal on {net:?} of {name}'s cells on a metal of the routing, as the \
+                     rows place it"
                 ),
                 Some(Role::METAL) => {
                     format!("the metal on {net:?} of {name}, as the rows place it")

@@ -96,8 +96,6 @@ def unit(i):
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
 
-    leave_open("m3", "m4", why = "the block joins the grounds' pins on m4, over it")
-
 def slice(i):
     """The call of `unit` with the same index, alone in its row of cells.
 
@@ -110,7 +108,6 @@ def slice(i):
     for net in ("g%d" % i, "d%d" % i, "vss"):
         for pin in contacts("unit", net):
             export(net, pin)
-    leave_open("m3", "m4", why = "the block joins the grounds' pins on m4, over it")
 
 def layout():
     """The three slices, the middle one mirrored, their pins and the ground joined."""

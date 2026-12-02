@@ -309,20 +309,18 @@ fn extracted_cells(pdk: &Pdk) -> HashMap<String, String> {
 }
 
 /// How many areas the cells of the GDS `bytes`, the block's own and its
-/// blocks', state fill-sensitive, each where it lands, and the fill layers
-/// that the block leaves open, none where the layout isn't filled
-/// (extraction.py's `_stated_exclusions`): each cell's shapes on the first
-/// of the PDK's stated exclusions' layers, times the ways that it is placed
-/// from the top, each reference once whatever its array, counted down the
-/// hierarchy, not walked path by path; and the fill layers of which a mark
-/// keeps the fill and no such mark is over the top cell.
+/// blocks', state fill-sensitive, each where it lands (extraction.py's
+/// `_stated_exclusions`): each cell's shapes on the first of the PDK's
+/// stated exclusions' layers, times the ways that it is placed from the
+/// top, each reference once whatever its array, counted down the
+/// hierarchy, not walked path by path.
 ///
 /// # Errors
 ///
 /// What the crate `gds` doesn't read, a GDS of other than one top cell, as
 /// Python refused to unpack it, and a count past 64 bits, which Python's
 /// ints would have held.
-pub fn stated_exclusions(bytes: &[u8], pdk: &Pdk) -> Result<(u64, Vec<String>), Stop> {
+pub fn stated_exclusions(bytes: &[u8], pdk: &Pdk) -> Result<u64, Stop> {
     let rules = &pdk.layout;
     let names: HashSet<&str> = rules
         .stated_fill_exclusions
@@ -396,7 +394,6 @@ pub fn stated_exclusions(bytes: &[u8], pdk: &Pdk) -> Result<(u64, Vec<String>), 
     }
     let suffix = "_fill";
     let mut count: u64 = 0;
-    let mut marked: Option<HashSet<(u16, u16)>> = None;
     for &at in &order {
         let cell = &structures[at];
         let polygons = (cell.elements.iter()).filter_map(|e| match &e.kind {
@@ -405,9 +402,6 @@ pub fn stated_exclusions(bytes: &[u8], pdk: &Pdk) -> Result<(u64, Vec<String>), 
             _ => None,
         });
         if cell.name.ends_with(suffix) {
-            if cell.name == format!("{}{suffix}", top.name) {
-                marked = Some(polygons.collect());
-            }
             continue;
         }
         let own = polygons
@@ -425,28 +419,7 @@ pub fn stated_exclusions(bytes: &[u8], pdk: &Pdk) -> Result<(u64, Vec<String>), 
                 Stop::Raised("refused".to_string(), "a count past 64 bits".to_string())
             })?;
     }
-    let Some(marked) = marked else {
-        // Not filled: a layout as drawn, as Ledare's own tests extract.
-        return Ok((count, Vec::new()));
-    };
-    let fill = &pdk.verification.fill;
-    let mut opened: Vec<String> = Vec::new();
-    for layer in &fill.layers {
-        let keeping: Vec<_> = (fill.marks.iter())
-            .filter(|m| m.keeps.contains(&layer.layer))
-            .collect();
-        let held = keeping.iter().any(|m| {
-            u16::try_from(m.gds.layer)
-                .ok()
-                .zip(u16::try_from(m.gds.datatype).ok())
-                .is_some_and(|l| marked.contains(&l))
-        });
-        if !keeping.is_empty() && !held {
-            opened.push(layer.layer.clone());
-        }
-    }
-    opened.sort();
-    Ok((count, opened))
+    Ok(count)
 }
 
 /// The pins of `spice`'s subcircuit that no element uses (extraction.py's
@@ -631,8 +604,8 @@ pub fn extract_parasitics(
     let spice = with_diffusions(&spice, &figured, pdk)?;
     let estimated = estimated_line(&figured, pdk)?;
     let bytes = std::fs::read(gds).map_err(|error| eda::os_raised(&error, gds))?;
-    let (stated, opened) = stated_exclusions(&bytes, pdk)?;
-    let own = marks::own_fill_line(taken.nodes, stated, &opened);
+    let stated = stated_exclusions(&bytes, pdk)?;
+    let own = marks::own_fill_line(taken.nodes, stated);
     let written = format!(
         "{}{problem}{points}{estimated}{own}{}",
         marks::extracted_from_line(&gds_hash),

@@ -32,7 +32,6 @@ layout(
         ),
     ],
     statements = [
-        leave_open("m3", "m4", why = "a parent routes over it on m4 and lands on its pins on m3"),
         single_cuts(
             ["vdd"],
             why = """

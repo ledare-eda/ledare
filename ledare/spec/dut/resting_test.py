@@ -297,10 +297,10 @@ class RestingTest(unittest.TestCase):
 
     def test_an_extraction_rests_on_the_blocks_own_fill(self) -> None:
         """An extracted netlist with fill rests on it, the PDK's generator's
-        squares extracted floating; on the layers that the block leaves
-        open; and where the PDK asks for no exclusion, on Ledare's reading
-        of the areas that the block states. Without squares, open layers or
-        stated areas, it rests on none of them, as before fill."""
+        squares extracted floating; and where the PDK asks for no
+        exclusion, on Ledare's reading of the areas that the block states.
+        Without squares or stated areas, it rests on none of them, as before
+        fill."""
         for name in ("gf180mcuD", "sky130A"):
             pdk = pdk_lib.load(name)
             fill = pdk.descriptor.verification.fill.reading
@@ -311,13 +311,11 @@ class RestingTest(unittest.TestCase):
                 # which extracted_marks_rust_test.py holds to such lines).
                 filled = _extracted(
                     schematic,
-                    "* ledare: own fill 120 squares, 2 stated exclusions, open m3 m4\n",
+                    "* ledare: own fill 120 squares, 2 stated exclusions\n",
                 )
                 expected = [
                     f"with its own fill, 120 squares of {fill}, extracted as floating "
                     "metal and taken out exactly as the couplings that they add",
-                    "without the fill or wiring over it on m3 and m4, which it "
-                    "leaves open to what places it",
                 ]
                 if reading:
                     expected.append(f"its fill kept out of 2 stated areas by {reading}")

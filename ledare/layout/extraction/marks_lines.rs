@@ -7,7 +7,7 @@
 //!
 //!     marks_lines --sha=<hex> [--unnamed=<words>] [--device=<name>,<x>,<y>]...
 //!         [--estimated=<estimated>,<total>,<ohms>]
-//!         [--own-fill=<squares>,<stated>[,<layer>]...]
+//!         [--own-fill=<squares>,<stated>]
 //!
 //! It prints the netlist's head, the marks in the order that extract.rs
 //! writes them (its `extract_parasitics`), then a subcircuit of no device.
@@ -48,8 +48,10 @@ fn run(arguments: &[String]) -> Result<String, String> {
                     marks::estimated_squares_line(number(0)? as usize, number(1)? as usize, ohms);
             }
             "own-fill" => {
-                let opened: Vec<String> = fields[2..].iter().map(|w| w.to_string()).collect();
-                own = marks::own_fill_line(number(0)? as usize, number(1)?, &opened);
+                if fields.len() != 2 {
+                    return Err(format!("{argument}: not <squares>,<stated>"));
+                }
+                own = marks::own_fill_line(number(0)? as usize, number(1)?);
             }
             _ => return Err(format!("unrecognized option: {argument}")),
         }

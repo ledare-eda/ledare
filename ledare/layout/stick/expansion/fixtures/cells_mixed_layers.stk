@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    XK, which leaves m3 open, beside XV, which states nothing open, in one row of cells: a column of
-    bias on m3, joined to XK's pin by a track on m4 over the row, and run down to the bottom edge,
-    where its wire pulls it over XK. The row's bound stands for no metal of the routing, as every
-    cell's fill gives way to its placer's metal, so the lowering lets the column stand over XK.
+    XK beside XV in one row of cells: a column of bias on m3, joined to XK's pin by a track on m4
+    over the row, and run down to the bottom edge, where its wire pulls it over XK. The row's bound
+    stands for no metal of the routing, as every cell's fill gives way to its placer's metal, so the
+    lowering lets the column stand over XK.
 """
 
 layout(

@@ -37,7 +37,5 @@ layout(
         ),
         allow_unrelated_conductors(["M1", "M2"], why = "the pair allows them"),
         cut_choices("heuristic"),
-        leave_open("m4", "m5", why = "a parent routes its supplies over the cell"),
-        leave_open("m3", why = "a parent's columns too"),
     ],
 )

@@ -61,7 +61,6 @@ ledare_exceptions(
     src = "drawn_exceptions.txtpb",
     targets = [
         ":drawn",
-        ":drawn_open",
         ":drawn_opened",
         ":drawn_railed",
         ":drawn_tapped",
@@ -121,55 +120,29 @@ ledare_variant(
 
 # The block's transistor wide enough that gf180mcuD's fill, which keeps
 # 6 um from the cell's edges on m4 and m5, draws squares on both: 24 fingers
-# of 16 um, a cell of about 25 by 21 um. `drawn_wide` fills m4 and m5, and
-# `drawn_open`, at the same sizes, makes its diagram's `leave_open` exist
-# (`when = opened`), m4 and m5 left open for what places it. The test reads
-# both as the build drew and filled them: the open variant's cell states
-# the layers open, and its fill has no squares and none of the marks on
-# them, where the wide variant's has squares and marks on both
-# (drawn_open_test.py).
-_WIDE = {
-    "fingers": 24,
-    "w": {"um": 384},
-}
-
-[
-    ledare_variant(
-        name = name,
-        block = ":drawn",
-        exceptions = ":drawn_shared_exceptions",
-        golden_spdx = "//tools/lint:gpl_3_golden_spdx",
-        layout_golden = name + "_layout_golden.txtpb",
-        parameters = {"gf180mcuD": _WIDE | extra},
-    )
-    for name, extra in (
-        ("drawn_wide", {}),
-        (
-            "drawn_open",
-            {"open": True},
-        ),
-    )
-]
+# of 16 um, a cell of about 25 by 21 um, which the test reads as the build
+# drew and filled it: its fill has squares and marks on m4 and m5, as on
+# every layer that the PDK fills (drawn_wide_test.py).
+ledare_variant(
+    name = "drawn_wide",
+    block = ":drawn",
+    exceptions = ":drawn_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_wide_layout_golden.txtpb",
+    parameters = {"gf180mcuD": {
+        "fingers": 24,
+        "w": {"um": 384},
+    }},
+)
 
 py_test(
-    name = "drawn_open_test",
+    name = "drawn_wide_test",
     size = "small",
-    srcs = ["drawn_open_test.py"],
-    args = [
-        "$(rlocationpath :drawn_open_gf180mcuD_cells.binpb)",
-        "$(rlocationpath :drawn_open_gf180mcuD.gds)",
-        "$(rlocationpath :drawn_wide_gf180mcuD_cells.binpb)",
-        "$(rlocationpath :drawn_wide_gf180mcuD.gds)",
-    ],
-    data = [
-        ":drawn_open_gf180mcuD.gds",
-        ":drawn_open_gf180mcuD_cells.binpb",
-        ":drawn_wide_gf180mcuD.gds",
-        ":drawn_wide_gf180mcuD_cells.binpb",
-    ],
+    srcs = ["drawn_wide_test.py"],
+    args = ["$(rlocationpath :drawn_wide_gf180mcuD.gds)"],
+    data = [":drawn_wide_gf180mcuD.gds"],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:gds",
         "//ledare/layout/fill:fill_cells",
         "//ledare/pdk",
@@ -231,9 +204,9 @@ py_test(
     )
 ]
 
-# The block at its own size leaving m4 and m5 open (`open`), as a parent
-# that routes over it needs: `parent_drawn`'s child, whose tracks lie over
-# it on m4 and land on its pins, which a block that fills m4 would refuse
+# The block at its own size, `open` set, which its diagram reads no more
+# (drawn.proto): `parent_drawn`'s child, whose tracks lie over it on m4 and
+# land on its pins, where its fill gives way to them in the parent's layout
 # (decisions/layout_library.md, "A block carries its own fill, ..."); and
 # the child that ledare/tests/subcell_test's `cut` places in a subcell.
 ledare_variant(
@@ -559,11 +532,10 @@ layout_action_test(
     )
 ]
 
-# The block at its own size leaving m4 and m5 open, as `drawn_opened`
-# does, s's pin a wire on m2 from the cell's left edge to its right, under
-# its rail (`rail`), a rail as a parent's rows read it: `placing`'s child,
-# whose rail pins its wires continue on m2 and whose other pins its tracks
-# over it on m4 land on.
+# The block at its own size, as `drawn_opened` is, s's pin a wire on m2 from the
+# cell's left edge to its right, under its rail (`rail`), a rail as a parent's
+# rows read it: `placing`'s child, whose rail pins its wires continue on m2 and
+# whose other pins its tracks over it on m4 land on.
 ledare_variant(
     name = "drawn_railed",
     block = ":drawn",
@@ -613,11 +585,10 @@ ledare_block(
     deps = [":placing_py_pb2"],
 )
 
-# The block at its own size leaving m4 and m5 open, as `drawn_opened`
-# does, s's pin its tap rail exported to both edges (`tap_pin`), one pin
-# from the cell's left edge to its right at the rail's height, a rail as a
-# parent's rows read it: `tapping`'s child, whose rail pins its wire
-# continues on m1 at their width.
+# The block at its own size, as `drawn_opened` is, s's pin its tap rail exported
+# to both edges (`tap_pin`), one pin from the cell's left edge to its right at
+# the rail's height, a rail as a parent's rows read it: `tapping`'s child, whose
+# rail pins its wire continues on m1 at their width.
 ledare_variant(
     name = "drawn_tapped",
     block = ":drawn",
@@ -1232,11 +1203,11 @@ ledare_exceptions(
 )
 
 # A block drawn from its stick diagram whose two transistors are a matched
-# group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s
-# sizes, leaving m4 and m5 open for a parent's tracks: `turned_checks`'
-# child, which it turns a quarter, so that its group's gates run across
-# where its parent reads them; and ledare/layout's generate_test's group,
-# whose parameters library it reads (`matched_testing`, below).
+# group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s sizes,
+# under a parent's tracks: `turned_checks`' child, which it turns a quarter, so
+# that its group's gates run across where its parent reads them; and
+# ledare/layout's generate_test's group, whose parameters library it reads
+# (`matched_testing`, below).
 ledare_block(
     name = "matched",
     exceptions = ":matched_shared_exceptions",
@@ -1584,8 +1555,8 @@ ledare_exceptions(
 )
 
 # A block of a precise pair, `precise_match` of a symmetric pair, at
-# `drawn`'s sizes, precise.stk, `matched`'s diagram, leaving m4 and m5 open
-# for a parent's metal: `over_precise`'s child, whose group asks for no
+# `drawn`'s sizes, precise.stk, `matched`'s diagram, under a parent's
+# metal: `over_precise`'s child, whose group asks for no
 # unrelated conductors and the same metal, which its parent states by its
 # members' paths.
 ledare_block(
@@ -1676,15 +1647,14 @@ ledare_exceptions(
     ],
 )
 
-# A block drawn from its stick diagram that routes over a placed block's
-# precise pair on a layer that the block leaves open, over_precise.stk: X1,
-# `precise`, its pins passed through, and a and n, nets of the block's own
-# that it passes through on m4 from its bottom edge to its top, across X1, n
-# over M1's gate where nothing keeps it off. Stating nothing of X1's group,
-# its lowering holds the group by default, keeping n's column off its gates
-# within MP.10's 1 %, which its matching test holds: unheld, n would stand
-# over M1's gate; its variants state the group by its members' paths
-# (`OverPreciseParameters.statement`).
+# A block drawn from its stick diagram that routes over a placed block's precise
+# pair on m4, over_precise.stk: X1, `precise`, its pins passed through, and a
+# and n, nets of the block's own that it passes through on m4 from its bottom
+# edge to its top, across X1, n over M1's gate where nothing keeps it off.
+# Stating nothing of X1's group, its lowering holds the group by default,
+# keeping n's column off its gates within MP.10's 1 %, which its matching test
+# holds: unheld, n would stand over M1's gate; its variants state the group by
+# its members' paths (`OverPreciseParameters.statement`).
 ledare_block(
     name = "over_precise",
     children = {"precise": ":precise"},

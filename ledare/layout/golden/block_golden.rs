@@ -529,7 +529,6 @@ fn canonical(mut cell: Cell) -> Cell {
             g.guard_rings.sort_by_key(bytes);
             g.no_matched_enclosures.sort_by_key(bytes);
             g.least_rows.sort_by_key(bytes);
-            g.open_layers.sort_by_key(bytes);
             g.tap_rows.sort_by_key(bytes);
             g.transistor_rows.sort_by_key(bytes);
             g.allow_unrelated_conductors.sort_by_key(bytes);

@@ -57,8 +57,7 @@ A block's layout is its diagram or its procedural layout
 block draws only what Stick or a script can say; what neither can is a gap of
 theirs to close. A parent routes over a block on any of `m1` to `m5`, where the
 block's fill gives way under the parent's metal in the parent's layout
-([Fill](#fill)); the layers that a block leaves open for its parents besides,
-its diagram or its script states, with `leave_open`, which is to go.
+([Fill](#fill)); the block states nothing for it.
 
 A diagram places the blocks that its BUILD names in `children`, in rows of
 cells, `cells("X1 X2")`
@@ -74,11 +73,11 @@ upright ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), as
 `tapping_upright` and `subcell_test`'s `cut_upright` continue a turned child's
 and a turned subcell's. Ledare's fixtures are `ledare/tests/stick_block_test`'s
 `parent_drawn`, a diagram that places the fixture's own diagram block,
-`drawn_opened`, which leaves m4 and m5 open, its three ports' tracks on m4 over
-it, each pinned from edge to edge; `grandparent_drawn`, a diagram that places
-`parent_drawn` twice side by side and continues each of its m4 rails from one to
-the other; and `placing`, a diagram that places `drawn_railed`, whose source's
-pin is an m2 rail, four times in two mirrored rows of cells,
+`drawn_opened`, its three ports' tracks on m4 over it, each pinned from edge to
+edge; `grandparent_drawn`, a diagram that places `parent_drawn` twice side by
+side and continues each of its m4 rails from one to the other; and `placing`, a
+diagram that places `drawn_railed`, whose source's pin is an m2 rail, four times
+in two mirrored rows of cells,
 `cells("X1 | X2", mirrored = ["X1"], turned = ["X1", "X2"])` above
 `cells("X3 | X4", mirrored = ["X3"])`, the upper pair flipped top to bottom, its
 tracks over each row on m4, its wires on m2 continuing the cells' rails, and a
@@ -330,21 +329,21 @@ change, a leading blank line being enough, so no step names the file there
 through DRC, LVS and sign-off. `cut` has two subcells: `ringed`, a transistor of
 two fingers in a guard ring whose lower side is its tap rail, and `held`, which
 places `drawn_opened` in a row of cells of its own and passes its pins through,
-each subcell leaving m4 open for the block's tracks that join its pins. Its
-`cut_paired` is a block with pairs and `parasitic_symmetry()` cut between its
-rows across its axis, as the double tail would be cut into an input stage and a
-latch: each subcell draws its pair about its own axis and stands on the block's,
-its pins at the cut images, and `cut_paired_test` holds that the flat cell's
-pins are the block's alone, that the symmetry test compares the block's wires
-between the subcells' pins, and that the block's one fill is mirrored about that
-axis. Its `cut_turned` turns two of its three subcells a quarter, `ringed` 90
-and `first` 270, as a parent turns a child block, their pins lying across at
-their sides, where the block's tracks land on them, and `cut_turned_test` holds
-that the guard rings', the source taps' and the matching checks read each
-subcell where its placement puts it, its matched group, which stands in `first`
-and in the upright `second`, falling short of gate direction, as it should, and
-that a `mirror_x` within `first`'s band lists its turned pins without an image.
-Its `cut_turned_passives`, at `subcell_depth = 2`, turns passives with their
+the block's tracks over each subcell on m4 joining its pins. Its `cut_paired` is
+a block with pairs and `parasitic_symmetry()` cut between its rows across its
+axis, as the double tail would be cut into an input stage and a latch: each
+subcell draws its pair about its own axis and stands on the block's, its pins at
+the cut images, and `cut_paired_test` holds that the flat cell's pins are the
+block's alone, that the symmetry test compares the block's wires between the
+subcells' pins, and that the block's one fill is mirrored about that axis. Its
+`cut_turned` turns two of its three subcells a quarter, `ringed` 90 and `first`
+270, as a parent turns a child block, their pins lying across at their sides,
+where the block's tracks land on them, and `cut_turned_test` holds that the
+guard rings', the source taps' and the matching checks read each subcell where
+its placement puts it, its matched group, which stands in `first` and in the
+upright `second`, falling short of gate direction, as it should, and that a
+`mirror_x` within `first`'s band lists its turned pins without an image. Its
+`cut_turned_passives`, at `subcell_depth = 2`, turns passives with their
 subcells: `upper`, turned 90, draws R1 and C1 upright, and `wrap`, turned 270,
 places `capped`, which turns C2 90, so that C1 stands turned 90 in the block and
 C2 upright; `cut_turned_passives_test` holds that the block's cell records C1
@@ -1013,65 +1012,62 @@ row is; a frame of rows of cells may hold tap rows and no transistors, each a
 substrate tie spanning the cells. Its contacts are its cells' pins,
 `stages.X1.y`, on the layout's nets, each a `rail` where it spans its cell edge
 to edge and else a `terminal`, several pins of one port `stages.X1.a.0`,
-`stages.X1.a.1`, in the cell's order. Every cell leaves open the metals that
-blocks route on, `m1` to `m5`, and the cuts between them, as a parent routes
-over a block there and the block's fill gives way, besides the layers that it
-states with `leave_open` and each cut that joins only those. The row's bound
-stands for the layers that a cell of it doesn't leave open, none of the
-routing's metals, or for none where every cell leaves every layer open
-(`native.no_layers`); its cells' shapes on the layers that they leave open are
-objects of their layer and net (`metal.stages.X1.0`), a metal's with the space
-that other shapes keep from it as its own (`native.object_spaces`, more from a
-piece of wide metal), and, where less, the space that the routing's shapes of
-its own net keep from it (`native.object_net_spaces`): what the decks ask
-whatever the nets, its layer's least space and the wide metal's, without
-Ledare's relaxed space, which the layout keeps between two nets alone, as
-gf180mcuD's m2 asks 0.31 um of other nets and 0.28 of its own. Its `placements`
-are where the layout places them, and the bound gives its cells' boxes too
-(`native.object_cells`), which the layout view draws. A row's own tracks may
-complete over the row. The bound stands too for a layer that the decks can't
-tell from one that its cells draw and fill, as a top plate's cuts are on via3's
-GDS layer on sky130A, and keeps from the routing's cuts the largest space that
-any rule asks between them and a layer that its cells fill, less how far within
-the bound that layer's shapes are, as a MIM top plate asks 0.4 um of via3 on
-gf180mcuD's via4 layer. Two cells across a seam, side by side or stacked, still
-keep the seam's table's space whatever their widths. Each contact names the cuts
-that no via may draw on its pin's metal or on the routing's metal of its layer
-joined to it, each with why (`NativeContact.no_cuts`): those that a shape of the
-row's cells stands nearer the pin than the decks ask of them, past the rules
-between the layers, as sky130A's capm.8 holds via2 0.14 um from a top plate, and
-gf180mcuD's via3 on a MIM capacitor's bottom plate metal, which its decks refuse
-(MIMTM.10), and a pin that a meet joins to another, what the other refuses; the
-lowering refuses a via that draws one there. A child that a parent lands on
-draws its pins clear of them. A cell's shape on a layer that it leaves open
-stands too for the routing's layers on its GDS layer and those that the decks
-ask more of than the rules, as a top plate for via3. Where the PDK holds an
-array's cuts further apart (GF180MCU's V\*.2b), two cells' cuts stand more than
-the arrays' reach apart where, nearer, they would join into an array, each cut
-layer checked again wherever that moves a cell, and a cluster taken for an array
-by its count and span alone, which spaces some that the decks wouldn't read as
-one: more than they ask, never less. Each pair of shapes across a seam keeps the
-largest space that any rule asks between their layers, whatever their widths,
-nets or merging (`rows/seams.rs`: the descriptor's figures and a table of what
-the decks ask beyond them, `licon.9`'s poly contact to p+ implant among them),
-but a MIM capacitor's bottom plate's space, which only the plate's own metal
-keeps, and none between two fill markers of cells that one `exclude_fill`
-groups, each within its cell's stated areas, whose markers the layout merges
-over the box of those areas, where that box is shown to stand the space from
-every other marker and every other group's box, a touching one counting as
-nearer, else the whole space; and a marker keeps the other cell's shapes that it
-could mark at the marked rule's space, so that it marks none of them; a parent
-draws no marker over its cells. Rows of cells one above the other, and a row of
-cells and another row, keep the same table between their shapes where they face,
-the other row's implants and wells among them, but the metal of a meet's pins.
-What no seam can promise, other checks catch: the block's DRC of the composed
-cell, a dummy row needed beside a large resistor marker (gf180mcuD's DCF.8b) and
-notches that the parent's wires make between two cells; Ledare's own flat
-tap-distance check (`tap_distance`), the latch-up tap distances that another
-cell's well can shorten (gf180mcuD's LU.3, LU.4); and the whole die's physical
-verification, gf180mcuD's density, which the block's DRC leaves out. No shape of
-its cells is among `native.shapes`. A row of cells in frames side by side or in
-a guard ring isn't placed.
+`stages.X1.a.1`, in the cell's order. The row reads every cell's own shapes on
+the metals that blocks route on, `m1` to `m5`, and the cuts between them, as a
+parent routes over a block there and the block's fill gives way. The row's bound
+stands for the other layers, none of the routing's metals; its cells' shapes on
+those metals and cuts are objects of their layer and net (`metal.stages.X1.0`),
+a metal's with the space that other shapes keep from it as its own
+(`native.object_spaces`, more from a piece of wide metal), and, where less, the
+space that the routing's shapes of its own net keep from it
+(`native.object_net_spaces`): what the decks ask whatever the nets, its layer's
+least space and the wide metal's, without Ledare's relaxed space, which the
+layout keeps between two nets alone, as gf180mcuD's m2 asks 0.31 um of other
+nets and 0.28 of its own. Its `placements` are where the layout places them, and
+the bound gives its cells' boxes too (`native.object_cells`), which the layout
+view draws. A row's own tracks may complete over the row. The bound stands too
+for a layer that the decks can't tell from one that its cells draw below the
+routing's metals, as a top plate's cuts are on via3's GDS layer on sky130A, and
+keeps from the routing's cuts the largest space that any rule asks between them
+and such a layer, less how far within the bound that layer's shapes are, as a
+MIM top plate asks 0.4 um of via3 on gf180mcuD's via4 layer. Two cells across a
+seam, side by side or stacked, still keep the seam's table's space whatever
+their widths. Each contact names the cuts that no via may draw on its pin's
+metal or on the routing's metal of its layer joined to it, each with why
+(`NativeContact.no_cuts`): those that a shape of the row's cells stands nearer
+the pin than the decks ask of them, past the rules between the layers, as
+sky130A's capm.8 holds via2 0.14 um from a top plate, and gf180mcuD's via3 on a
+MIM capacitor's bottom plate metal, which its decks refuse (MIMTM.10), and a pin
+that a meet joins to another, what the other refuses; the lowering refuses a via
+that draws one there. A child that a parent lands on draws its pins clear of
+them. A cell's shape on a routing metal stands too for the routing's layers on
+its GDS layer and those that the decks ask more of than the rules, as a top
+plate for via3. Where the PDK holds an array's cuts further apart (GF180MCU's
+V\*.2b), two cells' cuts stand more than the arrays' reach apart where, nearer,
+they would join into an array, each cut layer checked again wherever that moves
+a cell, and a cluster taken for an array by its count and span alone, which
+spaces some that the decks wouldn't read as one: more than they ask, never less.
+Each pair of shapes across a seam keeps the largest space that any rule asks
+between their layers, whatever their widths, nets or merging (`rows/seams.rs`:
+the descriptor's figures and a table of what the decks ask beyond them,
+`licon.9`'s poly contact to p+ implant among them), but a MIM capacitor's bottom
+plate's space, which only the plate's own metal keeps, and none between two fill
+markers of cells that one `exclude_fill` groups, each within its cell's stated
+areas, whose markers the layout merges over the box of those areas, where that
+box is shown to stand the space from every other marker and every other group's
+box, a touching one counting as nearer, else the whole space; and a marker keeps
+the other cell's shapes that it could mark at the marked rule's space, so that
+it marks none of them; a parent draws no marker over its cells. Rows of cells
+one above the other, and a row of cells and another row, keep the same table
+between their shapes where they face, the other row's implants and wells among
+them, but the metal of a meet's pins. What no seam can promise, other checks
+catch: the block's DRC of the composed cell, a dummy row needed beside a large
+resistor marker (gf180mcuD's DCF.8b) and notches that the parent's wires make
+between two cells; Ledare's own flat tap-distance check (`tap_distance`), the
+latch-up tap distances that another cell's well can shorten (gf180mcuD's LU.3,
+LU.4); and the whole die's physical verification, gf180mcuD's density, which the
+block's DRC leaves out. No shape of its cells is among `native.shapes`. A row of
+cells in frames side by side or in a guard ring isn't placed.
 
 The drawing program (`ledare/layout/draw/`) places each cell of a row of cells
 as a placement of the cell (`Geometry.placements`, each `transform` the row's),
@@ -1270,16 +1266,16 @@ connect and export every required net.
 contact returns the corresponding name. `native.object_layers` gives each row's
 bound the row's own layers, those that its shapes conduct on or join (its
 diffusion, poly, contacts and metal, not its wells and implants), a row of
-cells' those that a cell of it doesn't leave open, none of the routing's metals,
-and a cell's shape on a layer that it leaves open, `m1` to `m5` among them, that
-layer (see [Rows of cells](#rows-of-cells)); the other objects stand for every
-layer. `draw/lowering_request.rs`'s `objects_of` builds the `Object` records
-that the lowering takes, each with its layers and spaces of its own, its row,
-its role there (its bound, rail, box of one net's metal or contact's support)
-and its net, which the lowering's tie-breaks read in place of the names. A
-bounding box can contain empty space; native shapes in the drawn cell remain the
-physical clearance obstacles. The result also exposes the native shapes, actual
-row envelopes and finger/dummy accounting.
+cells' those below the routing's metals, none of `m1` to `m5` and their cuts,
+and a cell's shape on one of those, that layer (see
+[Rows of cells](#rows-of-cells)); the other objects stand for every layer.
+`draw/lowering_request.rs`'s `objects_of` builds the `Object` records that the
+lowering takes, each with its layers and spaces of its own, its row, its role
+there (its bound, rail, box of one net's metal or contact's support) and its
+net, which the lowering's tie-breaks read in place of the names. A bounding box
+can contain empty space; native shapes in the drawn cell remain the physical
+clearance obstacles. The result also exposes the native shapes, actual row
+envelopes and finger/dummy accounting.
 
 Placement checks devices, body topology and mirrored pairs (the rows' own rules,
 `rows/checking.rs`, and the schematic's pairs, `rows/inputs.rs`) before any
@@ -1658,19 +1654,8 @@ the marks.
 A parent fills its blocks first, as each fills itself, and then its own area
 around them. It routes over a block on any of `m1` to `m5`, the metals that
 blocks route on, where the block's fill gives way to its metal (below), and
-states nothing for it. Until `leave_open` goes, a block may also leave a layer
-open, where its fill draws no squares and no mark. A block drawn from its stick
-diagram states it as a statement of its layout, which `when` may give some
-variants alone
-([stick_format.md, Other statements](stick_format.md#other-statements)):
-
-```python
-leave_open("m3", "m4", why = "a chain of inverters runs its supplies over them")
-```
-
-A block drawn from its procedural layout states it with the same word, a call of
-the script's, which an `if` may make on some variants alone
-([procedural_layouts.md, Statements](procedural_layouts.md#statements)).
+neither states anything for it. Every block has its fill and its marks on every
+layer that the PDK fills.
 
 A parent's shape over a block on another layer that the block fills, its
 diffusion or its poly, or sky130A's li1, beyond the ring at its edge and its own
@@ -1679,14 +1664,11 @@ whose boxes overlap do; on `m1` to `m5` a short with the block's own shapes is
 the connection check's, and a space to them DRC's. But within a block that draws
 a MIM capacitor, a parent's metal on the capacitor's bottom plate's layer stands
 only on the block's own shapes and pins there, beyond the ring, which `finish`
-checks too, as it would join the plate to other metal into one plate, another
-capacitor's among it, whose top plates' area the decks cap (GF180MCU's
+checks too, as there it could join the plate to other metal into one plate,
+another capacitor's among it, whose top plates' area the decks cap (GF180MCU's
 MIMTM.11): land on such a block's pins from another layer, or join its plate
 beside it. The block's results hold its whole fill and nothing that a parent
-draws over it, and on a layer that it leaves open no fill, a parent's fill there
-included, as its sign-off says. A layer whose fill a PDK's mark keeps out with
-another's opens with it (SKY130's li1 with m1). A block leaves a layer open only
-where every block that it places leaves it open too, which `finish` checks.
+draws over it.
 
 Where a parent's metal on `m1` to `m5` stands over a block, the block's fill in
 the parent's layout gives way to it: the parent leaves out, for that placement

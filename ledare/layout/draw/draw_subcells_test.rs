@@ -3,7 +3,7 @@
 
 //! Tests a layout holding a subcell of its block's stick diagram through
 //! `finish` (`draw_rows::placed`, `draw_lowering::{state_of, snapshot_of,
-//! request, applied::{said, placed_again, open_layers}}`, and
+//! request, applied::{said, placed_again}}`, and
 //! `draw_finishing::checked`; moved from `ledare/layout/subcells_test.py`,
 //! `docs/proposals/done/layout_in_rust.md` step 17).
 
@@ -19,8 +19,7 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    Cell, Library, OpenLayers, Pin, Placement, RelaxationStatement, Shape, cell,
-    shape::Source as ShapeSource,
+    Cell, Library, Pin, Placement, RelaxationStatement, Shape, cell, shape::Source as ShapeSource,
 };
 use cell_tree::Tree;
 use child_cells::{Child, Children};
@@ -502,7 +501,6 @@ fn least_spaces_stmt(nets: &[&str], layers: &[&str], why: &str) -> Statement {
 #[derive(Clone)]
 struct ChainConfig<'a> {
     pdk_env: &'a str,
-    open_layers: Vec<&'a str>,
     areas: bool,
     edged: bool,
     passed: bool,
@@ -516,7 +514,6 @@ impl<'a> ChainConfig<'a> {
     fn new(pdk_env: &'a str) -> Self {
         Self {
             pdk_env,
-            open_layers: vec!["m1", "m2", "m3", "m4"],
             areas: false,
             edged: false,
             passed: false,
@@ -618,11 +615,6 @@ impl ChainFixture {
                 ShapeSource::BLOCK,
             ));
         }
-        geom.open_layers.push(OpenLayers {
-            layers: cfg.open_layers.iter().map(|s| (*s).into()).collect(),
-            why: "test".into(),
-            ..Default::default()
-        });
         let unit_lib = Library {
             pdk: tech.pdk().name.clone(),
             top: "unit".into(),
@@ -859,13 +851,8 @@ fn a_row_of_cells_holds_a_subcell_through_finish() {
         let chain = ChainFixture::new(&cfg);
         let (mut drawing, mut inputs, _, _, sub) = chain.placer(None, &format!("holds_{pdk_env}"));
 
-        // State exclude_fill("first", "X2") and leave_open("m3") through production `applied::said`.
+        // State exclude_fill("first", "X2") through production `applied::said`.
         let expanded = Expanded {
-            open_layers: vec![OpenLayers {
-                layers: vec!["m3".into()],
-                why: "the units leave it open".into(),
-                ..Default::default()
-            }],
             fill_exclusions: vec![FillExclusion {
                 members: vec!["first".into(), "X2".into()],
                 why: "the units' areas".into(),
@@ -875,7 +862,7 @@ fn a_row_of_cells_holds_a_subcell_through_finish() {
         };
         unwrap_ok(
             applied::said(&mut drawing, &inputs, &expanded, &said_of("chain")),
-            "exclude_fill and leave_open",
+            "exclude_fill",
         );
         chain.join(&mut drawing, true);
 
@@ -1148,7 +1135,7 @@ fn a_nested_subcells_blocks_stand_where_the_assembled_cell_has_them_for_finish()
     // parent's shape may not stand over, at the corners of each block's
     // fill region are found over it, and probes just outside it aren't. A
     // parent's metal stands over a block's fill, which gives way to it
-    // (proposals/fill_under_parents.md, step 2), so the probes are of the
+    // (proposals/done/fill_under_parents.md, step 2), so the probes are of the
     // fill that the extraction leaves out.
     struct NestedCase {
         pdk_env: &'static str,
@@ -1184,8 +1171,6 @@ fn a_nested_subcells_blocks_stand_where_the_assembled_cell_has_them_for_finish()
         // and height.
         cfg.extra_p_rect = Some(Rect::new(200, 1_400, 1_800, 14_200));
         cfg.extra_q_rect = Some(Rect::new(200, 200, 18_200, 600));
-        // Close m3 on `unit` so `over_reserved` checks m3 shapes over assembled X1 and X2.
-        cfg.open_layers = vec!["m1", "m2", "m4"];
         let chain = ChainFixture::new(&cfg);
         let asym_unit_box = Rect::new(200, 200, 18_200, 14_200);
         assert_eq!(library_bbox(&chain.unit_lib), asym_unit_box);
@@ -1310,8 +1295,7 @@ fn a_nested_subcells_blocks_stand_where_the_assembled_cell_has_them_for_finish()
                 probe_problems.push(format!(
                     "diff at {probe} is over {name} (unit), whose own fill is on diff, which \
                      gives way to a parent's metal only on the metals that blocks route on: \
-                     route over a block on those, or on a layer that it leaves open \
-                     (Layout.leave_open)"
+                     route over a block on those"
                 ));
             }
         }
@@ -1773,14 +1757,6 @@ fn stub_block(top: &str, ports: &[&str], tech: &Tech) -> (Package, Vec<u8>) {
     geom.shapes
         .push(shape_msg("m4", stub_rect, "s", ShapeSource::BLOCK));
     geom.pins.push(pin_msg("s", "m4", stub_rect, ""));
-    geom.open_layers.push(OpenLayers {
-        layers: ["m1", "m2", "m3", "m4", "m5"]
-            .into_iter()
-            .map(String::from)
-            .collect(),
-        why: "stub".into(),
-        ..Default::default()
-    });
     let stub_lib = Library {
         pdk: tech.pdk().name.clone(),
         top: "stub".into(),
@@ -2978,25 +2954,17 @@ fn a_subcells_drawing_finishes_by_no_edges() {
 
 #[test]
 fn the_fill_checks_see_a_block_inside_a_subcell() {
-    let mut cfg = ChainConfig::new("SKY130A");
-    cfg.open_layers = vec!["m1", "m2", "m4"];
+    let cfg = ChainConfig::new("SKY130A");
     let chain = ChainFixture::new(&cfg);
     let (mut drawing, mut inputs, _, _, sub) = chain.placer(None, "fill_inside_subcell");
     chain.join(&mut drawing, true);
-    applied::open_layers(
-        &mut drawing,
-        &inputs,
-        &["m3".into()],
-        "a parent routes over it",
-    )
-    .expect("leave_open m3");
 
     let sub_box = library_bbox(sub.cells.as_option().expect("subcell cells"));
     let x1 = transform_of(placement_of(&drawing, "first")).rect(&sub_box);
     assert_eq!(x1, Rect::new(-800, 1_880, 800, 3_480));
     // A shape of the parent's over X1's fill: of diffusion, whose fill
     // gives way to no parent's shape, as a parent's metal stands over a
-    // block's fill on m1 to m5 (proposals/fill_under_parents.md, step 2).
+    // block's fill on m1 to m5 (proposals/done/fill_under_parents.md, step 2).
     let over = Rect::new(x1.x0 + 600, x1.y0 + 600, x1.x0 + 1_400, x1.y1 - 600);
     add_block_shape(&mut drawing, "diff", over, "a");
 
@@ -3008,11 +2976,7 @@ fn the_fill_checks_see_a_block_inside_a_subcell() {
         &[
             "diff at (-0.2, 2.48)-(0.6, 2.88) um is over X1 (unit), whose own fill is on diff, \
              which gives way to a parent's metal only on the metals that blocks route on: route \
-             over a block on those, or on a layer that it leaves open (Layout.leave_open)",
-            "it leaves m3 open, but X1 (unit) has its own fill on m3, which what places this cell \
-             could route over: leave it open in X1 too (Layout.leave_open), or not here",
-            "it leaves m3 open, but X2 (unit) has its own fill on m3, which what places this cell \
-             could route over: leave it open in X2 too (Layout.leave_open), or not here",
+             over a block on those",
         ]
     );
 }

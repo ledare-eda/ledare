@@ -6,8 +6,8 @@
 //! write what Stick's expansion writes, a spacing's, a width's and a same
 //! metal's graph item named by its text and the layout's statement beside
 //! it, `spacing`, `width`, `same_metal`, `least_spaces`, `no_end_pads`,
-//! `clear`, `shield`, `allow_unrelated_conductors`, `abut`, `pins_at`,
-//! `leave_open` and `cut_choices`; and
+//! `clear`, `shield`, `allow_unrelated_conductors`, `abut`, `pins_at` and
+//! `cut_choices`; and
 //! Python's statements of a choice that the graph leaves open, `order` and
 //! `side`. A via's room for two cuts, `cuts`, is stated where a routing
 //! word makes the via ([`state_cuts`]).
@@ -28,7 +28,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use buffa::MessageField;
-use cell_rust_proto::ledare::OpenLayers;
 
 use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width, same_metal};
 use parameters_rust_proto::ledare::EdgePin;
@@ -1210,69 +1209,6 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             });
         }
         layout.recorder.borrow_mut().pins_at.extend(found);
-        Ok(Value::new_none())
-    }
-
-    /// The cell leaves the layers `layers` open for what places it, for
-    /// `why`, as a stick diagram's `leave_open` states it: its own fill
-    /// draws no squares and no mark over its box on them, so that a parent
-    /// may route and fill over it there (`Layout.leave_open`). Refused as
-    /// Stick's front end refuses a diagram's: a call that names no layer,
-    /// a layer that the PDK doesn't draw, one left open twice, by one call
-    /// or two, and a reason left out or blank.
-    fn leave_open<'v>(
-        #[starlark(args)] args: UnpackTuple<Value<'v>>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "leave_open")?;
-        let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "leave_open", &keywords, &["why"])?;
-        if args.items.is_empty() {
-            return Err(call.fail(
-                "`leave_open` names no layer: name a layer or more that the PDK draws, each a str",
-            ));
-        }
-        let why = why(&call, "leave_open", &keywords)?;
-        if why.trim().is_empty() {
-            return Err(call.fail(
-                "a blank `why`: say why the layers stay open, which a reader of the script reads",
-            ));
-        }
-        let layout = Layout::of(call.host);
-        let tech = layout.inputs.tech();
-        let mut recorder = layout.recorder.borrow_mut();
-        let mut layers: Vec<String> = Vec::new();
-        for (i, value) in args.items.iter().enumerate() {
-            let argument = format!("layer {}", i + 1);
-            let layer = str_of(&call, &argument, *value, "a layer's name, a str")?;
-            if !tech.has(layer) {
-                return Err(call.fail(format!("{} draws no {layer:?}", tech.name())));
-            }
-            if layers.iter().any(|l| l == layer) {
-                return Err(call.fail(format!(
-                    "{layer:?} is left open twice: name each layer once, in one `leave_open`"
-                )));
-            }
-            let before = recorder
-                .open_layers
-                .iter()
-                .find(|(opened, _)| opened.layers.iter().any(|l| l == layer));
-            if let Some((_, place)) = before {
-                return Err(call.fail(format!(
-                    "{layer:?} is left open twice, first at line {}: name each layer once, in \
-                     one `leave_open`",
-                    call.line(place)
-                )));
-            }
-            layers.push(layer.to_string());
-        }
-        let opened = OpenLayers {
-            layers,
-            why: why.to_string(),
-            ..Default::default()
-        };
-        recorder.open_layers.push((opened, call.place.clone()));
         Ok(Value::new_none())
     }
 

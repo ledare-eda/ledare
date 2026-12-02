@@ -4,8 +4,8 @@
 """The procedural layout of the parent of a precise pair, as over_precise.stk draws it.
 
 X1, `precise`, in a row of cells, its pins passed through as the block's,
-crossed by two nets of the block's own, a and n, each a column on m4, which
-X1 leaves open, from the cell's bottom edge to its top, a left of n, each held
+crossed by two nets of the block's own, a and n, each a column on m4, over
+X1, from the cell's bottom edge to its top, a left of n, each held
 within X1's row by its points, as the diagram writes both between the row's
 ends, so that the script draws what the diagram draws. Where the lowering
 doesn't keep them off X1's gates, n stands over M1's on gf180mcuD. The script

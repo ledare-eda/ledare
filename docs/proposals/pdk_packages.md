@@ -401,11 +401,11 @@ the tool; the tool's BUILD file names neither. The directories stay under
 and the PDK's package depends on them.
 
 The fill tool's request and result are what
-[fill_under_parents.md](fill_under_parents.md) builds: the tool fills each block
-with its placers' shapes in view. The fill's policy stays in the descriptor
-([What stays in the descriptor](#what-stays-in-the-descriptor)), and the
-extraction's refusal of a fill square that touches drawn metal is Ledare's own
-check of the tool's result, on any PDK.
+[fill_under_parents.md](done/fill_under_parents.md) builds: the tool fills each
+block with its placers' shapes in view. The fill's policy stays in the
+descriptor ([What stays in the descriptor](#what-stays-in-the-descriptor)), and
+the extraction's refusal of a fill square that touches drawn metal is Ledare's
+own check of the tool's result, on any PDK.
 
 #### The extraction's result
 
@@ -624,7 +624,8 @@ action reads reruns everything once; no step is shaped to avoid that.
    configurations; extraction, LVS and fill named by `PdkInfo`; the tools' part
    of `Verification` out of `pdk.proto`; the extraction's result as a typed
    message, and its readers on it. The fill tool's interface is what
-   [fill_under_parents.md](fill_under_parents.md) builds, which is built first.
+   [fill_under_parents.md](done/fill_under_parents.md) builds, which is built
+   first.
 4. **The ngspice simulator as a package.** `Simulation`, the cell devices and
    the models' copies move to it, with the estimates of mismatch and stress. No
    interface changes yet: the deck compiler and the kernel are the same

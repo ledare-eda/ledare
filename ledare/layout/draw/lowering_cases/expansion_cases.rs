@@ -27,7 +27,7 @@ use std::process::{Command, Output};
 
 use buffa::{Message, MessageField};
 use cell_rust_proto::ledare::{
-    Cell, Geometry, Library, OpenLayers, Pin, Placement, Rect as RectMessage, Shape, cell,
+    Cell, Geometry, Library, Pin, Placement, Rect as RectMessage, Shape, cell,
 };
 use circuit_rust_proto::ledare::{Package, Port, port};
 use declarations_rust_proto::ledare::procedural::{
@@ -794,14 +794,13 @@ fn derived_source(source_dir: &Path) -> PathBuf {
 /// Hand-drawn subcell `Library` (`lowered_test.py::_subcell_cells`): each
 /// instance of `placed` at its transform, its child's cell among the library's
 /// cells, its pins passed through on the block's nets, marked `subcell = true`,
-/// leaving `opened` open and drawing `own` shapes of its own.
+/// and drawing `own` shapes of its own.
 fn subcell_cells(
     package: &Package,
     kids: &[(String, Vec<u8>)],
     name: &str,
     placed: &[(&str, Transform)],
     pdk_name: &str,
-    opened: &[&str],
     own: &[Shape],
 ) -> Library {
     let top_name = format!("{}/{name}", package.top);
@@ -810,13 +809,6 @@ fn subcell_cells(
         shapes: own.to_vec(),
         ..Default::default()
     };
-    if !opened.is_empty() {
-        top_geom.open_layers.push(OpenLayers {
-            layers: opened.iter().map(|s| (*s).to_string()).collect(),
-            why: "its placer's track joins its pins over it".into(),
-            ..Default::default()
-        });
-    }
     let by_module: HashMap<String, Library> = kids
         .iter()
         .map(|(_, bytes)| {
@@ -903,7 +895,6 @@ pub struct SubcellSpec<'a> {
     pub only: &'a [&'a str],
     pub cells: &'a [(&'a str, &'a [(&'a str, Transform)])],
     pub depth: usize,
-    pub opened: &'a [&'a str],
     pub shapes: &'a [Shape],
 }
 
@@ -1166,7 +1157,6 @@ impl LoweredFixture {
                 subcell_name,
                 placed_list,
                 spec.pdk_name,
-                spec.opened,
                 spec.shapes,
             );
             let dir = subcell_cells_dir.join(subcell_name);

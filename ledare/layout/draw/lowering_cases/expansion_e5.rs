@@ -4,7 +4,7 @@
 //! Final 12 tests ported from `ledare/layout/stick/expansion/lowered_test.py`
 //! (9 remaining `LoweredTest` tests + 3 `SubcellReservedTest` tests; MR E5,
 //! `proposals/done/layout_in_rust.md`, step 17). The three of subcells
-//! assert, since proposals/fill_under_parents.md's step 2, that a column
+//! assert, since proposals/done/fill_under_parents.md's step 2, that a column
 //! across a subcell's blocks lowers over them.
 //!
 //! All 12 cases send their lowering requests exclusively through production
@@ -466,7 +466,7 @@ pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused() {
 /// A column across a block that a subcell places, which once was refused
 /// as it stood over the block's fill on m3 (`lowered_test.py`'s
 /// `SubcellReservedTest`), lowers over it: a parent routes over a block on
-/// `m1` to `m5`, where its fill gives way (proposals/fill_under_parents.md,
+/// `m1` to `m5`, where its fill gives way (proposals/done/fill_under_parents.md,
 /// step 2), and `finish` takes it.
 pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block() {
     let text = std::fs::read_to_string(testdata_path("subcell_reserved"))
@@ -538,7 +538,6 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
                 only: &["XK", "X5"],
                 cells: &[(name, &[("X5", translate(0, 0))])],
                 depth: *depth,
-                opened: &[],
                 shapes: &[],
             };
             let mut f = LoweredFixture::lower_subcell(&spec).unwrap_or_else(|err| {
@@ -645,7 +644,6 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers() {
             only: &["XK", "X5"],
             cells: &[("held", &[("X5", translate(60_000, 0))])],
             depth: 1,
-            opened: &[],
             shapes: std::slice::from_ref(&stub),
         };
         let mut f = LoweredFixture::lower_subcell(&spec).unwrap_or_else(|err| {
@@ -728,7 +726,7 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers() {
     }
 }
 
-pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers() {
+pub fn run_a_column_over_a_block_of_a_subcell_lowers() {
     let text =
         std::fs::read_to_string(testdata_path("subcell_mixed")).expect("read subcell_mixed.stk");
     let spec = SubcellSpec {
@@ -741,7 +739,6 @@ pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers(
             &[("XK", translate(0, 0)), ("XV", translate(3000, 0))],
         )],
         depth: 1,
-        opened: &["m4"],
         shapes: &[],
     };
     let mut f = LoweredFixture::lower_subcell(&spec).unwrap_or_else(|err| {
@@ -750,8 +747,8 @@ pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers(
             err.refusal.failure.said()
         )
     });
-    // The row's bound stands for no metal of the routing, whatever its
-    // blocks leave open, and gives the subcell's cell's box.
+    // The row's bound stands for no metal of the routing and gives the
+    // subcell's cell's box.
     let row_mixed = f.objects()["row.mixed"];
     assert!(
         !row_mixed

@@ -7,7 +7,9 @@
 // bytes to protobuf's.
 
 use super::*;
-use cell_rust_proto::ledare::{Cell, Library, OpenLayers, Pin, Placement, Rect, Shape, cell};
+use cell_rust_proto::ledare::{
+    Cell, Library, Pin, Placement, Rect, RelaxationStatement, Shape, cell,
+};
 
 fn geometry() -> Geometry {
     Geometry {
@@ -45,7 +47,7 @@ fn records_past_a_messages_size_are_refused_and_the_geometry_kept() {
         shapes: vec![Shape::default()],
         placements: vec![Placement::default()],
         pins: vec![Pin::default()],
-        open_layers: vec![OpenLayers {
+        least_rows: vec![RelaxationStatement {
             why: String::from_utf8(vec![0; limit]).expect("NULs are UTF-8"),
             ..Default::default()
         }],
@@ -59,7 +61,7 @@ fn records_past_a_messages_size_are_refused_and_the_geometry_kept() {
         (whole.shapes.len(), whole.placements.len(), whole.pins.len()),
         (1, 1, 1)
     );
-    assert_eq!(whole.open_layers[0].why.len(), limit);
+    assert_eq!(whole.least_rows[0].why.len(), limit);
 }
 
 fn cell(name: &str, places: &[&str]) -> Cell {

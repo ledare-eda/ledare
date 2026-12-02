@@ -23,8 +23,8 @@ place:
    crate derives from the schematic's intents and the statements, and
    writes the placed rows (rows/placed.proto's `Rows`);
 3. `expand`: Stick's expansion, `stick_expand`, on those rows: the graph,
-   its statements, the cell's abutting edges, its pins' places, the layers
-   that it leaves open and each name's provenance;
+   its statements, the cell's abutting edges, its pins' places and each
+   name's provenance;
 4. `draw`: the drawing program (ledare/layout/draw), which places the
    rows again as step 2 placed them, a row of cells' cells as instances of
    the layout's cell, states the expansion's statements, edges and pins,

@@ -7,7 +7,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
-use cell_rust_proto::ledare::OpenLayers;
 use expansion_rust_proto::ledare::stick::{
     Expanded, FillExclusion, FrameIndex, Meeting, Origin, PassedPin, UnpairedPin,
 };
@@ -239,10 +238,6 @@ pub(crate) struct Recorder {
     pub abut: Vec<String>,
     /// Where the ports' pins stand along their edges (`pins_at`).
     pub pins_at: Vec<EdgePin>,
-    /// The layers that the cell leaves open, each call's with its reason
-    /// (`leave_open`), and the call's place, which a later call that names
-    /// one of them again is refused by.
-    pub open_layers: Vec<(OpenLayers, Place)>,
     /// The `no_end_pads` calls whose `at` lists vias, in their order.
     pub at_vias: Vec<AtVias>,
     /// The statements by paths stated before `place_rows`, in their order.
@@ -335,7 +330,6 @@ impl Recorder {
             routing: Routing::default(),
             abut: Vec::new(),
             pins_at: Vec::new(),
-            open_layers: Vec::new(),
             at_vias: Vec::new(),
             paths: Vec::new(),
             meets: Vec::new(),
@@ -382,8 +376,7 @@ impl Recorder {
     /// the order of the calls with each name's provenance, and the layout's
     /// statements in the order of their calls, then one of two cuts for
     /// each axis, at its vias in the order of their calls, then each
-    /// `alike`'s, in the order of their calls, the layers left open, an
-    /// entry for each call of `leave_open`, in their order, whether the
+    /// `alike`'s, in the order of their calls, whether the
     /// drawing is its own image top to bottom, and of rows of cells the
     /// cells' pins that `export` passes, each meet's sets as placed and each
     /// `exclude_fill`'s instances, in the order of their calls, as Stick's
@@ -457,11 +450,6 @@ impl Recorder {
                 statements: layout_statements,
                 abut: self.abut,
                 pins_at: self.pins_at,
-                open_layers: self
-                    .open_layers
-                    .into_iter()
-                    .map(|(opened, _)| opened)
-                    .collect(),
                 top_to_bottom: self.top_to_bottom.is_some(),
                 passed: self.passed,
                 meets: placed.meetings,

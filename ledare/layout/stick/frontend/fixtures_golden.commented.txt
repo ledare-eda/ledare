@@ -19,9 +19,12 @@ argument_left_out.stk:21:9: `require` takes `why = `, which is left out
 argument_left_out.stk:22:9: `same_metal` takes `coverage = `, which is left out
         same_metal(["M1"]),
         ^^^^^^^^^^^^^^^^^^
-argument_left_out.stk:23:9: `leave_open` takes `why = `, which is left out
-        leave_open("m3"),
-        ^^^^^^^^^^^^^^^^
+argument_left_out.stk:23:9: `exclude_fill` takes `why = `, which is left out
+        exclude_fill(pair),
+        ^^^^^^^^^^^^^^^^^^
+argument_left_out.stk:23:22: `pair` is a row, and this position takes a Cells
+        exclude_fill(pair),
+                     ^^^^
 
 == assignment_after_the_layout.stk
 assignment_after_the_layout.stk:18:1: `=` binds a formula at the top of the file, above the layout
@@ -46,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -1197,6 +1200,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
         mirror_x(),
         ^^^^^^^^^^

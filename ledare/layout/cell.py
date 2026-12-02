@@ -243,15 +243,6 @@ class RelaxationStatement:
 
 
 @dataclass(frozen=True)
-class OpenLayersStatement:
-    """Layers that a block leaves open for what places it, with why
-    (`Layout.leave_open`)."""
-
-    layers: tuple[str, ...]
-    why: str
-
-
-@dataclass(frozen=True)
 class G13Line:
     """A minimum-width line, a gate's least end cap or a cut's least
     enclosure that has room for the PDK's relaxed figure; its `line`
@@ -387,8 +378,6 @@ class Cell(CellBase):
         self.gaps_alike: list[GapsAlikeStatement] = []
         self.no_end_pads: list[RelaxationStatement] = []
         self.least_rows: list[RelaxationStatement] = []
-        # The layers that the block leaves open (see cell.proto).
-        self.open_layers: list[OpenLayersStatement] = []
         # Whether the drawing is its own image top to bottom (see
         # cell.proto).
         self.top_to_bottom = False
@@ -436,10 +425,6 @@ class Cell(CellBase):
         copy = circuit_pb2.Device()
         copy.CopyFrom(device)
         self.dummies.append(copy)
-
-    def opened(self) -> set[str]:
-        """The layers that the block leaves open (`open_layers`)."""
-        return {layer for stated in self.open_layers for layer in stated.layers}
 
     def proto(self) -> cell_pb2.Cell:
         """The cell as data, without the cells it places: its drawing written
@@ -490,8 +475,6 @@ class Cell(CellBase):
         geometry.least_widths.extend(_relaxation_proto(s) for s in self.least_widths)
         geometry.no_end_pads.extend(_relaxation_proto(s) for s in self.no_end_pads)
         geometry.least_rows.extend(_relaxation_proto(s) for s in self.least_rows)
-        for opened in self.open_layers:
-            geometry.open_layers.add(layers=opened.layers, why=opened.why)
         geometry.top_to_bottom = self.top_to_bottom
         geometry.abutting.extend(
             _EDGES[side] for side in _SIDES if side in self.abutting
@@ -592,9 +575,6 @@ class Cell(CellBase):
         self.least_widths = [_relaxation_record(s) for s in geometry.least_widths]
         self.no_end_pads = [_relaxation_record(s) for s in geometry.no_end_pads]
         self.least_rows = [_relaxation_record(s) for s in geometry.least_rows]
-        self.open_layers = [
-            OpenLayersStatement(tuple(s.layers), s.why) for s in geometry.open_layers
-        ]
         self.top_to_bottom = geometry.top_to_bottom
         self.abutting = _abutting(self.name, geometry.abutting)
         self.g13_lines = [

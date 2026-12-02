@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    cells_order_pin_shared.stk on XK, whose pin of bias leaves m3 open on either side, with `down`
-    written before `up`, each joined by a strap of its own, to `b_left` and to `b_right`: the two
-    take no order, the pin's metal joining them.
+    cells_order_pin_shared.stk on XK, whose pin of bias leaves room on m3 on either side, with
+    `down` written before `up`, each joined by a strap of its own, to `b_left` and to `b_right`: the
+    two take no order, the pin's metal joining them.
 """
 
 layout(

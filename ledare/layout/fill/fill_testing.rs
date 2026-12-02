@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use buffa::Message;
-use cell_rust_proto::ledare::{Geometry, Library as Cells, OpenLayers, Placement, cell};
+use cell_rust_proto::ledare::{Geometry, Library as Cells, Placement, cell};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, Package, SymmetryPair, intent, module};
 use fill_removed_rust_proto::ledare::fill::FillRemoved;
 use gds::{Boundary, Element, ElementKind, Library, Point, Property, Reference, Structure};
@@ -54,12 +54,10 @@ pub struct Drawn {
     pub placed: Vec<(String, i64, i64)>,
 }
 
-/// How a block's cell is filled: the layers that it leaves open, and
-/// whether its fill is mirrored across its axis, and across its middle row
-/// too (fill.rs's `Plan`).
+/// How a block's cell is filled: whether its fill is mirrored across its
+/// axis, and across its middle row too (fill.rs's `Plan`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
-    pub open: BTreeSet<String>,
     pub mirrored: bool,
     pub across_middle: bool,
 }
@@ -210,9 +208,8 @@ pub fn drawn_gds(drawn: &[Drawn], top: &str) -> Vec<u8> {
 }
 
 /// Cells and a circuit that state `planned`, each block's plan, as the fill
-/// reads them: each block a cell that places the blocks under it, leaves
-/// open its plan's layers and, mirrored across its middle row, is drawn top
-/// to bottom; and a module that declares a symmetric pair where its plan is
+/// reads them: each block a cell that places the blocks under it and,
+/// mirrored across its middle row, is drawn top to bottom; and a module that declares a symmetric pair where its plan is
 /// mirrored.
 #[must_use]
 pub fn stated(drawn: &[Drawn], top: &str, planned: &BTreeMap<String, Plan>) -> (Cells, Package) {
@@ -228,7 +225,7 @@ pub fn stated(drawn: &[Drawn], top: &str, planned: &BTreeMap<String, Plan>) -> (
         let children: Vec<String> = (under(drawn, name).into_iter())
             .filter(|child| planned.contains_key(child))
             .collect();
-        let mut geometry = Geometry {
+        let geometry = Geometry {
             placements: (children.iter().enumerate())
                 .map(|(k, child)| Placement {
                     name: format!("X{k}"),
@@ -239,13 +236,6 @@ pub fn stated(drawn: &[Drawn], top: &str, planned: &BTreeMap<String, Plan>) -> (
             top_to_bottom: plan.across_middle,
             ..Default::default()
         };
-        if !plan.open.is_empty() {
-            geometry.open_layers.push(OpenLayers {
-                layers: plan.open.iter().cloned().collect(),
-                why: "the test's".to_string(),
-                ..Default::default()
-            });
-        }
         cells.cells.push(cell_rust_proto::ledare::Cell {
             name: name.clone(),
             body: Some(cell::Body::Geometry(Box::new(geometry))),

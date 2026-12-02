@@ -11,7 +11,7 @@ more than the gap leaves it: the lowering's solve widens the gap between
 them for the track, and the drawing step places the rows again where it
 widened them (layout.py, `_widened`). On sky130A the cells' own metal on m2
 leaves the track room in the gap, as the rows no longer hold the routing off
-their fill there (proposals/fill_under_parents.md, step 2), and the rows
+their fill there (proposals/done/fill_under_parents.md, step 2), and the rows
 stand as placed. The test reads the rows as `place_rows` placed them, before
 the lowering, and the cell that the layout action drew, and holds that
 

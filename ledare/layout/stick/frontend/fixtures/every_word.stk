@@ -117,7 +117,6 @@ layout(
         allow_unrelated_conductors(["M0"], why = "a reason"),
         abut("top", "left"),
         pins_at(p().pins),
-        leave_open("m3", "m4", why = "a reason", when = gf180),
         require(p().count >= 1, why = "a count"),
         single_cuts(["vss"]),
         left_of(tail_via, tail_wire, layers = ["m2"]),

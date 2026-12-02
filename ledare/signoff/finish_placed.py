@@ -200,12 +200,6 @@ class PlacedDrawing:
         whose shapes were added directly to the cell before finishing)."""
         self.placed.drawn.add(name=device, count=count)
 
-    def leave_open(self, *layers: str, why: str) -> None:
-        """States `layers` left open for `why`; `finish_placed` validates,
-        closes over fill marks, and orders them via
-        `draw_lowering::applied::open_layers`."""
-        self.placed.cell.open_layers.add(layers=layers, why=why)
-
     def place(self, name: str, child: Cell) -> PlacedChild:
         proto = self.placed.cell.placements.add(name=name, cell=child.name)
         self._children.append(child)

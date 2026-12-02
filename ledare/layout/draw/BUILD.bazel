@@ -1648,8 +1648,7 @@ py_test(
 # Reads a `ledare.draw.Placed` drawing and writes its row finishing records
 # (`--records`, via `draw_finishing::row_records`), checks its connectivity
 # alone without modifying the cell (`--connectivity`, via `connectivity`), or
-# expands its `open_layers` statements (`draw_lowering::applied::open_layers`)
-# and finishes it through `draw_finishing::checked` without rerunning row
+# finishes it through `draw_finishing::checked` without rerunning row
 # placement or routing lowering, for test-only sign-off fixtures
 # (finish_placed.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
@@ -1688,7 +1687,7 @@ rust_binary(
 # `--connectivity` mode (accepting connected cells, refusing open nets without
 # modifying the cell, and refusing mixed mode flags), and in finishing mode
 # (byte-identical to `draw`'s five output files, broken-shape refusal,
-# `open_layers` expansion and refusal, rowless cell without `--declarations`,
+# rowless cell without `--declarations`,
 # refusing mixed mode flags and missing flag values).
 rust_test(
     name = "finish_placed_test",

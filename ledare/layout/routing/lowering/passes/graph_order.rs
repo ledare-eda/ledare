@@ -225,8 +225,8 @@ pub const UNHELD: &str = "existing geometry";
 /// rectangles contain the shape's, the smallest by area, the first by the
 /// native objects' key among those as small, then by name; `UNHELD` where
 /// none does. An object stands for the layers it lists, or for every layer
-/// where it lists none, unless it stands for no layer (`no_layers`, a row of
-/// cells' bound where every cell leaves every layer open), which holds no
+/// where it lists none, unless it stands for no layer (`no_layers`, as a row
+/// of cells' bound of no layer would), which holds no
 /// shape. An object of other layers holds none of the shape's either: an
 /// order that named as the shape's holder an object that faces nothing on
 /// the shape's layer would keep nothing from the shape, though a row's bound

@@ -566,12 +566,11 @@ message FillLayer {
   // as, so that each square is a floating net with its capacitances; empty
   // for fill that extraction leaves out (dummy diffusion and poly).
   string extracted_as = 2;
-  // The drawn layer that this fills, a Layer's name ("m1", "diff"), which
-  // a block may leave open (`Layout.leave_open`).
+  // The drawn layer that this fills, a Layer's name ("m1", "diff").
   string layer = 3;
   // A layer that the generator keeps this fill out of, which the fill
-  // draws while the generator runs and never in the layout: over the box
-  // of a block that leaves `layer` open, and as a ring inside the box,
+  // draws while the generator runs and never in the layout: as a ring
+  // inside a block's box,
   // `edge_nm` wide, so that whatever stands outside the box, a parent's
   // or a neighbour's shapes or the areas that they keep fill out of, is
   // as far from the block's own fill as the generator keeps its fill from
@@ -610,9 +609,9 @@ message FillMark {
   // kept the fill out: a mark that the PDK's layer table doesn't define,
   // which no foundry should see.
   bool stripped = 3;
-  // The drawn layers whose fill the mark keeps out (FillLayer.layer): a
-  // block that leaves them open draws no such mark. None for an outline,
-  // which every block draws.
+  // The drawn layers whose fill the mark keeps out (FillLayer.layer),
+  // which every block marks over its box. None for an outline, which every
+  // block draws too.
   repeated string keeps = 4;
 }
 
@@ -1049,9 +1048,11 @@ message CapacitorLayout {
   // Between the top plates of parallel devices (a multiplier), which share
   // a bottom plate.
   int64 plate_space_nm = 8;
-  // From the bottom plate to other nets' shapes on its metal; where
-  // `plate_reach_nm` is set, from the plate as the decks grow it to every
-  // other shape of its metal, its own net's included.
+  // From the bottom plate to every shape on its metal, whatever its net,
+  // but one that the lowering's proof takes as one conductor with the plate,
+  // as a wire joined to it; where `plate_reach_nm` is set, from the plate as
+  // the decks grow it to every other shape of its metal, its own net's
+  // included.
   int64 space_nm = 9;
   // The top plate must not straddle these layers: their shapes are
   // disjoint from it (abutment allowed), or enclose it, whatever their net.

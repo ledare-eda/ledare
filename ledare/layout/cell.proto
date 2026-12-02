@@ -113,11 +113,12 @@ message Geometry {
   // Tech::relaxed_step_end), which the sign-off table names with their
   // reasons.
   repeated RelaxationStatement least_rows = 14;
-  // The layers that the block leaves open for what places it, each
-  // statement with its reason (`Layout.leave_open`): its fill draws no
-  // squares and no mark on them, so that a parent may route and fill over
-  // it there, which the block's own results leave out.
-  repeated OpenLayers open_layers = 15;
+  // The layers that the block left open for what placed it, each statement
+  // with its reason, a statement that went once a parent routes over a
+  // block's fill on m1 to m5 (decisions/layout_library.md, "A block carries
+  // its own fill, ...").
+  reserved 15;
+  reserved "open_layers";
   // Whether the block's drawing is its own image top to bottom, as its
   // picture declares as a whole (mirror_y without `within` or `frame`):
   // its fill is too (ledare/layout/fill/fill.py).
@@ -315,11 +316,6 @@ message TapRow {
   Rect tap = 1;
   int32 contact_rows = 2;
   int64 rail_height_nm = 3;
-}
-
-message OpenLayers {
-  repeated string layers = 1;
-  string why = 2;
 }
 
 // A guard ring as a cell records it: its taps' net, around the devices of

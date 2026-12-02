@@ -105,7 +105,6 @@ def _unit(device, gate_net, drain_net):
     export(drain_net, drain_column)
     export("vss", ground)
 
-    leave_open("m3", "m4", why = "the block joins its pins from m4, over it")
     if PART:
         same_metal([device], coverage = PART)
 

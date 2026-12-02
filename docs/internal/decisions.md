@@ -479,9 +479,9 @@ plate's metal but on the block's own shapes and pins, which would join plates
 past gf180mcuD's MIMTM.11. The lowering reads a row of cells' cells' own shapes
 on `m1` to `m5` as objects of their own, with their spaces, of their own net the
 decks' space alone, and holds no routing off a cell's fill; a row's own tracks
-may complete over it. Until `leave_open` goes, a block may still leave a layer
-open, with no fill or mark there.
-[Details](decisions/layout_library.md#composition);
+may complete over it. No block leaves a layer open: every block has its fill and
+its marks on every layer that the PDK fills, and a block states nothing for its
+parents. [Details](decisions/layout_library.md#composition);
 [the lowering's](decisions/routing.md#the-lowering);
 [the extraction's](decisions/signoff.md#extraction).
 

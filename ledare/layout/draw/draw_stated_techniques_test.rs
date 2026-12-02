@@ -20,8 +20,7 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    AllowUnrelatedConductors, Library, OpenLayers, Pin, Placement, Shape,
-    shape::Source as ShapeSource,
+    AllowUnrelatedConductors, Library, Pin, Placement, Shape, shape::Source as ShapeSource,
 };
 use cell_tree::Tree;
 use child_cells::{Child, Children};
@@ -886,11 +885,6 @@ fn draw_inverter_cell() -> (Module, Library, Vec<u8>) {
     let graph = decode_graph("INVERTER_GRAPH");
     let expanded = Expanded {
         graph: MessageField::some(graph),
-        open_layers: vec![OpenLayers {
-            layers: vec!["m3".into(), "m4".into()],
-            why: "a parent routes over it on m4 and lands on its pins on m3".into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     let diagram_path = temp_diagram_file("inv_gf180");
@@ -927,15 +921,6 @@ fn draw_inverter_cell() -> (Module, Library, Vec<u8>) {
         .expect("--cells")
         .1
         .clone();
-    let tree = Tree::read(bytes.clone()).expect("read inverter tree");
-    assert_eq!(
-        tree.geometry(0).open_layers,
-        vec![OpenLayers {
-            layers: vec!["m3".into(), "m4".into()],
-            why: "a parent routes over it on m4 and lands on its pins on m3".into(),
-            ..Default::default()
-        }]
-    );
     let library = Library::decode_from_slice(&bytes).expect("decode inverter library");
     (module, library, bytes)
 }

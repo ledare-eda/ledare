@@ -79,8 +79,8 @@ fn a_ceiling_square_root_is_exact() {
 
 mod rows_of_cells {
     //! A row of cells among the rows (`instance_row`): its pins as its
-    //! contacts, its bound by layer, its cells' shapes on the layers that
-    //! they leave open as objects, its placements, none of its cells'
+    //! contacts, its bound by layer, its cells' shapes on the routing's
+    //! metals as objects, its placements, none of its cells'
     //! shapes among the rows', and its place among the rows, outside wells.
 
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -413,8 +413,8 @@ mod rows_of_cells {
                     Some("stages")
                 );
             }
-            // Its bound is its cells' box, standing for what they don't
-            // leave open, none of the routing's metals.
+            // Its bound is its cells' box, standing for none of the
+            // routing's metals.
             assert_eq!(found.objects.get("row.stages"), Some(&row.envelope));
             assert_eq!(row.active, row.envelope);
             let layers = found.object_layers.get("row.stages").expect("its layers");
@@ -422,8 +422,7 @@ mod rows_of_cells {
                 !layers.iter().any(|l| l.starts_with('m') && l.len() == 2),
                 "{pdk}: {layers:?}"
             );
-            // Its cells' shapes on the routing's metals, which every cell
-            // leaves open, are objects of the layout's nets, or of a cell's
+            // Its cells' shapes on the routing's metals are objects of the layout's nets, or of a cell's
             // own net's path, each of its cell, its m3's as before.
             let on_m3: Vec<(&str, &str)> = row
                 .metal
@@ -643,37 +642,6 @@ mod rows_of_cells {
             .expect("the bound's layers");
         assert!(!bound.iter().any(|l| l == "via3" || l == "m3"), "{bound:?}");
         assert!(found.no_layers.is_empty());
-    }
-
-    #[test]
-    fn a_row_whose_cells_leave_every_layer_open_has_a_bound_of_no_layer() {
-        let sky = tech("sky130A");
-        let every: Vec<String> = sky.conducting().map(str::to_string).collect();
-        let found = given_changed(
-            "sky130A",
-            "top",
-            |libraries| {
-                let unit = libraries.get_mut("unit").expect("unit's cells");
-                let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) =
-                    unit.cells[0].body.as_mut()
-                else {
-                    panic!("unit's geometry");
-                };
-                geometry.open_layers[0].layers = every.clone();
-            },
-            |given| super::place(given, &[cells_row(&["X1", "X2"])], &[], None, &[], &[]),
-        )
-        .expect("placed");
-        // The bound stays, its box the cells', standing for no layer, which
-        // its empty layers can't say alone; every cut between open layers
-        // is open, and a cell's shape on one an object of its own.
-        assert_eq!(
-            found.objects.get("row.stages"),
-            Some(&found.rows[0].envelope)
-        );
-        assert_eq!(found.object_layers.get("row.stages"), Some(&Vec::new()));
-        assert_eq!(found.no_layers, ["row.stages".to_string()].into());
-        assert!(found.rows[0].metal.len() > 4);
     }
 
     #[test]

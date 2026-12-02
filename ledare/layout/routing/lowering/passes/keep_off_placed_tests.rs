@@ -458,7 +458,7 @@ fn the_share_before_the_routing_counts_mp10s_layers_of_other_nets_in_the_layouts
 
 #[test]
 fn a_placed_group_short_before_the_routing_gets_no_budget_for_any_member() {
-    // A column on m3, which XC leaves open, fixed 5 nm into M1's gate from
+    // A column on m3, over XC, fixed 5 nm into M1's gate from
     // its left: 5,000 nm², the whole of M1's 1 %. XC's own metal of
     // another net covers M2 by `m2_share` nm² before the routing.
     for (m2_share, legal) in [(0, true), (2000, true), (5000, true), (10_000, false)] {

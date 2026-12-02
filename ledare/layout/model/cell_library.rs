@@ -32,7 +32,7 @@
 //! type that the reader doesn't take is skipped, as protobuf skips it.
 
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 /// cell.proto's `Rect`.
@@ -98,11 +98,9 @@ const GEOMETRY_SHAPES: u32 = 1;
 const GEOMETRY_PLACEMENTS: u32 = 2;
 const GEOMETRY_PINS: u32 = 3;
 const GEOMETRY_DUMMIES: u32 = 4;
-const GEOMETRY_OPEN_LAYERS: u32 = 15;
 const GEOMETRY_TOP_TO_BOTTOM: u32 = 16;
 const GEOMETRY_ABUTTING: u32 = 21;
 const GEOMETRY_TURNED: u32 = 22;
-const OPEN_LAYERS_LAYERS: u32 = 1;
 const SHAPE_SOURCE: u32 = 4;
 const LIBRARY_CELLS: u32 = 1;
 const LIBRARY_TOP: u32 = 2;
@@ -371,9 +369,7 @@ pub fn shape_identity(shape_message: &[u8]) -> Result<Vec<u8>, Malformed> {
 /// cell.py's canonical form of a cell's message, which its fingerprint
 /// hashes: where it has a geometry, its shapes without their sources, its
 /// placements, pins, dummies and turned devices each sorted by their bytes,
-/// its abutting edges as they stand, the layers that it leaves open as one
-/// statement of them sorted and once each, without the reasons, and whether
-/// it is drawn top to bottom, its other records left out; a cell drawn
+/// its abutting edges as they stand, and whether it is drawn top to bottom, its other records left out; a cell drawn
 /// elsewhere as it is.
 pub fn canonical(cell: &[u8]) -> Result<Vec<u8>, Malformed> {
     let top = fields(cell)?;
@@ -389,7 +385,6 @@ pub fn canonical(cell: &[u8]) -> Result<Vec<u8>, Malformed> {
     let mut pins = Vec::new();
     let mut dummies = Vec::new();
     let mut turned = Vec::new();
-    let mut open: BTreeSet<&[u8]> = BTreeSet::new();
     let mut top_to_bottom = false;
     let mut abutting = Vec::new();
     for field in fields(geometry.value)? {
@@ -399,13 +394,6 @@ pub fn canonical(cell: &[u8]) -> Result<Vec<u8>, Malformed> {
             (GEOMETRY_PINS, LEN) => pins.push(field.value.to_vec()),
             (GEOMETRY_DUMMIES, LEN) => dummies.push(field.value.to_vec()),
             (GEOMETRY_TURNED, LEN) => turned.push(field.value.to_vec()),
-            (GEOMETRY_OPEN_LAYERS, LEN) => {
-                for layer in fields(field.value)? {
-                    if layer.number == OPEN_LAYERS_LAYERS && layer.wire == LEN {
-                        open.insert(layer.value);
-                    }
-                }
-            }
             (GEOMETRY_TOP_TO_BOTTOM, VARINT) => {
                 top_to_bottom = read_varint(field.value, &mut 0)? != 0;
             }
@@ -439,13 +427,6 @@ pub fn canonical(cell: &[u8]) -> Result<Vec<u8>, Malformed> {
         for element in found {
             delimited(&mut body, number, element);
         }
-    }
-    if !open.is_empty() {
-        let mut layers = Vec::new();
-        for layer in &open {
-            delimited(&mut layers, OPEN_LAYERS_LAYERS, layer);
-        }
-        delimited(&mut body, GEOMETRY_OPEN_LAYERS, &layers);
     }
     bool_field(&mut body, GEOMETRY_TOP_TO_BOTTOM, top_to_bottom);
     if !abutting.is_empty() {

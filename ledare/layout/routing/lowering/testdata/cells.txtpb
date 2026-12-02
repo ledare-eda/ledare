@@ -10,13 +10,13 @@
 # has a vss pin on m1 that spans it edge to edge, a rail, 0.34 um across:
 # X1's along its bottom, left to right, and X2's, turned, along its right
 # edge, bottom to top, which its contact says (`upright`), as the placement
-# knows from the turn; and a pin `a` on m2, a terminal. Each leaves m3 open,
-# and has a shape there, an object of its layer with its own space: X1's
+# knows from the turn; and a pin `a` on m2, a terminal. Each has a shape
+# on m3, an object of its layer with its own space: X1's
 # 0.3 um wide at m3's space, X2's 3.2 um wide, past m3's wide width on
 # sky130A, at the wide metal's. The row's bound stands for m1, m2 and via1,
-# as a bound may stand for any layer, though the rows now leave every
-# routing metal of every cell open, and gives its cells, X1's box -5000 to
-# -1000 and X2's 1000 to 5000 across, both 0 to 4000 up, which the layout
+# as a bound may stand for any layer, though the rows now read every
+# cell's own shapes on the routing's metals, and gives its cells, X1's box -5000
+# to -1000 and X2's 1000 to 5000 across, both 0 to 4000 up, which the layout
 # view draws and the lowering doesn't read. The lowering's tests continue
 # the rails to the cell's edges (proofs_tests.rs,
 # graph_rows_relations_tests.rs, passes_tests.rs).

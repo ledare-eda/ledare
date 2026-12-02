@@ -28,13 +28,13 @@ provenance:
   native.mixed.XV.h: cells_mixed_layers.stk:20:17: the support of one of `mixed`'s pins of "mid", as the rows place it
   native.mixed.XV.d: cells_mixed_layers.stk:20:17: the support of one of `mixed`'s pins of "tail", as the rows place it
   row.mixed: cells_mixed_layers.stk:20:17: the bound of `mixed`, as the rows place it
-  metal.mixed.XK.0: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
-  metal.mixed.XK.1: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
-  metal.mixed.XV.0: cells_mixed_layers.stk:20:17: the metal on "vss" of `mixed`'s cells on a layer that they leave open, as the rows place it
-  metal.mixed.XV.1: cells_mixed_layers.stk:20:17: the metal on "mid" of `mixed`'s cells on a layer that they leave open, as the rows place it
-  metal.mixed.XV.2: cells_mixed_layers.stk:20:17: the metal on "tail" of `mixed`'s cells on a layer that they leave open, as the rows place it
-  metal.mixed.XV.3: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
-  metal.mixed.XV.4: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
+  metal.mixed.XK.0: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a metal of the routing, as the rows place it
+  metal.mixed.XK.1: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a metal of the routing, as the rows place it
+  metal.mixed.XV.0: cells_mixed_layers.stk:20:17: the metal on "vss" of `mixed`'s cells on a metal of the routing, as the rows place it
+  metal.mixed.XV.1: cells_mixed_layers.stk:20:17: the metal on "mid" of `mixed`'s cells on a metal of the routing, as the rows place it
+  metal.mixed.XV.2: cells_mixed_layers.stk:20:17: the metal on "tail" of `mixed`'s cells on a metal of the routing, as the rows place it
+  metal.mixed.XV.3: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a metal of the routing, as the rows place it
+  metal.mixed.XV.4: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a metal of the routing, as the rows place it
 
 == cells_unordered_across.stk
 nodes:
@@ -52,14 +52,14 @@ provenance:
   left_end(planks), c, right_end(planks)/c/bottom-planks: cells_unordered_across.stk:16:17: the hold of `c` within the width of `planks`, as `columns` writes it between the band's ends
   native.planks.XK.p: cells_unordered_across.stk:25:17: the support of one of `planks`'s pins of "bias", as the rows place it
   row.planks: cells_unordered_across.stk:25:17: the bound of `planks`, as the rows place it
-  metal.planks.XK.0: cells_unordered_across.stk:25:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
-  metal.planks.XK.1: cells_unordered_across.stk:25:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
+  metal.planks.XK.0: cells_unordered_across.stk:25:17: the metal on "bias" of `planks`'s cells on a metal of the routing, as the rows place it
+  metal.planks.XK.1: cells_unordered_across.stk:25:17: the metal on "bias" of `planks`'s cells on a metal of the routing, as the rows place it
   native.wide.X5.p.0: cells_unordered_across.stk:26:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_across.stk:26:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_across.stk:26:17: the bound of `wide`, as the rows place it
-  metal.wide.X5.0: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.1: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.2: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.0: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.1: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.2: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
 
 == cells_unordered_beside.stk
 nodes:
@@ -85,14 +85,14 @@ provenance:
   above(t, wide)/t.bias/c-planks.XK.p/row.wide: cells_unordered_beside.stk:22:30: the order of `t` above `wide`, the nearest band below its row `planks`
   native.planks.XK.p: cells_unordered_beside.stk:20:17: the support of one of `planks`'s pins of "bias", as the rows place it
   row.planks: cells_unordered_beside.stk:20:17: the bound of `planks`, as the rows place it
-  metal.planks.XK.0: cells_unordered_beside.stk:20:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
-  metal.planks.XK.1: cells_unordered_beside.stk:20:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
+  metal.planks.XK.0: cells_unordered_beside.stk:20:17: the metal on "bias" of `planks`'s cells on a metal of the routing, as the rows place it
+  metal.planks.XK.1: cells_unordered_beside.stk:20:17: the metal on "bias" of `planks`'s cells on a metal of the routing, as the rows place it
   native.wide.X5.p.0: cells_unordered_beside.stk:24:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_beside.stk:24:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_beside.stk:24:17: the bound of `wide`, as the rows place it
-  metal.wide.X5.0: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.1: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.2: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.0: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.1: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.2: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
 
 == cells_unordered_filled.stk
 nodes:
@@ -110,9 +110,9 @@ provenance:
   native.wide.X5.p.0: cells_unordered_filled.stk:13:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_filled.stk:13:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_filled.stk:13:17: the bound of `wide`, as the rows place it
-  metal.wide.X5.0: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.1: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.2: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.0: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.1: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.2: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
 
 == cells_unordered_over.stk
 nodes:
@@ -178,6 +178,6 @@ provenance:
   native.wide.X5.p.0: cells_unordered_over.stk:21:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_over.stk:21:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_over.stk:21:17: the bound of `wide`, as the rows place it
-  metal.wide.X5.0: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.1: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
-  metal.wide.X5.2: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.0: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.1: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.2: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it

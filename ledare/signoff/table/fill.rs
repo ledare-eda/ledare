@@ -8,7 +8,7 @@
 //! squares of each fill layer it gave up, as the layout's fill action
 //! counted them (ledare/layout/fill/fill_removed.proto) and the sign-off
 //! report carries them (`SignoffReport.removed_fill`;
-//! proposals/fill_under_parents.md, "What the results say"). A layout that
+//! proposals/done/fill_under_parents.md, "What the results say"). A layout that
 //! places no block, or whose blocks' fill gave nothing up, has no such
 //! line: it is Unlisted, as the gaps held equal are where nothing states
 //! them.

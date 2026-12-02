@@ -151,9 +151,6 @@ def _pair(devices, gates, drains):
     least_spaces(nets = [drain_net], layers = ["m3"], why = "the fixture's drains keep the least space")
     least_spaces(nets = [drain_image], layers = ["m3"], why = "the fixture's drains keep the least space")
 
-    # It leaves m3 and m4 open, where the block joins its pins from m4.
-    leave_open("m3", "m4", why = "the block joins its pins from m4, over it")
-
 def upper():
     """M1 and M2, the input pair, whose drains, xn and xp, cross the cut."""
     _pair("M1 | M2", ("inp", "inn"), ("xn", "xp"))

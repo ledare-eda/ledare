@@ -297,7 +297,7 @@ pub fn run_a_column_on_a_cells_pin_on_its_own_metal_lowers_within_the_pin() {
         refused,
         "diff at (0.2, 0)-(0.5, 2.4) um is over XV (strip_5e64a141ef2b), whose own fill is on \
          diff, which gives way to a parent's metal only on the metals that blocks route on: \
-         route over a block on those, or on a layer that it leaves open (Layout.leave_open)"
+         route over a block on those"
     );
 }
 
@@ -1131,7 +1131,7 @@ pub fn run_a_column_unordered_against_rows_of_cells_lowers_over_them() {
 /// which once stood beside the row, kept off the cell's fill: it takes no
 /// order against the row's bound, which stands for no metal of the
 /// routing, and keeps the spaces of the cells' own shapes on its layer,
-/// objects of their own (proposals/fill_under_parents.md, step 2).
+/// objects of their own (proposals/done/fill_under_parents.md, step 2).
 pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_lowers() {
     for pdk in PDKS {
         let mut f = ok_lower("cells_unordered_beside", pdk);
@@ -1160,7 +1160,7 @@ pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_lowers
 
 /// A column that `over` fixes across a cell's interior, which once was
 /// refused as it stood over the cell's fill on m3, lowers over it, and
-/// `finish` takes it (proposals/fill_under_parents.md, step 2).
+/// `finish` takes it (proposals/done/fill_under_parents.md, step 2).
 pub fn run_a_column_that_over_fixes_across_a_cells_interior_lowers_over_it() {
     for pdk in PDKS {
         let mut f = ok_lower("cells_unordered_across", pdk);
@@ -1275,7 +1275,7 @@ pub fn run_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end() 
 /// the child's pins, which once its order against the row's bound held off
 /// the child and the lowering refused: it takes no order against its own
 /// row and lowers over it, and `finish` takes it
-/// (proposals/fill_under_parents.md, step 2, Open questions 2).
+/// (proposals/done/fill_under_parents.md, step 2, Open questions 2).
 pub fn run_a_track_over_metal_that_a_child_fills_lowers_over_it() {
     let mut f = ok_lower("cells_reserved", "gf180mcuD");
     assert!(

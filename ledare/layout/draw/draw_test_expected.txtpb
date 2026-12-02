@@ -84,7 +84,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "dd9844e20278f3101e9d6fc31eceabb85e407eaf37245a52c7fd4307e7596d15"
+    sha256: "ccf75b6141bb04bff7b943f338e3bd36d8120ced2c5a8f18a5a6c7f026c8ba83"
     rows: "overflow"
     cell { placed { name: "X3" cell: "double" x: -2250 } }
   }
@@ -2773,7 +2773,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "f9c3b9ab02cdece420787e64a930cb2c3784cb57d8c4b52485ceca6ffe6442a3"
+    sha256: "de70b43c1a602fe1af01b189c2dbd087c24a5b660420737f1296124c7568e3f3"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2788,7 +2788,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "f9c3b9ab02cdece420787e64a930cb2c3784cb57d8c4b52485ceca6ffe6442a3"
+    sha256: "de70b43c1a602fe1af01b189c2dbd087c24a5b660420737f1296124c7568e3f3"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2803,7 +2803,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "903b5b12ee2b7cb4d1560eaed83c80c4a82272a1c2c0fffde99d4ab3fdae554f"
+    sha256: "3b802b356ec2d4712f84541375f751898cf44d9311fa9f2b35958033857b9f48"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2818,7 +2818,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "903b5b12ee2b7cb4d1560eaed83c80c4a82272a1c2c0fffde99d4ab3fdae554f"
+    sha256: "3b802b356ec2d4712f84541375f751898cf44d9311fa9f2b35958033857b9f48"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2833,7 +2833,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "62e6e7de15bdae102c178016970e76ac6faf91c95fdf32f227b2b924f17c8445"
+    sha256: "88789342cf146b58db63325750f1097249d7e93ca567cf964428033afc9ed3c8"
     rows: "pair"
     cell {
       placed {
@@ -14221,7 +14221,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "12eadf245ee658cb22e9cfc3045664440b9080426b6a5aace2c6d75b39cb6b2b"
+    sha256: "9fb0a99f872c557d04668281fbff1e8aaea4b94af58e2487514cc66b223cacaf"
     rows: "core"
     cell {
       placed {
@@ -14239,7 +14239,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "a296580be09d37db5ece87280b9949a1934a0b7dec7f2e486e1c1a75216f6b54"
+    sha256: "cc34edaaecd1a95ac41872bc0e0fd69cf8ba1eb2e671276986bf4111d1e51d6e"
     rows: "core"
     cell {
       shapes { name: "m3" count: 5 }
@@ -14261,7 +14261,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "b8f48b533b1d5668f8eb82cb42416729130b4958dd655bfe10b6f977eb988a79"
+    sha256: "c3ec5b04ffa97274d063682a5414e61d9d9839564555f7abb1f2610294ab16a8"
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
     rows: "core"
@@ -14385,7 +14385,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "27c513ef5455b0922c2e4a311c2001364dc22b30e43815755cf0656a1630b5fe"
+    sha256: "180d146a8b8fdb3f83d79307328553e05ffaf4031e3cb4a23ec2efb79ec19b65"
     stated: 2
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14415,7 +14415,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "11b84f36b91fac37aba1469131be1b1f1ae612561747e5cd649105e6117da93e"
+    sha256: "b33dc4c88d582526858dede388defce011eb5012560d48ce8b3b06afec6494fd"
     stated: 2
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14472,8 +14472,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "4ceadb3c69c84b97a843c17268eaedae453f2bc140869aaa6e313a264936e97f"
-    size: 11170
+    sha256: "1102a5739c69ccb69de9079412d1b3d686e4a61995e3c2db15f174db2ffbf71a"
+    size: 11116
     cells {
       name: "drawn_nested_063a67a9072d/pair"
       shapes { name: "contact" count: 42 }
@@ -14493,8 +14493,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "8f629f3529979898d1b9a6d7636d2134e2e663db7338914b4960a3f30474421b"
-    size: 10963
+    sha256: "5a1fb1350ae26605cd9fa76dea9f79bf88fbed28ffbd876cfbea949e39c517ef"
+    size: 10909
     text: "devices {\n  device: \"M1\"\n  count: 4\n}\ndevices {\n  device: \"M2\"\n  count: 4\n}\nbbox { x0: -3610 y0: -160 x1: 4565 y1: 3755 }\ndescription: \'Native rows (top to bottom):\\nrow(\"M1 | M2\", sd=\"down\", name=\"pair\"): active y = 1.52 to 2.4 um; furthest point (-3.38, 2.4) um, tap distance 2.121 um, limit 20 um, held by tap row ground\\ntap(\"vss\", name=\"ground\"): active y = 0 to 0.36 um\\ngaps (nm): (870,), stated as (auto)\'\n"
   }
   written { flag: "--drawn-circuit" left: NOTHING }

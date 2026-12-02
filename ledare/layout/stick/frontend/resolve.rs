@@ -2656,9 +2656,6 @@ impl<'a> Builder<'a> {
             K::PinsAt { pins } => StatementKind::PinsAt {
                 pins: self.value(pins).unwrap_or_default(),
             },
-            K::LeaveOpen { layers } => StatementKind::LeaveOpen {
-                layers: layers.iter().filter_map(|l| self.value(l)).collect(),
-            },
             // It holds, as evaluate refuses one that fails.
             K::Require { .. } => return None,
             K::SingleCuts { nets } => {

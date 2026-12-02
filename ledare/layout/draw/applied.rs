@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::os::unix::ffi::OsStrExt;
 
 use buffa::Message;
-use cell_rust_proto::ledare::{Geometry, OpenLayers, Pin, Shape, cell, shape::Source};
+use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
 use draw_rows::{Drawing, Object};
@@ -502,97 +502,17 @@ pub fn said(
     said: &Said<'_>,
 ) -> Result<(), Refusal> {
     let module = crate::top(inputs)?;
-    mark(drawing, inputs, module, expanded)?;
+    mark(drawing, expanded);
     cells(drawing, inputs, module, expanded, said)
 }
 
 /// What the expansion says of the drawn cell beside its graph (as the Python
 /// drawing's `mark` did): a drawing that is its own image top to bottom marks the cell
-/// so, and the layers that it leaves open are stated, one call each, as
-/// `Layout.leave_open` states them.
-fn mark(
-    drawing: &mut Drawing,
-    inputs: &Inputs,
-    module: &Module,
-    expanded: &Expanded,
-) -> Result<(), Failure> {
+/// so.
+fn mark(drawing: &mut Drawing, expanded: &Expanded) {
     if expanded.top_to_bottom {
         drawing.cell.top_to_bottom = true;
     }
-    for opened in &expanded.open_layers {
-        leave_open(drawing, inputs, module, &opened.layers, &opened.why)?;
-    }
-    Ok(())
-}
-
-/// `layers` left open for `why`, as `Layout.leave_open` leaves them,
-/// refused in its words: each layer once and drawn by the PDK, and a
-/// reason; and with them each layer whose fill a mark of the PDK's keeps
-/// out with one of them, in the PDK's order of its layers.
-fn leave_open(
-    drawing: &mut Drawing,
-    inputs: &Inputs,
-    module: &Module,
-    layers: &[String],
-    why: &str,
-) -> Result<(), Failure> {
-    let name = &module.name;
-    let pdk = inputs.tech.pdk();
-    let ordered: Vec<&str> = pdk
-        .layout
-        .as_option()
-        .map(|l| l.layers.iter().map(|layer| layer.name.as_str()).collect())
-        .unwrap_or_default();
-    let unique: std::collections::BTreeSet<&str> = layers.iter().map(String::as_str).collect();
-    if layers.is_empty() || unique.len() != layers.len() {
-        return Err(Failure::Refused(format!(
-            "{name}: leave_open: name each layer once"
-        )));
-    }
-    let unknown: Vec<&str> = unique
-        .iter()
-        .copied()
-        .filter(|l| !ordered.contains(l))
-        .collect();
-    if !unknown.is_empty() {
-        return Err(Failure::Refused(format!(
-            "{name}: leave_open: {} draws no {}",
-            pdk.name,
-            unknown.join(", ")
-        )));
-    }
-    if why.trim_matches(python_format::is_space).is_empty() {
-        return Err(Failure::Refused(format!(
-            "{name}: leave_open({}): say why the layers stay open (why=...)",
-            layers.join(", ")
-        )));
-    }
-    let marks: Vec<&[String]> = pdk
-        .verification
-        .as_option()
-        .and_then(|v| v.fill.as_option())
-        .map(|f| f.marks.iter().map(|m| m.keeps.as_slice()).collect())
-        .unwrap_or_default();
-    let mut opened: std::collections::BTreeSet<String> = layers.iter().cloned().collect();
-    loop {
-        let more: std::collections::BTreeSet<String> = marks
-            .iter()
-            .filter(|keeps| keeps.iter().any(|k| opened.contains(k)))
-            .flat_map(|keeps| keeps.iter().cloned())
-            .collect();
-        if more.is_subset(&opened) {
-            break;
-        }
-        opened.extend(more);
-    }
-    let mut sorted: Vec<String> = opened.into_iter().collect();
-    sorted.sort_by_key(|l| ordered.iter().position(|o| o == l).unwrap_or(usize::MAX));
-    drawing.cell.open_layers.push(OpenLayers {
-        layers: sorted,
-        why: why.to_string(),
-        ..Default::default()
-    });
-    Ok(())
 }
 
 /// The rows as placed now, the placement's result as the state holds it.
@@ -1233,21 +1153,6 @@ fn exclude_fill(
         .fill_exclusions
         .push((members.to_vec(), why.to_string()));
     Ok(())
-}
-
-/// Applies `leave_open` to `drawing.cell.open_layers` on an unfinished drawing
-/// (validating the layers and reason, closing over the PDK's fill marks, and
-/// ordering by the PDK's layer order): for the placed fixtures' test-only
-/// binary (`finish_placed`). The drawing program applies `leave_open` within
-/// its lowering.
-pub fn open_layers(
-    drawing: &mut Drawing,
-    inputs: &Inputs,
-    layers: &[String],
-    why: &str,
-) -> Result<(), Failure> {
-    let module = crate::top(inputs)?;
-    leave_open(drawing, inputs, module, layers, why)
 }
 
 #[cfg(test)]

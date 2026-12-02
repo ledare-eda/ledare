@@ -17,8 +17,7 @@
 # origin and as X2 2500 nm to its right, X1's y on mid, which X2's a is
 # too; an m4 wire of mid over both, from its left edge to its right, mid
 # being the layout's own net, no pin; X1's a pin as its in pin, X2's y pin
-# as its out pin, and X1's rails' ends as its vss and vdd pins. It leaves m3
-# and m4 open, as its units do.
+# as its out pin, and X1's rails' ends as its vss and vdd pins.
 
 cells {
   name: "top/chain"
@@ -49,10 +48,6 @@ cells {
       net: "vdd"
       layer: "m1"
       rect { x0: 0 y0: 2100 x1: 300 y1: 2400 }
-    }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's joins run over it"
     }
   }
 }
@@ -112,10 +107,6 @@ cells {
       net: "y"
       layer: "m3"
       rect { x0: 1500 y0: 1800 x1: 1800 y1: 2100 }
-    }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's joins run over it"
     }
   }
 }

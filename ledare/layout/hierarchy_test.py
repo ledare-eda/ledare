@@ -110,14 +110,6 @@ def _via(
         added.rect.CopyFrom(_rect_msg(shape.rect))
 
 
-def _open(placed: draw_placed_pb2.Placed, pdk: pdk_lib.Pdk, why: str) -> None:
-    """Leaves every layer that the PDK fills open."""
-    placed.cell.open_layers.add(
-        layers=[f.layer for f in pdk.descriptor.verification.fill.layers],
-        why=why,
-    )
-
-
 def _no_end_pads(
     placed: draw_placed_pb2.Placed, net: str, layer: str, why: str
 ) -> None:
@@ -211,12 +203,12 @@ strip = schematic_script(
 def strip_layout(pdk: pdk_lib.Pdk) -> _Finished:
     """An m3 wire 400 nm wide, wider than G13 widens a wire of the least
     width to, 3 um long, its pin, and a marker, which no rule of these
-    holds, to give the cell its box, leaving every layer that the PDK
-    fills open, so that its box may overlap another's; finished."""
+    holds, to give the cell its box, as wide as the wire, so that two
+    strips' wires may stand closer than any space without their boxes
+    overlapping; finished."""
     block = strip(units.um(1), pdk)
     placed = draw_placed_pb2.Placed()
-    _open(placed, pdk, "a test's strips, whose boxes overlap")
-    _add(placed, "res_mk", Rect(-1000, -1000, 1400, 4000))
+    _add(placed, "res_mk", Rect(0, -1000, 400, 4000))
     _add(placed, "m3", Rect(0, 0, 400, 3000), "p")
     _pin(placed, "p", "m3", Rect(0, 0, 400, 500))
     return _finish(block, pdk, placed)
@@ -237,8 +229,8 @@ strips = schematic_script(
 
 
 def strips_layout(gap: int, pdk: pdk_lib.Pdk) -> Cell:
-    """The strips' wires `gap` nm apart, their boxes overlapping, the
-    second's 2 um higher, so that the wires run side by side for 1 um, and
+    """The strips' wires `gap` nm apart, their boxes as far, the second's
+    2 um higher, so that the wires run side by side for 1 um, and
     the parent's pins on wires of its own over the strips' far ends;
     finished."""
     child = strip_layout(pdk)
@@ -252,8 +244,8 @@ def strips_layout(gap: int, pdk: pdk_lib.Pdk) -> Cell:
         first_box.x0 + dx, first_box.y0 + dy, first_box.x1 + dx, first_box.y1 + dy
     )
     for net, box, y in (("a", first_box, 0), ("b", second_box, 2500)):
-        # The wire stands 1 um inside the strip's marker.
-        x0, y0 = box.x0 + 1000, box.y0 + 1000 + y
+        # The wire stands over the strip's, 1 um above its marker's foot.
+        x0, y0 = box.x0, box.y0 + 1000 + y
         rect = Rect(x0, y0, x0 + 400, y0 + 500)
         _add(placed, "m3", rect, net)
         _pin(placed, net, "m3", rect)
@@ -276,12 +268,10 @@ def landed_layout(pdk: pdk_lib.Pdk) -> _Finished:
     to m2, its pin at its far end, which keeps no end pad on m1 by the
     block's own statement (layout_test.py's
     test_g13_direct_via_end_pad_uses_existing_rail), and a marker, which no
-    rule of these holds, to give the cell its box, leaving every layer that
-    the PDK fills open; finished."""
+    rule of these holds, to give the cell its box; finished."""
     block = landed(units.um(1), pdk)
     tech = Tech(pdk)
     placed = draw_placed_pb2.Placed()
-    _open(placed, pdk, "a test's block, whose parent lands on its via")
     _add(placed, "res_mk", Rect(-2000, -2000, 2000, 2000))
     _add(placed, "m1", Rect(-1500, -250, 1500, 250), "p")
     _pin(placed, "p", "m1", Rect(-1500, -250, -1000, 250))
@@ -336,11 +326,9 @@ def railed_layout(pdk: pdk_lib.Pdk) -> _Finished:
     """An m1 rail of p 440 nm wide, wider than a via's own landing, which
     so leaves its end an end, its pin at its far left end, whose right end
     its parent's via lands on, and a marker, which no rule of
-    these holds, to give the cell its box, leaving every layer that the
-    PDK fills open; finished."""
+    these holds, to give the cell its box; finished."""
     block = railed(units.um(1), pdk)
     placed = draw_placed_pb2.Placed()
-    _open(placed, pdk, "a test's block, whose parent's via lands on its rail")
     _add(placed, "res_mk", Rect(-2000, -2000, 2000, 2000))
     _add(placed, "m1", Rect(-1500, -220, 1340, 220), "p")
     _pin(placed, "p", "m1", Rect(-1500, -220, -1000, 220))
@@ -532,7 +520,6 @@ def close_pins_layout(pdk: pdk_lib.Pdk) -> _Finished:
     whole wire, finished."""
     block = close_pins(units.um(1), pdk)
     placed = draw_placed_pb2.Placed()
-    _open(placed, pdk, "a test's block, whose pins its parent passes through")
     _add(placed, "res_mk", Rect(-1000, -1000, 2500, 4000))
     for net, x0 in (("p", 0), ("q", 690)):
         wire = Rect(x0, 0, x0 + 400, 3000)

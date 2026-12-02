@@ -74,10 +74,13 @@ pins, which keeps the input's column from running beside the output's: they
 coupled 0.10 fF on sky130A and 0.05 fF on gf180mcuD as the picture drew them
 (decisions/blocks.md, "Inverter").
 
-It leaves m3 and m4 open (its diagram's `leave_open`), where the buffer runs its
-supplies and its stages' joins over it: its own fill draws no squares and no
-mark there, the buffer's fills them around its wires, and its sign-off says that
-its results leave out what a parent draws there.
+The buffer runs its supplies and its stages' joins over it on m3 and m4, and the
+inverter states nothing for it: a parent routes over a block on m1 to m5, where
+the block's fill gives way under the parent's metal in the parent's layout alone
+([layout.md](../../docs/layout.md#fill)). Its own GDS has its fill and its marks
+on every layer, m3 and m4 among them; until 2026-12-02 its diagram left m3 and
+m4 open, with no squares and no marks there, a statement that went with the rule
+(decisions/layout_library.md, "A block carries its own fill, ...").
 
 The supplies compose by rails and straps
 ([decisions/layout_library.md](../../docs/internal/decisions/layout_library.md),
@@ -132,12 +135,22 @@ needs. `inverter_layout_test` draws it from the diagram on both PDKs, at three
 times the widths, as no target draws it on gf180mcuD, and checks that sky130A's
 rows refuse the diagram without it there.
 `//framework_tests/private:inverter_stick_test` holds the rows, the gates'
-shared via, the open layers and the diagram's labels renamed drawing the same
-cell.
+shared via, the marks of its filled GDS on m3 and m4 and the diagram's labels
+renamed drawing the same cell.
 
-The layout passes DRC and LVS on both PDKs. Its current spec results, before and
-after layout, are in its qualification table, which this renders from the spec
-checks' reports, building them first
+The layout passes DRC and LVS on both PDKs. It was requalified on 2026-12-02,
+when its diagram stopped leaving m3 and m4 open
+(proposals/done/fill_under_parents.md, step 3): its GDS, and inverter_x3's,
+gained the marks on m3 and m4 (GF180MCU's `Metal3_BLK` and `Metal4_BLK`,
+SkyWater's `cmm3` and `cmm4` waffle drops) and nothing else; its extracted
+netlist changed only in its header, the GDS's hash and the own fill's line,
+which no longer names m3 and m4; and its spec, run again after layout on both
+PDKs, met all eight expectations before and after layout with the same figures,
+its qualification table unchanged, as inverter_x3's. Its sign-off table's Spec
+line no longer says that its results leave out the fill and wiring over it on m3
+and m4. Its current spec results, before and after layout, are in its
+qualification table, which this renders from the spec checks' reports, building
+them first
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)):
 
 ```sh
@@ -169,13 +182,14 @@ that load ([buffer](../buffer#its-stages)).
 pictures of the layout module that drew the block before
 (proposals/done/stick_blocks.md, step 5), and held to them by
 `//framework_tests/private:stick_pictures_test` until it became the layout. It
-states what the module stated beside its pictures: `abut("left", "right")`,
-`leave_open("m3", "m4", ...)`, and the parameters' single cuts, which its
-`single_cuts` states now, as a diagram's block's parameters state none: `vdd`'s
-on gf180mcuD, where the lowering keeps one cut at the supply's landing beside
-the PMOS's output access unstated too, and `a`'s and `vdd`'s with the well tap
-on sky130A, inverter_x3's, whose second cuts would have made its cell 32.05 and
-31.94 µm² rather than 30.96 µm², with its pins m3's least width.
+stated what the module stated beside its pictures: `abut("left", "right")`, m3
+and m4 left open for the buffer (a statement since gone), and the parameters'
+single cuts, which its `single_cuts` states now, as a diagram's block's
+parameters state none: `vdd`'s on gf180mcuD, where the lowering keeps one cut at
+the supply's landing beside the PMOS's output access unstated too, and `a`'s and
+`vdd`'s with the well tap on sky130A, inverter_x3's, whose second cuts would
+have made its cell 32.05 and 31.94 µm² rather than 30.96 µm², with its pins m3's
+least width.
 
 It differs from the pictures where a diagram can't say what they drew:
 
@@ -310,8 +324,8 @@ physical checks passed with retained listings, including LVS. Its extracted
 delay was 45.360 ps against 72.125 ps and energy per cycle 51.437 fJ against
 64.8 fJ. The schematic omits the PDK's diffusion-length stress; extraction
 includes it and Ledare's rough estimate of uncovered diffusion resistance, at
-most 19 mΩ per terminal in both transistors. It omits fill and wiring on m3 and
-m4, which the cell leaves open to its parent. The
+most 19 mΩ per terminal in both transistors. It omitted fill and wiring on m3
+and m4, which the cell then left open to its parent. The
 [upgrade report](../../third_party/magic/upgrade-8.3.703.md) records the run.
 
 The SKY130 current ratios, voltage excursions and duration fractions below are

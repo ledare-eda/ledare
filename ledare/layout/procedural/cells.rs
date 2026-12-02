@@ -784,7 +784,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             "the reason, a str, which the sign-off table names",
         )?
         .to_string();
-        // Refused here, at the script's place, as `leave_open`'s is: the
+        // Refused here, at the script's place: the
         // drawing's `Layout.exclude_fill` refuses it too, at none.
         if why.trim().is_empty() {
             return Err(call.fail(

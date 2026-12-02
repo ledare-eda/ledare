@@ -17,8 +17,9 @@ a copy changed in memory:
   facing each other on one wire, share; with the well tap between them,
   each row's gates on a via of their own, as the tap's rail stands between
   them;
-- the cell leaving m3 and m4 open, with the diagram's reason, for the
-  buffer's wires over it;
+- its filled GDS marking its box on m3 and m4, as on every layer that the
+  PDK fills, under the buffer's wires over it, which its fill gives way to
+  in the buffer's layout alone;
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell.
 
@@ -35,7 +36,8 @@ block's own layout test; and its layouts' cells by the blocks' goldens.
 
     inverter_stick_test --diagram=<rlocation> --descriptors=<rlocation>
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation>
+        --pdk-descriptors=<rlocation> --draw=<rlocation>
+        --gds=<variant>:<pdk>=<rlocation> ...
 """
 
 from __future__ import annotations
@@ -48,22 +50,21 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import gdstk
 from python.runfiles import runfiles
 
 from blocks.buffer import inverter_x3_parameters
 from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
 from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare.layout import gds as gds_lib
 from ledare.layout.drawers import diagram_drawer
+from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
 _PDKS = ("gf180mcuD", "sky130A")
 _BLOCK = "//blocks/inverter:inverter"
-_WHY = (
-    "a chain of inverters, the buffer's, runs its supplies and its stages' "
-    "joins over them on m3 and m4"
-)
 
 # Each variant by its name, the inverter's and inverter_x3's.
 _VARIANTS = {
@@ -88,6 +89,7 @@ class _Files:
     descriptors: Path
     programs: diagram.Programs
     copies: Path
+    gds: dict[tuple[str, str], Path]
 
 
 def _params(name: str, pdk: str) -> InverterParameters:
@@ -167,12 +169,24 @@ class InverterRowsTest(unittest.TestCase):
                 well = _params(name, pdk).well_tap_between_rows
                 self.assertEqual(vias, 2 if well else 1, heights)
 
-    def test_the_cell_leaves_m3_and_m4_open(self) -> None:
-        # Its `leave_open`, which the buffer's wires over it need.
+    def test_its_fill_marks_its_box_on_m3_and_m4(self) -> None:
+        # The buffer's wires run over it on m3 and m4, where its fill gives
+        # way to them in the buffer's layout; its own GDS keeps its marks
+        # there, as on every layer that the PDK fills, which keep a chip's
+        # fill off it.
         for name, pdk in _variants():
             with self.subTest(variant=name, pdk=pdk):
-                opened = [(s.layers, s.why) for s in _drawn(name, pdk).cell.open_layers]
-                self.assertEqual(opened, [(("m3", "m4"), _WHY)])
+                library = gdstk.read_gds(str(_Files.gds[name, pdk]), unit=gds_lib.UNIT)
+                (top,) = library.top_level()
+                assert isinstance(top, gdstk.Cell)
+                (holder,) = [c for c in library.cells if c.name == top.name + SUFFIX]
+                assert isinstance(holder, gdstk.Cell)
+                drawn = {(p.layer, p.datatype) for p in holder.polygons}
+                fill = pdks.load(pdk).descriptor.verification.fill
+                marks = [m for m in fill.marks if {"m3", "m4"} & set(m.keeps)]
+                self.assertEqual(len(marks), 2, [m.name for m in marks])
+                for mark in marks:
+                    self.assertIn((mark.gds.layer, mark.gds.datatype), drawn, mark.name)
 
 
 # A label, `name :=`, outside the diagram's strings.
@@ -223,7 +237,13 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
     p.add_argument("--draw", required=True)
+    p.add_argument("--gds", action="append", default=[], help="variant:pdk=rlocation")
     args, rest = p.parse_known_args(argv[1:])
+    _Files.gds = {}
+    for given in args.gds:
+        which, rlocation = given.split("=", 1)
+        name, pdk = which.split(":")
+        _Files.gds[name, pdk] = _runfile(rlocation)
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.programs = diagram.Programs(

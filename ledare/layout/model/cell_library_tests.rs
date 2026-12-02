@@ -209,7 +209,9 @@ fn placing_is_the_pythons() {
     );
 }
 
-/// The old cell.py's `recorded`: its message and its fingerprint.
+/// The old cell.py's `recorded`: its message and its fingerprint, which
+/// reads nothing of the records' field 15, the layers that a block left
+/// open, reserved since that statement went, which the message still holds.
 #[test]
 fn recorded_is_the_pythons() {
     let shapes: Vec<Shape<'_>> = vec![
@@ -270,7 +272,7 @@ fn recorded_is_the_pythons() {
     );
     assert_eq!(
         fingerprint(&message, &[]).unwrap(),
-        "9ec3a87271f3a673e8ffb3e478f0debed78273ea68a06f8d5c78f259f3a038fa"
+        "46c74e4293e568a5a0a8fba804d3929ca8d38a34fca9b6b523dedb4abff4e18f"
     );
 }
 

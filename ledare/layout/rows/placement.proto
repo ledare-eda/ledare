@@ -145,8 +145,8 @@ message PlacedRow {
   // A transistor row's tap distance as placed; unset for other rows.
   TapDistance tap_distance = 3;
   // The row's boxes of one net's "m1" among the objects, and a row of
-  // cells' shapes on the layers that their cells leave open, each with its
-  // net.
+  // cells' cells' shapes on `m1` to `m5` and the cuts between them, each
+  // with its net.
   repeated Metal metal = 4;
   // A transistor row's plan; unset for other rows.
   Plan plan = 5;

@@ -10,8 +10,8 @@
 //!
 //! Each check is a function of plain data, which its caller reads
 //! from its cell, its blocks and its PDK's rules: the cell's shapes, each
-//! block that it places as its name, its cell's name, its box, the layers
-//! that it leaves open and what of it the check reads, and each area that
+//! block that it places as its name, its cell's name, its box and what of
+//! it the check reads, and each area that
 //! the block states as its statement's words and its rectangle. The words
 //! are those fill_exclusion.py wrote, a rectangle as Python's `str` of a `Rect`
 //! writes it, lengths in um as Python's `/` and its formats "g" and ".3f"
@@ -39,28 +39,12 @@ pub struct Shape<'a> {
     pub rect: Rect,
 }
 
-/// A block that the cell places: its instance's name, its cell's name and
-/// the layers that it leaves open (`Layout.leave_open`). Its box is what
-/// reads it (`Reserving`, `Reaching`), as an empty block has none, which
-/// `open_over_blocks` doesn't ask for.
+/// A block that the cell places: its instance's name and its cell's name.
+/// Its box is with what reads it (`Reserving`, `Reaching`).
 #[derive(Clone, Copy, Debug)]
 pub struct Block<'a> {
     pub name: &'a str,
     pub cell: &'a str,
-    pub opened: &'a [&'a str],
-}
-
-impl Block<'_> {
-    /// Whether the block leaves `layer` open.
-    fn leaves_open(&self, layer: &str) -> bool {
-        self.opened.contains(&layer)
-    }
-
-    /// Whether the block has fill of its own on a layer of `filled`, one
-    /// that it doesn't leave open.
-    fn fills_any(&self, filled: &[(&str, i64)]) -> bool {
-        filled.iter().any(|(layer, _)| !self.leaves_open(layer))
-    }
 }
 
 /// What `over_reserved` reads of a block: the block, its box in the cell,
@@ -205,11 +189,11 @@ pub fn unexcluded(
 
 /// What of a cell's own `shapes` stands over a block that it places, of
 /// `placed`, on a layer that the PDK fills, of `edges`, but those of
-/// `crossed`, and the block doesn't leave open, where the block's own fill
-/// may be: inside its box, beyond the ring at its edge that its fill keeps
+/// `crossed`, where the block's own fill may be: inside its box, beyond the ring at its edge that its fill keeps
 /// clear, `edges` nm wide by layer, and beyond its own shapes and pins on
-/// that layer; and each two blocks whose boxes overlap, of which either has
-/// fill of its own (as fill_exclusion.py's `over_reserved` did). `edges` are
+/// that layer; and each two blocks whose boxes overlap, where the PDK fills
+/// a layer, as every block then has fill of its own (as fill_exclusion.py's
+/// `over_reserved` did). `edges` are
 /// a dict's items, a layer once each. `crossed` are the metals that blocks
 /// route on (`LayoutRules.metals`, `m1` to `m5`), over which a parent's
 /// shape stands on a block's fill, which gives way to it in the parent's
@@ -252,9 +236,7 @@ pub fn over_reserved(
         // capacitors' bottom plates' metal.
         let reserved: HashMap<&str, i64> = edges
             .iter()
-            .filter(|(layer, _)| {
-                !block.leaves_open(layer) && (!crossed.contains(layer) || bottoms.contains(layer))
-            })
+            .filter(|(layer, _)| !crossed.contains(layer) || bottoms.contains(layer))
             .map(|(layer, edge)| (*layer, *edge))
             .collect();
         let mut own: HashMap<&str, Vec<Rect>> = HashMap::new();
@@ -298,10 +280,10 @@ pub fn over_reserved(
                 problems.push(format!(
                     "{layer} at {rect} is over {name} ({cell}), whose MIM capacitor's bottom \
                      plate is on {layer}: within the block a parent's {layer} stands only on \
-                     its own shapes and pins, as it would join that plate to other metal of \
-                     the plate's, another capacitor's plate among it, into one, which the \
-                     decks cap (gf180mcuD's MIMTM.11): land on the block's pins from another \
-                     layer, or route beside the block",
+                     its own shapes and pins, as there it could join that plate to other \
+                     metal of the plate's, another capacitor's plate among it, into one, which \
+                     the decks cap (gf180mcuD's MIMTM.11): land on the block's pins from \
+                     another layer, or route beside the block",
                     layer = shape.layer,
                     rect = shape.rect,
                     name = block.name,
@@ -312,8 +294,7 @@ pub fn over_reserved(
             problems.push(format!(
                 "{layer} at {rect} is over {name} ({cell}), whose own fill is on {layer}, \
                  which gives way to a parent's metal only on the metals that blocks route \
-                 on: route over a block on those, or on a layer that it leaves open \
-                 (Layout.leave_open)",
+                 on: route over a block on those",
                 layer = shape.layer,
                 rect = shape.rect,
                 name = block.name,
@@ -321,9 +302,9 @@ pub fn over_reserved(
             ));
         }
     }
+    let fills = !edges.is_empty();
     for (k, a) in placed.iter().enumerate() {
         for b in &placed[k + 1..] {
-            let fills = a.block.fills_any(edges) || b.block.fills_any(edges);
             if fills && a.bbox.overlaps(&b.bbox) {
                 problems.push(format!(
                     "{} ({}) and {} ({}) overlap, each with its own fill",
@@ -333,34 +314,6 @@ pub fn over_reserved(
         }
     }
     Ok(problems)
-}
-
-/// Each layer that the PDK fills, of `filled`, that a cell leaves open, of
-/// `opened`, while a block among `placed` fills it, by the layers' names
-/// and then the blocks' order (as fill_exclusion.py's `open_over_blocks` did).
-pub fn open_over_blocks(opened: &[&str], placed: &[Block<'_>], filled: &[&str]) -> Vec<String> {
-    let mut layers: Vec<&str> = opened
-        .iter()
-        .copied()
-        .filter(|layer| filled.contains(layer))
-        .collect();
-    layers.sort_unstable();
-    layers.dedup();
-    let mut problems = Vec::new();
-    for layer in layers {
-        for block in placed {
-            if !block.leaves_open(layer) {
-                problems.push(format!(
-                    "it leaves {layer} open, but {name} ({cell}) has its own fill on \
-                     {layer}, which what places this cell could route over: leave it open \
-                     in {name} too (Layout.leave_open), or not here",
-                    name = block.name,
-                    cell = block.cell,
-                ));
-            }
-        }
-    }
-    problems
 }
 
 /// Whether `a` and `b` stand nearer each other than `space`, their
@@ -542,8 +495,9 @@ pub fn crowded(
 /// may stand its own fill: inside its box, beyond the areas that it states
 /// and the strips between them and its box's edge, or across a strip
 /// deeper, from the edge toward the area, than the least of the rings,
-/// `rings` nm by layer, that its fill keeps inside its box on the layers
-/// that it doesn't leave open (as fill_exclusion.py's `reaching_fill` did).
+/// `rings` nm by layer, that its fill keeps inside its box on every layer
+/// that the PDK fills (as fill_exclusion.py's `reaching_fill` did, over
+/// the layers that a block filled while a block could leave one open).
 /// `rings` are a dict's items, a layer once each.
 pub fn reaching_fill(
     areas: &[Area<'_>],
@@ -558,12 +512,7 @@ pub fn reaching_fill(
             if !area.rect.overlaps(&bbox) {
                 continue;
             }
-            let Some(ring) = rings
-                .iter()
-                .filter(|(layer, _)| !block.leaves_open(layer))
-                .map(|(_, ring)| *ring)
-                .min()
-            else {
+            let Some(ring) = rings.iter().map(|(_, ring)| *ring).min() else {
                 continue;
             };
             let mut allowed: Vec<Rect> = instance.stated.to_vec();

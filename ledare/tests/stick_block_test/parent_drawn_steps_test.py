@@ -716,7 +716,7 @@ class TwoRowsTest(unittest.TestCase):
         expected = sorted(
             (pin.layer, pin.rect) for i in top.instances for pin in i.pins("s")
         )
-        # On m3, which the child fills (it leaves m4 and m5 open).
+        # On m3.
         self.assertEqual({layer for layer, _ in expected}, {"m3"})
         self.assertEqual(len(expected), 2)
         # Where `place_rows` first put them, before the lowering placed the

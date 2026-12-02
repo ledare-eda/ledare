@@ -116,7 +116,6 @@ const WORDS: &[&str] = &[
     "allow_unrelated_conductors",
     "abut",
     "pins_at",
-    "leave_open",
     "require",
     "single_cuts",
     "left_of",
@@ -144,7 +143,6 @@ const STATEMENTS: &[&str] = &[
     "allow_unrelated_conductors",
     "abut",
     "pins_at",
-    "leave_open",
     "require",
     "single_cuts",
     "left_of",
@@ -2869,7 +2867,6 @@ impl<'t> Reader<'t> {
             "allow_unrelated_conductors" => sig(&["devices"], None, &[], true),
             "abut" => sig(&[], Some("edges"), &[], true),
             "pins_at" => sig(&["pins"], None, &[], true),
-            "leave_open" => sig(&[], Some("layers"), &[], true),
             "require" => sig(&["test"], None, &[], true),
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
@@ -2884,7 +2881,6 @@ impl<'t> Reader<'t> {
             "least_spaces"
                 | "no_end_pads"
                 | "allow_unrelated_conductors"
-                | "leave_open"
                 | "require"
                 | "exclude_fill"
         ) && args.why.is_none()
@@ -2971,13 +2967,6 @@ impl<'t> Reader<'t> {
             "pins_at" => StatementKind::PinsAt {
                 pins: self.formula(p[0], &what("pins"))?,
             },
-            "leave_open" => {
-                let mut layers = Vec::new();
-                for layer in &args.rest {
-                    layers.push(self.formula(layer, &what("layers"))?);
-                }
-                StatementKind::LeaveOpen { layers }
-            }
             "require" => StatementKind::Require {
                 test: self.formula(p[0], &what("test"))?,
             },

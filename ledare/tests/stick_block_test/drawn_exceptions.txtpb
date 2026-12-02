@@ -7,7 +7,6 @@
 target: "drawn"
 target: "drawn_variant"
 target: "drawn_wide"
-target: "drawn_open"
 target: "drawn_opened"
 target: "drawn_railed"
 target: "drawn_tapped"
@@ -22,9 +21,8 @@ guideline_decline {
   check: "tap_contacts"
   pdk: "gf180mcuD"
   target: "drawn_wide"
-  target: "drawn_open"
-  why: "a fixture of the fill's open layers, a transistor as wide as the fill "
-       "needs beside the one tap row of its narrow block's diagram"
+  why: "a fixture of the fill's squares on m4 and m5, a transistor as wide as "
+       "the fill needs beside the one tap row of its narrow block's diagram"
   item { name: "substrate" at_most: 1.64 }
 }
 
@@ -85,8 +83,7 @@ guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"
   target: "drawn_wide"
-  target: "drawn_open"
-  why: "a fixture of the fill's open layers, whose diagram states its "
+  why: "a fixture of the fill's squares on m4 and m5, whose diagram states its "
        "transistor's source and drain single, as its narrow block's"
   item { name: "d: via1" at_most: 12 }
   item { name: "d: via2" at_most: 1 }

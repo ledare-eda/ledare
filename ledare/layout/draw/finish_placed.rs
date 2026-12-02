@@ -9,8 +9,7 @@
 //!   outside-tied n-wells) on the flattened cell without modifying or writing
 //!   anything;
 //! - finishing mode (`--gds`, `--cells`, `--drawing`, `--drawn-circuit`,
-//!   `--circuit`): expands `open_layers` statements via
-//!   `draw_lowering::applied::open_layers`, validates `fill_exclusions` via
+//!   `--circuit`): validates `fill_exclusions` via
 //!   `draw_lowering::applied::said`, and finishes through
 //!   `draw_finishing::checked` without rerunning row placement or routing
 //!   lowering (proposals/done/layout_in_rust.md, step 17).
@@ -662,17 +661,6 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let open_layers = std::mem::take(&mut drawing.cell.open_layers);
-    for statement in &open_layers {
-        if let Err(failure) = draw_lowering::applied::open_layers(
-            &mut drawing,
-            &inputs,
-            &statement.layers,
-            &statement.why,
-        ) {
-            return print_failure(failure);
-        }
-    }
     let fill_exclusions = std::mem::take(&mut drawing.fill_exclusions);
     if !fill_exclusions.is_empty() {
         let expanded = Expanded {

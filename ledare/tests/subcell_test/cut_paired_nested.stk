@@ -144,9 +144,6 @@ def load():
                 ],
             ),
         ],
-        statements = [
-            leave_open("m4", "m5", why = "its placer's tracks join its pins over it on m4"),
-        ],
     )
 
 
@@ -194,9 +191,6 @@ def pair():
                     ),
                 ],
             ),
-        ],
-        statements = [
-            leave_open("m4", "m5", why = "its placer's tracks join its pins over it on m4"),
         ],
     )
 

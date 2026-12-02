@@ -478,11 +478,17 @@ py_test(
     ],
 )
 
+# The inverter's and inverter_x3's filled GDS, by the variant's name.
+_INVERTER_GDS = [
+    ("inverter", "//blocks/inverter:inverter"),
+    ("inverter_x3", "//blocks/buffer:inverter_x3"),
+]
+
 # The inverter, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (inverter_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in
-# memory, at its and inverter_x3's parameters. Small: its eight draws are
-# of cells of two transistors.
+# memory, at its and inverter_x3's parameters, and the GDS that the build
+# filled of each. Small: its eight draws are of cells of two transistors.
 py_test(
     name = "inverter_stick_test",
     size = "small",
@@ -494,8 +500,16 @@ py_test(
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+    ] + [
+        "--gds=%s:%s=$(rlocationpath %s_%s_gds_for_framework_tests)" % (name, pdk, target, pdk)
+        for name, target in _INVERTER_GDS
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
+        "%s_%s_gds_for_framework_tests" % (target, pdk)
+        for _, target in _INVERTER_GDS
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
         ":inverter_code_descriptors",
         "//blocks/inverter:inverter_diagram",
         "//ledare/layout/draw",
@@ -509,11 +523,14 @@ py_test(
         "//blocks/inverter",
         "//blocks/inverter:inverter_parameters",
         "//blocks/inverter:inverter_py_pb2",
+        "//ledare/layout:gds",
         "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/fill:fill_cells",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@pypi//gdstk",
         "@rules_python//python/runfiles",
     ],
 )

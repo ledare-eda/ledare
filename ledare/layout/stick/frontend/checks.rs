@@ -2668,7 +2668,6 @@ impl<'a> Checker<'a> {
         let mut single: BTreeMap<&str, Span> = BTreeMap::new();
         let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
         let mut cut_choices = 0;
-        let mut opened: BTreeSet<&str> = BTreeSet::new();
         // The sets that meet, the rows passed through and the rows that
         // the fill keeps out of, each once.
         let mut met: BTreeSet<(Of, &str)> = BTreeSet::new();
@@ -3093,25 +3092,6 @@ impl<'a> Checker<'a> {
                                     "{} is excluded from the fill twice: name each row of cells \
                                      once, in one `exclude_fill`",
                                     self.name(row)
-                                ),
-                            );
-                        }
-                    }
-                }
-                StatementKind::LeaveOpen { layers } => {
-                    if layers.is_empty() {
-                        self.fail(range, "this `leave_open` names no layer");
-                    }
-                    for layer in layers {
-                        if !self.facts.pdk.layers.contains(layer) {
-                            self.fail(range, format!("the PDK draws no {layer:?}"));
-                        }
-                        if !opened.insert(layer) {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{layer:?} is left open twice: name each layer once, in one \
-                                     `leave_open`"
                                 ),
                             );
                         }

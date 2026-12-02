@@ -814,7 +814,7 @@ class NetsTest(unittest.TestCase):
         self.assertGreater(children, 15)
 
     def test_random_libraries_name_their_nets_as_cell_py_names_them(self) -> None:
-        rng = random.Random(4321)
+        rng = random.Random(4323)
         met: dict[str, int] = {}
         for _ in range(2000):
             bad = rng.choice([0.0, 0.05, 0.3])
@@ -1229,7 +1229,7 @@ class RecordsTest(unittest.TestCase):
         # A record holding a field that its schema doesn't, field 50, and
         # the geometry one of its own, field 99.
         unknown = cell_pb2.Geometry()
-        unknown.open_layers.add(why="x").MergeFromString(b"\x90\x03\x01")
+        unknown.least_rows.add(why="x").MergeFromString(b"\x90\x03\x01")
         unknown.MergeFromString(b"\x98\x06\x07")
         cases = {"negative": negative, "waveforms": waveforms, "unknown": unknown}
         for name, geometry in cases.items():

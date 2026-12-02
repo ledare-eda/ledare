@@ -3,9 +3,9 @@
 
 """
     A column of bias on m3, written left of XK's row and unordered against X5's below it, and run
-    down past both to the bottom edge, joined to XK's pin on m3, which XK leaves open, by a track on
-    m4 over XK: nothing says the column's side of X5, whose fill gives way to its placer's metal, so
-    the lowering keeps it the spaces of X5's own shapes on m3 alone, where its wire pulls it.
+    down past both to the bottom edge, joined to XK's pin on m3 by a track on m4 over XK: nothing
+    says the column's side of X5, whose fill gives way to its placer's metal, so the lowering keeps
+    it the spaces of X5's own shapes on m3 alone, where its wire pulls it.
 """
 
 layout(

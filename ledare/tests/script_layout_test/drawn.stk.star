@@ -136,15 +136,11 @@ def layout():
     least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
     least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
 
-    # It leaves m3 and m4 open, where its parent, `placing`, joins its pins:
-    # its diagram's tracks on m4 over the cell, landed on the pins by vias,
-    # which a parent's diagram keeps off a cell's layers that it doesn't leave
-    # open. On sky130A the cell would carry its own fill there. On gf180mcuD the
-    # fill keeps a ring 6 um wide inside a block's box clear on every metal,
-    # which leaves a cell this small no dummy squares, but marks its box closed
-    # on a layer with the layer's blockage, Metal3_BLK and Metal4_BLK, which
-    # leaving them open takes off, so that a parent's fill reaches over it.
-    leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
+    # Its parent, `placing`, joins its pins with its diagram's tracks on m4
+    # over the cell, landed on the pins by vias, where the cell's fill gives
+    # way to them. On gf180mcuD the fill keeps a ring 6 um wide inside a
+    # block's box clear on every metal, which leaves a cell this small no
+    # dummy squares, but marks its box with each layer's blockage.
 
     # A variant that a parent stands edge to edge with another, their pins
     # meeting, keeps its other shapes their margins from its top and bottom

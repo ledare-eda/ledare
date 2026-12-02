@@ -561,10 +561,10 @@ def layout():
   once the subcell's cell does. So a subcell can't carry a column of a net that
   none of its devices, instances or rails has, as a diagram's subcell passes a
   strap through: the net crosses no cut of its, and its export is refused. Its
-  placer runs the column itself, over the subcell on a layer that its blocks
-  leave open, as the folded cascode's cut specimen runs its m4 straps, or on a
-  net that the subcell has. A declaration that makes such a net a port of the
-  cut waits for a script whose subcell must carry one.
+  placer runs the column itself, over the subcell on a metal of `m1` to `m5`, as
+  the folded cascode's cut specimen runs its m4 straps, or on a net that the
+  subcell has. A declaration that makes such a net a port of the cut waits for a
+  script whose subcell must carry one.
 
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/model/cuts.rs`), each refusal at the script's line: a
@@ -1035,9 +1035,8 @@ A script states the layout's other statements with Stick's words, each checked
 at its call by the statements' check (`statements::stating`): `spacing`,
 `width`, `same_metal`, `least_spaces`, `no_end_pads` (below), `clear`, `shield`,
 `allow_unrelated_conductors`, `abut`, `pins_at` (`pins_at(p().pins)`, the
-parameters' `ledare.EdgePin`s), `leave_open` (below) and `cut_choices`; and the
-values of choices that the lowering leaves open,
-`order(first, second, relation, layers = [])` and
+parameters' `ledare.EdgePin`s) and `cut_choices`; and the values of choices that
+the lowering leaves open, `order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`, whose things are a node, a
 segment or a rows' object, as an order's. A via's room for two cuts is
 `cuts = "two_x"` or `"two_y"` on the words that make vias.
@@ -1084,25 +1083,14 @@ written as strings joined by `+`.
 
 **A parent routes over a block on any of `m1` to `m5`,** where the block's fill
 gives way to its metal in the parent's layout
-([layout.md, Fill](layout.md#fill)), and states nothing for it. Until
-`leave_open` goes, a block may also leave a layer open with Stick's word,
-`leave_open(layer, ..., why = ...)`, a layer or more that the PDK draws, each
-left open once over the script's calls, and the reason, which the drawing
-records on the cell (`leave_open`): the block's own fill draws no squares and no
-mark over its box on them, and a parent's `finish` refuses its shapes over the
-block on a layer that the block fills other than `m1` to `m5`, its diffusion,
-its poly or sky130A's li. The fixture's script leaves m3 and m4 open on both
-PDKs, where its parent's stick diagram lays its tracks on m4 over the cell and
-lands them on its pins by vias: on sky130A the cell would carry its own fill
-there; on gf180mcuD, whose fill keeps a ring 6 um wide inside a block's box
-clear, a cell that small has no dummy squares, but the fill marks its box closed
-on each layer that it doesn't leave open with that layer's blockage,
-`Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes off, so that
-a parent's fill reaches over it:
-
-```python
-leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
-```
+([layout.md, Fill](layout.md#fill)), and neither states anything for it. A
+parent's `finish` refuses its shapes over the block on a layer that the block
+fills other than `m1` to `m5`, its diffusion, its poly or sky130A's li. The
+fixture's parent's stick diagram lays its tracks on m4 over the script's cell
+and lands them on its pins by vias; the cell keeps its fill and its marks on
+every layer, `Metal3_BLK` and `Metal4_BLK` among them on gf180mcuD, whose fill
+keeps a ring 6 um wide inside a block's box clear, so that a cell that small has
+no dummy squares.
 
 A statement's image under the schematic's symmetry, as a net's relaxation and
 its image's, may be stated by a later call: the host checks the images after the

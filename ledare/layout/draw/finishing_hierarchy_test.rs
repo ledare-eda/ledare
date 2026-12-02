@@ -27,9 +27,7 @@ use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
 use buffa_descriptor::reflect::DynamicMessage;
-use cell_rust_proto::ledare::{
-    Geometry, Library, OpenLayers, Pin, Rect, Shape, shape::Source as ShapeSource,
-};
+use cell_rust_proto::ledare::{Geometry, Library, Pin, Rect, Shape, shape::Source as ShapeSource};
 use cell_tree::Tree;
 use child_cells::{Child, Children};
 use circuit_rust_proto::ledare::{
@@ -117,20 +115,13 @@ fn close_pins_module() -> Module {
 
 /// Finishes a real `close_pins` child cell on `gf180mcuD` through
 /// `draw_finishing::checked`, returning its `Library` and encoded bytes.
-fn finished_close_pins_child(tech: &Tech) -> (Library, Vec<u8>) {
+fn finished_close_pins_child() -> (Library, Vec<u8>) {
     let child_module = close_pins_module();
     let package = Package {
         top: child_module.name.clone(),
         modules: vec![child_module],
         ..Default::default()
     };
-    let fill_layers: Vec<String> = tech
-        .pdk()
-        .verification
-        .as_option()
-        .and_then(|v| v.fill.as_option())
-        .map(|f| f.layers.iter().map(|l| l.layer.clone()).collect())
-        .unwrap_or_default();
     let mut drawing = Drawing {
         cell: Geometry {
             shapes: vec![
@@ -169,11 +160,6 @@ fn finished_close_pins_child(tech: &Tech) -> (Library, Vec<u8>) {
                     ..Default::default()
                 },
             ],
-            open_layers: vec![OpenLayers {
-                layers: fill_layers.clone(),
-                why: "test child whose pins parent passes through".into(),
-                ..Default::default()
-            }],
             ..Default::default()
         },
         ..Default::default()
@@ -190,14 +176,6 @@ fn finished_close_pins_child(tech: &Tech) -> (Library, Vec<u8>) {
         declarations: Declarations::default(),
         statements: Statements::default(),
     };
-    drawing.cell.open_layers.clear();
-    draw_lowering::applied::open_layers(
-        &mut drawing,
-        &inputs,
-        &fill_layers,
-        "test child whose pins parent passes through",
-    )
-    .expect("open child fill layers");
     let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
     assert!(failure.is_none(), "child finish failure: {failure:?}");
     assert_eq!(
@@ -388,8 +366,7 @@ fn a_copy_of_a_placed_cells_pin_is_that_cells() {
 
 #[test]
 fn pass_through_copy_of_placed_child_pin_is_scoped_to_child() {
-    let tech = gf180_tech();
-    let (child_library, child_bytes) = finished_close_pins_child(&tech);
+    let (child_library, child_bytes) = finished_close_pins_child();
     let child_tree = Tree::read(child_bytes.clone()).expect("child tree");
 
     // 1. Production placement + `applied::said` (`pass_through`) copies X1's

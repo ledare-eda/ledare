@@ -12,7 +12,6 @@ def layout():
         row("nmos", "MN", sd = "down"),
         rail("vss", "vss"),
     ])
-    leave_open("m3", "m4", why = "a parent routes over it on m4 and lands on its pins on m3")
 
     py_acc = access("pmos.y.sd.access", contacts("pmos", "y")[0], layer = "m3", side = "down")
     pa_acc = access("pmos.a.gate.access", gate("pmos", "a")[0], layer = "m2", side = "down")

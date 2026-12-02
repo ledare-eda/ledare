@@ -2003,34 +2003,34 @@ stacking reads, and no fixture turns a diode).
 blocks' own layouts drew, or a subcell of the layout's stick diagram as the cell
 that its own drawing drew, transparent, each mirrored and turned as the row
 states, side by side at the clearance between their shapes and centred on the
-axis; its cells' pins are its contacts, its bound stands for the layers that a
-cell of it doesn't leave open, and its cells' shapes are the instances', none
-the rows'.** It is declarations.proto's `Instances`, Stick's `cells` and the
-rows' tests' `instances("X1 X2", name="stages", mirrored=..., turned=...)`,
-which the crates call a row of instances, as their `CellRow` is a row of
-transistors or taps already. The request carries the children's cells, each the
-Library that a child's own layout drew, found by its `top`, the module that an
-instance names (`PlaceRequest.cells`), and the modules below the layout's
-(`modules`), which the rows' step takes from the circuit's package and
-`--cells`; the placement never draws a child again (layout_library.md, "A placed
-block's cell is the one that its own layout drew, ..."). rows/instances.rs
-places the row: each cell mirrored left to right where `mirrored` names it, then
-turned counterclockwise by `turned`'s 90, 180 or 270 degrees, which cell.proto's
-placement writes as a mirror about x with a further half turn (`Transform`,
-geometry.rs, which is geometry.py's own, through `_core`); the cells from left
-to right, their boxes' bottoms level, each as near the cells before it as
-`spacing::clearance` allows, as `Layout.side_by_side` placed blocks
-(layout_library.md, "Blocks side by side are as close as the rules between their
-shapes allow."), each pair of their shapes across the seam the largest space
-that any rule asks between their layers ("At a seam between two cells, each pair
-of their shapes keeps the largest space ..."), and, on a cut layer whose PDK
-holds an array's cuts further apart (GF180MCU's V\*.2b, `Cut.array_space_nm`),
-where the cuts that would join across the seam at that place make a cluster that
-the PDK reads as an array (`array_cuts` squared cuts or more, `array_extent_nm`
-across both ways), with its cuts more than the reach at which the PDK's decks
-join two cuts into one cluster (`array_reach_nm`) from the cells' before it, by
-a grid step, corner to corner too, snapped to the grid, every cut layer checked
-again at each place that this moves the cell to, until none asks for more
+axis; its cells' pins are its contacts, its bound stands for the layers below
+the routing's metals, and its cells' shapes are the instances', none the
+rows'.** It is declarations.proto's `Instances`, Stick's `cells` and the rows'
+tests' `instances("X1 X2", name="stages", mirrored=..., turned=...)`, which the
+crates call a row of instances, as their `CellRow` is a row of transistors or
+taps already. The request carries the children's cells, each the Library that a
+child's own layout drew, found by its `top`, the module that an instance names
+(`PlaceRequest.cells`), and the modules below the layout's (`modules`), which
+the rows' step takes from the circuit's package and `--cells`; the placement
+never draws a child again (layout_library.md, "A placed block's cell is the one
+that its own layout drew, ..."). rows/instances.rs places the row: each cell
+mirrored left to right where `mirrored` names it, then turned counterclockwise
+by `turned`'s 90, 180 or 270 degrees, which cell.proto's placement writes as a
+mirror about x with a further half turn (`Transform`, geometry.rs, which is
+geometry.py's own, through `_core`); the cells from left to right, their boxes'
+bottoms level, each as near the cells before it as `spacing::clearance` allows,
+as `Layout.side_by_side` placed blocks (layout_library.md, "Blocks side by side
+are as close as the rules between their shapes allow."), each pair of their
+shapes across the seam the largest space that any rule asks between their layers
+("At a seam between two cells, each pair of their shapes keeps the largest space
+..."), and, on a cut layer whose PDK holds an array's cuts further apart
+(GF180MCU's V\*.2b, `Cut.array_space_nm`), where the cuts that would join across
+the seam at that place make a cluster that the PDK reads as an array
+(`array_cuts` squared cuts or more, `array_extent_nm` across both ways), with
+its cuts more than the reach at which the PDK's decks join two cuts into one
+cluster (`array_reach_nm`) from the cells' before it, by a grid step, corner to
+corner too, snapped to the grid, every cut layer checked again at each place
+that this moves the cell to, until none asks for more
 (`stacking::clear_of_arrays`: a move widens the clusters that it doesn't part,
 as a 15 nm move that a via3 array asks for widens a 16-cut via2 cluster from
 1.81 um to 1.825, an array then, whose cuts face 375 nm apart); a cluster
@@ -2050,18 +2050,16 @@ a contact, `<row>.<instance>.<port>`, `.<k>` after it where a port has several,
 on the layout's net that the instance joins the port to, its window the pin's
 metal: a rail where it spans its cell from its left edge to its right in the
 cell's own coordinates, as a tap row's rail drawn to both edges does, and so
-from bottom to top after a quarter turn, else a terminal. A cell leaves open the
-metals that blocks route on, `m1` to `m5`, whatever it states, as a parent
-routes over a block there and the block's fill gives way ("A row of cells'
-cells' own shapes on `m1` to `m5` are objects of their layer and their net,
-..."), the layers that it states (`leave_open`), and each cut that joins only
-those (`instances::open_layers`), one set for its row's bound and its objects.
-The bound, `row.<name>`, is the box of the row's cells and stands for each
-conductor and cut that a cell of the row doesn't leave open, none of the
-routing's metals, and for no layer where every cell leaves every one open
-(`Object.no_layers`, "A native row's bound stands for the row's own layers");
-each cell's shapes on the layers that it leaves open, at every depth, a cut's
-among them, are objects of their layer and their net,
+from bottom to top after a quarter turn, else a terminal. The row reads every
+cell's own shapes on the metals that blocks route on, `m1` to `m5`, and on each
+cut that joins only those (`instances::object_layers`), the same set in every
+cell, one for its row's bound and its objects, as a parent routes over a block
+there and the block's fill gives way ("A row of cells' cells' own shapes on `m1`
+to `m5` are objects of their layer and their net, ..."). The bound,
+`row.<name>`, is the box of the row's cells and stands for each other conductor
+and cut, none of the routing's metals ("A native row's bound stands for the
+row's own layers"); each cell's shapes on the routing's metals and their cuts,
+at every depth, are objects of their layer and their net,
 `metal.<row>.<instance>.<k>`, the layout's net or a net within the cell by its
 path ("X1/n", "X1/X3/n"), a metal's with the space that other shapes on its
 layer keep from it as its own (`Object.spaces`: its layer's drawn space, a wide
@@ -2072,21 +2070,21 @@ keeps a shape's wide-metal space from what it faces on its layer, ..."), and,
 where less, what the routing of its own net keeps (`Object.net_spaces`, "A
 cell's shape keeps from the routing of its own net what the decks ask whatever
 the nets, ..."); the bound stands too for each conductor and cut on the GDS
-layer of one that its cells draw and fill, and keeps, on each cut of the routing
-that it stands for, the largest seam's space between a layer that its cells
-don't leave open and that one, less that layer's inset from the edge
-(`Object.spaces`, rows/instances.rs's `bound_spaces`; "An order keeps a shape's
-wide-metal space from what it faces on its layer, ..."). A rail pin's contact
-says whether it stands upright, after a quarter turn (`Contact.upright`), and
-each pin's contact which cuts no via may draw on its metal or on the routing's
-metal of its layer joined to it (`Contact.no_cuts`, "A via joined to a cell's
-pin on the pin's layer draws no cut that the pin refuses, ..."). An object reads
-wide metal as DRC-safe and simple before exact: a piece of a cell's metal on a
-layer with a wide-metal rule, its shapes that touch or overlap, corner to corner
-too, is wide where its box spans the descriptor's `wide_width_nm` or more both
-ways (`stacking::wide_metal`), the least width that the sign-off decks hold
-wide, on sky130A from 3.000 um, inclusive, as the DRC package's own deck holds
-the manual's HugeM (third_party/drc/sky130A/sections/magic_metal.drc), so that a
+layer of one that its cells draw below the routing's metals, and keeps, on each
+cut of the routing that it stands for, the largest seam's space between such a
+layer and that one, less that layer's inset from the edge (`Object.spaces`,
+rows/instances.rs's `bound_spaces`; "An order keeps a shape's wide-metal space
+from what it faces on its layer, ..."). A rail pin's contact says whether it
+stands upright, after a quarter turn (`Contact.upright`), and each pin's contact
+which cuts no via may draw on its metal or on the routing's metal of its layer
+joined to it (`Contact.no_cuts`, "A via joined to a cell's pin on the pin's
+layer draws no cut that the pin refuses, ..."). An object reads wide metal as
+DRC-safe and simple before exact: a piece of a cell's metal on a layer with a
+wide-metal rule, its shapes that touch or overlap, corner to corner too, is wide
+where its box spans the descriptor's `wide_width_nm` or more both ways
+(`stacking::wide_metal`), the least width that the sign-off decks hold wide, on
+sky130A from 3.000 um, inclusive, as the DRC package's own deck holds the
+manual's HugeM (third_party/drc/sky130A/sections/magic_metal.drc), so that a
 stub of a wide plate is wide metal, as gf180mcuD's MT.2b holds it; an L of
 narrow wires whose box spans that much is wide too, more than the decks ask,
 never less; and each shape of a MIM capacitor's bottom plate metal in a cell
@@ -2149,17 +2147,17 @@ them; and its pins are of the nets that cross its cut alone
 (`messages::subcells_of`, `instances::own`). It stands on its own axis, its x =
 0, where its part has one, its rows' real one, as a block's cell does where its
 module declares pairs. Turned a quarter, it stands as a child block's cell does:
-its pins, its bound by layer, its abutting edges and its open layers turn with
-it, a rail pin that the turn stands upright is crossed by a wire on a track and
-continued by a column, as a turned cell's is ("A wire or a strap on a cell's
-rail pin's own layer continues the rail from its ends, ..."), and its axis,
-which then lies across, leaves it standing by its box's middle, its row with no
-axis, so that a `mirror_x` lists those of its pins that have no image, as it
-lists a turned cell's; the flatten turns its records with it (layout_library.md,
-"A layout flattens each subcell ..."). But one that owns both members of a pair
-that the schematic declares, symmetric or mirrored (`Subcell::paired`), is
-refused a quarter turn for good, by its own reason (`PAIRED_TURN`), as the turn
-would lay the axis that it mirrors the pair about across its row's
+its pins, its bound by layer and its abutting edges turn with it, a rail pin
+that the turn stands upright is crossed by a wire on a track and continued by a
+column, as a turned cell's is ("A wire or a strap on a cell's rail pin's own
+layer continues the rail from its ends, ..."), and its axis, which then lies
+across, leaves it standing by its box's middle, its row with no axis, so that a
+`mirror_x` lists those of its pins that have no image, as it lists a turned
+cell's; the flatten turns its records with it (layout_library.md, "A layout
+flattens each subcell ..."). But one that owns both members of a pair that the
+schematic declares, symmetric or mirrored (`Subcell::paired`), is refused a
+quarter turn for good, by its own reason (`PAIRED_TURN`), as the turn would lay
+the axis that it mirrors the pair about across its row's
 (proposals/done/stick_hierarchy.md, "Symmetry across a cut"). One that draws a
 MIM capacitor or a resistor stands turned too, the flatten composing each one's
 own turn with the subcell's, which LVS's reference and the extraction read
@@ -2188,35 +2186,35 @@ axis by a module's pairs (it has no module; its part says whether its rows have
 a real axis); the cells' shapes among the rows', as a passive row's are (a cell
 is drawn once, in its own cell, which the parent places; the drawing step would
 draw them again in the parent's); a bound that stands for every layer, as an
-object of no layers does (a parent's wire couldn't pass over a block on a layer
-that it leaves open, as the buffer's joins pass over the inverters' `m3` and
-`m4`), and a bound of no layers as empty `layers` (every layer to the lowering,
-a keep-out of the whole row) or as no bound (an order that names the row would
-name nothing); a cut open only where a cell names it (`leave_open` names the
-layers that a block fills, and a cut between two that it leaves open would be in
-neither its bound nor its objects); a box of each net's metal on the open
-layers, as a passive row's `metal.<row>.<net>` (an L-shaped wire's box would
-keep the routing off where nothing is drawn); only the arrays' space between two
-cells' cuts (a cluster at the ordinary space within the reach of another cell's
-array joins it, and its cuts are then held to the arrays' space, at which no
-cell drew them); the array rule in `spacing::clearance` (`Layout.side_by_side`,
-until the proposal's step 9 deleted it, would have moved the blocks that parents
-in Python placed); an object's wide metal by the merged metal in `spacing` (its
-other callers' layouts, Python's `Layout.side_by_side` goldens among them then,
-would have moved) or by the merged metal's own width (a reading of its own,
-which could fall short of the decks'), or by each cell's widest shape (wide
-metal of several rectangles would read as narrow); the arrays' reach wherever
-two cells' cuts face (two facing pairs of cuts, which can't make an array, would
-stand 385 nm apart where 310 nm holds); one check at the ordinary place (the
-move that it asks for can make an array on another layer, its cuts then under
-the arrays' space); the decks' closing modelled (a reading of the cores of its
-own, which could fall short of the decks' wherever it read them otherwise, for a
-few nanometres on clusters that cells rarely draw); finding a cell by its
-generator and parameters, as `Layout.instance` did (a diagram's chain has
-neither, and the module names the cell); a pin's net as the child's own port
-(the routing joins the layout's nets); `turned` as a proto map (its entries'
-order is no message's, where a mapping is a repeated field of entries in its
-order, as placed.proto keeps them).
+object of no layers does (a parent's wire couldn't pass over a block on the
+routing's metals, as the buffer's joins pass over the inverters' `m3` and `m4`),
+and a bound of no layers as empty `layers` (every layer to the lowering, a
+keep-out of the whole row) or as no bound (an order that names the row would
+name nothing); a cut read as an object only where a cell named it (a cut between
+two metals that a cell read as objects would be in neither its bound nor its
+objects); a box of each net's metal on the routing's metals, as a passive row's
+`metal.<row>.<net>` (an L-shaped wire's box would keep the routing off where
+nothing is drawn); only the arrays' space between two cells' cuts (a cluster at
+the ordinary space within the reach of another cell's array joins it, and its
+cuts are then held to the arrays' space, at which no cell drew them); the array
+rule in `spacing::clearance` (`Layout.side_by_side`, until the proposal's step 9
+deleted it, would have moved the blocks that parents in Python placed); an
+object's wide metal by the merged metal in `spacing` (its other callers'
+layouts, Python's `Layout.side_by_side` goldens among them then, would have
+moved) or by the merged metal's own width (a reading of its own, which could
+fall short of the decks'), or by each cell's widest shape (wide metal of several
+rectangles would read as narrow); the arrays' reach wherever two cells' cuts
+face (two facing pairs of cuts, which can't make an array, would stand 385 nm
+apart where 310 nm holds); one check at the ordinary place (the move that it
+asks for can make an array on another layer, its cuts then under the arrays'
+space); the decks' closing modelled (a reading of the cores of its own, which
+could fall short of the decks' wherever it read them otherwise, for a few
+nanometres on clusters that cells rarely draw); finding a cell by its generator
+and parameters, as `Layout.instance` did (a diagram's chain has neither, and the
+module names the cell); a pin's net as the child's own port (the routing joins
+the layout's nets); `turned` as a proto map (its entries' order is no message's,
+where a mapping is a repeated field of entries in its order, as placed.proto
+keeps them).
 
 **A row of cells records the matched groups of the blocks that it places, each
 MOSFET member with its gates, and every channel that its cells draw, by
@@ -4593,22 +4591,24 @@ where a fill would be narrower than the layer's least width, which the proof
 lacks ("The lowering fills the gap between two shapes of one net ..."). Rails,
 contacts' supports and per-net boxes still stand for every layer. An object that
 stands for no layer at all says so (`Object.no_layers`), as an empty `layers` is
-every layer: a row of cells' bound where every cell leaves every layer open,
-which faces nothing, so that an order keeps nothing from it, while the cells'
-shapes on the layers that they leave open, objects of their own, still keep
-routes from them ("A row of cells places the schematic's instances ..."). An
-object holds a shape drawn before the routing (`holder`) only where it stands
-for the shape's layer, and one of no layer holds none, though a row's bound
-comes first among objects of one rectangle and a cell's `m2` object may lie on
-its `m3` plate: completion orders against a shape's holder, and an order against
-an object that faces nothing on the shape's layer would separate nothing.
-*Rejected:* an order against a row that leaves the shapes off its layers free (a
-picture's columns moved over its rows, no longer where it draws them, the
-authored double tails lacked proofs, and solves slowed); the layers as part of
-`objects`' values (every reader of a row's bound would change); inferring a
-row's layers in the lowering from the shapes inside its bound (objects are names
-for bounds, and the proof reads the shapes); for the notch, what "The lowering
-fills the notch between a pad and the native metal that its run leaves" rejects.
+every layer: it faces nothing, so that an order keeps nothing from it. A row of
+cells' bound was such an object where every cell left every layer open, its
+cells' shapes there, objects of their own, still keeping routes from them; no
+cell leaves a layer open now, and a row of cells' bound stands for the layers
+below the routing's metals ("A row of cells places the schematic's instances
+..."). An object holds a shape drawn before the routing (`holder`) only where it
+stands for the shape's layer, and one of no layer holds none, though a row's
+bound comes first among objects of one rectangle and a cell's `m2` object may
+lie on its `m3` plate: completion orders against a shape's holder, and an order
+against an object that faces nothing on the shape's layer would separate
+nothing. *Rejected:* an order against a row that leaves the shapes off its
+layers free (a picture's columns moved over its rows, no longer where it draws
+them, the authored double tails lacked proofs, and solves slowed); the layers as
+part of `objects`' values (every reader of a row's bound would change);
+inferring a row's layers in the lowering from the shapes inside its bound
+(objects are names for bounds, and the proof reads the shapes); for the notch,
+what "The lowering fills the notch between a pad and the native metal that its
+run leaves" rejects.
 
 **An order keeps a shape's wide-metal space from what it faces on its layer, an
 object that stands for that layer too, and an object its own space.** An order
@@ -4625,9 +4625,9 @@ its own net what the decks ask whatever the nets (`Object.net_spaces`, "A cell's
 shape keeps from the routing of its own net what the decks ask whatever the
 nets, ..."); and a row of cells' bound, by the layer of the routing's shape that
 faces it, on each cut of the routing that it stands for, the largest, over the
-layers that its cells don't leave open, of the seam's space between that layer
-and the routing's, the largest that any rule asks between the two whatever
-widths, nets or merging, with the layers that the row's cells draw
+layers below the routing's metals that its cells draw, of the seam's space
+between that layer and the routing's, the largest that any rule asks between the
+two whatever widths, nets or merging, with the layers that the row's cells draw
 (`seams::space`, "At a seam between two cells, each pair of their shapes keeps
 the largest space ..."), less how far within the bound the cells' shapes on that
 layer come nearest an edge (rows/instances.rs, `bound_spaces`), where that is
@@ -4638,107 +4638,109 @@ holds against it: on gf180mcuD 0.4 um of via4 and 0.5 from a top plate's cuts,
 which share via4's GDS layer: the seam's table holds MIMTM.5, 0.4 um between the
 top plate and a Via4 on the bottom plate's Metal4, and MIMTM.9, 0.5 um among the
 Via4s on the top plate, as spaces from any via4, which is conservative. The
-bound stands for no metal of the routing, as every cell leaves `m1` to `m5` open
-("A row of cells' cells' own shapes on `m1` to `m5` are objects of their layer
-and their net, ..."): until then it kept, on a metal that its cells filled, the
-seam's spaces and what each of the cells' shapes there asked by its piece, less
-its inset, so that a route outside the bound kept from a wide plate what it asks
-where only a narrow stub of it reaches the edge too, as gf180mcuD's MT.2b holds
-the stub, and from a MIM capacitor's bottom plate the capacitor's space, which
-the cells' objects of their own keep now. A bound stands too for each conductor
-and cut on the GDS layer of a layer that its cells draw and fill, which the
-decks can't tell from it, so that a parent's via3 doesn't pass over a sky130A
-cell that draws its top plate's cuts (rows/instances.rs's `Drawn::layers`); and
-a cell's shape on a layer that it leaves open, `m1` to `m5` among them in every
-cell, an object of that layer, stands too for each layer of the routing on its
-GDS layer, as a `capm_via` for via3, and each that the seam asks more of than
-the rules between the two, as a top plate, `capm`, for m3, via2 and via3 on
-sky130A, each with the seam's space there as its own (`instances::Open::also`: a
-`capm_via`'s 0.2 um of via3, the plate's 0.5 um of m3, 0.4 of via3 and 0.14 of
-via2, under which an order keeps the layer's own space from an object that
-stands for it), so that a parent's route on such a layer neither passes over the
-shape nor stands nearer it than the decks ask. A top plate that its cell doesn't
-leave open, as no cell does, is no object, and the proof measures the routing
-against it (`Object.crosses`, below), which steers nothing. The order completion
-orders these without an order of the graph's, and the separation proof measures
-them, so that a missed or ruled-out order is refused, never drawn. It makes a
-candidate of each of the routing's shapes against each object that keeps a space
-of its own on the shape's layer, at that space from the object's rectangle,
-where the differences prove it on none of its sides, with the relations that the
-completion offers between the shape's item and the object on that layer, but of
-an object that the proof takes the shape as one conductor with, by the pins of
-the one piece of merged metal that a shape at the object's rectangle is of and
-their accesses' landings (`proofs::object_joints`; the piece is the proof's one
-notion of a conductor, "The lowering fills the gap between two shapes of one net
-that its proof takes as one conductor, ..."), as a via that lands on a cell's
-pin is with the pin's metal on a layer that the cell leaves open, through a bar
-of its net too, and not an object of the net on another piece; an object of the
-route's own net that it doesn't join keeps its space as another's does. And it
-pairs each of the routing's shapes with a shape drawn before it on another layer
-of the same GDS layer, where the object that holds that shape stands for the
-routing's layer too, at the larger of the two layers' own spaces, as two shapes
-of one layer (open_orders.rs's `order_candidates`): no rule between via3 and the
-plate's layer, or between via3 and `capm_via` by name, asks anything of the two
-shapes, which the completion's pairs of shapes alone would leave unordered, the
-via over the bound or the cut. Where the differences rule out every order of
-such a pair, as of a via pinned within 0.2 um of a cell's `capm_via`, the
-completion leaves it unordered, and the separation proof refuses the drawing,
-naming the pair: it measures each of the routing's shapes where the solve put it
-at each space of its own that an object declares on the shape's layer, from the
-object's rectangle, but of an object that it takes the shape as one conductor
-with, and of a shape that overlaps a row's bound, whose inside the cells' own
-shapes answer; each against each cell's shape of a row of cells, a shape drawn
-before the routing that the row owns (the lowering's rows own a placed cell's
-shapes), as drawn, at the seam's space between their two layers that the bound
-gives (`Object.crosses`: of a layer that its cells draw and one of the routing,
-where the seam asks more than the rules, as a top plate asks via3 0.4 um on
-sky130A), but a routing metal that merges, as drawn, with metal of its net and
-layer that overlaps the cell's shape, the metal that encloses it, as a landing's
-pad on a bottom plate's metal is under its top plate, which capm.11's 0.5 um, of
-unrelated m3, doesn't ask; so that a landing on a cell's pin or a wire between
-two cells passes where it keeps what the decks ask of the cells' shapes, and a
-cut that straddles the bound's edge, lands too near a cell's top plate, or an
-island of m3 near it, is refused; and each at the two layers' own spaces from a
-shape drawn before it on another layer of its GDS layer, held by an object that
-stands for the shape's layer (`proofs::declared`). The drawing checks the same
-again on its final geometry, the cuts that it fills at a via's first cut after
-the solve and its proof among it (`cuts::contact_cuts`), which look a shape
-drawn before up by its layer's name: a via4 filled 0.1 um from a gf180mcuD
-cell's `capm_via`, whose one cut the solve stood 0.78 um away, is refused, as
-the proof refuses (assembly.rs's `declared_checked`). The promise is the refusal
-of what will be drawn, not a clearance that the solve always finds. Where a
-child's plate is enclosed, as the decks hold it, a via's pads keep more from the
-plate's metal than its cut asks of the plate, and the bound's spaces between
-layers bind where the child leaves the plate's metals open. A cut of the routing
-takes nothing here from the cells' cuts of its own layer: the proof keeps the
-two the cut's space, and the arrays' rule the arrays' (gf180mcuD's V\*.2b, 0.36
-um on via1 to via4, or past the decks' reach, 0.4), as both read a placed cell's
-shapes among those drawn before the routing (passes_tests.rs's `cell_spaces`);
-the seam's space of via4 against itself on gf180mcuD, 0.5 um by the top plate's
-cuts on its GDS layer, would hold every ordinary via4 that far. A via's cut on a
-cell's pin, inside the bound, no order keeps from the cell's shapes: the pin
-refuses it ("A via joined to a cell's pin on the pin's layer draws no cut that
-the pin refuses, ..."). The proof measures a placed cell's shapes among those
-drawn before the routing, by the rules' spaces between their layers, and refuses
-what they don't hold, but steers nothing: so the orders against a row of cells'
-objects keep the routing from them, and without these, a parent's wide wire
-beside a child's narrow shape, or a narrow wire beside a child's wide shape at
-its bound's edge on a layer that the child fills, would keep only the layer's
-space, less than the wide metal asks. The threshold is the descriptor's
-`wide_width_nm`, inclusive, the least width that the sign-off decks hold wide:
-on sky130A 3.000 um, where the DRC package's own deck counts HugeM and a 3.000
-um m3 plate 350 nm from narrow m3 fails its m3.3d, as the manual's "min. W and
-L, 3 um" says, past the PDK's own decks' 3.005. Wide is judged by the merged
-metal of one net where the decks judge it so, as they hold a stub of wide metal
-to the wide metal's space (`Layer.wide_stubs`), and by the rectangle elsewhere.
-Where they hold it whole (gf180mcuD's m5, MT.2b), an order reads each of the
-routing's shapes at the widest static width of its piece of metal as the graph
-joins it, a segment with the nodes at its ends on its layer, a via with the
-point that it stands at (`Via.at`, as a stub that ends at a junction ends at the
-via there) (`placing::PieceWidths`, read before the solve, in every pass, the
-completion's candidates and a pad's sides among them, and so in a drawing
-request's model, `Constraints::check`), so that a stub of a 12 um m5 plate keeps
-0.6 um where alone it would keep 0.51 (graph_rows_relations_tests.rs's
+bound stands for no metal of the routing, as the row reads every cell's own
+shapes on `m1` to `m5` ("A row of cells' cells' own shapes on `m1` to `m5` are
+objects of their layer and their net, ..."): until then it kept, on a metal that
+its cells filled, the seam's spaces and what each of the cells' shapes there
+asked by its piece, less its inset, so that a route outside the bound kept from
+a wide plate what it asks where only a narrow stub of it reaches the edge too,
+as gf180mcuD's MT.2b holds the stub, and from a MIM capacitor's bottom plate the
+capacitor's space, which the cells' objects of their own keep now. A bound
+stands too for each conductor and cut on the GDS layer of a layer below the
+routing's metals that its cells draw, which the decks can't tell from it, so
+that a parent's via3 doesn't pass over a sky130A cell that draws its top plate's
+cuts (rows/instances.rs's `Drawn::layers`); and a cell's shape on `m1` to `m5`
+or a cut between them, an object of that layer, stands too for each layer of the
+routing on its GDS layer and each that the seam asks more of than the rules
+between the two, each with the seam's space there as its own
+(`instances::Open::also`, under which an order keeps the layer's own space from
+an object that stands for it), so that a parent's route on such a layer neither
+passes over the shape nor stands nearer it than the decks ask. Until
+proposals/done/fill_under_parents.md's step 3 a cell could leave its top plate,
+`capm`, and its cuts, `capm_via`, open, whose objects stood for m3, via2 and
+via3 on sky130A at the decks' spaces; a top plate is no object now, and the
+proof measures the routing against it (`Object.crosses`, below), which steers
+nothing, while the bound stands for via3 where the plate's cuts share its GDS
+layer. The order completion orders these without an order of the graph's, and
+the separation proof measures them, so that a missed or ruled-out order is
+refused, never drawn. It makes a candidate of each of the routing's shapes
+against each object that keeps a space of its own on the shape's layer, at that
+space from the object's rectangle, where the differences prove it on none of its
+sides, with the relations that the completion offers between the shape's item
+and the object on that layer, but of an object that the proof takes the shape as
+one conductor with, by the pins of the one piece of merged metal that a shape at
+the object's rectangle is of and their accesses' landings
+(`proofs::object_joints`; the piece is the proof's one notion of a conductor,
+"The lowering fills the gap between two shapes of one net that its proof takes
+as one conductor, ..."), as a via that lands on a cell's pin is with the pin's
+metal on a routing metal, through a bar of its net too, and not an object of the
+net on another piece; an object of the route's own net that it doesn't join
+keeps its space as another's does. And it pairs each of the routing's shapes
+with a shape drawn before it on another layer of the same GDS layer, where the
+object that holds that shape stands for the routing's layer too, at the larger
+of the two layers' own spaces, as two shapes of one layer (open_orders.rs's
+`order_candidates`): no rule between via3 and the plate's layer, or between via3
+and `capm_via` by name, asks anything of the two shapes, which the completion's
+pairs of shapes alone would leave unordered, the via over the bound or the cut.
+Where the differences rule out every order of such a pair, as of a via pinned
+within 0.2 um of a cell's `capm_via`, the completion leaves it unordered, and
+the separation proof refuses the drawing, naming the pair: it measures each of
+the routing's shapes where the solve put it at each space of its own that an
+object declares on the shape's layer, from the object's rectangle, but of an
+object that it takes the shape as one conductor with, and of a shape that
+overlaps a row's bound, whose inside the cells' own shapes answer; each against
+each cell's shape of a row of cells, a shape drawn before the routing that the
+row owns (the lowering's rows own a placed cell's shapes), as drawn, at the
+seam's space between their two layers that the bound gives (`Object.crosses`: of
+a layer that its cells draw and one of the routing, where the seam asks more
+than the rules, as a top plate asks via3 0.4 um on sky130A), but a routing metal
+that merges, as drawn, with metal of its net and layer that overlaps the cell's
+shape, the metal that encloses it, as a landing's pad on a bottom plate's metal
+is under its top plate, which capm.11's 0.5 um, of unrelated m3, doesn't ask; so
+that a landing on a cell's pin or a wire between two cells passes where it keeps
+what the decks ask of the cells' shapes, and a cut that straddles the bound's
+edge, lands too near a cell's top plate, or an island of m3 near it, is refused;
+and each at the two layers' own spaces from a shape drawn before it on another
+layer of its GDS layer, held by an object that stands for the shape's layer
+(`proofs::declared`). The drawing checks the same again on its final geometry,
+the cuts that it fills at a via's first cut after the solve and its proof among
+it (`cuts::contact_cuts`), which look a shape drawn before up by its layer's
+name: a via4 filled 0.1 um from a gf180mcuD cell's `capm_via`, whose one cut the
+solve stood 0.78 um away, is refused, as the proof refuses (assembly.rs's
+`declared_checked`). The promise is the refusal of what will be drawn, not a
+clearance that the solve always finds. Where a child's plate is enclosed, as the
+decks hold it, a via's pads keep more from the plate's metal than its cut asks
+of the plate, and the bound's spaces between layers bind where the child leaves
+the plate's metals open. A cut of the routing takes nothing here from the cells'
+cuts of its own layer: the proof keeps the two the cut's space, and the arrays'
+rule the arrays' (gf180mcuD's V\*.2b, 0.36 um on via1 to via4, or past the
+decks' reach, 0.4), as both read a placed cell's shapes among those drawn before
+the routing (passes_tests.rs's `cell_spaces`); the seam's space of via4 against
+itself on gf180mcuD, 0.5 um by the top plate's cuts on its GDS layer, would hold
+every ordinary via4 that far. A via's cut on a cell's pin, inside the bound, no
+order keeps from the cell's shapes: the pin refuses it ("A via joined to a
+cell's pin on the pin's layer draws no cut that the pin refuses, ..."). The
+proof measures a placed cell's shapes among those drawn before the routing, by
+the rules' spaces between their layers, and refuses what they don't hold, but
+steers nothing: so the orders against a row of cells' objects keep the routing
+from them, and without these, a parent's wide wire beside a child's narrow
+shape, or a narrow wire beside a child's wide shape at its bound's edge on a
+layer that the child fills, would keep only the layer's space, less than the
+wide metal asks. The threshold is the descriptor's `wide_width_nm`, inclusive,
+the least width that the sign-off decks hold wide: on sky130A 3.000 um, where
+the DRC package's own deck counts HugeM and a 3.000 um m3 plate 350 nm from
+narrow m3 fails its m3.3d, as the manual's "min. W and L, 3 um" says, past the
+PDK's own decks' 3.005. Wide is judged by the merged metal of one net where the
+decks judge it so, as they hold a stub of wide metal to the wide metal's space
+(`Layer.wide_stubs`), and by the rectangle elsewhere. Where they hold it whole
+(gf180mcuD's m5, MT.2b), an order reads each of the routing's shapes at the
+widest static width of its piece of metal as the graph joins it, a segment with
+the nodes at its ends on its layer, a via with the point that it stands at
+(`Via.at`, as a stub that ends at a junction ends at the via there)
+(`placing::PieceWidths`, read before the solve, in every pass, the completion's
+candidates and a pad's sides among them, and so in a drawing request's model,
+`Constraints::check`), so that a stub of a 12 um m5 plate keeps 0.6 um where
+alone it would keep 0.51 (graph_rows_relations_tests.rs's
 `an_order_keeps_a_stub_of_a_wide_plate_at_the_plates_space_where_the_decks_read_pieces`),
 and the proof proves it. Where they hold a stub's metal within a halo of the
 space around the wide region (sky130A's m1.3a, m2.3a, m3.3c and m4.5a), no order
@@ -4940,61 +4942,62 @@ block carries its own fill, and a parent routes over a block on `m1` to `m5`,
 ..."), but on a MIM capacitor's bottom plate's metal within a block that draws
 it, off the block's own shapes and pins (layout_library.md, "A block carries its
 own fill, ..."). So the lowering reads every cell as it read a cell on a layer
-that the cell left open (proposals/fill_under_parents.md, step 2): the rows
-leave `m1` to `m5` open in every cell, and the cuts between them, besides what
-it states (rows/instances.rs's `open_layers`); a row's bound stands for none of
-them ("A row of cells places the schematic's instances ..."); each of a cell's
-shapes there is an object of its layer and its net with its space
-(`Object.spaces`), standing too for the routing's layers that the decks can't
-tell from its own or ask more of (`Open::also`, "An order keeps a shape's
-wide-metal space ..."), and keeping less of its own net ("A cell's shape keeps
-from the routing of its own net what the decks ask whatever the nets, ..."); a
-row's own tracks take no order against the row's bound ("A wire or a strap lands
-on a row of cells' pins ..."); and a placed block's matched gates are held as a
-leaf's ("The lowering keeps other nets' routing off a placed block's matched
-gates, ..."). What held the routing off a cell's fill is gone: the cells' layers
-on the bound (`Object.cells`' layers, `RowCell.layers`), the proof's refusal
-over a cell's fill region (`proofs::reserved`, `By::Reserved` and
-`Unseparated.cell`), its candidates of the order completion and the drawing's
-check of it, the keep-off's exemption of a footprint over a filled cell
-(`Gate.filled`), and the expansion's refusal of a column that goes on from a
-short pin over a cell. The bound still gives its cells, each its instance and
-its box, a subcell's own box among them, which the layout view draws and the
-lowering doesn't read (`Object.cells`). On a layer that the PDK fills other than
-the metals, the diffusion and the poly, and sky130A's li, which the routing
-doesn't draw, the bound stands for the layer as before, and `finish` refuses a
-parent's shape over a block's fill there (`fill_exclusion::over_reserved`). A
-cell's MIM top plate, of a layer that no cell leaves open, holds the routing off
-it through the proof's measure of the cells' shapes (`Object.crosses`), which
-steers nothing, as it did over a cell that left the plate's metals open; where
-its cuts share a routing cut's GDS layer, as sky130A's `capm_via` and via3, the
-bound stands for that cut and keeps its space. Measured on the probe that read
-every cell so (main `0a247d4fe`, the branch `t3/measure-open-cell-lowering`'s
-scratch/open_cells/RESULTS.md): the buffer and the DAC comparator drew byte for
-byte the same on both PDKs, the record of the lowering's choices aside, as their
-orders against a row's bound became orders against the cells' own shapes; the
-DAC comparator's lowering on gf180mcuD read 3,938 objects, 3,911 of its cells'
-metal, and took 0.66 s where it took 0.19, on sky130A 0.24 s where 0.16; and 13
-of the 107 fixture layouts that place rows of cells moved, as a row's bound no
-longer stood for `m1` to `m5`, all passing DRC and LVS, and one was refused for
-want of a space of one net's (the next entry). As built, no block's drawn layout
-moved either, and 21 drawings of the fixtures did, each passing DRC and LVS
-(proposals/fill_under_parents.md, Open questions 2, says which); `placing`'s
-track between its rows of cells no longer widens their gap on sky130A, where the
-cells' own `m2` leaves it room (placing_widened_test). *Rejected:* the cells'
-shapes read only on the layers that the parent's routing draws and those that
-constrain them through an alias or a space across layers, the bound standing for
-the rest (Open questions 1's second reading: 819 objects on the DAC comparator
-rather than 3,938, 0.28 s, and the same layouts, but a reading that depends on
-the routing, kept as the fallback should a real block's lowering grow too slow);
-the reservation kept where a cell has fill (a parent couldn't cross a block's
-interior, for which the fill's pruning was built); a row's own track kept on its
-side of the row's bound, the diagram stating the track that crosses (a statement
-by the parent, which the user decided against, proposals/fill_under_parents.md,
-"The user's decisions" and Open questions 2, the measurement finding no such
-order of the buffer's or the DAC comparator's tracks, and the fixtures' moves
-accepted); `Object.cells` removed (the layout view draws a row of cells' cells
-from it).
+that the cell left open (proposals/done/fill_under_parents.md, step 2): the rows
+read every cell's own shapes on `m1` to `m5` and the cuts between them
+(rows/instances.rs's `object_layers`, which until step 3 added what a cell
+stated open); a row's bound stands for none of them ("A row of cells places the
+schematic's instances ..."); each of a cell's shapes there is an object of its
+layer and its net with its space (`Object.spaces`), standing too for the
+routing's layers that the decks can't tell from its own or ask more of
+(`Open::also`, "An order keeps a shape's wide-metal space ..."), and keeping
+less of its own net ("A cell's shape keeps from the routing of its own net what
+the decks ask whatever the nets, ..."); a row's own tracks take no order against
+the row's bound ("A wire or a strap lands on a row of cells' pins ..."); and a
+placed block's matched gates are held as a leaf's ("The lowering keeps other
+nets' routing off a placed block's matched gates, ..."). What held the routing
+off a cell's fill is gone: the cells' layers on the bound (`Object.cells`'
+layers, `RowCell.layers`), the proof's refusal over a cell's fill region
+(`proofs::reserved`, `By::Reserved` and `Unseparated.cell`), its candidates of
+the order completion and the drawing's check of it, the keep-off's exemption of
+a footprint over a filled cell (`Gate.filled`), and the expansion's refusal of a
+column that goes on from a short pin over a cell. The bound still gives its
+cells, each its instance and its box, a subcell's own box among them, which the
+layout view draws and the lowering doesn't read (`Object.cells`). On a layer
+that the PDK fills other than the metals, the diffusion and the poly, and
+sky130A's li, which the routing doesn't draw, the bound stands for the layer as
+before, and `finish` refuses a parent's shape over a block's fill there
+(`fill_exclusion::over_reserved`). A cell's MIM top plate, below the routing's
+metals, holds the routing off it through the proof's measure of the cells'
+shapes (`Object.crosses`), which steers nothing, as it did over a cell that left
+the plate's metals open; where its cuts share a routing cut's GDS layer, as
+sky130A's `capm_via` and via3, the bound stands for that cut and keeps its
+space. Measured on the probe that read every cell so (main `0a247d4fe`, the
+branch `t3/measure-open-cell-lowering`'s scratch/open_cells/RESULTS.md): the
+buffer and the DAC comparator drew byte for byte the same on both PDKs, the
+record of the lowering's choices aside, as their orders against a row's bound
+became orders against the cells' own shapes; the DAC comparator's lowering on
+gf180mcuD read 3,938 objects, 3,911 of its cells' metal, and took 0.66 s where
+it took 0.19, on sky130A 0.24 s where 0.16; and 13 of the 107 fixture layouts
+that place rows of cells moved, as a row's bound no longer stood for `m1` to
+`m5`, all passing DRC and LVS, and one was refused for want of a space of one
+net's (the next entry). As built, no block's drawn layout moved either, and 21
+drawings of the fixtures did, each passing DRC and LVS
+(proposals/done/fill_under_parents.md, Open questions 2, says which);
+`placing`'s track between its rows of cells no longer widens their gap on
+sky130A, where the cells' own `m2` leaves it room (placing_widened_test).
+*Rejected:* the cells' shapes read only on the layers that the parent's routing
+draws and those that constrain them through an alias or a space across layers,
+the bound standing for the rest (Open questions 1's second reading: 819 objects
+on the DAC comparator rather than 3,938, 0.28 s, and the same layouts, but a
+reading that depends on the routing, kept as the fallback should a real block's
+lowering grow too slow); the reservation kept where a cell has fill (a parent
+couldn't cross a block's interior, for which the fill's pruning was built); a
+row's own track kept on its side of the row's bound, the diagram stating the
+track that crosses (a statement by the parent, which the user decided against,
+proposals/done/fill_under_parents.md, "The user's decisions" and Open questions
+2, the measurement finding no such order of the buffer's or the DAC comparator's
+tracks, and the fixtures' moves accepted); `Object.cells` removed (the layout
+view draws a row of cells' cells from it).
 
 **A cell's shape keeps from the routing of its own net what the decks ask
 whatever the nets: its layer's least space, the wide metal's, and a MIM
@@ -5031,14 +5034,15 @@ holds between two nets alone; an object kept its own space from every net, which
 on `m1` to `m5` held it from a wire of its own net: `stick_block_test:placing`
 on gf180mcuD, whose m2 wire continuing the cells' rail of `s` across the seam
 stands 0.28 um from the cells' own m2 stub of `s`, passing DRC as drawn, was
-refused once the cells' m2 shapes were objects (proposals/fill_under_parents.md,
-step 2's measurement). Without the plate's space of its own net,
-`passives_fixture`'s `two_rc`, whose track of `vss`, the bottom plates' net, may
-complete over its cells, was refused within the plate's reach on gf180mcuD; and
-on sky130A the review of step 2 drew a parent's m3 wire of `vss` 0.77 um from a
-placed capacitor's bottom plate of `vss`, joined to it through m4 and m5, which
-broke capm.2b_a and which the lowering now refuses, as it did while the row's
-bound held every net off the cell (passives_check_test's
+refused once the cells' m2 shapes were objects
+(proposals/done/fill_under_parents.md, step 2's measurement). Without the
+plate's space of its own net, `passives_fixture`'s `two_rc`, whose track of
+`vss`, the bottom plates' net, may complete over its cells, was refused within
+the plate's reach on gf180mcuD; and on sky130A the review of step 2 drew a
+parent's m3 wire of `vss` 0.77 um from a placed capacitor's bottom plate of
+`vss`, joined to it through m4 and m5, which broke capm.2b_a and which the
+lowering now refuses, as it did while the row's bound held every net off the
+cell (passives_check_test's
 `test_a_wire_keeps_a_placed_bottom_plates_space_of_its_own_net`). The space is
 measured from the plate's metal as drawn, the whole of the plate's piece, its
 contacts' extensions included, as the rows read a plate (`bottom_plates`):
@@ -6710,7 +6714,7 @@ C):
   than the pin: conservative, as the solve counts each shape alone, and the
   drawing measures the union. A conflict over a placed block's gate names the
   bound of the row of cells that its record names (`MatchedMember.row`). Before
-  step 2 of proposals/fill_under_parents.md a footprint on a layer that the
+  step 2 of proposals/done/fill_under_parents.md a footprint on a layer that the
   child filled needed no keep-off over a gate within the child's fill region
   (`Gate.filled`), as the reservation held it off there; with the reservation
   gone, that exemption went too.
@@ -7129,7 +7133,7 @@ objects of their own and the blocks' fill gives way to it ("A row of cells'
 cells' own shapes on `m1` to `m5` are objects of their layer and their net,
 ..."), the lowering's solve choosing where, as the buffer's tracks on m4 pass
 over its stages. A run that lands on one of the row's pins joins it as before.
-Until step 2 of proposals/fill_under_parents.md, it was ordered against the
+Until step 2 of proposals/done/fill_under_parents.md, it was ordered against the
 row's bound too, above it from `above` and below it from `below`, on a layer
 that a cell of the row filled, but where a straight run of it landed on a pin of
 the row's on its own layer, so that the lowering kept the track off the metal
@@ -7181,9 +7185,9 @@ than the pin is a conflict that names the pin's window and both widths. From the
 pin the column may go on over the cell, as a parent's metal may stand over a
 block on `m1` to `m5`, kept its space from the cell's own shapes ("A row of
 cells' cells' own shapes on `m1` to `m5` are objects of their layer and their
-net, ..."). Until step 2 of proposals/fill_under_parents.md, on a layer that a
-cell of the row filled, the expansion refused at the column one that went on
-from the pin toward an edge of the row's bound that the pin didn't reach, as
+net, ..."). Until step 2 of proposals/done/fill_under_parents.md, on a layer
+that a cell of the row filled, the expansion refused at the column one that went
+on from the pin toward an edge of the row's bound that the pin didn't reach, as
 `finish` refused a parent's metal over the cell's fill but on the cell's own
 metal; the refusal went with it. Two columns on one pin each have their station
 there, joined by the pin's metal, and take no order between them where they meet
@@ -8166,39 +8170,6 @@ rather than what the circuit needs); Stick's own parsing of a pattern (it split
 at Rust's whitespace, not Python's, and left the marks and the halves to a
 placement that a diagram doesn't reach yet).
 
-**A stick diagram states the layers that its block leaves open for what places
-it with `leave_open(layer, ..., why = ...)`; the expansion writes them into the
-`Expanded`'s `open_layers`, in the cell's own message, `ledare.OpenLayers`, one
-for each statement, and the drawing step states each.** A block's own fill draws
-no squares and no mark on a layer that it leaves open, where a parent's fill
-stands instead (layout_library.md, "A block carries its own fill, ..."); a
-parent routes over a block on `m1` to `m5` whatever it leaves open, its fill
-giving way, since step 2 of proposals/fill_under_parents.md, whose step 3
-removes the statement. The inverter leaves m3 and m4 open, as the buffer's and
-inverter_x3's routing over it once needed, and as a block's layout is a diagram
-or a script (blocks.md, "A block's layout is its stick diagram or its procedural
-layout, ..."), that is where it says so. Reading refuses one without a `why`,
-and `resolve` one with no layer, a layer that the PDK doesn't draw, and a layer
-left open twice in a variant, by one statement or two; `when` gives it some
-variants alone, as any statement. What the drawing's `leave_open` derives and
-checks stays its own, and `finish`'s: the layers that a PDK's mark keeps with
-one written, which it opens too, and that every block that the cell places
-leaves them open, so that the logic is in one language, and the expansion writes
-the layers as written. The field is the cell's message, which says nothing of
-Stick's, so that whatever writes an `Expanded`, a layout script among them
-(proposals/done/procedural_layouts.md), states its open layers in it; the
-drawing step's `mark` applies it, which the harness of framework_tests calls
-too, so that `stick_pictures_test` compared a diagram's open layers with its
-picture's Python while the pictures drew the blocks. *Rejected:* a kind of
-statements.proto's `Statement` in the `Expanded`'s `statements` (no statement of
-the lowering's or of `Layout.state`, which `finish` checks against the drawn
-shapes: leaving a layer open changes the fill alone); an attribute of the
-block's BUILD (what a parent may route over is a fact of the layout, which its
-layout states, as the Python did, and which variants may differ in); one reason
-for every layer left open (each call of Python's carries its own, which the cell
-records); the mark's closure in Rust (a second copy of `Layout.leave_open`'s,
-which reads the PDK's marks).
-
 **A block whose pins a parent lands on draws its pin columns a via's pad wide,
 by `column(..., width = ...)`: the greater of the layer's least width and the
 widest pad, measured across the pin, of a via that lands on it; the lowering
@@ -8295,16 +8266,16 @@ pad on the inverter's pin: the buffer's middle node's via on the first
 inverter's output pin stood 0.195 µm above the pad of the via that the pin
 starts at, both 15 nm wider than the pin, a notch between them that failed
 met3.2; the overhang would also stand over the child's own fill, which the
-child's fill gives way to on `m1` to `m5` (proposals/fill_under_parents.md, step
-2), where `over_reserved` refused it before); every `pin` column at least a pad
-wide, as Python's are (it would move the sky130A goldens of ten blocks and two
-framework diagrams that no parent lands on); the `width` statement on the pins'
-nets (it sizes all of a net's metal on a layer, and is the lowering's technique,
-where this is a pin's drawn width); a pad always along its pin's longer side
-(resistors' heads and other pins that hold today's pads would turn theirs, and
-their blocks' goldens move); a child's pin drawn a pad's length across too (a
-column then is wider than a parent needs while upright, and every turned child's
-column a parameter of its turn).
+child's fill gives way to on `m1` to `m5` (proposals/done/fill_under_parents.md,
+step 2), where `over_reserved` refused it before); every `pin` column at least a
+pad wide, as Python's are (it would move the sky130A goldens of ten blocks and
+two framework diagrams that no parent lands on); the `width` statement on the
+pins' nets (it sizes all of a net's metal on a layer, and is the lowering's
+technique, where this is a pin's drawn width); a pad always along its pin's
+longer side (resistors' heads and other pins that hold today's pads would turn
+theirs, and their blocks' goldens move); a child's pin drawn a pad's length
+across too (a column then is wider than a parent needs while upright, and every
+turned child's column a parameter of its turn).
 
 **A column's `pin` says which of its metal is the pin: all of it, end to end,
 the piece from an edge to its nearest join, or the piece between two joins;
@@ -9039,9 +9010,9 @@ cells' filled layers itself:
   kept its space from the cells' own shapes there ("A row of cells' cells' own
   shapes on `m1` to `m5` are objects of their layer and their net, ..."); one
   that stands on one of the row's pins on its own layer the pin holds. Before
-  step 2 of proposals/fill_under_parents.md, the lowering kept such a column off
-  what of a cell's box its fill reached, on a layer that the cell filled, and
-  before that the expansion refused it at its place (step 1 of
+  step 2 of proposals/done/fill_under_parents.md, the lowering kept such a
+  column off what of a cell's box its fill reached, on a layer that the cell
+  filled, and before that the expansion refused it at its place (step 1 of
   proposals/done/stick_column_places.md).
 
 A column that nothing places once it is unordered isn't refused: it stands where
@@ -9551,8 +9522,7 @@ diagram.py's functions ran them (proposals/done/layout_in_rust.md, step 8c):
    expansion's edges, pins and statements, lowers the graph once, running the
    lowering's program, which it finds in its runfiles (draw/lowering.rs), marks
    the cell as its own image top to bottom where the expansion says so
-   (`Expanded.top_to_bottom`), states the layers that the cell leaves open
-   (`Expanded.open_layers`), and finishes the layout, a run that draws afresh
+   (`Expanded.top_to_bottom`), and finishes the layout, a run that draws afresh
    and writes nothing of a layout that a step refuses; then it writes what every
    layout action writes (draw/finishing_files.rs): the cells, the Drawing, the
    circuit as drawn, of which an action of its own writes LVS's netlist
@@ -9785,30 +9755,29 @@ children's cells, each the Library that the child's own layout action drew
 ..."), go to the rows' step and the drawing alone, which place them: the placed
 rows carry each cell's pins as contacts, its own shapes on `m1` to `m5` and the
 cuts between them as objects of their layers and nets, and its row's bound by
-the layers that no cell of it leaves open, none of those metals, which every
-cell leaves open ("A row of cells' cells' own shapes on `m1` to `m5` are objects
-of their layer and their net, ..."). The expansion reads the pins for the joins
-and the bound for the orders that keep other bands' tracks and columns off the
-row (stick/expansion/orders.rs), on the layers that the bound stands for, and
-the lowering keeps the routing its space from the cells' own shapes; the front
-end checks a row of cells against the schematic alone, its instances and their
-connections (stick_format.md, "Rows of cells"). So an edit that changes a
-child's cells alone reruns its parent's rows' step and drawing, and its
-expansion only where the rows that it places differ, the expansion's other
-inputs being the same bytes; an edit that changes more of the child, as its
-width, which the parent's merged parameters and circuit hold, reruns the
-parent's front end too. A join that a cell can't take is refused after the front
-end: by the rows' placement or the expansion, at the diagram's place; or, for a
-via's pad that doesn't fit within its pin, by the lowering, at the diagram's
-place too unless a statement requires two cuts whose pad the pin can't hold,
-which is refused as geometry that it can't draw (stick_format.md, "Rows of
-cells"; proposals/done/stick_hierarchy.md, "Risks"). *Rejected:* the steps in
-the process that draws the layout, block code calling them (blocks.md, "A
-block's layout is its stick diagram or its procedural layout, ..."): a parent, a
-sweep and a test drew the child there, and a lowering, a CP-SAT solve, ran once
-per ancestor; one action for all four (no step's result to inspect, and a
-diagram edit that declares the same rows would place them again); an action for
-each of Stick's programs alone, the steps in Python run from a shell (the
+the layers below those metals, none of them ("A row of cells' cells' own shapes
+on `m1` to `m5` are objects of their layer and their net, ..."). The expansion
+reads the pins for the joins and the bound for the orders that keep other bands'
+tracks and columns off the row (stick/expansion/orders.rs), on the layers that
+the bound stands for, and the lowering keeps the routing its space from the
+cells' own shapes; the front end checks a row of cells against the schematic
+alone, its instances and their connections (stick_format.md, "Rows of cells").
+So an edit that changes a child's cells alone reruns its parent's rows' step and
+drawing, and its expansion only where the rows that it places differ, the
+expansion's other inputs being the same bytes; an edit that changes more of the
+child, as its width, which the parent's merged parameters and circuit hold,
+reruns the parent's front end too. A join that a cell can't take is refused
+after the front end: by the rows' placement or the expansion, at the diagram's
+place; or, for a via's pad that doesn't fit within its pin, by the lowering, at
+the diagram's place too unless a statement requires two cuts whose pad the pin
+can't hold, which is refused as geometry that it can't draw (stick_format.md,
+"Rows of cells"; proposals/done/stick_hierarchy.md, "Risks"). *Rejected:* the
+steps in the process that draws the layout, block code calling them (blocks.md,
+"A block's layout is its stick diagram or its procedural layout, ..."): a
+parent, a sweep and a test drew the child there, and a lowering, a CP-SAT solve,
+ran once per ancestor; one action for all four (no step's result to inspect, and
+a diagram edit that declares the same rows would place them again); an action
+for each of Stick's programs alone, the steps in Python run from a shell (the
 drawing is Python's, and one program of Ledare's holds what the steps share, the
 variant's flags and the words that say which step of which block fails; the
 declarations' and the expansion's steps need no Python, and may run their
@@ -9824,9 +9793,9 @@ given to the front end and the expansion too, so that the front end knows each
 cell's pins, layers and edges and refuses a join that can't reach before any
 solve (deferred past the stick hierarchy's Phase 1, not refused: a cell input to
 `stick_declarations`, `stick_check`, `stick_expand` and the editor's targets,
-and the front end's facts grown by each module's pins, box, open layers and
-edges, in the files that Stick's ports edit, for an error that the placement and
-the expansion give at the diagram's place a step later).
+and the front end's facts grown by each module's pins, box and edges, in the
+files that Stick's ports edit, for an error that the placement and the expansion
+give at the diagram's place a step later).
 
 **Stick's front end and expansion are programs, protobuf in and out, which the
 actions' steps run, not an extension of Python's.** `stick_declarations` and
@@ -10457,46 +10426,39 @@ and `capacitor`, was a block's layout of Python's until step 1 of
 proposals/done/layout_in_rust.md deleted it, and only `Cell.place` and the
 shapes and pins that `add` and `pin` write stay, for Ledare's tests; no Starlark
 dialect is planned for it (proposals/done/procedural_layouts.md, the user's
-decisions 1 and 6). A diagram leaves a layer open by `leave_open`, and a script
-by the same word, Stick's, its arguments, its reason required and its refusals
-(a call that names no layer, a layer that the PDK doesn't draw, one left open
-twice by one call or two, a reason left out or blank), an `Expanded.open_layers`
-entry for each call, which the drawing states as a diagram's; the host checks it
-at the call, in code of its own, as the front end's checks are the front end's
-(below), and `procedural_comparisons_test` holds the two formats' entries to the
-same bytes. Stick is to say most blocks and not grow without bound to say the
-rest, some layouts can be said only by a program, and the user's direction is to
-keep Python only as a block API surface where it is needed. A construction needs
-of a language its loops, conditionals, functions and integer arithmetic on the
-PDK's figures and the placed windows, which Starlark has; the host gives a
-script no file, clock or environment, so it is pure by construction, with the
-schematic scripts' dialect and bounds (schematics.md, "A schematic in code is a
-script, ..."). Its name says its dialect, as a schematic script's,
-`<block>.schi.star`, says its own: the two dialects' words don't mix, so a
-reader, an editor or an agent tells from the name which host runs a file, and
-the build refuses a bare `.star` with that reason; the double extension pairs it
-with `.stk` by what it writes, the layout IR that a diagram's expansion writes,
-though the script is no diagram, and keeps `.star` last, which editors, GitLab
-and Buildifier know (the user's decision of 2026-11-20). The lowering, a CP-SAT
-solve, runs in the drawing's action, after the script (the user's decision 3).
-The host shares with the schematic's host what every host is (`procedural_host`,
-ledare/procedural/), and with Stick the IR, the rows' crate and the `Expanded`'s
-message and its text's writer, never the front end's or the expansion's code
-("Stick's expansion depends on its front end, never the reverse, ...").
-*Rejected:* `Design` kept as a front end beside scripts (two front ends of one
-IR to keep alike, the user's decision 5); two scripts, or one of two entry
-points, the rows apart (the user's decision 2, and the placement costs
-milliseconds); the script calling the lowering or reading its result (the user's
-decision 3); a message of the script's own for its output (the drawing step
-reads an `Expanded` already, the user's decision 13); a generated Python module,
-as a schematic script's (no Python imports a layout's construction: a tool draws
-a script from its reference, as a diagram); `<block>_layout.star`, the first
-name, the dialect told by the BUILD's word alone (a file read alone doesn't say
-which host runs it); a single extension of its own, `.pstk` (editors, GitLab and
-Buildifier don't know it); `leave_open`'s check moved from the front end to a
-crate that both use (three rules, which the front end reports layer by layer at
-a diagram's ranges, where the host stops at the call; `Layout.leave_open` holds
-again in the drawing only the duplicates within one call).
+decisions 1 and 6). A script states the layout's statements by Stick's words,
+which the host checks at the call, in code of its own, as the front end's checks
+are the front end's (below), and `procedural_comparisons_test` holds the two
+formats' statements to the same bytes. Stick is to say most blocks and not grow
+without bound to say the rest, some layouts can be said only by a program, and
+the user's direction is to keep Python only as a block API surface where it is
+needed. A construction needs of a language its loops, conditionals, functions
+and integer arithmetic on the PDK's figures and the placed windows, which
+Starlark has; the host gives a script no file, clock or environment, so it is
+pure by construction, with the schematic scripts' dialect and bounds
+(schematics.md, "A schematic in code is a script, ..."). Its name says its
+dialect, as a schematic script's, `<block>.schi.star`, says its own: the two
+dialects' words don't mix, so a reader, an editor or an agent tells from the
+name which host runs a file, and the build refuses a bare `.star` with that
+reason; the double extension pairs it with `.stk` by what it writes, the layout
+IR that a diagram's expansion writes, though the script is no diagram, and keeps
+`.star` last, which editors, GitLab and Buildifier know (the user's decision of
+2026-11-20). The lowering, a CP-SAT solve, runs in the drawing's action, after
+the script (the user's decision 3). The host shares with the schematic's host
+what every host is (`procedural_host`, ledare/procedural/), and with Stick the
+IR, the rows' crate and the `Expanded`'s message and its text's writer, never
+the front end's or the expansion's code ("Stick's expansion depends on its front
+end, never the reverse, ..."). *Rejected:* `Design` kept as a front end beside
+scripts (two front ends of one IR to keep alike, the user's decision 5); two
+scripts, or one of two entry points, the rows apart (the user's decision 2, and
+the placement costs milliseconds); the script calling the lowering or reading
+its result (the user's decision 3); a message of the script's own for its output
+(the drawing step reads an `Expanded` already, the user's decision 13); a
+generated Python module, as a schematic script's (no Python imports a layout's
+construction: a tool draws a script from its reference, as a diagram);
+`<block>_layout.star`, the first name, the dialect told by the BUILD's word
+alone (a file read alone doesn't say which host runs it); a single extension of
+its own, `.pstk` (editors, GitLab and Buildifier don't know it).
 
 **A script's program is a function of no parameters, `def layout():`, which the
 host calls once the script's top level has run; the top level holds functions
@@ -10558,9 +10520,9 @@ holds a value; each row's declaration, a row of cells' `Instances` and a meet's
 `Meet` among them, is made and checked by the rows' crate's own parsers and
 checks, as Stick's expansion makes a diagram's
 (`//ledare/layout/stick:procedural_comparisons_test` holds the two to the same
-declarations, statements and open layers, and of rows of cells to the same pins
-passed through, meets, fill's exclusions and graph). A cell's pin is a terminal,
-of `terminal(..., source = "<row>.<instance>.<port>")` or `contacts(row, net)`,
+declarations and statements, and of rows of cells to the same pins passed
+through, meets, fill's exclusions and graph). A cell's pin is a terminal, of
+`terminal(..., source = "<row>.<instance>.<port>")` or `contacts(row, net)`,
 which `land` lands on by a via up from its metal, as a diagram's join does, and
 the other routing words take as any terminal; the lowering holds a via's pad and
 a wire's end within it, as for a diagram. `export` of one passes it through as

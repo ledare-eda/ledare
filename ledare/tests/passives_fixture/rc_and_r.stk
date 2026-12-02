@@ -1,6 +1,14 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+"""
+    An RC beside a resistor, the ports' tracks over the RC: on m4 on sky130A, and on m5 on
+    gf180mcuD, where m4 is the RC's MIM capacitor's bottom plate's metal, on which a parent's metal
+    stands within a block only on its own shapes and pins.
+"""
+
+tracks = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
 layout(
     frames = [
         frame(
@@ -20,16 +28,22 @@ layout(
                                 "vss",
                                 contacts(cell, "vss"),
                                 vss_col,
-                                layer = "m4",
+                                layer = tracks,
                                 to = ["left", "right"],
                                 pin = True,
                             ),
                         ),
                         t_a := track(
-                            wire("a", contacts(cell, "a"), layer = "m4", to = "left", pin = True),
+                            wire("a", contacts(cell, "a"), layer = tracks, to = "left", pin = True),
                         ),
                         t_b := track(
-                            wire("b", contacts(cell, "b"), layer = "m4", to = "right", pin = True),
+                            wire(
+                                "b",
+                                contacts(cell, "b"),
+                                layer = tracks,
+                                to = "right",
+                                pin = True,
+                            ),
                         ),
                     ],
                 ),

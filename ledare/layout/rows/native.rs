@@ -22,8 +22,8 @@
 //! its cells' shapes and theirs where they face, outside wells, and tap
 //! rows of no transistors stand beside it, each a substrate tie. No shape
 //! of it is the rows': its pins are its contacts, its bound stands for the
-//! layers that a cell of it doesn't leave open, its cells' shapes on the
-//! layers that they leave open are objects of their nets, and its cells'
+//! layers below the routing's metals, its cells' shapes on `m1` to `m5`
+//! and the cuts between them are objects of their nets, and its cells'
 //! placements are what the drawing step places. The rows placed give
 //! their contacts and their pins' windows on their metal
 //! (`placed::window`), the objects that a lowering's orders name, the rows
@@ -582,8 +582,8 @@ pub struct Placement {
     /// view draws (`Object.cells`).
     pub object_cells: ByName<Vec<(String, Rect)>>,
     /// The objects that stand for no layer, their `object_layers` empty: a
-    /// row of cells' bound where every cell of it leaves every layer open,
-    /// which keeps nothing from the routing.
+    /// row of cells' bound for which [`instances::bound_layers`] and the
+    /// decks give none, which keeps nothing from the routing.
     pub no_layers: BTreeSet<String>,
     /// The matched groups of the blocks that the rows of cells place, at
     /// any depth, inside subcells too, that a lowering holds, sorted by
@@ -1614,12 +1614,11 @@ fn passive_row(
 /// `<row>.<instance>.<port>`, `.<k>` after it where a port has several (k
 /// from 0 in the cell's order), each a rail where it spans its cell edge to
 /// edge (`instances::Pin::rail`) and else a terminal, its window the pin's
-/// metal; its bound the box of its cells, standing for the layers that a
-/// cell of it doesn't leave open and those that the decks can't tell from
-/// what its cells draw there (`instances::Drawn::layers`), and for none
-/// where every cell leaves every layer open (`Placement::no_layers`); and
-/// each cell's shapes on the layers that it leaves open, `m1` to `m5` and
-/// the cuts between them in every cell (`instances::open_layers`), objects
+/// metal; its bound the box of its cells, standing for the layers below
+/// the routing's metals and those that the decks can't tell from what its
+/// cells draw there (`instances::Drawn::layers`), and for none where those
+/// are none (`Placement::no_layers`); and each cell's shapes on `m1` to
+/// `m5` and the cuts between them (`instances::object_layers`), objects
 /// of their nets and their layers, `metal.<row>.<instance>.<k>` (k from 0
 /// in the cell's order of those), a metal's with the space that other
 /// shapes on its layer keep from it as its own (`object_spaces`), as the

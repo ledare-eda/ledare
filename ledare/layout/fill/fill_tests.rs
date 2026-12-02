@@ -6,7 +6,7 @@
 // fill_pattern_test.rs hold the program on the PDKs' own generators.
 
 use super::*;
-use cell_rust_proto::ledare::{OpenLayers, Placement};
+use cell_rust_proto::ledare::Placement;
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, SymmetryPair, intent};
 use fill_removed_rust_proto::ledare::fill::{ArrayMember, PathStep};
 use pdk_rust_proto::ledare::{
@@ -157,36 +157,6 @@ fn spec(marks: Vec<FillMark>) -> Fill {
         marks,
         ..Default::default()
     }
-}
-
-#[test]
-fn a_box_is_marked_but_what_it_leaves_open() {
-    let fill = spec(vec![
-        mark("Metal1_BLK", 34, &["m1"], false),
-        mark("Both", 36, &["m2", "m3"], false),
-        mark("COMP_BLK", 22, &[], true),
-    ]);
-    let open = |layers: &[&str]| Plan {
-        open: layers.iter().map(|l| l.to_string()).collect(),
-        ..Plan::default()
-    };
-    let names = |found: Vec<&FillMark>| found.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
-    assert_eq!(
-        names(marks(&fill, &open(&[]), "c").unwrap()),
-        ["Metal1_BLK", "Both", "COMP_BLK"]
-    );
-    assert_eq!(
-        names(marks(&fill, &open(&["m1", "m2", "m3"]), "c").unwrap()),
-        ["COMP_BLK"]
-    );
-    assert_eq!(
-        marks(&fill, &open(&["m3"]), "c"),
-        Err(FillError(
-            "c leaves m3 open but not m2, which Both keeps the fill out of with it: leave all of \
-             them open, or none"
-                .to_string()
-        ))
-    );
 }
 
 #[test]
@@ -345,11 +315,6 @@ fn a_plan_of_each_block_that_the_top_places() {
             cell: "child".to_string(),
             ..Default::default()
         }],
-        open_layers: vec![OpenLayers {
-            layers: vec!["m4".to_string(), "m5".to_string()],
-            why: "a parent routes over it".to_string(),
-            ..Default::default()
-        }],
         top_to_bottom: true,
         ..Default::default()
     };
@@ -367,7 +332,6 @@ fn a_plan_of_each_block_that_the_top_places() {
     assert_eq!(
         planned["t"],
         Plan {
-            open: ["m4", "m5"].into_iter().map(String::from).collect(),
             mirrored: true,
             across_middle: true,
         }

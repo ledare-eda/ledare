@@ -35,7 +35,6 @@ from ledare.layout.cell import (
     G13Outcome,
     GapsAlikeStatement,
     Instance,
-    OpenLayersStatement,
     Pin,
     RelaxationStatement,
     Shape,
@@ -1785,9 +1784,6 @@ def _reference_fingerprint(cell: Cell) -> str:
         dummies = sorted(geometry.dummies, key=key)
         turned = sorted(geometry.turned, key=key)
         abutting = list(geometry.abutting)
-        open_layers = sorted(
-            {layer for s in geometry.open_layers for layer in s.layers}
-        )
         top_to_bottom = geometry.top_to_bottom
         geometry.Clear()
         geometry.shapes.extend(shapes)
@@ -1796,8 +1792,6 @@ def _reference_fingerprint(cell: Cell) -> str:
         geometry.dummies.extend(dummies)
         geometry.turned.extend(turned)
         geometry.abutting.extend(abutting)
-        if open_layers:
-            geometry.open_layers.add(layers=open_layers)
         geometry.top_to_bottom = top_to_bottom
     digest = hashlib.sha256(message.SerializeToString(deterministic=True))
     for instance in sorted(cell.instances, key=lambda i: i.name):
@@ -1891,10 +1885,6 @@ def _random_cell(rng: random.Random, name: str, children: list[Cell]) -> Cell:
             rng.choice([0, 90, 180, 270]), rng.random() < 0.5
         ).move(rng.randrange(-(10**9), 10**9), rng.randrange(-(10**9), 10**9))
     if rng.random() < 0.5:
-        cell.open_layers = [
-            OpenLayersStatement(tuple(rng.sample(texts[1:], 2)), rng.choice(texts))
-            for _ in range(rng.randrange(1, 3))
-        ]
         cell.abutting = frozenset(rng.sample(["top", "bottom", "left", "right"], 2))
         cell.top_to_bottom = rng.random() < 0.5
         cell.turned = [
@@ -1963,11 +1953,6 @@ _WRITTEN: dict[str, _Fields] = {
         "x1": (3, _F.TYPE_INT64, False, None),
         "y1": (4, _F.TYPE_INT64, False, None),
     },
-    # Of a cell's open layers, the fingerprint reads the layers.
-    "ledare.OpenLayers": {
-        "layers": (1, _F.TYPE_STRING, True, None),
-        "why": (2, _F.TYPE_STRING, False, None),
-    },
 }
 
 # `Geometry`'s drawing, which the extension writes, and the records that the
@@ -1980,7 +1965,6 @@ _DRAWN: _Fields = {
 }
 _READ: _Fields = {
     "dummies": (4, _F.TYPE_MESSAGE, True, "ledare.Device"),
-    "open_layers": (15, _F.TYPE_MESSAGE, True, "ledare.OpenLayers"),
     "top_to_bottom": (16, _F.TYPE_BOOL, False, None),
     "abutting": (21, _F.TYPE_ENUM, True, "ledare.Port.Edge"),
     "turned": (22, _F.TYPE_MESSAGE, True, "ledare.TurnedDevice"),
@@ -2203,10 +2187,6 @@ def _reference_from_library(library: cell_pb2.Library) -> Cell:
                 _relaxation_record(s) for s in proto.geometry.no_end_pads
             ]
             cell.least_rows = [_relaxation_record(s) for s in proto.geometry.least_rows]
-            cell.open_layers = [
-                OpenLayersStatement(tuple(s.layers), s.why)
-                for s in proto.geometry.open_layers
-            ]
             cell.top_to_bottom = proto.geometry.top_to_bottom
             cell.abutting = _abutting(name, proto.geometry.abutting)
             cell.g13_lines = [
@@ -2363,8 +2343,8 @@ class LibraryTest(unittest.TestCase):
         # writes empty and the encoder leaves out; the dummies, which the
         # fingerprint reads, moved after the other records; the drawing
         # numbered after them; a shape's rectangle another message, alike
-        # but for an `x0` that protobuf writes as a zigzag; a field added to
-        # the open layers; a source that the merge doesn't rank.
+        # but for an `x0` that protobuf writes as a zigzag; a source that the
+        # merge doesn't rank.
         def optional_scope(file: Any) -> None:
             (shape,) = [m for m in file.message_type if m.name == "Shape"]
             (scope,) = [f for f in shape.field if f.name == "scope"]
@@ -2393,12 +2373,6 @@ class LibraryTest(unittest.TestCase):
             (field,) = [f for f in shape.field if f.name == "rect"]
             field.type_name = ".ledare.ZigzagRect"
 
-        def grown_open_layers(file: Any) -> None:
-            (open_layers,) = [m for m in file.message_type if m.name == "OpenLayers"]
-            open_layers.field.add(
-                name="by", number=3, type=_F.TYPE_STRING, label=_F.LABEL_OPTIONAL
-            )
-
         def grown_source(file: Any) -> None:
             (shape,) = [m for m in file.message_type if m.name == "Shape"]
             (source,) = [e for e in shape.enum_type if e.name == "Source"]
@@ -2412,10 +2386,6 @@ class LibraryTest(unittest.TestCase):
             (moved_dummies, "Geometry.dummies is numbered 26, not 4"),
             (drawn_after, "Geometry.pins is numbered 27, not 3"),
             (zigzag_rect, "Shape.rect is a ledare.ZigzagRect, not a ledare.Rect"),
-            (
-                grown_open_layers,
-                "OpenLayers's fields are ['by', 'layers', 'why'], not ['layers', 'why']",
-            ),
             (
                 grown_source,
                 "ledare.Shape.Source's values are [('BLOCK', 2), ('FILL', 3), "
@@ -2439,7 +2409,6 @@ class LibraryTest(unittest.TestCase):
                     s.replace(source=rng.choice([0, 1, 2])) for s in leaves[0].shapes
                 ]
                 twin.pins = list(leaves[0].pins)
-                twin.open_layers = list(leaves[0].open_layers)
                 twin.abutting = leaves[0].abutting
                 twin.top_to_bottom = leaves[0].top_to_bottom
                 twin.turned = list(leaves[0].turned)
@@ -2680,7 +2649,7 @@ class LibraryTest(unittest.TestCase):
         cases = {
             "a group of no field's": _group(1001, _tag(1, 0) + b"\x01"),
             "the dummies as a group": _group(4, _tag(1, 2) + _delimited(b"D")),
-            "the open layers as a group": _group(15, _tag(1, 2) + _delimited(b"m1")),
+            "a reserved number as a group": _group(15, _tag(1, 2) + _delimited(b"m1")),
             "top to bottom as a group": _group(16, _tag(1, 0) + b"\x01"),
             "the abutting edges as a group": _group(21, _tag(1, 0) + b"\x01"),
             "the turned as a group": _group(22, _tag(1, 2) + _delimited(b"T")),
@@ -2955,28 +2924,18 @@ class CellsTest(unittest.TestCase):
         self.assertEqual(leaf(at_top).fingerprint(), leaf(at_top).fingerprint())
 
     def test_cells_of_one_name_filled_differently_are_an_error(self) -> None:
-        """Fill reads a placed cell's open layers and whether it is drawn
-        top to bottom in its library, so two cells of one name and drawing
-        that differ in either are two cells, whichever the parent places
-        first; the reasons for leaving layers open aren't fill's, and two
-        cells that differ only in them are one."""
+        """Fill reads whether a placed cell is drawn top to bottom in its
+        library, so two cells of one name and drawing that differ in it are
+        two cells, whichever the parent places first."""
 
-        def leaf(
-            open_layers: tuple[OpenLayersStatement, ...] = (),
-            top_to_bottom: bool = False,
-        ) -> Cell:
+        def leaf(top_to_bottom: bool = False) -> Cell:
             cell = Cell("leaf")
             cell.add("m1", Rect(0, 0, 100, 50), "a")
-            cell.open_layers = list(open_layers)
             cell.top_to_bottom = top_to_bottom
             cell.freeze()
             return cell
 
-        m3 = OpenLayersStatement(("m3",), "a parent routes over it")
-        m4 = OpenLayersStatement(("m4",), "a parent routes over it")
         pairs = {
-            "open layers": (leaf(), leaf((m3,))),
-            "other open layers": (leaf((m3,)), leaf((m4,))),
             "top to bottom": (leaf(), leaf(top_to_bottom=True)),
         }
         for what, (one, other) in pairs.items():
@@ -2990,14 +2949,6 @@ class CellsTest(unittest.TestCase):
                         CellError, "two different cells are named leaf"
                     ):
                         top.cells()
-        reworded = OpenLayersStatement(("m3",), "the strap's room")
-        self.assertEqual(leaf((m3,)).fingerprint(), leaf((reworded,)).fingerprint())
-        # A layer that two statements leave open is open once.
-        self.assertEqual(leaf((m3,)).fingerprint(), leaf((m3, reworded)).fingerprint())
-        self.assertEqual(
-            leaf((m3, m4)).fingerprint(),
-            leaf((OpenLayersStatement(("m4", "m3"), "both"),)).fingerprint(),
-        )
 
     def test_cells_of_one_name_that_turn_devices_differently_are_an_error(
         self,

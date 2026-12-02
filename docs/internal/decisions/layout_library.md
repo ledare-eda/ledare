@@ -272,21 +272,22 @@ groups (the crate `placed_gates`), whose walk reads Python's cells and the
 schematic's blocks through a trait, each when the Python read it, as the
 statements' check reads statements (`statements::Given`), until `Cell` moves to
 Rust. Then the fill's exclusion (the crate `fill_exclusion`, `unexcluded`,
-`over_reserved`, `open_over_blocks`, `bridges`, `crowded` and `reaching_fill`),
-given what it reads of the cell, its blocks and the rules as plain data, and
-naming what the Python named, in its order: what reads a block's statement
-(`FillExclusion`, `written_problem`) or the cell (`bottom_plates`, through
-passive_shapes.py, and `stated_areas`, through `Cell.flat`) stays Python, until
-the port reaches what it reads. Then the forward-biased junctions' marks, guard
-rings and tap distances (the crate `latchup`), which orders its sets of
-rectangles deterministically by `(y0, x0, y1, x1)` (lower left corner first,
-then upper right), and in `near_taps` judges a diffusion run whose rectangles'
-midpoints fall on both sides of an n-well edge as both polarities, each side's
-rectangles against its own region's taps, whatever their order (signoff.md, "A
-run of diffusion on both sides of an n-well's edge ..."). Then the intervening
-rows (the crate `intervening_rows`), of the cell's flat shapes and the
-descriptor's figures, which the Python reads from its message as it did, its
-regions, boundaries, separations and words the Python's to the bit: a boundary's
+`over_reserved`, `bridges`, `crowded` and `reaching_fill`, and until
+proposals/done/fill_under_parents.md's step 3 `open_over_blocks`), given what it
+reads of the cell, its blocks and the rules as plain data, and naming what the
+Python named, in its order: what reads a block's statement (`FillExclusion`,
+`written_problem`) or the cell (`bottom_plates`, through passive_shapes.py, and
+`stated_areas`, through `Cell.flat`) stays Python, until the port reaches what
+it reads. Then the forward-biased junctions' marks, guard rings and tap
+distances (the crate `latchup`), which orders its sets of rectangles
+deterministically by `(y0, x0, y1, x1)` (lower left corner first, then upper
+right), and in `near_taps` judges a diffusion run whose rectangles' midpoints
+fall on both sides of an n-well edge as both polarities, each side's rectangles
+against its own region's taps, whatever their order (signoff.md, "A run of
+diffusion on both sides of an n-well's edge ..."). Then the intervening rows
+(the crate `intervening_rows`), of the cell's flat shapes and the descriptor's
+figures, which the Python reads from its message as it did, its regions,
+boundaries, separations and words the Python's to the bit: a boundary's
 midpoints Python's floats, compared with ints exactly, a separation the portable
 `hypot` (`//third_party/cpython:portable_hypot`, CPython 3.12's algorithm kept
 for cross-platform bit-exactness across Linux and macOS, which sign-off and the
@@ -1934,20 +1935,21 @@ cluster joining another where its box stands nearer the other's than the space,
 transitively (`fill_exclusion::bridges`), as two boxes, or a box and an area, so
 near would break the rule between them, over the gaps between them and the
 strips between their areas and their edges, no wider than their fill's least
-ring, where their own fill doesn't stand, and nothing where no two are that
-near; `finish` refuses one that reaches further. Not one box over every member:
-one far from the others would stretch it over what stands between, another
-block's exclusion among it, which the box then stands too near (Sol's review of
-Commit 25a95b335: areas at 0 to 5, 10 to 15 and 75 to 80 um, another block's
-NDMY at 40 to 45 um 5 um above them). `finish` checks the exclusion's space on
-every shape of it that the cell and the blocks that it places draw, its placed
-blocks', the statements' boxes and its own devices', so that no break of DE.4
-among them is drawn without a refusal, before the block's DRC, its backstop,
-would find it: merged and netless as the decks read the layer, they keep the
-space, measured as the deck measures it, Euclidean, notches within one piece
-included: two shapes facing across a gap under the space that the layer doesn't
-cover (`Rect::facing_gap`) and corners under it (the crate `cornered`),
-`finish`'s own notch checks of a net, read on the layer
+ring, the least of every filled layer's, as no block leaves a layer open, where
+their own fill doesn't stand, and nothing where no two are that near; `finish`
+refuses one that reaches further (`fill_exclusion::reaching_fill`). Not one box
+over every member: one far from the others would stretch it over what stands
+between, another block's exclusion among it, which the box then stands too near
+(Sol's review of Commit 25a95b335: areas at 0 to 5, 10 to 15 and 75 to 80 um,
+another block's NDMY at 40 to 45 um 5 um above them). `finish` checks the
+exclusion's space on every shape of it that the cell and the blocks that it
+places draw, its placed blocks', the statements' boxes and its own devices', so
+that no break of DE.4 among them is drawn without a refusal, before the block's
+DRC, its backstop, would find it: merged and netless as the decks read the
+layer, they keep the space, measured as the deck measures it, Euclidean, notches
+within one piece included: two shapes facing across a gap under the space that
+the layer doesn't cover (`Rect::facing_gap`) and corners under it (the crate
+`cornered`), `finish`'s own notch checks of a net, read on the layer
 (`fill_exclusion::crowded`), naming the statement whose box is one of the two or
 the instance whose marker it is. It doesn't read a block drawn elsewhere, an
 external GDS, whose shapes `Cell.flat` doesn't give: its markers are left to the
@@ -2135,14 +2137,14 @@ placed (the previous entry), the flatten (layout/subcells.py) moves its shapes
 into the cell where it stood them, each marked with its scope (`Shape.scope`:
 the subcell's path, or its path and that of a subcell that it flattened in turn;
 "" for the cell's own), and the blocks that it places; their nets and paths are
-already the block's. Its pins, open layers, image top to bottom and abutting
-edges, claims on its placer, are dropped. Its dummies are the cell's: each joins
-the cell's dummy of the same key, its fingers added, as one drawing's rows
-gather theirs (rows/native.rs, `gathered`), at any depth, as each level flattens
-the one below; one of a key that the cell has none of is renamed after the
-cell's own against the whole module. The key is the dummy's MOSFET but its
-fingers (subcells.py, `_key`, protobuf's writing of it): its four nets, its cell
-(the model), its class, its polarity, its finger's width and length, and its
+already the block's. Its pins, image top to bottom and abutting edges, claims on
+its placer, are dropped. Its dummies are the cell's: each joins the cell's dummy
+of the same key, its fingers added, as one drawing's rows gather theirs
+(rows/native.rs, `gathered`), at any depth, as each level flattens the one
+below; one of a key that the cell has none of is renamed after the cell's own
+against the whole module. The key is the dummy's MOSFET but its fingers
+(subcells.py, `_key`, protobuf's writing of it): its four nets, its cell (the
+model), its class, its polarity, its finger's width and length, and its
 multiplier, which the rows' `gathered` doesn't compare as they make every dummy
 of multiplier 1. So the cell reports one dummy a key, which the fingers'
 recognition (fingers.rs) needs to tell their fingers apart, and which the
@@ -2407,17 +2409,16 @@ written differently, such as `um: 0.84` and `nm: 840`, that make the same
 circuit and layout) are one cell in the library; the parent's equal direct
 children share a cell object too. Equal means the same shapes, placements, pins
 and dummies, and the same of what a parent reads of a placed cell: the edges
-where it abuts, and its fill's settings, the layers that it leaves open (without
-the reasons) and whether it is drawn top to bottom (`Cell.fingerprint`). Two
-cells that differ only there would otherwise be one, the first placed, and the
-parent would fill, reserve or abut by its settings for both. The other records
-that a parent reads of a placed cell (the cut checks', the rows' and the
-sign-off's statements, and its shapes' provenance) are a known gap, left out for
-now: they name the routing's vias, whose names a lowering's renaming changes, so
-a finished cell's records would hash differently under renaming until the vias'
-names are resolved to their cuts before hashing. Finishing a parent changes only
-its own placements, leaving frozen child cells and the layout generators' caches
-alone.
+where it abuts, and its fill's setting, whether it is drawn top to bottom
+(`Cell.fingerprint`). Two cells that differ only there would otherwise be one,
+the first placed, and the parent would fill, reserve or abut by its settings for
+both. The other records that a parent reads of a placed cell (the cut checks',
+the rows' and the sign-off's statements, and its shapes' provenance) are a known
+gap, left out for now: they name the routing's vias, whose names a lowering's
+renaming changes, so a finished cell's records would hash differently under
+renaming until the vias' names are resolved to their cuts before hashing.
+Finishing a parent changes only its own placements, leaving frozen child cells
+and the layout generators' caches alone.
 
 This replaces the process-wide `_block_cells` registry: sweep workers can check
 several variants, and a previous layout, successful or failed, must not
@@ -2456,13 +2457,13 @@ such as a strap from the bottom edge to the top (layout.md, "Pins"; routing.md,
 "A column's `pin` says which of its metal is the pin: ..."). A stick diagram's
 parent joins its row of cells' pins with its own routing: a wire on a pin's
 layer continuing it from outside the cell, or a via that lands on it from a
-layer that the cell leaves open, whose pad the pin holds (routing.md, "A wire or
-a strap lands on a row of cells' pins as on a passive row's ..." and "A block
-whose pins a parent lands on draws its pin columns a via's pad wide, ..."). (The
-rows engine put every port's pin on an `m3` column over the cell's height.)
-`finish` checks that every pin is on its net's metal: its net's shapes on its
-layer cover it, one or several, as a stick diagram's tap rail exported to both
-edges is one pin over its pieces to the edges and the rows' rail between
+metal of `m1` to `m5` over the cell, whose pad the pin holds (routing.md, "A
+wire or a strap lands on a row of cells' pins as on a passive row's ..." and "A
+block whose pins a parent lands on draws its pin columns a via's pad wide,
+..."). (The rows engine put every port's pin on an `m3` column over the cell's
+height.) `finish` checks that every pin is on its net's metal: its net's shapes
+on its layer cover it, one or several, as a stick diagram's tap rail exported to
+both edges is one pin over its pieces to the edges and the rows' rail between
 (routing.md, "A tap rail's `pin = True` with both edges in its `to` is one pin
 ..."). *Rejected:* pins at points (a parent's wire must then go to that point,
 around whatever is in the way); a general router for blocks of blocks (not
@@ -2658,11 +2659,10 @@ it at any height, with a via.
 
 Abutting neighbours' rails meet at the same height, which the parent's placement
 gives them; a strap's place along the edge, like a pin's, is stated where a
-parent's grid must line up with it. The parent's grid uses `m4` where a child
-leaves it open, clear of the capacitors' plates ("Pins are the ports of a
-block's cell, on its edges' reach"). A stick diagram takes a rail on to the edge
-with its `to` and exports it with its `pin`, and a strap by a column beside it
-with `pin = True`
+parent's grid must line up with it. The parent's grid uses `m4` over a child,
+clear of the capacitors' plates ("Pins are the ports of a block's cell, on its
+edges' reach"). A stick diagram takes a rail on to the edge with its `to` and
+exports it with its `pin`, and a strap by a column beside it with `pin = True`
 ([stick_format.md, Edges and pins](../../stick_format.md#edges-and-pins)).
 *Rejected:* supplies as signal pins over the cell's height (a parent's wire then
 runs over the cell, and every block's supply columns cost a column each); a ring
@@ -2705,34 +2705,39 @@ doesn't hold); on `m1` to `m5` a short with the block's own shapes is the
 connection check's, and a space to them DRC's, and the lowering keeps the
 routing its space from a cell's own shapes there (routing.md, "A row of cells'
 cells' own shapes on `m1` to `m5` are objects of their layer and their net,
-..."), as proposals/fill_under_parents.md's step 2 brought in. One metal stays
-held where the block fills it: within a block that draws a MIM capacitor, on the
-capacitor's bottom plate's metal, a parent's shape stands only on the block's
-own shapes and pins there, beyond the ring, which `finish` checks as it checks
-diffusion (`over_reserved`'s `plates`), in words of the plate. A parent's metal
-of the plate's there would join the plate to other metal of its layer, another
-block's capacitor's plate among it, into one plate, which gf180mcuD's MIMTM.11
-caps at 10,000 um^2 of top plate on one merged Metal4: the review of step 2
-joined two placed 75 um capacitors' plates through both blocks, from pins inside
-them, which main's row bound had refused, and DRC failed MIMTM.11 alone
+..."), as proposals/done/fill_under_parents.md's step 2 brought in. One metal
+stays held where the block fills it: within a block that draws a MIM capacitor,
+on the capacitor's bottom plate's metal, a parent's shape stands only on the
+block's own shapes and pins there, beyond the ring, which `finish` checks as it
+checks diffusion (`over_reserved`'s `plates`), in words of the plate. A parent's
+metal of the plate's there could join the plate to other metal of its layer,
+another block's capacitor's plate among it, into one plate, which gf180mcuD's
+MIMTM.11 caps at 10,000 um^2 of top plate on one merged Metal4: the review of
+step 2 joined two placed 75 um capacitors' plates through both blocks, from pins
+inside them, which main's row bound had refused, and DRC failed MIMTM.11 alone
 (passives_check_test's
 `test_a_parents_metal_joins_no_placed_bottom_plates_within_their_blocks`). As in
 main, a parent may still join two plates through pins at the blocks' edges,
 outside them, where nothing but DRC checks the plates' total area. Since step 2
 such a join may also cross another block between them, as a wide resistor, to
 those edge pins, which main's reservation refused over that block; DRC fails
-MIMTM.11 there alike, as the review of step 2 found. Nothing holds a block that
-leaves the plate's metal open, as `rc` leaves m3 and m4. *Rejected:* the
-lowering's reservation of the plate's metal restored whole, with its candidates
-for the order completion (the refusal alone holds what main held, and no layout
-routes there to steer); a check of MIMTM.11's area on the parent's merged metal
-(no figure of the descriptor gives it, and main had none). Until its step 3, a
-block may still leave a layer open with a stick diagram's or a procedural
-layout's `leave_open` statement, which its drawing states so, none by default:
-no squares and no mark there, so that a parent's fill may stand over it, which
-the block's results leave out and its sign-off says; a layer that a mark keeps
-with another opens both, and a block leaves open only what every block that it
-places leaves open too (`fill_exclusion::open_over_blocks`). Where a block
+MIMTM.11 there alike, as the review of step 2 found. Until step 3 a block that
+left the plate's metal open was exempt, as in main; no block leaves a layer open
+now, so the hold reaches every block that draws a MIM capacitor, and the
+passives fixture's `two_rc`, `rc_and_r` and `crossed`, whose ports' tracks ran
+on m4 over `rc` while it left m3 and m4 open, run them on m5 on gf180mcuD, where
+m4 is the plate's metal (on sky130A, whose plate is on m3, they stay on m4).
+*Rejected:* the lowering's reservation of the plate's metal restored whole, with
+its candidates for the order completion (the refusal alone holds what main held,
+and no layout routes there to steer); a check of MIMTM.11's area on the parent's
+merged metal (no figure of the descriptor gives it, and main had none). No block
+leaves a layer open: every block has its fill and its marks on every layer that
+the PDK fills, in its own GDS and over its box in every placement, and states
+nothing for its parents. Step 3 took away the statement, a stick diagram's or a
+procedural layout's, by which a block left a layer open, with no squares and no
+mark there, and the rule that a block leaves open only what every block that it
+places leaves open too (`fill_exclusion::open_over_blocks`); the inverter, which
+left `m3` and `m4` open for the buffer, gained its marks there. Where a block
 declares mirror images, its fill is its own image across the axis, and across
 the middle row too where its layout is its own image top to bottom as a whole
 (`Fill.mirrored`, `Cell.top_to_bottom`): a stick diagram of one frame with a
@@ -2807,14 +2812,17 @@ RES_MK keeps dummy poly2 19.7 µm off); a parent's shape over a block's metal
 fill refused, a parent routing over a block only on the layers that the block
 leaves open (the block had to foresee its parents, leaving a layer open for good
 and for every parent, the statement cascading down a hierarchy:
-proposals/fill_under_parents.md, "Why"); fill mirrored across the middle row for
-every mirrored block (it cost the DAC comparator all its own fill on gf180mcuD,
-and the sky130A blocks 20 % to 100 % of their metal fill by layer); a diagram's
-cell left unmarked (the mirror bank drawn from its diagram filled m4 unlike
-under and over its output crossing, and failed sky130A's symmetry check,
-C(outa,vss)/C(outb,vss) 1.047/1.132 fF against a limit of 0.021 on the
-difference, where marked it reads 1.038/1.038 at no cost in area); the mark
-derived in Python from the diagram's text (the expansion reads the symmetry
+proposals/done/fill_under_parents.md, "Why"); that statement kept beside the
+rule that a block's fill gives way (nothing would need it, and the cascade and
+the lowering's two readings of a cell would stay:
+proposals/done/fill_under_parents.md, "Not chosen"); fill mirrored across the
+middle row for every mirrored block (it cost the DAC comparator all its own fill
+on gf180mcuD, and the sky130A blocks 20 % to 100 % of their metal fill by
+layer); a diagram's cell left unmarked (the mirror bank drawn from its diagram
+filled m4 unlike under and over its output crossing, and failed sky130A's
+symmetry check, C(outa,vss)/C(outb,vss) 1.047/1.132 fF against a limit of 0.021
+on the difference, where marked it reads 1.038/1.038 at no cost in area); the
+mark derived in Python from the diagram's text (the expansion reads the symmetry
 statements, and the rule would be in two languages).
 
 **A placed block's fill gives way to the metal that its placers draw over it: it
@@ -2834,9 +2842,9 @@ in its placer's own layout, then in its placer's placer's, and so on. So a
 square that one level leaves out can't return at the next, where the generator,
 with more in view, may place squares that it left out before, as SkyWater's
 style placed 14 and 42 squares that the blocks' own fill hadn't in the probe of
-proposals/fill_under_parents.md. The generator applies its own distances, on the
-layers that it reads, so the rule needs no figure of the descriptor's; the
-shapes are cut to the box, and what stands outside the box is the ring's
+proposals/done/fill_under_parents.md. The generator applies its own distances,
+on the layers that it reads, so the rule needs no figure of the descriptor's;
+the shapes are cut to the box, and what stands outside the box is the ring's
 business, as before. A pruning run fills the frame of the block's own run, as a
 frame of the generator's fixes its lattice (GF180MCU's `fill_all.rb` takes it
 from the top cell's box): the frame is taken from the cell and the block's own
@@ -2955,49 +2963,47 @@ off-centre block, its squares go singly across the axis, each still with its
 image across the middle row where the block mirrors across it. The marks stay
 whole over the box on every layer, so that a parent's fill and a chip's keep off
 it, and the room beside a parent's wire that the removed squares leave stays
-empty. A layer that a block leaves open is as before (`leave_open`): no squares
-there in any run, and no mark. Every existing layout's flat polygons stayed the
-same when the rule came in (proposals/fill_under_parents.md, step 1): no parent
-draws metal near a square of its blocks today. *Rejected:* removing the squares
-within a distance of the descriptor's from the shapes (it gave the same squares
-in the probe, but needs the generator's distances and layers as new figures,
-which could drift from it); each placer's polygon clipped to the box with its
-crossing points rounded, cut into pieces where it passed a boundary's 199
-vertices, and imaged piece by piece (the review of step 1 found a point that
-depended on the polygon's winding, a concave polygon whose two windings gave two
-keys, slivers of 84 nm² that the rounded pieces added, a comb clipped to a box
-of 1 nm whose rounded contour held 260 vertices, and a mirrored shape whose
-piece left of the axis lost its image where the cut fell on it); a rectangle for
-each polygon's cell, unmerged (two drawings of one region would give two keys);
-the union's maximal horizontal strips, each row cut at every rectangle's y (the
-review found 2,000 wires with staggered starts gave 2,001,000 rectangles, as
-each start cut every run into another row) and a polygon's cells found by
-testing each cell of its grid against every edge (2,000 staircases of 192
-vertices, each one cell in the box, took 3.8 s); each polygon's slabs, by the
-even-odd rule, then their union (a boundary traced twice, which KLayout and
-Magic read as solid metal, was left out, keeping 113 squares over it on GF180MCU
-and 150 on SKY130 in the review's specimen, and 2,000 combs whose staircase cut
-every tooth at each step made 2.39 million rectangles before their union made
-144,000 of them); old and new runs matched run by run, each against every other
-(two banks of 32,000 wires meeting at one row took 233 ms); every shape's
-winding summed in one sweep, each turned anticlockwise (a boundary whose loops
-wind against each other cancelled another shape's metal, and windings of both
-signs made the tree descend to every column, 1.58 s for 20,000 shapes); the
-frame taken from the placers' metal and its images too (a part's image widened
-it, and GF180MCU's scripts gave other dummy diffusion); the generator's fill
-with the shapes in view alone (on sky130A it holds squares that the block was
-never qualified with); each level's own shapes alone in view, rather than its
-and those below (a square that the level below left out could return; no real
-generator was found to give back, with more metal in view, a square of the
-block's own that it left out with less, in 1,266 pairs of a middle and a top
-wire tried on both PDKs, so the fill's tests hold the intersection at each level
-with a fake generator that does); holes in the marks where squares were removed
-(a chip's fill could land inside the block, out of its results); pruning the
-dummy diffusion and dummy poly2 square by square (a dummy poly2 could lose its
-dummy COMP, against DPF.1); pruning inside the block's shared cell (every
-placement would lose the squares that any one placement's parent removes); the
-shapes of the parent's whole hierarchy beside the way (no other block's shape
-stands inside the box, as boxes don't overlap).
+empty. Every existing layout's flat polygons stayed the same when the rule came
+in (proposals/done/fill_under_parents.md, step 1): no parent draws metal near a
+square of its blocks today. *Rejected:* removing the squares within a distance
+of the descriptor's from the shapes (it gave the same squares in the probe, but
+needs the generator's distances and layers as new figures, which could drift
+from it); each placer's polygon clipped to the box with its crossing points
+rounded, cut into pieces where it passed a boundary's 199 vertices, and imaged
+piece by piece (the review of step 1 found a point that depended on the
+polygon's winding, a concave polygon whose two windings gave two keys, slivers
+of 84 nm² that the rounded pieces added, a comb clipped to a box of 1 nm whose
+rounded contour held 260 vertices, and a mirrored shape whose piece left of the
+axis lost its image where the cut fell on it); a rectangle for each polygon's
+cell, unmerged (two drawings of one region would give two keys); the union's
+maximal horizontal strips, each row cut at every rectangle's y (the review found
+2,000 wires with staggered starts gave 2,001,000 rectangles, as each start cut
+every run into another row) and a polygon's cells found by testing each cell of
+its grid against every edge (2,000 staircases of 192 vertices, each one cell in
+the box, took 3.8 s); each polygon's slabs, by the even-odd rule, then their
+union (a boundary traced twice, which KLayout and Magic read as solid metal, was
+left out, keeping 113 squares over it on GF180MCU and 150 on SKY130 in the
+review's specimen, and 2,000 combs whose staircase cut every tooth at each step
+made 2.39 million rectangles before their union made 144,000 of them); old and
+new runs matched run by run, each against every other (two banks of 32,000 wires
+meeting at one row took 233 ms); every shape's winding summed in one sweep, each
+turned anticlockwise (a boundary whose loops wind against each other cancelled
+another shape's metal, and windings of both signs made the tree descend to every
+column, 1.58 s for 20,000 shapes); the frame taken from the placers' metal and
+its images too (a part's image widened it, and GF180MCU's scripts gave other
+dummy diffusion); the generator's fill with the shapes in view alone (on sky130A
+it holds squares that the block was never qualified with); each level's own
+shapes alone in view, rather than its and those below (a square that the level
+below left out could return; no real generator was found to give back, with more
+metal in view, a square of the block's own that it left out with less, in 1,266
+pairs of a middle and a top wire tried on both PDKs, so the fill's tests hold
+the intersection at each level with a fake generator that does); holes in the
+marks where squares were removed (a chip's fill could land inside the block, out
+of its results); pruning the dummy diffusion and dummy poly2 square by square (a
+dummy poly2 could lose its dummy COMP, against DPF.1); pruning inside the
+block's shared cell (every placement would lose the squares that any one
+placement's parent removes); the shapes of the parent's whole hierarchy beside
+the way (no other block's shape stands inside the box, as boxes don't overlap).
 
 **What the fill writes is one hierarchy of fill cells: no drawn cell but the
 top's places a fill cell, and the top's fill cell places every placement's.**

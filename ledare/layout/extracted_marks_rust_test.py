@@ -42,7 +42,7 @@ class MarksTest(unittest.TestCase):
             "--device=X0,-1795,1718",
             "--device=XX1.M2,250,100",
             "--estimated=4,6,0.05234159876",
-            "--own-fill=1203,2,m3,m4",
+            "--own-fill=1203,2",
         )
         self.assertEqual(marks.extracted_from(spice), sha)
         self.assertEqual(
@@ -56,7 +56,7 @@ class MarksTest(unittest.TestCase):
         self.assertEqual(
             marks.estimated_squares(spice), marks.EstimatedSquares(4, 6, 0.0523416)
         )
-        self.assertEqual(marks.own_fill(spice), marks.OwnFill(1203, 2, ("m3", "m4")))
+        self.assertEqual(marks.own_fill(spice), marks.OwnFill(1203, 2))
 
     def test_a_netlist_without_the_optional_marks(self) -> None:
         spice = _written("--sha=ab", "--own-fill=0,0")
@@ -71,18 +71,17 @@ class MarksTest(unittest.TestCase):
         fields, its ohms to six digits as Python's `g` writes them, and of
         those that extracted_marks_test.py and resting_test.py write as
         literals; each netlist whole, its lines in order."""
-        for estimated, total, ohms, squares, stated, opened, written in (
+        for estimated, total, ohms, squares, stated, written in (
             (
                 4,
                 6,
                 0.05234159876,
                 1203,
                 2,
-                ("m3", "m4"),
                 (
                     "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a "
                     "terminal\n",
-                    "* ledare: own fill 1203 squares, 2 stated exclusions, open m3 m4\n",
+                    "* ledare: own fill 1203 squares, 2 stated exclusions\n",
                 ),
             ),
             (
@@ -91,7 +90,6 @@ class MarksTest(unittest.TestCase):
                 0.0,
                 0,
                 0,
-                (),
                 (
                     "* ledare: estimated squares 0 of 6, at most 0 ohms a terminal\n",
                     "* ledare: own fill 0 squares, 0 stated exclusions\n",
@@ -103,11 +101,10 @@ class MarksTest(unittest.TestCase):
                 1234567.0,
                 7,
                 0,
-                ("Metal5",),
                 (
                     "* ledare: estimated squares 1 of 1, at most 1.23457e+06 ohms a "
                     "terminal\n",
-                    "* ledare: own fill 7 squares, 0 stated exclusions, open Metal5\n",
+                    "* ledare: own fill 7 squares, 0 stated exclusions\n",
                 ),
             ),
             (
@@ -116,11 +113,10 @@ class MarksTest(unittest.TestCase):
                 0.0523416,
                 120,
                 2,
-                ("m3", "m4"),
                 (
                     "* ledare: estimated squares 2 of 6, at most 0.0523416 ohms a "
                     "terminal\n",
-                    "* ledare: own fill 120 squares, 2 stated exclusions, open m3 m4\n",
+                    "* ledare: own fill 120 squares, 2 stated exclusions\n",
                 ),
             ),
             (
@@ -129,11 +125,10 @@ class MarksTest(unittest.TestCase):
                 0.0523416,
                 5,
                 0,
-                ("li", "m1"),
                 (
                     "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a "
                     "terminal\n",
-                    "* ledare: own fill 5 squares, 0 stated exclusions, open li m1\n",
+                    "* ledare: own fill 5 squares, 0 stated exclusions\n",
                 ),
             ),
         ):
@@ -141,7 +136,7 @@ class MarksTest(unittest.TestCase):
                 spice = _written(
                     "--sha=ab",
                     f"--estimated={estimated},{total},{ohms!r}",
-                    f"--own-fill={','.join([str(squares), str(stated), *opened])}",
+                    f"--own-fill={squares},{stated}",
                 )
                 self.assertEqual(
                     spice.splitlines(keepends=True),

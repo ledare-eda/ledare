@@ -34,7 +34,4 @@ layout(
             ],
         ),
     ],
-    statements = [
-        leave_open("m4", why = "the chain's tracks run over it on m4"),
-    ],
 )

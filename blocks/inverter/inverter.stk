@@ -69,14 +69,6 @@ layout(
     ],
     statements = [
         abut("left", "right"),
-        leave_open(
-            "m3",
-            "m4",
-            why = """
-                a chain of inverters, the buffer's, runs its supplies and its stages' joins over
-                them on m3 and m4
-            """,
-        ),
         single_cuts(["vdd"], when = gf180),
         single_cuts(["a", "vdd"], when = sky130 and well_tap),
     ],

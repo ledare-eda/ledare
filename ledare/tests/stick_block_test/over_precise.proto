@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The parameters of the block that routes over a placed block's precise pair
-// on a layer that the block leaves open: its child's, which the build fills
+// on m4: its child's, which the build fills
 // in from its target (`children` in BUILD.bazel), and which statement it
 // makes of the pair's group by its members' paths.
 

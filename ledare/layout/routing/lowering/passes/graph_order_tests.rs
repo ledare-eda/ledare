@@ -44,7 +44,7 @@ fn a_holder_compares_areas_across_the_full_coordinate_range() {
 
 #[test]
 fn an_object_of_no_layer_holds_no_shape_though_it_comes_first() {
-    // A row of cells' bound where every cell leaves every layer open, and
+    // A row of cells' bound that stands for no layer, and
     // its cell's m3 plate, one rectangle: the bound comes first by its
     // native key, but stands for no layer, so the plate's object holds the
     // plate's shape; an ordinary bound there holds it.

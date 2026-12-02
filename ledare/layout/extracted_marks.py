@@ -31,12 +31,10 @@ _ESTIMATED_COUNT = re.compile(r"(\d+) of (\d+), at most (\S+) ohms a terminal")
 # How many squares of the block's own fill (ledare/layout/fill/fill.py) the
 # extraction took out as floating conductors (ledare/layout/floating.py),
 # and how many areas the block's cells state fill-sensitive, which keep the
-# fill out, and the fill layers that it leaves open (see `own_fill`): "*
-# ledare: own fill 1203 squares, 2 stated exclusions, open m3 m4".
+# fill out (see `own_fill`): "* ledare: own fill 1203 squares, 2 stated
+# exclusions".
 OWN_FILL = "* ledare: own fill "
-_OWN_FILL_COUNT = re.compile(
-    r"(\d+) squares, (\d+) stated exclusions(?:, open (\S+(?: \S+)*))?"
-)
+_OWN_FILL_COUNT = re.compile(r"(\d+) squares, (\d+) stated exclusions")
 
 
 @dataclass(frozen=True)
@@ -89,13 +87,11 @@ def device_points(spice: str) -> dict[str, tuple[int, int]]:
 @dataclass(frozen=True)
 class OwnFill:
     """Of an extracted netlist, how many squares of the block's own fill
-    the extraction took out as floating conductors, how many areas the
-    block's cells state fill-sensitive, and the fill layers that it leaves
-    open, by name."""
+    the extraction took out as floating conductors, and how many areas the
+    block's cells state fill-sensitive."""
 
     squares: int
     stated: int
-    open: tuple[str, ...] = ()
 
 
 def own_fill(spice: str) -> OwnFill | None:
@@ -106,8 +102,7 @@ def own_fill(spice: str) -> OwnFill | None:
             match = _OWN_FILL_COUNT.fullmatch(line.removeprefix(OWN_FILL))
             if match is None:
                 raise ValueError(f"not an own fill's line: {line}")
-            opened = tuple(match.group(3).split()) if match.group(3) else ()
-            return OwnFill(int(match.group(1)), int(match.group(2)), opened)
+            return OwnFill(int(match.group(1)), int(match.group(2)))
     return None
 
 

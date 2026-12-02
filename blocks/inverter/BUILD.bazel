@@ -133,6 +133,17 @@ filegroup(
     ],
 )
 
+# The GDS that the build filled on each PDK, whose marks
+# inverter_stick_test holds over the cell's box on m3 and m4.
+[
+    filegroup(
+        name = "inverter_%s_gds_for_framework_tests" % pdk,
+        srcs = [":inverter_%s.gds" % pdk],
+        visibility = ["//framework_tests/private:__pkg__"],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
 # The descriptors of the inverter's messages and the condition's.
 descriptor_set(
     name = "inverter_format_descriptors",

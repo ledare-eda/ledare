@@ -13,21 +13,17 @@
 #
 # unit, 2000 by 2400 nm: an n-well over its top half; its vss and vdd m1
 # rails along its bottom and its top, from its left edge to its right, each
-# a pin, rails; an m2 wire of port a, on a layer that it fills, a pin at its
-# left edge; an m2 wire and an m3 square of its own net n; and an m3 column
-# of y, on a layer that it leaves open, pinned at its top. It leaves m3 and
-# m4 open.
+# a pin, rails; an m2 wire of port a, a pin at its left edge; an m2 wire and
+# an m3 square of its own net n; and an m3 column of y, pinned at its top.
 #
 # double, 4500 by 2800 nm: unit as U1 at the origin and as U2 2500 nm to its
 # right, U1's y its own net m, which U2's a is too; an m4 wire of y over both,
 # from its left edge to its right, its y pin, a rail; U1's a pin as its a
-# pin, and U1's rails' ends as its vss and vdd pins. It leaves m3 and m4
-# open, as its units do.
+# pin, and U1's rails' ends as its vss and vdd pins.
 #
 # wide, 4000 by 4400 nm: an m3 plate of y, 4 um wide, which the wide-metal
 # rule holds further from other m3 on sky130A, with a via3 to an m4 pad, its
-# y pin, both on layers that it leaves open, m3 and m4, a cut between them;
-# and two pins of a at one place, on m2 and on m3.
+# y pin, a cut between them; and two pins of a at one place, on m2 and on m3.
 
 cells {
   name: "double"
@@ -58,10 +54,6 @@ cells {
       net: "vdd"
       layer: "m1"
       rect { x0: 0 y0: 2100 x1: 300 y1: 2400 }
-    }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's joins run over it"
     }
   }
 }
@@ -122,10 +114,6 @@ cells {
       layer: "m3"
       rect { x0: 1500 y0: 1800 x1: 1800 y1: 2100 }
     }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's joins run over it"
-    }
   }
 }
 cells {
@@ -170,10 +158,6 @@ cells {
       net: "a"
       layer: "m3"
       rect { x0: 0 y0: 4200 x1: 600 y1: 4400 }
-    }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's joins run over it"
     }
   }
 }

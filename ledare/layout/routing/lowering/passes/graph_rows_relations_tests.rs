@@ -3128,8 +3128,7 @@ fn an_order_keeps_nothing_from_an_object_that_stands_for_no_layer() {
 
 #[test]
 fn an_order_keeps_a_wide_wires_space_from_a_cells_shape_and_a_bound_and_their_own() {
-    // The row of cells' shapes on m3, which its cells leave open
-    // (testdata/cells.txtpb): X1's 0.3 um wide, its own space m3's, 0.3
+    // The row of cells' shapes on m3 (testdata/cells.txtpb): X1's 0.3 um wide, its own space m3's, 0.3
     // um, and X2's 3.2 um wide, past sky130A's wide width on m3, 3.000 um,
     // its own space the wide metal's, 0.4 um. A wire on m3 ordered right of
     // one, pinned `gap` from its right edge, `half` either side of its

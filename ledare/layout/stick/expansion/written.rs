@@ -8,8 +8,8 @@
 //! picture's expansion names them (`_spacings`, `_widths`, `_same_metals`);
 //! the layout's statements that the caller states, each of
 //! [`crate::statements::stated`] but those that the rows draw by, which
-//! `stick_declarations` gives; the cell's abutting edges, its pins' places
-//! and the layers that it leaves open; of rows of cells, the pins that a
+//! `stick_declarations` gives; the cell's abutting edges and its pins'
+//! places; of rows of cells, the pins that a
 //! `pass_through` passes, each `meet`'s two sets of pins and each
 //! `exclude_fill`'s instances, which the caller draws, checks and states;
 //! and the vias' cuts that the joins state, by the vias' names in the graph.
@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use buffa::{EnumValue, MessageField};
-use cell_rust_proto::ledare::{OpenLayers, RelaxationStatement};
+use cell_rust_proto::ledare::RelaxationStatement;
 use expansion_rust_proto::ledare::stick::{FillExclusion, Meeting, PassedPin};
 use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
 use parameters_rust_proto::ledare::{EdgePin, SingleCuts};
@@ -33,13 +33,12 @@ use super::{Expander, all_straps, origin};
 use crate::statements::{SINGLE_CUTS_WHY, draws_rows, stated};
 
 /// What the statements give beside the graph: the layout's statements, the
-/// abutting edges, the pins' places and the layers left open; and of rows
-/// of cells, the pins passed through, the meets and the fill's exclusions.
+/// abutting edges and the pins' places; and of rows of cells, the pins
+/// passed through, the meets and the fill's exclusions.
 pub(super) struct Written {
     pub statements: Vec<Statement>,
     pub abut: Vec<String>,
     pub pins_at: Vec<EdgePin>,
-    pub open_layers: Vec<OpenLayers>,
     pub passed: Vec<PassedPin>,
     pub meets: Vec<Meeting>,
     pub fill_exclusions: Vec<FillExclusion>,
@@ -54,7 +53,6 @@ impl Expander<'_> {
             statements: Vec::new(),
             abut: Vec::new(),
             pins_at: Vec::new(),
-            open_layers: Vec::new(),
             passed: Vec::new(),
             meets: Vec::new(),
             fill_exclusions: Vec::new(),
@@ -132,13 +130,6 @@ impl Expander<'_> {
                     if let Some(statement) = self.no_end_pads_at(written, nets, layers, at) {
                         found.statements.push(statement);
                     }
-                }
-                StatementKind::LeaveOpen { layers } => {
-                    found.open_layers.push(OpenLayers {
-                        layers: layers.clone(),
-                        why: written.why.clone().unwrap_or_default(),
-                        ..Default::default()
-                    });
                 }
                 StatementKind::PassThrough { rows, ports } => {
                     for port in ports {

@@ -10,8 +10,8 @@ mirrored and turned as the row says, centred on the axis, a lone cell with
 an axis of its own on it, and a mirrored row's halves mirror images about
 it; rows that a meet joins edge to edge, their pins touching; their pins as
 the row's contacts, on the layout's nets, rails where they span their cells
-edge to edge; their bound by layer and their shapes on the layers that they
-leave open; their placements; their place among the rows, outside wells; a
+edge to edge; their bound by layer and their shapes on the routing's metals;
+their placements; their place among the rows, outside wells; a
 layout's request of them, which carries its children's cells and the
 modules below its own (inputs.py); and a subcell of the layout's stick
 diagram, alone in its row (testdata/subcell_chain.txtpb), which the request
@@ -260,9 +260,8 @@ class PlacementTest(unittest.TestCase):
                 self.assertEqual([r.width for r in boxes], [2000, 2000])
                 self.assertLessEqual(boxes[0].x1, boxes[1].x0)
                 self.assertEqual(Rect.bounding(boxes), box)
-                # Its bound stands for none of the routing's metals, which
-                # every cell leaves open, as a parent routes over a block on
-                # them, where the cells' own shapes are objects of their layer
+                # Its bound stands for none of the routing's metals, as a
+                # parent routes over a block on them, where the cells' own shapes are objects of their layer
                 # and the layout's nets.
                 layers = found.object_layers[placed.obstacle]
                 for metal in ("m1", "m2", "m3", "m4", "m5"):
@@ -364,11 +363,13 @@ class PlacementTest(unittest.TestCase):
                     ),
                 )
 
-    def test_several_pins_of_a_port_and_the_shapes_on_open_layers(self) -> None:
+    def test_several_pins_of_a_port_and_the_shapes_on_the_routing_metals(
+        self,
+    ) -> None:
         # wide's two pins of a, at one place on m2 and m3, are two contacts
         # in its cell's order; its m3 plate, 4 um wide, keeps the wide-metal
-        # rule's space of its own, and its via3, between the layers that it
-        # leaves open, is an object of that layer.
+        # rule's space of its own, and its via3, between m3 and m4, is an
+        # object of that layer.
         tech = testing.tech("sky130A")
         stages = testing.instances("X4", name="stages")
         found = _place(tech, (stages,))
@@ -445,36 +446,12 @@ class PlacementTest(unittest.TestCase):
             "(rows/seams.rs)",
         )
 
-    def test_a_bound_of_cells_that_leave_every_layer_open_stands_for_none(self) -> None:
-        # unit leaves every layer that the PDK draws open: the row's bound
-        # stays, its box its cells', and stands for no layer, which its
-        # empty layers can't say alone.
-        tech = testing.tech("gf180mcuD")
-        cells = _libraries(tech.pdk.name)
-        (unit,) = cells[1].cells
-        opened = unit.geometry.open_layers[0].layers
-        del opened[:]
-        opened.extend(layer.name for layer in tech.pdk.descriptor.layout.layers)
-        stages = testing.instances("X1", name="stages")
-        found = _place(tech, (stages,), cells)
-        self.assertEqual(found.no_layers, frozenset({"row.stages"}))
-        self.assertEqual(found.object_layers.get("row.stages", ()), ())
-        self.assertEqual(found.objects["row.stages"], found.row(stages).envelope)
-
-    def test_every_cell_leaves_the_routing_metals_open_whatever_it_states(
-        self,
-    ) -> None:
-        # unit given m3 to fill, wide leaving it open: the row's bound stands
-        # for m3 neither way, and each cell's m3 shapes are objects of their
-        # own, as a parent routes over a block on m1 to m5, whose fill gives
-        # way to it.
+    def test_the_routing_metals_of_every_cell_are_objects(self) -> None:
+        # The row's bound stands for no m3, and each cell's m3 shapes are
+        # objects of their own, as a parent routes over a block on m1 to m5,
+        # whose fill gives way to it.
         tech = testing.tech("sky130A")
         cells = _libraries(tech.pdk.name)
-        (unit,) = cells[1].cells
-        opened = unit.geometry.open_layers[0].layers
-        kept = [layer for layer in opened if layer != "m3"]
-        del opened[:]
-        opened.extend(kept)
         stages = testing.instances("X1 X4", name="stages")
         found = _place(tech, (stages,), cells)
         self.assertNotIn("m3", found.object_layers["row.stages"])
@@ -757,14 +734,13 @@ class SubcellTest(unittest.TestCase):
         with self.assertRaisesRegex(RowsError, "chain is no instance of the schematic"):
             placed([])
 
-    def test_a_subcells_row_gives_the_subcells_box_and_leaves_its_metals_open(
+    def test_a_subcells_row_gives_the_subcells_box_and_none_of_its_metals(
         self,
     ) -> None:
         # chain, of X1 at its origin and X2 2500 nm to its right, each a
-        # unit that fills m1 and m2 and leaves m3 and m4 open, upright,
-        # mirrored and turned 180: its row's bound gives chain's box, the
-        # row's, and stands for none of the routing's metals, as every cell
-        # leaves them open, the blocks that it places among them.
+        # unit, upright, mirrored and turned 180: its row's bound gives
+        # chain's box, the row's, and stands for none of the routing's
+        # metals, of every cell, the blocks that it places among them.
         tech = testing.tech("sky130A")
         top = _modules()["top"]
         for mirrored, turned in (((), {}), (("chain",), {}), ((), {"chain": 180})):

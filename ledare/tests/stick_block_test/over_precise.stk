@@ -3,12 +3,12 @@
 
 """
     The parent of a precise pair, X1, whose pins it passes through, and which it crosses with two
-    nets of its own, a and n, on m4, which X1 leaves open, from its bottom edge to its top: n stands
-    over M1's gate where the lowering doesn't keep it off. It states X1's group by its members'
-    paths as its parameters say. Where it states the same metal at equal coverage, or nothing and
-    says so (`unequal`), it crosses the pair with a wide column of g instead, X1's gate net, from a
-    track below X1, which stands over M2's gate alone where only the default hold places it, and a
-    and n stand beside the row.
+    nets of its own, a and n, on m4, from its bottom edge to its top: n stands over M1's gate where
+    the lowering doesn't keep it off. It states X1's group by its members' paths as its parameters
+    say. Where it states the same metal at equal coverage, or nothing and says so (`unequal`), it
+    crosses the pair with a wide column of g instead, X1's gate net, from a track below X1, which
+    stands over M2's gate alone where only the default hold places it, and a and n stand beside the
+    row.
 """
 
 waived = p().statement == "waived"

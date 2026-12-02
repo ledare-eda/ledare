@@ -165,9 +165,9 @@ class ChoicesTest(ChoicesChecks):
         # the row's band at its own.
         ground = definition(text, "ground")
         pinned = {
-            "t_g.g/m1.g.gate.0.via": occurrence(text, 49, 'gate(m1, "g")'),
-            "g_col@t_g": occurrence(text, 49, "g_col"),
-            "t_d.d/m1.d.sd.1.via": occurrence(text, 47, 'contacts(m1, "d")'),
+            "t_g.g/m1.g.gate.0.via": occurrence(text, 48, 'gate(m1, "g")'),
+            "g_col@t_g": occurrence(text, 48, "g_col"),
+            "t_d.d/m1.d.sd.1.via": occurrence(text, 46, 'contacts(m1, "d")'),
             "ground/right_end-s_col": ground,
             "ground": ground,
             "m1": definition(text, "m1"),

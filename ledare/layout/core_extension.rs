@@ -4255,9 +4255,8 @@ mod _core {
             /// cell below it, independent of the order its shapes were added
             /// in: its shapes, placements, pins, dummies and turned devices,
             /// which LVS's reference reads, and what a parent that places it
-            /// reads of it, the edges where it abuts and its fill's settings
-            /// (the layers that it leaves open, without the reasons, and
-            /// whether it is drawn top to bottom, which fill.rs reads of
+            /// reads of it, the edges where it abuts and its fill's setting
+            /// (whether it is drawn top to bottom, which fill.rs reads of
             /// every placed cell), so that two cells of one name that differ
             /// in those are different cells (`cells`), rather than one
             /// standing for both (`cell_library::fingerprint`).

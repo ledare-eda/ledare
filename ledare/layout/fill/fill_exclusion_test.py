@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Tests `exclude_fill` and `leave_open` as `finish` draws and holds them:
+"""Tests `exclude_fill` as `finish` draws and holds it:
 the PDK's fill exclusions over every MIM capacitor's bottom plate and over
 the areas that a block states, by its own fixtures, turned and mirrored too,
 and nothing else; blocks' areas merged where their fill isn't; a statement's
@@ -107,9 +107,6 @@ class _PlacedCase:
 
     def exclude_fill(self, *members: str, why: str) -> None:
         self.placed.fill_exclusions.add(members=list(members), why=why)
-
-    def leave_open(self, *layers: str, why: str) -> None:
-        self.placed.cell.open_layers.add(layers=list(layers), why=why)
 
     def add_shape(
         self,
@@ -951,36 +948,6 @@ class StatementTest(unittest.TestCase):
         case.exclude_fill("R1", why=WHY)
         with self.assertRaisesRegex(LayoutError, "R1 is drawn with R2"):
             case.finish()
-
-
-class ReservedTest(unittest.TestCase):
-    """What `leave_open` takes, as `finish` reads it."""
-
-    def test_leave_open_as_written(self) -> None:
-        """leave_open names drawn layers, once each, with a reason."""
-        base, _ = _drawn(GF)
-        name = base.block.module.name
-        cases: tuple[tuple[tuple[str, ...], str, str], ...] = (
-            ((), WHY, f"{name}: leave_open: name each layer once"),
-            (("m9",), WHY, f"{name}: leave_open: gf180mcuD draws no m9"),
-            (("m4", "m4"), WHY, f"{name}: leave_open: name each layer once"),
-            (
-                ("m4",),
-                " ",
-                f"{name}: leave_open(m4): say why the layers stay open (why=...)",
-            ),
-        )
-        for layers, why, expected in cases:
-            with self.subTest(layers=layers):
-                case = base.clone()
-                case.leave_open(*layers, why=why)
-                with self.assertRaises(LayoutError) as refused:
-                    case.finish()
-                self.assertEqual(str(refused.exception), expected)
-        opened = base.clone()
-        opened.leave_open("m4", "m5", why=WHY)
-        cell = opened.finish().cell
-        self.assertEqual(cell.opened(), {"m4", "m5"})
 
 
 if __name__ == "__main__":

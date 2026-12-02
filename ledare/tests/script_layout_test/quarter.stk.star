@@ -88,8 +88,6 @@ def one():
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
 
-    leave_open("m3", "m4", why = "a parent would join its pins from m4, over it")
-
 def layout():
     """The subcell, turned a quarter, and each of its pins passed through."""
     place_rows([cells("core", one, turned = {"one": 90})])

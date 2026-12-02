@@ -4,7 +4,7 @@
 //! Tests the fill's program (fill.rs, fill_main.rs) on a PDK, with its own
 //! generator, run as the layout's fill action runs it (fill_testing.rs): a
 //! block's fill stands inside its ring and gets the PDK's marks over its
-//! box; a layer that it leaves open gets neither; a mirrored fill is its own
+//! box; a mirrored fill is its own
 //! image across the axis, and across the middle row too where the drawing is
 //! its own image top to bottom; a mirrored fill keeps each boundary that it
 //! measures from either side (`FillLayer.boundaries`) where the boundary's
@@ -16,8 +16,9 @@
 //! dummy COMP and poly2 stay whole under a parent's metal, or the fill
 //! refuses, an off-centre mirrored block gives way in pairs in its band and
 //! singly beyond, a cell whose every placement is pruned is written pruned
-//! alone, in a GDS of one top cell, and a layer that a block leaves open
-//! stays without squares and marks, its wire taking squares beside it.
+//! alone, in a GDS of one top cell, and a parent's wire takes a block's
+//! squares on its own metal and on the metals beside it, the marks staying
+//! whole.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -170,40 +171,6 @@ fn inside_its_ring_and_marked() {
 }
 
 #[test]
-fn open_layers() {
-    // A layer left open gets no squares, and its marks none either; the
-    // others theirs.
-    let pdk = descriptor();
-    let spec = &pdk.verification.fill;
-    let plan = Plan {
-        open: BTreeSet::from(["m3".to_string()]),
-        ..Plan::default()
-    };
-    let holder = filled_alone(block(&pdk, "blk", BOX), plan).expect("filled");
-    let m3: Vec<(u16, u16)> = (spec.layers.iter())
-        .filter(|f| f.layer == "m3")
-        .map(|f| (f.gds.layer as u16, f.gds.datatype as u16))
-        .collect();
-    assert_eq!(m3.len(), 1, "one fill layer of m3");
-    let on: BTreeSet<(u16, u16)> = squares(&pdk, &holder)
-        .iter()
-        .map(|&(l, d, _)| (l, d))
-        .collect();
-    assert!(!on.contains(&m3[0]));
-    assert!(!on.is_empty());
-    let marked: BTreeSet<(u16, u16)> = holder.iter().map(|r| (r.layer, r.datatype)).collect();
-    for mark in &spec.marks {
-        let gds = (mark.gds.layer as u16, mark.gds.datatype as u16);
-        assert_eq!(
-            marked.contains(&gds),
-            !mark.keeps.iter().any(|k| k == "m3"),
-            "mark {}",
-            mark.name
-        );
-    }
-}
-
-#[test]
 fn mirrored() {
     // The fill is its own image across the axis, and none of it stands on
     // LEFT's image; across the middle row too where the plan says, none of
@@ -214,7 +181,6 @@ fn mirrored() {
         let plan = Plan {
             mirrored: true,
             across_middle,
-            ..Plan::default()
         };
         let found = squares(
             &pdk,
@@ -410,7 +376,6 @@ fn a_compound_boundary() {
             let plan = Plan {
                 mirrored: true,
                 across_middle: *across_middle,
-                ..Plan::default()
             };
             let one = boundary_fill(&pdk, boundary, &[whole], &plan).expect("filled");
             assert_eq!(
@@ -859,16 +824,12 @@ fn a_cell_whose_every_placement_is_pruned_is_one_top_cells() {
 }
 
 #[test]
-fn a_wire_on_a_layer_left_open_takes_the_squares_beside_it() {
-    // A block that leaves m3 open under a parent's m3 wire, as the inverter
-    // leaves it under the buffer's tracks: no square of m3 in the
-    // placement's fill cell, as in the block's own, the same marks, none of
-    // m3, and the wire takes squares of the metals beside it, m2 and m4.
+fn a_wire_over_a_block_takes_its_squares_on_its_metal_and_beside_it() {
+    // A parent's m3 wire over a block, as the buffer's tracks run over its
+    // inverters: the placement's fill cell holds the block's own squares
+    // less those that the wire takes on m3 and on the metals beside it, m2
+    // and m4, and the block's own marks, m3's among them.
     let pdk = descriptor();
-    let open = Plan {
-        open: BTreeSet::from(["m3".to_string()]),
-        ..Plan::default()
-    };
     let blk = block(&pdk, "blk", NESTED);
     let parent = Drawn {
         name: "p".to_string(),
@@ -879,21 +840,20 @@ fn a_wire_on_a_layer_left_open_takes_the_squares_beside_it() {
     let (alone, _) = fill_testing::filled_with(
         std::slice::from_ref(&blk),
         "blk",
-        &plans(&[("blk", open.clone())]),
+        &plans(&[("blk", Plan::default())]),
     )
     .expect("blk filled");
     let (library, removed) = fill_testing::filled_with(
         &[parent, blk],
         "p",
-        &plans(&[("blk", open), ("p", Plan::default())]),
+        &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
     )
     .expect("filled");
     let fill_cell = &removed.placements[0].fill_cell;
     assert_ne!(fill_cell, "blk_fill");
     let own = fill_of(&pdk, &alone, "blk_fill");
     let placed = fill_of(&pdk, &library, fill_cell);
-    assert!(on_layer(&pdk, &own, "m3").is_empty());
-    assert!(on_layer(&pdk, &placed, "m3").is_empty());
+    assert!(!on_layer(&pdk, &own, "m3").is_empty());
     assert!(placed.is_subset(&own));
     // The marks, but those stripped off every fill cell but the top's,
     // which the block's own layout, of which it is the top, keeps.
@@ -918,10 +878,9 @@ fn a_wire_on_a_layer_left_open_takes_the_squares_beside_it() {
     let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
         .map(|count| (count.layer.as_str(), count.polygons))
         .collect();
-    for layer in ["m2", "m4"] {
+    for layer in ["m2", "m3", "m4"] {
         assert!(lost.get(layer).is_some_and(|&n| n > 0), "{layer}: {lost:?}");
     }
-    assert!(!lost.contains_key("m3"), "{lost:?}");
 }
 
 #[test]

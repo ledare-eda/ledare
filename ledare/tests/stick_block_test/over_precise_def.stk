@@ -3,8 +3,8 @@
 
 """
     The parent of a precise pair whose subcell `core` places it and crosses it with two nets of the
-    block's own, a and n, on m4, which X1 leaves open, as over_precise.stk does, and waives X1's
-    group by its members' paths for its own column.
+    block's own, a and n, on m4, as over_precise.stk does, and waives X1's group by its members'
+    paths for its own column.
 """
 
 
