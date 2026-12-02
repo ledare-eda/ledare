@@ -213,17 +213,28 @@ fn a_descriptor_on_which_a_via_or_a_reader_would_go_wrong_unsaid_is_refused() {
     assert_eq!(
         refused(&|pdk| cut_named(pdk, "via2").below.push("m1".into())),
         Some(Error::Rules(
-            "sky130A's cuts join m1 up to both m2 and m3: a layer's cuts must join it up to one \
-             layer alone, as a via's cuts are found from its lower layer and the conductors \
-             make one chain"
+            "sky130A's cuts via1 and via2 both join m1 from below: one cut alone may, as a via's \
+             cuts are found from its lower layer and the conductors make one chain"
                 .into()
         ))
+    );
+    // Nor two cuts from m1 up to m2 alike: a via would take the first
+    // listed, whichever its cuts' regions or points name.
+    assert!(
+        refused(&|pdk| {
+            let mut alt = cut_named(pdk, "via1").clone();
+            alt.name = "via1_alt".into();
+            cuts(pdk).insert(0, alt);
+        })
+        .is_some_and(|e| e
+            .to_string()
+            .contains("cuts via1_alt and via1 both join m1 from below"))
     );
     // Nor a layer that is no conductor: a via from the plate up to m4
     // would take via4 or capm_via by their order.
     assert!(
         refused(&|pdk| cut_named(pdk, "via4").below.push("capm".into()))
-            .is_some_and(|e| e.to_string().contains("cuts join capm up to both"))
+            .is_some_and(|e| e.to_string().contains("both join capm from below"))
     );
     // Metals out of the conductors' order: a via from m1 up to m3, which
     // crosses m2, would reach m1 and m3 alone by the metals.

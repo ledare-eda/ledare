@@ -1613,25 +1613,31 @@ routing.md, "A native row's bound stands for the row's own layers."). Diffusion,
 taps, poly, a MIM capacitor's top plate and a resistor's head, which aren't
 metals, aren't conductors: a via from one draws no pad on it, as the layer's
 device draws it; `Tech::wires` adds the plate. A via draws its pads on
-conductors alone, and `Tech::stack` finds its cuts from its lower layer up.
-`finish`'s width, notch and spacing checks and the rings read the conductors,
+conductors alone, and `Tech::stack` and `Tech::cut_between` find its cuts from
+its lower layer up. Among other readers, `finish`'s width, notch, spacing and
+clearance checks, the rings and the matched cuts' sign-off read the conductors,
 the lowering, the rows and the devices step from a conductor to the next one up
 to find the cut between them, and the routing reads the layers between two
 metals from `LayoutRules.metals`. So `Tech::new` refuses a descriptor on which
 any of them would go wrong without an error: a cut that joins from below a layer
 that is no conductor, diffusion, tap, poly, capacitor's top plate or resistor's
-head; cuts that join one layer up to two others; a metal that no cut joins; cuts
-that don't make the conductors one chain, as where they leave two conductors
-that no cut joins up to, or loop; and metals that aren't conductors one after
-another in its order. *Rejected:* the layers that cuts join from above alone (a
-metal that only a cut from below reaches, as `m1` without `mcon` or `contact`,
-lost its pads and its checks without an error); every layer that cuts join but
-diffusion, taps and poly (the MIM top plate, which its capacitor draws, would be
-a routing conductor); the conductors in the order in which the cuts first name
-them (pdk.proto lists the cuts bottom up, but that doesn't order two cuts up to
-one conductor: `capm_via` listed before `via3` would put `m4` below `m3`); a
-refusal where each via is drawn (the primitives and several of the lowering's
-passes filter a via's layers, each of which would need the same check).
+head; two cuts that join one layer from below, a plate among them; a metal that
+no cut joins; cuts that don't make the conductors one chain, as where they leave
+two conductors that no cut joins up to, or loop; and metals that aren't
+conductors one after another in its order. A via stack finds its cuts by its
+lower layer alone, so two cuts from one layer are refused even where each
+capacitor names its own (`plate_cut`), as two capacitor classes on one plate
+layer with cuts up to different metals: a via from that plate would take
+whichever cut is listed first. No shipped PDK has either. *Rejected:* the layers
+that cuts join from above alone (a metal that only a cut from below reaches, as
+`m1` without `mcon` or `contact`, lost its pads and its checks without an
+error); every layer that cuts join but diffusion, taps and poly (the MIM top
+plate, which its capacitor draws, would be a routing conductor); the conductors
+in the order in which the cuts first name them (pdk.proto lists the cuts bottom
+up, but that doesn't order two cuts up to one conductor: `capm_via` listed
+before `via3` would put `m4` below `m3`); a refusal where each via is drawn (the
+primitives and several of the lowering's passes filter a via's layers, each of
+which would need the same check).
 
 **The drawers are a package of their own, ledare/layout/drawers/, after stick/
 and procedural/, whose steps they run, and depend on no target of draw/.**
