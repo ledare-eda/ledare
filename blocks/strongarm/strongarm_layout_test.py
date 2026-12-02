@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 
 """The StrongARM's layout, drawn from its stick diagram (strongarm.stk), in
 the cells that its layout actions drew, the block's, whose outputs cross on

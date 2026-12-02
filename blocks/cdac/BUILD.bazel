@@ -134,11 +134,48 @@ descriptor_set(
     ],
 )
 
-# The procedural layout script, exposed to Ledare's tests in framework_tests.
-filegroup(
-    name = "cdac_script",
-    srcs = ["cdac.stk.star"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+# The grid that the script deals: at 5 bits, the rows' declarations that the
+# build writes on each PDK, held to the Python layout's grid and its common
+# centroid's properties; from 0 to 7 bits, the host's run in the test's
+# process on sky130A, its counts and centroids, and the schematic's refusal
+# at 0. Small:
+# two files read and eight runs of the host, which places rows alone, in
+# about a second each.
+py_test(
+    name = "cdac_grid_test",
+    size = "small",
+    srcs = ["cdac_grid_test.py"],
+    args = [
+        arg
+        for pdk in _PARAMETERS_FILES
+        for arg in (
+            "--layout-script",
+            pdk,
+            "$(rlocationpaths :cdac_%s_layout_script)" % pdk,
+        )
+    ] + [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--descriptors=$(rlocationpath :cdac_parameters_descriptors)",
+        "--script=$(rlocationpath cdac.stk.star)",
+    ],
+    data = [":cdac_%s_layout_script" % pdk for pdk in _PARAMETERS_FILES] + [
+        "cdac.stk.star",
+        ":cdac_parameters_descriptors",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":cdac",
+        ":cdac_py_pb2",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic/procedural:script",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # Interactive views exposed only to framework_tests's layout_view_blocks_test

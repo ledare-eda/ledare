@@ -3,7 +3,9 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -94,6 +96,49 @@ ledare_block(
     ],
 )
 
+# The cells that its layout actions drew from its diagram, each port's pin
+# a strap over the cell's height, and other parameters drawn from its
+# diagram in the test's process: other finger counts of the pair refused
+# by its `require`, and other tail ratios drawn (preamp_layout_test.py).
+# The tests of Ledare on the diagram are
+# //framework_tests/private:preamp_stick_test.
+py_test(
+    name = "preamp_layout_test",
+    size = "small",
+    srcs = ["preamp_layout_test.py"],
+    args = [
+        "--cells=$(rlocationpath :preamp_gf180mcuD_cells.binpb)",
+        "--diagram=$(rlocationpath preamp.stk)",
+        "--descriptors=$(rlocationpath :preamp_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+    ],
+    data = [
+        "preamp.stk",
+        ":preamp_gf180mcuD_cells.binpb",
+        ":preamp_parameters_descriptors",
+        "//ledare/layout/draw",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":preamp",
+        ":preamp_parameters",
+        ":preamp_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The descriptors of the preamplifier's messages and the condition's.
 descriptor_set(
     name = "preamp_format_descriptors",
@@ -111,7 +156,7 @@ descriptor_set(
 filegroup(
     name = "preamp_diagram",
     srcs = ["preamp.stk"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 license_check(name = "license_query")

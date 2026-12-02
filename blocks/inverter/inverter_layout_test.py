@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 
 """The inverter's well tap between its rows (`well_tap_between_rows`, its
 stick diagram's `well` rail), which only a parent's variant sets, on the

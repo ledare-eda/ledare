@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:internal.bzl", "INTERNAL_BLOCKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -32,6 +33,8 @@ package(
 
 package_group(
     name = "users",
+    # And the blocks whose tests draw a block in their process
+    # (//ledare:internal.bzl, INTERNAL_BLOCKS).
     packages = [
         "-//ledare/layout/devices/...",
         "-//ledare/layout/finish/...",
@@ -42,8 +45,6 @@ package_group(
         "-//ledare/layout/statements/...",
         "-//ledare/layout/stick/...",
         "-//ledare/layout/subcells/...",
-        # Legacy block inspection tool (being drained out of blocks/).
-        "//blocks/double_tail",
         "//framework_tests/private/...",
         # The block rule, whose drawers in a tool's process run the program
         # (ledare/ledare.bzl, `_draw`).
@@ -58,7 +59,7 @@ package_group(
         # (ledare/signoff/placed_rows.py, finish_placed.py).
         "//ledare/signoff",
         "//scratch/...",
-    ],
+    ] + INTERNAL_BLOCKS,
 )
 
 # `Layout`'s own state (`DrawState` and `DrawRows` in the extension): the

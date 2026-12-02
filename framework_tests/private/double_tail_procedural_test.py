@@ -8,8 +8,8 @@ the same whatever its routing objects are called (through the shared lowering
 stand-in, `ledare/layout/routing/renaming.py`), with the dummy switches' routes
 and without them.
 
-The tests of the block's layout are in
-framework_tests/private/block_layouts/double_tail_procedural_layout_test.py.
+The block's own tests of its layout are in
+blocks/double_tail/double_tail_procedural_layout_test.py.
 
     double_tail_procedural_test --script=<rlocation> --descriptors=<rlocation>
         --host=<rlocation> --draw=<rlocation>

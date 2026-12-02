@@ -1839,12 +1839,12 @@ runfiles path that it builds to `parameters/<pdk>.txtpb`, which would read the
 file rather than the parameters that the block's targets check. `ledare_block`
 makes the library, and `ledare_variant` a variant's
 (`//blocks/buffer:inverter_x3_parameters`), with the files in its runfiles, so a
-test of the inverter's depends on it, and BUILD passes it nothing:
+test of the inverter's depends on it, and BUILD passes it no parameter file:
 
 ```starlark
 py_test(
-    name = "inverter_parameters_test",
-    srcs = ["inverter_parameters_test.py"],
+    name = "inverter_layout_test",
+    srcs = ["inverter_layout_test.py"],
     deps = [
         ":inverter",
         ":inverter_parameters",

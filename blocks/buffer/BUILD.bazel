@@ -231,12 +231,67 @@ ledare_block(
     ],
 )
 
-# The diagram, which Ledare's tests in framework_tests draw the buffer from,
-# as a specimen of a parent.
+# The range of second stages over which the stages' pins join
+# (decisions/blocks.md, "Inverter"), with each of the orders of its
+# diagram's tracks that its second stage's widths choose ("Buffer"), and
+# the stages beyond it that the buffer refuses, each drawn from its stick
+# diagram in the test's process. Its second stages, at sizes that no target
+# declares, check the diagram's drawing; they aren't uses of the inverter,
+# which would need targets (proposals/done/block_instances.md, "The rule").
+# Small: it draws the buffer eleven times, about three seconds.
+py_test(
+    name = "buffer_layout_test",
+    size = "small",
+    srcs = ["buffer_layout_test.py"],
+    args = [
+        "--cells=%s=$(rlocationpath :buffer_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in _PDKS
+    ] + [
+        "--buffer-diagram=$(rlocationpath buffer.stk)",
+        "--inverter-diagram=$(rlocationpath //blocks/inverter:inverter_diagram)",
+        "--descriptors=$(rlocationpath :buffer_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw)",
+    ],
+    data = [
+        ":buffer_%s_cells.binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        "buffer.stk",
+        ":buffer_parameters_descriptors",
+        "//blocks/inverter:inverter_diagram",
+        "//ledare/layout/draw",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":buffer",
+        ":buffer_parameters",
+        ":buffer_py_pb2",
+        "//blocks/inverter",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:errors",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The diagram, which Ledare's mismatch_units_test in framework_tests draws
+# the buffer from, as a specimen of a parent.
 filegroup(
     name = "buffer_diagram",
     srcs = ["buffer.stk"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The rate at which the inverter, the buffer and its second stage cycle
