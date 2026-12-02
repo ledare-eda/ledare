@@ -22,10 +22,8 @@ message FillRemoved {
 
 // A placement's fill.
 message PlacedFill {
-  // The placements from the top cell down to the block, outermost first,
-  // each by its instance's name, or by the cell that it places where it
-  // names none.
-  repeated string path = 1;
+  // The placements from the top cell down to the block, outermost first.
+  repeated PathStep path = 1;
   // The block's cell.
   string cell = 2;
   // The cell that holds the placement's fill and marks: the block's whole
@@ -35,6 +33,27 @@ message PlacedFill {
   // block's own fill, in the descriptor's order, how many fewer; none where
   // it holds the whole fill.
   repeated LayerCount removed = 4;
+}
+
+// A placement on the way down from the top cell to a block. Two placements
+// of one placer differ in their names, or, of one array, in their members.
+message PathStep {
+  // The instance's name, the reference's property 61, as Ledare's GDS writer
+  // names it; or the name of the cell that the reference places, where it
+  // names none.
+  string name = 1;
+  // Of a reference that is an array (an AREF), which of its placements:
+  // unset of one that isn't, so that a placement of an array's first column
+  // and row is told from a placement alone.
+  ArrayMember member = 2;
+}
+
+// A placement of an array: its column and its row, each counted from 0 at
+// the array's first placement, the reference's origin, along the array's
+// column and row vectors.
+message ArrayMember {
+  uint32 column = 1;
+  uint32 row = 2;
 }
 
 // A count of polygons on a fill layer.

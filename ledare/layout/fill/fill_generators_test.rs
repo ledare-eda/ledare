@@ -554,8 +554,7 @@ fn a_square_that_the_middle_level_removes_doesnt_return_at_the_top() {
     // is c's own; m draws an m3 wire across c, and t an m3 wire across it
     // too, through m, nearer the top. c's fill where t places it holds no
     // square that its fill in m's own layout doesn't, and each level takes
-    // some out; on sky130A the generator, with both wires in view, places
-    // squares that m's layout of c doesn't hold, which t's doesn't either.
+    // some out.
     let pdk = descriptor();
     let c = block(&pdk, "c", NESTED);
     let low = across(&pdk, "m3", (-40.0, 24.0, 40.0, 25.0));
@@ -592,7 +591,9 @@ fn a_square_that_the_middle_level_removes_doesnt_return_at_the_top() {
     let in_middle = fill_of(&pdk, &middle, &middles.placements[0].fill_cell);
     let of_c: Vec<_> = (tops.placements.iter()).filter(|p| p.cell == "c").collect();
     assert_eq!(of_c.len(), 1);
-    assert_eq!(of_c[0].path, ["X0", "X0"]);
+    let names: Vec<&str> = of_c[0].path.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["X0", "X0"]);
+    assert!(of_c[0].path.iter().all(|s| s.member.as_option().is_none()));
     let in_top = fill_of(&pdk, &top, &of_c[0].fill_cell);
     assert!(in_middle.is_subset(&own));
     assert!(
@@ -605,19 +606,45 @@ fn a_square_that_the_middle_level_removes_doesnt_return_at_the_top() {
         "m's wire takes some of c's squares"
     );
     assert!(in_top.len() < in_middle.len(), "t's wire takes more");
-    // The generator alone with both wires in view: c drawn with them.
-    let mut wired = c;
-    wired.rects.extend([low, high].map(|r| {
-        let (x0, y0, x1, y1) = r.corners;
-        let (bx0, _, bx1, _) = nm_box(NESTED);
-        rect((r.layer, r.datatype), (x0.max(bx0), y0, x1.min(bx1), y1))
-    }));
-    let generated = fill_of(
-        &pdk,
-        &fill_testing::filled(&[wired], "c", &plans(&[("c", Plan::default())])).expect("filled"),
-        "c_fill",
+    // The generator alone with wires in view: c drawn with them.
+    let generated = |wires: &[Rect]| {
+        let mut wired = c.clone();
+        wired.rects.extend(wires.iter().map(|r| {
+            let (x0, y0, x1, y1) = r.corners;
+            let (bx0, _, bx1, _) = nm_box(NESTED);
+            rect((r.layer, r.datatype), (x0.max(bx0), y0, x1.min(bx1), y1))
+        }));
+        let library =
+            fill_testing::filled(&[wired], "c", &plans(&[("c", Plan::default())])).expect("filled");
+        fill_of(&pdk, &library, "c_fill")
+    };
+    // With t's wire alone in view, the generator keeps squares of c's own
+    // that m's wire took out: t's layout of c holds none of them, as each
+    // level sees the metal of the levels below it and keeps no square that
+    // the level below left out. No real generator gives back, with more
+    // metal in view, a square of the block's own that it left out with less
+    // (none in 1,266 pairs of a middle and a top wire tried over a block,
+    // plain and mirrored, on either PDK), so a real fixture can't hold a
+    // square that only the intersection at m's level keeps out;
+    // fill_tests.rs's fake generator, which does give one back, holds that
+    // intersection (`a_square_that_one_level_leaves_out_doesnt_return_at_the_next`).
+    let above = generated(&[high]);
+    let below: BTreeSet<Key> = (own.intersection(&above))
+        .filter(|k| !in_middle.contains(k))
+        .copied()
+        .collect();
+    assert!(!below.is_empty(), "t's wire alone takes what m's took");
+    assert!(
+        below.is_disjoint(&in_top),
+        "{:?}",
+        below.intersection(&in_top)
     );
-    let more: BTreeSet<Key> = generated.difference(&in_middle).copied().collect();
+    // With both in view, on sky130A, the generator places squares that m's
+    // layout of c doesn't hold, which t's doesn't either.
+    let more: BTreeSet<Key> = generated(&[low, high])
+        .difference(&in_middle)
+        .copied()
+        .collect();
     if fill_testing::pdk_name() == "sky130A" {
         assert!(
             !more.is_empty(),

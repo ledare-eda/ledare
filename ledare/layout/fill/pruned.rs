@@ -37,9 +37,10 @@ use pdk_rust_proto::ledare::{Fill, Pdk};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    BoxNm, FillError, Key, Placed, Polygon, SUFFIX, Turn, canonical, coordinate, failed, gds_layer,
-    gdstk_real_of, open_points, placements,
+    BoxNm, FillError, Key, MOST, Placed, Polygon, SUFFIX, Turn, canonical, coordinate, failed,
+    gds_layer, gdstk_real_of, open_points, placements,
 };
+use fill_removed_rust_proto::ledare::fill::{ArrayMember, PathStep};
 
 #[cfg(test)]
 #[path = "pruned_tests.rs"]
@@ -113,12 +114,41 @@ pub(crate) fn inverted((turn, (dx, dy)): Placed) -> Placed {
 }
 
 /// A step of a way down: the placer's structure, by its index in the
-/// library, how the step is named, and where it places the next cell.
+/// library, how the step is named, of a placement of an array which of its
+/// placements, its column and its row from 0, and where it places the next
+/// cell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Step {
     pub placer: usize,
     pub name: String,
+    pub member: Option<(u32, u32)>,
     pub placed: Placed,
+}
+
+impl Step {
+    /// The step as what the fill removed names it (fill_removed.proto).
+    fn written(&self) -> PathStep {
+        PathStep {
+            name: self.name.clone(),
+            member: (self.member)
+                .map(|(column, row)| ArrayMember {
+                    column,
+                    row,
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        }
+    }
+
+    /// The step in words: its name, and of a placement of an array its
+    /// column and row, `XBANK[1,0]`.
+    fn words(&self) -> String {
+        match self.member {
+            Some((column, row)) => format!("{}[{column},{row}]", self.name),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// A placement of a block below the top cell, at any depth: its way down
@@ -143,9 +173,18 @@ impl Way {
         })
     }
 
-    /// The names of its steps, outermost first.
-    pub(crate) fn path(&self) -> Vec<String> {
-        self.steps.iter().map(|step| step.name.clone()).collect()
+    /// Its steps, outermost first, as what the fill removed names them.
+    pub(crate) fn path(&self) -> Vec<PathStep> {
+        self.steps.iter().map(Step::written).collect()
+    }
+
+    /// Its steps in words, outermost first, each after a slash:
+    /// `XM/XBANK[1,0]`.
+    pub(crate) fn words(&self) -> String {
+        (self.steps.iter())
+            .map(Step::words)
+            .collect::<Vec<_>>()
+            .join("/")
     }
 
     /// Of each level of the way, from the top down to the block's placer,
@@ -170,7 +209,7 @@ impl Way {
                         (x + back.1.0, y + back.1.1)
                     })
                     .collect();
-                if let Some(points) = clipped(&placed, box_nm) {
+                for points in pieces(&placed, box_nm) {
                     below.insert((*layer, *datatype, points));
                 }
             }
@@ -206,7 +245,9 @@ fn overlaps(a: BoxNm, b: BoxNm) -> bool {
 /// `library`, at any depth, each placement of an array apart, in the order
 /// of a walk of each structure's placements, a placement before those
 /// inside it: of each step, its instance's name (`INSTANCE_NAME_PROPERTY`),
-/// or where it names none the cell that it places. A stack of its own.
+/// or where it names none the cell that it places, and of a placement of an
+/// array its column and its row, in the order of `placements`, each row's
+/// columns in turn. A stack of its own.
 pub(crate) fn ways(
     library: &Library,
     top: &str,
@@ -245,11 +286,17 @@ pub(crate) fn ways(
             let name = (element.properties.iter())
                 .find(|p| p.attribute == INSTANCE_NAME_PROPERTY)
                 .map_or_else(|| reference.structure.clone(), |p| p.value.clone());
-            for placement in placed {
+            let columns = (reference.array).map(|array| array.columns.max(1).unsigned_abs());
+            for (k, placement) in placed.into_iter().enumerate() {
+                let member = columns.map(|columns| {
+                    let (k, columns) = (k as u32, u32::from(columns));
+                    (k % columns, k / columns)
+                });
                 let mut deeper = steps.clone();
                 deeper.push(Step {
                     placer: at,
                     name: name.clone(),
+                    member,
                     placed: placement,
                 });
                 below.push((child, deeper));
@@ -305,14 +352,48 @@ pub(crate) fn conductors(spec: &Fill) -> Result<BTreeSet<(u16, u16)>, FillError>
         .collect()
 }
 
+/// `points`, a polygon's, clipped to the closed box `box_nm` (`clipped`),
+/// in pieces of no more vertices than a GDS boundary holds as one
+/// (`MOST`): a clipped polygon of more, as a boundary of 199 vertices one of
+/// which a side cuts off, is clipped again to each half of its box, halved
+/// across its longer side, until each piece holds so few. The pieces cover
+/// what the clipped polygon covers, those of two halves meeting along the
+/// line between them.
+pub(crate) fn pieces(points: &[(i64, i64)], box_nm: BoxNm) -> Vec<Vec<(i64, i64)>> {
+    let Some(whole) = clipped(points, box_nm) else {
+        return Vec::new();
+    };
+    let (x0, y0, x1, y1) = extent_of(&whole);
+    if whole.len() <= MOST || (x1 - x0 <= 1 && y1 - y0 <= 1) {
+        return vec![whole];
+    }
+    let halves = if x1 - x0 >= y1 - y0 {
+        let middle = x0 + (x1 - x0) / 2;
+        [(x0, y0, middle, y1), (middle, y0, x1, y1)]
+    } else {
+        let middle = y0 + (y1 - y0) / 2;
+        [(x0, y0, x1, middle), (x0, middle, x1, y1)]
+    };
+    (halves.iter())
+        .flat_map(|&half| pieces(&whole, half))
+        .collect()
+}
+
 /// `points`, a polygon's, clipped to the closed box `box_nm`, as each side
 /// of the box cuts it in turn, its points from its lowest-left, turning
-/// anticlockwise (`canonical`); none where nothing of some area is left. A
-/// point where an edge that runs aslant crosses a side is rounded to the
-/// nearest nm along it.
+/// anticlockwise (`canonical`); none where nothing of some area is left. It
+/// is first turned anticlockwise, so that its inside is left of each edge
+/// whichever way it was drawn; a point where an edge that runs aslant
+/// crosses a side, of a fraction of a nm, is reckoned from the edge's ends
+/// in their order, lowest-left first, and rounded along the side away from
+/// the polygon's inside, so that it covers at least what the shape does
+/// there, whichever way the shape turns.
 pub(crate) fn clipped(points: &[(i64, i64)], box_nm: BoxNm) -> Option<Vec<(i64, i64)>> {
     let (x0, y0, x1, y1) = box_nm;
     let mut polygon = points.to_vec();
+    if twice_area(&polygon) < 0 {
+        polygon.reverse();
+    }
     // Each side: whether a point keeps on its side, and where an edge
     // crosses it.
     for side in 0..4 {
@@ -322,14 +403,21 @@ pub(crate) fn clipped(points: &[(i64, i64)], box_nm: BoxNm) -> Option<Vec<(i64, 
             2 => y >= y0,
             _ => y <= y1,
         };
-        let crossing = |a: (i64, i64), b: (i64, i64)| match side {
-            0 | 1 => {
-                let at = if side == 0 { x0 } else { x1 };
-                (at, along(a.1, b.1, at - a.0, b.0 - a.0))
-            }
-            _ => {
-                let at = if side == 2 { y0 } else { y1 };
-                (along(a.0, b.0, at - a.1, b.1 - a.1), at)
+        let crossing = |a: (i64, i64), b: (i64, i64)| {
+            let (p, q) = if a <= b { (a, b) } else { (b, a) };
+            match side {
+                0 | 1 => {
+                    let at = if side == 0 { x0 } else { x1 };
+                    // The inside, left of the edge, is above where it runs
+                    // right: away from it is down.
+                    (at, outward(p.1, q.1 - p.1, at - p.0, q.0 - p.0, b.0 < a.0))
+                }
+                _ => {
+                    let at = if side == 2 { y0 } else { y1 };
+                    // The inside is left where the edge runs up: away from
+                    // it is right.
+                    (outward(p.0, q.0 - p.0, at - p.1, q.1 - p.1, b.1 > a.1), at)
+                }
             }
         };
         let mut kept = Vec::with_capacity(polygon.len() + 4);
@@ -351,30 +439,32 @@ pub(crate) fn clipped(points: &[(i64, i64)], box_nm: BoxNm) -> Option<Vec<(i64, 
         }
     }
     let polygon = straightened(polygon);
-    let area: i128 = (0..polygon.len())
+    (polygon.len() >= 3 && twice_area(&polygon) != 0).then(|| canonical(&polygon))
+}
+
+/// Twice the area of `polygon`, positive where it turns anticlockwise.
+fn twice_area(polygon: &[(i64, i64)]) -> i128 {
+    (0..polygon.len())
         .map(|i| {
             let (a, b) = (polygon[i], polygon[(i + 1) % polygon.len()]);
             i128::from(a.0) * i128::from(b.1) - i128::from(b.0) * i128::from(a.1)
         })
-        .sum();
-    (polygon.len() >= 3 && area != 0).then(|| canonical(&polygon))
+        .sum()
 }
 
-/// From `from` toward `to`, the fraction `part / whole` of the way, rounded
-/// to the nearest integer, halves away from zero.
-fn along(from: i64, to: i64, part: i64, whole: i64) -> i64 {
-    let numerator = i128::from(to - from) * i128::from(part);
-    let whole = i128::from(whole);
-    let (quotient, remainder) = (numerator / whole, numerator % whole);
-    let rounded = if 2 * remainder.abs() >= whole.abs() {
-        quotient
-            + if (numerator < 0) == (whole < 0) {
-                1
-            } else {
-                -1
-            }
+/// `from` plus `rise` times `part / run`, where an edge from a point at
+/// `from` rises `rise` over `run` and crosses a side `part` along it:
+/// exactly, where that is whole; else rounded up where `up`, else down.
+fn outward(from: i64, rise: i64, part: i64, run: i64, up: bool) -> i64 {
+    let (mut numerator, mut whole) = (i128::from(rise) * i128::from(part), i128::from(run));
+    if whole < 0 {
+        (numerator, whole) = (-numerator, -whole);
+    }
+    let down = numerator.div_euclid(whole);
+    let rounded = if up && numerator.rem_euclid(whole) != 0 {
+        down + 1
     } else {
-        quotient
+        down
     };
     from + i64::try_from(rounded).expect("a point between two of 64 bits")
 }
@@ -455,7 +545,7 @@ pub(crate) fn kept_whole(
                  stands in view: the generator leaves out {} of its squares there and adds {}, \
                  and the fill takes no part of such fill",
                 layer.layer,
-                way.path().join("/"),
+                way.words(),
                 mine.difference(&seen).count(),
                 seen.difference(&mine).count()
             )));

@@ -232,19 +232,27 @@ fn every_placement_of_a_block_is_found_with_its_way_down() {
     let library = three_levels();
     let blocks = BTreeSet::from(["mid", "b"]);
     let found = ways(&library, "top", &blocks).expect("ways");
-    let named: Vec<(Vec<String>, &str)> = (found.iter())
-        .map(|way| (way.path(), way.cell.as_str()))
+    let named: Vec<(String, &str)> = (found.iter())
+        .map(|way| (way.words(), way.cell.as_str()))
         .collect();
     // Each placement before those inside it; a step that names no instance
     // by its cell.
     assert_eq!(
         named,
         [
-            (vec!["M1".to_string()], "mid"),
-            (vec!["M1".to_string(), "b".to_string()], "b"),
-            (vec!["M2".to_string()], "mid"),
-            (vec!["M2".to_string(), "b".to_string()], "b"),
+            ("M1".to_string(), "mid"),
+            ("M1/b".to_string(), "b"),
+            ("M2".to_string(), "mid"),
+            ("M2/b".to_string(), "b"),
         ]
+    );
+    // Written, a step names no array member where its reference is none.
+    assert_eq!(
+        found[1].path(),
+        ["M1", "b"].map(|name| PathStep {
+            name: name.to_string(),
+            ..Default::default()
+        })
     );
     assert_eq!(found[1].placed(), (Turn::NONE, (1000, 0)));
     assert_eq!(
@@ -322,6 +330,7 @@ fn fill_that_the_fill_keeps_whole_is_refused_where_the_generator_changes_it() {
         steps: vec![Step {
             placer: 0,
             name: "X1".to_string(),
+            member: None,
             placed: (Turn::NONE, (0, 0)),
         }],
         cell: "blk".to_string(),
@@ -341,4 +350,71 @@ fn fill_that_the_fill_keeps_whole_is_refused_where_the_generator_changes_it() {
                 .to_string()
         ))
     );
+}
+
+#[test]
+fn an_edge_aslant_is_clipped_alike_whichever_way_the_shape_turns() {
+    // The review's edge from (-1, 0) to (1, 1), which crosses x = 0 at half
+    // a nm: rounded away from the shape's inside, up here, both ways round.
+    let box_nm = (0, 0, 100, 100);
+    let triangle = vec![(-1, 0), (1, 0), (1, 1)];
+    let mut reversed = triangle.clone();
+    reversed.reverse();
+    let expected = Some(vec![(0, 0), (1, 0), (1, 1), (0, 1)]);
+    assert_eq!(clipped(&triangle, box_nm), expected);
+    assert_eq!(clipped(&reversed, box_nm), expected);
+    // Below the shape, the side rounds down: away from its inside again.
+    let under = vec![(-1, 1), (1, 0), (1, 2), (-1, 2)];
+    let mut over = under.clone();
+    over.reverse();
+    let expected = Some(vec![(0, 0), (1, 0), (1, 2), (0, 2)]);
+    assert_eq!(clipped(&under, box_nm), expected);
+    assert_eq!(clipped(&over, box_nm), expected);
+    // Across a side along x, and at every start, the same.
+    let across = [(0, -1), (5, 3), (2, 7)];
+    for start in 0..across.len() {
+        let mut turned: Vec<(i64, i64)> = across[start..]
+            .iter()
+            .chain(&across[..start])
+            .copied()
+            .collect();
+        let once = clipped(&turned, box_nm);
+        turned.reverse();
+        assert_eq!(clipped(&turned, box_nm), once, "from {start}");
+    }
+}
+
+#[test]
+fn a_clipped_polygon_of_more_vertices_than_gds_holds_is_given_in_pieces() {
+    // A convex boundary of 199 vertices, one of them right of the box's
+    // side, whose two edges both cross that side: clipped, it holds 200,
+    // more than a boundary holds, so it comes in pieces of at most 199 that
+    // cover what it covers, each inside the box.
+    let points: Vec<(i64, i64)> = (0..199)
+        .map(|k| {
+            let angle = 2.0 * std::f64::consts::PI * f64::from(k) / 199.0;
+            (
+                (1_000_000.0 * angle.cos()).round() as i64,
+                (1_000_000.0 * angle.sin()).round() as i64,
+            )
+        })
+        .collect();
+    let box_nm = (-2_000_000, -2_000_000, 999_990, 2_000_000);
+    let whole = clipped(&points, box_nm).expect("clipped");
+    assert_eq!(whole.len(), 200);
+    let found = pieces(&points, box_nm);
+    assert!(found.len() > 1);
+    let mut covered: i128 = 0;
+    for piece in &found {
+        assert!(piece.len() <= MOST, "{}", piece.len());
+        let (x0, y0, x1, y1) = extent_of(piece);
+        assert!(box_nm.0 <= x0 && x1 <= box_nm.2 && box_nm.1 <= y0 && y1 <= box_nm.3);
+        covered += twice_area(piece);
+    }
+    // The pieces meet along their halves' lines, each rounded away from it
+    // by less than a nm along that line.
+    let gap = (covered - twice_area(&whole)).abs();
+    assert!(gap <= 2 * 4_000_000, "{gap}");
+    // A clipped polygon that holds few enough is one piece.
+    assert_eq!(pieces(&points[..198], box_nm).len(), 1);
 }

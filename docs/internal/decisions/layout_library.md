@@ -2804,43 +2804,57 @@ proposals/fill_under_parents.md. The generator applies its own distances, on the
 layers that it reads, so the rule needs no figure of the descriptor's; the
 shapes are clipped to the box, so the box, and with it the lattice that the
 generator fills, stays the block's own, and what stands outside the box is the
-ring's business, as before. A pruning run takes the same input as the block's
-own run, its blocks' fill and marks in it, with the shapes beside it, and the
-generator runs once for each block and each distinct view of the metal over it,
-whatever the placements that share it. Only the fill that the extraction reads
-as a conductor is pruned (`FillLayer.extracted_as`: the metals', and on sky130A
-`li`'s and poly's); where the generator with the metal in view gives other fill
-on another fill layer, the dummy diffusion or GF180MCU's dummy poly2, the fill
-action refuses the layout, naming the block, the layer and the placement
-(`pruned::kept_whole`): GF180MCU's dummy poly2 stands on its dummy COMP (DPF.1),
-and its generator keeps the two from a boundary by different distances, so
-taking them square by square could leave one without the other, and held whole
-they stay in the pairs that the block's own layout has. GF180MCU's script keeps
-its dummy poly2 2 µm from metal1 and metal2 (DPF.12, DPF.13), so a parent's `m1`
-or `m2` near a block's dummy poly2 is refused; no existing layout draws one
-there. A mirrored block's placers' shapes are given as its own shapes are, each
-imaged where it lands (mirrored.rs): in the band that both halves share, and
-across the middle row where the block mirrors across it, a square goes with its
-image, so a parent that crosses one half takes fill from both, and beyond the
-band, of an off-centre block, its squares go singly. The marks stay whole over
-the box on every layer, so that a parent's fill and a chip's keep off it, and
-the room beside a parent's wire that the removed squares leave stays empty. A
-layer that a block leaves open is as before (`leave_open`): no squares there in
-any run, and no mark. Every existing layout's flat polygons stayed the same when
-the rule came in (proposals/fill_under_parents.md, step 1): no parent draws
-metal near a square of its blocks today. *Rejected:* removing the squares within
-a distance of the descriptor's from the shapes (it gave the same squares in the
-probe, but needs the generator's distances and layers as new figures, which
-could drift from it); the generator's fill with the shapes in view alone (on
-sky130A it holds squares that the block was never qualified with); each level's
-own shapes alone in view, rather than its and those below (a square that the
-level below left out could return); holes in the marks where squares were
-removed (a chip's fill could land inside the block, out of its results); pruning
-the dummy diffusion and dummy poly2 square by square (a dummy poly2 could lose
-its dummy COMP, against DPF.1); pruning inside the block's shared cell (every
-placement would lose the squares that any one placement's parent removes); the
-shapes of the parent's whole hierarchy beside the way (no other block's shape
-stands inside the box, as boxes don't overlap).
+ring's business, as before. A shape is turned anticlockwise before it is
+clipped, and where an edge that runs aslant crosses a side at a fraction of a
+nm, the point is reckoned from the edge's ends in their order and rounded along
+the side away from the shape's inside, so that the clipped shape covers at least
+what the shape does there and is the same whichever way the shape was drawn, and
+with it the view that placements share. A clipped shape of more vertices than a
+GDS boundary holds, 199, as a boundary of 199 one of whose vertices a side cuts
+off, is clipped again to each half of its box until each piece holds so few,
+which the generator reads as one shape (`pruned::pieces`). A pruning run takes
+the same input as the block's own run, its blocks' fill and marks in it, with
+the shapes beside it, and the generator runs once for each block and each
+distinct view of the metal over it, whatever the placements that share it. Only
+the fill that the extraction reads as a conductor is pruned
+(`FillLayer.extracted_as`: the metals', and on sky130A `li`'s and poly's); where
+the generator with the metal in view gives other fill on another fill layer, the
+dummy diffusion or GF180MCU's dummy poly2, the fill action refuses the layout,
+naming the block, the layer and the placement (`pruned::kept_whole`): GF180MCU's
+dummy poly2 stands on its dummy COMP (DPF.1), and its generator keeps the two
+from a boundary by different distances, so taking them square by square could
+leave one without the other, and held whole they stay in the pairs that the
+block's own layout has. GF180MCU's script keeps its dummy poly2 2 µm from metal1
+and metal2 (DPF.12, DPF.13), so a parent's `m1` or `m2` near a block's dummy
+poly2 is refused; no existing layout draws one there. A mirrored block's
+placers' shapes are given as its own shapes are, each imaged where it lands
+(mirrored.rs): in the band that both halves share, and across the middle row
+where the block mirrors across it, a square goes with its image, so a parent
+that crosses one half takes fill from both, and beyond the band, of an
+off-centre block, its squares go singly. The marks stay whole over the box on
+every layer, so that a parent's fill and a chip's keep off it, and the room
+beside a parent's wire that the removed squares leave stays empty. A layer that
+a block leaves open is as before (`leave_open`): no squares there in any run,
+and no mark. Every existing layout's flat polygons stayed the same when the rule
+came in (proposals/fill_under_parents.md, step 1): no parent draws metal near a
+square of its blocks today. *Rejected:* removing the squares within a distance
+of the descriptor's from the shapes (it gave the same squares in the probe, but
+needs the generator's distances and layers as new figures, which could drift
+from it); a crossing point rounded to the nearest nm along the edge from its
+first end (the edge's two windings gave two points, and two views of one shape);
+the generator's fill with the shapes in view alone (on sky130A it holds squares
+that the block was never qualified with); each level's own shapes alone in view,
+rather than its and those below (a square that the level below left out could
+return; no real generator was found to give back, with more metal in view, a
+square of the block's own that it left out with less, in 1,266 pairs of a middle
+and a top wire tried on both PDKs, so the fill's tests hold the intersection at
+each level with a fake generator that does); holes in the marks where squares
+were removed (a chip's fill could land inside the block, out of its results);
+pruning the dummy diffusion and dummy poly2 square by square (a dummy poly2
+could lose its dummy COMP, against DPF.1); pruning inside the block's shared
+cell (every placement would lose the squares that any one placement's parent
+removes); the shapes of the parent's whole hierarchy beside the way (no other
+block's shape stands inside the box, as boxes don't overlap).
 
 **What the fill writes is one hierarchy of fill cells: no drawn cell but the
 top's places a fill cell, and the top's fill cell places every placement's.**
@@ -2887,21 +2901,24 @@ fill cell by `_fill` would change).
 
 **A layout's fill action writes what it removed of each placement's fill, by
 fill layer, as a protobuf beside the GDS, `<layout>_fill_removed.binpb`.** For
-each placement of a block below the top cell, at any depth, by the instance
-names of its way down from the top, it gives the block's cell, the fill cell
-that the placement takes and how many polygons of each fill layer it holds fewer
-than the block's own fill (ledare/layout/fill/fill_removed.proto). The fill
-action counts them, as it knows each square; the extraction's header can't, as
-it counts the floating nodes that it takes out, a count of nodes and not of
-polygons, and can't tell a placement's. The file is binary, as programs read it:
-the layout rule gives it as its output group `fill_removed`, not among its
-default files, so that no check's inputs change until one reads it; the sign-off
-reads and prints it in step 2 of proposals/fill_under_parents.md. A sweep, which
-reads none, gives the fill's program no `--removed`. *Rejected:* a line of the
-extracted netlist's header (it counts nodes, and the extraction doesn't know a
-placement's squares); text (only programs read it, and its printing is the
-sign-off's); counts of the whole layout alone (a parent's results say which
-placements gave way).
+each placement of a block below the top cell, at any depth, by its way down from
+the top, each step by its instance's name and, of a placement of an array, by
+its column and row (`PathStep`, so that two members of one array differ), it
+gives the block's cell, the fill cell that the placement takes and how many
+polygons of each fill layer it holds fewer than the block's own fill
+(ledare/layout/fill/fill_removed.proto). The fill action counts them, as it
+knows each square; the extraction's header can't, as it counts the floating
+nodes that it takes out, a count of nodes and not of polygons, and can't tell a
+placement's. The file is binary, as programs read it: the layout rule gives it
+as its output group `fill_removed`, not among its default files, so that no
+check's inputs change until one reads it; the sign-off reads and prints it in
+step 2 of proposals/fill_under_parents.md. A sweep, which reads none, gives the
+fill's program no `--removed`. *Rejected:* a line of the extracted netlist's
+header (it counts nodes, and the extraction doesn't know a placement's squares);
+text (only programs read it, and its printing is the sign-off's); counts of the
+whole layout alone (a parent's results say which placements gave way); the
+instance's name alone (an array's members, and the blocks below each, would
+share a path).
 
 ## GDS and rendering
 

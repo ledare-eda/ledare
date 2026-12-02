@@ -127,6 +127,12 @@ fn refused(words: impl Into<String>) -> Failure {
 pub struct FillLayers {
     pub conductors: HashMap<Layer, Layer>,
     pub marks: HashSet<Layer>,
+    /// Whether `touching` runs. `fill_layers` sets it, and the extraction's
+    /// flattenings read the PDK's fill through it alone, so it is on
+    /// wherever a layout is extracted; it is off only for Python's recorded
+    /// parity cases of `_flat`, which flattened without the check
+    /// (python_cases_tests.rs), and in tests of the flattening that give no
+    /// PDK's fill.
     pub apart: bool,
     pub names: HashMap<Layer, String>,
 }

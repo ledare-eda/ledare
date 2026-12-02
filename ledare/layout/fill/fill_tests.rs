@@ -8,6 +8,7 @@
 use super::*;
 use cell_rust_proto::ledare::{OpenLayers, Placement};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, SymmetryPair, intent};
+use fill_removed_rust_proto::ledare::fill::{ArrayMember, PathStep};
 use pdk_rust_proto::ledare::{
     FillMark, GdsLayer, KlayoutFill, Layer, LayoutRules, MagicKeepOut, Param,
 };
@@ -539,7 +540,7 @@ fn a_fill_holds_the_generators_squares_and_the_marks_after_the_drawn_cells() {
     assert_eq!(
         filled.removed.placements,
         [PlacedFill {
-            path: vec!["child".to_string()],
+            path: vec![step("child", None)],
             cell: "child".to_string(),
             fill_cell: "child_fill".to_string(),
             ..Default::default()
@@ -1574,7 +1575,7 @@ fn a_placement_under_its_placers_metal_takes_a_pruned_fill_of_its_own() {
         ..Default::default()
     };
     let placement = |name: &str, fill_cell: &str, removed: Vec<LayerCount>| PlacedFill {
-        path: vec![name.to_string()],
+        path: vec![step(name, None)],
         cell: "c".to_string(),
         fill_cell: fill_cell.to_string(),
         removed,
@@ -1637,7 +1638,7 @@ fn a_square_that_one_level_leaves_out_doesnt_return_at_the_next() {
         .filter(|p| p.cell == "c")
         .collect();
     assert_eq!(kept.len(), 1);
-    assert_eq!(kept[0].path, ["M", "C"]);
+    assert_eq!(kept[0].path, [step("M", None), step("C", None)]);
     assert_eq!(kept[0].removed[0].polygons, 2);
     assert_eq!(shapes_of(written(&library, &kept[0].fill_cell))[..1], [D]);
     assert_eq!(shapes_of(written(&library, &kept[0].fill_cell)).len(), 2);
@@ -1735,4 +1736,127 @@ fn a_pruning_that_changes_fill_that_is_kept_whole_is_refused() {
                 .to_string()
         )))
     );
+}
+
+/// A step of a placement's path, as what the fill removed names it: its
+/// name, and of a placement of an array its column and row.
+fn step(name: &str, member: Option<(u32, u32)>) -> PathStep {
+    PathStep {
+        name: name.to_string(),
+        member: member
+            .map(|(column, row)| ArrayMember {
+                column,
+                row,
+                ..Default::default()
+            })
+            .into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn each_member_of_an_array_is_its_own_placement() {
+    // t places c as a named array of two columns, XBANK, and draws an m1
+    // wire over the second alone: the second takes a pruned fill and the
+    // first the whole, each named by its column and row.
+    let mut bank = named("c", "XBANK", 0, 0, None);
+    if let ElementKind::Reference(r) = &mut bank.kind {
+        r.array = Some(gds::Array {
+            columns: 2,
+            rows: 1,
+            columns_end: Point { x: 40_000, y: 0 },
+            rows_end: Point { x: 0, y: 20_000 },
+        });
+    }
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![square(34, 0, 22_000, -1000, 23_000, 11_000), bank],
+        ),
+        block_c(),
+    ]);
+    let filled = pruned_by(
+        "array",
+        &drawn,
+        &[("0", generated(&[A, B, D])), ("0-0", generated(&[B, D]))],
+    )
+    .expect("filled");
+    let placements: Vec<(Vec<PathStep>, bool)> = (filled.removed.placements.iter())
+        .map(|p| (p.path.clone(), p.fill_cell == "c_fill"))
+        .collect();
+    assert_eq!(
+        placements,
+        [
+            (vec![step("XBANK", Some((0, 0)))], true),
+            (vec![step("XBANK", Some((1, 0)))], false),
+        ]
+    );
+    let library = gds::read(&filled.gds).unwrap();
+    let pruned = &filled.removed.placements[1].fill_cell;
+    assert_eq!(
+        placed_by(written(&library, "t_fill")),
+        [
+            ("c_fill".to_string(), (0, 0), None),
+            (pruned.clone(), (20_000, 0), None),
+        ]
+    );
+}
+
+#[test]
+fn a_parents_shape_that_clipping_takes_past_199_vertices_is_given_in_pieces() {
+    // A boundary of 199 vertices over c, all on a circle inside c's box but
+    // one, beyond its right side, whose two edges there cross that side:
+    // clipped, it has 200, more than a GDS boundary holds, and the generator
+    // is given it in pieces, which cover it, rather than the fill refusing
+    // it.
+    let mut points: Vec<(i32, i32)> = (0..199)
+        .map(|k| {
+            let angle = 2.0 * std::f64::consts::PI * f64::from(k) / 199.0;
+            (
+                (5000.0 + 4000.0 * angle.cos()).round() as i32,
+                (5000.0 + 4000.0 * angle.sin()).round() as i32,
+            )
+        })
+        .collect();
+    points[0] = (10_010, 5000);
+    let mut closed: Vec<Point> = points.iter().map(|&(x, y)| Point { x, y }).collect();
+    closed.push(closed[0]);
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                element(ElementKind::Boundary(Boundary {
+                    layer: 34,
+                    datatype: 0,
+                    points: closed,
+                })),
+                named("c", "X1", 0, 0, None),
+            ],
+        ),
+        block_c(),
+    ]);
+    let filled = pruned_by(
+        "many",
+        &drawn,
+        &[("0", generated(&[A, B, D])), ("0-0", generated(&[B, D]))],
+    )
+    .expect("filled, not refused");
+    assert_eq!(
+        filled.removed.placements[0].removed[0].polygons, 1,
+        "the shape in view"
+    );
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("many/work");
+    let input = gds::read(&std::fs::read(at.join("0-0/cell.gds")).unwrap()).unwrap();
+    let given: Vec<usize> = (written(&input, "ledare_fill_run").elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) if (b.layer, b.datatype) == (34, 0) => {
+                Some(b.points.len() - 1)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(given.len() > 1, "{given:?}");
+    assert!(given.iter().all(|&n| n <= MOST), "{given:?}");
 }
