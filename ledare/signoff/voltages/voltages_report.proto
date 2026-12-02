@@ -235,9 +235,9 @@ message TimePast {
 }
 
 // A target's own figure for the transients of a class of its devices, in
-// place of the figures that hold them at DC, as its BUILD.bazel gives it
-// (`transient_figures`), with whether a finding meets it: its value beyond
-// its tolerance at most `peak` times the figure that holds it at DC, and
+// place of the figures that hold them at DC, as a `transient_figure` entry in
+// its exceptions file gives it, with whether a finding meets it: its value
+// beyond its tolerance at most `peak` times the figure that holds it at DC, and
 // its time past that figure (`TimePast`) at most `duty` of a period.
 message OwnTransientFigure {
   double peak = 1;

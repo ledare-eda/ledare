@@ -1531,27 +1531,31 @@ pub fn to_list(
     let least = least_figures(report, taken)?;
     if !least.is_empty() {
         lines.push(format!(
-            "Or, for the transients of a class on {}, the block's own figure in place of the \
-             DC figures (transient_figures), with why, which would hold the items over them \
-             over the activities' periods here, at the least:",
+            "Or, for the transients of a class on {}, a transient_figure entry in the target's \
+             exceptions file, with why, which would hold the items over their DC figures over \
+             the activities' periods here, at the least:",
             report.pdk
         ));
-        lines.extend(least.into_iter().map(|(class, (peak, duty, count))| {
+        for (class, (peak, duty, count)) in least {
             if duty < 1.0 {
-                format!(
-                    "    \"{class}\": {{\"peak\": {}, \"duty\": {}}},  # {}",
-                    format_g(peak),
-                    format_g(duty),
-                    plural(count, "item")
-                )
+                lines.push(format!("transient_figure {{  # {}", plural(count, "item")));
+                lines.push(format!("  pdk: \"{}\"", report.pdk));
+                if !target.is_empty() {
+                    lines.push(format!("  target: \"{target}\""));
+                }
+                lines.push(format!("  device_class: \"{class}\""));
+                lines.push(format!("  peak: {}", format_g(peak)));
+                lines.push(format!("  duty: {}", format_g(duty)));
+                lines.push("  why: \"<why>\"".to_string());
+                lines.push("}".to_string());
             } else {
-                format!(
-                    "    # {class}: {} past their figures for nearly every period or all of it, \
+                lines.push(format!(
+                    "# {class}: {} past their figures for nearly every period or all of it, \
                      which no figure holds, as a duty is below 1",
                     plural(count, "item")
-                )
+                ));
             }
-        }));
+        }
     }
     Ok(lines.join("\n"))
 }

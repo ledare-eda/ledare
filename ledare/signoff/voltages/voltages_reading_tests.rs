@@ -2564,15 +2564,40 @@ fn the_least_figure_to_suggest() {
     );
     let listed = to_list_text(&report, &[], &Taken::default(), "");
     let expected_tail = format!(
-        "Or, for the transients of a class on sky130A, the block's own figure in place of the DC \
-         figures (transient_figures), with why, which would hold the items over them over the \
-         activities' periods here, at the least:\n    \"core\": {{\"peak\": {}, \"duty\": \
-         0.09}},  # 3 items",
+        "Or, for the transients of a class on sky130A, a transient_figure entry in the target's \
+         exceptions file, with why, which would hold the items over their DC figures over the \
+         activities' periods here, at the least:\n\
+         transient_figure {{  # 3 items\n  \
+         pdk: \"sky130A\"\n  \
+         device_class: \"core\"\n  \
+         peak: {}\n  \
+         duty: 0.09\n  \
+         why: \"<why>\"\n\
+         }}",
         python_format::format_g(peak)
     );
     assert!(
         listed.ends_with(&expected_tail),
         "expected tail:\n{expected_tail}\ngot:\n{listed}"
+    );
+    let listed_targeted = to_list_text(&report, &[], &Taken::default(), "block");
+    let expected_targeted_tail = format!(
+        "Or, for the transients of a class on sky130A, a transient_figure entry in the target's \
+         exceptions file, with why, which would hold the items over their DC figures over the \
+         activities' periods here, at the least:\n\
+         transient_figure {{  # 3 items\n  \
+         pdk: \"sky130A\"\n  \
+         target: \"block\"\n  \
+         device_class: \"core\"\n  \
+         peak: {}\n  \
+         duty: 0.09\n  \
+         why: \"<why>\"\n\
+         }}",
+        python_format::format_g(peak)
+    );
+    assert!(
+        listed_targeted.ends_with(&expected_targeted_tail),
+        "expected tail:\n{expected_targeted_tail}\ngot:\n{listed_targeted}"
     );
     let (all_within, _) = held_report(&owned(), &Taken::default(), &core_figure(1.2, 0.1));
     assert_eq!(
@@ -2615,12 +2640,12 @@ fn no_figure_holds_an_item_past_it_for_every_period() {
     let lines: Vec<&str> = listed.lines().collect();
     assert!(
         lines.contains(
-            &"    # core: 3 items past their figures for nearly every period or all of it, which \
-              no figure holds, as a duty is below 1"
+            &"# core: 3 items past their figures for nearly every period or all of it, which no \
+              figure holds, as a duty is below 1"
         ),
         "{listed}"
     );
-    assert!(!listed.contains("\"core\": {\"peak\""), "{listed}");
+    assert!(!listed.contains("transient_figure {"), "{listed}");
 }
 
 #[test]
@@ -2648,8 +2673,8 @@ fn an_item_that_the_blocks_override_of_an_estimate_holds() {
     assert_eq!(least.len(), 1);
     assert_eq!((least[0].1.1, least[0].1.2), (0.09, 3));
     let listed = to_list_text(&report, &[], &taken, "");
-    assert!(listed.contains("\"core\": {\"peak\""), "{listed}");
-    assert!(listed.contains("# 3 items"), "{listed}");
+    assert!(listed.contains("transient_figure {  # 3 items"), "{listed}");
+    assert!(listed.contains("  device_class: \"core\""), "{listed}");
 }
 
 // SortTest
