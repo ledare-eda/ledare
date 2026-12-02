@@ -13,7 +13,21 @@ revised after Sol's three reviews of the rewrite. It is the later proposal that
 Python that its step 8 kept. Nothing here is built; a prototype, uncommitted,
 shows the parts that the design rests on ([The prototype](#the-prototype)).
 Figures were measured on 2026-12-01 at main `a150faf0e`, on this machine: 32
-CPUs, Bazel 9.3.3.
+CPUs, Bazel 9.3.3. The lead decided its Decisions 1 to 8 on 2026-12-02 (below).
+
+Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
+made `ledare_block` and `ledare_variant` symbolic macros. What that changes
+here, each step adjusts as it lands: `ledare_sweep` is a symbolic macro too,
+which names every target that it makes `<name>` or `<name>_...`, so a variant's
+values are `<name>_values_<variant>`, not `values_<name>_<variant>`; the private
+constructor is a private symbolic macro of ledare.bzl that shares
+`ledare_variant`'s implementation and tags the variant's tests `manual` itself,
+as the public macro takes no `tags`; a sweep's variant needn't declare the
+per-check suites, `name_<check>_tests`, that every block and variant declares;
+ledare.bzl's load visibility is public, and reviews of that proposal's steps
+loaded `ledare_block` from downstream modules, so gate M waits on less than
+[What this leaves open](#what-this-leaves-open) says; and the figures and line
+numbers here are of an older main.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 
@@ -58,6 +72,36 @@ records as decided:
    experimental API change or go in any release. *Rejected:* that walk, with its
    cost ([Not chosen](#not-chosen)); padding to a cap, which covers no block
    past it.
+
+And the lead's decisions of 2026-12-02 on this proposal's Decisions 1 to 8,
+which it records as decided ([Decisions for the lead](#decisions-for-the-lead)
+keeps each one's options):
+
+06. **Decision 1: a session is keyed by its request through a configuration per
+    pool stage, stage-independent directories in a solver target of Ledare's,
+    and path mapping (B).**
+07. **Decision 2: forwarding rules on the kernel and the model copies keep the
+    stage's setting out of the exec configuration,** with no line required of a
+    module's `.bazelrc`.
+08. **Decision 3: both path-mapping lines in this repository's `.bazelrc`, at
+    step 2, and in project_template/.bazelrc commented out,** as they act on an
+    adopting project's own actions too.
+09. **Decision 4: a sweep's variant is a sweep's by its `sweep`, which
+    `ledare_sweep` alone assigns:** it may set any field of the block's
+    parameters, and only its own sweep's variants place it, checked on its
+    provider at every edge.
+10. **Decision 5: the sign-off checks' fixture tests that simulate pools in
+    process move onto the pool rules, and local_pool.py and stages.py are then
+    deleted,** at step 4, where this proposal leaned to keeping them as tests'
+    code.
+11. **Decision 6: a sweep without layout, `layout = False`,** whose spec pools
+    plan without the layout's cells and whose variants have a circuit-only
+    sign-off target, at step 1.
+12. **Decision 7: the spec classes as data are a proposal of their own, with
+    conditions.py, which step 5 of this one writes,** so that it isn't
+    forgotten.
+13. **Decision 8: the Python baselines' `_actions_test`s stay,** as goldens of
+    the sign-off readings.
 
 ## What
 
@@ -965,11 +1009,11 @@ scratch/edges/check.sh
 
 | What | Lines | Its users today | Why it can go |
 | -- | -: | -- | -- |
-| ledare/signoff/local_pool.py's use by the sweep | 502 in all | the sweep, recordings.py (the sign-off fixtures), framework_tests' python_baselines, 7 tests | the sweep's pools are its variants' targets; what the fixtures' tests keep is Decision 5's |
-| ledare/spec/stages.py's use by data_run.py | 197 in all | data_run.py, local_pool.py, recorded_plans.py | its spec loop is the variants' targets; local_pool.py's stays with Decision 5 |
-| ledare/sim/session_cache.py's sharing between a sweep's processes | 200 in all | stages.py, data_run.py, the sweep; conformance_test, stress_subcircuits_test and monte_carlo_test share sessions with it | sessions keyed by content; what stages.py calls stays with Decision 5, and the three tests memoize within their process |
+| ledare/signoff/local_pool.py's use by the sweep | 502 in all | the sweep, recordings.py (the sign-off fixtures), framework_tests' python_baselines, 7 tests | the sweep's pools are its variants' targets; the fixtures' tests move onto pool targets at step 4 (the lead's decision 10) |
+| ledare/spec/stages.py's use by data_run.py | 197 in all | data_run.py, local_pool.py, recorded_plans.py | its spec loop is the variants' targets; local_pool.py's goes at step 4 (the lead's decision 10) |
+| ledare/sim/session_cache.py's sharing between a sweep's processes | 200 in all | stages.py, data_run.py, the sweep; conformance_test, stress_subcircuits_test and monte_carlo_test share sessions with it | sessions keyed by content; what stages.py calls stays until step 4 (Decision 5), and the three tests memoize within their process |
 | ledare/spec/data_run.py's `run`, `answered`, `_plan_and_compile` and `compiled` | 489-551, 126-188 | the sweep alone, and data_run_test | the variant's spec checks |
-| preparation.py's `merge` and `_merge_tool` | 173-228 | stages.py | the pools' merge actions; kept while Decision 5 keeps stages.py |
+| preparation.py's `merge` and `_merge_tool` | 173-228 | stages.py | the pools' merge actions; kept until stages.py goes at step 4 (Decision 5) |
 | ledare/sweep/sweep.py but its table | 2,165, of which about 480 stay | its 148 binaries, 15 tests | the variants' targets; Bazel's scheduling |
 | The `<target>_sweep` binaries and their `_sweep_arguments` | 148, 31 under //blocks | `bazel run` | the macro |
 | framework_tests/private's in-process Python baselines | python_baselines.py 227, python_baselines_test.py 51, python_baselines_unit_test.py 232; 8 tests of 0.7 to 68.8 s each and up to 1,550 MB (framework_tests/private/BUILD.bazel:3982-4006), and the unit test | they hold local_pool.py's readings to the actions', which the sweep's local_pool.py made two | their `_actions_test`s stay, as goldens of the readings (Decision 8) |
@@ -992,9 +1036,9 @@ own and the deck and conformance tests (measured.py). What they need:
 | ledare/spec/measurements/framework/sessions.py | 94 | all | nothing |
 | ledare/spec/measurements/framework/measured.py | 330 | all, `shown`'s terminal state and decoded results with it (:291-318, `_executed`) | nothing |
 | compile_rust.py, decode.py, framework/protocol.py | 133, 122, 128 | all: wrappers of `_compile` and `_decode`, and the protos of Python's blocks and conditions | nothing |
-| ledare/spec/preparation.py | 228 | `check_read_back`, `checked`, `seeds`, `raise_problems` over `_readback`; `merge`, while Decision 5 keeps stages.py | `merge`, with stages.py |
+| ledare/spec/preparation.py | 228 | `check_read_back`, `checked`, `seeds`, `raise_problems` over `_readback`; `merge`, until stages.py goes at step 4 (Decision 5) | `merge`, with stages.py |
 | ledare/spec/data_run.py | 551 | `measurement_types`, `layout_reads`, `test_names`, `calls`, `answered_alone`, `call`, `_at`, `parameters_of`, `with_parameters`, `measured` | `run` and its helpers |
-| ledare/sim/session_cache.py | 200 | what stages.py calls, while Decision 5 keeps it | the rest; the three tests that share sessions within their process memoize a result by its request's digest |
+| ledare/sim/session_cache.py | 200 | what stages.py calls, until step 4 (Decision 5) | the rest; the three tests that share sessions within their process memoize a result by its request's digest |
 
 Some 1,500 lines stay, by `wc -l` of the parts kept (the lead counted about
 1,400, some 600 of them wrappers of the Rust), for the 115 tests that carry
@@ -1015,7 +1059,9 @@ sweep's and the baselines', 31 tests carry it; those that simulate are the five
 electromigration_report_test, channel_readings_test, poly_currents_test,
 readings_test, local_pool_test and ledare/layout's two check_tests. Their
 fixtures are `.spec` files of their own (measurement_api.md, Decided 8), of
-circuits that Python builds, not blocks. Decision 5.
+circuits that Python builds, not blocks. Decided (the lead's decision 10): they
+move onto the pool rules at step 4, and local_pool.py and stages.py go, with
+preparation.py's `merge` and what session_cache.py keeps for stages.py.
 
 ## The spec classes as data
 
@@ -1032,10 +1078,10 @@ read the `DataSpec` message and each hook's testbench as a `Fixture` from
 whose protobuf is buffa (pdks_and_tools.md, "Ledare's Rust reads and writes
 protobuf with buffa, but the solver kernel and the merge tool, which keep prost,
 ..."), held to the Python's bytes. Its writer first, so that removing the
-classes reruns no build action. Decision 7: in this proposal, after the sweeps,
-or in one of its own with conditions.py, which repeats
-ledare/spec/runner/conditions.rs (548 lines; conditions.rs:4, "resolved as
-ledare/spec/conditions.py resolves them").
+classes reruns no build action. Decided (the lead's decision 12): a proposal of
+its own, with conditions.py, which repeats ledare/spec/runner/conditions.rs (548
+lines; conditions.rs:4, "resolved as ledare/spec/conditions.py resolves them"),
+and which step 5 of this one writes.
 
 ## Cost
 
@@ -1045,9 +1091,9 @@ ledare/spec/conditions.py resolves them").
 | 1, the variant's options for sweeps | `merge_parameters`' `clear` changes its binary, which reruns every parameters' merge once, with the same outputs, so nothing after them; the runner's `--test` changes the runner's binary, which reruns every spec pool's runner actions, so it lands with step 2, which reruns them anyway; the spec pool's attribute that plans without cells (Decision 6) reruns nothing of a pool that doesn't set it; the rest are new attributes and targets | those of the variants' rules |
 | 2, sessions keyed by content | every solver session, about 9,392 distinct now, 7.23 h of execution as they ran; a copy of each stage's requests; every planning round after the first, advance, extraction, readings and report action of every pool; with the `.bazelrc` lines, a cache lookup for each of some 3,670 Rust, autoconf and Clippy actions; `strongarm_four_tracks`' new `simulation_stages` line, which changes none of its actions, as its schedule is its block's already; no layout, DRC, LVS or extraction, and no setting required of an adopting project | all that read reports |
 | 3, the in-process sweep deleted | none | 15 sweep tests become the macro's; the baselines' 8 in-process tests and their unit test go |
-| 4, the in-process path trimmed | the five sign-off fixtures' generators, if they carry what changes, their outputs unchanged | those that carry session_cache.py, preparation.py or data_run.py, within the 115 |
+| 4, the sign-off fixtures on the pool rules, and the in-process path trimmed | the fixtures' pool targets, new; the five sign-off fixtures' generators, if they carry what changes, their outputs unchanged | the fixtures' tests that move onto pool targets; those that carry session_cache.py, preparation.py or data_run.py, within the 115 |
 | R, RBE qualified | none in the build; the solver's sessions run on the worker image | none |
-| 5 and 6, the spec classes (Decision 7) | 5: 116 `LedareSpecData` actions, the same bytes; 6: none | 746 binaries and tests whose zips hold spec.py |
+| 5, the spec classes' proposal written (Decision 7) | none: a proposal | none |
 
 Step 2 is the deliberate one. Schedule it, in this repository, when no other
 thread's build needs the machine, after the merge train's full run, with
@@ -1210,12 +1256,29 @@ oracle, with a negative check on a modified copy of its input.
    once step 1's gate has shown `layout = False` drawing no layout and giving
    the circuit's sign-off.
 
-4. **The in-process path trimmed** to the table above. Its gate: the 115 tests,
-   the bench tests' figures the same bytes as recorded before, and the three
-   tests' sessions simulated once each, as their execution counts show.
+4. **The sign-off fixtures on the pool rules, and the in-process path trimmed**
+   (the lead's decision 10). In this order: each simulated fixture's circuit,
+   `.spec` hooks, parameters and requirements exposed as test-only inputs that
+   the pool rules take; the shared pool rules run on them, with the planners'
+   `--max-conditions` as today's `max_conditions` selection, as each fixture's
+   targets; their readings given to the recorder and the golden tests as files;
+   the tests that run a pool directly (simulated_test,
+   electromigration_report_test, channel_readings_test, poly_currents_test,
+   readings_test, local_pool_test and ledare/layout's check_tests) moved onto
+   those targets; then local_pool.py and stages.py deleted, with
+   preparation.py's `merge` and what session_cache.py keeps for stages.py, and
+   the rest of the in-process path trimmed to the table above. It may be more
+   than one MR. Its gate: every fixture's readings and recordings the same bytes
+   as recorded before the move; the 115 tests; the bench tests' figures the same
+   bytes as recorded before; and the three tests' sessions simulated once each,
+   as their execution counts show.
 
-5. **The spec of data's writer in Rust,** and 6, **the spec classes as data**,
-   if Decision 7 keeps them here.
+5. **The proposal of the spec classes as data, written** (the lead's decision
+   12): a proposal of its own, with conditions.py, of what
+   [The spec classes as data](#the-spec-classes-as-data) describes, the spec of
+   data's writer in Rust first, so that removing the classes reruns no build
+   action. This step is the writing of it, so that it isn't forgotten; its steps
+   are its own.
 
 **Gate M, sweeps in another module,** before any doc or MR says that a module
 that uses Ledare can sweep: a downstream fixture module, with a MODULE.bazel of
@@ -1245,6 +1308,9 @@ machine's, and the remote cache's hits by content shown, as the review showed an
 HTTP cache's. Not scheduled.
 
 ## Decisions for the lead
+
+Each is decided: the lead's decisions 6 to 13 at the head of this proposal. The
+options stay below as their record.
 
 1. **How a session is keyed by its request.** A configuration per pool stage,
    stage-independent directories in the solver target, and path mapping (B);
@@ -1296,6 +1362,8 @@ HTTP cache's. Not scheduled.
      readings_test, local_pool_test and the check_tests) moved onto those
      targets first; then local_pool.py and stages.py deleted.
 
+   Decided (the lead's decision 10): removed, in that order, at step 4.
+
 6. **A sweep without layout,** at step 1. `layout = False` on the macro: its
    variants' spec checks before layout plan without the layout's cells, a new
    attribute of the spec pool's rule where today `spec_cells` requires them of a
@@ -1313,9 +1381,10 @@ HTTP cache's. Not scheduled.
    wells, narrow poly and poly currents) are left out. Or the layout's sign-off
    report alone, which draws the layout. My leaning: both of the first.
 
-7. **The spec classes as data:** here, steps 5 and 6, or a proposal of their own
-   with conditions.py. My leaning: one of their own, as nothing here needs them
-   gone.
+7. **The spec classes as data:** here, as steps of this proposal, or a proposal
+   of their own with conditions.py. My leaning: one of their own, as nothing
+   here needs them gone. Decided (the lead's decision 12): one of their own,
+   which step 5 writes.
 
 8. **The Python baselines' `_actions_test`s:** kept as goldens of the sign-off
    readings, until a standing check covers the same readings; or deleted with
@@ -1354,9 +1423,9 @@ Each in the step that makes it untrue:
   callers of `_compile` are data_run.py and measured.py (:1903-1913), at step 3.
 - [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
   "A pool's stages run in process through one loop, ledare/spec/stages.py, ..."
-  (:1290), narrowed to the sign-off fixtures' tests at step 3 (Decision 5); "A
-  solver action runs the kernel alone, ..." (:1032), its key, at step 2;
-  "Merging is a Rust program, ..." (:1257), its stages.py, at step 3.
+  (:1290), narrowed to the sign-off fixtures' tests at step 3 and gone at step 4
+  (Decision 5); "A solver action runs the kernel alone, ..." (:1032), its key,
+  at step 2; "Merging is a Rust program, ..." (:1257), its stages.py, at step 3.
 - [signoff.md](../internal/decisions/signoff.md): "A symmetry calibration's
   populations are reduced by original sample index, ..." (:2806), whose
   calibrations in process run in the loop of a pool's stages; and "The checks
@@ -1426,7 +1495,8 @@ Each in the step that makes it untrue:
   default; and the module's name, `ledare`, which the template's labels use.
   Apart from sweeps.
 - **The in-process path of the tests,** to revisit once Bazel sweeps exist (the
-  lead's decision 3), with Decision 5's.
+  lead's decision 3); the sign-off fixtures' part of it is step 4 (the lead's
+  decision 10).
 - **RBE's configuration** and step R.
 - **conditions.py and the block under test's program** (ledare/spec/dut, Python
   that 476 actions run, which carries conditions.py through
