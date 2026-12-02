@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """The cache check of what a block takes of Ledare's estimates
-(proposals/symbolic_block_macros.md, "Acceptance"): it builds every action
+(proposals/done/symbolic_block_macros.md, "Acceptance"): it builds every action
 of a block that reads its exceptions' extraction's files of estimates or its
 compiled answers files, edits the block's exceptions file and its BUILD
 file one step at a time, rebuilds, and holds what reran after each edit to

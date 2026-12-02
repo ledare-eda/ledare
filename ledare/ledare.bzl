@@ -446,7 +446,7 @@ def _exceptions_extract_impl(ctx):
 # reader, with them. Every block and variant has one, of no file where it
 # names none, which writes empty files of the kinds of estimates alone, so
 # that the paths of what a simulation reads don't depend on whether it has
-# an exceptions file (proposals/symbolic_block_macros.md, "Exceptions").
+# an exceptions file (proposals/done/symbolic_block_macros.md, "Exceptions").
 _exceptions_extract = rule(
     implementation = _exceptions_extract_impl,
     attrs = {
@@ -2651,7 +2651,7 @@ def _block_impl(ctx):
         # Its generator file, which the framework's programs, the drawers
         # and its description read, as a block that isn't finished has one
         # too: written here, which has the schematic file, the descriptor
-        # set and the children already (docs/proposals/
+        # set and the children already (docs/proposals/done/
         # symbolic_block_macros.md, "The block's description").
         generator = ctx.actions.declare_file(ctx.label.name + "_generator.binpb")
         generator_file_action(
@@ -3766,7 +3766,7 @@ _UNFINISHED_USERS = [
 # Every target that the macros make states its visibility, with the calling
 # package in it, as a symbolic macro's target is visible to what it states
 # alone, and to //ledare's package, where the macros are defined, which
-# names it by a label that it derives (proposals/symbolic_block_macros.md,
+# names it by a label that it derives (proposals/done/symbolic_block_macros.md,
 # "Visibility"; decisions/blocks.md, "Internal framework targets default to
 # `//ledare:internal`, ..."). These give it, and the macros' own
 # `visibility`, which Bazel gives with the calling package in it, the
@@ -4742,7 +4742,7 @@ naming the attribute, before the macro runs, and a label reaches it
 resolved in the calling package.
 
 Every target states its visibility, which holds the calling package
-(proposals/symbolic_block_macros.md, "Visibility"): `name`, and what other
+(proposals/done/symbolic_block_macros.md, "Visibility"): `name`, and what other
 packages may name of it beside it, the macro's `visibility`, which Bazel
 gives with the calling package in it, the package's default where the BUILD
 file states none; its tests, the package's default; and the rest, the

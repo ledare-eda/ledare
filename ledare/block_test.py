@@ -4,7 +4,7 @@
 """block.py: a block's description read by its label, and its generator,
 one object for each identity in the process, a child's too, of the chain
 fixture, whose first stage is a variant of its second
-(docs/proposals/symbolic_block_macros.md, "The block's description")."""
+(docs/proposals/done/symbolic_block_macros.md, "The block's description")."""
 
 from __future__ import annotations
 

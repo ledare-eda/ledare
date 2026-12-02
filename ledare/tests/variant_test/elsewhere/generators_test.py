@@ -3,7 +3,7 @@
 
 """A variant in another package than its block's has its block's generator,
 one object, as its description gives it (ledare/block.py;
-docs/proposals/symbolic_block_macros.md, "The block's description")."""
+docs/proposals/done/symbolic_block_macros.md, "The block's description")."""
 
 from __future__ import annotations
 

@@ -1671,16 +1671,16 @@ of the extraction's where it takes none or has no exceptions file, whose bytes
 are then the PDK's own (`<pdk>_<answers>_answers`), so that neither a path nor a
 byte of what its pools read depends on whether it has an exceptions file, and an
 edit of a reason, a comment or another estimate reruns the extraction alone
-(proposals/symbolic_block_macros.md, "Exceptions"; until 2026-12-02 ledare.bzl
-declared them only for a block that took one, from arguments that it formatted
-of the block's attributes, its other blocks reading the PDK's, which a rule
-can't choose by a file of the extraction's). *Rejected:* each program filling
-its own answers (three readers of one rule; and then, in each program's process,
-which a port to Rust would have to fill again, where a file is what any program
-reads); one file of every estimate of a PDK for all its readers (each reader
-would rerun on an edit of an estimate that it doesn't read); a block's declines
-of a check's figures in the files (a decline would rerun the fill and the
-check's action, which measures against every estimate); estimates.proto's
+(proposals/done/symbolic_block_macros.md, "Exceptions"; until 2026-12-02
+ledare.bzl declared them only for a block that took one, from arguments that it
+formatted of the block's attributes, its other blocks reading the PDK's, which a
+rule can't choose by a file of the extraction's). *Rejected:* each program
+filling its own answers (three readers of one rule; and then, in each program's
+process, which a port to Rust would have to fill again, where a file is what any
+program reads); one file of every estimate of a PDK for all its readers (each
+reader would rerun on an edit of an estimate that it doesn't read); a block's
+declines of a check's figures in the files (a decline would rerun the fill and
+the check's action, which measures against every estimate); estimates.proto's
 messages in the reports (their readers would import signoff.proto); the report's
 words without each item's estimate (a line couldn't tell which items rest on
 which figure); a decline or an override in the action's arguments (each edit

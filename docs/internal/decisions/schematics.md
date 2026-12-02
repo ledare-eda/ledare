@@ -842,47 +842,48 @@ the schematic per variant (two drawings to keep alike).
 
 **A variant states its parameters as what differs from its block's, in files,
 and outside the block's package only the fields that the block exposes, which
-are checked of what it states (proposals/symbolic_block_macros.md, step 2).**
-Where a target's parameters differ from a block's in a field or two, it states
-those fields rather than copies of the files: a variant's merge over its block's
-(above). `ledare_block` and `ledare_variant` take files, `parameters_files` and
-`requirements_files`, each keyed by process (the PDK's name), textproto files or
-files that a rule writes, and `processes`, the processes on which the target
-states no file. Per process, a block's file comes first, then a parent's
-children's fields, which it may not set (above); a variant's block's built file
-comes first, then the variant's file, merged over it as a sweep's variant merges
-(`parameters.replaced`), by the fields that the file sets, so that its `[]`
-leaves the block's values, then the block's children's fields, filled in again.
-A block's processes are the keys of `parameters_files` and its `processes`, each
-a PDK of `ledare/pdk/pdks.bzl`, checked when the BUILD file loads, as a
-misspelled one would leave the PDK meant with its file's values; its
-requirements name the same ones, and there is no value for all processes. A
-variant's are the keys of its files and its `processes`, each one of its
-block's, which its rules check, and `processes` keeps a process as the block has
-it. A dict that a BUILD file composes, of a `.bzl` file's constants or shared by
-several targets, reaches a target as a file that `ledare_values` writes
-(ledare/values.bzl; blocks.md, "A block's parameters and requirements are
-compiled to deterministic binary protos ..."), which maps each dict onto the
-message by its descriptor (`with_values`): nested dicts become messages, lists
-repeated fields, enum names their values, and `{"um": 3.6}` a `Length`. Over a
-file of its own a key replaces the file's value, a list or a map too (`[]` and a
-map's `{}` empty them), and a dict for a message is merged field by field, but
-for a quantity, which merges whole (specs.md, "A BUILD file states a quantity
-whole, ..."); no value unsets a field, so a block that needs one unset has files
-of its own. For a variant, given its block and the kind of values, it writes an
-overlay, the fields that the dict and its own file set, which the variant's
-merge applies as it applies a file; so a variant can't empty a list or a map of
-its block's, as its file can't, nor set a `oneof` back to a member that its file
-switched away from, nor set a field of implicit presence to its default, which
-no file holds, as it isn't written, and which `write_values` refuses of a
-variant's dict, naming the target, the process and the field's path, rather than
-leave the block's value silently (no block's message has such a field); and the
-user would have a variant state its values otherwise, one by one, which is a
-proposal of its own (the user's decision 15 there). Step 2 found no variant
-whose built file that changed: each target's built parameters and requirements
-are the bytes that they were. A check holds each value to its field's kind and
-the keys to the fields' names, so that a misspelled or ill-typed field fails
-that build, naming the target, the process and the field's path. A dict reaches
+are checked of what it states (proposals/done/symbolic_block_macros.md, step
+2).** Where a target's parameters differ from a block's in a field or two, it
+states those fields rather than copies of the files: a variant's merge over its
+block's (above). `ledare_block` and `ledare_variant` take files,
+`parameters_files` and `requirements_files`, each keyed by process (the PDK's
+name), textproto files or files that a rule writes, and `processes`, the
+processes on which the target states no file. Per process, a block's file comes
+first, then a parent's children's fields, which it may not set (above); a
+variant's block's built file comes first, then the variant's file, merged over
+it as a sweep's variant merges (`parameters.replaced`), by the fields that the
+file sets, so that its `[]` leaves the block's values, then the block's
+children's fields, filled in again. A block's processes are the keys of
+`parameters_files` and its `processes`, each a PDK of `ledare/pdk/pdks.bzl`,
+checked when the BUILD file loads, as a misspelled one would leave the PDK meant
+with its file's values; its requirements name the same ones, and there is no
+value for all processes. A variant's are the keys of its files and its
+`processes`, each one of its block's, which its rules check, and `processes`
+keeps a process as the block has it. A dict that a BUILD file composes, of a
+`.bzl` file's constants or shared by several targets, reaches a target as a file
+that `ledare_values` writes (ledare/values.bzl; blocks.md, "A block's parameters
+and requirements are compiled to deterministic binary protos ..."), which maps
+each dict onto the message by its descriptor (`with_values`): nested dicts
+become messages, lists repeated fields, enum names their values, and
+`{"um": 3.6}` a `Length`. Over a file of its own a key replaces the file's
+value, a list or a map too (`[]` and a map's `{}` empty them), and a dict for a
+message is merged field by field, but for a quantity, which merges whole
+(specs.md, "A BUILD file states a quantity whole, ..."); no value unsets a
+field, so a block that needs one unset has files of its own. For a variant,
+given its block and the kind of values, it writes an overlay, the fields that
+the dict and its own file set, which the variant's merge applies as it applies a
+file; so a variant can't empty a list or a map of its block's, as its file
+can't, nor set a `oneof` back to a member that its file switched away from, nor
+set a field of implicit presence to its default, which no file holds, as it
+isn't written, and which `write_values` refuses of a variant's dict, naming the
+target, the process and the field's path, rather than leave the block's value
+silently (no block's message has such a field); and the user would have a
+variant state its values otherwise, one by one, which is a proposal of its own
+(the user's decision 15 there). Step 2 found no variant whose built file that
+changed: each target's built parameters and requirements are the bytes that they
+were. A check holds each value to its field's kind and the keys to the fields'
+names, so that a misspelled or ill-typed field fails that build, naming the
+target, the process and the field's path. A dict reaches
 `//ledare/params:write_values` as `json.encode` on its command line, an action's
 argument, not a file format, so the rule against JSON files stands. In the
 package of the block whose parameters message it is, which LedareBlockInfo's
@@ -922,7 +923,7 @@ constants, and its errors name the field's path); inline dicts on the macros,
 `parameters` and `requirements`, which this replaced (no symbolic macro's
 attribute holds a nested dict, and a value that a file can state is a file's,
 with its comments; the user's decision of 2026-12-02,
-proposals/symbolic_block_macros.md, decision 6); `ledare_values` writing a
+proposals/done/symbolic_block_macros.md, decision 6); `ledare_values` writing a
 variant's whole merged file (it would keep a dict's power to empty a list, but
 the variant's merge would then have to skip its block's values, and couldn't
 check which fields the variant set); checking the overlay rather than what the
@@ -1031,7 +1032,7 @@ the testbench instantiates.
 **Module names start with a letter.** A module's name is its generator's name
 and a hash, and also the name of its layout's cell; a script's generator is
 named by its file's name, which no Python module's name need be since the build
-writes none (proposals/symbolic_block_macros.md, step 1), so the validation
+writes none (proposals/done/symbolic_block_macros.md, step 1), so the validation
 alone holds it. Magic keeps a cell named `_chain_<hash>`, but its netlists call
 it `x_chain_<hash>`, for LVS and extraction alike, so LVS fails and the
 extracted netlist doesn't fit the schematic. Validation rejects such modules
@@ -1395,7 +1396,7 @@ script's symbol (could not compute dynamic pin lists from `p()` or
 **Python reads a block's generator from its generator file, which the block's
 rule writes, through one loader, ledare/block.py, one object for each identity;
 the build writes no Python module of a block
-(proposals/symbolic_block_macros.md, step 1; the user's decision of
+(proposals/done/symbolic_block_macros.md, step 1; the user's decision of
 2026-12-02).** The block's rule writes `name_generator.binpb`, a binary
 `ledare.SchematicGenerator` (ledare/block.proto), from the schematic file
 (blocks.md, "A block's schematic is a file: ..."), through a Rust binary

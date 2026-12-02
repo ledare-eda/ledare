@@ -235,7 +235,7 @@ file, as an optimizer writes its next population.
 | `clear`: a field of the base cleared before a variant merges, a singular one too (sweep.py:205-217) | `ledare_variant` gains `clear`, the fields that `//ledare/params:merge_parameters` clears before it merges the variant's file and dict (step 1); its dicts can't unset a singular field (schematics.md:847-873, "no value unsets a field") |
 | `tests`, `--tests`: the tests that a variant runs, selected before planning | `tests = [...]` on the macro, which its variants' spec checks plan alone: the runner gains `--test`, which selects them before planning, as `ledare.spec._runner`'s constructor does (ledare/spec/runner_extension.rs:300-324) |
 | `--spec=`: another spec of data | `verification = "<label of a ledare_verification>"` on the macro: `ledare_variant` gains it |
-| The sweep file's `declined_estimates` and `estimate_overrides`, over the block's (`taken`, sweep.py:429-474) | the macro's, given to each variant with a reason that names the sweep, over the block's own, which a variant doesn't inherit today (ledare/ledare.bzl:5028-5031): `ledare_variant` gains `inherit_estimates`, which passes the block's extraction's files of what it takes of Ledare's estimates (`name_exceptions_extract`: the names and figures that the simulations read, of each kind, and the reasons that the tests and tables read), from its LedareBlockInfo at analysis, in place of the variant's own, as the macro can't read them when BUILD files load, and a variant has an extraction of its own whose files are empty where it names no exceptions; the sweep's own declines and overrides, which the macro states, then need files of their own beside them (proposals/symbolic_block_macros.md, step 7) |
+| The sweep file's `declined_estimates` and `estimate_overrides`, over the block's (`taken`, sweep.py:429-474) | the macro's, given to each variant with a reason that names the sweep, over the block's own, which a variant doesn't inherit today (ledare/ledare.bzl:5028-5031): `ledare_variant` gains `inherit_estimates`, which passes the block's extraction's files of what it takes of Ledare's estimates (`name_exceptions_extract`: the names and figures that the simulations read, of each kind, and the reasons that the tests and tables read), from its LedareBlockInfo at analysis, in place of the variant's own, as the macro can't read them when BUILD files load, and a variant has an extraction of its own whose files are empty where it names no exceptions; the sweep's own declines and overrides, which the macro states, then need files of their own beside them (proposals/done/symbolic_block_macros.md, step 7) |
 | The block's `transient_figure` entries from its exceptions file for `volts` (extracted `transient_figures.binpb`, `--transient-figures`) | the same: `ledare_variant`'s `inherit_estimates` takes the block's extracted transient figures too, accounting for target-scoped entries in shared exceptions files |
 | A variant that changes a child's field, placing a cell that no target declares, drawn in process (`undeclared`) | the macro makes a `ledare_variant` of the child at those fields and gives the parent's variant it as that child: `ledare_variant` gains `children`; nothing is undeclared, and the record names each child variant |
 | The table (`sweep.table`) | the reader, `<name>_table`, over the build's events, and the all-success action, `<name>_all`: both assemble a `SweepReport` from the variants' reports and call the same function |
@@ -260,21 +260,21 @@ For each variant, a variant of the block, as `ledare_values` and
 `ledare_values(name = "values_<sweep>_<variant>", block = block, kind = "parameters", values = {pdk: json.encode(...)})`
 writes the variant's values to a file, which
 `ledare_variant(name = "<sweep>_<variant>", block = block, parameters_files = {pdk: ":values_<sweep>_<variant>_" + pdk}, ...)`
-names (proposals/symbolic_block_macros.md, step 2, which took the dicts from the
-block macros). The public `ledare_values` checks what a variant states as a
-variant's merge does, so that outside the block's package it refuses a field
-that the block doesn't expose (ledare/values.bzl), before the variant's merge
-could let a sweep's variant set it ([Running it](#running-it)): the sweep's own,
-private, construction carries the sweep's authorized exposure into the values'
-writer, as it does into the merge, rather than calling it as shown. The variant
-makes its parameters and requirements on the PDK, its block forwarded with them,
-and every check of the block at it (`_block_checks` in ledare/ledare.bzl): the
-schematic's circuit, the layout, fill, DRC, LVS, extraction, the spec checks'
-pools and reports before and after layout, every sign-off pool and report, the
-tables' and views' targets. In the prototype, one variant of the inverter
-declares about 155 targets, 27 of them tests; a table of 200 variants configures
-about 37 a variant. A child variant, where a variant changes a child, is another
-variant of the child, in the same package.
+names (proposals/done/symbolic_block_macros.md, step 2, which took the dicts
+from the block macros). The public `ledare_values` checks what a variant states
+as a variant's merge does, so that outside the block's package it refuses a
+field that the block doesn't expose (ledare/values.bzl), before the variant's
+merge could let a sweep's variant set it ([Running it](#running-it)): the
+sweep's own, private, construction carries the sweep's authorized exposure into
+the values' writer, as it does into the merge, rather than calling it as shown.
+The variant makes its parameters and requirements on the PDK, its block
+forwarded with them, and every check of the block at it (`_block_checks` in
+ledare/ledare.bzl): the schematic's circuit, the layout, fill, DRC, LVS,
+extraction, the spec checks' pools and reports before and after layout, every
+sign-off pool and report, the tables' and views' targets. In the prototype, one
+variant of the inverter declares about 155 targets, 27 of them tests; a table of
+200 variants configures about 37 a variant. A child variant, where a variant
+changes a child, is another variant of the child, in the same package.
 
 A sweep's variant is a sweep's by its `sweep`, the label of the `ledare_sweep`
 that made it, which does three things, wherever the package is:
@@ -1533,8 +1533,8 @@ Each in the step that makes it untrue:
 ## The prototype's files
 
 The prototype predates step 2 of
-[symbolic_block_macros.md](symbolic_block_macros.md), which took the dicts from
-`ledare_block` and `ledare_variant`: its macro below states a variant's
+[symbolic_block_macros.md](done/symbolic_block_macros.md), which took the dicts
+from `ledare_block` and `ledare_variant`: its macro below states a variant's
 parameters as `parameters = {pdk: parameters}`, which now reach the variant as
 the file that a `ledare_values` writes, named in its `parameters_files`
 ([What the macro expands to](#what-the-macro-expands-to)).
