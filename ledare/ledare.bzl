@@ -4890,7 +4890,9 @@ one that a rule writes, as `ledare_values` (ledare/values.bzl) writes
 one from a dict where values are shared or composed. The block's
 PDKs are the keys of this and `processes`, each one of `PDKS` in
 ledare/pdk/pdks.bzl, as are the keys of `requirements_files`;
-another fails when the BUILD file loads.""",
+another fails when the BUILD file loads. Each value is a file's label:
+a process without a file is named in `processes`, as `None`, which the
+legacy macros took for one, isn't a label.""",
             configurable = False,
         ),
         "parameters_message": attr.string(
@@ -4915,7 +4917,7 @@ message doesn't have, a required one that the file leaves out, or a
 unit without its value, fails the build, naming the block and the
 PDK. It is empty (the default) for a block whose spec declares
 `NoRequirements`, which requires nothing, as Ledare's fixtures'
-specs do.""",
+specs do. Each value is a file's label, as `parameters_files`'.""",
             configurable = False,
         ),
         "schematic": attr.label(
@@ -4979,8 +4981,9 @@ none, 2 where one does, and so on: a subcell of level k + 1 is one
 that a subcell of level k calls. The build declares the chains of
 that many levels on each process, a variant's as its block's, which
 shares it, and the front end or the host's plan refuses a call
-deeper, naming the depth that it needs; only with a stick diagram's
-or a procedural layout's `layout`.""",
+deeper, naming the depth that it needs. A depth other than the
+default, 1, needs a stick diagram's or a procedural layout's
+`layout`, as only those have subcells.""",
             default = 1,
             configurable = False,
         ),
@@ -5319,7 +5322,10 @@ the block's, and a message merges field by field), so that its
 the package, or one that `ledare_values` writes from a dict, given
 the block and `kind = "parameters"`. The variant's processes are
 the keys of this, `requirements_files` and `processes`, each one
-of the block's.""",
+of the block's. Each value is a file's label: a process on which the
+variant keeps its block's values, which an empty overlay stated, is
+named in `processes`, as `None`, which the legacy macros took for one,
+isn't a label.""",
             configurable = False,
         ),
         "processes": attr.string_list(
@@ -5332,7 +5338,8 @@ that `parameters_files` or `requirements_files` names.""",
             doc = """Dict from PDK name to a textproto that merges
 over the block's requirements there, as `parameters_files` over its
 parameters, or one that `ledare_values` writes, given
-`kind = "requirements"`.""",
+`kind = "requirements"`. Each value is a file's label, as
+`parameters_files`'.""",
             configurable = False,
         ),
         "shard_count": attr.int(

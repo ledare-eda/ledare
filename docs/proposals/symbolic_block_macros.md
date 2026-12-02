@@ -5,8 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: `ledare_block` and `ledare_variant` are symbolic macros, on a block API of files and targets
 
-Status: proposed on 2026-12-02, from a design discussion with the user, whose
-decisions are recorded in [The user's decisions](#the-users-decisions).
+Status: implemented on 2026-12-02, step 9 the last; proposed on 2026-12-02, from
+a design discussion with the user, whose decisions are recorded in
+[The user's decisions](#the-users-decisions).
 [What was measured](#what-was-measured) reports probes in a throwaway workspace
 on Bazel 9.3.3, which isn't kept, and a `bazel query` of this repository at main
 `435a57e5c`; the rest is from reading the code. Nothing is built. Revised the

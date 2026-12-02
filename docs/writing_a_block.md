@@ -1424,6 +1424,21 @@ labels that it derives (see [Blocks of blocks](#blocks-of-blocks) for an alias
 of a child). A symbolic macro of a project's own may call them, as one that
 makes a block's variants does.
 
+A BUILD file written for the legacy macros, which checked their arguments by
+hand, may need these changes beside the types:
+
+- A process without a file is named in `processes`. A value of
+  `parameters_files` or `requirements_files` is a label, so
+  `{"gf180mcuD": None}`, which the legacy macros read as the process without a
+  file, is refused; a variant that keeps its block's values on a process, which
+  an empty overlay stated, names the process in `processes` too and states no
+  file for it.
+- `has_layout` is a bool, to which Bazel converts `0` and `1`, which the legacy
+  macro refused.
+- An optional attribute given `None` is as if it weren't given: its default.
+- `size` is one of Bazel's test sizes, which Bazel checks also of a target
+  without a layout golden, whose test it sizes.
+
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
 `:inverter_purity`, which checks that the block's code has no side effects. Each
