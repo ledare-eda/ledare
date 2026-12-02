@@ -214,9 +214,10 @@ periods of a pool have the same columns, as they are of the same block.
   the poly checks none. A check's key then holds its small file and the one
   waveform file of its kind.
 - **The readings copy the period out of the result.** They don't refer to the
-  result's file: a report's key would then hold every vector that the deck
-  saved, and the first point of a period is interpolated, which no row of the
-  result holds. [Decision 4](#decisions-for-the-lead).
+  result's file. Step 2 then needs nothing of the results' format, so it reruns
+  no simulation, and a report needs neither the bench, to find a terminal's
+  vector, nor the period's first point, which is interpolated and which no row
+  of the result holds. [Decision 4](#decisions-for-the-lead).
 - **Where a sequence fails, its file is written empty,** and the readings record
   the error as today.
 
@@ -262,22 +263,27 @@ Each step lands by itself and leaves every test passing.
    file's size against the raw plot's; that two runs write the same bytes; that
    a column read touches only its own pages. A `map_directory` template that
    declares a subdirectory for each input and a consumer that reads it. The list
-   of what the kernel's closure would gain. This step decides
-   [Decision 1](#decisions-for-the-lead) and the batch size, and can end the
-   proposal.
+   of what the kernel's closure would gain. This step decides whether arrow-rs
+   serves, or which format of [Decision 1](#decisions-for-the-lead)'s order
+   does, and the batch size.
 1. **The `waveforms` crate:** writer, reader, the limits above checked on
    reading, tests against `raw_testing.py`'s oracle, and a test that holds the
    bytes of a small file, so that an upgrade that moves them is seen. Nothing
    uses it yet.
 2. **Readings.** `Stored`, the three waveform files, the reader's keys, the
-   reports reading through the map. Reruns every pool's readings and the reports
-   of the checks that read activities; reruns no simulation. Acceptance below.
+   reports reading through the map. A report reads a `Stored` and a `Cycled`
+   alike. Reruns every pool's readings and the reports of the checks that read
+   activities; reruns no simulation. Acceptance below.
 3. **Results.** The kernel writes the directory; every reader of
-   [Its readers](#its-readers) reads it, in the same change. Reruns every
-   simulation of every block, once.
-4. **Cleanup.** `Cycled` and the spool files of the readings action go, as
-   nothing writes them; `Results`' cache goes; the decisions are revised
-   ([below](#what-it-changes-of-the-decisions)).
+   [Its readers](#its-readers) reads it, in the same change. It reruns every
+   simulation of every block, so it lands with a change that reruns them anyway
+   ([Decision 6](#decisions-for-the-lead)).
+4. **Cleanup.** The spool files of the readings action go, as nothing writes
+   them; `Results`' cache goes; the decisions are revised
+   ([below](#what-it-changes-of-the-decisions)). `Cycled` stays where a
+   fixture's recorded readings (`ledare/signoff/recordings.py`) hold a period in
+   the recording itself, so that a fixture's inputs are the same bytes on every
+   CPU.
 
 Step 3 waits for the sweeps proposal's steps 3 and 4, so that the in-process
 Python that carries a result's bytes isn't ported first and deleted after. Step
@@ -321,7 +327,7 @@ files those are is for step 2's own reading to establish.
   test shows it before it merges.
 - **arrow-rs's mapped reading is its lower-level interface.** If it copies, or
   validates by reading every value, the reader gains nothing. Step 0 measures
-  it. The fallback is [Decision 1](#decisions-for-the-lead)'s other choice.
+  it. The fallback is the next of [Decision 1](#decisions-for-the-lead)'s order.
 - **`declare_subdirectory` is not tried.** If a template can't declare a
   directory for each request, or a consumer can't read one, a result is one file
   that holds its plots one after another with an index, which standard tools
@@ -338,9 +344,14 @@ files those are is for step 2's own reading to establish.
 1. **Arrow, or a file of Ledare's own.** A file of Ledare's own (an index and
    raw little-endian float64 columns) is about a hundred lines, adds nothing to
    the kernel's closure, and its bytes can't move. Arrow adds a library to the
-   closure and gives a format that pyarrow, polars and DuckDB open. *Proposed:*
-   Arrow, if step 0 shows that the mapped reader copies nothing and the closure
-   is the six crates and what they need.
+   closure and gives a format that pyarrow, polars and DuckDB open. *Decided on
+   2026-12-02:* a format that other tools read, as an agent or a person may want
+   to read these files one day. Arrow with arrow-rs, if step 0 shows that the
+   mapped reader copies nothing and the closure is the six crates and what they
+   need. If arrow-rs doesn't serve, another implementation of Arrow's file
+   format, and then another standard format, as NumPy's `.npy` (a header and the
+   raw values, one array to a file, which maps as well), before a file of
+   Ledare's own.
 2. **Readings before results, or results first.** Readings first reruns no
    simulation, removes the 188 GB that the bug report's block would still write
    after the spooling fix, and proves the crate before the change that reruns
@@ -350,16 +361,39 @@ files those are is for step 2's own reading to establish.
    keep every column float64. A column of pairs (a fixed-size list of two) keeps
    ngspice's layout and reads as a complex array. *Proposed:* two columns, for
    the smaller subset of Arrow.
-4. **Readings copy a period, or name the result's rows.** Naming them would
-   halve the disk again and key every report on every saved vector. *Proposed:*
-   copy.
+4. **Readings copy a period, or name the result's rows.** Naming them, a reading
+   holds the result's digest, its plot, a range of rows, the column of each
+   terminal, and the period's first point. The readings then hold no waveform,
+   which is about half of the waveforms on disk once a transient stores only its
+   period, and the readings action copies nothing. It costs three things. Every
+   report takes the pool's results directories as inputs. A report's key holds
+   every vector that the deck saved, which matters only where a deck changes and
+   the terminals' values don't, as when a bench saves one more vector. And step
+   2 waits for step 3 and its rerun. *Proposed:* copy now; naming can follow
+   step 3 as a change of the readings alone.
 5. **Entries that share a simulation: in the readings, or in the pool's plan.**
-   The plan could make one entry for each distinct deck with the conditions it
-   stands for, which also saves the binding and the read-back of the others, and
-   changes what an entry is for every planner and reader. *Proposed:* in the
-   readings, as above; the plan is left for later.
+   In the readings, the reader still binds each of the slice's 75 entries and
+   holds each to its read-back, and writes 15 periods; planning still compiles
+   75 decks to find 15; and a report still reads 75 entries, though it can
+   compute once for each distinct `Stored`. In the plan, a pool has one entry
+   for each distinct deck, with the conditions that it stands for. That saves
+   the others' planning, binding, read-back and report work, and what a
+   simulation raises is said once. It changes what an entry is: the pools'
+   catalogs and identities, so that every pool is planned again, though no
+   simulation reruns, as the decks are the same; `Reading.condition`; every
+   report's reading of a condition; the check that no entry is at one condition
+   twice; and the fixtures' recordings. *Proposed:* in the readings; the
+   planners' and the reports' time on a block of the slice's size is measured
+   before the plan is changed for it.
 6. **Whether another change to the kernel should land with step 3,** so that one
-   rerun of every simulation pays for both.
+   rerun of every simulation pays for both. *Decided on 2026-12-02:* a rerun of
+   every simulation for this alone is to be avoided where it can be; a target,
+   not a requirement. So step 3 lands with a change that reruns every simulation
+   anyway, as an upgrade of rustc, prost or ngspice does
+   (`kernel_closure_test`'s account), and until then the results stay as they
+   are. Not proposed: an action after the kernel's that writes a result's Arrow
+   files from its protobuf, which reruns no simulation and holds every result on
+   disk twice.
 
 ## Not chosen
 
