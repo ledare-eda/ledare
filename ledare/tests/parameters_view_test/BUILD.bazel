@@ -140,14 +140,20 @@ alias(
     actual = ":aliased_leaf",
 )
 
+# The parent's macro names the companions of its child by labels that it
+# derives from `:leaf_alias`, which Bazel checks from //ledare's package,
+# where the macro is defined, so these grant it theirs
+# (docs/writing_a_block.md, "Blocks of blocks").
 alias(
     name = "leaf_alias_schematic",
     actual = ":aliased_leaf_schematic",
+    visibility = ["//ledare:__pkg__"],
 )
 
 alias(
     name = "leaf_alias_schematic_circuits",
     actual = ":aliased_leaf_schematic_circuits",
+    visibility = ["//ledare:__pkg__"],
 )
 
 ledare_block(

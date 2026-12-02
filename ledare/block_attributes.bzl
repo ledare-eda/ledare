@@ -2,18 +2,45 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The checks of a block's and a variant's attributes that `ledare_block`
-and `ledare_variant` make when their BUILD file loads: the attributes that
-name processes, from which they take the target's processes, a parent's
-`children`, and `layout_golden` / `golden_spdx`. Each returns its problem,
-and the macro fails with it (ledare/ledare.bzl), so that
+and `ledare_variant` make when their BUILD file loads, beyond the types that
+Bazel checks of a symbolic macro's attributes: the attributes that name
+processes, from which they take the target's processes, and `layout_golden`
+/ `golden_spdx`; and how a label is written in the messages. Each returns its
+problem, and the macro fails with it (ledare/ledare.bzl), so that
 block_attributes_bzl_test.bzl can call it, as a BUILD file that fails to
-load can't be a test's target. Each gives the first problem that it finds,
-as a later one may read a value of the wrong type.
+load can't be a test's target. Each gives the first problem that it finds.
 """
 
 load("//ledare/pdk:pdks.bzl", "PDKS")
 
 visibility(["//ledare/..."])
+
+def written(label, here, file = True):
+    """`label` as the BUILD file of `here`'s package would write it.
+
+    A symbolic macro's label attribute reaches its implementation as a
+    `Label`, which the messages name as a BUILD file names it: a file of the
+    package by its name (`inverter.stk`, `golden/ota.txtpb`), a target of
+    the package as `:name`, and another package's by its label.
+
+    Args:
+      label: The Label.
+      here: A Label of the calling package, as the target's own.
+      file: Whether a label of the package is a file's, written without
+        `:`.
+
+    Returns:
+      The label's text.
+    """
+    if label.repo_name == here.repo_name and label.package == here.package:
+        return label.name if file else ":" + label.name
+    if not label.repo_name:
+        return "//%s:%s" % (label.package, label.name)
+    return str(label)
+
+def in_package(label, here):
+    """Whether `label` is of the package of `here`, a Label of the calling package."""
+    return label.repo_name == here.repo_name and label.package == here.package
 
 def processes_of(name, attributes, variant = False):
     """The processes of a block or a variant, from its attributes.
@@ -38,8 +65,6 @@ def processes_of(name, attributes, variant = False):
       set, `processes` is empty.
     """
     stated = attributes.get("processes", [])
-    if type(stated) != "list":
-        return _refused("processes: %s's processes is a %s, not a list of PDK names" % (name, type(stated)))
 
     # A misspelled PDK would be a process of its own, and the one meant
     # would keep its file's values.
@@ -79,41 +104,20 @@ def _refused(problem):
     """What `processes_of` gives for `problem`: no processes."""
     return struct(processes = [], problem = problem)
 
-def children_problem(name, children):
-    """What is wrong with a parent's `children`.
-
-    It must map fields to targets, one target a field: a field of the
-    parent's parameters, a message, is filled in by one block's target,
-    its label.
-
-    Args:
-      name: The block's name.
-      children: Its `children`.
-
-    Returns:
-      The problem, a sentence that names the attribute and the target, or
-      None where `children` is a dict from strings to strings.
-    """
-    if type(children) != "dict":
-        return "children: %s's children is a %s, not a dict from a field of its parameters to a block's target" % (name, type(children))
-    for field, target in children.items():
-        if type(field) != "string" or type(target) != "string":
-            return "children: %s's children maps %r to %r: a field of its parameters, a message, is filled in by one block's target, its label" % (name, field, target)
-    return None
-
-def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, variant = False):
+def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, variant = False):
     """What is wrong with a target's `layout_golden` and `golden_spdx`.
 
     A block or variant pins a layout golden only when it sets `layout_golden`
-    to the golden file's path within its package. Leaving it unset (`None`)
+    to the golden file, a file of its package. Leaving it unset (`None`)
     omits `:<name>_layout_golden`. `golden_spdx` applies only when
     `layout_golden` is set.
 
     Args:
       name: The block's or variant's name.
       has_layout: Whether the target has a layout.
-      layout_golden: Its `layout_golden`, or None.
-      golden_spdx: Its `golden_spdx`, or None.
+      layout_golden: Its `layout_golden`, a Label, or None.
+      golden_spdx: Its `golden_spdx`, a Label, or None.
+      here: A Label of the calling package, as the target's own.
       variant: Whether it is a variant's.
 
     Returns:
@@ -121,19 +125,8 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, variant 
       None where the attributes are well formed.
     """
     if layout_golden != None:
-        if type(layout_golden) != "string" or not layout_golden:
-            return "layout_golden: %s's layout_golden is %r, not a relative golden file path within its package (e.g. \"%s_layout_golden.txtpb\")" % (name, layout_golden, name)
-        parts = layout_golden.split("/")
-        if (
-            ":" in layout_golden or
-            "*" in layout_golden or
-            "?" in layout_golden or
-            "[" in layout_golden or
-            "" in parts or
-            "." in parts or
-            ".." in parts
-        ):
-            return "layout_golden: %s's layout_golden is %r, not a relative golden file path within its package (e.g. \"%s_layout_golden.txtpb\")" % (name, layout_golden, name)
+        if not in_package(layout_golden, here):
+            return "layout_golden: %s's layout_golden is %r, not a golden file of its package (e.g. \"%s_layout_golden.txtpb\"), which `--update` writes" % (name, written(layout_golden, here), name)
         if not has_layout:
             if variant:
                 return "layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name

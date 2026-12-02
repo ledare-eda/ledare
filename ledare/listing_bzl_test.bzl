@@ -28,7 +28,6 @@ def _unsimulated_impl(ctx):
     env = unittest.begin(ctx)
     asserts.equals(env, [], unsimulated_problems("t", {}))
     asserts.equals(env, [], unsimulated_problems("t", {"gradients": _WHY, "monte_carlo": _WHY}))
-    _one(env, unsimulated_problems("t", ["monte_carlo"]), "unsimulated: t's is a list, not a dict")
     _one(env, unsimulated_problems("t", {"statistics": _WHY}), "unsimulated: t's statistics is no simulation that a spec check leaves out; those are gradients, monte_carlo")
     _one(env, unsimulated_problems("t", {"monte_carlo": " "}), "unsimulated: t's monte_carlo has a why that is blank")
     _one(env, unsimulated_problems("t", {"gradients": "a\nb"}), "has a why that has a line feed")

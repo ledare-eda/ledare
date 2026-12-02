@@ -1008,8 +1008,6 @@ def unsimulated_problems(name, unsimulated, spec = True):
       A list of problems, each naming the attribute, the target and where;
       empty for none.
     """
-    if type(unsimulated) != "dict":
-        return ["unsimulated: %s's is a %s, not a dict from a kind of simulation to why its spec checks leave it out" % (name, type(unsimulated))]
     if unsimulated and not spec:
         return ["unsimulated: %s has no spec, whose checks would leave out %s" % (name, ", ".join(sorted(unsimulated)))]
     problems = []

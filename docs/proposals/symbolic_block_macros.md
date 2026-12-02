@@ -152,7 +152,31 @@ moves, by the user's decision after the step's review
 ([The user's decisions](#the-users-decisions), 16): a block's layout file, which
 the macro exported private, takes its package's default, as its other files do
 (21 under `blocks/`). The review also had the golden test's arguments refuse a
-golden file other than the source file that `--update` writes.
+golden file other than the source file that `--update` writes. Step 9, the
+macros, landed on 2026-12-02, and the proposal is implemented: `ledare_block`
+and `ledare_variant` are `macro(...)`, each attribute typed and none
+configurable, their docstrings the macros' `doc` and their attributes'. The
+checks that read a label as the BUILD file's string take a `Label` and the
+calling package, and write it in their messages as the BUILD file does
+(`written` in `ledare/block_attributes.bzl`): `layout_problem`,
+`schematic_problems`, `layout_golden_problem`, `_check_exceptions`,
+`_schematic_of`, `_measurement_types_of`, the purity test's `$(rootpaths ...)`
+and the paths from `layout` and `layout_golden`; the type checks that Bazel now
+makes went, `children_problem` among them. Every rule under `//...` has the
+visibility that it had, its stated list or its package's default with its own
+package, but the two companion aliases of `ledare/tests/parameters_view_test`,
+which grant `//ledare:__pkg__` theirs; each of the 32,392 rules that the macros
+make is named `name` or `name_...`; each of `//blocks`' 23 aggregates selects
+the tests that it did; and every action of `//...` was a cache hit, so every
+built parameters, requirements, generator and description file is the bytes that
+it was. `framework_tests/public_api` wraps both macros in a symbolic macro of
+its own, `wrapped_block`. blocks.md's "Internal framework targets default to
+`//ledare:internal`, ..." records the conversion, which it rejected until this
+step. Two departures: an int attribute has no None, so a variant's
+`simulation_stages` is 0 where it states none, which takes its block's, and a
+block's `subcell_depth` is 1, whose check of a target without a diagram or a
+script refuses another; and `layout` written `":x.stk"` names the file that
+`"x.stk"` does, which the check of a string refused.
 
 ## What
 

@@ -11,11 +11,12 @@ Visibility enforces that direction (`//blocks:users`). See "Tests of Ledare that
 need real blocks are in framework_tests" in
 [decisions/blocks.md](../docs/internal/decisions/blocks.md).
 
-The [public API tests](public_api/BUILD.bazel) exercise custom measurement types
-and standalone public tools/views from a subpackage outside `//ledare:internal`;
-real blocks outside `//ledare:internal` (`//blocks/buck_stage`,
-`//blocks/current_mirror`, `//blocks/dac_comparator` and `//blocks/rc_lowpass`)
-directly guard Ledare's public block-authoring surface.
+The [public API tests](public_api/BUILD.bazel) exercise custom measurement
+types, a symbolic macro of the package's own that wraps `ledare_block` and
+`ledare_variant`, and standalone public tools/views from a subpackage outside
+`//ledare:internal`; real blocks outside `//ledare:internal`
+(`//blocks/buck_stage`, `//blocks/current_mirror`, `//blocks/dac_comparator` and
+`//blocks/rc_lowpass`) directly guard Ledare's public block-authoring surface.
 
 Tests in [`private/spec_format/`](private/spec_format/BUILD.bazel) exercise
 `//ledare/spec/format` on each block's `.bench` and `.spec` files (canonical

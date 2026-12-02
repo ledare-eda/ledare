@@ -4094,9 +4094,9 @@ without its shape's layer or net).
 parameters.** Setting `layout_golden = "<path>"` on `ledare_block` or
 `ledare_variant` creates `<name>_layout_golden` in its package: its layout on
 every PDK of its parameters, with the cells of the blocks it places, an entry
-per PDK, so that a reviewer reads its diff. `<path>` names a file of the package
-that exists, which the test reads and `--update` writes: a new golden is an
-empty file first (`touch` it, then
+per PDK, so that a reviewer reads its diff. `<path>` is the label of a file of
+the package that exists, which the test reads and `--update` writes: a new
+golden is an empty file first (`touch` it, then
 `bazel run :<name>_layout_golden -- --update`), which the golden's parser reads
 as one with no entries (ledare/layout/golden/golden.rs), as a label of a missing
 file fails the test's build (the user's decision of 2026-12-02,

@@ -1403,6 +1403,27 @@ block adds its narrow m1 stub and its n-well
 its sweep, if it checks a layout, and a drawing in a tool's process refuse it,
 naming its layout's targets.
 
+`ledare_block` and `ledare_variant` are Bazel symbolic macros. Their arguments
+are keywords, each of a type, and none takes a `select()`: `schematic`,
+`layout`, `verification`, `exceptions` and `layout_golden` are labels, `srcs`
+and `deps` lists of them, `parameters_files`, `requirements_files` and
+`children` dicts from a string to a label, `processes` and `unfinished` lists of
+strings, `simulation_stages` an int. Bazel refuses a value of another type, a
+positional argument or an attribute that the macro doesn't have before the macro
+runs, naming the attribute, as
+`expected value of type 'int' for attribute 'simulation_stages'`. A label
+resolves in the BUILD file's package, so `"inverter.stk"` and `":inverter.stk"`
+name one file. The macro then checks what a type can't say, naming the attribute
+and the block, as that `layout` is a `.stk` or a `.stk.star` file of the
+package, or that a key of `parameters_files` is a PDK of Ledare's. Every target
+that it makes is named `<name>` or `<name>_...`, and is visible to its package
+and to what its `visibility` states, the package's default where it states none,
+or, for those that only its package uses, to its package alone; and to Ledare's
+package that defines the macros, which names a block's other targets by the
+labels that it derives (see [Blocks of blocks](#blocks-of-blocks) for an alias
+of a child). A symbolic macro of a project's own may call them, as one that
+makes a block's variants does.
+
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
 `:inverter_purity`, which checks that the block's code has no side effects. Each
@@ -2196,8 +2217,8 @@ test, as it has no sources.
   that names both, whose file names both): no entry is inherited from the block,
   as each reason is a claim about sizes, or a use, that may not hold at the
   variant's. `unfinished` makes its `name` fail to build, as a block's. Its
-  simulations' stages are its block's, unless it states `simulation_stages`,
-  which then replace them.
+  simulations' stages are its block's, unless it states `simulation_stages`, a
+  positive int, which then replace them (0, the default, takes the block's).
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.
@@ -2335,6 +2356,44 @@ ledare_block(
 
 A block with a layout places its children's cells, so each child must have a
 layout too; the build fails, naming the child, for one without.
+
+The parent's targets read more of a child than its target: what the child's own
+macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`, and
+`<child>_cells` for a parent with a layout and `<child>_schematic_views` for a
+drawn one, which the parent's macro names by labels that it derives from the
+child's. Bazel checks those labels from Ledare's package, where the macros are
+defined, which sees every target that they make. A child named through an alias
+of the BUILD file's own is then the alias's name: declare an alias of each of
+those beside it, visible to Ledare's package, as a variant whose `block` is an
+alias needs `<alias>_schematic` and `<alias>_measurement_types`:
+
+```python
+alias(
+    name = "leaf_alias",
+    actual = ":leaf",
+)
+
+alias(
+    name = "leaf_alias_schematic",
+    actual = ":leaf_schematic",
+    visibility = ["@ledare//ledare:__pkg__"],
+)
+
+alias(
+    name = "leaf_alias_schematic_circuits",
+    actual = ":leaf_schematic_circuits",
+    visibility = ["@ledare//ledare:__pkg__"],
+)
+
+ledare_block(
+    name = "parent",
+    children = {"leaf": ":leaf_alias"},
+    ...
+)
+```
+
+Without the grant, the parent fails to build with a visibility error that names
+the alias.
 
 Every block has a test on each PDK, `<name>_<pdk>_children`, which builds the
 schematic and the spec's benches and fails, naming the instance, if another

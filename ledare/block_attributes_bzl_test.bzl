@@ -2,20 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Unit tests of block_attributes.bzl: what a block's or a variant's BUILD
-file fails to load with, of its attributes that name processes and of a
-parent's `children`. A BUILD file that fails to load can't be a test's
-target, so they call the functions, as layout_file_bzl_test.bzl calls
-layout_file.bzl's."""
+file fails to load with, of its attributes that name processes and of its
+golden, and how its messages write a label. A BUILD file that fails to load
+can't be a test's target, so they call the functions, as
+layout_file_bzl_test.bzl calls layout_file.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load("//ledare/pdk:pdks.bzl", "PDKS")
-load(":block_attributes.bzl", "children_problem", "layout_golden_problem", "processes_of")
+load(":block_attributes.bzl", "layout_golden_problem", "processes_of", "written")
 
 visibility(["//ledare/..."])
 
 # Two of Ledare's PDKs, which the tests key attributes by.
 _FIRST = PDKS[0]
 _SECOND = PDKS[1]
+
+# The target whose attributes are checked, of the calling package, as the
+# macros give its label.
+_HERE = Label("//blocks/x:x")
 
 def _attributes(parameters_files = {}, requirements_files = {}, processes = []):
     """A target's attributes that name processes, as the macros pass them."""
@@ -81,15 +85,9 @@ def _variant_processes_impl(ctx):
 _variant_processes_test = unittest.make(_variant_processes_impl)
 
 def _stated_impl(ctx):
-    """`processes` is a list of the PDKs on which the target states no file, each once."""
+    """`processes` names the PDKs on which the target states no file, each once."""
     env = unittest.begin(ctx)
     for variant in (False, True):
-        _refused(
-            env,
-            _attributes(processes = {_FIRST: {}}),
-            "processes: x's processes is a dict, not a list of PDK names",
-            variant = variant,
-        )
         _refused(
             env,
             _attributes(processes = [_FIRST, _FIRST]),
@@ -159,95 +157,65 @@ def _pdks_impl(ctx):
 
 _pdks_test = unittest.make(_pdks_impl)
 
-def _children_impl(ctx):
-    """A parent's `children` maps a field to a target, one target a field."""
+def _written_impl(ctx):
+    """A label is written as the calling package's BUILD file writes it."""
     env = unittest.begin(ctx)
-    for children in ({}, {"stage": ":inverter"}, {"first": "//blocks/inverter", "second": ":inverter_x3"}):
-        asserts.equals(env, None, children_problem("x", children), "%r is well formed" % (children,))
-    asserts.equals(
-        env,
-        "children: x's children is a list, not a dict from a field of its parameters to a block's target",
-        children_problem("x", [":inverter"]),
-    )
-    asserts.equals(
-        env,
-        "children: x's children is a string, not a dict from a field of its parameters to a block's target",
-        children_problem("x", ":inverter"),
-    )
-    asserts.equals(
-        env,
-        "children: x's children maps \"stage\" to [\":inverter\", \":inverter_x3\"]: a field of its parameters, a message, is filled in by one block's target, its label",
-        children_problem("x", {"stage": [":inverter", ":inverter_x3"]}),
-    )
-    asserts.equals(
-        env,
-        "children: x's children maps 1 to \":inverter\": a field of its parameters, a message, is filled in by one block's target, its label",
-        children_problem("x", {1: ":inverter"}),
-    )
-
-    # The first such entry is the one given, as the macro fails with it.
-    asserts.equals(
-        env,
-        "children: x's children maps \"first\" to None: a field of its parameters, a message, is filled in by one block's target, its label",
-        children_problem("x", {"first": None, "second": 2}),
-    )
-
-    # Every entry is checked, not the first alone.
-    asserts.equals(
-        env,
-        "children: x's children maps \"second\" to 2: a field of its parameters, a message, is filled in by one block's target, its label",
-        children_problem("x", {"first": ":inverter", "second": 2, "third": None}),
-    )
+    for label, file, text in [
+        # A file of the package by its name, in a directory too, and a
+        # target of it as `:name`.
+        (Label("//blocks/x:x.stk"), True, "x.stk"),
+        (Label("//blocks/x:golden/x_layout_golden.txtpb"), True, "golden/x_layout_golden.txtpb"),
+        (Label("//blocks/x:x_shared_exceptions"), False, ":x_shared_exceptions"),
+        # Another package's by its label, file or not.
+        (Label("//blocks/y:y.schi"), True, "//blocks/y:y.schi"),
+        (Label("//blocks/x/sub:x.stk"), True, "//blocks/x/sub:x.stk"),
+        (Label("//blocks/y"), False, "//blocks/y:y"),
+    ]:
+        asserts.equals(env, text, written(label, _HERE, file = file))
     return unittest.end(env)
 
-_children_test = unittest.make(_children_impl)
+_written_test = unittest.make(_written_impl)
 
 def _layout_golden_impl(ctx):
-    """`layout_golden` is optional; `golden_spdx` requires `layout_golden`."""
+    """`layout_golden` is optional, a file of the package; `golden_spdx` requires `layout_golden`."""
     env = unittest.begin(ctx)
+    spdx = Label("//tools/lint:gpl_3_golden_spdx")
+    golden = Label("//blocks/x:x_layout_golden.txtpb")
     for variant in (False, True):
-        asserts.equals(env, None, layout_golden_problem("x", False, None, None, variant = variant))
-        asserts.equals(env, None, layout_golden_problem("x", True, None, None, variant = variant))
-        asserts.equals(env, None, layout_golden_problem("x", True, "x_layout_golden.txtpb", None, variant = variant))
-        asserts.equals(env, None, layout_golden_problem("x", True, "golden/x_layout_golden.txtpb", "//tools/lint:gpl_3_golden_spdx", variant = variant))
-        for bad in (
-            "",
-            True,
-            "golden/*.txtpb",
-            "golden/x_?.txtpb",
-            "golden/[ab].txtpb",
-            ":x_layout_golden.txtpb",
-            "/x_layout_golden.txtpb",
-            "golden/",
-            "golden//x.txtpb",
-            "./x_layout_golden.txtpb",
-            "../x_layout_golden.txtpb",
-            "golden/../x_layout_golden.txtpb",
-        ):
+        asserts.equals(env, None, layout_golden_problem("x", False, None, None, _HERE, variant = variant))
+        asserts.equals(env, None, layout_golden_problem("x", True, None, None, _HERE, variant = variant))
+        asserts.equals(env, None, layout_golden_problem("x", True, golden, None, _HERE, variant = variant))
+        asserts.equals(env, None, layout_golden_problem("x", True, Label("//blocks/x:golden/x_layout_golden.txtpb"), spdx, _HERE, variant = variant))
+
+        # A file of another package, which `--update` doesn't write.
+        for bad, text in [
+            (Label("//blocks/y:x_layout_golden.txtpb"), "//blocks/y:x_layout_golden.txtpb"),
+            (Label("//blocks/x/golden:x_layout_golden.txtpb"), "//blocks/x/golden:x_layout_golden.txtpb"),
+        ]:
             asserts.equals(
                 env,
-                "layout_golden: x's layout_golden is %r, not a relative golden file path within its package (e.g. \"x_layout_golden.txtpb\")" % (bad,),
-                layout_golden_problem("x", True, bad, None, variant = variant),
+                "layout_golden: x's layout_golden is %r, not a golden file of its package (e.g. \"x_layout_golden.txtpb\"), which `--update` writes" % text,
+                layout_golden_problem("x", True, bad, None, _HERE, variant = variant),
             )
         asserts.equals(
             env,
             "golden_spdx: x has no layout golden to write a notice into",
-            layout_golden_problem("x", False, None, "//tools/lint:gpl_3_golden_spdx", variant = variant),
+            layout_golden_problem("x", False, None, spdx, _HERE, variant = variant),
         )
         asserts.equals(
             env,
             "golden_spdx: x sets golden_spdx without layout_golden; set `layout_golden = \"x_layout_golden.txtpb\"` to pin a layout golden, or omit golden_spdx",
-            layout_golden_problem("x", True, None, "//tools/lint:gpl_3_golden_spdx", variant = variant),
+            layout_golden_problem("x", True, None, spdx, _HERE, variant = variant),
         )
     asserts.equals(
         env,
         "layout_golden: x has no layout, whose golden this would be",
-        layout_golden_problem("x", False, "x_layout_golden.txtpb", None, variant = False),
+        layout_golden_problem("x", False, golden, None, _HERE, variant = False),
     )
     asserts.equals(
         env,
         "layout_golden: x states has_layout = False, so it has no layout, whose layout_golden this would be",
-        layout_golden_problem("x", False, "x_layout_golden.txtpb", None, variant = True),
+        layout_golden_problem("x", False, golden, None, _HERE, variant = True),
     )
     return unittest.end(env)
 
@@ -261,11 +229,11 @@ def block_attributes_bzl_test_suite(name):
     """
     tests = {
         "block_processes": _block_processes_test,
-        "children": _children_test,
         "layout_golden": _layout_golden_test,
         "pdks": _pdks_test,
         "stated": _stated_test,
         "variant_processes": _variant_processes_test,
+        "written": _written_test,
     }
     for case, test in tests.items():
         test(name = "%s_%s" % (name, case))

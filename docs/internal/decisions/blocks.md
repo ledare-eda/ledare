@@ -87,41 +87,81 @@ views, what a project's table writer uses (`//ledare/tables:table_file`, and
 targets that public legacy macros pass through public rule attributes — is
 marked `//visibility:public` (`visibility("public")` on public `.bzl` files).
 
-Every target that `ledare_block` and `ledare_variant` make states its
-visibility, those that their helpers and other `.bzl` files' rules make for them
-too, with the calling package in it (proposals/symbolic_block_macros.md, step
-8): one that took its package's default takes
-`native.package_default_visibility()`, the macros' `visibility` where the BUILD
-file gives none among them, and every other takes what it stated with the
-calling package, `native.package_relative_label(":__pkg__")`, so that a
-`//visibility:private` target is the calling package's, and a stated list (an
-unfinished target's `name_library`'s `_UNFINISHED_USERS`, the grants to
-`//framework_tests/private` and the facts' to `//ledare`) gains it (`_private`,
-`_package_default` and `_stated` in ledare.bzl). A legacy macro's target is
-visible to its own package whatever it states, and a symbolic macro's only to
-what it states, so the conversion keeps each target's visibility exactly (the
-user's decision of 2026-12-02), and the step showed it: every rule of the two
-macros' has the visibility that it had, its stated list or its package's
-default, with its own package. The exception in this repository is a block's
-layout file: the macros export no source file (`native.exports_files` of the
-layout and of `srcs` went, as a symbolic macro can't export a file that its name
-doesn't prefix), so the file takes its package's default, as the block's other
-files do, which the user accepted after step 8's review ("A block's layout is
-its stick diagram or its procedural layout, ...", below). No block here has
-`srcs`; a project's block that has them finds them at its package's default too.
-*Rejected:* making `//ledare:internal` itself `//visibility:public` (would
-expose every internal helper, test fixture and implementation detail, let
-`third_party/drc/` depend on Ledare, and remove `framework_tests/public_api/`'s
-visibility boundary); converting `ledare_block` and `ledare_variant` to Bazel
-symbolic `macro(...)` to hide macro-instantiated targets (they relied on
-Starlark `struct` arguments, which `spec_of_data` and `simulation_schedule` were
-until `ledare_verification` and `simulation_stages` replaced them,
-`native.existing_rule`, `native.exports_files`, `native.glob`, and
-non-`name`-prefixed package test suites, which symbolic macros disallow; step 8
-of proposals/symbolic_block_macros.md removed the last of them, and its step 9
-converts the macros); tightening the macros' targets as it states them (a target
-that a BUILD file names would become invisible only where it is used, which is
-the conversion's risk; it comes after, as the proposal's "Visibility" says).
+`ledare_block` and `ledare_variant` are Bazel symbolic macros, `macro(...)`,
+with no legacy wrapper (the user's decision of 2026-12-02;
+proposals/symbolic_block_macros.md, step 9). Each attribute is typed and none is
+configurable, as the macros read each to choose their targets, so Bazel refuses
+a value of another type before the implementation runs, which checks what a type
+can't say (ledare/block_attributes.bzl, ledare/layout_file.bzl and
+`schematic_problems`), and a label reaches it as a `Label` of the calling
+package. Every target that they make states its visibility, those that their
+helpers and other `.bzl` files' rules make for them too, with the calling
+package in it (the proposal's step 8): one that took its package's default takes
+`native.package_default_visibility()`, `name` and what other packages may name
+beside it the macros' `visibility`, which Bazel gives with the calling package
+in it, and as the package's default where the BUILD file gives none, and every
+other what it stated with the calling package,
+`native.package_relative_label(":__pkg__")`, so that a `//visibility:private`
+target is the calling package's, and a stated list (an unfinished target's
+`name_library`'s `_UNFINISHED_USERS`, the grants to `//framework_tests/private`
+and the facts' to `//ledare`) gains it (`_private` and `_package_default` in
+ledare.bzl). A legacy macro's target was visible to its own package whatever it
+stated, and a symbolic macro's is visible to what it states alone and to the
+package that defines the macro, so the conversion kept each target's visibility
+exactly (the user's decision of 2026-12-02), as steps 8 and 9 showed: every rule
+of the two macros' has the visibility that it had, its stated list or its
+package's default, with its own package, and each is named `name` or `name_...`.
+The exception in this repository is a block's layout file: the macros export no
+source file (`native.exports_files` of the layout and of `srcs` went in step 8,
+as a symbolic macro can't export a file that its name doesn't prefix), so the
+file takes its package's default, as the block's other files do, which the user
+accepted after step 8's review ("A block's layout is its stick diagram or its
+procedural layout, ...", below). No block here has `srcs`; a project's block
+that has them finds them at its package's default too.
+
+What the conversion gives is that //ledare's package sees every target that the
+macros make, in any package, where a legacy macro's targets were what they
+stated and their package's alone. A block's targets name another block's by
+labels that they derive from a child's or a variant's block's label, which Bazel
+checks from //ledare, where the macros are defined: a child's `name_schematic`,
+`name_schematic_circuits`, `name_cells` and `name_schematic_views`, and a
+variant's block's `name_schematic` and `name_measurement_types`. So a
+hand-written alias of one of those, which a BUILD file declares where it names
+an alias as a child or as a variant's block, grants `//ledare:__pkg__` its
+visibility (ledare/tests/parameters_view_test's `leaf_alias_schematic` and
+`leaf_alias_schematic_circuits`; docs/writing_a_block.md, "Blocks of blocks"),
+as a measurement type's `name_library` and a target's `name_facts` grant it
+theirs. And a framework target that only the macros bind can be tightened to
+//ledare alone, and a generated target that no BUILD file names needs no
+visibility of its own, which comes after (the proposal's "Visibility"). A
+symbolic macro of a project's own can call them, as a sweep's will
+(proposals/bazel_sweeps.md; framework_tests/public_api's `wrapped_block`); under
+one, `native.package_default_visibility()` is still the BUILD file's package's,
+so the targets that take it export what the wrapper may leave private, which the
+user accepts for a sweep, whose targets are scratch (the proposal's "The user's
+decisions", 14). *Rejected:* making `//ledare:internal` itself
+`//visibility:public` (would expose every internal helper, test fixture and
+implementation detail, let `third_party/drc/` depend on Ledare, and remove
+`framework_tests/public_api/`'s visibility boundary); keeping `ledare_block` and
+`ledare_variant` legacy macros, as they were until the proposal's step 9 (a
+legacy macro's targets are its package's, so every framework target that the
+macros bound had to be public and none that they made could be hidden; a
+symbolic macro can't call one that looks the package over or registers a
+finalizer, as a sweep's must; and its arguments were checked by hand-written
+type checks; it was the only way while the macros relied on what a symbolic
+macro refuses, Starlark `struct` arguments, which `spec_of_data` and
+`simulation_schedule` were until `ledare_verification` and `simulation_stages`
+replaced them, `native.existing_rule`, `native.exports_files`, `native.glob`,
+and package test suites whose names the block's doesn't prefix, which the
+proposal's steps 4 to 8 removed); a legacy wrapper around a symbolic core (no
+BUILD file would change, but the public symbol would stay a legacy macro, which
+a symbolic macro can call only where it neither looks the package over nor
+registers a finalizer); converting one macro first (a symbolic variant can't
+name a legacy block's targets by a derived label, which Bazel checks from
+//ledare, where the legacy block's private targets aren't visible); tightening
+the macros' targets as they are converted (a target that a BUILD file names
+would become invisible only where it is used, which is the conversion's risk; it
+comes after, as the proposal's "Visibility" says).
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script,
@@ -285,7 +325,8 @@ routing IR's units), the test stays in Ledare. Standalone fixture block packages
 live under `ledare/tests/` to keep the framework's top-level directory focused
 on its implementation. The one narrow exception is
 `framework_tests/public_api/`, which verifies declaring, purity-checking and
-running custom measurement types and accessing standalone public CLI tools/views
+running custom measurement types, wrapping `ledare_block` and `ledare_variant`
+in a symbolic macro of its own, and accessing standalone public CLI tools/views
 through Ledare's public surface alone. It sits outside `//ledare:internal` and
 `measurement.bzl`'s `_FRAMEWORK`. Real blocks outside `//ledare:internal`
 (`//blocks/buck_stage`, `//blocks/current_mirror`, `//blocks/dac_comparator` and
@@ -972,11 +1013,17 @@ children test reads, and from which a variant's parameters are built
 checks are made in any package from its target and whether its block has a
 layout, which no other package can read of the block, so the variant states it
 (`has_layout`), and its parameters and requirements check it against the block's
-provider ("A variant is made from its block's target, ...", below). Beside
-checking its attributes, `ledare_block` itself makes only what a variant makes
-another way, or not at all: the block's code (`name_code`); the built binary
-parameters and requirements on each process (`_block_proto_binary` for Stage 1
-raw `.txtpb` inputs, and `_block_parameters` / `_block_requirements` running
+provider ("A variant is made from its block's target, ...", below). Both are
+symbolic macros, whose attributes Bazel types before they run, none
+configurable, as each chooses targets ("Internal framework targets default to
+`//ledare:internal`, ...", above), so what they check is what a type can't say:
+a key of a PDK of Ledare's, a layout's or a schematic's extension, a file of the
+package. A variant's `simulation_stages` is 0 where it states none, which takes
+its block's, as an int attribute has no None. Beside checking its attributes,
+`ledare_block` itself makes only what a variant makes another way, or not at
+all: the block's code (`name_code`); the built binary parameters and
+requirements on each process (`_block_proto_binary` for Stage 1 raw `.txtpb`
+inputs, and `_block_parameters` / `_block_requirements` running
 `//ledare/params:merge_parameters` for Stage 2), whose `.binpb` files `name`
 returns, so that they can't read `name` (a variant builds its own from its
 block's provider, with `_block_parameters` and `_block_requirements` given the
