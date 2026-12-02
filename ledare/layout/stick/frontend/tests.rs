@@ -3228,3 +3228,149 @@ layout(
         "{refused:?}"
     );
 }
+
+/// `exclude_fill` takes rows of cells and passive rows (resistors and
+/// capacitors) together, checks each row once across both kinds, and
+/// round-trips through `read`, `print`, `format`, `check_variants` and
+/// `edit_in`.
+#[test]
+fn exclude_fill_takes_passive_rows_and_cells_together_and_round_trips_tools() {
+    use variant::StatementKind;
+    let mut facts = cells_facts();
+    let device = |kind: DeviceKind, terminals: &[(&str, &str)]| Device {
+        kind,
+        terminals: terminals
+            .iter()
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .collect(),
+    };
+    facts.devices.insert(
+        "R1".into(),
+        device(
+            DeviceKind::Resistor,
+            &[("a", "outp"), ("b", "mid"), ("body", "vss")],
+        ),
+    );
+    facts.devices.insert(
+        "R2".into(),
+        device(
+            DeviceKind::Resistor,
+            &[("a", "mid"), ("b", "vss"), ("body", "vss")],
+        ),
+    );
+    facts.devices.insert(
+        "C1".into(),
+        device(DeviceKind::Capacitor, &[("a", "outn"), ("b", "vss")]),
+    );
+    facts.nets.insert("mid".into());
+
+    let text = "\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays, chain, body, cap),
+                right_end(arrays, chain, body, cap),
+            ],
+            rows = [
+                arrays := cells(
+                    \"XP | XN\",
+                    mirrored = [\"XP\"],
+                    above = [
+                        t_top := track(wire(\"vss\", contacts(left(arrays), \"vss\"))),
+                        t_low := track(wire(\"vss\", contacts(right(arrays), \"vss\"))),
+                    ],
+                ),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                cap := capacitors(\"C1\", contacts = \"left\"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),
+    ],
+)
+";
+    let schema = schema();
+    let document = read(text, &schema).unwrap();
+    assert_eq!(print(&document), text);
+    assert_eq!(format(text).unwrap(), text);
+
+    let params = unset();
+    let variants = [
+        VariantFacts {
+            name: "gf180mcuD".into(),
+            parameters: &params,
+            pdk: Pdk::new("gf180mcuD"),
+            facts: &facts,
+        },
+        VariantFacts {
+            name: "sky130A".into(),
+            parameters: &params,
+            pdk: Pdk::new("sky130A"),
+            facts: &facts,
+        },
+    ];
+    let report = check_variants(text, &document, &variants);
+    assert_eq!(report.passed, ["gf180mcuD", "sky130A"]);
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+
+    let pdk = Pdk::new("sky130A");
+    let values = evaluate(&document, &params, pdk.clone()).unwrap();
+    let switches = switches(&document, &params, pdk);
+    let resolved = resolve(&document, &switches, &values, &facts).unwrap();
+    let [statement] = &resolved.statements[..] else {
+        panic!("one statement: {:?}", resolved.statements);
+    };
+    assert_eq!(
+        statement.kind,
+        StatementKind::ExcludeFill {
+            rows: vec![
+                labelled_id(&resolved, "arrays"),
+                labelled_id(&resolved, "chain"),
+                labelled_id(&resolved, "cap"),
+            ],
+        }
+    );
+    assert_eq!(
+        statement.why.as_deref(),
+        Some("cells and passives keep the fill out")
+    );
+
+    // `stick_edit` preserves the mixed `exclude_fill` across a track move.
+    let (edited, _) = edit_in(
+        text,
+        &document,
+        None,
+        &[Edit::Move {
+            track: "t_low".into(),
+            to: Place::Above("t_top".into()),
+        }],
+        &variants,
+    )
+    .unwrap();
+    assert!(
+        edited.contains(
+            "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),"
+        ),
+        "{edited}"
+    );
+    assert_eq!(format(&edited).unwrap(), edited);
+
+    // A row excluded twice across mixed statements is refused.
+    let twice = text.replace(
+        "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
+        "exclude_fill(arrays, cap, why = \"first\"),\n        exclude_fill(chain, cap, why = \"second\"),",
+    );
+    let doc_twice = read(&twice, &schema).unwrap();
+    let report_twice = check_variants(&twice, &doc_twice, &variants);
+    assert!(report_twice.passed.is_empty());
+    assert_eq!(
+        report_twice
+            .diagnostics
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect::<Vec<_>>(),
+        ["`cap` is excluded from the fill twice: name each row once, in one `exclude_fill`"]
+    );
+}

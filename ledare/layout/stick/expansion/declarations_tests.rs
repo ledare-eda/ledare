@@ -844,3 +844,51 @@ fn a_bodys_tap_options_are_refused_rather_than_dropped() {
         ])
     );
 }
+
+#[test]
+fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
+    let body = frame(
+        "",
+        "arrays, chain, body, cap",
+        "                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                cap := capacitors(\"C1\", contacts = \"left\"),
+",
+        "",
+    );
+    let plain = expanded(&layout(std::slice::from_ref(&body), "")).unwrap();
+    assert!(plain.fill_groups.is_empty());
+
+    let passives_only = expanded(&layout(
+        std::slice::from_ref(&body),
+        "    statements = [
+        exclude_fill(chain, cap, why = \"passive rows alone\"),
+    ],
+",
+    ))
+    .unwrap();
+    let groups: Vec<Vec<&str>> = passives_only
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(groups, [vec!["R1", "R2", "C1"]]);
+
+    let mixed = expanded(&layout(
+        &[body],
+        "    statements = [
+        exclude_fill(arrays, chain, cap, why = \"cells and passives together\"),
+    ],
+",
+    ))
+    .unwrap();
+    let groups: Vec<Vec<&str>> = mixed
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(groups, [vec!["XP", "XN", "R1", "R2", "C1"]]);
+    let mut ungrouped = mixed.clone();
+    ungrouped.fill_groups.clear();
+    assert_eq!(plain, ungrouped);
+}

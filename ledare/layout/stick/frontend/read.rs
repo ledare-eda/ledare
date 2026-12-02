@@ -3066,19 +3066,28 @@ impl<'t> Reader<'t> {
                 let b = self.met(p[1], &what("b"));
                 StatementKind::Meet { a: a?, b: b? }
             }
-            "pass_through" | "exclude_fill" => {
+            "pass_through" => {
                 if args.rest.is_empty() {
-                    return self.fail(args.range, format!("this `{word}` names no row of cells"));
+                    return self.fail(args.range, "this `pass_through` names no row of cells");
                 }
                 let mut rows = Vec::new();
                 for row in &args.rest {
                     rows.push(self.reference(row, &what("rows"))?);
                 }
-                if word == "pass_through" {
-                    StatementKind::PassThrough { rows }
-                } else {
-                    StatementKind::ExcludeFill { rows }
+                StatementKind::PassThrough { rows }
+            }
+            "exclude_fill" => {
+                if args.rest.is_empty() {
+                    return self.fail(
+                        args.range,
+                        "this `exclude_fill` names no row of cells, resistors or capacitors",
+                    );
                 }
+                let mut rows = Vec::new();
+                for row in &args.rest {
+                    rows.push(self.reference(row, &what("rows"))?);
+                }
+                StatementKind::ExcludeFill { rows }
             }
             _ => {
                 let mode = self.string(p[0], "`cut_choices`' mode")?;

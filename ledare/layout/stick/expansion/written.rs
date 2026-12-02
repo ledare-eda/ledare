@@ -11,7 +11,8 @@
 //! `stick_declarations` gives; the cell's abutting edges and its pins'
 //! places; of rows of cells, the pins that a
 //! `pass_through` passes, each `meet`'s two sets of pins and each
-//! `exclude_fill`'s instances, which the caller draws, checks and states;
+//! `exclude_fill`'s instances and passive devices, which the caller draws,
+//! checks and states;
 //! and the vias' cuts that the joins state, by the vias' names in the graph.
 
 use std::collections::BTreeMap;
@@ -185,16 +186,8 @@ impl Expander<'_> {
                     });
                 }
                 StatementKind::ExcludeFill { rows } => {
-                    let members = rows
-                        .iter()
-                        .filter_map(|&row| match &variant.thing(row).def {
-                            Def::Cells(cells) => Some(cells.pattern.devices().cloned()),
-                            _ => None,
-                        })
-                        .flatten()
-                        .collect();
                     found.fill_exclusions.push(FillExclusion {
-                        members,
+                        members: crate::declarations::fill_members(variant, rows),
                         why: written.why.clone().unwrap_or_default(),
                         ..Default::default()
                     });

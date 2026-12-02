@@ -1315,13 +1315,14 @@ against a row of cells may stand over the cells, as a track does, kept its space
 from the cells' own shapes on its layer; on a pin of the row, on the pin's own
 layer, the pin holds it, as above.
 
-Three statements of the layout's `statements` speak of rows of cells alone (see
+Two statements of the layout's `statements` speak of rows of cells alone, and
+`exclude_fill` takes rows of cells, of resistors and of a capacitor (see
 [Other statements](#other-statements)):
 
 ```
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
-exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
+exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
 ```
 
 - **`meet(a, b)`** joins two sets of pins by touching, where no wire joins them:
@@ -1357,18 +1358,24 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
   those that it names, each by `export(net, pin)`
   ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 - **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the rows'
-  cells, for the reason that `why` gives: each cell's member is the areas that
-  its own layout states, which the statement merges with the others' over the
-  gaps between them where the PDK asks it; the rows' placement keeps no fill
-  marker's space between two cells that it groups (`Declarations.fill_groups`)
-  where their stated areas cover the markers, as the merged markers keep none.
-  Each row is named once.
+  cells and passive devices, for the reason that `why` gives: each cell's member
+  is the areas that its own layout states, which the statement merges with the
+  others' over the gaps between them where the PDK asks it, and each passive
+  row's members are its resistors or capacitor, whose bounding box as drawn is
+  kept from the fill; a statement may name rows of cells and passive rows
+  together. The rows' placement keeps no fill marker's space between two cells
+  that it groups, where their stated areas cover the markers, nor between the
+  fill exclusions of two neighbouring passive rows that it groups
+  (`Declarations.fill_groups`), as the merged markers keep none. Each row is
+  named once. A row of a diode, a row of transistors, a rail and a track are
+  refused.
 
 | Written | Says |
 | -- | -- |
 | `meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))` | The left array's top plate pins stand under the comparator's `topp` pins, touching them. |
 | `pass_through(comparator, arrays)` | Every port that the diagram doesn't pin takes its pins in those rows' cells. |
 | `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
+| `exclude_fill(c1, c2, why = "...")` | Two capacitor rows' bounding box kept from the fill, merging their fill exclusions over the gap between them. |
 
 The block's BUILD names the blocks that its rows of cells place in `children`,
 and the build gives each one's cells, as its own layout action drew them, to the
@@ -1380,8 +1387,9 @@ where the rows stand then: a copy of each passed pin's metal, on its port's net,
 pinned as the port; a check of each meet on the drawn cell, each pin of one set
 touching a pin of the other on its layer, on the meet's net, refused at the
 meet's place where one doesn't; and each `exclude_fill`, which keeps the fill
-out of the areas that the cells state, merged over the gaps between them where
-the PDK asks it, and refuses a cell that states none.
+out of the areas that its cells state and its passive rows' devices, merged over
+the gaps between them where the PDK asks it, and refuses a cell that states
+none.
 
 A tool such as a sweep draws a diagram parent by running the Rust steps as
 subprocesses through `DiagramLayout`, drawing its children first and giving
@@ -2320,7 +2328,7 @@ pins_at(pins: F<Pins>) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
-exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
+exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
 ```
 
 | Statement | Means |
@@ -2339,7 +2347,7 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 | `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
-| `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells: the areas that they state, kept from the fill. |
+| `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows' devices: their areas, kept from the fill. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
 too, but `abut`'s edges and the rows of `pass_through` and `exclude_fill`, which
@@ -2687,10 +2695,11 @@ rows or the drawn cell, as below.
   step: a copy of each pin's metal in the cell, pinned as the port. `finish`: a
   pin on its own net's metal, as for any pin.
 - **`exclude_fill(row, ..., why = ...)`.** Reading: its `why`, and a row at
-  least, each a row of cells. `resolve`: each row named once. The expansion: the
-  rows' instances, its members (`Expanded.fill_exclusions`). The drawing step:
-  it states the fill exclusions for the placed blocks, which refuses one whose
-  own layout states no area. The fill: the areas that they state kept from the
+  least, each a row of cells, of resistors or of a capacitor. `resolve`: each
+  row named once. The expansion: the rows' instances and passive devices, its
+  members (`Expanded.fill_exclusions`). The drawing step: it states the fill
+  exclusions for the placed blocks and passive devices, which refuses a placed
+  block whose own layout states no area. The fill: their areas kept from the
   fill, merged where the PDK asks it.
 
 ### The symmetry statements and their listed points
@@ -2830,9 +2839,10 @@ those checks in some variants.
   a strap's joins; an `above` that names contacts; a `left_of` between two sets
   of contacts, or with `layers` and a set;
 - a `meet` of other than two whole sets, `contact_set(of, net)`; a
-  `pass_through` or an `exclude_fill` that names no row, or names other than
-  rows of cells; a symmetry statement's `nets` that is neither a literal dict
-  nor `schematic()`, which takes no argument.
+  `pass_through` that names no row, or names other than rows of cells; an
+  `exclude_fill` that names no row, or names other than rows of cells, of
+  resistors or of a capacitor; a symmetry statement's `nets` that is neither a
+  literal dict nor `schematic()`, which takes no argument.
 
 ### Each variant checks
 
@@ -2928,14 +2938,14 @@ schematic; a row of cells that calls a subcell places no instance, and its
   rail that the column joins, one that lists it or that a strap joins to it (see
   [Row ends](#row-ends)). A band that doesn't exist in the variant counts for
   nothing, as in a `left_end`.
-- **Rows of cells' statements:** a `meet`'s sets are of rows of cells or halves
-  of them, each of which exists, of one net, `b` a half where its row has an
-  axis, the layout of one frame, `a`'s row right above `b`'s in its `rows`, with
-  nothing between but their own tracks, the two rows' gap pinned at 0 by an
-  `exact_gap(upper, lower, 0)`, and each set is in one `meet`; a row is passed
-  through once, and each `pass_through` passes a port, one that the diagram pins
-  nowhere and that a cell of its rows joins; a row is named by one
-  `exclude_fill`, once.
+- **Rows of cells' and fill statements:** a `meet`'s sets are of rows of cells
+  or halves of them, each of which exists, of one net, `b` a half where its row
+  has an axis, the layout of one frame, `a`'s row right above `b`'s in its
+  `rows`, with nothing between but their own tracks, the two rows' gap pinned at
+  0 by an `exact_gap(upper, lower, 0)`, and each set is in one `meet`; a row is
+  passed through once, and each `pass_through` passes a port, one that the
+  diagram pins nowhere and that a cell of its rows joins; a row is named by one
+  `exclude_fill`, once, across rows of cells and passive rows alike.
 - **The schematic's nets:** a symmetry statement's `nets = schematic()` gives a
   pair of which either net is its frame's, the other's net standing in its frame
   or not.

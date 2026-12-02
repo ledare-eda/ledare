@@ -146,8 +146,8 @@ its own for each of its subcells ([Subcells](#subcells))
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
    graph, its statements, the cell's abutting edges and its pins' places; and of
    its rows of cells, the cells' pins that a `pass_through` passes, each
-   `meet`'s two sets of pins and each `exclude_fill`'s instances
-   (`Expanded.passed`, `meets`, `fill_exclusions`);
+   `meet`'s two sets of pins and each `exclude_fill`'s instances and passive
+   devices (`Expanded.passed`, `meets`, `fill_exclusions`);
 4. **draw**: the drawing program (`@ledare//ledare/layout/draw:draw`) places the
    rows again, placing a row of cells' cells as instances of its cell, checks
    them against step 2's rows, states the expansion's abutting edges, pin
@@ -1716,8 +1716,9 @@ exclude_fill(
 placed = place_rows([upper, lower, rail("tie", "vss")])
 ```
 
-In a stick diagram, `exclude_fill` takes only rows of cells, by their row labels
-(`exclude_fill(arrays, why = "...")`;
+In a stick diagram, `exclude_fill` takes rows of cells, of resistors and of a
+capacitor, by their row labels (`exclude_fill(arrays, why = "...")`,
+`exclude_fill(c1, c2, why = "...")`;
 [stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 
 A member is a resistor or capacitor of the schematic, with every device that the

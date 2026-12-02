@@ -197,7 +197,7 @@ cells_statements_refused.stk:44:9: this `pass_through` passes no port: its rows'
 cells_statements_refused.stk:45:9: `comparator` is passed through twice: name each row of cells once, in one `pass_through` (in gf180mcuD, sky130A)
         pass_through(comparator, stages),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_statements_refused.stk:46:9: `arrays` is excluded from the fill twice: name each row of cells once, in one `exclude_fill` (in gf180mcuD, sky130A)
+cells_statements_refused.stk:46:9: `arrays` is excluded from the fill twice: name each row once, in one `exclude_fill` (in gf180mcuD, sky130A)
         exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -878,6 +878,18 @@ ends_when_refused.stk:20:27: `pair` is named in two `right_end` entries, where a
 ends_when_refused.stk:24:17: `pair` is named in no `left_end` of its frame that exists in this variant, where a band is in one in each variant: its `when` drops each `left_end` that names it here, so nothing places its end (in sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== exclude_fill_passives.stk
+passes on: gf180mcuD, sky130A
+
+== exclude_fill_passives_refused.stk
+passes on: 
+exclude_fill_passives_refused.stk:18:9: `cap` is excluded from the fill twice: name each row once, in one `exclude_fill` (in gf180mcuD, sky130A)
+        exclude_fill(cap, cap, why = "named twice in one statement"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+exclude_fill_passives_refused.stk:20:9: `chain` is excluded from the fill twice: name each row once, in one `exclude_fill` (in gf180mcuD, sky130A)
+        exclude_fill(chain, why = "second statement"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == existence.stk
 passes on: 

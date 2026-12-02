@@ -2026,3 +2026,69 @@ fn a_column_on_a_short_pin_on_its_own_metal_goes_on_over_the_cell_whatever_the_k
         closed(&found);
     }
 }
+
+#[test]
+fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
+    let diagram = |statement: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, chain, body, cap),
+                right_end(stages, chain, body, cap),
+            ],
+            rows = [
+                stages := cells(\"X1 X2\"),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                cap := capacitors(\"C1\", contacts = \"left\"),
+            ],
+        ),
+    ],
+    statements = [
+        {statement},
+    ],
+)
+"
+        )
+    };
+    let excluded = |found: &Expanded| -> Vec<(Vec<String>, String)> {
+        found
+            .fill_exclusions
+            .iter()
+            .map(|f| (f.members.clone(), f.why.clone()))
+            .collect()
+    };
+
+    let passives = expanded(&diagram(
+        "exclude_fill(chain, cap, why = \"passive rows alone\")",
+    ))
+    .unwrap();
+    closed(&passives);
+    assert_eq!(
+        excluded(&passives),
+        [(
+            vec!["R1".into(), "R2".into(), "C1".into()],
+            "passive rows alone".into()
+        )]
+    );
+
+    let mixed = expanded(&diagram(
+        "exclude_fill(stages, chain, cap, why = \"cells and passives together\")",
+    ))
+    .unwrap();
+    closed(&mixed);
+    assert_eq!(
+        excluded(&mixed),
+        [(
+            vec![
+                "X1".into(),
+                "X2".into(),
+                "R1".into(),
+                "R2".into(),
+                "C1".into()
+            ],
+            "cells and passives together".into()
+        )]
+    );
+}

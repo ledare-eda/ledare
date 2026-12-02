@@ -2307,72 +2307,72 @@ every m3 shape of a cell that draws a top plate, it parted the DAC comparator's
 arrays' two top-plate columns on sky130A, which its meet puts 0.97 um apart, by
 1.2 um, where KLayout holds capm.2b_a from the plate itself. Two cells that one
 `exclude_fill` groups, a diagram's statement that the rows' declarations carry
-(`Declarations.fill_groups`, its rows of cells' instances, and a script's
-passive rows' devices beside them), keep no space between two fill markers on
-one layer, the PDK's fill exclusion and its stated fill exclusions (gf180mcuD's
-NDMY and PMNDMY, sky130A's waffle drops), each within the areas that its cell
-states, the shapes of the PDK's first stated fill exclusion, as
-draw/finishing_checks.rs's `stated_areas` reads a placed block's, side by side
-and one above the other (`instances::fill_tags`, `beside_cells`,
-`Cells::fills`): An `exclude_fill` draws the PDK's fill exclusions over the box
-of each cluster of a statement's members' stated areas, an area or a cluster
-joining another whose box stands nearer than the fill exclusion's space
-(layout_library.md, "A block states where the foundry's fill is kept out, ..."),
-so that two such markers nearer than the space have their areas nearer too, of
-one cluster, and the statement draws its box, which covers both. `finish` checks
-the fill exclusion's space on every shape of it that the cell and its blocks
-draw, merged, notches included, so that a break of DE.4 among them is refused
-before its DRC; a block drawn elsewhere, an external GDS, is left to DRC at
-sign-off (`fill_exclusion::crowded`; layout_library.md, "A block states where
-the foundry's fill is kept out, ..."). The placement waives the space only where
-it shows the layer keeps it, never nearer, though sometimes further than it
-need: side by side, a cell's markers keep the space from that box over the cells
-before it (`instances::bridges`), but its group's own, and a cell of a group
-waives the space only where the box that its group then forms or grows, an area
-joining a cluster near its box as the statement joins it, stands the space from
-every other shape of the fill exclusion that the placement knows: those among
-the cells of no group, of another, or beyond its cell's areas, and every other
-group's box; one that touches or overlaps it counts as nearer, as a merge alone
-doesn't show the merged outline free of notches, which the placement doesn't
-measure. Else it keeps the whole space (`instances::waiver_holds`; Sol's cases:
-an ungrouped marker over [0, 5] x [50, 55] um and a group's over [6, 11] x \[0,
-5\] and [25, 30] x [0, 55], whose box would stand 1 um from the first; and one
-group's box over [0, 5] x [0, 55] and [5, 27] x [0, 5] and another's over \[28,
-33\] x [75, 80] and [47, 52] x [25, 75], 1 um apart). In a mirrored row, whose
-two cells at mirrored places are images of each other but may be of different
-groups, a cell stands as far as either half asks: each check of a right cell
-runs again with every cell taking its image's group, which is the left half's
-check reflected (`instances::mirrored`; Sol's case: a pair 6 um wide under NDMY
-5 um wide on each side, the right pair alone a group, which the waiver would
-stand 1 um apart, and so its images, of no group). Every cell that it places is
-wholly in its request, as it refuses a cell drawn elsewhere. One above the
-other, the placement doesn't foresee the box, and stacked rows rely on `finish`.
-A cell of no group, or of another, and a marker beyond its cell's stated areas,
-as a MIM capacitor's own NDMY over its bottom plate, which no statement's box
-need cover, keep the whole space; DE.4's 20 um held the DAC comparator's arrays'
-NDMY apart on gf180mcuD, where `exclude_fill(arrays)` merges it. A rule that
-measures a shape within a layer, as a gate within poly, a poly contact within
-its contact or an unsalicided poly within its salicide block, is held between
-that layer and the other, as a shape within a layer stands at least as far from
-another as the layer does; a rule of a cell's derived shape that grows past its
-layers, as sky130A's bottom plate sized from the top plate, by the layers that
-the cell's own rules make enclose it; and a rule whose shapes only one marker
-makes, where the marker reaches past them, as a poly resistor's poly, which is
-resistor poly wherever it touches poly.res or RES_MK, where either side draws
-the marker (`Extra.when`); else always. A marker that makes a shape of its own
-rules of what it touches, as poly.res makes resistor poly of all the poly that
-it touches and gf180mcuD's RES_MK, SAB and RESISTOR make resistor poly of
-implanted poly, keeps from the other cell's shapes of that layer the space that
-its rules ask of what it makes (poly.res 0.48 um from poly, RES_MK and SAB 0.6
-um, RESISTOR 0.4 um), so that it touches none of them and no cell's shape is
-ever its neighbour's marked shape; the scoping by `when` then holds for the
-cells' own shapes. This assumes that a parent draws no marker over its children:
-it draws wires. A rule whose requirement within a cell tightens where another
-layer stands near holds that layer from the other cell's shapes at the distance
-that tightens it: gf180mcuD's PP.5d II, a P+ implant within 0.43 um of an n-well
-extending 0.16 um past its COMP, holds nwell 0.43 um from pplus; NP.11 and
-PP.11, no butted implant within 0.43 um of an n-well edge, and NP.3c, whose 0.16
-um space selects PCOMP outside an n-well within 0.43 um of it
+(`Declarations.fill_groups`, rows of cells' instances and passive rows'
+devices), keep no space between two fill markers on one layer, the PDK's fill
+exclusion and its stated fill exclusions (gf180mcuD's NDMY and PMNDMY, sky130A's
+waffle drops), each within the areas that its cell states, the shapes of the
+PDK's first stated fill exclusion, as draw/finishing_checks.rs's `stated_areas`
+reads a placed block's, side by side and one above the other
+(`instances::fill_tags`, `beside_cells`, `Cells::fills`): An `exclude_fill`
+draws the PDK's fill exclusions over the box of each cluster of a statement's
+members' stated areas, an area or a cluster joining another whose box stands
+nearer than the fill exclusion's space (layout_library.md, "A block states where
+the foundry's fill is kept out, ..."), so that two such markers nearer than the
+space have their areas nearer too, of one cluster, and the statement draws its
+box, which covers both. `finish` checks the fill exclusion's space on every
+shape of it that the cell and its blocks draw, merged, notches included, so that
+a break of DE.4 among them is refused before its DRC; a block drawn elsewhere,
+an external GDS, is left to DRC at sign-off (`fill_exclusion::crowded`;
+layout_library.md, "A block states where the foundry's fill is kept out, ...").
+The placement waives the space only where it shows the layer keeps it, never
+nearer, though sometimes further than it need: side by side, a cell's markers
+keep the space from that box over the cells before it (`instances::bridges`),
+but its group's own, and a cell of a group waives the space only where the box
+that its group then forms or grows, an area joining a cluster near its box as
+the statement joins it, stands the space from every other shape of the fill
+exclusion that the placement knows: those among the cells of no group, of
+another, or beyond its cell's areas, and every other group's box; one that
+touches or overlaps it counts as nearer, as a merge alone doesn't show the
+merged outline free of notches, which the placement doesn't measure. Else it
+keeps the whole space (`instances::waiver_holds`; Sol's cases: an ungrouped
+marker over [0, 5] x [50, 55] um and a group's over [6, 11] x [0, 5] and \[25,
+30\] x [0, 55], whose box would stand 1 um from the first; and one group's box
+over [0, 5] x [0, 55] and [5, 27] x [0, 5] and another's over [28, 33] x \[75,
+80\] and [47, 52] x [25, 75], 1 um apart). In a mirrored row, whose two cells at
+mirrored places are images of each other but may be of different groups, a cell
+stands as far as either half asks: each check of a right cell runs again with
+every cell taking its image's group, which is the left half's check reflected
+(`instances::mirrored`; Sol's case: a pair 6 um wide under NDMY 5 um wide on
+each side, the right pair alone a group, which the waiver would stand 1 um
+apart, and so its images, of no group). Every cell that it places is wholly in
+its request, as it refuses a cell drawn elsewhere. One above the other, the
+placement doesn't foresee the box, and stacked rows rely on `finish`. A cell of
+no group, or of another, and a marker beyond its cell's stated areas, as a MIM
+capacitor's own NDMY over its bottom plate, which no statement's box need cover,
+keep the whole space; DE.4's 20 um held the DAC comparator's arrays' NDMY apart
+on gf180mcuD, where `exclude_fill(arrays)` merges it. A rule that measures a
+shape within a layer, as a gate within poly, a poly contact within its contact
+or an unsalicided poly within its salicide block, is held between that layer and
+the other, as a shape within a layer stands at least as far from another as the
+layer does; a rule of a cell's derived shape that grows past its layers, as
+sky130A's bottom plate sized from the top plate, by the layers that the cell's
+own rules make enclose it; and a rule whose shapes only one marker makes, where
+the marker reaches past them, as a poly resistor's poly, which is resistor poly
+wherever it touches poly.res or RES_MK, where either side draws the marker
+(`Extra.when`); else always. A marker that makes a shape of its own rules of
+what it touches, as poly.res makes resistor poly of all the poly that it touches
+and gf180mcuD's RES_MK, SAB and RESISTOR make resistor poly of implanted poly,
+keeps from the other cell's shapes of that layer the space that its rules ask of
+what it makes (poly.res 0.48 um from poly, RES_MK and SAB 0.6 um, RESISTOR 0.4
+um), so that it touches none of them and no cell's shape is ever its neighbour's
+marked shape; the scoping by `when` then holds for the cells' own shapes. This
+assumes that a parent draws no marker over its children: it draws wires. A rule
+whose requirement within a cell tightens where another layer stands near holds
+that layer from the other cell's shapes at the distance that tightens it:
+gf180mcuD's PP.5d II, a P+ implant within 0.43 um of an n-well extending 0.16 um
+past its COMP, holds nwell 0.43 um from pplus; NP.11 and PP.11, no butted
+implant within 0.43 um of an n-well edge, and NP.3c, whose 0.16 um space selects
+PCOMP outside an n-well within 0.43 um of it
 (third_party/drc/gf180mcuD/sections/implants.drc), hold by nwell's 0.43 um from
 COMP; NP.5d and PP.3c measure within a cell's own well, which nwell's space
 keeps from another's; sky130A has none that reaches across a seam. The via
@@ -6980,26 +6980,27 @@ are); `gate` on its pins (a cell has none of a transistor's gate straps); a
 cell's pin read as on m1, as a row's contact is (a `spacing` would be held or
 refused on layers that its net may not have).
 
-**A row of cells has three statements of its own: `meet(a, b)` joins two whole
-sets of pins of one net by touching, `a`'s row right above `b`'s and the two
-pinned together by `exact_gap(a_row, b_row, 0)`, written beside it;
+**A row of cells has two statements of its own, and `exclude_fill` takes rows of
+cells, of resistors and of a capacitor: `meet(a, b)` joins two whole sets of
+pins of one net by touching, `a`'s row right above `b`'s and the two pinned
+together by `exact_gap(a_row, b_row, 0)`, written beside it;
 `pass_through(row, ...)` makes the rows' cells' pins the pins of each port that
 the diagram pins nowhere; and `exclude_fill(row, ..., why = ...)` keeps the fill
-out of the rows' cells; the front end checks them against the schematic alone.**
-They are what writing the DAC comparator as a diagram asked for
-(proposals/done/stick_hierarchy.md, "The DAC comparator"): its arrays' top
-plates join the comparator's inputs with no wire, and a diagram joins only where
-a join is written, so the join is a statement, which also places the arrays, as
-Python's `_place_under` did. A meet takes whole sets, `contact_set(of, net)`, of
-a row of cells or a half of one, as its pins meet pin for pin; its `a` is the
-row above and its `b` the row below, neighbours in one frame's `rows` with no
-track or band between, their own tracks aside, as two pins touch only where
-their rows abut; `b` is a half where its row has an axis, never the whole row,
-as the rows' placement moves a mirrored row's half with its image; and a set
-meets one other, as the placement moves a row's cells to one place. A meet
-stands in a layout of one frame, and the front end refuses one in a layout of
-several, as the rows' placement doesn't place rows of cells in frames side by
-side and refuses every meet there. The rows' gap is written,
+out of the rows' cells and passive devices; the front end checks them against
+the schematic alone.** They are what writing the DAC comparator as a diagram
+asked for (proposals/done/stick_hierarchy.md, "The DAC comparator"): its arrays'
+top plates join the comparator's inputs with no wire, and a diagram joins only
+where a join is written, so the join is a statement, which also places the
+arrays, as Python's `_place_under` did. A meet takes whole sets,
+`contact_set(of, net)`, of a row of cells or a half of one, as its pins meet pin
+for pin; its `a` is the row above and its `b` the row below, neighbours in one
+frame's `rows` with no track or band between, their own tracks aside, as two
+pins touch only where their rows abut; `b` is a half where its row has an axis,
+never the whole row, as the rows' placement moves a mirrored row's half with its
+image; and a set meets one other, as the placement moves a row's cells to one
+place. A meet stands in a layout of one frame, and the front end refuses one in
+a layout of several, as the rows' placement doesn't place rows of cells in
+frames side by side and refuses every meet there. The rows' gap is written,
 `exact_gap(a_row, b_row, 0)`, as a diagram writes everything out, and the front
 end refuses a meet without it, saying what to write: the rows' placement places
 a meet only where that gap is pinned at 0, and refuses one whose gap isn't
@@ -7008,24 +7009,25 @@ layout's `Meet` (declarations.proto's `Declarations.meets`), its sets their
 rows' labels, halves and nets, its source the line where it starts, which the
 rows' placement places. On the placed rows, the expansion writes the contacts of
 each port that a `pass_through` passes (`Expanded.passed`), each meet's two sets
-of contacts (`meets`) and each `exclude_fill`'s instances (`fill_exclusions`),
-which the rows' declarations carry too (`Declarations.fill_groups`), so that the
-rows' placement keeps no fill marker's space between two cells of one, each
-within its cell's stated areas ("At a seam between two cells, ..."), the
-contacts by their names in the rows, which it doesn't take apart; and the
-drawing step, once the graph is lowered, where the rows stand then, placed
-again, draws a copy of each passed contact's metal on its port's net and pins
-it, as it pins a placed block's pin, checks that each pin of a meet's set
-touches one of the other's on its layer, on the meet's net, refused at the
-meet's place where it doesn't, and states each exclusion, which `finish` holds.
-A `pass_through` passes each port that no wire's, column's or rail's `pin` pins
-and that a cell of its rows joins, which `resolve` lists in the `Variant` for
-the expansion; a port that the diagram pins keeps its own pin, as the DAC
-comparator's `vdd` and `vss` do while the statement passes everything else of
-its comparator and arrays, the bottom plates whatever their number. Of a port
-that the schematic places at an edge, where a parent joins it, the drawing step
-pins the passed pins that reach that edge of the cell drawn so far, where one
-does, and those alone (ledare/layout/draw/applied.rs's `cells`): the DAC
+of contacts (`meets`) and each `exclude_fill`'s instances and passive devices
+(`fill_exclusions`), which the rows' declarations carry too
+(`Declarations.fill_groups`), so that the rows' placement keeps no fill marker's
+space between two cells of one, each within its cell's stated areas ("At a seam
+between two cells, ..."), nor between the fill exclusions of two neighbouring
+passive rows of one; the contacts by their names in the rows, which it doesn't
+take apart; and the drawing step, once the graph is lowered, where the rows
+stand then, placed again, draws a copy of each passed contact's metal on its
+port's net and pins it, as it pins a placed block's pin, checks that each pin of
+a meet's set touches one of the other's on its layer, on the meet's net, refused
+at the meet's place where it doesn't, and states each exclusion, which `finish`
+holds. A `pass_through` passes each port that no wire's, column's or rail's
+`pin` pins and that a cell of its rows joins, which `resolve` lists in the
+`Variant` for the expansion; a port that the diagram pins keeps its own pin, as
+the DAC comparator's `vdd` and `vss` do while the statement passes everything
+else of its comparator and arrays, the bottom plates whatever their number. Of a
+port that the schematic places at an edge, where a parent joins it, the drawing
+step pins the passed pins that reach that edge of the cell drawn so far, where
+one does, and those alone (ledare/layout/draw/applied.rs's `cells`): the DAC
 comparator's `topp` at its arrays' top plates' columns, which reach its bottom
 edge, as its Python pinned them, and not at the comparator's input that each
 meets inside the cell, which made a second pin of the port, so that the matching
@@ -7045,17 +7047,17 @@ pinned and passed through (the DAC's rows join `vdd` and `vss`, which its wires
 pin, and a diagram can't list the ports that it passes where their number
 follows a parameter); the expansion finding the ports passed (the front end
 reads the pins and the schematic's ports already, and refuses a statement that
-passes none); naming a fill exclusion's instances (a diagram names rows, and an
-instance stands in one row of cells); a passed pin or a meet's set named by its
-instance and port (the expansion never takes a contact's name apart, and the
-rows' contacts are the pins as placed); a meet held by the rows' placement alone
-(a lowering that places the rows again moves them, and the drawn cell is what
-touches); every pin of a port passed, where the port has pins at its edge too (a
-pin inside the cell is no place where a parent joins the port, as the schematic
-says, and it changes what the checks measure to the port's pins); of a meet's
-two pins, one passed (which of the two is a parent's to join depends on the
-port's edge, which the schematic states); a keyword that names the pins to pass
-(the schematic's edge says it already).
+passes none); naming a fill exclusion's instances or passive devices (a diagram
+names rows, and each instance or passive device stands in its row); a passed pin
+or a meet's set named by its instance and port (the expansion never takes a
+contact's name apart, and the rows' contacts are the pins as placed); a meet
+held by the rows' placement alone (a lowering that places the rows again moves
+them, and the drawn cell is what touches); every pin of a port passed, where the
+port has pins at its edge too (a pin inside the cell is no place where a parent
+joins the port, as the schematic says, and it changes what the checks measure to
+the port's pins); of a meet's two pins, one passed (which of the two is a
+parent's to join depends on the port's edge, which the schematic states); a
+keyword that names the pins to pass (the schematic's edge says it already).
 
 **Picking one of a cell's several pins of a net, or passing some of a port's
 pins through, is a script's.** A diagram names one of a set's contacts only as a

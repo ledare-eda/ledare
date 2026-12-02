@@ -22,7 +22,7 @@ argument_left_out.stk:22:9: `same_metal` takes `coverage = `, which is left out
 argument_left_out.stk:23:9: `exclude_fill` takes `why = `, which is left out
         exclude_fill(pair),
         ^^^^^^^^^^^^^^^^^^
-argument_left_out.stk:23:22: `pair` is a row, and this position takes a Cells
+argument_left_out.stk:23:22: `pair` is a row, and this position takes a Cells | Resistors | Capacitors
         exclude_fill(pair),
                      ^^^^
 
@@ -142,6 +142,26 @@ entries_that_are_formulas.stk:16:22: `straps` is a literal list, `[...]`: an ent
 
 == every_word.stk
 reads, and prints back to itself
+
+== exclude_fill_passives.stk
+reads, and prints back to itself
+
+== exclude_fill_refused.stk
+exclude_fill_refused.stk:20:9: this `exclude_fill` names no row of cells, resistors or capacitors
+        exclude_fill(why = "no row"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+exclude_fill_refused.stk:21:22: `pair` is a row, and this position takes a Cells | Resistors | Capacitors
+        exclude_fill(pair, why = "a row of transistors"),
+                     ^^^^
+exclude_fill_refused.stk:22:22: `ground` is a rail, and this position takes a Cells | Resistors | Capacitors
+        exclude_fill(ground, why = "a rail"),
+                     ^^^^^^
+exclude_fill_refused.stk:23:22: `t` is a track, and this position takes a Cells | Resistors | Capacitors
+        exclude_fill(t, why = "a track"),
+                     ^
+exclude_fill_refused.stk:24:22: `guard` is a diodes, and this position takes a Cells | Resistors | Capacitors
+        exclude_fill(guard, why = "a row of a diode"),
+                     ^^^^^
 
 == formatting.stk
 reads, and prints:

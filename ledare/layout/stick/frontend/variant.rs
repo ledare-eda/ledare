@@ -1158,11 +1158,11 @@ pub enum StatementKind {
         /// an instance of `rows` joins.
         ports: Vec<String>,
     },
-    /// `exclude_fill(row, ...)`: these rows of cells' cells stated as
-    /// `Layout.exclude_fill` states placed blocks, the areas that each
-    /// states kept from the fill, its `why` the statement's.
+    /// `exclude_fill(row, ...)`: these rows of cells' cells and passive rows'
+    /// devices stated as `Layout.exclude_fill` states placed blocks and
+    /// devices, kept from the fill, its `why` the statement's.
     ExcludeFill {
-        /// The rows of cells, in the order written.
+        /// The rows of cells, resistors or capacitors, in the order written.
         rows: Vec<Id>,
     },
 }
