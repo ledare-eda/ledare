@@ -14,10 +14,16 @@ event file are none of its, whatever their names. Of each entry, its report
 where it built, and where it didn't, its own root causes: the targets whose
 analysis failed it, or the failed actions that it waited on, its report's
 own or a target's that names no variant, as a solver stage that two
-variants' pools share. A cause goes to the report of each entry that names
-it, and to nothing else, but one of a variant's own targets, its analysis
-or its action, which is the variant's error, once (proposals/bazel_sweeps.md,
-"The table").
+variants' pools share, each by its event's kind, label and configuration.
+A cause goes to the report of each entry that names it, and to nothing
+else, but the failure of one of a variant's own targets, its analysis or
+its action, where no entry of the variant built: that is the variant's
+error, once, as it kept every report of the variant from building
+(proposals/bazel_sweeps.md, "The table"). An entry that Bazel stopped for
+another reason than a failure of analysis, as `SKIPPED`, says so, and an
+entry that built but whose report the event file names where the reader
+can't read it, as a remote cache's `bytestream://`, is that report's
+failure, so that no report is missing without a word.
 """
 
 from __future__ import annotations
@@ -33,11 +39,27 @@ from google.protobuf import text_format
 
 from ledare.sweep import sweep_pb2
 
-# A cause of an entry's failure: ("analysis", <label>), a target whose
-# analysis failed it, "" where the event file names none; or ("action",
-# <label>, <primary output>), a failed action that it waited on; or
-# ("target", <label>, <words>), its own failure, which names no action.
+# A cause of an entry's failure, each by the event that names it: ("analysis",
+# <its id's kind>, <label>, <configuration id>), a target whose analysis
+# failed it, the kind `configuredLabel` or, of a target that failed to load,
+# `unconfiguredLabel`; ("aborted", <reason>, <words>), its analysis, where no
+# event names the target that failed it, or what else stopped it; ("action",
+# <label>, <primary output>, <configuration id>), a failed action that it
+# waited on; ("target", <label>, <words>), its build's own failure, which
+# names no action; or ("unread", <label>, <words>), a report that it built
+# that the reader can't read.
 Cause = tuple[str, ...]
+
+# The reasons of an abort that are a failure of analysis, whose children
+# name the targets that failed it.
+_ANALYSIS = ("ANALYSIS_FAILURE", "LOADING_FAILURE")
+
+# What a remote build of a sweep needs, so that the event file names its
+# reports by their local paths, which it downloads (docs/sweeps.md).
+_REMOTE = (
+    "build with --nobuild_event_json_file_path_conversion, and with the "
+    "reports downloaded, as --remote_download_outputs=toplevel does"
+)
 
 # What Bazel's console colours its words with, which the event file's
 # progress keeps.
@@ -138,6 +160,39 @@ def _files(sets: dict[str, dict[str, Any]], ids: list[str]) -> list[dict[str, An
     return found
 
 
+def _configuration(found: dict[str, Any]) -> str:
+    """The configuration id of an event's id or of a child's, "" for none."""
+    return found.get("configuration", {}).get("id", "")
+
+
+def _report_files(
+    sets: dict[str, dict[str, Any]], ids: list[str]
+) -> tuple[list[Path], list[str]]:
+    """The reports among the files of the named sets `ids`, an entry's
+    default outputs: those that the reader can read, by their local paths,
+    and why each other can't be."""
+    readable: list[Path] = []
+    unread: list[str] = []
+    for file in _files(sets, ids):
+        name = file.get("name", "")
+        if not name.endswith((".binpb", ".txtpb")):
+            continue
+        uri = file.get("uri", "")
+        local = _path(uri)
+        if local is None:
+            unread.append(f"the event file names its report {name} at {uri}: {_REMOTE}")
+        elif not local.exists():
+            unread.append(
+                f"its report {name} is no longer at {local}, which a later "
+                "build or a clean may have removed: build the sweep again"
+            )
+        else:
+            readable.append(local)
+    if not readable and not unread:
+        unread.append("the event file names no report of it")
+    return readable, unread
+
+
 def read(path: Path, manifest: sweep_pb2.SweepManifest) -> Read:
     """What the build event file at `path` (JSON, one event a line) says of
     the sweep whose manifest is `manifest`: the reports that its entries
@@ -150,9 +205,14 @@ def read(path: Path, manifest: sweep_pb2.SweepManifest) -> Read:
     sets: dict[str, dict[str, Any]] = {}
     built: dict[tuple[str, str], list[str]] = {}
     causes: dict[tuple[str, str], list[Cause]] = {}
-    aborted: dict[str, str] = {}
-    actions: dict[tuple[str, str], dict[str, Any]] = {}
-    unnamed: dict[tuple[str, str], str] = {}
+    # Each aborted target's words, by its event's kind, label and
+    # configuration id, so that two configurations of one label keep their
+    # own.
+    aborted: dict[tuple[str, str, str], str] = {}
+    actions: dict[tuple[str, str, str], dict[str, Any]] = {}
+    # Of each entry that Bazel stopped, by its reason, its words, where no
+    # event names a target that failed it.
+    stopped: dict[tuple[str, str], tuple[str, str]] = {}
     console: list[str] = []
     for line in path.read_text().splitlines():
         if not line.strip():
@@ -168,12 +228,16 @@ def read(path: Path, manifest: sweep_pb2.SweepManifest) -> Read:
         if kind == "namedSet":
             sets[found.get("id", "")] = event.get("namedSetOfFiles", {})
         elif kind == "actionCompleted":
-            actions[(label, found.get("primaryOutput", ""))] = event.get("action", {})
+            actions[(label, found.get("primaryOutput", ""), _configuration(found))] = (
+                event.get("action", {})
+            )
         elif kind in ("configuredLabel", "unconfiguredLabel") and "aborted" in event:
-            aborted[label] = event["aborted"].get("description", "")
+            aborted[(kind, label, _configuration(found))] = event["aborted"].get(
+                "description", ""
+            )
 
-        # The sweep's own entries alone, by their exact labels; not an
-        # aspect's events of them.
+        # The sweep's own entries alone, by their exact labels, whatever
+        # their configuration; not an aspect's events of them.
         if kind not in ("targetConfigured", "targetCompleted") or "aspect" in found:
             continue
         where = entries.get(label)
@@ -181,16 +245,29 @@ def read(path: Path, manifest: sweep_pb2.SweepManifest) -> Read:
             continue
         named = causes.setdefault(where, [])
         if "aborted" in event:
+            reason = event["aborted"].get("reason", "")
+            description = event["aborted"].get("description", "")
+            if reason not in _ANALYSIS:
+                # Not a failure: Bazel's reason stays the entry's status,
+                # which a report that built overrides.
+                stopped[where] = (reason, description)
+                continue
             # Its analysis failed: the targets that failed it are its
             # children. Bazel may send an entry's abort twice, once without
             # them: the placeholder goes where no event names one.
             for child in event.get("children", []):
                 for which in ("configuredLabel", "unconfiguredLabel"):
                     if which in child:
-                        cause = ("analysis", canonical(child[which].get("label", "")))
+                        cause = (
+                            "analysis",
+                            which,
+                            canonical(child[which].get("label", "")),
+                            _configuration(child[which]),
+                        )
                         if cause not in named:
                             named.append(cause)
-            unnamed[where] = event["aborted"].get("description", "")
+            if not any(cause[0] == "analysis" for cause in named):
+                stopped[where] = (reason, description)
         elif kind == "targetCompleted":
             completed = event.get("completed", {})
             if completed.get("success"):
@@ -210,48 +287,69 @@ def read(path: Path, manifest: sweep_pb2.SweepManifest) -> Read:
                         "action",
                         canonical(action.get("label", "")),
                         action.get("primaryOutput", ""),
+                        _configuration(action),
                     )
                     if cause not in named:
                         named.append(cause)
             if len(named) == before:
                 detail = completed.get("failureDetail", {}).get("message", "")
                 named.append(("target", label, detail or "its build failed"))
-    for where, description in unnamed.items():
-        if not any(cause[0] == "analysis" for cause in causes[where]):
-            causes[where].append(("analysis", "", description))
 
+    # What built: each readable report, and of an entry whose report can't be
+    # read, why, as its failure, which no report it built overrides.
     reports: list[tuple[str, str, Path]] = []
-    for (variant, check), ids in built.items():
-        for file in _files(sets, ids):
-            local = _path(file.get("uri", ""))
-            if local is not None and local.suffix in (".binpb", ".txtpb"):
-                reports.append((variant, check, local))
+    labels = {where: label for label, where in entries.items()}
+    for where, ids in built.items():
+        readable, unread = _report_files(sets, ids)
+        reports += [(where[0], where[1], local) for local in readable]
+        causes[where] = [("unread", labels[where], words) for words in unread]
+    for where, (reason, description) in stopped.items():
+        if where not in built and not any(
+            cause[0] == "analysis" for cause in causes.get(where, [])
+        ):
+            causes.setdefault(where, []).append(("aborted", reason, description))
     printed = _ESCAPES.sub("", "".join(console))
 
     def said(cause: Cause) -> str:
         if cause[0] == "analysis":
-            words = aborted.get(cause[1], "") if cause[1] else cause[2]
-            lines = words.strip().splitlines()
-            return f"the analysis of {cause[1] or 'its target'} failed: " + (
-                lines[-1] if lines else ""
+            _, which, label, configuration = cause
+            lines = aborted.get((which, label, configuration), "").strip().splitlines()
+            return f"the analysis of {label} failed: " + (lines[-1] if lines else "")
+        if cause[0] == "aborted":
+            reason, description = cause[1], cause[2]
+            lines = description.strip().splitlines()
+            if reason in _ANALYSIS:
+                return "the analysis of its target failed: " + (
+                    lines[-1] if lines else ""
+                )
+            return f"Bazel stopped it ({reason or 'no reason'})" + (
+                f": {lines[-1]}" if lines else ""
             )
+        if cause[0] == "unread":
+            return f"{cause[1]} built, but the reader can't read it: {cause[2]}"
         if cause[0] == "target":
             return f"{cause[1]} failed: {cause[2]}"
-        action = actions.get((cause[1], cause[2]), {})
+        action = actions.get((cause[1], cause[2], cause[3]), {})
         mnemonic = action.get("type", "")
         return f"{cause[1]}'s {mnemonic or 'action'} failed:\n" + _words(
             action, printed
         )
 
+    # A variant of which no entry built, whose own target failed, failed
+    # whole: that is its error, once. Where an entry of it built, the failure
+    # of its own target is each report's that it kept from building, as a
+    # failed merge of its requirements keeps its layout's checks.
+    whole = {variant for variant, _ in causes} - {variant for variant, _ in built}
     failures: dict[tuple[str, str], str] = {}
     errors: dict[str, list[str]] = {}
     for (variant, check), named in causes.items():
         mine = []
         for cause in named:
-            if cause[0] != "target" and own.get(cause[1]) == variant:
-                # One of the variant's own targets failed, which every one of
-                # its reports needs: the variant's error, once, whichever
-                # entries name it.
+            owned = (
+                cause[0] in ("analysis", "action")
+                and own.get(cause[2] if cause[0] == "analysis" else cause[1]) == variant
+            )
+            if owned and variant in whole:
                 words = said(cause)
                 if words not in errors.setdefault(variant, []):
                     errors[variant].append(words)

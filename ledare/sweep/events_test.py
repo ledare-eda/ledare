@@ -122,22 +122,29 @@ def _console(action: str, said: str) -> dict[str, Any]:
     }
 
 
-def _aborted(label: str, causes: list[str]) -> dict[str, Any]:
+def _aborted(
+    label: str,
+    causes: list[str],
+    configuration: dict[str, str] = _CONFIGURATION,
+    reason: str = "ANALYSIS_FAILURE",
+) -> dict[str, Any]:
     event: dict[str, Any] = {
         "id": {"targetConfigured": {"label": label}},
-        "aborted": {"reason": "ANALYSIS_FAILURE"},
+        "aborted": {"reason": reason},
     }
     if causes:
         event["children"] = [
-            {"configuredLabel": {"label": cause, "configuration": _CONFIGURATION}}
+            {"configuredLabel": {"label": cause, "configuration": configuration}}
             for cause in causes
         ]
     return event
 
 
-def _analysis(label: str, words: str) -> dict[str, Any]:
+def _analysis(
+    label: str, words: str, configuration: dict[str, str] = _CONFIGURATION
+) -> dict[str, Any]:
     return {
-        "id": {"configuredLabel": {"label": label, "configuration": _CONFIGURATION}},
+        "id": {"configuredLabel": {"label": label, "configuration": configuration}},
         "aborted": {
             "reason": "ANALYSIS_FAILURE",
             "description": f"in broken rule {label}: \nTraceback (most recent call "
@@ -236,6 +243,108 @@ class ReadTest(unittest.TestCase):
             found.errors,
             {"a": "//p:s_a_gf180mcuD_parameters's Genrule failed:\nan unexposed field"},
         )
+
+    def test_an_own_targets_failure_where_a_report_built(self) -> None:
+        """A variant's own target that fails, as its requirements' merge,
+        while a report of it builds, as its layout's, which reads its
+        parameters and not that merge: each report that it kept is its
+        failure, and the variant's other reports stand."""
+        report = self.directory / "s_a_gf180mcuD_drc_report.binpb"
+        report.write_bytes(b"")
+        found = self.read(
+            [
+                _named("0", [report]),
+                _built("//p:s_a_drc_entry", "0"),
+                _console("s_a_gf180mcuD_parameters", "the merge stopped"),
+                _action("s_a_gf180mcuD_parameters", self.directory / "gone"),
+                _failed("//p:s_a_lvs_entry", ["s_a_gf180mcuD_parameters"]),
+            ]
+        )
+        self.assertEqual(found.errors, {})
+        self.assertEqual(found.reports, [("a", "drc", report)])
+        self.assertEqual(
+            found.failures,
+            {
+                ("a", "lvs"): "//p:s_a_gf180mcuD_parameters's Genrule failed:\n"
+                "the merge stopped"
+            },
+        )
+
+    def test_two_configurations_of_one_label(self) -> None:
+        """Each abort's words by its event's kind, label and configuration,
+        as a target's two configurations fail apart."""
+        one = {"id": "one"}
+        two = {"id": "two"}
+        found = self.read(
+            [
+                _analysis("//p:stage", "the first stage's", one),
+                _analysis("//p:stage", "the second stage's", two),
+                _aborted("//p:s_a_drc_entry", ["//p:stage"], one),
+                _aborted("//p:s_a_lvs_entry", ["//p:stage"], two),
+            ]
+        )
+        self.assertEqual(
+            found.failures,
+            {
+                ("a", "drc"): "the analysis of //p:stage failed: Error in fail: "
+                "the first stage's",
+                ("a", "lvs"): "the analysis of //p:stage failed: Error in fail: "
+                "the second stage's",
+            },
+        )
+
+    def test_a_report_that_cant_be_read(self) -> None:
+        """An entry that built whose report the event file names at a remote
+        cache's URI, or at a path that is gone: that report's failure,
+        saying what to do, never a report missing without a word."""
+        remote = {
+            "id": {"namedSet": {"id": "0"}},
+            "namedSetOfFiles": {
+                "files": [
+                    {
+                        "name": "s_a_gf180mcuD_drc_report.binpb",
+                        "uri": "bytestream://cache/blobs/0a1b/12",
+                    }
+                ]
+            },
+        }
+        found = self.read(
+            [
+                remote,
+                _built("//p:s_a_drc_entry", "0"),
+                _named("1", [self.directory / "gone_lvs_report.binpb"]),
+                _built("//p:s_a_lvs_entry", "1"),
+            ]
+        )
+        self.assertEqual(found.reports, [])
+        self.assertEqual(found.errors, {})
+        self.assertIn(
+            "--nobuild_event_json_file_path_conversion", found.failures[("a", "drc")]
+        )
+        self.assertTrue(
+            found.failures[("a", "drc")].startswith(
+                "//p:s_a_drc_entry built, but the reader can't read it: the event "
+                "file names its report s_a_gf180mcuD_drc_report.binpb at "
+                "bytestream://cache/blobs/0a1b/12"
+            )
+        )
+        self.assertIn("is no longer at", found.failures[("a", "lvs")])
+
+    def test_bazels_reason_for_stopping_an_entry(self) -> None:
+        """An abort that is no failure of analysis, as `SKIPPED`, is the
+        entry's status, which a report that it built overrides."""
+        report = self.directory / "s_a_gf180mcuD_drc_report.binpb"
+        report.write_bytes(b"")
+        found = self.read(
+            [
+                _aborted("//p:s_a_drc_entry", [], reason="SKIPPED"),
+                _named("0", [report]),
+                _built("//p:s_a_drc_entry", "0"),
+                _aborted("//p:s_a_lvs_entry", [], reason="SKIPPED"),
+            ]
+        )
+        self.assertEqual(found.reports, [("a", "drc", report)])
+        self.assertEqual(found.failures, {("a", "lvs"): "Bazel stopped it (SKIPPED)"})
 
     def test_an_abort_that_names_no_target(self) -> None:
         found = self.read([_aborted("//p:s_a_drc_entry", [])])
