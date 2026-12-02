@@ -5327,11 +5327,12 @@ the block's, and a message merges field by field), so that its
 the package, or one that `ledare_values` writes from a dict, given
 the block and `kind = "parameters"`. The variant's processes are
 the keys of this, `requirements_files` and `processes`, each one
-of the block's. Each value is a file's label: a process on which the
-variant keeps its block's values, which an empty overlay or `None`
-stated, is named in `processes`, unless `requirements_files` names it,
-which makes it a process of the variant's already and which
-`processes` mustn't repeat (docs/writing_a_block.md, "BUILD").""",
+of the block's. Each value is a file's label: where `None` stated a
+process on which the variant keeps its block's values, drop the `None`
+entries of both dicts, then name in `processes`, once, each process that
+neither dict names any more; one that a remaining file names is the
+variant's already, which `processes` mustn't repeat
+(docs/writing_a_block.md, "BUILD").""",
             configurable = False,
         ),
         "processes": attr.string_list(

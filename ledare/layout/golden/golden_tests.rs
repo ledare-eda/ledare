@@ -836,6 +836,11 @@ fn an_update_of_another_modules_golden_writes_nothing() {
     let (status, out) = ran(&update, &made, None, &place);
     assert_eq!(status, 1);
     assert!(
+        out.contains("  bazel run //cell:cell_layout_golden -- --update\n")
+            && !out.contains("@@other+//cell"),
+        "{out}"
+    );
+    assert!(
         out.ends_with(
             "in the workspace of @@other+, another module's, whose golden file --update \
              refuses to write here\n"

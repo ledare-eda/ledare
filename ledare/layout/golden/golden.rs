@@ -1832,7 +1832,16 @@ pub fn run(
     } else {
         ""
     };
-    let command = format!("bazel run{unsharded} {}", args.target);
+    // Another module's target is run in that module's own workspace, by the
+    // label that it has there, `//pkg:target`, not this one's `@@repo//...`.
+    let target = if args.repository.is_empty() {
+        args.target.as_str()
+    } else {
+        args.target
+            .find("//")
+            .map_or(args.target.as_str(), |at| &args.target[at..])
+    };
+    let command = format!("bazel run{unsharded} {target}");
     let source = Path::new(&args.source);
     let mut file = source
         .file_name()

@@ -1430,14 +1430,15 @@ hand, may need these changes beside the types:
 - A value of `parameters_files` or `requirements_files` is a label, so
   `{"gf180mcuD": None}`, which the legacy macros read as the process without a
   file, is refused. Where the entry goes depends on what else names the process:
-  - A block's `parameters_files` entry, or a variant's whose process no other
-    file of the variant names, moves to `processes`, as the process without a
-    file; so does a variant's process that keeps its block's values, which an
-    empty overlay stated.
-  - A variant's entry whose process its other dict names, as
+  - A block's `parameters_files` entry moves to `processes`, as the process
+    without a file.
+  - A variant's: drop every `None` entry of both dicts first, then name in
+    `processes`, once, each process that neither dict names any more, as one on
+    which the variant keeps its block's values (which an empty overlay stated
+    too). A process that a remaining file names, as
     `requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"}` beside
-    `parameters_files = {"gf180mcuD": None}`, is dropped: the process is the
-    variant's already, and `processes` refuses a process that a file names.
+    `parameters_files = {"gf180mcuD": None}`, is the variant's already, and
+    `processes` refuses it.
   - A block's `requirements_files` entry needs a file. Once a block has
     requirements on one process it has them on each (`requirements_files` names
     the processes that its parameters do), and a `None` there stated no values,
