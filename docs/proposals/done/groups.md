@@ -5,37 +5,28 @@ SPDX-License-Identifier: Apache-2.0
 
 # Groups: explicit plans and composition
 
-Status: the rows engine, on which this proposal built, was deleted in commit
-6e86266a7 (step 9 of [composition.md](done/composition.md)), and with it plans,
-stacks, their composition and groups; native rows keep its row items
-(`row(...)`, `tap(...)`), and stick diagrams compose frames of rows side by side
-instead ([stick_format.md](../stick_format.md#the-layout-and-its-frames)). The
-rest of this proposal describes what it built as it was. The single-stack
-migration (commit 244e402fb) and the independent-stack/own-region slice were
-implemented. `Plan` owns a `Stack` or nested `Beside` composition, with local
-routing, typed references and plan-local IDs. Composed stacks have independent
-axes, dimensions and row counts, explicit local body membership and tap
-coverage, and module-wide finger allocation. Bounded terminal/rail accesses and
-declared adjacent-corridor trees are also implemented, including fanout and
-exposed boundary stacks at nested joins. Passive stacks now supply intrinsic
-device, terminal, via and body-return demands before packing, with straight
-adjacent joins and the same corridor routing. The complete fixed-size Miller
-composition was the Miller OTA's GF180 layout: 2177 rather than 2930 µm², clean
-DRC/LVS, no new matching or coupling failures, and every post-layout
-specification passed; SKY130's candidate passed the electrical specs but was
-7.7% larger and added a well-edge mismatch, so the single stack stayed its
-layout there. Both are gone: no block's layout draws a plan since the Miller OTA
-draws from routing pictures (proposals/done/composition.md, step 7, commit
-1104ded4f), and step 9 of routing_pictures.md deletes the rows engine's routing.
-Instance attachments, hidden child-access exports and shared-well construction
-remain follow-ups. Existing single-stack helpers retain their syntax and
-geometry.
+**Superseded.** Commit 6e86266a7 removed the rows engine and its plans, stacks
+and groups. [Composition, step 9](composition.md#5-mr-plan)
 
-Original steps 1 (Python row items), 2 (crossings beside rows), 3 (serial
-annotation groups) and 10 (groups that keep unrelated columns clear) are built.
-Row-end dummies from the matching proposal are built too. Steps 6–8 have a
-concrete DAC case but are not implemented; rings (step 9) still need a
-substrate-coupling measure.
+Native rows retain `row(...)` and `tap(...)`, and stick diagrams compose frames
+of rows side by side. The current composition gaps are recorded in the layout
+coverage review.
+[Stick diagram frames](../../stick_format.md#the-layout-and-its-frames)
+[Composition gaps](../../internal/layout_coverage.md#composition-gaps)
+
+The APIs, implementation steps and measurements below describe the rows engine
+at the time of this proposal. Its separate-well composition was adopted for the
+GF180 Miller OTA, reducing area from 2930 to 2177 µm² with clean DRC/LVS, no new
+matching or coupling failures, and all post-layout specifications passing. The
+SKY130 candidate passed the electrical specs but added 7.7% area and a well-edge
+mismatch, so the single-stack layout stayed in use there.
+[Miller OTA comparison](../../../blocks/miller_ota/README.md#complete-composition-at-fixed-device-sizes)
+
+The DAC evidence for steps 6–8 still informs future array-pattern claims,
+arrangement helpers and full dummy rows. Guard rings around rows are supported
+in stick diagrams. Measuring their effect on substrate coupling remains an open
+problem. [DAC requirements](#dac-requirements-for-steps-6-to-8)
+[Guard rings](../../layout_coverage.md#isolation)
 
 This document incorporates the reviewed composition design. It replaces the old
 rows-beside-rows intermediate model: compose independent stacks, with a single
@@ -246,7 +237,7 @@ The implementation sequence for 4 and 5 is:
    retain a useful experiment when it does not. GF180 adopts the 25.7% smaller
    candidate; SKY130 retains the single stack. Reproducible sweeps and
    measurements are in the
-   [Miller README](../../blocks/miller_ota/README.md#complete-composition-at-fixed-device-sizes).
+   [Miller README](../../../blocks/miller_ota/README.md#complete-composition-at-fixed-device-sizes).
    This supplies a real baseline for well sharing.
 5. **Shared-well construction.** Exercise the rectangular band on unequal
    inverters and Miller before adopting it. Keep local taps initially. Publish
@@ -979,9 +970,10 @@ cases; the API need not add a special routing or packing rule for every block.
 
 ### DAC requirements for steps 6 to 8
 
-The [DAC's layout findings](../../blocks/current_dac/README.md#layout-findings)
-and [independent channel test](../../blocks/current_dac/current_dac_test.py) add
-these implementation and test requirements to the remaining steps:
+The
+[DAC's layout findings](../../../blocks/current_dac/README.md#layout-findings)
+and [independent channel test](../../../blocks/current_dac/current_dac_test.py)
+add these implementation and test requirements to the remaining steps:
 
 - **Step 6, claims from channels.** Count every member's actual channels against
   its schematic fingers times multiplier, retaining the weighted ratios; the
