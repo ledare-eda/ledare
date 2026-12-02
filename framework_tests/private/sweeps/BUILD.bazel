@@ -10,6 +10,7 @@ load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
+load(":actions.bzl", "no_layout_actions_test")
 load(":wildcard.bzl", "sweep_tests_manual_test")
 
 # Sweeps of a real block, the inverter, as Bazel targets (ledare/sweep/
@@ -67,6 +68,79 @@ py_test(
 sweep_tests_manual_test(
     name = "own_tests_manual_test",
     sweep = "own",
+)
+
+# The inverter at its own parameters on gf180mcuD, drawing no layout
+# (`layout = False`; proposals/bazel_sweeps.md, step 1): its spec check
+# before layout, planned without the layout's cells, and its circuit-only
+# sign-off.
+ledare_sweep(
+    name = "circuit_only",
+    block = "//blocks/inverter",
+    layout = False,
+    pdk = "gf180mcuD",
+    variants = {"base": json.encode({})},
+)
+
+# Its record and its table: the spec's tests that read no cells measured as
+# the block's own check before layout measures them; `test_area`, which
+# reads `layout().area`, the runner's error, listed under the table, which
+# has no column of a layout's checks nor of the area; the circuit's
+# sign-off and the checks beside the electromigration check's pool that
+# read no cells, and none that read them. Small: it reads the build's
+# outputs.
+py_test(
+    name = "layout_false_record_test",
+    size = "small",
+    srcs = ["layout_false_record_test.py"],
+    args = [
+        "--sweep",
+        "$(rlocationpaths :circuit_only_all)",
+        "--schematic",
+        "$(rlocationpaths //blocks/inverter:inverter_gf180mcuD_report)",
+    ],
+    data = [
+        ":circuit_only_all",
+        "//blocks/inverter:inverter_gf180mcuD_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# No action of a layout, its fill, DRC, LVS, extraction, the checks that
+# read its cells or after it, that the sweep's suite, table, manifest or
+# reader reach, at any depth; and the circuit-only sign-off's actions and
+# the spec check's planning among those that they do.
+no_layout_actions_test(
+    name = "layout_false_actions_test",
+    size = "small",
+    expected = [
+        "LedareCircuitSignoff",
+        "LedareDiodeBiasReport",
+        "LedareHotCarriersReport",
+        "LedarePoolReadings",
+        "LedarePreferredResistorCurrentsReport",
+        "LedareResistorCurrentsReport",
+        "LedareRunnerPlan",
+        "LedareSweepTable",
+        "LedareVoltagesReport",
+    ],
+    targets = [
+        ":circuit_only",
+        ":circuit_only_all",
+        ":circuit_only_manifest",
+        ":circuit_only_table",
+    ],
+)
+
+sweep_tests_manual_test(
+    name = "circuit_only_tests_manual_test",
+    sweep = "circuit_only",
 )
 
 # The edges that build a block on another, each refusing the sweep's

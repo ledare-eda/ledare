@@ -202,6 +202,13 @@ def parser() -> argparse.ArgumentParser:
         help="check|program module|[cells], each check that `volts` counts",
     )
     parser.add_argument(
+        "--no-layout",
+        action="store_false",
+        dest="layout",
+        help="the sweep draws no layout (layout = False): no column of a "
+        "layout's checks",
+    )
+    parser.add_argument(
         "--transient-figures",
         help="the block's figures for its devices' transients on the PDK, by "
         "its path in the runfiles",
@@ -265,7 +272,7 @@ def main(argv: Sequence[str]) -> int:
         failures, errors = read.failures, read.errors
         variants += [name for name in manifest.variants if name not in variants]
     record = assemble(args.block, args.pdk, variants, reports, failures, errors)
-    text = sweep.table(record, pool_checks, figures_of(figures_path))
+    text = sweep.table(record, pool_checks, figures_of(figures_path), args.layout)
     if args.table:
         _user_path(args.table).write_text(text + "\n")
     if args.record:

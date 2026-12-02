@@ -94,6 +94,23 @@ LedareLayoutInfo's `cells`.""",
     },
 )
 
+LedareCircuitInfo = provider(
+    doc = """A block's circuit on a process from its schematic alone, as
+`name_<pdk>_schematic_circuit` writes it, which the checks of a sweep that
+draws no layout (`ledare_sweep`'s `layout = False`) read in the place of
+LedareLayoutInfo's `circuit`: the circuit's sign-off (`circuit_signoff`) and
+the electromigration check's pool, its readings and the checks beside it
+that read no cells (proposals/bazel_sweeps.md, the lead's decision 11).
+Its fields are LedareLayoutInfo's of the same names, so that what reads a
+layout's block, process and circuit (`layout_process`, `signoff_block_files`)
+reads them alike.""",
+    fields = {
+        "block": "The block's label, as LedareBlockInfo's `block`.",
+        "circuit": "The File of the schematic's circuit, a binary Package.",
+        "pdk": "The process.",
+    },
+)
+
 LedareExtractionInfo = provider(
     doc = """The netlist extracted from a block's layout, as
 `layout_extraction` extracts it, with the layout that it is of.""",
@@ -1435,6 +1452,46 @@ layout_signoff = rule(
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
+        "_signoff": attr.label(default = "//ledare/signoff:report", executable = True, cfg = "exec"),
+    },
+)
+
+def _circuit_signoff_impl(ctx):
+    circuit = ctx.attr.circuit[LedareCircuitInfo]
+    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._signoff[DefaultInfo].files_to_run,
+        args = [
+            "circuit",
+            "--circuit=" + circuit.circuit.path,
+            "--pdk=" + circuit.pdk,
+            "--answers=" + ctx.file.answers.path,
+            "--report=" + report.path,
+        ],
+        inputs = [circuit.circuit, ctx.file.answers],
+        outputs = [report],
+        mnemonic = "LedareCircuitSignoff",
+        progress_message = "Checking the circuit of %{label} for what sign-off checks without a layout",
+    )
+    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
+
+# The sign-off report of a circuit alone, `<name>.binpb` (`circuit` of the
+# program ledare/signoff/program, as `layout_signoff` runs its `report`): the
+# checks of the hazards of the PDK's catalogue that read the circuit alone,
+# the well bias, the device sizes, the MOS capacitors' gate area and the
+# speed-critical fanout, with every other hazard that the PDK answers as
+# unchecked, of a sweep's variant that draws no layout (`ledare_sweep`'s
+# `layout = False`), as an in-process `schematic_only` sweep's
+# `circuit_signoff` measures it (ledare/sweep/sweep.py).
+circuit_signoff = rule(
+    implementation = _circuit_signoff_impl,
+    attrs = {
+        # The PDK's `//ledare/pdk:<pdk>_signoff_answers`, as
+        # `layout_signoff`'s.
+        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        # The block's `name_<pdk>_schematic_circuit`.
+        "circuit": attr.label(mandatory = True, providers = [LedareCircuitInfo]),
         "_signoff": attr.label(default = "//ledare/signoff:report", executable = True, cfg = "exec"),
     },
 )

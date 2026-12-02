@@ -642,6 +642,33 @@ targets, as a block's are:
 `bazel build //scratch/sweeps/inverter:widths_wn1p2um_wp3p0um_gf180mcuD_signoff_view`,
 `_parameters_view`, `_spec_view`, `_render`, `_drc_report`.
 
+`layout = False` sweeps a block that has a layout without drawing it, for quick
+screening, as a sweep file's `schematic_only` does: no variant has a layout,
+fill, DRC, LVS, extraction or spec check after layout, and nothing of it draws.
+Each variant's spec check before layout plans without the layout's cells, so a
+test that reads the layout, as the inverter's `test_area` reads `layout().area`,
+is an error in its report, which the table lists under "Spec errors": the
+runner's words for a block under test without a layout's cells, "... has no
+layout generator, so its spec can't measure its layout". Leave such a test out
+of the spec, or keep the layout. Each variant has a circuit-only sign-off of its
+circuit from its schematic: the circuit's sign-off,
+`<name>_<variant>_<pdk>_circuit_signoff_report`, the well bias, the device
+sizes, the MOS capacitors' gate area and the speed-critical fanout, which the
+table shows as `signoff`; and the checks that read the electromigration check's
+pool and no drawn cells, the diode bias, the hot carriers, the preferred
+resistor currents, the resistor currents and the voltages, the pool simulated
+from that circuit, which it shows as `volts`. The table has no size, DRC, LVS,
+`sym`, `match` or `em` column, and each measurement's cell is the schematic's
+alone. The inverter on gf180mcuD at its parameters:
+
+```
+variant  signoff  volts  delay   energy  energy_budget  output_high  output_low  peak_gain  switching_threshold
+base     ok       2      64.5ps  169fJ   170fJ          3.63V        485nV       13.4V/V    1.3V
+
+Spec errors:
+  base, schematic: test_area: blocks/inverter/inverter.spec:74:31: inverter_319030bd2adb has no layout generator, so its spec can't measure its layout
+```
+
 A sweep's variant is for exploring, not for use: no block may name it as a
 child, no variant may be of it, and no block's code may depend on it, through an
 alias, a library, its data, a filegroup or a genrule's tools too, which the
@@ -653,12 +680,14 @@ declare it with `ledare_variant` (see "Variants" in
 
 What the binary does that a sweep of Bazel targets doesn't yet: a variant that
 sets a field that the block doesn't expose, or clears one (`clear`), or changes
-a child's; `tests`; `declined_estimates` and `estimate_overrides`; and
-`schematic_only`. A sweep's variant takes nothing of its block's exceptions
-file, as any variant: where the block declines or overrides one of Ledare's
-estimates, which a sweep file's variants take from it, a sweep's variant deals
-the estimate itself. `volts` counts the voltages against the block's own figures
-for its transients, as the binary's does.
+a child's; `tests`; and `declined_estimates` and `estimate_overrides`.
+`layout = False` is its `schematic_only`, but that a test that reads the
+layout's size is an error, where `schematic_only` draws the layout for it. A
+sweep's variant takes nothing of its block's exceptions file, as any variant:
+where the block declines or overrides one of Ledare's estimates, which a sweep
+file's variants take from it, a sweep's variant deals the estimate itself.
+`volts` counts the voltages against the block's own figures for its transients,
+as the binary's does.
 
 ## Things to know
 

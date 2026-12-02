@@ -18,6 +18,18 @@ Step 4's first part landed on 2026-12-02: the sign-off checks' fixtures' pools
 are the pool rules' targets, their readings the same bytes as in process
 ([Sign-off's fixture tests that simulate in process](#sign-offs-fixture-tests-that-simulate-in-process));
 local_pool.py and stages.py stay for the in-process sweep, which step 3 deletes.
+Step 1's sweep without layout landed on 2026-12-02 (specs.md, "A sweep of Bazel
+targets without layout, ..."): `ledare_sweep`'s `layout = False`, through
+`_sweep_variant`'s `layout`; the spec pool's `without_cells`; and each variant's
+circuit-only sign-off, the circuit's sign-off and the pool checks whose traits
+state `cells = False`, whose pools are planned from the circuit from the
+schematic, `LedareCircuitInfo`, which the pool rules, the readings and the pool
+checks' reports take in the place of a layout (`circuit`); the table has no
+column of a layout's checks, `sym`, `match` and `em` too, for such a sweep. Its
+gate's second case is framework_tests/private/sweeps' `circuit_only`, whose
+reachable actions a test holds to none of a layout's; its first case, a spec
+through step 1's `verification`, waits on that option. The rest of step 1 is
+apart.
 
 Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
 made `ledare_block` and `ledare_variant` symbolic macros. What that changes

@@ -260,6 +260,48 @@ class SweepTableTest(unittest.TestCase):
         self.assertEqual(written.variants[0].schematic.block, "//p:s_second")
         self.assertTrue(table.read_text().startswith("variant  size µm  DRC  LVS"))
 
+    def test_a_sweep_without_layout(self) -> None:
+        """Of a sweep that draws no layout (`--no-layout`): no column of a
+        layout's checks, `signoff` and `volts` beside the measurements, each
+        of which is the schematic's alone; a check of the circuit that failed
+        to build in its own column, as of a sweep that draws one."""
+        table = self.directory / "none.txt"
+        reports = [found for found in self.reports("base") if found[1] == "schematic"]
+        reports.append(
+            (
+                "base",
+                "signoff",
+                self.write("base_signoff.binpb", b""),
+            )
+        )
+        arguments = [
+            "--block=//b:block",
+            "--pdk=gf180mcuD",
+            "--no-layout",
+            "--pool-check=voltages|ledare.signoff.voltages.voltages_program|",
+            "--variant=base",
+            "--variant=failed",
+            f"--table={table}",
+        ] + [f"--report={variant}|{check}|{path}" for variant, check, path in reports]
+        self.assertEqual(sweep_table.main(arguments), 0)
+        header, row = table.read_text().splitlines()[:2]
+        self.assertEqual(header.split(), ["variant", "signoff", "volts", "delay"])
+        self.assertEqual(row.split(), ["base", "-", "-", "0"])
+        self.assertIn(
+            "conditions: schematic, as no layout is drawn;", table.read_text()
+        )
+
+        record = sweep_table.assemble(
+            "//b:block",
+            "gf180mcuD",
+            ["base"],
+            reports,
+            {("base", "voltages"): "//p:volts's Voltages failed:\nreadings lost"},
+            {},
+        )
+        header, row = sweep.table(record, _POOL, {}, layout=False).splitlines()[:2]
+        self.assertEqual(row.split(), ["base", "-", "error", "0"])
+
 
 if __name__ == "__main__":
     unittest.main()
