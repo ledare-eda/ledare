@@ -874,51 +874,55 @@ of its own. For a variant, given its block and the kind of values, it writes an
 overlay, the fields that the dict and its own file set, which the variant's
 merge applies as it applies a file; so a variant can't empty a list or a map of
 its block's, as its file can't, nor set a `oneof` back to a member that its file
-switched away from, and the user would have a variant state its values
-otherwise, one by one, which is a proposal of its own (the user's decision 15
-there). Step 2 found no variant whose built file that changed: each target's
-built parameters and requirements are the bytes that they were. A check holds
-each value to its field's kind and the keys to the fields' names, so that a
-misspelled or ill-typed field fails that build, naming the target, the process
-and the field's path. A dict reaches `//ledare/params:write_values` as
-`json.encode` on its command line, an action's argument, not a file format, so
-the rule against JSON files stands. In the package of the block whose parameters
-message it is, which LedareBlockInfo's `owner` names (the block's own label,
-which a variant copies, so that a variant of a variant, or of an alias, is
-judged by the block that owns the message, not by the target that it names), a
-variant may set any parameter: the block's author declares it. Elsewhere, it may
-set only the fields of the block's parameters message that the block exposes,
-`[(ledare.variant) = true]` (an option of `ledare/parameters.proto`), each
-whole, and the step fails, naming the field and the fields that the block
-exposes, if its file sets another; and `ledare_values` fails so for a variant's
-values, checking each field that its own file sets and each key of its dict
-before it joins them, from the block's LedareBlockInfo and its own label, as a
-key can leave nothing in the overlay, as an empty list does, which a check of
-the overlay would pass (the same check as the merge's, on the params crate's
-public API, which `write_values_test` holds equal to it). The members of a oneof
-are exposed alike, or the step fails: setting an exposed member would clear an
-unexposed one. A block exposes the sizes that a parent would choose, not the
-choices that its layout and spec rest on: the exposed fields are its public API,
-which other packages' variants depend on, and which it changes as it would an
-API, so the user decides on them. It exposes a field once a variant in another
-package needs it, not before: the inverter exposes its widths, which the
-buffer's second stage sets, and not its length, which no variant elsewhere sets,
-so that no other package changes its channel length before the inverter's
-package decides that it supports another. Only the fields of the parameters
-message are read, not those of the messages in it, so a top-level field is
-exposed whole or not at all. Deferred: an option that lists a top-level field's
-sub-paths that variants may set (`(ledare.variant_paths) = "w"`), for a size
-message such as `ledare.MosfetSize`, of which a block would expose the width
-alone; no block needs it yet. A variant may change any requirement, tighter or
-looser, with no option: what a use requires is the use's to state, and the
-variant's checks hold it to that. No variant sets a field that one of its
-block's children fills in, which is the child's target's. *Rejected:* copied
-parameter files (the base's comments and sizes, kept alike by hand); inline
-textproto snippets, `overrides`, which this replaced (a dict can be computed, by
-comprehensions and from `.bzl` constants, and its errors name the field's path);
-inline dicts on the macros, `parameters` and `requirements`, which this replaced
-(no symbolic macro's attribute holds a nested dict, and a value that a file can
-state is a file's, with its comments; the user's decision of 2026-12-02,
+switched away from, nor set a field of implicit presence to its default, which
+no file holds, as it isn't written, and which `write_values` refuses of a
+variant's dict, naming the target, the process and the field's path, rather than
+leave the block's value silently (no block's message has such a field); and the
+user would have a variant state its values otherwise, one by one, which is a
+proposal of its own (the user's decision 15 there). Step 2 found no variant
+whose built file that changed: each target's built parameters and requirements
+are the bytes that they were. A check holds each value to its field's kind and
+the keys to the fields' names, so that a misspelled or ill-typed field fails
+that build, naming the target, the process and the field's path. A dict reaches
+`//ledare/params:write_values` as `json.encode` on its command line, an action's
+argument, not a file format, so the rule against JSON files stands. In the
+package of the block whose parameters message it is, which LedareBlockInfo's
+`owner` names (the block's own label, which a variant copies, so that a variant
+of a variant, or of an alias, is judged by the block that owns the message, not
+by the target that it names), a variant may set any parameter: the block's
+author declares it. Elsewhere, it may set only the fields of the block's
+parameters message that the block exposes, `[(ledare.variant) = true]` (an
+option of `ledare/parameters.proto`), each whole, and the step fails, naming the
+field and the fields that the block exposes, if its file sets another; and
+`ledare_values` fails so for a variant's values, checking each field that its
+own file sets and each key of its dict before it joins them, from the block's
+LedareBlockInfo and its own label, as a key can leave nothing in the overlay, as
+an empty list does, which a check of the overlay would pass (the same check as
+the merge's, on the params crate's public API, which `write_values_test` holds
+equal to it). The members of a oneof are exposed alike, or the step fails:
+setting an exposed member would clear an unexposed one. A block exposes the
+sizes that a parent would choose, not the choices that its layout and spec rest
+on: the exposed fields are its public API, which other packages' variants depend
+on, and which it changes as it would an API, so the user decides on them. It
+exposes a field once a variant in another package needs it, not before: the
+inverter exposes its widths, which the buffer's second stage sets, and not its
+length, which no variant elsewhere sets, so that no other package changes its
+channel length before the inverter's package decides that it supports another.
+Only the fields of the parameters message are read, not those of the messages in
+it, so a top-level field is exposed whole or not at all. Deferred: an option
+that lists a top-level field's sub-paths that variants may set
+(`(ledare.variant_paths) = "w"`), for a size message such as
+`ledare.MosfetSize`, of which a block would expose the width alone; no block
+needs it yet. A variant may change any requirement, tighter or looser, with no
+option: what a use requires is the use's to state, and the variant's checks hold
+it to that. No variant sets a field that one of its block's children fills in,
+which is the child's target's. *Rejected:* copied parameter files (the base's
+comments and sizes, kept alike by hand); inline textproto snippets, `overrides`,
+which this replaced (a dict can be computed, by comprehensions and from `.bzl`
+constants, and its errors name the field's path); inline dicts on the macros,
+`parameters` and `requirements`, which this replaced (no symbolic macro's
+attribute holds a nested dict, and a value that a file can state is a file's,
+with its comments; the user's decision of 2026-12-02,
 proposals/symbolic_block_macros.md, decision 6); `ledare_values` writing a
 variant's whole merged file (it would keep a dict's power to empty a list, but
 the variant's merge would then have to skip its block's values, and couldn't

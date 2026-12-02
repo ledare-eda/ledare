@@ -33,8 +33,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use buffa_descriptor::MessageIndex;
-use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage as _};
+use buffa::editions::FieldPresence;
+use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage as _, ValueRef};
+use buffa_descriptor::{FieldKind, MessageIndex, SingularKind};
 use ledare_params::{
     ParamError, ParamKey, ParamValue, Schema, check_quantities, encode_deterministic,
     exposed_fields, with_values,
@@ -312,7 +313,8 @@ fn check_settable(
 
     // As the merge's: the exposed fields are read, and a oneof exposed
     // unalike refused, also where nothing is exposed to the variant alone.
-    let allowed = exposed_fields(schema, md.full_name())?;
+    let allowed = exposed_fields(schema, md.full_name())
+        .map_err(|e| ParamError::new(format!("{where_str}: {e}")))?;
     if let Some(exposed_by) = settable.exposed_by
         && !allowed.iter().any(|a| a == name)
     {
@@ -327,6 +329,60 @@ fn check_settable(
              ({allowed_list}); a variant in its package may set any",
             md.full_name()
         )));
+    }
+    Ok(())
+}
+
+/// Refuses what a variant's dict states that its overlay can't carry: a
+/// field of implicit presence set to its default, which no file, written or
+/// a variant's own, holds, as its default isn't written. The variant's merge
+/// visits only the fields that the overlay sets, so its block's value would
+/// stay where the dict replaced it, silently, as `merge_parameters` applied
+/// the dict itself before step 2 of proposals/symbolic_block_macros.md.
+/// `overlay` is what `with_values` made of the file and the dict; a key is
+/// refused where its field holds no value there.
+fn check_carried(
+    schema: &Schema,
+    overlay: &DynamicMessage,
+    values: &ParamValue,
+    path: &str,
+    values_source: &str,
+) -> Result<(), ParamError> {
+    let ParamValue::Map(entries) = values else {
+        return Ok(());
+    };
+    let md = schema.pool().message(overlay.message_index());
+    for (key, value) in entries {
+        let ParamKey::Str(name) = key else {
+            continue;
+        };
+        let Some(fd) = md.field_by_name(name).filter(|f| f.name() == name) else {
+            continue;
+        };
+        let at = if path.is_empty() {
+            name.clone()
+        } else {
+            format!("{path}.{name}")
+        };
+        match fd.kind() {
+            FieldKind::Singular(SingularKind::Message(_)) => {
+                if let ValueRef::Message(sub) = overlay.get(fd) {
+                    check_carried(schema, &sub.to_dynamic(), value, &at, values_source)?;
+                }
+            }
+            FieldKind::Singular(_) => {
+                if fd.presence() == FieldPresence::Implicit && !overlay.has(fd) {
+                    return Err(ParamError::new(format!(
+                        "{values_source}: {at}: {} is the field's default, which a variant \
+                         can't state: the field has implicit presence, so its default isn't \
+                         written, and the variant's overlay, as its file, would leave its \
+                         block's value; give the field explicit presence",
+                        value.python_repr()
+                    )));
+                }
+            }
+            FieldKind::List(_) | FieldKind::Map { .. } => {}
+        }
     }
     Ok(())
 }
@@ -393,6 +449,14 @@ fn run(args: CliArgs) -> Result<(), ParamError> {
         Some(vals) => with_values(&schema, &file, vals, &values_source)?,
         None => file,
     };
+
+    // A block's file is its whole message, whose unwritten default is the
+    // field's value; a variant's overlay merges by the fields that it sets.
+    if args.variant_of.is_some()
+        && let Some(vals) = &values
+    {
+        check_carried(&schema, &result, vals, "", &values_source)?;
+    }
     let bytes = encode_deterministic(&schema, &result)?;
     write_atomic(&args.out_binpb, &bytes)
 }

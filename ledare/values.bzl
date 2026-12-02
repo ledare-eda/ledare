@@ -231,7 +231,9 @@ package than the block whose parameters message it is, parameters may set only
 the fields that the block exposes, `[(ledare.variant) = true]`; no parameter
 may be a field that one of the block's children fills in; and requirements may
 set any. So a key that leaves nothing behind, as `[]` does, is checked as one
-that does. An overlay can't empty what the block sets, as a file can't.
+that does. An overlay can't empty what the block sets, as a file can't, nor
+set a field of implicit presence to its default, which isn't written, so a
+variant's dict that would is refused, naming the field's path.
 
 Name it `values_<target>...`: a block's macro's names begin with its own.""",
     implementation = _ledare_values_impl,

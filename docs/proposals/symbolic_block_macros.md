@@ -502,7 +502,11 @@ ledare_block(
   a `oneof` back to a member that the file switched away from finds that member
   empty, where one overlay merged over the block's finds the block's fields in
   it. A rough search found no variant that empties a list or a map; the `oneof`
-  case wasn't searched for.
+  case wasn't searched for. Nor can an overlay set a field of implicit presence
+  to its default, which isn't written, so the block's value would stay where
+  today's dict replaces it; `write_values` refuses such a key of a variant's
+  dict, naming the target, the process and the field's path, as no block's
+  message has one.
 - **So step 2 holds every built file equal.** It changes no value: each target's
   `name_<pdk>_parameters.binpb` and `name_<pdk>_requirements.binpb` is byte for
   byte what it was. A variant whose file differs needs an overlay that states

@@ -431,49 +431,53 @@ fn exact_float_roundtrip_and_large_integer_rejection() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A variant's file and dict, of `message`, over a base that sets every
+/// required field, as `verdicts` checks them.
+struct Case<'a> {
+    message: &'a str,
+    base: &'a str,
+    file: &'a str,
+    values: &'a str,
+    exposed_by: Option<&'a str>,
+    children: &'a [(&'a str, &'a str)],
+}
+
+/// What errors about a variant's file name, the target, the process and the
+/// file, as `verdicts` passes them.
+const ORIGIN: &str = "//v:var on pdk (v/var.txtpb)";
+
 /// The verdicts of `check_variant_sets` and of `merge_parameters` on a
-/// variant's file and dict, each Ok or its error, over a base that sets every
-/// required field.
-fn verdicts(
-    dir: &Path,
-    file: &str,
-    values: &str,
-    exposed_by: Option<&str>,
-    children: &[(&str, &str)],
-) -> (Result<(), String>, Result<(), String>) {
-    let message = "ledare.parameters_test.Parameters";
+/// variant's file and dict, each Ok or its error.
+fn verdicts(dir: &Path, case: &Case<'_>) -> (Result<(), String>, Result<(), String>) {
     let fds = fs::read(runfile("TEST_DESCRIPTORS")).expect("read descriptors");
     let schema = Schema::from_descriptor_sets(&[fds.as_slice()]).expect("schema");
     let decode = |name: &str, text: &str, of: &str| {
         let bytes = fs::read(compile_txtpb(dir, name, of, text)).expect("read binpb");
         schema.decode_message(of, &bytes).expect("decode")
     };
-    let file_msg = decode("file", file, message);
-    let base = decode(
-        "base",
-        r#"input { w { um: 2 } } tail { w { um: 1 } }"#,
-        message,
-    );
+    let file_msg = decode("file", case.file, case.message);
+    let base = decode("base", case.base, case.message);
     let child = decode("child", r#"w { um: 3 }"#, "ledare.parameters_test.Size");
-    let values = ParamValue::from_json_str(values).expect("values");
+    let values = ParamValue::from_json_str(case.values).expect("values");
 
     let checked = check_variant_sets(
         &schema,
-        message,
+        case.message,
         &VariantSets {
             file: &file_msg,
-            origin: "//v:var on pdk (v/var.txtpb)",
+            origin: ORIGIN,
             values: Some(&values),
             values_source: "//v:var on pdk, parameters",
         },
         &Settable {
             block: "//a:block",
-            exposed_by,
-            children,
+            exposed_by: case.exposed_by,
+            children: case.children,
         },
     )
     .map_err(|e| e.to_string());
-    let inputs: Vec<ChildInput<'_>> = children
+    let inputs: Vec<ChildInput<'_>> = case
+        .children
         .iter()
         .map(|(field, target)| ChildInput {
             field,
@@ -485,7 +489,7 @@ fn verdicts(
         .collect();
     let merged = merge_parameters(
         &schema,
-        message,
+        case.message,
         Some(&file_msg),
         Some("v/var.txtpb"),
         Some(&values),
@@ -495,7 +499,7 @@ fn verdicts(
             block: "//a:block",
             base_path: "a/base.binpb",
             base_msg: &base,
-            exposed_by,
+            exposed_by: case.exposed_by,
         }),
     )
     .map(|_| ())
@@ -511,31 +515,135 @@ fn agrees_with_merge() {
     let dir = temp_dir("agrees");
     let owner = Some("//a:owner");
     let tail = [("tail", "//c:tail")];
-    for (file, values, exposed_by, children, refused) in [
-        (r#"name: "x""#, "{}", owner, &[][..], true),
-        ("", r#"{"name": "x"}"#, owner, &[][..], true),
-        ("", r#"{"pins": []}"#, owner, &[][..], true),
+    let parameters = |file, values, exposed_by, children| Case {
+        message: "ledare.parameters_test.Parameters",
+        base: r#"input { w { um: 2 } } tail { w { um: 1 } }"#,
+        file,
+        values,
+        exposed_by,
+        children,
+    };
+    let holder = |file, exposed_by| Case {
+        message: "ledare.params_test.MessageSetHolder",
+        base: "",
+        file,
+        values: "{}",
+        exposed_by,
+        children: &[],
+    };
+    for (case, refused) in [
+        (parameters(r#"name: "x""#, "{}", owner, &[][..]), true),
+        (parameters("", r#"{"name": "x"}"#, owner, &[][..]), true),
+        (parameters("", r#"{"pins": []}"#, owner, &[][..]), true),
         (
-            "[ledare.parameters_test.tail]: 3",
-            "{}",
-            owner,
-            &[][..],
+            parameters("[ledare.parameters_test.tail]: 3", "{}", owner, &[][..]),
             true,
         ),
-        ("", r#"{"tail": {"fingers": 2}}"#, None, &tail[..], true),
-        (r#"tail { fingers: 2 }"#, "{}", None, &tail[..], true),
         (
-            r#"tail { w { um: 5 } } [ledare.parameters_test.widened]: 3"#,
-            r#"{"input_pair": "QUAD"}"#,
-            owner,
-            &[][..],
+            parameters("", r#"{"tail": {"fingers": 2}}"#, None, &tail[..]),
+            true,
+        ),
+        (
+            parameters(r#"tail { fingers: 2 }"#, "{}", None, &tail[..]),
+            true,
+        ),
+        (
+            parameters(
+                r#"tail { w { um: 5 } } [ledare.parameters_test.widened]: 3"#,
+                r#"{"input_pair": "QUAD"}"#,
+                owner,
+                &[][..],
+            ),
             false,
         ),
-        ("", r#"{"name": "x", "pins": []}"#, None, &[][..], false),
+        (
+            parameters("", r#"{"name": "x", "pins": []}"#, None, &[][..]),
+            false,
+        ),
+        // A MessageSet's items: one that the block exposes, and one that it
+        // doesn't, from another package.
+        (
+            holder("[ledare.params_test.SmallItem.ext] { count: 1 }", owner),
+            false,
+        ),
+        (
+            holder("[ledare.params_test.LargeIdItem.ext] { gain: 1 }", owner),
+            true,
+        ),
+        (
+            holder("[ledare.params_test.LargeIdItem.ext] { gain: 1 }", None),
+            false,
+        ),
     ] {
-        let (checked, merged) = verdicts(&dir, file, values, exposed_by, children);
-        assert_eq!(checked.is_err(), refused, "{file} {values}: {checked:?}");
-        assert_eq!(checked, merged, "{file} {values}");
+        let (checked, merged) = verdicts(&dir, &case);
+        assert_eq!(checked.is_err(), refused, "{}: {checked:?}", case.file);
+        assert_eq!(checked, merged, "{} {}", case.file, case.values);
     }
+
+    // A oneof whose members the block exposes unalike is refused in the
+    // block's package too, and `write_values` names the target and the
+    // process, which the merge's error leaves out.
+    let mixed = Case {
+        message: "ledare.parameters_test.MixedOneof",
+        base: "",
+        file: "w { um: 1 }",
+        values: "{}",
+        exposed_by: None,
+        children: &[],
+    };
+    let (checked, merged) = verdicts(&dir, &mixed);
+    let merged = merged.expect_err("the merge refuses a oneof exposed unalike");
+    assert!(merged.contains("exposed unalike"), "{merged}");
+    assert_eq!(checked, Err(format!("{ORIGIN}: {merged}")));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn variant_overlay_holds_what_it_states() {
+    // A field of implicit presence set to its default isn't written, so a
+    // variant's overlay would leave its block's value: refused, naming the
+    // target, the process and the field's path, of either kind.
+    let dir = temp_dir("implicit");
+    let out = dir.join("out.binpb");
+    let run = |kind: &str, values: &str, variant: bool| -> Output {
+        let mut args = common("ledare.params_test.Implicit", "//v:values_var on pdk", &out);
+        args.push(format!("--kind={kind}"));
+        args.push(format!("--values={values}"));
+        if variant {
+            args.push("--variant-of=//a:block".to_owned());
+        }
+        run_cli(&args)
+    };
+    for kind in ["parameters", "requirements"] {
+        assert_refused(
+            &run(kind, r#"{"n": 0}"#, true),
+            &out,
+            &format!(
+                "//v:values_var on pdk, {kind}: n: 0 is the field's default, which a variant can't state"
+            ),
+        );
+        assert_refused(
+            &run(kind, r#"{"inner": {"label": ""}}"#, true),
+            &out,
+            &format!("//v:values_var on pdk, {kind}: inner.label: "),
+        );
+    }
+
+    // Another value, and an explicit field's default, are held.
+    let output = run("parameters", r#"{"n": 3, "explicit_n": 0}"#, true);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let expected = compile_txtpb(
+        &dir,
+        "expected",
+        "ledare.params_test.Implicit",
+        "n: 3 explicit_n: 0",
+    );
+    assert_eq!(fs::read(&out).unwrap(), fs::read(&expected).unwrap());
+
+    // A block's file is its whole message, whose unwritten default is the
+    // field's value.
+    fs::remove_file(&out).expect("remove the output");
+    let output = run("parameters", r#"{"n": 0}"#, false);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
     let _ = fs::remove_dir_all(&dir);
 }

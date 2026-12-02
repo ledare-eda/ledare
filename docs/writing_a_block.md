@@ -2111,10 +2111,12 @@ test, as it has no sources.
   `"parameters"` or `"requirements"`, in place of a message: an overlay of what
   the dict and its own file there set, which merges as any variant's file. So
   `pins: []` sets nothing and leaves the block's values, in a file as in a dict,
-  as in a sweep: no variant empties a repeated field of its block's. The
-  variant's processes are the keys of its two files' attributes and `processes`,
-  each one of the block's: `processes` names those that it keeps as the block
-  has them.
+  as in a sweep: no variant empties a repeated field of its block's. Nor does it
+  set a field of implicit presence to its default, which isn't written:
+  `ledare_values` refuses such a key of a variant's dict, as the block's value
+  would stay; give the field explicit presence, Ledare's default. The variant's
+  processes are the keys of its two files' attributes and `processes`, each one
+  of the block's: `processes` names those that it keeps as the block has them.
 
 - **What it may set.** In the package of the block whose parameters message it
   is, a variant may set any parameter, also as a variant of a variant. Elsewhere

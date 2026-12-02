@@ -78,8 +78,18 @@ rust_binary(
     deps = [
         ":cli_rust",
         ":params_rust",
+        "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
+)
+
+# Fields of implicit presence, whose default a variant's overlay can't state
+# (write_values_tests.rs).
+proto_library(
+    name = "write_values_test_proto",
+    testonly = True,
+    srcs = ["write_values_test.proto"],
+    visibility = ["//visibility:private"],
 )
 
 proto_library(
@@ -100,6 +110,7 @@ descriptor_set(
     visibility = ["//visibility:private"],
     deps = [
         ":messageset_test_proto",
+        ":write_values_test_proto",
         "//ledare:parameters_proto",
         "//ledare:parameters_test_proto",
         "//ledare:requirements_test_proto",
