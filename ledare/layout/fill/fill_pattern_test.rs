@@ -241,6 +241,7 @@ fn block(pdk: &Pdk, name: &str, box_um: Um4) -> Drawn {
         name: name.to_string(),
         rects,
         placed: Vec::new(),
+        polygons: Vec::new(),
     }
 }
 
@@ -825,6 +826,7 @@ mod pattern {
                 ("blk".to_string(), -nm(apart), 0),
                 ("blk".to_string(), nm(apart), 0),
             ],
+            polygons: Vec::new(),
         };
         let child = Plan {
             mirrored: true,
@@ -1052,6 +1054,7 @@ mod spaces {
             name: name.to_string(),
             rects,
             placed: Vec::new(),
+            polygons: Vec::new(),
         }
     }
 
@@ -1341,6 +1344,7 @@ mod spaces {
                 ("blk".to_string(), -nm(apart), 0),
                 ("blk".to_string(), nm(apart), 0),
             ],
+            polygons: Vec::new(),
         };
         let mirrored = Plan {
             mirrored: true,
@@ -1452,6 +1456,7 @@ mod pruned {
                 })
                 .collect(),
             placed: vec![("blk".to_string(), 0, 0)],
+            polygons: Vec::new(),
         };
         let blk = block(&pdk, "blk", whole);
         let own = squares(

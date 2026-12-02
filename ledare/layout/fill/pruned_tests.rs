@@ -100,49 +100,6 @@ fn a_turn_is_written_as_ledare_writes_one() {
     }
 }
 
-#[test]
-fn a_polygon_is_clipped_to_the_box() {
-    let square = |x0, y0, x1, y1| vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
-    let box_nm = (0, 0, 100, 50);
-    // Inside, across a side, and across two.
-    assert_eq!(
-        clipped(&square(10, 10, 20, 20), box_nm),
-        Some(square(10, 10, 20, 20))
-    );
-    assert_eq!(
-        clipped(&square(-10, 10, 20, 20), box_nm),
-        Some(square(0, 10, 20, 20))
-    );
-    assert_eq!(
-        clipped(&square(90, -10, 120, 80), box_nm),
-        Some(square(90, 0, 100, 50))
-    );
-    // Outside, or touching a side alone: nothing of some area.
-    assert_eq!(clipped(&square(200, 0, 300, 50), box_nm), None);
-    assert_eq!(clipped(&square(100, 0, 120, 50), box_nm), None);
-    assert_eq!(clipped(&square(-20, 50, 120, 70), box_nm), None);
-    // An L across the right side: its part inside, no point on the way
-    // along a side kept.
-    let ell = [(50, 0), (150, 0), (150, 10), (60, 10), (60, 40), (50, 40)];
-    assert_eq!(
-        clipped(&ell, box_nm),
-        Some(vec![
-            (50, 0),
-            (100, 0),
-            (100, 10),
-            (60, 10),
-            (60, 40),
-            (50, 40)
-        ])
-    );
-    // An edge aslant crosses a side at the nearest nm.
-    let aslant = [(-10, 0), (20, 0), (20, 3)];
-    assert_eq!(
-        clipped(&aslant, box_nm),
-        Some(vec![(0, 0), (20, 0), (20, 3), (0, 1)])
-    );
-}
-
 fn boundary_of(layer: u16, (x0, y0, x1, y1): BoxNm) -> Element {
     Element {
         kind: ElementKind::Boundary(Boundary {
@@ -352,69 +309,130 @@ fn fill_that_the_fill_keeps_whole_is_refused_where_the_generator_changes_it() {
     );
 }
 
+/// The keys that a placer's `polygons` on layer 1 give in view of a block
+/// whose box is `box_nm`, as `Way::over` gives them.
+fn view(polygons: &[Vec<(i64, i64)>], box_nm: BoxNm) -> Vec<Key> {
+    let mut below: BTreeMap<(u16, u16), Vec<Rect>> = BTreeMap::new();
+    for points in polygons {
+        below
+            .entry((1, 0))
+            .or_default()
+            .extend(within_box(points, box_nm));
+    }
+    in_view(&below)
+}
+
+fn rectangle(x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<(i64, i64)> {
+    vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+}
+
 #[test]
-fn an_edge_aslant_is_clipped_alike_whichever_way_the_shape_turns() {
-    // The review's edge from (-1, 0) to (1, 1), which crosses x = 0 at half
-    // a nm: rounded away from the shape's inside, up here, both ways round.
+fn a_rectilinear_shape_in_view_is_its_region_within_the_box_exactly() {
+    // An L across the box's right side, a U, and two rectangles that
+    // overlap: the rectangles in view cover what the shapes cover within the
+    // box, cell by cell, and nothing else.
+    let box_nm = (0, 0, 30, 20);
+    let shapes = vec![
+        vec![(5, 0), (40, 0), (40, 4), (9, 4), (9, 15), (5, 15)],
+        vec![
+            (12, 8),
+            (24, 8),
+            (24, 25),
+            (20, 25),
+            (20, 12),
+            (16, 12),
+            (16, 25),
+            (12, 25),
+        ],
+        rectangle(-3, 17, 8, 19),
+        rectangle(2, 16, 6, 30),
+    ];
+    let keys = view(&shapes, box_nm);
+    // Whether a polygon covers the unit cell at (x, y), by the even-odd
+    // rule at its middle.
+    let covers = |points: &[(i64, i64)], x: i64, y: i64| {
+        let (cx, cy) = (2 * x + 1, 2 * y + 1);
+        let mut inside = false;
+        for k in 0..points.len() {
+            let (a, b) = (points[k], points[(k + 1) % points.len()]);
+            if a.0 == b.0 && 2 * a.0 > cx && 2 * a.1.min(b.1) < cy && cy < 2 * a.1.max(b.1) {
+                inside = !inside;
+            }
+        }
+        inside
+    };
+    let mut covered = 0;
+    for x in -5..45 {
+        for y in -5..35 {
+            let held = keys.iter().filter(|(_, _, r)| covers(r, x, y)).count();
+            let expected = (0..30).contains(&x)
+                && (0..20).contains(&y)
+                && shapes.iter().any(|s| covers(s, x, y));
+            assert_eq!(held, usize::from(expected), "the cell at ({x}, {y})");
+            covered += held;
+        }
+    }
+    let area: i64 = (keys.iter())
+        .map(|(_, _, r)| (r[2].0 - r[0].0) * (r[2].1 - r[0].1))
+        .sum();
+    assert_eq!(area, covered as i64);
+    // Each a rectangle, from its lower left, anticlockwise.
+    assert!(
+        keys.iter()
+            .all(|(_, _, r)| r.len() == 4 && r[0].0 < r[1].0 && r[1].1 < r[2].1)
+    );
+}
+
+#[test]
+fn a_region_in_view_is_the_same_however_it_is_drawn() {
+    // One L, drawn as one polygon either way round and from either start,
+    // as two rectangles that overlap, and as two that abut: the same keys.
     let box_nm = (0, 0, 100, 100);
-    let triangle = vec![(-1, 0), (1, 0), (1, 1)];
-    let mut reversed = triangle.clone();
+    let ell = vec![(10, 10), (60, 10), (60, 30), (30, 30), (30, 80), (10, 80)];
+    let mut reversed = ell.clone();
     reversed.reverse();
-    let expected = Some(vec![(0, 0), (1, 0), (1, 1), (0, 1)]);
-    assert_eq!(clipped(&triangle, box_nm), expected);
-    assert_eq!(clipped(&reversed, box_nm), expected);
-    // Below the shape, the side rounds down: away from its inside again.
-    let under = vec![(-1, 1), (1, 0), (1, 2), (-1, 2)];
-    let mut over = under.clone();
-    over.reverse();
-    let expected = Some(vec![(0, 0), (1, 0), (1, 2), (0, 2)]);
-    assert_eq!(clipped(&under, box_nm), expected);
-    assert_eq!(clipped(&over, box_nm), expected);
-    // Across a side along x, and at every start, the same.
-    let across = [(0, -1), (5, 3), (2, 7)];
-    for start in 0..across.len() {
-        let mut turned: Vec<(i64, i64)> = across[start..]
-            .iter()
-            .chain(&across[..start])
-            .copied()
-            .collect();
-        let once = clipped(&turned, box_nm);
-        turned.reverse();
-        assert_eq!(clipped(&turned, box_nm), once, "from {start}");
+    let mut started = ell.clone();
+    started.rotate_left(3);
+    let expected = view(&[ell], box_nm);
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    for drawn in [
+        vec![reversed],
+        vec![started],
+        vec![rectangle(10, 10, 60, 30), rectangle(10, 20, 30, 80)],
+        vec![rectangle(10, 10, 30, 80), rectangle(30, 10, 60, 30)],
+        vec![rectangle(10, 10, 60, 30), rectangle(10, 30, 30, 80)],
+    ] {
+        assert_eq!(view(&drawn, box_nm), expected, "{drawn:?}");
     }
 }
 
 #[test]
-fn a_clipped_polygon_of_more_vertices_than_gds_holds_is_given_in_pieces() {
-    // A convex boundary of 199 vertices, one of them right of the box's
-    // side, whose two edges both cross that side: clipped, it holds 200,
-    // more than a boundary holds, so it comes in pieces of at most 199 that
-    // cover what it covers, each inside the box.
-    let points: Vec<(i64, i64)> = (0..199)
-        .map(|k| {
-            let angle = 2.0 * std::f64::consts::PI * f64::from(k) / 199.0;
-            (
-                (1_000_000.0 * angle.cos()).round() as i64,
-                (1_000_000.0 * angle.sin()).round() as i64,
-            )
-        })
-        .collect();
-    let box_nm = (-2_000_000, -2_000_000, 999_990, 2_000_000);
-    let whole = clipped(&points, box_nm).expect("clipped");
-    assert_eq!(whole.len(), 200);
-    let found = pieces(&points, box_nm);
-    assert!(found.len() > 1);
-    let mut covered: i128 = 0;
-    for piece in &found {
-        assert!(piece.len() <= MOST, "{}", piece.len());
-        let (x0, y0, x1, y1) = extent_of(piece);
-        assert!(box_nm.0 <= x0 && x1 <= box_nm.2 && box_nm.1 <= y0 && y1 <= box_nm.3);
-        covered += twice_area(piece);
+fn a_shape_with_an_edge_aslant_is_its_box_within_the_blocks() {
+    // The review's concave quadrilateral, either way round from the same
+    // first vertex: its box within the block's, whichever way it turns.
+    let box_nm = (5, 6, 10, 12);
+    let quadrilateral = vec![(4, 4), (7, 14), (-5, 0), (14, 7)];
+    let mut reversed = quadrilateral.clone();
+    reversed[1..].reverse();
+    let expected = view(&[rectangle(5, 6, 10, 12)], box_nm);
+    assert_eq!(view(&[quadrilateral], box_nm), expected);
+    assert_eq!(view(&[reversed], box_nm), expected);
+    // The review's comb, of 197 vertices and 65 teeth, over a box of 1 nm:
+    // one rectangle, the box.
+    let mut comb: Vec<(i64, i64)> = vec![(0, 0)];
+    for k in 0..65 {
+        comb.extend([(3 * k, 10), (3 * k + 1, 100), (3 * k + 2, 10)]);
     }
-    // The pieces meet along their halves' lines, each rounded away from it
-    // by less than a nm along that line.
-    let gap = (covered - twice_area(&whole)).abs();
-    assert!(gap <= 2 * 4_000_000, "{gap}");
-    // A clipped polygon that holds few enough is one piece.
-    assert_eq!(pieces(&points[..198], box_nm).len(), 1);
+    comb.push((194, 0));
+    assert_eq!(comb.len(), 197);
+    let tiny = (97, 50, 98, 51);
+    assert_eq!(
+        view(&[comb], tiny),
+        view(&[rectangle(97, 50, 98, 51)], tiny)
+    );
+    // A shape whose box only touches the block's gives nothing.
+    assert_eq!(
+        view(&[vec![(0, 0), (5, 0), (0, 3)]], box_nm),
+        Vec::<Key>::new()
+    );
 }

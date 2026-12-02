@@ -615,35 +615,36 @@ pub(crate) fn filled(
     )?;
     images.extend(hidden);
     // The metal that a placer draws over the block, where its fill gives way
-    // to it (pruned.rs), given as the block's own shapes are, each with its
-    // images: beside the part that the generator fills, as it isn't the
-    // cell's, and imaged as a shape of the cell's that lands where it does.
-    for shape in run.over {
-        let (layer, datatype, points) = shape;
-        let flat = Flat {
-            shape: shape.clone(),
-            points: points.clone(),
-            chain: Vec::new(),
-        };
-        // Unplaced, its floats are the same on every build, which then
-        // decide alike.
-        let (right, above) = imaged(&flat, factor, middle, plan.across_middle).map_err(|line| {
-            failed(format!(
-                "{}'s mirrored fill: a placer's shape on {layer}/{datatype} ends on {line}, \
-                 where gdstk's builds image it otherwise: {points:?}",
-                run.cell
-            ))
-        })?;
-        images.push(shape.clone());
-        if right {
-            images.push((*layer, *datatype, flipped(points, middle, true, false)));
+    // to it (pruned.rs), given as the block's own shapes are, beside the part
+    // that the generator fills, as it isn't the cell's: of each metal's
+    // region, each part, what its rectangles join into along their edges,
+    // imaged as a whole where its box reaches right of the axis, and above
+    // the middle row where the block mirrors across it, as a part of a
+    // boundary is (`hidden_rings`), so that how the region is cut into
+    // rectangles changes nothing; the region and its images given as the
+    // maximal strips of their union (`Region::strips`).
+    let mut over: std::collections::BTreeMap<(u16, u16), Vec<Rect>> = Default::default();
+    for (layer, datatype, points) in run.over {
+        over.entry((*layer, *datatype))
+            .or_default()
+            .push(Rect::around(points));
+    }
+    for ((layer, datatype), rects) in over {
+        let region = Region::of(rects);
+        let mut all = region.rects.clone();
+        for part in region.parts() {
+            let (px1, py1) = part.top_right();
+            let right = right_of_axis(INVSCALING * px1 as f64);
+            let above = plan.across_middle && above_row(INVSCALING * py1 as f64, middle);
+            for (x, y) in [(true, false), (false, true), (true, true)] {
+                if (x && !right) || (y && !above) {
+                    continue;
+                }
+                all.extend(part.rects.iter().map(|r| r.flipped(middle, x, y)));
+            }
         }
-        if above {
-            images.push((*layer, *datatype, flipped(points, middle, false, true)));
-        }
-        if right && above {
-            images.push((*layer, *datatype, flipped(points, middle, true, true)));
-        }
+        images
+            .extend((Region::of(all).strips().into_iter()).map(|r| (layer, datatype, r.points())));
     }
     let rows: &[bool] = if plan.across_middle {
         &[false, true]
@@ -906,15 +907,24 @@ fn ring(region: &Region, boundary: &FillBoundary) -> Option<Region> {
 
 /// A rectangle in nanometres, from (x0, y0) to (x1, y1), of some area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Rect {
-    x0: i64,
-    y0: i64,
-    x1: i64,
-    y1: i64,
+pub(crate) struct Rect {
+    pub(crate) x0: i64,
+    pub(crate) y0: i64,
+    pub(crate) x1: i64,
+    pub(crate) y1: i64,
 }
 
 impl Rect {
-    fn flipped(self, middle: i64, x: bool, y: bool) -> Rect {
+    /// The box of `points`.
+    pub(crate) fn around(points: &[(i64, i64)]) -> Rect {
+        let (x0, y0, x1, y1) = (points.iter()).fold(
+            (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
+            |(x0, y0, x1, y1), &(x, y)| (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+        );
+        Rect { x0, y0, x1, y1 }
+    }
+
+    pub(crate) fn flipped(self, middle: i64, x: bool, y: bool) -> Rect {
         let (ax, bx) = if x {
             (-self.x1, -self.x0)
         } else {
@@ -933,7 +943,9 @@ impl Rect {
         }
     }
 
-    fn points(self) -> Vec<(i64, i64)> {
+    /// Its corners from its lower left, anticlockwise, as a key's points
+    /// are (`canonical`).
+    pub(crate) fn points(self) -> Vec<(i64, i64)> {
         vec![
             (self.x0, self.y0),
             (self.x1, self.y0),
@@ -946,7 +958,7 @@ impl Rect {
 /// The rectangles of `polygons`, each rectilinear, which cover what it
 /// covers by the even-odd rule, as a GDS polygon fills; a FillError of one
 /// that isn't rectilinear, on the boundary layer `key`.
-fn rectangles_of(
+pub(crate) fn rectangles_of(
     polygons: &[&[(i64, i64)]],
     cell: &str,
     key: (u16, u16),
@@ -1005,8 +1017,8 @@ fn rectangles_of(
 /// rectangles' coordinates that some rectangle covers, merged along each
 /// row, the rows from the bottom and each row's from the left.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Region {
-    rects: Vec<Rect>,
+pub(crate) struct Region {
+    pub(crate) rects: Vec<Rect>,
 }
 
 /// What covers the cells of one row of a grid, `[xs[j], xs[j + 1])` each,
@@ -1112,7 +1124,7 @@ impl Cover {
 
 impl Region {
     /// The region that `rects` cover together.
-    fn of(rects: Vec<Rect>) -> Region {
+    pub(crate) fn of(rects: Vec<Rect>) -> Region {
         Region::covering(&rects, &[])
     }
 
@@ -1324,7 +1336,7 @@ impl Region {
 
     /// The region's parts, each what its rectangles that touch along an
     /// edge or overlap join into, as a union of polygons merges them.
-    fn parts(&self) -> Vec<Region> {
+    pub(crate) fn parts(&self) -> Vec<Region> {
         let banded = Region::of(self.rects.clone());
         let groups = banded.joined(false);
         let mut parts: std::collections::BTreeMap<usize, Vec<Rect>> = Default::default();
@@ -1345,8 +1357,37 @@ impl Region {
         row.0 + rects.partition_point(|r| r.x0 <= x).saturating_sub(1)
     }
 
+    /// The region as its maximal horizontal strips: of each stretch of y
+    /// over which its section along x stays the same, a rectangle of each
+    /// run of that section, the strips from the bottom, each's from the left.
+    /// They depend on what the region covers alone, not on the rectangles
+    /// that it was made of, as `covering` cuts its rows at every rectangle's
+    /// y and these join each row to the one above where they run alike.
+    pub(crate) fn strips(&self) -> Vec<Rect> {
+        let mut found: Vec<Rect> = Vec::new();
+        // The strips of the row being joined: where they start in `found`.
+        let mut open = 0;
+        for (from, to) in self.rows() {
+            let row = &self.rects[from..to];
+            let last = &found[open..];
+            let joins = !last.is_empty()
+                && last.len() == row.len()
+                && last[0].y1 == row[0].y0
+                && (last.iter().zip(row)).all(|(a, b)| a.x0 == b.x0 && a.x1 == b.x1);
+            if joins {
+                for strip in &mut found[open..] {
+                    strip.y1 = row[0].y1;
+                }
+            } else {
+                open = found.len();
+                found.extend_from_slice(row);
+            }
+        }
+        found
+    }
+
     /// The largest x and y that the region reaches.
-    fn top_right(&self) -> (i64, i64) {
+    pub(crate) fn top_right(&self) -> (i64, i64) {
         (self.rects.iter()).fold((i64::MIN, i64::MIN), |(mx, my), r| {
             (mx.max(r.x1), my.max(r.y1))
         })

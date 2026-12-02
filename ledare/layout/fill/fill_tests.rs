@@ -1387,10 +1387,26 @@ fn pruning_pdk() -> Pdk {
 /// `drawn` filled on `pruning_pdk` by `fake_klayout_by_run` of `outputs`,
 /// every structure a block, in a new directory `name`.
 fn pruned_by(name: &str, drawn: &Library, outputs: &[(&str, Library)]) -> Result<Filled, Failure> {
+    pruned_mirroring(name, drawn, outputs, &[])
+}
+
+/// `drawn` filled as `pruned_by` fills it, the blocks `mirrored` mirrored.
+fn pruned_mirroring(
+    name: &str,
+    drawn: &Library,
+    outputs: &[(&str, Library)],
+    mirrored: &[&str],
+) -> Result<Filled, Failure> {
     let at = directory(name);
     let tool = fake_klayout_by_run(&at, outputs);
     let planned: BTreeMap<String, Plan> = (drawn.structures.iter())
-        .map(|s| (s.name.clone(), Plan::default()))
+        .map(|s| {
+            let plan = Plan {
+                mirrored: mirrored.contains(&s.name.as_str()),
+                ..Plan::default()
+            };
+            (s.name.clone(), plan)
+        })
         .collect();
     let places = Places {
         workdir: at.join("work"),
@@ -1802,37 +1818,67 @@ fn each_member_of_an_array_is_its_own_placement() {
     );
 }
 
-#[test]
-fn a_parents_shape_that_clipping_takes_past_199_vertices_is_given_in_pieces() {
-    // A boundary of 199 vertices over c, all on a circle inside c's box but
-    // one, beyond its right side, whose two edges there cross that side:
-    // clipped, it has 200, more than a GDS boundary holds, and the generator
-    // is given it in pieces, which cover it, rather than the fill refusing
-    // it.
+/// A boundary on m1, 34/0, of `points`.
+fn on_m1(points: &[(i32, i32)]) -> Element {
+    let mut closed: Vec<Point> = points.iter().map(|&(x, y)| Point { x, y }).collect();
+    closed.push(closed[0]);
+    element(ElementKind::Boundary(Boundary {
+        layer: 34,
+        datatype: 0,
+        points: closed,
+    }))
+}
+
+/// A boundary of 199 vertices, all on a circle of 4 um about (5, 5) um
+/// moved `dx` nm but one, at (10.01, 5) um moved so.
+fn spiked(dx: i32) -> Vec<(i32, i32)> {
     let mut points: Vec<(i32, i32)> = (0..199)
         .map(|k| {
             let angle = 2.0 * std::f64::consts::PI * f64::from(k) / 199.0;
             (
-                (5000.0 + 4000.0 * angle.cos()).round() as i32,
+                (5000.0 + 4000.0 * angle.cos()).round() as i32 + dx,
                 (5000.0 + 4000.0 * angle.sin()).round() as i32,
             )
         })
         .collect();
-    points[0] = (10_010, 5000);
-    let mut closed: Vec<Point> = points.iter().map(|&(x, y)| Point { x, y }).collect();
-    closed.push(closed[0]);
+    points[0] = (10_010 + dx, 5000);
+    points
+}
+
+/// The rectangles on m1 of the runner that the generator read in the run
+/// `run` of the fill in the directory `name`.
+fn m1_given(name: &str, run: &str) -> Vec<(i32, i32, i32, i32)> {
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name)
+        .join("work")
+        .join(run);
+    let input = gds::read(&std::fs::read(at.join("cell.gds")).unwrap()).unwrap();
+    (written(&input, "ledare_fill_run").elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) if (b.layer, b.datatype) == (34, 0) => {
+                assert_eq!(b.points.len(), 5, "a rectangle");
+                Some((b.points[0].x, b.points[0].y, b.points[2].x, b.points[2].y))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether a rectangle of `given` holds `(x, y)` inside it.
+fn holds(given: &[(i32, i32, i32, i32)], (x, y): (i32, i32)) -> bool {
+    (given.iter()).any(|&(x0, y0, x1, y1)| x0 < x && x < x1 && y0 < y && y < y1)
+}
+
+#[test]
+fn a_parents_shape_with_an_edge_aslant_is_given_as_its_box_within_the_blocks() {
+    // The review's boundary of 199 vertices over c, one beyond its right
+    // side: not clipped polygon by polygon, which took it past the 199
+    // vertices that a boundary holds, but given as its box within c's, one
+    // rectangle, which covers more than it.
+    let points = spiked(0);
     let drawn = library(vec![
-        structure(
-            "t",
-            vec![
-                element(ElementKind::Boundary(Boundary {
-                    layer: 34,
-                    datatype: 0,
-                    points: closed,
-                })),
-                named("c", "X1", 0, 0, None),
-            ],
-        ),
+        structure("t", vec![on_m1(&points), named("c", "X1", 0, 0, None)]),
         block_c(),
     ]);
     let filled = pruned_by(
@@ -1845,18 +1891,51 @@ fn a_parents_shape_that_clipping_takes_past_199_vertices_is_given_in_pieces() {
         filled.removed.placements[0].removed[0].polygons, 1,
         "the shape in view"
     );
-    let at = std::env::var_os("TEST_TMPDIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("many/work");
-    let input = gds::read(&std::fs::read(at.join("0-0/cell.gds")).unwrap()).unwrap();
-    let given: Vec<usize> = (written(&input, "ledare_fill_run").elements.iter())
-        .filter_map(|e| match &e.kind {
-            ElementKind::Boundary(b) if (b.layer, b.datatype) == (34, 0) => {
-                Some(b.points.len() - 1)
-            }
-            _ => None,
-        })
-        .collect();
-    assert!(given.len() > 1, "{given:?}");
-    assert!(given.iter().all(|&n| n <= MOST), "{given:?}");
+    let xs = points.iter().map(|p| p.0);
+    let ys = points.iter().map(|p| p.1);
+    let around = (
+        xs.clone().min().unwrap(),
+        ys.clone().min().unwrap(),
+        xs.max().unwrap().min(10_000),
+        ys.max().unwrap(),
+    );
+    assert_eq!(m1_given("many", "0-0"), [around]);
+}
+
+#[test]
+fn a_mirrored_blocks_placer_shape_is_imaged_by_its_region_not_its_pieces() {
+    // The review's specimen: the boundary of 199 vertices and c's box moved
+    // 5.5 um left, c mirrored, its axis through both. The shape reaches right
+    // of the axis, so its image stands beside the part that the generator
+    // fills, near (0.5, 8.99) um as near (-0.5, 8.99).
+    let points = spiked(-5500);
+    let drawn = library(vec![
+        structure("t", vec![on_m1(&points), named("c", "X1", 0, 0, None)]),
+        structure("c", vec![square(1, 0, -5500, 0, 4500, 10_000)]),
+    ]);
+    pruned_mirroring("moved", &drawn, &[], &["c"]).expect("filled");
+    let band = m1_given("moved", "0-0/band");
+    for point in [(500, 8990), (-500, 8990)] {
+        assert!(holds(&band, point), "{point:?}: {band:?}");
+    }
+    // A part of a metal's region that reaches right of the axis is imaged
+    // as a whole, its rectangles that keep left of it too: an arm left of
+    // the axis, which touches a bar across it along an edge, stands imaged
+    // right of the axis, where nothing else is.
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, -500, 1000, 1000, 9000),
+                square(34, 0, -3000, 8500, -500, 9500),
+                named("c", "X1", 0, 0, None),
+            ],
+        ),
+        structure("c", vec![square(1, 0, -5000, 0, 5000, 10_000)]),
+    ]);
+    pruned_mirroring("arm", &drawn, &[], &["c"]).expect("filled");
+    let band = m1_given("arm", "0-0/band");
+    assert!(holds(&band, (2000, 9250)), "{band:?}");
+    assert!(holds(&band, (-2000, 9250)), "{band:?}");
+    assert!(!holds(&band, (4000, 9250)), "{band:?}");
 }

@@ -41,12 +41,16 @@ pub struct Rect {
     pub corners: Box4,
 }
 
-/// A drawn cell: its rectangles, and the cells that it places, each at its
-/// origin in nm, unturned.
+/// A polygon drawn on a GDS layer and datatype: its points in nm.
+pub type Drawing = ((u16, u16), Vec<(i64, i64)>);
+
+/// A drawn cell: its rectangles, its polygons, and the cells that it
+/// places, each at its origin in nm, unturned.
 #[derive(Debug, Clone, Default)]
 pub struct Drawn {
     pub name: String,
     pub rects: Vec<Rect>,
+    pub polygons: Vec<Drawing>,
     pub placed: Vec<(String, i64, i64)>,
 }
 
@@ -152,6 +156,20 @@ pub fn drawn_gds(drawn: &[Drawn], top: &str) -> Vec<u8> {
                     }))
                 })
                 .collect();
+            elements.extend(d.polygons.iter().map(|((layer, datatype), points)| {
+                let closed = (points.iter())
+                    .chain(points.first())
+                    .map(|&(x, y)| Point {
+                        x: i32::try_from(x).expect("a coordinate"),
+                        y: i32::try_from(y).expect("a coordinate"),
+                    })
+                    .collect();
+                element(ElementKind::Boundary(Boundary {
+                    layer: *layer,
+                    datatype: *datatype,
+                    points: closed,
+                }))
+            }));
             elements.extend(d.placed.iter().enumerate().map(|(k, (child, x, y))| {
                 let mut placed = element(ElementKind::Reference(Reference {
                     structure: child.clone(),

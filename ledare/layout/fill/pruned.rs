@@ -10,8 +10,8 @@
 //! placer's own layout, less the squares that the generator leaves out when
 //! it sees, beside the block's cell, the shapes on the metals that blocks
 //! route on (`LayoutRules.metals`) that every cell along the way down from
-//! the top draws within the block's box, clipped to the box and brought into
-//! its frame (`Way::over`). Where they draw none, the fill stays whole. So
+//! the top draws within the block's box, brought into its frame and given as
+//! the rectangles of their union within the box (`Way::over`). Where they draw none, the fill stays whole. So
 //! for each level of the way, from the block's placer up to the top, the
 //! fill takes the squares that are also in the generator's fill with that
 //! level's shapes and those of every level below it in view: a square that
@@ -30,15 +30,16 @@
 //! every placement whose fill is the same shares. Only the fill cells that
 //! some placement places are written.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gds::{Element, ElementKind, Library, Point, Reference, Transform};
 use pdk_rust_proto::ledare::{Fill, Pdk};
 use sha2::{Digest, Sha256};
 
+use crate::mirrored::{Rect, Region, rectangles_of};
 use crate::{
-    BoxNm, FillError, Key, MOST, Placed, Polygon, SUFFIX, Turn, canonical, coordinate, failed,
-    gds_layer, gdstk_real_of, open_points, placements,
+    BoxNm, FillError, Key, Placed, Polygon, SUFFIX, Turn, coordinate, failed, gds_layer,
+    gdstk_real_of, open_points, placements,
 };
 use fill_removed_rust_proto::ledare::fill::{ArrayMember, PathStep};
 
@@ -188,13 +189,16 @@ impl Way {
     }
 
     /// Of each level of the way, from the top down to the block's placer,
-    /// the polygons of `drawn`, each structure's own on the metals, that
-    /// the placer at that level and every placer below it draw within the
-    /// block's box, `box_nm`, in the block's frame: each clipped to the box,
-    /// none of no area, sorted, each once.
+    /// what the placer at that level and every placer below it draw within
+    /// the block's box, `box_nm`, on the metals, of `drawn`'s polygons, each
+    /// structure's own, in the block's frame: of each metal, the union of
+    /// the polygons' rectangles within the box (`within_box`), as its
+    /// maximal horizontal strips (`Region::strips`), which depend on what the
+    /// union covers alone, not on how the placers drew it or which way their
+    /// polygons turn; each a key, sorted.
     pub(crate) fn over(&self, drawn: &[Vec<Polygon>], box_nm: BoxNm) -> Vec<Vec<Key>> {
         let mut levels: Vec<Vec<Key>> = vec![Vec::new(); self.steps.len()];
-        let mut below: BTreeSet<Key> = BTreeSet::new();
+        let mut below: BTreeMap<(u16, u16), Vec<Rect>> = BTreeMap::new();
         for level in (0..self.steps.len()).rev() {
             let into = self.from(level);
             let back = inverted(into);
@@ -209,11 +213,9 @@ impl Way {
                         (x + back.1.0, y + back.1.1)
                     })
                     .collect();
-                for points in pieces(&placed, box_nm) {
-                    below.insert((*layer, *datatype, points));
-                }
+                (below.entry((*layer, *datatype)).or_default()).extend(within_box(&placed, box_nm));
             }
-            levels[level] = below.iter().cloned().collect();
+            levels[level] = in_view(&below);
         }
         levels
     }
@@ -352,144 +354,46 @@ pub(crate) fn conductors(spec: &Fill) -> Result<BTreeSet<(u16, u16)>, FillError>
         .collect()
 }
 
-/// `points`, a polygon's, clipped to the closed box `box_nm` (`clipped`),
-/// in pieces of no more vertices than a GDS boundary holds as one
-/// (`MOST`): a clipped polygon of more, as a boundary of 199 vertices one of
-/// which a side cuts off, is clipped again to each half of its box, halved
-/// across its longer side, until each piece holds so few. The pieces cover
-/// what the clipped polygon covers, those of two halves meeting along the
-/// line between them.
-pub(crate) fn pieces(points: &[(i64, i64)], box_nm: BoxNm) -> Vec<Vec<(i64, i64)>> {
-    let Some(whole) = clipped(points, box_nm) else {
-        return Vec::new();
-    };
-    let (x0, y0, x1, y1) = extent_of(&whole);
-    if whole.len() <= MOST || (x1 - x0 <= 1 && y1 - y0 <= 1) {
-        return vec![whole];
+/// The keys of `below`'s rectangles, by their layers: of each layer, the
+/// maximal horizontal strips of their union (`Region::strips`), sorted.
+fn in_view(below: &BTreeMap<(u16, u16), Vec<Rect>>) -> Vec<Key> {
+    let mut keys: Vec<Key> = Vec::new();
+    for (&(layer, datatype), rects) in below {
+        keys.extend(
+            (Region::of(rects.clone()).strips().into_iter()).map(|r| (layer, datatype, r.points())),
+        );
     }
-    let halves = if x1 - x0 >= y1 - y0 {
-        let middle = x0 + (x1 - x0) / 2;
-        [(x0, y0, middle, y1), (middle, y0, x1, y1)]
-    } else {
-        let middle = y0 + (y1 - y0) / 2;
-        [(x0, y0, x1, middle), (x0, middle, x1, y1)]
-    };
-    (halves.iter())
-        .flat_map(|&half| pieces(&whole, half))
-        .collect()
+    keys.sort();
+    keys
 }
 
-/// `points`, a polygon's, clipped to the closed box `box_nm`, as each side
-/// of the box cuts it in turn, its points from its lowest-left, turning
-/// anticlockwise (`canonical`); none where nothing of some area is left. It
-/// is first turned anticlockwise, so that its inside is left of each edge
-/// whichever way it was drawn; a point where an edge that runs aslant
-/// crosses a side, of a fraction of a nm, is reckoned from the edge's ends
-/// in their order, lowest-left first, and rounded along the side away from
-/// the polygon's inside, so that it covers at least what the shape does
-/// there, whichever way the shape turns.
-pub(crate) fn clipped(points: &[(i64, i64)], box_nm: BoxNm) -> Option<Vec<(i64, i64)>> {
-    let (x0, y0, x1, y1) = box_nm;
-    let mut polygon = points.to_vec();
-    if twice_area(&polygon) < 0 {
-        polygon.reverse();
-    }
-    // Each side: whether a point keeps on its side, and where an edge
-    // crosses it.
-    for side in 0..4 {
-        let keeps = |(x, y): (i64, i64)| match side {
-            0 => x >= x0,
-            1 => x <= x1,
-            2 => y >= y0,
-            _ => y <= y1,
-        };
-        let crossing = |a: (i64, i64), b: (i64, i64)| {
-            let (p, q) = if a <= b { (a, b) } else { (b, a) };
-            match side {
-                0 | 1 => {
-                    let at = if side == 0 { x0 } else { x1 };
-                    // The inside, left of the edge, is above where it runs
-                    // right: away from it is down.
-                    (at, outward(p.1, q.1 - p.1, at - p.0, q.0 - p.0, b.0 < a.0))
-                }
-                _ => {
-                    let at = if side == 2 { y0 } else { y1 };
-                    // The inside is left where the edge runs up: away from
-                    // it is right.
-                    (outward(p.0, q.0 - p.0, at - p.1, q.1 - p.1, b.1 > a.1), at)
-                }
-            }
-        };
-        let mut kept = Vec::with_capacity(polygon.len() + 4);
-        for k in 0..polygon.len() {
-            let (a, b) = (polygon[k], polygon[(k + 1) % polygon.len()]);
-            match (keeps(a), keeps(b)) {
-                (true, true) => kept.push(b),
-                (true, false) => kept.push(crossing(a, b)),
-                (false, true) => {
-                    kept.push(crossing(a, b));
-                    kept.push(b);
-                }
-                (false, false) => {}
-            }
-        }
-        polygon = kept;
-        if polygon.is_empty() {
-            return None;
-        }
-    }
-    let polygon = straightened(polygon);
-    (polygon.len() >= 3 && twice_area(&polygon) != 0).then(|| canonical(&polygon))
-}
-
-/// Twice the area of `polygon`, positive where it turns anticlockwise.
-fn twice_area(polygon: &[(i64, i64)]) -> i128 {
-    (0..polygon.len())
-        .map(|i| {
-            let (a, b) = (polygon[i], polygon[(i + 1) % polygon.len()]);
-            i128::from(a.0) * i128::from(b.1) - i128::from(b.0) * i128::from(a.1)
-        })
-        .sum()
-}
-
-/// `from` plus `rise` times `part / run`, where an edge from a point at
-/// `from` rises `rise` over `run` and crosses a side `part` along it:
-/// exactly, where that is whole; else rounded up where `up`, else down.
-fn outward(from: i64, rise: i64, part: i64, run: i64, up: bool) -> i64 {
-    let (mut numerator, mut whole) = (i128::from(rise) * i128::from(part), i128::from(run));
-    if whole < 0 {
-        (numerator, whole) = (-numerator, -whole);
-    }
-    let down = numerator.div_euclid(whole);
-    let rounded = if up && numerator.rem_euclid(whole) != 0 {
-        down + 1
-    } else {
-        down
-    };
-    from + i64::try_from(rounded).expect("a point between two of 64 bits")
-}
-
-/// `points` without a point that repeats the one before it, nor one that
-/// stands on the straight way from the one before it to the one after.
-fn straightened(mut points: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
-    loop {
-        let n = points.len();
-        if n < 3 {
-            return points;
-        }
-        let redundant = (0..n).find(|&k| {
-            let (a, b, c) = (points[(k + n - 1) % n], points[k], points[(k + 1) % n]);
-            let (ux, uy) = (i128::from(b.0 - a.0), i128::from(b.1 - a.1));
-            let (vx, vy) = (i128::from(c.0 - b.0), i128::from(c.1 - b.1));
-            a == b || (ux * vy == uy * vx && ux * vx + uy * vy > 0)
+/// The rectangles of `points`, a polygon's in the block's frame, within the
+/// block's box `box_nm`: of a rectilinear polygon, the cells of its grid that
+/// it covers (`rectangles_of`), each cut to the box, exactly; of one with an
+/// edge aslant, its own box cut to the block's, which covers more than it, so
+/// that the generator keeps its squares no nearer it. None of no area.
+fn within_box(points: &[(i64, i64)], box_nm: BoxNm) -> Vec<Rect> {
+    let n = points.len();
+    let rectilinear = n >= 4
+        && (0..n).all(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a.0 == b.0 || a.1 == b.1
         });
-        match redundant {
-            Some(k) => {
-                points.remove(k);
-            }
-            None => return points,
-        }
-    }
+    let cells = if rectilinear {
+        rectangles_of(&[points], "", (0, 0)).expect("a rectilinear polygon's cells")
+    } else {
+        vec![Rect::around(points)]
+    };
+    let (x0, y0, x1, y1) = box_nm;
+    (cells.into_iter())
+        .map(|r| Rect {
+            x0: r.x0.max(x0),
+            y0: r.y0.max(y0),
+            x1: r.x1.min(x1),
+            y1: r.y1.min(y1),
+        })
+        .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
+        .collect()
 }
 
 /// What a fill cell of `cell` that holds a pruned fill, `kept`, is called:

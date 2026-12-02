@@ -68,6 +68,7 @@ fn block(pdk: &Pdk, name: &str, box_um: (f64, f64, f64, f64)) -> Drawn {
         name: name.to_string(),
         rects,
         placed: Vec::new(),
+        polygons: Vec::new(),
     }
 }
 
@@ -449,6 +450,7 @@ fn a_parent() {
             ("blk".to_string(), -45000, 0),
             ("blk".to_string(), 45000, 0),
         ],
+        polygons: Vec::new(),
     };
     let library = filled(
         &[top, blk],
@@ -563,11 +565,13 @@ fn a_square_that_the_middle_level_removes_doesnt_return_at_the_top() {
         name: "m".to_string(),
         rects: vec![low],
         placed: vec![("c".to_string(), 0, 0)],
+        polygons: Vec::new(),
     };
     let t = Drawn {
         name: "t".to_string(),
         rects: vec![high],
         placed: vec![("m".to_string(), 0, 0)],
+        polygons: Vec::new(),
     };
     let every = plans(&[
         ("c", Plan::default()),
@@ -672,6 +676,7 @@ fn dummy_comp_and_poly2_stay_whole_under_a_parents_metal() {
         name: "p".to_string(),
         rects,
         placed: vec![("d".to_string(), 0, 0)],
+        polygons: Vec::new(),
     };
     let planned = plans(&[("d", Plan::default()), ("p", Plan::default())]);
     let wires = vec![
@@ -738,6 +743,7 @@ fn an_off_centre_mirrored_blocks_fill_gives_way_in_pairs_in_the_band_and_singly_
         name: "p".to_string(),
         rects: vec![in_band, beyond],
         placed: vec![("blk".to_string(), 0, 0)],
+        polygons: Vec::new(),
     };
     let (alone, _) = fill_testing::filled_with(
         std::slice::from_ref(&blk),
@@ -809,6 +815,7 @@ fn a_cell_whose_every_placement_is_pruned_is_one_top_cells() {
             ("blk".to_string(), 100_000, 0),
             ("blk".to_string(), 200_000, 0),
         ],
+        polygons: Vec::new(),
     };
     let (library, removed) = fill_testing::filled_with(
         &[parent, blk],
@@ -867,6 +874,7 @@ fn a_wire_on_a_layer_left_open_takes_the_squares_beside_it() {
         name: "p".to_string(),
         rects: vec![across(&pdk, "m3", (-40.0, 30.0, 40.0, 31.0))],
         placed: vec![("blk".to_string(), 0, 0)],
+        polygons: Vec::new(),
     };
     let (alone, _) = fill_testing::filled_with(
         std::slice::from_ref(&blk),
@@ -914,4 +922,58 @@ fn a_wire_on_a_layer_left_open_takes_the_squares_beside_it() {
         assert!(lost.get(layer).is_some_and(|&n| n > 0), "{layer}: {lost:?}");
     }
     assert!(!lost.contains_key("m3"), "{lost:?}");
+}
+
+#[test]
+fn a_parents_rectilinear_shape_gives_the_fill_that_it_gives_as_one_polygon() {
+    // A parent's U of m3 over a block, one polygon, which the fill gives the
+    // generator as the strips of its region: the placement's fill is the
+    // block's own less what the generator leaves out of it with the U itself
+    // drawn in the block, as one polygon, as the generator merges what
+    // touches on a layer; and the U takes some squares.
+    let pdk = descriptor();
+    let blk = block(&pdk, "blk", NESTED);
+    let u = [
+        (-20.0, 10.0),
+        (20.0, 10.0),
+        (20.0, 50.0),
+        (10.0, 50.0),
+        (10.0, 20.0),
+        (-10.0, 20.0),
+        (-10.0, 50.0),
+        (-20.0, 50.0),
+    ]
+    .map(|(x, y)| (nm(x), nm(y)));
+    let m3 = fill_testing::gds_layer(&pdk, "m3");
+    let parent = Drawn {
+        name: "p".to_string(),
+        polygons: vec![(m3, u.to_vec())],
+        placed: vec![("blk".to_string(), 0, 0)],
+        ..Drawn::default()
+    };
+    let (alone, _) = fill_testing::filled_with(
+        std::slice::from_ref(&blk),
+        "blk",
+        &plans(&[("blk", Plan::default())]),
+    )
+    .expect("blk filled");
+    let own = fill_of(&pdk, &alone, "blk_fill");
+    let (library, removed) = fill_testing::filled_with(
+        &[parent, blk.clone()],
+        "p",
+        &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
+    )
+    .expect("filled");
+    let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+    let mut drawn_in = blk;
+    drawn_in.polygons.push((m3, u.to_vec()));
+    let with_u = fill_of(
+        &pdk,
+        &fill_testing::filled(&[drawn_in], "blk", &plans(&[("blk", Plan::default())]))
+            .expect("filled"),
+        "blk_fill",
+    );
+    let expected: BTreeSet<Key> = own.intersection(&with_u).copied().collect();
+    assert_eq!(placed, expected);
+    assert!(placed.len() < own.len(), "the U takes no square");
 }
