@@ -10,7 +10,9 @@ made up for it, an activity's left out: against gf180mcuD's PL.10 and
 Ledare's estimates of 5.3 item 4's width and drop, and against Ledare's
 estimate of sky130A's poly current; and the actions' program
 (poly_currents_report.rs, of each hazard) run as its action runs it, on the
-electromigration check's inverter, simulated in process."""
+electromigration check's inverter, whose readings the pool rules that a
+block's are simulate (the target `nominal_90_gf180mcuD_pool`,
+fixture_pools.bzl)."""
 
 from __future__ import annotations
 
@@ -34,14 +36,17 @@ from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ledare.signoff import local_pool, pool, pool_program, pool_readings, programs
+from ledare.signoff import (
+    fixture_pools,
+    pool,
+    pool_program,
+    pool_readings,
+    programs,
+)
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
-from ledare.signoff.electromigration.testing import (
-    inverter_layout,
-    inverter_spec,
-    lifetime,
-)
+from ledare.signoff.electromigration.inverter_pools import POOLS
+from ledare.signoff.electromigration.testing import inverter_layout, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.poly_currents import (
     narrow_poly_program,
@@ -447,14 +452,17 @@ def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
     electromigration check's inverter on gf180mcuD, given no pool, at its
     nominal supply, by gf180mcuD's answers file of its set, run as its
     action runs it."""
-    spec = inverter_spec(celsius=90, pdk=GF180, scales=(1.0,))
+    spec = POOLS["nominal_90"].spec(GF180)
     drawn = inverter_layout.draw(units.um(2), GF180)
     with tempfile.TemporaryDirectory() as directory:
-        # Its readings, simulated in process by the Rust programs that a
-        # block's actions run, as a sweep reads them (local_pool.py),
-        # written where its action would read them.
+        # Its readings, as its pools' target wrote them by the pool rules
+        # that a block's are, written where its action would read them.
         readings = Path(directory) / "readings.binpb"
-        readings.write_bytes(local_pool.readings_of(spec, "//t", [hazard])[hazard])
+        readings.write_bytes(
+            fixture_pools.readings(
+                "ledare/signoff/poly_currents", "nominal_90_gf180mcuD_pool", hazard
+            )
+        )
         written = programs.run(
             PROGRAMS[hazard],
             [
@@ -485,8 +493,8 @@ def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
 class MainTest(unittest.TestCase):
     def test_the_action_on_the_inverter_simulated(self) -> None:
         """The action's program, given its readings of the DC state
-        simulated in process, writes the report: the inverter's gate draws nothing at
-        it, so no run of poly carries a DC current."""
+        simulated by its pools, writes the report: the inverter's gate draws
+        nothing at it, so no run of poly carries a DC current."""
         report = _run(CURRENTS)
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.states), ["midway"])

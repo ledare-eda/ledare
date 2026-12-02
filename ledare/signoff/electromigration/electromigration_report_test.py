@@ -30,7 +30,7 @@ from ledare.pdk import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
-from ledare.signoff import local_pool, programs, reports_pb2
+from ledare.signoff import programs, reports_pb2
 from ledare.signoff.electromigration.check import PROGRAM
 from ledare.signoff.electromigration.limits import limited
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
@@ -42,6 +42,11 @@ from ledare.spec import preparation_pb2
 # The stages of the electromigration check's pool, as its rule schedules
 # them.
 _STAGES = 2
+
+# The pool's planner and the readings' program, by their paths in the
+# runfiles, as the pool's and the readings' actions run them.
+_PLANNER = own_path("ledare/signoff/electromigration/plan_rust")
+_READINGS = own_path("ledare/signoff/pool_readings_rust")
 
 
 def _limit(
@@ -119,7 +124,7 @@ class _Files:
         whose spec is `spec`, with `extra` arguments, by gf180mcuD's answers
         file of the pool's programs. Raises what the planner failed with."""
         programs.ran(
-            local_pool.ELECTROMIGRATION,
+            _PLANNER,
             [
                 *self.arguments(spec),
                 f"--answers={answers_files.path('gf180mcuD', 'pool')}",
@@ -157,7 +162,7 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(list(planned.invocations), [])
         read = self.directory / "electromigration_readings.binpb"
         programs.ran(
-            local_pool.READINGS,
+            _READINGS,
             [
                 *self.files.arguments("inverter_idle"),
                 f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",

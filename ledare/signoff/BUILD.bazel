@@ -16,6 +16,7 @@ load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":check_fixtures.bzl", "check_fixtures")
+load(":fixture_pools.bzl", "POOL_CHECKS", "fixture_spec", "signoff_fixture_pools", "signoff_fixture_symmetry", "signoff_pool_inputs")
 load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(
@@ -999,67 +1000,149 @@ py_library(
     ],
 )
 
-# The pools run in process by the Rust programs, each held to what the
-# Python wrote before step 8 of proposals/done/measurement_api.md deleted it,
-# recorded (record_python.py): the inverter's readings of every check,
-# whole and by their digests, and the symmetry check's of a mirror, on
-# gf180mcuD, and what they refuse; and a calibration of 35 samples, as the
-# Python planned it, then the block's of 100, with shared results. Small:
-# the inverter's 25 conditions and the mirror's calibrations, in about 5 s.
+# The pools run in process by the Rust programs, as a sweep runs them: both
+# pools read once for every check, a calibration of 35 samples, as the
+# Python planned it, then the block's of 100, with shared results, what a
+# reader wrote, and what they refuse. Small: the inverter's activity's 25
+# conditions and the mirror's calibrations, in a few seconds.
 py_test(
     name = "local_pool_test",
     size = "small",
     srcs = ["local_pool_test.py"],
-    data = [
-        "testdata/local_pool_mirror_35_samples.txtpb",
-        "testdata/local_pool_mirror_gf180mcuD.readings.txtpb",
-        "testdata/local_pool_mirror_unbiased_gf180mcuD.readings.txtpb",
-    ] + [
-        "testdata/local_pool_diode_both_%s_gf180mcuD.readings.binpb.gz" % check
-        for check in [
-            "diode_bias",
-            "electromigration",
-            "high_voltage_wells",
-            "hot_carriers",
-            "narrow_poly",
-            "poly_currents",
-            "preferred_resistor_currents",
-            "resistor_currents",
-            "voltages",
-        ]
-    ],
+    data = ["testdata/local_pool_mirror_35_samples.txtpb"],
     python_version = PYTHON_VERSION,
     deps = [
         ":local_pool",
-        ":pool_readings",
+        ":mirror_pools",
         ":programs",
-        ":readings_py_pb2",
+        ":readings",
         ":recordings_held",
         "//ledare:parameters_py_pb2",
         "//ledare:runfiles",
         "//ledare:units",
         "//ledare:units_py_pb2",
+        "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:mismatch_estimates",
-        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:inverters",
         "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/electromigration:use",
         "//ledare/signoff/fixture_specs",
+        "//ledare/signoff/hot_carriers:channel_readings",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
-        "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_cache",
         "//ledare/sim:session_py_pb2",
         "//ledare/spec",
         "//ledare/spec:recorded_plans",
         "//ledare/spec:stages",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
     ] + [
         # The estimates of a mismatch that the calibration's units read.
         "//ledare/pdk:gf180mcuD_%s" % estimate
         for estimate in estimates_of("gf180mcuD", "mismatch")
+    ],
+)
+
+# The symmetry check's tests' current mirror, its extracted netlist and its
+# cases (mirror_pools.py), and their generator of what its calibration is
+# planned of (fixture_pools.bzl).
+py_library(
+    name = "mirror_pools",
+    testonly = True,
+    srcs = ["mirror_pools.py"],
+    deps = [
+        ":pool_inputs",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff/fixture_specs",
+        "//ledare/spec",
+    ],
+)
+
+signoff_pool_inputs(
+    name = "mirror_pool_inputs",
+    library = ":mirror_pools",
+    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
+)
+
+# The inverter's pools under the spec diode_both at its nominal supply, and
+# of a use at 200 °C, which no column of the PDK's limits covers, and their
+# readings of every check of the pool; and the mirror's calibrations of
+# its spec and of its spec that declares no DC state, and their readings:
+# each by the pool rules that a block's are (fixture_pools.bzl).
+[
+    signoff_fixture_pools(
+        name = case + "_gf180mcuD_pool",
+        block = "//t:inverter",
+        case = case,
+        checks = POOL_CHECKS,
+        generator = "//ledare/signoff/electromigration:pool_inputs",
+        module = "ledare.signoff.electromigration.inverter_pools",
+        pdk = "gf180mcuD",
+        spec = fixture_spec(spec),
+    )
+    for case, spec in [
+        ("diode_both", "diode_both"),
+        ("logic_200", "inverter_logic"),
+        ("nominal", "inverter_biased"),
+    ]
+]
+
+[
+    signoff_fixture_symmetry(
+        name = spec + "_gf180mcuD_calibration",
+        block = "//t:mirrored",
+        case = spec,
+        generator = ":mirror_pool_inputs",
+        module = "ledare.signoff.mirror_pools",
+        pdk = "gf180mcuD",
+        spec = fixture_spec(spec),
+    )
+    for spec in [
+        "mirror",
+        "mirror_unbiased",
+    ]
+]
+
+# The fixtures' pools by the pool rules, each held to what the Python wrote
+# before step 8 of proposals/done/measurement_api.md deleted it, recorded
+# (record_python.py): the inverter's readings of every check, whole and by
+# their digests, its readings of a use that the limits don't cover, and the
+# symmetry check's of a mirror, on gf180mcuD (fixture_pools_test.py).
+# Small: it reads its pools' readings.
+py_test(
+    name = "fixture_pools_test",
+    size = "small",
+    srcs = ["fixture_pools_test.py"],
+    data = [
+        ":diode_both_gf180mcuD_pool",
+        ":logic_200_gf180mcuD_pool",
+        ":mirror_gf180mcuD_calibration",
+        ":mirror_unbiased_gf180mcuD_calibration",
+        "testdata/local_pool_mirror_gf180mcuD.readings.txtpb",
+        "testdata/local_pool_mirror_unbiased_gf180mcuD.readings.txtpb",
+    ] + [
+        "testdata/local_pool_diode_both_%s_gf180mcuD.readings.binpb.gz" % check
+        for check in POOL_CHECKS
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":fixture_pools",
+        ":pool_readings",
+        ":readings_py_pb2",
+        ":recordings_held",
+        "//ledare:runfiles",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/signoff/electromigration:inverter_pools",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1452,11 +1535,14 @@ py_test(
     name = "readings_test",
     size = "small",
     srcs = ["readings_test.py"],
+    # The inverter's readings of every check at its nominal supply, of its
+    # pool by the pool rules that a block's are (`nominal_gf180mcuD_pool`).
+    data = [":nominal_gf180mcuD_pool"],
     python_version = PYTHON_VERSION,
     deps = [
         ":fixture_files",
+        ":fixture_pools",
         ":fresh_processes",
-        ":local_pool",
         ":pool",
         ":pool_readings",
         ":readings",
@@ -1476,6 +1562,7 @@ py_test(
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:inverter_pools",
         "//ledare/signoff/electromigration:simulation_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
@@ -2065,6 +2152,18 @@ py_library(
         "//third_party/python:protobuf",
         "@pypi//numpy",
         "@pypi//scipy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The readings that a sign-off check's test fixture's pools' targets wrote,
+# as a test reads them from its runfiles (fixture_pools.py).
+py_library(
+    name = "fixture_pools",
+    testonly = True,
+    srcs = ["fixture_pools.py"],
+    deps = [
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )

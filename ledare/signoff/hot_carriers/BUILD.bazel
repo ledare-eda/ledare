@@ -10,7 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
-load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
+load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_pools", "signoff_fixture_recordings", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -462,14 +462,43 @@ py_library(
     ],
 )
 
+# The cycling inverter of Ledare's electromigration tests at its nominal
+# supply at 90 °C, on each PDK, at its use's first condition: its pools by
+# the pool rules that a block's are, and their readings of the hot carrier
+# and the electromigration checks (fixture_pools.bzl).
+[
+    signoff_fixture_pools(
+        name = "logic_nominal_90_%s_pool" % pdk,
+        block = "//t",
+        case = "logic_nominal_90",
+        checks = [
+            "electromigration",
+            "hot_carriers",
+        ],
+        generator = "//ledare/signoff/electromigration:pool_inputs",
+        max_conditions = 1,
+        module = "ledare.signoff.electromigration.inverter_pools",
+        pdk = pdk,
+        spec = fixture_spec("inverter_logic"),
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # The hot carrier check's readings: its channels through a file, a pool of
 # channels that couldn't be read, raised where the check reads its channels,
-# the pools read once in process, and the cycling inverter's channels
-# simulated on both PDKs (channel_readings_test.py). Small: a few seconds.
+# and the cycling inverter's channels, of its pools' readings, on both PDKs
+# (channel_readings_test.py). Small: a few seconds.
 py_test(
     name = "channel_readings_test",
     size = "small",
     srcs = ["channel_readings_test.py"],
+    data = [
+        ":logic_nominal_90_gf180mcuD_pool",
+        ":logic_nominal_90_sky130A_pool",
+    ],
     python_version = PYTHON_VERSION,
     deps = [
         ":channel_readings",
@@ -480,18 +509,15 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/signoff:channel_values",
         "//ledare/signoff:channels_py_pb2",
+        "//ledare/signoff:fixture_pools",
         "//ledare/signoff:fresh_processes",
-        "//ledare/signoff:local_pool",
         "//ledare/signoff:pool_readings",
-        "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/electromigration:use",
         "//ledare/sim:rawfile",
-        "//ledare/spec",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],

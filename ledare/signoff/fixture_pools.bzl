@@ -28,6 +28,22 @@ visibility(INTERNAL)
 # (`channels` in ledare.bzl's `_POOL_CHECKS`).
 _CHANNELS_READER = "hot_carriers"
 
+# Every check that reads the electromigration check's pool, as ledare.bzl's
+# `_POOL_CHECKS` names them, in their names' order, of a fixture whose
+# readings a test reads of each (readings_test.py holds them to
+# pool_readings.py's `READERS`).
+POOL_CHECKS = [
+    "diode_bias",
+    "electromigration",
+    "high_voltage_wells",
+    "hot_carriers",
+    "narrow_poly",
+    "poly_currents",
+    "preferred_resistor_currents",
+    "resistor_currents",
+    "voltages",
+]
+
 def _signoff_fixture_impl(ctx):
     directory = ctx.label.name + "/"
     outputs = {
@@ -314,33 +330,35 @@ def fixture_spec(spec):
     (ledare/signoff/fixture_specs), which a fixture's pools take."""
     return Label("//ledare/signoff/fixture_specs:%s_verification_hooks_spec" % spec)
 
-def signoff_pool_inputs(library, deps = []):
-    """A package's generator of its fixtures' pools' inputs, `pool_inputs`.
+def signoff_pool_inputs(library, name = "pool_inputs", deps = [], visibility = ["//visibility:private"]):
+    """A package's generator of its fixtures' pools' inputs, `<name>`.
 
     A test-only py_binary of pool_inputs.py (`generator` of
-    `signoff_fixture_pools`), private to the package, and the test that
-    holds it to contain no test's judging code, as it is an action's
-    program (decisions/signoff.md, "No action's program contains a test's
-    judging code"), `pool_inputs_judging_imports_test`.
+    `signoff_fixture_pools`), and the test that holds it to contain no
+    test's judging code, as it is an action's program (decisions/signoff.md,
+    "No action's program contains a test's judging code"),
+    `<name>_judging_imports_test`.
 
     Args:
       library: The py_library of the module whose `POOLS` holds the
         package's cases.
+      name: The binary's name.
       deps: Further libraries that its cases read, as the PDKs whose
         descriptors they load.
+      visibility: The binary's, the packages whose fixtures it writes.
     """
     py_binary(
-        name = "pool_inputs",
+        name = name,
         testonly = True,
         main_module = "ledare.signoff.pool_inputs",
         python_version = PYTHON_VERSION,
-        visibility = ["//visibility:private"],
+        visibility = visibility,
         deps = [library, Label("//ledare/signoff:pool_inputs")] + deps,
     )
     no_judging_test(
-        name = "pool_inputs_judging_imports_test",
+        name = name + "_judging_imports_test",
         size = "small",
-        actions = [":pool_inputs"],
+        actions = [":" + name],
     )
 
 def signoff_fixture_recordings(check, module, block, cases):

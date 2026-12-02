@@ -10,6 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_pools", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -609,6 +610,34 @@ py_library(
     ],
 )
 
+# The inverter's cases of the sign-off checks' tests that read its pools'
+# readings, each its spec on a PDK (inverter_pools.py), and their generator
+# of what the pools are planned of, which the tests' packages' pools' targets
+# run (fixture_pools.bzl).
+py_library(
+    name = "inverter_pools",
+    testonly = True,
+    srcs = ["inverter_pools.py"],
+    deps = [
+        ":inverters",
+        ":testing_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/signoff:pool_inputs",
+        "//ledare/signoff/fixture_specs",
+        "//ledare/spec",
+    ],
+)
+
+signoff_pool_inputs(
+    library = ":inverter_pools",
+    deps = [
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+    visibility = ["//ledare/signoff:__subpackages__"],
+)
+
 # What the electromigration check's tests, here and in ledare/sweep, share,
 # the inverter's among them (see testing.py).
 py_library(
@@ -688,21 +717,44 @@ rust_test(
     deps = [":network_rust"],
 )
 
-# A DC state's and an activity's currents and voltages, simulated at every
-# MOSFET corner with every passive corner and each supply of the use by the
-# Rust programs that the pool's actions run, in process (local_pool.py),
-# with the check's report and its test of them.
+# The inverter's DC state's and its activity's pools, at every MOSFET corner
+# with every passive corner and each supply of the use, by the pool rules
+# that a block's are, and their readings of the electromigration and the
+# voltage checks (fixture_pools.bzl). The inverter has no PDK resistor or
+# capacitor, so its five passive corners simulate as one.
+[
+    signoff_fixture_pools(
+        name = case + "_gf180mcuD_pool",
+        block = "//t:inverter",
+        case = case,
+        checks = [
+            "electromigration",
+            "voltages",
+        ],
+        generator = ":pool_inputs",
+        module = "ledare.signoff.electromigration.inverter_pools",
+        pdk = "gf180mcuD",
+        spec = fixture_spec(spec),
+    )
+    for case, spec in [
+        ("biased", "inverter_biased"),
+        ("logic", "inverter_logic"),
+    ]
+]
+
+# A DC state's and an activity's currents and voltages, as their pools'
+# targets read them, with the check's report and its test of them.
 py_test(
     name = "simulated_test",
-    # Small: 1.8 s on a quiet machine (2026-12-01), most of it the
-    # inverter's activity's transients. The inverter has no PDK resistor or
-    # capacitor, so its five passive corners simulate as one.
+    # Small: it reads its pools' readings.
     size = "small",
     srcs = ["simulated_test.py"],
-    # The tests' program, which judges the activity's report as the
-    # target's test does, and the Python's operating point's currents,
-    # recorded.
+    # The pools' readings; the tests' program, which judges the activity's
+    # report as the target's test does; and the Python's operating point's
+    # currents, recorded.
     data = [
+        ":biased_gf180mcuD_pool",
+        ":logic_gf180mcuD_pool",
         "testdata/simulated_midway_gf180mcuD.readings.txtpb",
         "//ledare/signoff/reading_tests:reading",
     ],
@@ -711,11 +763,12 @@ py_test(
         ":at",
         ":electromigration",
         ":entering",
+        ":inverter_pools",
         ":testing",
         ":use",
         "//ledare:runfiles",
         "//ledare/pdk:gf180mcuD",
-        "//ledare/signoff:local_pool",
+        "//ledare/signoff:fixture_pools",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff:reports_py_pb2",
@@ -981,6 +1034,11 @@ py_test(
     # Small: 1.2 s on a quiet machine.
     size = "small",
     srcs = ["electromigration_report_test.py"],
+    # The pool's planner and the readings' program, which it runs.
+    data = [
+        ":plan_rust",
+        "//ledare/signoff:pool_readings_rust",
+    ],
     python_version = PYTHON_VERSION,
     deps = [
         ":electromigration",
@@ -1004,7 +1062,6 @@ py_test(
         "//ledare/pdk:sky130A_estimated_licon_electromigration",
         "//ledare/pdk:stress_estimates",
         "//ledare/quantity",
-        "//ledare/signoff:local_pool",
         "//ledare/signoff:programs",
         "//ledare/signoff:reports_py_pb2",
         "//ledare/signoff/fixture_specs",

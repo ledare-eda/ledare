@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests readings.py and pool_readings.py: a block's readings, as the
-readings' program writes them of its pool (local_pool.py), what each check
+readings' program writes them of its pool, the pool rules' targets of the
+inverter (`nominal_gf180mcuD_pool`, fixture_pools.bzl), what each check
 reads of them, round-tripped through their file with the report that a
 check writes of them; readings that record a failure to read the pool,
 raised where a check reads it, of its class and in its words; the
@@ -36,14 +37,15 @@ from ledare.requirements import RequirementError
 from ledare.schematic.schematic import Block
 from ledare.signoff import (
     fixture_files,
+    fixture_pools,
     fresh_processes,
-    local_pool,
     pool,
     pool_readings,
 )
 from ledare.signoff.diode_bias import diode_bias_program
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
+from ledare.signoff.electromigration.inverter_pools import POOLS
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.testing import (
     GF180,
@@ -102,8 +104,8 @@ class RoundTripTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.spec = inverter_spec(scales=(1.0,))
-        found = local_pool.readings_of(cls.spec, TARGET, list(pool_readings.READERS))
+        cls.spec = POOLS["nominal"].spec(GF180)
+        found = fixture_pools.every_reading("ledare/signoff", "nominal_gf180mcuD_pool")
         cls.written = {
             check: (
                 HotCarriersReadings
@@ -115,7 +117,9 @@ class RoundTripTest(unittest.TestCase):
 
     def test_each_check_has_what_it_reads(self) -> None:
         """Each check's readings that the readings' program writes of the
-        pool, as a block's action and a sweep run it (local_pool.py), hold
+        pool, as a block's action runs it, of every check that reads it
+        (`POOL_CHECKS` of fixture_pools.bzl, each file that the target
+        wrote, held to `READERS`), hold
         what the check reads, its pool's part read, and nothing that it
         doesn't: the hot carrier check's, its pool's part beside its
         channels, of which it has none, as the spec declares no activity."""

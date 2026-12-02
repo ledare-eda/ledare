@@ -8,10 +8,11 @@ its DC states' reading's error raised where the check reads them; a pool
 of channels that couldn't be read, its manifest or a result that doesn't
 parse, or that the channels' bench can't read, as the readings record it,
 raised where the check reads its channels, of its class and in its words;
-both pools read once for every check, by the Rust programs that a sweep
-runs in process (local_pool.py); and the cycling inverter's channels so
-read on both PDKs, each static drain current against its terminals' of the
-same transient, and signed by its V_DS. What the readings' program writes
+and the cycling inverter's channels, as the pool rules that a block's are
+simulate and read them (fixture_pools.bzl), on both PDKs, each static drain
+current against its terminals' of the same transient, and signed by its
+V_DS. That a sweep reads both pools once for every check in process is
+local_pool_test.py's. What the readings' program writes
 of the pools, a malformation of the channels' the hot carrier check's
 alone among them, is its own tests'
 (ledare/signoff/measure/pool_readings_tests.rs)."""
@@ -20,32 +21,23 @@ from __future__ import annotations
 
 import struct
 import unittest
-from pathlib import Path
-from typing import Any
-from unittest import mock
 
 import numpy as np
 from google.protobuf.message import DecodeError
 
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import fresh_processes, local_pool, pool_readings, programs
+from ledare.signoff import fixture_pools, fresh_processes, pool_readings
 from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.testing import GF180, LogicSpec, inverter_spec
-from ledare.signoff.electromigration.use import conditions_of
+from ledare.signoff.electromigration.testing import GF180
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings, channels_part
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import Readings, VoltageReadings, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.sim.rawfile import RawFileError
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec
 
-TARGET = "//t:inverter"
-TECH = Tech(GF180)
 SKY130 = pdk_lib.load("sky130A")
 
 # Doubles that a decimal or a float32 would round: their bits are the test.
@@ -109,13 +101,6 @@ class EncodingTest(unittest.TestCase):
             ChannelReadings(failed).currents()
 
 
-def _logic() -> tuple[Spec[Any, Any], list[Condition]]:
-    """The inverter's spec of an activity alone, at its nominal supply, and
-    its conditions."""
-    spec = inverter_spec(cls=LogicSpec, scales=(1.0,))
-    return spec, conditions_of(spec, TECH, TARGET)
-
-
 class FailureTest(unittest.TestCase):
     """A pool of channels that couldn't be read, as the readings record it,
     of its class and in its words (channel_readings.py's `FAILURES`): the
@@ -147,57 +132,28 @@ class FailureTest(unittest.TestCase):
                 self.assertEqual(str(raised.exception), str(failure))
 
 
-class InProcessTest(unittest.TestCase):
-    def test_the_pools_read_once_for_every_check(self) -> None:
-        """A sweep's hot carrier check reads the electromigration check's
-        pool's currents and voltages, and its own pool's channels, of one
-        run of the readings' program beside every other check's, as the
-        readings action writes them once, after each pool's stages are
-        planned (local_pool.py): of the inverter's activity alone, no DC
-        state's, and its channels over its period at each condition of its
-        use."""
-        spec, conditions = _logic()
-        ran = mock.Mock(wraps=programs.ran)
-        with mock.patch.object(programs, "ran", ran):
-            found = local_pool.readings_of(spec, TARGET, ["hot_carriers", "voltages"])
-        self.assertEqual(
-            [call.args[0] for call in ran.call_args_list],
-            [local_pool.PLANNING] * 5 + [local_pool.READINGS],
-        )
-        self.assertEqual(
-            [Path(call.args[1][0]).parent.name for call in ran.call_args_list[:5]],
-            ["electromigration"] * 3 + ["hot_carriers"] * 2,
-        )
-        readings = ChannelReadings(
-            HotCarriersReadings.FromString(found["hot_carriers"])
-        )
-        self.assertEqual(readings.currents(), {})
-        self.assertEqual(readings.voltages(), VoltageReadings({}, {}))
-        channels_read = readings.channels()
-        self.assertEqual(
-            list(channels_read), [At("cycling", c.describe()) for c in conditions]
-        )
-        for period in channels_read.values():
-            self.assertEqual(sorted(period.amperes), ["MN", "MP"])
-
-
 class SimulatedTest(unittest.TestCase):
     def test_the_static_drain_current_excludes_the_charges(self) -> None:
         """The cycling inverter's channels, planned by the hot carrier
         check's Rust planner with the channels' deck, simulated by the
-        kernel and read by the readings' program on both PDKs
-        (local_pool.py), beside its terminals' currents of the same
-        transient, the electromigration check's pool's, over the activity's
-        period at the use's first condition: where each device is off, its
-        static drain current under 1 nA, its drain's terminal carries more
-        than 1 uA at some times, its capacitances' current alone; and the
-        static current is signed by its V_DS."""
+        kernel and read by the readings' program on both PDKs, as the pool
+        rules that a block's are run them (the targets
+        `logic_nominal_90_<pdk>_pool`), beside its terminals' currents of
+        the same transient, the electromigration check's pool's, over the
+        activity's period at the use's first condition: where each device is
+        off, its static drain current under 1 nA, its drain's terminal
+        carries more than 1 uA at some times, its capacitances' current
+        alone; and the static current is signed by its V_DS."""
         for pdk in (GF180, SKY130):
             with self.subTest(pdk=pdk.name):
-                spec = inverter_spec(cls=LogicSpec, pdk=pdk, scales=(1.0,), celsius=90)
-                found = local_pool.readings_of(
-                    spec, "//t", ["hot_carriers", "electromigration"], max_conditions=1
-                )
+                found = {
+                    check: fixture_pools.readings(
+                        "ledare/signoff/hot_carriers",
+                        f"logic_nominal_90_{pdk.name}_pool",
+                        check,
+                    )
+                    for check in ("hot_carriers", "electromigration")
+                }
                 (at, read), *rest = (
                     ChannelReadings(
                         HotCarriersReadings.FromString(found["hot_carriers"])
