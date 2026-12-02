@@ -4917,7 +4917,12 @@ message doesn't have, a required one that the file leaves out, or a
 unit without its value, fails the build, naming the block and the
 PDK. It is empty (the default) for a block whose spec declares
 `NoRequirements`, which requires nothing, as Ledare's fixtures'
-specs do. Each value is a file's label, as `parameters_files`'.""",
+specs do. Each value is a file's label, as `None`, which the legacy
+macros took for a process whose requirements state nothing, isn't
+one: once it names one process it names each of the block's, so such
+a process has an empty textproto, where the message has no required
+field, and a block whose every process was `None` has no
+`requirements_files` (docs/writing_a_block.md, "BUILD").""",
             configurable = False,
         ),
         "schematic": attr.label(
@@ -5323,9 +5328,10 @@ the package, or one that `ledare_values` writes from a dict, given
 the block and `kind = "parameters"`. The variant's processes are
 the keys of this, `requirements_files` and `processes`, each one
 of the block's. Each value is a file's label: a process on which the
-variant keeps its block's values, which an empty overlay stated, is
-named in `processes`, as `None`, which the legacy macros took for one,
-isn't a label.""",
+variant keeps its block's values, which an empty overlay or `None`
+stated, is named in `processes`, unless `requirements_files` names it,
+which makes it a process of the variant's already and which
+`processes` mustn't repeat (docs/writing_a_block.md, "BUILD").""",
             configurable = False,
         ),
         "processes": attr.string_list(
@@ -5339,7 +5345,7 @@ that `parameters_files` or `requirements_files` names.""",
 over the block's requirements there, as `parameters_files` over its
 parameters, or one that `ledare_values` writes, given
 `kind = "requirements"`. Each value is a file's label, as
-`parameters_files`'.""",
+`parameters_files`', with which the same holds the other way.""",
             configurable = False,
         ),
         "shard_count": attr.int(

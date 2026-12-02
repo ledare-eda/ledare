@@ -1427,12 +1427,24 @@ makes a block's variants does.
 A BUILD file written for the legacy macros, which checked their arguments by
 hand, may need these changes beside the types:
 
-- A process without a file is named in `processes`. A value of
-  `parameters_files` or `requirements_files` is a label, so
+- A value of `parameters_files` or `requirements_files` is a label, so
   `{"gf180mcuD": None}`, which the legacy macros read as the process without a
-  file, is refused; a variant that keeps its block's values on a process, which
-  an empty overlay stated, names the process in `processes` too and states no
-  file for it.
+  file, is refused. Where the entry goes depends on what else names the process:
+  - A block's `parameters_files` entry, or a variant's whose process no other
+    file of the variant names, moves to `processes`, as the process without a
+    file; so does a variant's process that keeps its block's values, which an
+    empty overlay stated.
+  - A variant's entry whose process its other dict names, as
+    `requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"}` beside
+    `parameters_files = {"gf180mcuD": None}`, is dropped: the process is the
+    variant's already, and `processes` refuses a process that a file names.
+  - A block's `requirements_files` entry needs a file. Once a block has
+    requirements on one process it has them on each (`requirements_files` names
+    the processes that its parameters do), and a `None` there stated no values,
+    which the spec's requirements message accepted only without a required
+    field: an empty requirements textproto, its header alone, states the same,
+    where the message has none. A block whose every entry was `None` drops
+    `requirements_files`.
 - `has_layout` is a bool, to which Bazel converts `0` and `1`, which the legacy
   macro refused.
 - An optional attribute given `None` is as if it weren't given: its default.
