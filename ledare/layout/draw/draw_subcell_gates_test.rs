@@ -19,7 +19,7 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    AllowUnrelatedConductors, Geometry, Library, OpenLayers, Placement, Shape, cell,
+    AllowUnrelatedConductors, Geometry, Library, Placement, Shape, cell,
     shape::Source as ShapeSource,
 };
 use cell_tree::Tree;
@@ -524,11 +524,6 @@ fn draw_pair_subcell(
     let expanded = Expanded {
         graph: MessageField::some(graph),
         statements,
-        open_layers: vec![OpenLayers {
-            layers: vec!["m4".into()],
-            why: "the placer's metal over the pair's gates".into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     lower_and_apply(&mut drawing, &inputs, &expanded, tag).expect("lower pair subcell");
@@ -570,9 +565,8 @@ fn passed_pins_for(
     passed
 }
 
-/// Copies `ports`' pins from `sub.{sub_name}.*` and applies `open_layers`
-/// through production `draw_lowering::applied::said` (`pass_pin` and
-/// `leave_open`), verifying that each passed shape and pin retains a non-empty
+/// Copies `ports`' pins from `sub.{sub_name}.*` through production
+/// `draw_lowering::applied::said` (`pass_pin`), verifying that each passed shape and pin retains a non-empty
 /// subcell scope.
 fn pass_subcell_pins(
     drawing: &mut Drawing,
@@ -580,7 +574,6 @@ fn pass_subcell_pins(
     rows: &placed_rust_proto::ledare::rows::Rows,
     sub_name: &str,
     ports: &[&str],
-    open_layers: Vec<OpenLayers>,
     tag: &str,
 ) {
     let prefix = format!("sub.{sub_name}.");
@@ -588,7 +581,6 @@ fn pass_subcell_pins(
     let before_pins = drawing.cell.pins.len();
     let expanded = Expanded {
         passed: passed_pins_for(rows, &prefix, ports, tag),
-        open_layers,
         ..Default::default()
     };
     let said = Said {
@@ -627,8 +619,8 @@ fn pass_subcell_pins(
 }
 
 /// The drawing of the block (or intermediate subcell `part`) placing `subcell`
-/// alone in a row of cells, passing its pins and leaving `m4` open through
-/// production `draw_lowering::applied::said`.
+/// alone in a row of cells, passing its pins through production
+/// `draw_lowering::applied::said`.
 fn placing_subcell(
     pdk_env: &str,
     match_kind: MatchKind,
@@ -661,19 +653,7 @@ fn placing_subcell(
         tag,
     );
     let rows = placement.placed.rows.as_option().expect("rows");
-    pass_subcell_pins(
-        &mut drawing,
-        &inputs,
-        rows,
-        &sub_name,
-        PORTS,
-        vec![OpenLayers {
-            layers: vec!["m4".into()],
-            why: "the placer's metal over the pair's gates".into(),
-            ..Default::default()
-        }],
-        tag,
-    );
+    pass_subcell_pins(&mut drawing, &inputs, rows, &sub_name, PORTS, tag);
     (drawing, inputs)
 }
 
@@ -1226,11 +1206,6 @@ fn steered(pdk_env: &str, stated: bool, tag: &str) -> (Drawing, Inputs) {
     );
     let sub_expanded = Expanded {
         graph: MessageField::some(sub_graph),
-        open_layers: vec![OpenLayers {
-            layers: vec!["m2".into(), "m3".into(), "m4".into()],
-            why: "the block's join of vss and column T".into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     lower_and_apply(
@@ -1352,11 +1327,6 @@ fn split_pair(
     let expanded = Expanded {
         graph: MessageField::some(graph),
         statements,
-        open_layers: vec![OpenLayers {
-            layers: vec!["m4".into()],
-            why: "the placer's metal over the pair's gates".into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     lower_and_apply(&mut drawing, &inputs, &expanded, tag)?;
@@ -1897,11 +1867,6 @@ fn a_placed_blocks_finger_is_no_gate_of_the_group_though_its_metal_counts() {
     );
     let child_expanded = Expanded {
         graph: MessageField::some(matched_free_graph()),
-        open_layers: vec![OpenLayers {
-            layers: vec!["m4".into()],
-            why: "the placer's metal".into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     lower_and_apply(
@@ -1967,15 +1932,7 @@ fn a_placed_blocks_finger_is_no_gate_of_the_group_though_its_metal_counts() {
         "prov_top",
     );
     let rows = placement.placed.rows.as_option().expect("rows");
-    pass_subcell_pins(
-        &mut drawing,
-        &inputs,
-        rows,
-        "pair",
-        PORTS,
-        Vec::new(),
-        "prov_top",
-    );
+    pass_subcell_pins(&mut drawing, &inputs, rows, "pair", PORTS, "prov_top");
     let expected_gates = subcell_gates(&drawing, &inputs);
     let sub_p = drawing.cell.placements[0].clone();
     drawing.cell.placements.push(Placement {

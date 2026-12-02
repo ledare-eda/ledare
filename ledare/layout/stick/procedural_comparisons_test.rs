@@ -17,8 +17,7 @@
 //! same, byte for byte, as the `Expanded`s hold them, and the graph's
 //! spacings, widths and same metals but for their names and labels, each
 //! format's text of its statement (procedural_comparisons/statements.stk.star,
-//! a width's layers as written among them), and the layers left open, each
-//! statement's with its reason. So are the graph's distances, withins and
+//! a width's layers as written among them). So are the graph's distances, withins and
 //! orders against a pin's support, field by field, but for their names and
 //! labels, each item named as the diagram names it (`SAME`): a column held
 //! within the rows that it crosses, a strap's landing at its rail's end and a
@@ -975,11 +974,6 @@ fn compare(
     assert_eq!(
         outputs.expanded.top_to_bottom, expanded.top_to_bottom,
         "{label}: whether the drawing is its own image top to bottom differs from the diagram's"
-    );
-    assert_eq!(
-        messages_of(&outputs.expanded.open_layers),
-        messages_of(&expanded.open_layers),
-        "{label}: the layers left open differ from the diagram's"
     );
     let (host, stick) = (
         unnamed(outputs.expanded.graph.as_option()),

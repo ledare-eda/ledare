@@ -342,7 +342,7 @@ _PAIRED_CUTS = "a via lands on each of the children's pin columns, a via's pad w
 # mirrored: a script parent of a script child, whose layout actions are
 # given the cells that the child's own actions drew, as data
 # (ledare/layout/child_cells.py). On both PDKs, each net's pins landed on m4
-# over the cells, which leave m3 and m4 open, X2's routes the image of
+# over the cells, X2's routes the image of
 # X1's, and the ground's pins passed through as the block's.
 ledare_block(
     name = "paired",
@@ -545,8 +545,8 @@ py_proto_library(
 # drawn from its script, as a row of cells, whose layout action places the
 # cells that the child's own actions drew, given to it as data
 # (ledare/layout/child_cells.py): a diagram parent of a script child. On
-# both PDKs, the child's script leaving m3 and m4 open (`leave_open`),
-# where the diagram's tracks on m4 lie over it and land on its pins.
+# both PDKs, the diagram's tracks on m4 lie over the child and land on its
+# pins, where the child's fill gives way to them.
 ledare_block(
     name = "placing",
     children = {"drawn": ":drawn"},

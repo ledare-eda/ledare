@@ -769,7 +769,6 @@ mod pattern {
             let plan = Plan {
                 mirrored: true,
                 across_middle,
-                ..Plan::default()
             };
             let library = fill(
                 &[block(&pdk, "blk", whole)],
@@ -1309,7 +1308,6 @@ mod spaces {
             let plan = Plan {
                 mirrored: true,
                 across_middle,
-                ..Plan::default()
             };
             let library = fill(&[spaces_block("blk")], "blk", &[("blk", plan)]);
             check(&pdk, &rects(&library, "blk"), None);

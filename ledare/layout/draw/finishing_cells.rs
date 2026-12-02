@@ -704,23 +704,6 @@ pub fn cell_flat(geometry: &Geometry, placed: &[Placed<'_>]) -> Result<Vec<Plain
     Ok(found)
 }
 
-/// The layers that the cell made at `at` of `tree` leaves open
-/// (`Cell.opened`): those that its statements name, sorted.
-pub fn opened(tree: &Tree, at: usize) -> Vec<String> {
-    opened_of(&tree.geometry(at).open_layers)
-}
-
-/// The layers that `statements` leave open, sorted, each once.
-pub fn opened_of(statements: &[cell_rust_proto::ledare::OpenLayers]) -> Vec<String> {
-    let mut found: Vec<String> = statements
-        .iter()
-        .flat_map(|o| o.layers.iter().cloned())
-        .collect();
-    found.sort();
-    found.dedup();
-    found
-}
-
 /// A cell that the walk of `Cell.cells` meets: the drawn cell, or a cell
 /// of a placed cell's tree, by the tree's place and the cell's.
 type Met = Option<(usize, usize)>;

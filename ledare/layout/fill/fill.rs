@@ -9,9 +9,8 @@
 //! KLayout runs, or SKY130's Magic fill style, wafflefill) fills each block's
 //! cell, bottom up, on the PDK's own lattice: the cell placed in a runner of
 //! its own, `ledare_fill_run`, with each fill layer's `block` drawn where the
-//! block's fill may not go, a ring inside the box and the whole box on a layer
-//! that the block leaves open (`plans`). What the generator adds is the cell's
-//! fill: the polygons on the fill layers of its output, flat, each as its
+//! block's fill may not go, a ring inside the box. What the generator adds is
+//! the cell's fill: the polygons on the fill layers of its output, flat, each as its
 //! integer points from its lowest-left, turning anticlockwise (`Key`), but
 //! those that the runner held already. A block whose schematic declares
 //! mirror images, where the PDK asks for it, is filled as mirrored.rs says.
@@ -67,9 +66,7 @@ use gds::{
     Units,
 };
 use gdstk_repetition::Repetition;
-use pdk_rust_proto::ledare::{
-    Fill, FillLayer, FillMark, KlayoutFill, MagicFill, Pdk, fill as generator,
-};
+use pdk_rust_proto::ledare::{Fill, FillLayer, KlayoutFill, MagicFill, Pdk, fill as generator};
 
 mod mirrored;
 mod pruned;
@@ -109,18 +106,15 @@ pub struct Tools {
     pub magic: PathBuf,
 }
 
-/// How a block's cell is filled: the layers that it leaves open, and
-/// whether its fill is mirrored across its axis, and across its middle
-/// row too.
+/// How a block's cell is filled: whether its fill is mirrored across its
+/// axis, and across its middle row too.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
-    pub open: BTreeSet<String>,
     pub mirrored: bool,
     pub across_middle: bool,
 }
 
-/// The PDK has no fill generator, a block leaves open part of what a mark
-/// keeps, the generator failed, a placed block's fill that the fill keeps
+/// The PDK has no fill generator, the generator failed, a placed block's fill that the fill keeps
 /// whole would differ under its placers' metal (`pruned::kept_whole`), or
 /// the fill meets what it doesn't read; its words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,13 +239,9 @@ pub fn plans(
             }
             _ => false,
         };
-        let open = (geometry(cell).open_layers.iter())
-            .flat_map(|s| s.layers.iter().cloned())
-            .collect();
         found.insert(
             cell.name.clone(),
             Plan {
-                open,
                 mirrored: mirrored && declares,
                 across_middle: mirrored && declares && geometry(cell).top_to_bottom,
             },
@@ -329,7 +319,6 @@ pub fn fill(
     let mut seen: BTreeMap<(String, Vec<Key>), BTreeSet<Key>> = BTreeMap::new();
     for (k, cell) in order.iter().enumerate() {
         let plan = planned.get(cell).cloned().unwrap_or_default();
-        let marks = marks(spec, &plan, cell)?;
         let mut holder = Structure {
             name: format!("{cell}{SUFFIX}"),
             dates: DATES,
@@ -374,7 +363,7 @@ pub fn fill(
                 holder.elements.push(boundary(key)?);
             }
             let (x0, y0, x1, y1) = found;
-            for mark in &marks {
+            for mark in &spec.marks {
                 let rectangle = rectangle(x0, y0, x1, y1);
                 holder.elements.push(boundary(&(
                     gds_layer(mark.gds.layer)?,
@@ -781,31 +770,6 @@ fn boundary(key: &Key) -> Result<Element, FillError> {
         plex: None,
         properties: Vec::new(),
     })
-}
-
-/// The marks of a block's box: each but those of what it leaves open; the
-/// FillError of one that it leaves open in part, which then can't be marked.
-pub fn marks<'s>(spec: &'s Fill, plan: &Plan, name: &str) -> Result<Vec<&'s FillMark>, FillError> {
-    let mut found = Vec::new();
-    for mark in &spec.marks {
-        let keeps: BTreeSet<&str> = mark.keeps.iter().map(String::as_str).collect();
-        let open: BTreeSet<&str> = plan.open.iter().map(String::as_str).collect();
-        let shared: Vec<&str> = keeps.intersection(&open).copied().collect();
-        let closed: Vec<&str> = keeps.difference(&open).copied().collect();
-        if !shared.is_empty() && !closed.is_empty() {
-            return Err(failed(format!(
-                "{name} leaves {} open but not {}, which {} keeps the fill out of with it: leave all \
-                 of them open, or none",
-                shared.join(", "),
-                closed.join(", "),
-                mark.name
-            )));
-        }
-        if shared.is_empty() {
-            found.push(mark);
-        }
-    }
-    Ok(found)
 }
 
 /// Whether `line`, stripped of its leading space, starts with `word` and
@@ -1435,8 +1399,7 @@ impl Run<'_> {
     /// The squares that the PDK's generator draws over the cell with
     /// `extra` standing beside it, and the rectangles of `view`, the metal
     /// that the block's placers draw over it with its images, each fill
-    /// layer only within `allowed(layer)` and outside `exclude`, and none on
-    /// a layer that the plan leaves open. The frame that the generator fills
+    /// layer only within `allowed(layer)` and outside `exclude`. The frame that the generator fills
     /// is the cell's and `extra`'s alone, as of the block's own run, which
     /// `view` never widens: it is cut to the frame, which reaches `MARGIN_NM`
     /// past the cell's box and `extra`, so that what it loses stands farther
@@ -1481,9 +1444,7 @@ impl Run<'_> {
         );
         let mut blocked: BTreeMap<(u16, u16), Vec<BoxNm>> = BTreeMap::new();
         for layer in &self.spec.layers {
-            let region = (!self.plan.open.contains(&layer.layer))
-                .then(|| allowed(layer))
-                .transpose()?;
+            let region = Some(allowed(layer)?);
             let mut boxes = outside(frame, region);
             boxes.extend(exclude);
             blocked

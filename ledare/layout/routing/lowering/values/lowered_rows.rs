@@ -31,10 +31,10 @@ pub enum Role {
 
 /// An object that a lowering keeps the routing's shapes from (`Object`):
 /// its rectangle, the layers that it stands for (every layer where none,
-/// but none at all where `no_layers`: a row of cells' bound where every
-/// cell leaves every layer open, from which an order keeps nothing), its
-/// spaces by layer, of a native row's its row, role and net, of a cell's
-/// shape on a layer that it leaves open the less that shapes of its own net
+/// but none at all where `no_layers`: an object that stands for no layer,
+/// from which an order keeps nothing), its spaces by layer, of a native
+/// row's its row, role and net, of a cell's shape on a routing metal the
+/// less that shapes of its own net
 /// keep from it, and of a row of cells' bound the seam's spaces between
 /// layers.
 #[derive(Clone, Debug)]
@@ -50,7 +50,7 @@ pub struct Object {
     /// cells draw and a layer of the routing, `(layer, other, nm)`, where
     /// more than the rules' (placed.proto's `Object.crosses`).
     pub crosses: Vec<(String, String, i64)>,
-    /// Of a cell's shape on a layer that it leaves open, its space from the
+    /// Of a cell's shape on a routing metal, its space from the
     /// routing's shapes of its own net, by layer, where less than its own
     /// (placed.proto's `Object.net_spaces`): what the decks ask whatever the
     /// nets, without Ledare's relaxed space ([`Object::space_from`]).

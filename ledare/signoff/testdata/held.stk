@@ -32,7 +32,4 @@ layout(
             ],
         ),
     ],
-    statements = [
-        leave_open("m4", why = "its parent joins its ground's pins on m4, over it"),
-    ],
 )

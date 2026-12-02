@@ -51,7 +51,6 @@ def ringed():
         statements = [
             least_gap(ring_top, m, 0),
             single_cuts(["d", "g", "s"]),
-            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
         ],
     )
 
@@ -74,11 +73,6 @@ def held():
         ],
         statements = [
             pass_through(x1),
-            leave_open(
-                "m4",
-                "m5",
-                why = "the block's tracks join its pins over it on m4, as X1 leaves them",
-            ),
         ],
     )
 

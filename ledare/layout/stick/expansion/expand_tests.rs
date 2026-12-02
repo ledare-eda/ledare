@@ -1121,8 +1121,8 @@ fn made(expanded: &Expanded) -> Made {
 /// A layout of one frame whose one row is the row of cells `stages`, of
 /// the fixtures' block's instances X1 and X2 (fixtures/library.txtpb's
 /// stage, its vss and vdd rails on m1 along its bottom and its top, its a
-/// pin and its y port's two pins on m3, which it leaves open with m4, and
-/// m1 and m2 filled), with `options` after its pattern.
+/// pin and its y port's two pins on m3), with `options` after its
+/// pattern.
 fn stages(options: &str) -> String {
     format!(
         "layout(
@@ -1393,7 +1393,7 @@ fn a_track_of_a_row_of_cells_takes_no_order_against_its_own_row() {
     // rails by vias up, and one on m1 that continues their vss rails: none
     // ordered against the row's own bound, as a row's own track may
     // complete over its row, whose cells' fill gives way to it
-    // (proposals/fill_under_parents.md, step 2).
+    // (proposals/done/fill_under_parents.md, step 2).
     let found = expanded(&stages(
         "                    above = [t_vdd := track(wire(\"vdd\", contacts(stages, \"vdd\"), layer = \"m2\", to = [\"left\"]))],
                     below = [t_vss := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\", to = [\"right\"]))],
@@ -1888,8 +1888,7 @@ fn a_track_that_lands_on_the_row_above_on_its_layer_isnt_ordered_below_it() {
             .collect()
     };
     assert_eq!(orders(&held), Vec::<String>::new());
-    // On m3, which X4 leaves open, landed on its rail by a via up, the
-    // track takes its order below the row above, as before.
+    // On m3, landed on its rail by a via up, the track takes its order below the row above, as before.
     let over = expanded(&two_rows(
         "t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m3\", to = [\"right\"]))",
     ))

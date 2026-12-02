@@ -163,8 +163,8 @@ def places_case(dut: Block, report: spec_report_pb2.SpecReport) -> Case:
 # What a run's netlist rests on that the PDK doesn't publish, or leaves out
 # of what its models read (`record_resting`): the block's own fill, the
 # PDK's generator's, extracted floating (decisions/signoff.md, "A
-# block's fill is extracted as floating metal, ..."), with the layers that
-# it leaves open and Ledare's reading of its stated areas; the extraction's
+# block's fill is extracted as floating metal, ..."), with Ledare's reading
+# of its stated areas; the extraction's
 # nrs and nrd,
 # BSIM4's wide and point contacts' forms combined by Ledare where a source's
 # or a drain's contacts leave stretches of its width (decisions/
@@ -209,9 +209,9 @@ def estimated_squares(counted: extracted_marks.EstimatedSquares) -> str:
 def own_fill(pdk: pdk_lib.Pdk, found: extracted_marks.OwnFill) -> list[str]:
     """The words of the block's own fill, as the extraction counts it
     (`extracted_marks.own_fill`): its squares, the PDK's generator's,
-    extracted floating and taken out exactly, where it has any; the layers
-    that it leaves open; and where the PDK asks for no exclusion, the areas
-    that it states, by Ledare's reading of them."""
+    extracted floating and taken out exactly, where it has any; and where
+    the PDK asks for no exclusion, the areas that it states, by Ledare's
+    reading of them."""
     words: list[str] = []
     if found.squares:
         square, add = ("square", "adds") if found.squares == 1 else ("squares", "add")
@@ -220,16 +220,6 @@ def own_fill(pdk: pdk_lib.Pdk, found: extracted_marks.OwnFill) -> list[str]:
             f"with its own fill, {found.squares} {square} of "
             f"{pdk.descriptor.verification.fill.reading}, extracted as floating "
             f"metal and taken out exactly as the couplings that {it} {add}"
-        )
-    if found.open:
-        layers = (
-            " and ".join(found.open)
-            if len(found.open) < 3
-            else (", ".join(found.open[:-1]) + " and " + found.open[-1])
-        )
-        words.append(
-            f"without the fill or wiring over it on {layers}, which it leaves "
-            "open to what places it"
         )
     reading = pdk.descriptor.layout.stated_fill_exclusions_reading
     if found.stated and reading:

@@ -648,10 +648,11 @@ circuit, ..." and "A script's subcell is a call of a top-level function ..."); a
 level that no subcell reaches expands to no action, so a deeper block costs only
 its analysis. A block draws only what its diagram or its script can say, and
 what neither can is a gap of theirs to close, as diode rows were, the last that
-Ledare's fixtures drew in Python (proposals/done/layout_in_rust.md, step 1); the
-layers that a block leaves open for its parents, its diagram or its script
-states (`leave_open`, routing.md, "A stick diagram states the layers that its
-block leaves open, ..." and "A layout in code is a procedural layout: ...").
+Ledare's fixtures drew in Python (proposals/done/layout_in_rust.md, step 1). A
+block states nothing for its parents: a parent routes over it on `m1` to `m5`,
+where its fill gives way in the parent's layout (layout_library.md, "A block
+carries its own fill, and a parent routes over a block on `m1` to `m5`, ..."),
+so neither its diagram nor its script says which layers a parent may cross.
 LedareBlockInfo says the layout is a diagram or a script: its `layout` is the
 file's short path, so every rule that asks whether a block has a layout (its
 tables, a variant's `has_layout`, `name_cells`, the checks) treats it as one
@@ -3812,8 +3813,8 @@ included, so when it was drawn a parent routed over it nowhere and continued
 each pin from outside the cell, on its own layer, as a diagram parent does, an
 `m3` column standing on the pin, out of an edge that the pin reaches, to a track
 beyond it (`voltage_divider_parent.stk`, which both layouts' tests draw over
-their cells). Since step 2 of proposals/fill_under_parents.md a parent routes
-over it on `m1` to `m5`, its fill giving way (layout_library.md, "A block
+their cells). Since step 2 of proposals/done/fill_under_parents.md a parent
+routes over it on `m1` to `m5`, its fill giving way (layout_library.md, "A block
 carries its own fill, ..."), and the pins at its edges still let one join it
 from outside. A pin in the row would have needed a layer left open above it and
 a via's pad within it ("A block whose pins a parent lands on draws its pin
@@ -3871,11 +3872,11 @@ over its end unit, as only its via, which the lowering puts at the unit's head,
 places it); the tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU,
 stood in the lower leg, 0.14 % of the ratio at 2 + 1); edges declared on the
 ports; for the procedural layout, its pins in the row made pad-sized with `m3`
-and `m4` left open (`leave_open`), which a parent would land on from above: on
-GF180MCU its cells, 4.92 and 6.32 µm wide, are within the fill's 12 µm edge
-exemption, so a parent could route over them, but on SKY130 the block would
-leave its box's m3 and m4 to each parent's fill, and pins of each PDK's own form
-would ask each parent two constructions where the diagram's ask one.
+and `m4` left open, as a block could state then, which a parent would land on
+from above: on GF180MCU its cells, 4.92 and 6.32 µm wide, are within the fill's
+12 µm edge exemption, so a parent could route over them, but on SKY130 the block
+would leave its box's m3 and m4 to each parent's fill, and pins of each PDK's
+own form would ask each parent two constructions where the diagram's ask one.
 
 **On GF180MCU, each head that the divider's chain leaves is left by two cuts and
 the chain runs on `m2`: its stick diagram lands each head once with room for two
@@ -4105,44 +4106,45 @@ chose the picture (a figure of one PDK's in a layout that draws both, which a
 parent couldn't override).
 
 **The inverter's layout is its stick diagram, `inverter.stk`, which shares one
-via between its two rows' gates, states the layers that it leaves open, and with
-the well tap gives each row's gates a wire of its own.** It is written from its
-two pictures, `ROUTING` and `WELL_TAP`, and held to them by
-`stick_pictures_test` before it became the layout
-(proposals/done/stick_blocks.md, step 5). Two of the pictures' constructions
-needed Stick to say more: the layers left open for the buffer's wires over it,
-`leave_open("m3", "m4", ...)` (routing.md, "A stick diagram states the layers
-that its block leaves open, ..."), and the one via between the rows on which
-both rows' gates join, which their gate straps, facing each other on `a`'s wire,
-share (routing.md, "Two rows' contacts, or two rows' gate straps, that face each
-other on one wire share one via, ..."); without the second, a track for each
-row's gates made gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of its
-area limit. Two it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates
-across the tap's rail, which a diagram can't write beside the gates' via of an
-`m2` wire, so the PMOS's gates take a wire of their own to the input's column,
-on sky130A a second single via2 of `a`'s; and the brackets that stood the
-input's column and `vdd`'s strap beyond `vdd`'s tap but within the transistor
-rows and `vss`'s tap, where the rows place both taps' ends at one place and the
-NMOS's within them, so the input's column and `vss`'s strap stand beyond every
-row's end, and `vdd`'s strap within them on gf180mcuD, where the picture's stood
-0.185 µm within its rail's end, and beyond them on sky130A, its column written
-for each PDK under `when`. The cells: on gf180mcuD 3.845 × 7.44 µm, 28.61 µm²
-(+3.8 %, 0.14 µm wider), and inverter_x3's 50.82 µm², 87.8 % of its 57.875 µm²
-limit, against the picture's 92.7 %, as the lowering draws them since it keeps
-the room of DMF.5's end pads (at the port, 27.97 and 54.44 µm²); on sky130A
-18.50 µm² (−17 %) and 31.20 µm² (−9.5 %, 87.9 % of 35.5 µm², against 97.2 %),
-its pin columns a via's pad wide since commit 65b6f54fb (at the port, 18.36 and
-30.96 µm²). The single cuts that the parameters stated are the diagram's
-`single_cuts`: on gf180mcuD the lowering keeps `vdd`'s one cut unstated too, and
-on sky130A inverter_x3's second cuts would cost its cell 3.2 % for `vdd`'s and
-3.5 % for `a`'s. The spec after layout moved by at most about 1.1 % at the port
-(sky130A's energy budget, 79.4 % to 80.3 % of its limit); on gf180mcuD, `y`'s
-two cuts at each drain contested their pads' room there (DMF.5's route end pads,
-already Not OK, and the relaxed cut enclosure, G13, Not OK, 8 cuts each), the
-end pads' room that the lowering keeps since commit f52b666f5, where G13 is OK.
-*Rejected:* a track for each row's gates (above); two cuts along x at `y`'s
-vias, or single cuts there, which the README weighs ("End pads"), as the port
-changes no technique of the picture's.
+via between its two rows' gates, and with the well tap gives each row's gates a
+wire of its own.** It is written from its two pictures, `ROUTING` and
+`WELL_TAP`, and held to them by `stick_pictures_test` before it became the
+layout (proposals/done/stick_blocks.md, step 5). Two of the pictures'
+constructions needed Stick to say more: the layers left open for the buffer's
+wires over it, `m3` and `m4`, by a statement that the diagram made until a
+parent routed over any block on `m1` to `m5`
+(proposals/done/fill_under_parents.md, step 3), when the inverter's GDS gained
+its marks there; and the one via between the rows on which both rows' gates
+join, which their gate straps, facing each other on `a`'s wire, share
+(routing.md, "Two rows' contacts, or two rows' gate straps, that face each other
+on one wire share one via, ..."); without the second, a track for each row's
+gates made gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of its area
+limit. Two it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates across the
+tap's rail, which a diagram can't write beside the gates' via of an `m2` wire,
+so the PMOS's gates take a wire of their own to the input's column, on sky130A a
+second single via2 of `a`'s; and the brackets that stood the input's column and
+`vdd`'s strap beyond `vdd`'s tap but within the transistor rows and `vss`'s tap,
+where the rows place both taps' ends at one place and the NMOS's within them, so
+the input's column and `vss`'s strap stand beyond every row's end, and `vdd`'s
+strap within them on gf180mcuD, where the picture's stood 0.185 µm within its
+rail's end, and beyond them on sky130A, its column written for each PDK under
+`when`. The cells: on gf180mcuD 3.845 × 7.44 µm, 28.61 µm² (+3.8 %, 0.14 µm
+wider), and inverter_x3's 50.82 µm², 87.8 % of its 57.875 µm² limit, against the
+picture's 92.7 %, as the lowering draws them since it keeps the room of DMF.5's
+end pads (at the port, 27.97 and 54.44 µm²); on sky130A 18.50 µm² (−17 %) and
+31.20 µm² (−9.5 %, 87.9 % of 35.5 µm², against 97.2 %), its pin columns a via's
+pad wide since commit 65b6f54fb (at the port, 18.36 and 30.96 µm²). The single
+cuts that the parameters stated are the diagram's `single_cuts`: on gf180mcuD
+the lowering keeps `vdd`'s one cut unstated too, and on sky130A inverter_x3's
+second cuts would cost its cell 3.2 % for `vdd`'s and 3.5 % for `a`'s. The spec
+after layout moved by at most about 1.1 % at the port (sky130A's energy budget,
+79.4 % to 80.3 % of its limit); on gf180mcuD, `y`'s two cuts at each drain
+contested their pads' room there (DMF.5's route end pads, already Not OK, and
+the relaxed cut enclosure, G13, Not OK, 8 cuts each), the end pads' room that
+the lowering keeps since commit f52b666f5, where G13 is OK. *Rejected:* a track
+for each row's gates (above); two cuts along x at `y`'s vias, or single cuts
+there, which the README weighs ("End pads"), as the port changes no technique of
+the picture's.
 
 ## Buffer
 
@@ -4173,8 +4175,8 @@ stage there, 3 times, whose `vdd` wire, below the first stage's top, and `y`
 wire, on the second's output pin, can't stand a pitch apart in that order; `y`
 on top fails below 0.75 times on sky130A, and `mid` on top from 2.35 on sky130A
 and 2.9 on gf180mcuD; the ports' tracks on `m5` (no order with the `m4` tracks,
-but two vias on each pin, and `m5` over cells that would need to leave it open);
-keeping Python's `connect`, which searched each net's height
+but two vias on each pin, and `m5` over cells that would then have had to leave
+it open); keeping Python's `connect`, which searched each net's height
 (proposals/done/stick_hierarchy.md, step 7, a parent's wires the lowering's).
 
 ## Power switch

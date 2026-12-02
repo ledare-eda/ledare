@@ -144,7 +144,7 @@ _FILL_TEST_DATA = [
 ]
 
 # A block's fill by each PDK's own generator, on small fixtures: its ring,
-# marks, open layers, mirrored fill, the boundaries that a mirrored fill's
+# marks, mirrored fill, the boundaries that a mirrored fill's
 # images would hide, a parent's, and a placed block's under its placers'
 # metal (fill_generators_test.rs). Small: 13 s on either PDK.
 [

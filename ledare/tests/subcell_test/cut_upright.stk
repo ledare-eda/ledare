@@ -45,7 +45,6 @@ def railed():
         ],
         statements = [
             single_cuts(["d", "g"]),
-            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
         ],
     )
 

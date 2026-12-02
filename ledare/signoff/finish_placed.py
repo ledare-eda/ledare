@@ -153,7 +153,7 @@ class PlacedChild:
 class PlacedDrawing:
     """An editable `ledare.draw.Placed` drawing backed by `finish_placed`:
     carries the placed rows' view (where rows were placed), accepts hand-drawn
-    shapes, pins, open-layer statements and child placements, and finishes
+    shapes, pins and child placements, and finishes
     through the Rust `finish_placed` binary."""
 
     block: Block
@@ -199,12 +199,6 @@ class PlacedDrawing:
         """Records `count` units drawn for `device` (such as a passive device
         whose shapes were added directly to the cell before finishing)."""
         self.placed.drawn.add(name=device, count=count)
-
-    def leave_open(self, *layers: str, why: str) -> None:
-        """States `layers` left open for `why`; `finish_placed` validates,
-        closes over fill marks, and orders them via
-        `draw_lowering::applied::open_layers`."""
-        self.placed.cell.open_layers.add(layers=layers, why=why)
 
     def place(self, name: str, child: Cell) -> PlacedChild:
         proto = self.placed.cell.placements.add(name=name, cell=child.name)

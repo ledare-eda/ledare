@@ -3,15 +3,18 @@
 
 """Tests that a parent's wire through a placed block's interior takes the
 block's fill out from under it, on `crossed` as the build drew, filled,
-signed off and extracted it: in the filled GDS, flattened, X2's box holds
-rc's whole fill, as rc's own filled GDS holds it, where X2 stands it, and
-X1's box less of it, by the squares that the fill's report counts, none of
-those that it keeps within the generator's distance of the parent's metal;
-the sign-off report lists X1's; and the extracted netlist holds the wire on
-t, which t's wire on m5 crosses X1 to reach X1's pin of b. And that each
-square left out has to be: on gf180mcuD, one put back beside the wire,
-nearer than DM5.3's 2 um, breaks DRC; on each process, one put back on the
-wire is refused by the extraction, which would else join it to t.
+signed off and extracted it: in the filled GDS, flattened, each placement's
+box holds rc's whole fill, as rc's own filled GDS holds it, where the
+placement stands it, less the squares that the fill's report counts, none
+of those that it keeps within the generator's distance of the parent's
+metal: both give way to the ports' tracks, on m4 on sky130A and on m5 on
+gf180mcuD, whose m4 is rc's bottom plate's metal, and X1, which t's wire on
+m5 crosses to reach X1's pin of b, more on m5; the sign-off report lists
+both; and the extracted netlist holds the wire on t. And that each square
+left out has to be: on gf180mcuD, one put back beside t's wire, the metal
+of the pin labelled t, nearer than DM5.3's 2 um and no nearer the ports'
+tracks, breaks DRC; on each process, one put back on t's wire is refused by
+the extraction, which would else join it to t.
 
 Usage: crossed_test.py --pdk=<pdk> --magic=<rlocation> --gds=<rlocation>
     --block_gds=<rlocation> --fill_removed=<rlocation> --signoff=<rlocation>
@@ -85,6 +88,25 @@ def _box(polygon: gdstk.Polygon) -> Box:
     return (round(x0), round(y0), round(x1), round(y1))
 
 
+def _rectangles(polygon: gdstk.Polygon) -> list[Box]:
+    """A rectilinear polygon of the parent's metal as rectangles that cover
+    it exactly, band by band between its corners' heights, so that a
+    distance from it is the distance from its metal and not from its box,
+    which a wire joined to a pad's corner, an L or a T, would overstate."""
+    points = [(round(x), round(y)) for x, y in polygon.points]
+    xs = sorted({x for x, _ in points})
+    ys = sorted({y for _, y in points})
+    found: list[Box] = []
+    for y0, y1 in zip(ys, ys[1:]):
+        middle = (y0 + y1) / 2
+        found.extend(
+            (x0, y0, x1, y1)
+            for x0, x1 in zip(xs, xs[1:])
+            if gdstk.inside([((x0 + x1) / 2, middle)], polygon)[0]
+        )
+    return found
+
+
 def _apart(a: Box, b: Box, least: int, euclidean: bool) -> bool:
     """Whether `a` and `b` stand at least `least` apart, as `euclidean`
     says (`_DISTANCES`)."""
@@ -139,8 +161,7 @@ class _Fill:
             for f in pdk.descriptor.verification.fill.layers
             if f.layer in metals
         }
-        # The metals that the block's own fill holds squares on: over those
-        # that it leaves open, m3 and m4, the parent's own fill stands.
+        # The metals that the block's own fill holds squares on.
         self.layers = {
             metal: gds
             for metal, gds in filled.items()
@@ -170,7 +191,12 @@ class _Fill:
         }
         # The parent's own metal, the top cell's shapes alone.
         self.own = {
-            metal: [_box(p) for p in top.polygons if (p.layer, p.datatype) == gds]
+            metal: [
+                r
+                for p in top.polygons
+                if (p.layer, p.datatype) == gds
+                for r in _rectangles(p)
+            ]
             for metal, gds in drawn.items()
         }
 
@@ -188,13 +214,13 @@ class _Fill:
 
     def problems(self, removed: fill_removed_pb2.FillRemoved) -> list[str]:
         """What the placements' fill breaks, on each metal that the block's
-        own fill holds squares on: X2's that isn't the block's whole fill
-        where X2 stands; X1's that isn't a strict subset of it, missing as
-        many squares of each layer as `removed` counts, or that stands within
-        the generator's distance of the parent's metal. And what `removed`
-        counts that the geometry can't hold: a placement or a layer counted
-        twice, squares of a layer that the block's own fill holds none of,
-        or of X2."""
+        own fill holds squares on: a placement's that isn't a subset of the
+        block's whole fill where it stands, missing as many squares of each
+        layer as `removed` counts, or that stands within the generator's
+        distance of the parent's metal; X1's that misses no more squares on
+        the wire's metal than X2's. And what `removed` counts that the
+        geometry can't hold: a placement or a layer counted twice, or
+        squares of a layer that the block's own fill holds none of."""
         found: list[str] = []
         if sorted(self.placements) != list(_PLACEMENTS):
             return [f"the placements are {sorted(self.placements)}"]
@@ -217,50 +243,46 @@ class _Fill:
                         f"the report counts {polygons} squares of {path} on {layer}, where "
                         "the block's own fill holds none"
                     )
-        if counts.get("X2"):
-            found.append(
-                f"the report counts X2's {counts['X2']}, which holds the whole fill"
-            )
         same, beside, euclidean = _DISTANCES[self.pdk.name]
-        fewer = 0
+        fewer = {instance: 0 for instance in _PLACEMENTS}
         for metal in self.layers:
-            held = self.held("X2", metal)
-            whole = self.expected("X2", metal)
-            if held != whole:
-                found.append(
-                    f"X2 on {metal}: {sum((held - whole).values())} squares not of the "
-                    f"block's fill there, {sum((whole - held).values())} of it missing"
-                )
-            held = self.held("X1", metal)
-            whole = self.expected("X1", metal)
-            if held - whole:
-                found.append(
-                    f"X1 on {metal}: {sorted(held - whole)} not of the block's fill"
-                )
-            missing = sum((whole - held).values())
-            fewer += missing
-            if missing != counts.get("X1", {}).get(metal, 0):
-                found.append(
-                    f"X1 on {metal}: {missing} squares missing, the report counts "
-                    f"{counts.get('X1', {}).get(metal, 0)}"
-                )
-            k = self.metals.index(metal)
-            for square in held:
-                for j, least in ((k, same), (k - 1, beside), (k + 1, beside)):
-                    if not 0 <= j < len(self.metals):
-                        continue
-                    near = [
-                        w
-                        for w in self.own[self.metals[j]]
-                        if not _apart(square, w, least, euclidean)
-                    ]
-                    if near:
-                        found.append(
-                            f"X1's square {square} on {metal} within {least} nm of the "
-                            f"parent's {self.metals[j]} {near[0]}"
-                        )
-        if fewer == 0:
+            for instance in _PLACEMENTS:
+                held = self.held(instance, metal)
+                whole = self.expected(instance, metal)
+                if held - whole:
+                    found.append(
+                        f"{instance} on {metal}: {sorted(held - whole)} not of the "
+                        "block's fill"
+                    )
+                missing = sum((whole - held).values())
+                fewer[instance] += missing
+                counted = counts.get(instance, {}).get(metal, 0)
+                if missing != counted:
+                    found.append(
+                        f"{instance} on {metal}: {missing} squares missing, the report "
+                        f"counts {counted}"
+                    )
+                k = self.metals.index(metal)
+                for square in held:
+                    for j, least in ((k, same), (k - 1, beside), (k + 1, beside)):
+                        if not 0 <= j < len(self.metals):
+                            continue
+                        near = [
+                            w
+                            for w in self.own[self.metals[j]]
+                            if not _apart(square, w, least, euclidean)
+                        ]
+                        if near:
+                            found.append(
+                                f"{instance}'s square {square} on {metal} within "
+                                f"{least} nm of the parent's {self.metals[j]} {near[0]}"
+                            )
+        if fewer["X1"] == 0:
             found.append("X1 holds the block's whole fill")
+        x1 = counts.get("X1", {}).get(_METAL, 0)
+        x2 = counts.get("X2", {}).get(_METAL, 0)
+        if x1 <= x2:
+            found.append(f"X1 misses {x1} squares on {_METAL}, X2 {x2}")
         return found
 
 
@@ -275,10 +297,12 @@ def _gap(a: Box, b: Box) -> int:
 
 class _Placed:
     """crossed's filled GDS, read in nanometres, and where X1's fill
-    stands in it: X1's pruned fill cell, the reference that places it,
-    and rc's whole fill, the cell that X2's reference places."""
+    stands in it: X1's pruned fill cell and the reference that places it;
+    and rc's whole fill, as rc's own filled GDS, `block_gds`, holds it."""
 
-    def __init__(self, gds: Path, removed: fill_removed_pb2.FillRemoved) -> None:
+    def __init__(
+        self, gds: Path, block_gds: Path, removed: fill_removed_pb2.FillRemoved
+    ) -> None:
         self.gds = gds
         self.library = gdstk.read_gds(str(gds), unit=1e-9)
         self.cells = {
@@ -295,7 +319,12 @@ class _Placed:
         self.first = placements["X1"]
         self.second = placements["X2"]
         self.pruned = self.cells[self.first.fill_cell]
-        self.whole = self.cells[self.second.fill_cell]
+        own = gdstk.read_gds(str(block_gds), unit=1e-9)
+        (self.whole,) = [
+            c
+            for c in own.cells
+            if isinstance(c, gdstk.Cell) and c.name == self.first.cell + "_fill"
+        ]
         # The top places its fill cell where it stands, and the fill cell
         # places each placement's fill cell at the placement's place and
         # turn.
@@ -307,10 +336,40 @@ class _Placed:
         assert len(references) == 1, len(references)
         self.reference = references[0]
 
+    def net(
+        self, layer: tuple[int, int], label: tuple[int, int], text: str
+    ) -> list[Box]:
+        """The top cell's own shapes on `layer`, as rectangles, joined to
+        the pin labelled `text` on `label`: t's wire, its pin and its vias'
+        pads, apart from the ports' tracks on the same metal."""
+        rectangles = self.wire(layer)
+        (at,) = [
+            tuple(round(v) for v in t.origin)
+            for t in self.top.labels
+            if (t.layer, t.texttype) == label and t.text == text
+        ]
+        found = [
+            r for r in rectangles if r[0] <= at[0] <= r[2] and r[1] <= at[1] <= r[3]
+        ]
+        assert found, (text, at)
+        grown = True
+        while grown:
+            grown = False
+            for r in rectangles:
+                if r not in found and any(_gap(r, f) == 0 for f in found):
+                    found.append(r)
+                    grown = True
+        return found
+
     def wire(self, layer: tuple[int, int]) -> list[Box]:
-        """The top cell's own shapes on the wire's metal: t's wire and its
-        vias' pads."""
-        return [_box(p) for p in self.top.polygons if (p.layer, p.datatype) == layer]
+        """The top cell's own shapes on `layer`, as rectangles: on the
+        wire's metal, t's wire and its vias' pads."""
+        return [
+            r
+            for p in self.top.polygons
+            if (p.layer, p.datatype) == layer
+            for r in _rectangles(p)
+        ]
 
     def _placed(self, cell: gdstk.Cell, layer: tuple[int, int]) -> dict[Box, Box]:
         """`cell`'s polygons on `layer`, each by its box in its own frame,
@@ -347,11 +406,20 @@ class _Placed:
         library.write_gds(str(path))
 
 
-def _drawn_layer(pdk: pdk_lib.Pdk) -> tuple[int, int]:
-    """The GDS layer and datatype of the wire's metal on `pdk`."""
+def _drawn_layer(pdk: pdk_lib.Pdk, metal: str = _METAL) -> tuple[int, int]:
+    """The GDS layer and datatype of `metal` on `pdk`, the wire's metal's
+    by default."""
+    for layer in pdk.descriptor.layout.layers:
+        if layer.name == metal:
+            return (layer.gds.layer, layer.gds.datatype)
+    raise AssertionError(f"{pdk.name} has no {metal}")
+
+
+def _label_layer(pdk: pdk_lib.Pdk) -> tuple[int, int]:
+    """The GDS layer and texttype of the wire's metal's pins' labels."""
     for layer in pdk.descriptor.layout.layers:
         if layer.name == _METAL:
-            return (layer.gds.layer, layer.gds.datatype)
+            return (layer.label.layer, layer.label.datatype)
     raise AssertionError(f"{pdk.name} has no {_METAL}")
 
 
@@ -369,7 +437,7 @@ class CrossedTest(unittest.TestCase):
         self.removed = fill_removed_pb2.FillRemoved.FromString(
             _Files.fill_removed.read_bytes()
         )
-        self.placed = _Placed(_Files.gds, self.removed)
+        self.placed = _Placed(_Files.gds, _Files.block_gds, self.removed)
         self.drawn = _drawn_layer(self.pdk)
         self.fill = _fill_layer(self.pdk)
         outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
@@ -378,23 +446,28 @@ class CrossedTest(unittest.TestCase):
     def test_the_two_placements_hold_different_fill(self) -> None:
         first, second = self.placed.first, self.placed.second
         self.assertEqual(first.cell, second.cell)
-        self.assertEqual(second.fill_cell, second.cell + "_fill")
-        self.assertEqual(list(second.removed), [])
         self.assertNotEqual(first.fill_cell, second.fill_cell)
         counts = {layer.layer: layer.polygons for layer in first.removed}
-        self.assertGreater(counts.get(_METAL, 0), 0, counts)
+        others = {layer.layer: layer.polygons for layer in second.removed}
+        # X2 gives way to the ports' tracks alone, on m4 on sky130A and on
+        # m5 on gf180mcuD; X1 to t's wire on m5 too, which takes more of its
+        # fill on m5.
+        self.assertGreater(counts.get(_METAL, 0), others.get(_METAL, 0), counts)
         if self.pdk.name == "gf180mcuD":
-            # Each square that X1 leaves out is one that the wire would
-            # stand on, or within DM.3's space of.
-            wire = self.placed.wire(self.drawn)
+            # Each square that X1 leaves out is one that the parent's metal
+            # on m5, t's wire and the ports' tracks, or on m4 would stand on,
+            # or within DM.3's space of.
+            beside = self.placed.wire(self.drawn) + self.placed.wire(
+                _drawn_layer(self.pdk, "m4")
+            )
             for square in self.placed.left_out(self.fill).values():
-                self.assertLess(min(_gap(square, w) for w in wire), _DM3_NM, square)
+                self.assertLess(min(_gap(square, w) for w in beside), _DM3_NM, square)
 
     def test_each_placement_holds_its_fill_where_it_stands(self) -> None:
         """In the filled GDS, flattened, as DRC and the extraction read it:
-        X2 holds the block's whole fill where it stands it, and X1 the
-        squares that the generator keeps from the parent's metal, missing
-        those that the fill's report counts."""
+        each placement holds the squares of the block's whole fill that the
+        generator keeps from the parent's metal, missing those that the
+        fill's report counts."""
         fill = _Fill(_Files.gds, _Files.block_gds, self.pdk)
         self.assertIn(_METAL, fill.layers)
         self.maxDiff = None
@@ -402,8 +475,8 @@ class CrossedTest(unittest.TestCase):
 
     def test_a_placement_whose_fill_stands_elsewhere_is_caught(self) -> None:
         """The check above, of a copy of the filled GDS whose top fill cell
-        places X2's whole fill 50 um off X2 (the review's mutation of step
-        2), finds it: the cells are as before, but X2 holds none of it."""
+        places X2's fill 50 um off X2 (the review's mutation of step 2),
+        finds it: the cells are as before, but X2 holds none of it."""
         library = gdstk.read_gds(str(_Files.gds))
         top = _top(library)
         (fill_cell,) = [c for c in library.cells if c.name == top.name + "_fill"]
@@ -426,19 +499,23 @@ class CrossedTest(unittest.TestCase):
 
     def test_a_report_of_squares_that_the_block_never_had_is_caught(self) -> None:
         """The check above, of a copy of the fill's report that counts 37
-        squares of X1's on m4, which rc leaves open and holds no fill on
-        (the review's mutation of step 2), finds it."""
+        squares of X1's on a metal that rc's own fill holds none of (the
+        review's mutation of step 2, on m4, which rc then left open), finds
+        it: the first metal of the PDK's without rc's squares, or a name of
+        none."""
+        fill = _Fill(_Files.gds, _Files.block_gds, self.pdk)
+        empty = next((m for m in fill.metals if m not in fill.layers), "m6")
         report = fill_removed_pb2.FillRemoved()
         report.CopyFrom(self.removed)
         (first,) = [p for p in report.placements if [s.name for s in p.path] == ["X1"]]
-        first.removed.add(layer="m4", polygons=37)
-        found = _Fill(_Files.gds, _Files.block_gds, self.pdk).problems(report)
+        first.removed.add(layer=empty, polygons=37)
         self.assertIn(
-            "the report counts 37 squares of X1 on m4, where the block's own fill holds none",
-            found,
+            f"the report counts 37 squares of X1 on {empty}, where the block's own fill "
+            "holds none",
+            fill.problems(report),
         )
 
-    def test_the_sign_off_lists_x1s_squares(self) -> None:
+    def test_the_sign_off_lists_each_placements_squares(self) -> None:
         report = report_pb2.SignoffReport.FromString(_Files.signoff.read_bytes())
         listed = [
             (r.path, r.cell, [(layer.layer, layer.polygons) for layer in r.layers])
@@ -448,12 +525,13 @@ class CrossedTest(unittest.TestCase):
             listed,
             [
                 (
-                    "X1",
-                    self.placed.first.cell,
-                    [
-                        (layer.layer, layer.polygons)
-                        for layer in self.placed.first.removed
-                    ],
+                    path,
+                    placed.cell,
+                    [(layer.layer, layer.polygons) for layer in placed.removed],
+                )
+                for path, placed in (
+                    ("X1", self.placed.first),
+                    ("X2", self.placed.second),
                 )
             ],
         )
@@ -484,7 +562,7 @@ class CrossedTest(unittest.TestCase):
         )
 
     def test_a_square_put_back_on_the_wire_is_refused_by_the_extraction(self) -> None:
-        wire = self.placed.wire(self.drawn)
+        wire = self.placed.net(self.drawn, _label_layer(self.pdk), "t")
         on = [
             own
             for own, placed in self.placed.left_out(self.fill).items()
@@ -503,13 +581,17 @@ class CrossedTest(unittest.TestCase):
     def test_a_square_put_back_beside_the_wire_breaks_dm5_3(self) -> None:
         if self.pdk.name != "gf180mcuD":
             self.skipTest("DM5.3 is gf180mcuD's")
-        wire = self.placed.wire(self.drawn)
+        # Beside t's crossing of X1, and no nearer the ports' tracks on m5
+        # than DM5.3 asks, so that the one break is the crossing's.
+        wire = self.placed.net(self.drawn, _label_layer(self.pdk), "t")
+        others = [w for w in self.placed.wire(self.drawn) if w not in wire]
         beside = [
             own
             for own, placed in self.placed.left_out(self.fill).items()
             if 0 < min(_gap(placed, w) for w in wire) < _DM3_NM
+            and min(_gap(placed, w) for w in others) >= _DM3_NM
         ]
-        self.assertTrue(beside, "no square that X1 leaves out is beside the wire")
+        self.assertTrue(beside, "no square that X1 leaves out is beside t's wire")
         directory = self.outputs / "beside"
         directory.mkdir(parents=True)
         gds = directory / "crossed.gds"

@@ -316,24 +316,24 @@ layout(
     callee's axis is its caller's, level by level up to the block's;
   - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
-    subcell's, stands as a turned child block does: its pins, its bound and the
-    layers that it leaves open turn with it, so its pins lie across where they
-    stood upright, at its sides, and a parent's tracks land on them there, and a
-    rail pin that the turn stands upright is crossed by a wire and continued by
-    a column, as a turned cell's is (see [Rows of cells](#rows-of-cells)); its
-    axis, if it has one, lies across, so it stands by its box's middle, and a
-    `mirror_x` of its placer lists those of its pins that have no image, which
-    may be some or none, as pins that stand at each other's mirror places still
-    pair. Its rows, taps and rings are checked where the turn puts them, and its
-    MIM capacitors and resistors stand turned as its turn and theirs compose,
-    level by level: one turned 90 in a subcell turned 90 stands turned 180, so
-    that LVS's reference states a MIM capacitor's width and length swapped where
-    it stands turned a quarter in the block, as Magic reads it, and the
-    extraction gives it its own back. One is refused a quarter turn, by what it
-    draws itself or through its callees: one that draws a pair of the
-    schematic's, for good, as the turn would lay the axis that it mirrors the
-    pair about across the row's, where it stands with that axis on the row's
-    (one with an axis and no pair, `"M0 | M0"`, isn't refused so);
+    subcell's, stands as a turned child block does: its pins and its bound turn
+    with it, so its pins lie across where they stood upright, at its sides, and
+    a parent's tracks land on them there, and a rail pin that the turn stands
+    upright is crossed by a wire and continued by a column, as a turned cell's
+    is (see [Rows of cells](#rows-of-cells)); its axis, if it has one, lies
+    across, so it stands by its box's middle, and a `mirror_x` of its placer
+    lists those of its pins that have no image, which may be some or none, as
+    pins that stand at each other's mirror places still pair. Its rows, taps and
+    rings are checked where the turn puts them, and its MIM capacitors and
+    resistors stand turned as its turn and theirs compose, level by level: one
+    turned 90 in a subcell turned 90 stands turned 180, so that LVS's reference
+    states a MIM capacitor's width and length swapped where it stands turned a
+    quarter in the block, as Magic reads it, and the extraction gives it its own
+    back. One is refused a quarter turn, by what it draws itself or through its
+    callees: one that draws a pair of the schematic's, for good, as the turn
+    would lay the axis that it mirrors the pair about across the row's, where it
+    stands with that axis on the row's (one with an axis and no pair,
+    `"M0 | M0"`, isn't refused so);
   - a subcell's `allow_unrelated_conductors` waives only a matched group that it
     draws whole itself, or a group of a block that its rows of cells place, or
     those of a subcell that it calls, by its members' paths
@@ -748,7 +748,7 @@ so it stands there once.
 - `why = "..."` is a literal `Text`: a note for the reader, kept, shown, and
   without meaning. A long one is a `"""` block of prose (see
   [Formatting](#formatting)). It must be written on `least_spaces`,
-  `allow_unrelated_conductors`, `leave_open` and `require`.
+  `allow_unrelated_conductors` and `require`.
 - These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
   `row`, `resistors`, `capacitors`, `diodes`, `rail`, `track`, `wire`, `strap`,
   and every statement. Joins and the layout take neither.
@@ -783,10 +783,10 @@ Two marks for absence:
 - `F<T?>` with no default: it must be written, and a `None` value removes the
   statement in that variant.
 
-Wires are on `"m1"` to `"m5"`, and `least_spaces` and `leave_open` may also name
-a PDK layer that is not a metal, such as `"diff"`. A rail is on m1, and unless
-`layer =` says otherwise, a strap is on m1, a wire (horizontal) on m2 and a
-column (vertical) on m3.
+Wires are on `"m1"` to `"m5"`, and `least_spaces` may also name a PDK layer that
+is not a metal, such as `"diff"`. A rail is on m1, and unless `layer =` says
+otherwise, a strap is on m1, a wire (horizontal) on m2 and a column (vertical)
+on m3.
 
 Two wires on different layers that cross are not joined. Two things are joined
 only where one lists the other as a join. A wire, rail or strap lists only
@@ -2317,7 +2317,6 @@ shield(net: F<Net>, *, by: F<Net>) -> Statement
 allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
 abut(*edges: F<Edge>) -> Statement
 pins_at(pins: F<Pins>) -> Statement
-leave_open(*layers: F<PdkLayer>, why: Text) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
@@ -2337,16 +2336,15 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
 | `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
 | `pins_at(p().pins)` | The layout's `pins_at`: the parameters say where each pin stands along its edge. |
-| `leave_open("m3", "m4", why = "...")` | The layout's `leave_open`: the block leaves those layers open for what places it, so that a parent's fill may stand over it there; a parent routes over a block on `m1` to `m5` whether or not it leaves them open. Its own fill draws no squares and no mark over its box on them, and a layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's li1 with m1). |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 | `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells: the areas that they state, kept from the fill. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
-too, but `leave_open`'s layers, which are written one by one, as `abut`'s edges
-and the rows of `pass_through` and `exclude_fill` are. (In a symmetry statement
-`nets` and `columns` are dicts, and `nets` may be `schematic()`.)
+too, but `abut`'s edges and the rows of `pass_through` and `exclude_fill`, which
+are written one by one. (In a symmetry statement `nets` and `columns` are dicts,
+and `nets` may be `schematic()`.)
 
 ### Stating a choice
 
@@ -2669,15 +2667,6 @@ rows or the drawn cell, as below.
 - **`pins_at(pins)`.** `resolve`: each pin's port, its edge and its place. The
   lowering: it states `pins_at`, which refuses a place off the grid, and ends
   each port's exported wire there. `finish`: a pin of each port centred there.
-- **`leave_open(layer, ..., why = ...)`.** Reading: its `why`. `resolve`: a
-  layer at least, each a layer that the PDK draws, and none left open twice in
-  the variant, by one statement or two. The expansion: the layers and the
-  reason, in the `Expanded`'s `open_layers`. The drawing: it records them on the
-  cell (`leave_open`), after the lowering, before `finish`, which then holds
-  every block that the cell places to leave them open too. The fill: none of the
-  cell's own squares and marks on them. A parent's `finish`: none of its shapes
-  over the block on its diffusion, its poly or sky130A's li where the block
-  doesn't leave them open; on `m1` to `m5` the block's fill gives way.
 - **`require(test, why = ...)`.** `resolve` alone.
 - **`meet(a, b)`.** Reading: whole sets. `resolve`: each set of a row of cells
   or a half of one, and each exists; `b` a half of a row with an axis; one net;
@@ -2950,8 +2939,6 @@ schematic; a row of cells that calls a subcell places no instance, and its
 - **The schematic's nets:** a symmetry statement's `nets = schematic()` gives a
   pair of which either net is its frame's, the other's net standing in its frame
   or not.
-- **Open layers:** a `leave_open` names a layer at least, each a layer that the
-  PDK draws, and no layer is left open twice, by one statement or two.
 - **Orders:** a `left_of` or `above` against what the written order binds is
   refused, and so is one that names one thing twice. The front end judges the
   orders that the text binds without distances, on the statement's `layers`

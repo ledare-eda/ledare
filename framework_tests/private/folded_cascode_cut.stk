@@ -153,13 +153,6 @@ def pmos_load():
                     over M9's gates; standing it beside the rows would make the cell wider
                 """,
             ),
-            leave_open(
-                "m4",
-                "m5",
-                why = """
-                    the block's straps cross it on m4, and its wires on m5 join its pins to them
-                """,
-            ),
         ],
     )
 
@@ -491,13 +484,6 @@ def nmos_fold():
                     cross the sinks' rows over their gates, and f1's and f2's m2 collectors along
                     the upper sink row reach over its gates' ends; standing them beside the rows
                     would make the cell wider
-                """,
-            ),
-            leave_open(
-                "m4",
-                "m5",
-                why = """
-                    the block's straps cross it on m4, and its wires on m5 join its pins to them
                 """,
             ),
         ],

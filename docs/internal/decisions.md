@@ -474,14 +474,15 @@ placement's own, which the top's fill cell places, and the extraction refuses a
 fill square that touches its conductor; the parent's sign-off table lists the
 squares that each placement gave up. `finish` refuses a parent's shape over a
 block's fill on the other layers that the PDK fills, diffusion, poly and
-sky130A's li, and, within a block that draws a MIM capacitor, on its bottom
-plate's metal but on the block's own shapes and pins, which would join plates
-past gf180mcuD's MIMTM.11. The lowering reads a row of cells' cells' own shapes
-on `m1` to `m5` as objects of their own, with their spaces, of their own net the
-decks' space alone, and holds no routing off a cell's fill; a row's own tracks
-may complete over it. Until `leave_open` goes, a block may still leave a layer
-open, with no fill or mark there.
-[Details](decisions/layout_library.md#composition);
+sky130A's li, and, within a block that draws a MIM capacitor whose merged bottom
+plate the PDK's rules cap, on its bottom plate's metal but on the block's own
+shapes and pins, which could join plates past that cap (gf180mcuD's MIMTM.11;
+sky130A has none). The lowering reads a row of cells' cells' own shapes on `m1`
+to `m5` as objects of their own, with their spaces, of their own net the decks'
+space alone, and holds no routing off a cell's fill; a row's own tracks may
+complete over it. No block leaves a layer open: every block has its fill and its
+marks on every layer that the PDK fills, and a block states nothing for its
+parents. [Details](decisions/layout_library.md#composition);
 [the lowering's](decisions/routing.md#the-lowering);
 [the extraction's](decisions/signoff.md#extraction).
 

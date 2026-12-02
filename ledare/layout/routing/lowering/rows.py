@@ -59,7 +59,7 @@ class Object:
     draw and a layer of the routing, (layer, other, nm), where they are more
     than the rules' between the two, by which the separation proof measures
     the routing against the cells' shapes inside the bound; and
-    ``net_spaces``, of a cell's shape on a layer that it leaves open, its
+    ``net_spaces``, of a cell's shape on a routing metal, its
     space from the routing's shapes of its own net, by layer, where less
     than its own, without Ledare's relaxed space (placed.proto's
     `Object.net_spaces`). Its layers and crosses are tuples and its spaces

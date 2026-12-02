@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    XK's pin of bias, 1200 nm across on m3, which XK leaves open: `up` stands on it alone, joined to
-    `b_left` by a strap, and `in_col`, right of it within the row, runs over the row from a track
-    above it, which joins it to `b_left` too. The order of the two holds `in_col`'s run clear of the
-    pin's whole terminal, not of its landing alone, which the strap pulls to the pin's left end.
+    XK's pin of bias, 1200 nm across on m3: `up` stands on it alone, joined to `b_left` by a strap,
+    and `in_col`, right of it within the row, runs over the row from a track above it, which joins
+    it to `b_left` too. The order of the two holds `in_col`'s run clear of the pin's whole terminal,
+    not of its landing alone, which the strap pulls to the pin's left end.
 """
 
 layout(

@@ -17,7 +17,7 @@ record of a drawing takes it, never by where it stands or how it is named:
 - its shapes, each marked with its scope (`Shape.scope`), its path, or its
   path and that of the subcell that it flattened in turn that drew it, and
   the blocks that it places, where it stood;
-- not its pins, its open layers, whether it is drawn top to bottom, nor the
+- not its pins, whether it is drawn top to bottom, nor the
   edges at which it abuts: claims to its placer, which the placer answered;
 - its dummies, each joined to the placer's of the same nets and size, its
   fingers added, as one drawing's rows gather theirs, so that the cell

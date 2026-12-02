@@ -10976,8 +10976,8 @@ mod cell_spaces {
 
     #[test]
     fn a_via_keeps_its_cut_a_bounds_space_of_its_own_there() {
-        // A row of cells whose cell draws a MIM top plate and its cuts and
-        // leaves the plate's metals open, as rows/instances.rs's
+        // A row of cells whose cell draws a MIM top plate and its cuts, as
+        // rows/instances.rs's
         // `the_bound_stands_for_a_layer_that_the_decks_cant_tell_from_what_its_cells_draw`
         // places it: its bound stands for the top plate, its cuts and the
         // cut on their GDS layer, which the decks can't tell from them, and
@@ -11196,7 +11196,7 @@ mod cell_spaces {
         m
     }
 
-    /// An object of a cell's shape on a layer that it leaves open, of `net`,
+    /// An object of a cell's shape on a routing metal, of `net`,
     /// standing for `layers` at `at`, with `spaces` of its own.
     fn open_object(
         name: &str,
@@ -11835,7 +11835,7 @@ mod cell_spaces {
     #[test]
     fn a_via_keeps_the_arrays_space_from_a_cells_cuts_drawn_before() {
         // On gf180mcuD, a row of cells' bound that stands for m1 and via1,
-        // its cell leaving m2 open, and the cell's 4 x 4 array of via1 at
+        // its cell's m2 objects of their own, and the cell's 4 x 4 array of via1 at
         // the arrays' space, 0.36 um (V1.2b), flush with the bound's left
         // edge, among the shapes drawn before the routing, as the drawing
         // step gives a placed cell's shapes (`Snapshot.shapes`). A via1 of
@@ -11878,7 +11878,7 @@ mod cell_spaces {
 /// 5000, both 0 to 4000 up. The lowering holds no metal of the routing's off
 /// a cell's box: a parent routes over a block on `m1` to `m5`, where its
 /// fill gives way, and its own shapes there are objects of their own
-/// (proposals/fill_under_parents.md, step 2).
+/// (proposals/done/fill_under_parents.md, step 2).
 mod over_cells {
     use super::withins::{bare, box_of, drawn, first_of};
     use super::*;

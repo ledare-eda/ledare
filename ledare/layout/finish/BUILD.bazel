@@ -214,7 +214,7 @@ rust_test(
 # The checks that the foundry's fill is kept out of a
 # cell's MIM capacitors and the areas that its block states, and out of
 # nothing else (`unexcluded`), that a cell keeps off the fill of the blocks
-# that it places (`over_reserved`, `open_over_blocks`, `reaching_fill`), and
+# that it places (`over_reserved`, `reaching_fill`), and
 # that the fill exclusions keep their space (`bridges`, `crowded`), which
 # `Layout.finish` runs on every cell (decisions/layout_library.md, "A block
 # states where the foundry's fill is kept out, ...").

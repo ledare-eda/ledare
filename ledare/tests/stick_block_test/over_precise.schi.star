@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A block drawn from its stick diagram, over_precise.stk, that routes over a
-placed block's precise pair on a layer that the block leaves open: X1,
+placed block's precise pair on m4: X1,
 `precise`, whose M1 and M2 ask for no unrelated conductors and the same
 metal, its pins passed through as the block's, and a and n, ports of the
 block's own that it passes through on m4 from its bottom edge to its top,

@@ -405,8 +405,8 @@ fn groups_with_modules<'p>(
 /// The message of `cell` as cell.py wrote it again of the cell that
 /// `from_library` made of it, which its fingerprint hashes: without the
 /// fields that cell.proto doesn't name, of the cell, its geometry, its
-/// drawing (shapes, placements, pins and their rectangles), its turned
-/// devices and its open layers, which the Python read into its own values
+/// drawing (shapes, placements, pins and their rectangles) and its turned
+/// devices, which the Python read into its own values
 /// and wrote of those; its dummies as protobuf parsed them, unknown fields
 /// and all, as the Python kept each device's message.
 pub fn rebuilt(cell: &CellMessage) -> Vec<u8> {
@@ -436,9 +436,6 @@ pub fn rebuilt(cell: &CellMessage) -> Vec<u8> {
                 for plate in &mut turned.plates {
                     plate.__buffa_unknown_fields.clear();
                 }
-            }
-            for open in &mut geometry.open_layers {
-                open.__buffa_unknown_fields.clear();
             }
         }
         Some(cell_body::Body::ExternalGds(external)) => {

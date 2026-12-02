@@ -456,7 +456,7 @@ class PassivesCheckTest(unittest.TestCase):
         """A parent's wire of a placed MIM capacitor's bottom plate's net, on
         the plate's metal, apart from the plate and joined to it through the
         metal above (check_plate_wire.stk.star, the review's specimen of
-        proposals/fill_under_parents.md's step 2), which sky130A's capm.2b_a
+        proposals/done/fill_under_parents.md's step 2), which sky130A's capm.2b_a
         holds 1.2 um from the plate whatever its net. Where vss's pin puts the
         wire 0.77 um from the plate, which the lowering drew and capm.2b_a
         broke while only the plate's other nets kept its space, the lowering
@@ -568,10 +568,31 @@ class PassivesCheckTest(unittest.TestCase):
         row's bound held it there before a parent routed over blocks on m1
         to m5. From pins at the blocks' edges, below them
         (check_plate_bridge.stk.star, 70 um capacitors), it draws it, and
-        the layout passes DRC and LVS."""
-        if self.pdk.name != "gf180mcuD":
-            self.skipTest("MIMTM.11 is gf180mcuD's")
-        for size, inner in ((75_000, True), (70_000, False)):
+        the layout passes DRC and LVS. On sky130A, whose rules cap no merged
+        bottom plate (its capm.12 caps each top plate alone), the descriptor
+        states no limit (`CapacitorLayout.shared_plate`), and nothing holds
+        the plates' metal, m3: the join through both blocks, of two 25 um
+        capacitors, 1,250 um^2 of top plate on one bottom plate, past the
+        900 um^2 that capm.12 allows one top plate, draws and passes DRC and
+        LVS."""
+        cases = (
+            ((75_000, True, True), (70_000, False, False))
+            if self.pdk.name == "gf180mcuD"
+            else ((25_000, True, False),)
+        )
+        (capacitor,) = self.pdk.descriptor.layout.capacitors
+        if self.pdk.name == "gf180mcuD":
+            self.assertTrue(capacitor.HasField("shared_plate"))
+            self.assertEqual(
+                (
+                    capacitor.shared_plate.rule,
+                    capacitor.shared_plate.top_plate_area_nm2,
+                ),
+                ("MIMTM.11", 10_000_000_000),
+            )
+        else:
+            self.assertFalse(capacitor.HasField("shared_plate"))
+        for size, inner, refused in cases:
             with self.subTest(size=size, inner=inner):
                 ports = '[inout("b"), ground("vss")'
                 devices = f'capacitor("C", "mim", a = "b", b = "vss", w = {size}, l = {size})\n'
@@ -615,13 +636,14 @@ class PassivesCheckTest(unittest.TestCase):
                 children = child_cells.drawn(
                     bridged(NoParameters(), self.pdk), self.pdk, [child]
                 )
-                if inner:
+                if refused:
                     with self.assertRaisesRegex(
                         diagram_drawer.DrawingRefused,
                         r"m4 at \([^)]*\)-\([^)]*\) um is over X1 \(\S+\), whose MIM "
                         r"capacitor's bottom plate "
                         r"is on m4: within the block a parent's m4 stands only on its own "
-                        r"shapes and pins",
+                        r"shapes and pins, .* whose top plates' area the decks cap "
+                        r"\(MIMTM\.11\)",
                     ):
                         parent.draw(NoParameters(), self.pdk, children)
                     continue

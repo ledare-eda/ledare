@@ -341,8 +341,8 @@ fn a_naming_problem_is_a_mark_a_line() {
          * ledare: not named as the schematic: X2 neither\n"
     );
     assert_eq!(
-        marks::own_fill_line(3, 2, &["m3".to_string(), "m4".to_string()]),
-        "* ledare: own fill 3 squares, 2 stated exclusions, open m3 m4\n"
+        marks::own_fill_line(3, 2),
+        "* ledare: own fill 3 squares, 2 stated exclusions\n"
     );
 }
 
@@ -385,7 +385,7 @@ fn reference(cell: &str, array: Option<gds::Array>) -> gds::Element {
 
 #[test]
 fn the_stated_exclusions_are_counted_where_they_land() {
-    use pdk_rust_proto::ledare::{FillLayer, FillMark, GdsLayer, Layer};
+    use pdk_rust_proto::ledare::{GdsLayer, Layer};
     let gds_layer = |layer: i32, datatype: i32| GdsLayer {
         layer,
         datatype,
@@ -399,22 +399,6 @@ fn the_stated_exclusions_are_counted_where_they_land() {
         gds: gds_layer(12, 0).into(),
         ..Default::default()
     });
-    let fill = pdk
-        .verification
-        .get_or_insert_default()
-        .fill
-        .get_or_insert_default();
-    for (layer, mark) in [("m1", 34), ("m2", 36)] {
-        fill.layers.push(FillLayer {
-            layer: layer.into(),
-            ..Default::default()
-        });
-        fill.marks.push(FillMark {
-            gds: gds_layer(mark, 5).into(),
-            keeps: vec![layer.into()],
-            ..Default::default()
-        });
-    }
     // The top places mid twice and as an array, each a reference once;
     // mid places leaf; a fill cell's exclusions aren't counted.
     let array = gds::Array {
@@ -456,11 +440,9 @@ fn the_stated_exclusions_are_counted_where_they_land() {
         ],
     };
     let bytes = library.write().expect("a GDS's bytes");
-    let (count, opened) = stated_exclusions(&bytes, &pdk).expect("counted");
+    let count = stated_exclusions(&bytes, &pdk).expect("counted");
     // mid's own 3 times, leaf's under each of them.
     assert_eq!(count, 6);
-    // m2's mark isn't over the top cell, m1's is.
-    assert_eq!(opened, ["m2"]);
 }
 
 #[test]

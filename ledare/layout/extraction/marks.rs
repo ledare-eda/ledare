@@ -15,20 +15,14 @@ pub const DEVICE: &str = "* ledare: device ";
 /// written, other than the wide-contact reading alone gives, of how many,
 /// and the most that it adds to a terminal at the models' rsh.
 pub const ESTIMATED_SQUARES: &str = "* ledare: estimated squares ";
-/// How many squares of the block's own fill the extraction took out, how
-/// many areas the block's cells state fill-sensitive, and the fill layers
-/// that it leaves open.
+/// How many squares of the block's own fill the extraction took out, and
+/// how many areas the block's cells state fill-sensitive.
 pub const OWN_FILL: &str = "* ledare: own fill ";
 
 /// The mark of the block's own fill (the old extracted_marks.py's `own_fill_line`).
 #[must_use]
-pub fn own_fill_line(squares: usize, stated: u64, opened: &[String]) -> String {
-    let left = if opened.is_empty() {
-        String::new()
-    } else {
-        format!(", open {}", opened.join(" "))
-    };
-    format!("{OWN_FILL}{squares} squares, {stated} stated exclusions{left}\n")
+pub fn own_fill_line(squares: usize, stated: u64) -> String {
+    format!("{OWN_FILL}{squares} squares, {stated} stated exclusions\n")
 }
 
 /// The lines of the problem with an extracted netlist's names, `words`,

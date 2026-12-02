@@ -62,10 +62,14 @@ of the inverter declared here, with the buffer's load (see
   5.1 times there, where the reach rule refused 5.15 times. A second stage at
   the first's own widths with the well tap can't be placed beside the first, as
   it is the same circuit drawn otherwise, and the cells are named after their
-  circuits. The wires run over the inverters on m4, which the inverter leaves
-  open with m3 ([inverter](../inverter#layout)): each inverter carries its own
-  fill on the other layers, and the buffer's own fill fills m3 and m4 over them
-  around its wires.
+  circuits. The wires run over the inverters on m4, where an inverter's fill
+  gives way to them in the buffer's layout, and the inverter states nothing for
+  them ([inverter](../inverter#layout)): each inverter keeps its own fill and
+  its marks on every layer that the PDK fills, in its placement's fill cell, and
+  the buffer's own fill keeps off the inverters by those marks. On gf180mcuD,
+  the marks that no foundry should see, `COMP_BLK` and `Poly2_BLK`, are stripped
+  from the inverters' fill cells once the buffer's fill has kept out, and only
+  the buffer's top keeps them.
 - `buffer.bench`: the bench as data
   ([bench_format.md](../../docs/bench_format.md)): its fixtures, the input at a
   source that the transfer curve sweeps, the input's ideal edges of one cycle,
@@ -288,8 +292,8 @@ ps and energy 369.621 fJ against 648 fJ. Both schematics omit the PDK's
 diffusion-length stress; extraction includes it and Ledare's rough estimate of
 uncovered diffusion resistance, at most 19 mΩ per terminal in the buffer's four
 transistors and 2.9 mΩ in the stage's two. The buffer includes three floating
-fill squares reduced through their capacitor network; the stage alone omits fill
-and wiring on m3 and m4, which it leaves open to its parent. The
+fill squares reduced through their capacitor network; the stage alone omitted
+fill and wiring on m3 and m4, which it then left open to its parent. The
 [upgrade report](../../third_party/magic/upgrade-8.3.703.md) records the run.
 
 The SKY130 current ratios, voltage excursions and duration fractions below are
@@ -372,6 +376,18 @@ buffer's `rate_test` that the rate of all three is the SAR ADC's comparator
 clock, which they copy.
 
 ## Sign-off
+
+The buffer and `inverter_x3` were requalified on 2026-12-02, when the inverter's
+diagram stopped leaving m3 and m4 open (proposals/done/fill_under_parents.md,
+step 3). The buffer's drawn layout is the same, its golden changing only in the
+records of its cells; its GDS gained each stage's marks on m3 and m4 in the
+stage's fill cell, `inverter_x3`'s GDS its own, and nothing else. Their
+extracted netlists changed only in their headers, the GDS's hash, and
+`inverter_x3`'s own fill's line, which no longer names m3 and m4; their specs,
+run again after layout on both PDKs, met all their expectations, the buffer's
+nine and `inverter_x3`'s eight, with the same figures, their qualification and
+sign-off tables unchanged but for `inverter_x3`'s Spec line, which no longer
+says that its results leave out the fill and wiring over it on m3 and m4.
 
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which

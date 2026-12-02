@@ -157,16 +157,12 @@ def _second_gate(pdk: Pdk) -> tuple[Block, Cell, tuple[int, int], Rect]:
     substrate tap, drawn as the first is (`_over_tap_rows`, `_gate_strap`),
     its strap's wire ending in a stack of vias up to its gate's pin, `g`,
     on m3, and its tap's rail the pin of its source, drain and body, `b`,
-    leaving m1 and m3 open to the wires over it. With where the stack and
-    the rail are."""
+    under the wires over it. With where the stack and the rail are."""
     netlist = Netlist()
     nmos = _least(pdk, widths=SECOND_GATE_WIDTHS)
     netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
     block = netlist.build("antenna_gate", [inp("g"), ground("b")])
     drawing = _over_tap_rows(block, pdk)
-    drawing.leave_open(
-        "m1", "m3", why="the fixture's long wire and its join run over it"
-    )
     rail = drawing.pins["ground.rail"].rect
     x, y = _gate_strap(drawing)
     tech = drawing.tech
@@ -231,18 +227,12 @@ def repair_diode(p: units_pb2.Length, pdk: Pdk) -> str:
 
 def _repair_diode_cell(p: units_pb2.Length, pdk: Pdk) -> Cell:
     """The repaired antenna's diode in a cell of its own: `repair_diode`'s
-    diode, its terminals its pins, leaving m1 to m3 open to the fixture's
-    wires and vias over it."""
+    diode, its terminals its pins, under the fixture's wires and vias over
+    it."""
     block = repair_diode(p, pdk)
     (device,) = [d for d in block.module.netlist.devices if d.name == "D1"]
     built = passives.diode(Tech(pdk), "D1", device.pdk_diode)
     drawing = finish_placed.empty(block, pdk)
-    drawing.leave_open(
-        "m1",
-        "m2",
-        "m3",
-        why="the fixture's long wire, its join and its vias run over it",
-    )
     drawing.drawn("D1", 1)
     drawing.add_shapes(
         Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED) for s in built.shapes

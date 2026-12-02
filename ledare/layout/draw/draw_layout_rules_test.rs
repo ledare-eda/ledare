@@ -33,7 +33,7 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage};
 use cell_rust_proto::ledare::{
     AllowUnrelatedConductors, EndPadOutcome, G13Line, G13Outcome, GapAlike, GapsAlike, Geometry,
-    Library, OpenLayers, Pin, RelaxationStatement, Shape, cell, shape::Source as ShapeSource,
+    Library, Pin, RelaxationStatement, Shape, cell, shape::Source as ShapeSource,
 };
 use child_cells::Children;
 use circuit_rust_proto::ledare::{
@@ -67,8 +67,6 @@ use units_rust_proto::ledare::{Length, length};
 const SINGLE_CUTS_WHY: &str = "the supply's landing and the output's access on the PMOS \
     stand too near for the lowering to prove two cuts' pads \
     apart on both: with vdd's one cut, y's vias hold two";
-
-const OPEN_LAYERS_WHY: &str = "a parent routes over it on m4 and lands on its pins on m3";
 
 fn runfile_bytes(env_var: &str) -> Vec<u8> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -1129,17 +1127,11 @@ fn route_inverter(
     drawing: &mut Drawing,
     inputs: &Inputs,
     extra_statements: Vec<Statement>,
-    open_why: &str,
     tag: &str,
 ) {
     let expanded = Expanded {
         graph: MessageField::some(inverter_graph()),
         statements: extra_statements,
-        open_layers: vec![OpenLayers {
-            layers: vec!["m3".into(), "m4".into()],
-            why: open_why.into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     let said = Said {
@@ -2229,13 +2221,7 @@ fn g13_pads_no_contact_on_m1_and_judges_each_cut_once() {
         rows_placing::Form::Diagram,
     );
     let mut drawing = place_through_draw_rows(&mut inputs, "g13_contact_once");
-    route_inverter(
-        &mut drawing,
-        &inputs,
-        Vec::new(),
-        OPEN_LAYERS_WHY,
-        "g13_contact_once",
-    );
+    route_inverter(&mut drawing, &inputs, Vec::new(), "g13_contact_once");
     let finished = finish_cell(&mut drawing, &mut inputs, "g13_contact_once");
     let geom = top_geometry(&finished.lib);
 
@@ -2467,7 +2453,6 @@ fn alike_finish_records_the_gaps_as_drawn() {
             &[("vdd", "pmos"), ("nmos", "vss")],
             "the test's subject",
         )],
-        "the test draws no parent over it",
         "alike_records",
     );
     let finished = finish_cell(&mut drawing, &mut inputs, "alike_records");
@@ -3132,13 +3117,7 @@ fn single_cuts_from_parameters_draws_fewer_cuts_and_records_in_cell() {
         rows_placing::Form::Script,
     );
     let mut drawn = place_through_draw_rows(&mut drawn_inputs, "params_single_drawn");
-    route_inverter(
-        &mut drawn,
-        &drawn_inputs,
-        Vec::new(),
-        OPEN_LAYERS_WHY,
-        "params_single_drawn",
-    );
+    route_inverter(&mut drawn, &drawn_inputs, Vec::new(), "params_single_drawn");
     let finished = finish_cell(&mut drawn, &mut drawn_inputs, "params_single_drawn");
     let geom = top_geometry(&finished.lib);
     assert_eq!(
@@ -3164,7 +3143,6 @@ fn single_cuts_from_parameters_draws_fewer_cuts_and_records_in_cell() {
         &mut unstated,
         &unstated_inputs,
         Vec::new(),
-        OPEN_LAYERS_WHY,
         "params_single_unstated",
     );
     let drawn_heads = head_cuts(&drawn, &tech);

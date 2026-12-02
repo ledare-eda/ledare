@@ -235,8 +235,8 @@ def pair_block(p: units_pb2.Length, pdk: Pdk) -> str:
 
 def pair_cell(p: units_pb2.Length, pdk: Pdk, declined: bool = False) -> Cell:
     """The pair's row over its tap, its sources strapped to the rail and
-    its other terminals pins, leaving m1 and m2 open, where its parents
-    join its rails on m1 and land vias on its pins; with `declined`, its
+    its other terminals pins, where its parents join its rails on m1 and
+    land vias on its pins; with `declined`, its
     pair stated to keep its cuts' least enclosures."""
     block = pair_block(p, pdk)
     stated = [parameters_pb2.NoMatchedEnclosures(why="a child's")] if declined else []
@@ -248,9 +248,6 @@ def pair_cell(p: units_pb2.Length, pdk: Pdk, declined: bool = False) -> Cell:
             'nmos := row("M1 M2", sd = "down")', 'ground := rail("b")'
         ),
         stated,
-    )
-    drawing.leave_open(
-        "m1", "m2", why="its parents join its rails and land vias on its pins"
     )
     tech = Tech(pdk)
     width = tech.width("m1")

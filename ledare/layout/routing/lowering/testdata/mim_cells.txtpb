@@ -16,8 +16,8 @@
 # whose 0.5 um from the top plate is more than the 0.4 um that the seam's
 # table holds via4 from it (for MIMTM.5); and t, the m5 over the top plate, on
 # which via4 would stand within 0.4 um of it, as rows/instances.rs's `no_cuts`
-# gives them (`Contact.no_cuts`). The cell fills every layer, so its bound
-# stands for every conductor and cut that the row's cells don't leave open, and
+# gives them (`Contact.no_cuts`). Its bound stands for every conductor and
+# cut below the routing's metals, and
 # keeps on m4 the bottom plate's space, 1.2 um (MIMTM.1), flush with the
 # strip at its right edge; the top plate, 0.9 um in, asks via4 0.4 um less
 # that, nothing. The lowering's tests refuse the cuts at the pins and on

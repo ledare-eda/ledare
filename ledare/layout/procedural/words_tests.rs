@@ -11,7 +11,7 @@ use crate::testing::{error, top_level};
 /// (cells.rs), the routing's (routing.rs, images.rs, correspondences.rs),
 /// the holds' (holds.rs) and the statements' (stating.rs), every one that a
 /// script is given.
-const WORDS: [&str; 56] = [
+const WORDS: [&str; 55] = [
     "pdk",
     "rules",
     "matched_nets",
@@ -64,7 +64,6 @@ const WORDS: [&str; 56] = [
     "allow_unrelated_conductors",
     "abut",
     "pins_at",
-    "leave_open",
     "cut_choices",
     "order",
     "side",

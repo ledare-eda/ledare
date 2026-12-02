@@ -247,6 +247,9 @@ py_test(
         "--cells=%s=$(rlocationpath :buffer_%s_cells.binpb)" % (pdk, pdk)
         for pdk in _PDKS
     ] + [
+        "--gds=%s=$(rlocationpath :buffer_%s.gds)" % (pdk, pdk)
+        for pdk in _PDKS
+    ] + [
         "--buffer-diagram=$(rlocationpath buffer.stk)",
         "--inverter-diagram=$(rlocationpath //blocks/inverter:inverter_diagram)",
         "--descriptors=$(rlocationpath :buffer_parameters_descriptors)",
@@ -257,6 +260,9 @@ py_test(
     ],
     data = [
         ":buffer_%s_cells.binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_%s.gds" % pdk
         for pdk in _PDKS
     ] + [
         "buffer.stk",
@@ -278,13 +284,26 @@ py_test(
         "//ledare/layout:child_cells",
         "//ledare/layout:errors",
         "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/fill:fill_cells",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "@pypi//gdstk",
         "@rules_python//python/runfiles",
     ],
 )
+
+# inverter_x3's GDS that the build filled on each PDK, whose marks
+# framework_tests' inverter_stick_test holds over the cell's box on m3 and m4.
+[
+    filegroup(
+        name = "inverter_x3_%s_gds_for_framework_tests" % pdk,
+        srcs = [":inverter_x3_%s.gds" % pdk],
+        visibility = ["//framework_tests/private:__pkg__"],
+    )
+    for pdk in _PDKS
+]
 
 # The diagram, which Ledare's mismatch_units_test in framework_tests draws
 # the buffer from, as a specimen of a parent.

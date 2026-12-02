@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-opened = p().open
 railed = p().rail
 tapped = p().tap_pin
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
@@ -52,6 +51,5 @@ layout(
     ],
     statements = [
         single_cuts(["d", "s"]),
-        leave_open("m4", "m5", why = "a parent routes over the transistor", when = opened),
     ],
 )

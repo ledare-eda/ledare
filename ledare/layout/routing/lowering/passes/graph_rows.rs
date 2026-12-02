@@ -1280,7 +1280,7 @@ pub fn order_differences(
             // Whether a shape of a layer of its own faces the other on that
             // layer, where the order separates them: a shape of the layer,
             // or an object that stands for it, alone, as a child's metal on
-            // a layer that it leaves open does, or among others, as a row's
+            // a routing metal does, or among others, as a row's
             // bound does.
             let faces = |f: &Footprint, other: &Option<Vec<String>>| {
                 !f.layer.is_empty()

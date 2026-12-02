@@ -1446,19 +1446,24 @@ in netlists_and_simulation.md). The substrate's node, which Magic's `.ext`
 names, is kept. On a fixture of two m1 wires with a row of squares between them
 (`fill_extraction_test`, both PDKs), the coupling with the squares floating lies
 between the squares grounded and the most that a floating conductor can add. The
-netlist's header says how many squares were taken out, how many areas the block
-states and which layers it leaves open (`* ledare: own fill ...`), and the Spec
-line says after layout that the results include the block's own fill, the PDK's
-generator's, extracted floating and taken out exactly, with the layers left open
-and, where the descriptor gives it, its reading of the exclusion (sky130A's
-waffle drops). *Rejected:* grounding the fill (it turns its couplings into
-capacitance to ground and hides what it adds); keeping the nodes with a large
-shunt to ground for a DC path, ngspice's `rshunt` (a node a square, and a corner
-frequency for every test to stay above); a capacitance threshold below which a
-coupling is dropped (no threshold stands in for simulation, and a dropped card
-can unjoin a pin); the SPICE grammar widened to the exponents that the reduction
-can write (ngspice reads a C card's value past a double's normal range as a NaN,
-and no exponent bounds what a chain of nodes divides a coupling to).
+netlist's header says how many squares were taken out and how many areas the
+block states (`* ledare: own fill ...`), and the Spec line says after layout
+that the results include the block's own fill, the PDK's generator's, extracted
+floating and taken out exactly, and, where the descriptor gives it, its reading
+of the exclusion (sky130A's waffle drops). Neither names a layer left open, as
+no block leaves one (layout_library.md, "A block carries its own fill, ..."):
+until proposals/done/fill_under_parents.md's step 3 the extraction read the
+layers whose marks were missing over the top cell and both named them, and a
+block with none wrote the same header and Spec line as now, so no other block's
+netlist changed with them. *Rejected:* grounding the fill (it turns its
+couplings into capacitance to ground and hides what it adds); keeping the nodes
+with a large shunt to ground for a DC path, ngspice's `rshunt` (a node a square,
+and a corner frequency for every test to stay above); a capacitance threshold
+below which a coupling is dropped (no threshold stands in for simulation, and a
+dropped card can unjoin a pin); the SPICE grammar widened to the exponents that
+the reduction can write (ngspice reads a C card's value past a double's normal
+range as a NaN, and no exponent bounds what a chain of nodes divides a coupling
+to).
 
 **The extraction refuses a fill square that touches or overlaps a drawn shape of
 the conductor that it reads the square as.** It checks the flattened geometry,
@@ -1473,8 +1478,8 @@ parent's fill action takes the squares near the parent's shapes out of its
 blocks' fill ("A placed block's fill gives way to the metal that its placers
 draw over it, ..." in layout_library.md), so that a square that the pruning
 should have removed fails the extraction rather than joining a wire's net, as it
-did without complaint in the probe of proposals/fill_under_parents.md. It holds
-on any PDK, from `FillLayer.extracted_as` alone, with no figure of the
+did without complaint in the probe of proposals/done/fill_under_parents.md. It
+holds on any PDK, from `FillLayer.extracted_as` alone, with no figure of the
 descriptor's. It is the check that SKY130's decks don't give, which read no
 metal fill, and it covers the square that a wire contains, which GF180MCU's deck
 doesn't report (the DRC package's `test_dm3_containment_gap`); GF180MCU's deck
@@ -6653,15 +6658,14 @@ and the block's cell, which the sign-off view shows of an item that nothing
 holds in place of its value, so that a reader of a parent sees which of its
 placements hold less than their block's fill, whose results the block's own
 sign-off gives with its whole fill. It is OK because the fill gives way by its
-rule (proposals/fill_under_parents.md), and DRC and the extraction check what
-the layout holds after it. A block's own netlist header and its Spec line still
-name the layers that it leaves open until `leave_open` goes (step 3 of the
-proposal). *Rejected:* no line (two placements of one block would differ in fill
-with nothing saying so); a line rated Not OK or Not followed (a parent's metal
-over a block is the rule's case, not a fault); the counts in the Spec line (the
-fill isn't the spec's); the counts by layout alone (a reader can't tell which
-placement holds less); a line in every table (a layout that places no block, or
-whose blocks' fill gave nothing up, would carry a line that says nothing).
+rule (proposals/done/fill_under_parents.md), and DRC and the extraction check
+what the layout holds after it. *Rejected:* no line (two placements of one block
+would differ in fill with nothing saying so); a line rated Not OK or Not
+followed (a parent's metal over a block is the rule's case, not a fault); the
+counts in the Spec line (the fill isn't the spec's); the counts by layout alone
+(a reader can't tell which placement holds less); a line in every table (a
+layout that places no block, or whose blocks' fill gave nothing up, would carry
+a line that says nothing).
 
 ## The tap distance
 

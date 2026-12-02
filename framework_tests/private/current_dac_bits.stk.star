@@ -12,7 +12,7 @@ states the same metal of the source that it draws at "none", and the block
 the group whole. The block's own rows hold MD, the dummy LSB's switch,
 above M0 and the dummy LSB, a tap row between them. The block joins the
 slices' pins in its own channel, between them and its rows: it lands on each
-pin from m4, within the slice, rises on m4, which the slices leave open, and
+pin from m4, within the slice, rises on m4, over the slices, and
 joins each net's risers there by a track on m3, which goes on to its column
 beside the array. It passes the slices' controls' and ibias's pins through
 at the bottom edge."""
@@ -178,7 +178,6 @@ def bit(i):
 
     if STATES_NONE:
         same_metal([source], coverage = "none")
-    leave_open("m4", why = "the block rises from the slices' pins on m4, over them")
 
 def _track(net, pins, direction):
     """`pins`, the slices' of `net`, joined by a track on m3 in the block's channel.

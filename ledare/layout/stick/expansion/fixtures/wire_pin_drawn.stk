@@ -23,6 +23,5 @@ layout(
     ],
     statements = [
         width(["vss"], 400, layers = ["m2"]),
-        leave_open("m2", "m3", "m4", why = "the parent's strap lands on its pin over it"),
     ],
 )

@@ -975,7 +975,7 @@ message Unseparated {
     ARRAY = 5;
     // 6 was RESERVED, a row of cells' reserved metal, which the lowering
     // held the routing off until every cell left `m1` to `m5` open
-    // (proposals/fill_under_parents.md, step 2).
+    // (proposals/done/fill_under_parents.md, step 2).
     reserved 6;
     reserved "RESERVED";
   }

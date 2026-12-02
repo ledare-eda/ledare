@@ -138,9 +138,6 @@ def pair():
     least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
     least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
 
-    # It leaves m3 and m4 open, as the block's own script does.
-    leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
-
 def outer():
     """The pair's subcell, mirrored, and each of its pins passed through."""
     place_rows([cells("core", pair, mirrored = ["pair"])])

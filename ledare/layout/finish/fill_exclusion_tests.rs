@@ -178,14 +178,10 @@ fn reserving_cell() -> (Vec<Shape<'static>>, Vec<Placing>) {
         shape("m1", r(83000, 3000, 85000, 7000)),
         shape("m1", r(83000, 3000, 85000, 8000)),
     ];
-    let block = |name: &'static str, cell: &'static str, opened: &'static [&'static str]| Block {
-        name,
-        cell,
-        opened,
-    };
+    let block = |name: &'static str, cell: &'static str| Block { name, cell };
     let placed = vec![
         (
-            block("XA", "a", &["m2"]),
+            block("XA", "a"),
             r(30000, 1000, 50000, 21000),
             t(30000, 1000, 0, false),
             vec![
@@ -196,21 +192,21 @@ fn reserving_cell() -> (Vec<Shape<'static>>, Vec<Placing>) {
             vec![("m1", r(46000, 17000, 48000, 19000))],
         ),
         (
-            block("XB", "b", &["m1", "m2", "m3"]),
+            block("XB", "b"),
             r(45000, 15000, 51000, 21000),
             t(45000, 15000, 0, false),
             vec![("m3", r(0, 0, 6000, 6000))],
             vec![],
         ),
         (
-            block("XC", "c", &[]),
+            block("XC", "c"),
             r(60000, 0, 63000, 3000),
             t(60000, 0, 0, false),
             vec![("m1", r(0, 0, 3000, 3000))],
             vec![],
         ),
         (
-            block("XD", "d", &[]),
+            block("XD", "d"),
             r(80000, 0, 90000, 10000),
             t(80000, 0, 90, true),
             vec![
@@ -242,9 +238,11 @@ fn a_shape_over_a_blocks_own_fill_and_two_blocks_that_overlap_are_found() {
         .collect();
     let edges = [("m1", 2000), ("m2", 2000), ("m3", 2000)];
     let expected = [
-        r#"m1 at (39, 11)-(44, 15) um is over XA (a), whose own fill is on m1, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those, or on a layer that it leaves open (Layout.leave_open)"#,
-        r#"m3 at (35, 10)-(36, 11) um is over XA (a), whose own fill is on m3, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those, or on a layer that it leaves open (Layout.leave_open)"#,
-        r#"m1 at (83, 3)-(85, 8) um is over XD (d), whose own fill is on m1, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those, or on a layer that it leaves open (Layout.leave_open)"#,
+        r#"m1 at (39, 11)-(44, 15) um is over XA (a), whose own fill is on m1, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those"#,
+        r#"m2 at (35, 10)-(36, 11) um is over XA (a), whose own fill is on m2, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those"#,
+        r#"m3 at (35, 10)-(36, 11) um is over XA (a), whose own fill is on m3, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those"#,
+        r#"m1 at (46.5, 17.5)-(47.5, 18.5) um is over XB (b), whose own fill is on m1, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those"#,
+        r#"m1 at (83, 3)-(85, 8) um is over XD (d), whose own fill is on m1, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those"#,
         r#"XA (a) and XB (b) overlap, each with its own fill"#,
     ];
     assert_eq!(
@@ -266,7 +264,6 @@ fn reserved_over_one(bbox: Rect, over: Rect, ring: i64) -> Result<Vec<String>, O
         block: Block {
             name: "X1",
             cell: "small",
-            opened: &[],
         },
         bbox,
         transform: t(bbox.x0, bbox.y0, 0, false),
@@ -294,7 +291,6 @@ fn a_box_past_64_bits_wide_is_narrower_than_twice_its_ring_by_its_height() {
         block: Block {
             name: "X1",
             cell: "wide",
-            opened: &[],
         },
         bbox: wide,
         transform: t(0, 0, 0, false),
@@ -323,27 +319,8 @@ fn a_negative_ring_grows_the_box_until_python_refused_it() {
     assert_eq!(
         reserved_over_one(inside, r(1002, 2, 1008, 8), -5),
         Ok(vec![
-            "m1 at (1.002, 0.002)-(1.008, 0.008) um is over X1 (small), whose own fill is on m1, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those, or on a layer that it leaves open (Layout.leave_open)".to_string()
+            "m1 at (1.002, 0.002)-(1.008, 0.008) um is over X1 (small), whose own fill is on m1, which gives way to a parent's metal only on the metals that blocks route on: route over a block on those".to_string()
         ])
-    );
-}
-
-#[test]
-fn each_layer_left_open_over_a_block_that_fills_it_is_found_by_its_name() {
-    let (_, placed) = reserving_cell();
-    let blocks: Vec<Block<'_>> = placed.iter().map(|(block, ..)| *block).collect();
-    let expected = [
-        r#"it leaves m3 open, but XA (a) has its own fill on m3, which what places this cell could route over: leave it open in XA too (Layout.leave_open), or not here"#,
-        r#"it leaves m3 open, but XC (c) has its own fill on m3, which what places this cell could route over: leave it open in XC too (Layout.leave_open), or not here"#,
-        r#"it leaves m3 open, but XD (d) has its own fill on m3, which what places this cell could route over: leave it open in XD too (Layout.leave_open), or not here"#,
-        r#"it leaves m4 open, but XA (a) has its own fill on m4, which what places this cell could route over: leave it open in XA too (Layout.leave_open), or not here"#,
-        r#"it leaves m4 open, but XB (b) has its own fill on m4, which what places this cell could route over: leave it open in XB too (Layout.leave_open), or not here"#,
-        r#"it leaves m4 open, but XC (c) has its own fill on m4, which what places this cell could route over: leave it open in XC too (Layout.leave_open), or not here"#,
-        r#"it leaves m4 open, but XD (d) has its own fill on m4, which what places this cell could route over: leave it open in XD too (Layout.leave_open), or not here"#,
-    ];
-    assert_eq!(
-        open_over_blocks(&["m4", "m3", "m4"], &blocks, &["m1", "m2", "m3", "m4"]),
-        expected
     );
 }
 
@@ -495,7 +472,7 @@ fn an_area_reaching_past_a_blocks_strips_into_its_fill_is_found() {
             rect: r(-5000, 7000, 16000, 17000),
         },
         Area {
-            statement: r#"exclude_fill("X2", why='open')"#,
+            statement: r#"exclude_fill("X2", why='whole')"#,
             rect: r(40000, 0, 45000, 5000),
         },
     ];
@@ -505,7 +482,6 @@ fn an_area_reaching_past_a_blocks_strips_into_its_fill_is_found() {
             block: Block {
                 name: "X1",
                 cell: "inner",
-                opened: &["m2"],
             },
             bbox: r(1000, 2000, 21000, 22000),
             stated: &stated,
@@ -513,8 +489,7 @@ fn an_area_reaching_past_a_blocks_strips_into_its_fill_is_found() {
         Reaching {
             block: Block {
                 name: "X2",
-                cell: "open",
-                opened: &["m1", "m2"],
+                cell: "plain",
             },
             bbox: r(40000, 0, 49000, 9000),
             stated: &[],
@@ -523,6 +498,7 @@ fn an_area_reaching_past_a_blocks_strips_into_its_fill_is_found() {
     let expected = [
         r#"exclude_fill("X1", "R1", why='wide')'s area, (2, 7)-(16, 17) um, reaches into X1 (inner) where its own fill may stand: beyond the areas that it states and the strips, no wider than its fill's ring, 4 um, between them and its edge"#,
         r#"exclude_fill("X1", "R2", why='deep')'s area, (-5, 7)-(16, 17) um, reaches into X1 (inner) where its own fill may stand: beyond the areas that it states and the strips, no wider than its fill's ring, 4 um, between them and its edge"#,
+        r#"exclude_fill("X2", why='whole')'s area, (40, 0)-(45, 5) um, reaches into X2 (plain) where its own fill may stand: beyond the areas that it states and the strips, no wider than its fill's ring, 4 um, between them and its edge"#,
     ];
     assert_eq!(
         reaching_fill(&areas, &placed, &[("m1", 4000), ("m2", 6000)]),
@@ -658,7 +634,6 @@ fn a_merged_areas_strip_is_held_to_the_least_ring() {
             block: Block {
                 name: "X1",
                 cell: "stated",
-                opened: &[],
             },
             bbox: r(10_000, 0, 50_000, 20_000),
             stated: &stated,
@@ -680,19 +655,14 @@ fn a_merged_areas_strip_is_held_to_the_least_ring() {
 
 /// `over_reserved` of one block X1, `child` of fill_exclusion_test.py, 30
 /// um square of m3 with an m1 pin at its left edge, placed at (10, 0) um,
-/// leaving `opened` open, and the parent's `shape` over it, no layer
-/// crossed.
-fn over_child(opened: &'static [&'static str], shape: (&'static str, Rect)) -> Vec<String> {
-    over_child_crossing(opened, shape, &[])
+/// and the parent's `shape` over it, no layer crossed.
+fn over_child(shape: (&'static str, Rect)) -> Vec<String> {
+    over_child_crossing(shape, &[])
 }
 
 /// [`over_child`], the parent's metal crossing the block's fill on
 /// `crossed`.
-fn over_child_crossing(
-    opened: &'static [&'static str],
-    shape: (&'static str, Rect),
-    crossed: &[&str],
-) -> Vec<String> {
+fn over_child_crossing(shape: (&'static str, Rect), crossed: &[&str]) -> Vec<String> {
     let flat = [
         ("m3", r(0, 0, 30_000, 30_000)),
         ("m1", r(0, 14_000, 3000, 16_000)),
@@ -702,7 +672,6 @@ fn over_child_crossing(
         block: Block {
             name: "X1",
             cell: "child",
-            opened,
         },
         bbox: r(10_000, 0, 40_000, 30_000),
         transform: t(10_000, 0, 0, false),
@@ -717,7 +686,7 @@ fn over_child_crossing(
 }
 
 /// The metals that blocks route on, `m1` to `m5`, which a parent crosses a
-/// block's fill on (proposals/fill_under_parents.md, step 2).
+/// block's fill on (proposals/done/fill_under_parents.md, step 2).
 const METALS: [&str; 5] = ["m1", "m2", "m3", "m4", "m5"];
 
 #[test]
@@ -727,12 +696,12 @@ fn a_parents_metal_crosses_a_blocks_fill_on_the_metals_alone() {
     // parent routes on: found, as before. (Poly's ring, 29.7 um, leaves the
     // 30 um block no poly fill.)
     let m2 = ("m2", r(15_000, 10_000, 35_000, 11_000));
-    assert_eq!(over_child_crossing(&[], m2, &METALS), Vec::<String>::new());
+    assert_eq!(over_child_crossing(m2, &METALS), Vec::<String>::new());
     assert_eq!(
-        over_child_crossing(&[], ("poly", m2.1), &METALS),
+        over_child_crossing(("poly", m2.1), &METALS),
         Vec::<String>::new()
     );
-    let found = over_child_crossing(&[], ("diff", m2.1), &METALS);
+    let found = over_child_crossing(("diff", m2.1), &METALS);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
         found[0].starts_with(
@@ -749,20 +718,25 @@ fn a_mim_capacitors_bottom_plate_metal_stays_held_within_a_block_that_draws_it()
     // its bottom plate on m3, 8 um square, and its pin of the plate on m3.
     // m3 is crossed, as m1 to m5 are, but within X1, beyond the ring, a
     // parent's m3 stands only on X1's own shapes and pins: beside the plate,
-    // where it could join it to other metal, found, in words of the plate's;
-    // on the plate itself, taken; m2 there, taken; and nothing of a block
-    // that leaves m3 open, as before step 2.
+    // where it could join it to other metal, found, in words of the plate's
+    // and its rule's; on the plate itself, taken; and m2 there, taken. A PDK
+    // whose rules cap no merged bottom plate gives no plates, and then
+    // nothing is held there, as on sky130A.
     let flat = [
         ("capm", r(8_000, 8_000, 14_000, 14_000)),
         ("m3", r(7_000, 7_000, 15_000, 15_000)),
     ];
     let pins = [("m3", r(17_000, 7_000, 19_000, 9_000))];
-    let over = |opened: &'static [&'static str], layer: &'static str, at: Rect| {
+    let held = [Plate {
+        plate: "capm",
+        bottom: "m3",
+        rule: "MIMTM.11",
+    }];
+    let over_with = |plates: &[Plate<'_>], layer: &'static str, at: Rect| {
         let placed = [Reserving {
             block: Block {
                 name: "X1",
                 cell: "cap",
-                opened,
             },
             bbox: r(10_000, 0, 40_000, 30_000),
             transform: t(10_000, 0, 0, false),
@@ -770,10 +744,11 @@ fn a_mim_capacitors_bottom_plate_metal_stays_held_within_a_block_that_draws_it()
             pins: &pins,
         }];
         let shapes = [Shape { layer, rect: at }];
-        over_reserved(&shapes, &placed, &RINGS, &METALS, &[("capm", "m3")]).expect("no overflow")
+        over_reserved(&shapes, &placed, &RINGS, &METALS, plates).expect("no overflow")
     };
+    let over = |layer: &'static str, at: Rect| over_with(&held, layer, at);
     let beside = r(27_000, 18_000, 33_000, 20_000);
-    let found = over(&[], "m3", beside);
+    let found = over("m3", beside);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
         found[0].starts_with(
@@ -782,12 +757,16 @@ fn a_mim_capacitors_bottom_plate_metal_stays_held_within_a_block_that_draws_it()
         ),
         "{found:?}"
     );
+    assert!(
+        found[0].contains("whose top plates' area the decks cap (MIMTM.11)"),
+        "{found:?}"
+    );
+    assert_eq!(over_with(&[], "m3", beside), Vec::<String>::new());
     assert_eq!(
-        over(&[], "m3", r(18_000, 10_000, 24_000, 12_000)),
+        over("m3", r(18_000, 10_000, 24_000, 12_000)),
         Vec::<String>::new()
     );
-    assert_eq!(over(&[], "m2", beside), Vec::<String>::new());
-    assert_eq!(over(&["m3"], "m3", beside), Vec::<String>::new());
+    assert_eq!(over("m2", beside), Vec::<String>::new());
 }
 
 #[test]
@@ -796,7 +775,6 @@ fn two_blocks_that_overlap_are_found_though_a_parent_crosses_their_fill() {
     let block = |name| Block {
         name,
         cell: "child",
-        opened: &[],
     };
     let placed = [
         Reserving {
@@ -825,76 +803,24 @@ fn two_blocks_that_overlap_are_found_though_a_parent_crosses_their_fill() {
 #[test]
 fn a_shape_where_the_blocks_fill_isnt_is_taken() {
     // Over a filled layer, beyond the ring: found.
-    let found = over_child(&[], ("m2", r(15_000, 10_000, 35_000, 11_000)));
+    let found = over_child(("m2", r(15_000, 10_000, 35_000, 11_000)));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
         found[0]
             .starts_with("m2 at (15, 10)-(35, 11) um is over X1 (child), whose own fill is on m2"),
         "{found:?}"
     );
-    // On a layer that it leaves open; within its fill's ring, 6 um on the
-    // metals; over its own shapes and pins; beside it; and on a layer that
-    // the PDK doesn't fill.
-    for (opened, shape) in [
-        (&["m2"][..], ("m2", r(15_000, 10_000, 35_000, 11_000))),
-        (&[][..], ("m2", r(10_000, 10_000, 15_900, 11_000))),
-        (&[][..], ("m3", r(15_000, 10_000, 35_000, 11_000))),
-        (&[][..], ("m1", r(10_000, 14_000, 13_000, 16_000))),
-        (&[][..], ("m2", r(0, 10_000, 10_000, 11_000))),
-        (&[][..], ("via1", r(15_000, 10_000, 16_000, 11_000))),
+    // Within its fill's ring, 6 um on the metals; over its own shapes and
+    // pins; beside it; and on a layer that the PDK doesn't fill.
+    for shape in [
+        ("m2", r(10_000, 10_000, 15_900, 11_000)),
+        ("m3", r(15_000, 10_000, 35_000, 11_000)),
+        ("m1", r(10_000, 14_000, 13_000, 16_000)),
+        ("m2", r(0, 10_000, 10_000, 11_000)),
+        ("via1", r(15_000, 10_000, 16_000, 11_000)),
     ] {
-        assert_eq!(over_child(opened, shape), Vec::<String>::new(), "{shape:?}");
+        assert_eq!(over_child(shape), Vec::<String>::new(), "{shape:?}");
     }
-}
-
-#[test]
-fn an_open_layer_over_three_levels() {
-    // A wrapper that leaves m2 open over a leaf block that fills m2 is found,
-    // which would hide the leaf's fill from a grandparent's m2 over the
-    // wrapper; where the leaf leaves m2 open too, the wrapper passes, and so
-    // does the grandparent's m2 over both. A layer that the PDK doesn't fill
-    // asks nothing of the leaf.
-    let filled: Vec<&str> = RINGS.iter().map(|(layer, _)| *layer).collect();
-    let leaf = |opened: &'static [&'static str]| Block {
-        name: "X1",
-        cell: "child",
-        opened,
-    };
-    let found = open_over_blocks(&["m2"], &[leaf(&[])], &filled);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].starts_with("it leaves m2 open, but X1 (child) has its own fill on m2"),
-        "{found:?}"
-    );
-    assert_eq!(
-        open_over_blocks(&["m2"], &[leaf(&["m2"])], &filled),
-        Vec::<String>::new()
-    );
-    // The grandparent's m2 over the wrapper, which leaves m2 open.
-    let flat = [("m3", r(0, 0, 30_000, 30_000))];
-    let placed = [Reserving {
-        block: Block {
-            name: "X1",
-            cell: "wrapper",
-            opened: &["m2"],
-        },
-        bbox: r(10_000, 0, 40_000, 30_000),
-        transform: t(10_000, 0, 0, false),
-        shapes: &flat,
-        pins: &[],
-    }];
-    let over = [Shape {
-        layer: "m2",
-        rect: r(15_000, 10_000, 35_000, 11_000),
-    }];
-    assert_eq!(
-        over_reserved(&over, &placed, &RINGS, &[], &[]),
-        Ok(Vec::new())
-    );
-    assert_eq!(
-        open_over_blocks(&["m2"], &[leaf(&[])], &["m3"]),
-        Vec::<String>::new()
-    );
 }
 
 #[test]
@@ -1043,7 +969,6 @@ fn two_blocks_each_with_its_fill_that_overlap_are_found() {
         block: Block {
             name,
             cell: "child",
-            opened: &[],
         },
         bbox: r(x, 0, x + 30_000, 30_000),
         transform: t(x, 0, 0, false),
@@ -1074,25 +999,5 @@ fn two_blocks_each_with_its_fill_that_overlap_are_found() {
         Ok(vec![
             "X1 (child) and X2 (child) overlap, each with its own fill".to_owned()
         ])
-    );
-}
-
-#[test]
-fn a_block_that_draws_nothing_and_fills_a_layer_left_open_is_found() {
-    // fill_exclusion_test.py's `EmptyBlockTest.test_open_over_blocks`: a
-    // block that draws nothing, X1 (empty), its parent leaving m1 open, on
-    // a PDK that fills m1 and m2: found, in its words.
-    let empty = [Block {
-        name: "X1",
-        cell: "empty",
-        opened: &[],
-    }];
-    assert_eq!(
-        open_over_blocks(&["m1"], &empty, &["m1", "m2"]),
-        vec![
-            "it leaves m1 open, but X1 (empty) has its own fill on m1, which what places this \
-             cell could route over: leave it open in X1 too (Layout.leave_open), or not here"
-                .to_owned()
-        ]
     );
 }

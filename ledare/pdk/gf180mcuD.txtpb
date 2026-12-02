@@ -1340,6 +1340,11 @@ layout {
     # (libs.tech/klayout/tech/pymacros/cells/draw_cap_mim.py, `l_mk_w`, and
     # klayout_api_cells/draw_cap_mim.py, `mim_l_mk_width`).
     length_marker { layer: "mim_l_mk" depth_nm: 100 }
+    # MIMTM.11: the bottom plates of several MIM capacitors may be shared as
+    # long as the top plates on one Metal4 add up to no more than MIMTM.8b's
+    # 100 x 100 um^2, which mim_b.rb checks on each merged Metal4 that
+    # touches FuseTop (`with_area(10_000, nil)`, FuseTop's area over 10,000).
+    shared_plate { rule: "MIMTM.11" top_plate_area_nm2: 10000000000 }
   }
 }
 

@@ -174,12 +174,10 @@ pub struct Block<'t> {
 }
 
 /// `fill_exclusion::over_reserved`'s findings over the assembled cell together
-/// with each block's box and open layers reused by `blocks_fill`'s remaining
-/// checks.
+/// with each block's box reused by `blocks_fill`'s remaining checks.
 struct AssembledOverReserved {
     problems: Vec<String>,
     boxes: Vec<Rect>,
-    opened: Vec<Vec<String>>,
 }
 
 /// The cell assembled with the subcells that it places (`_assembled`): its
@@ -855,22 +853,20 @@ impl Finishing<'_, '_> {
     }
 
     /// `fill_exclusion::over_reserved` over `assembled` (`blocks_fill`'s first
-    /// check), returning its problems together with the blocks' boxes and open
-    /// layers that `blocks_fill`'s remaining checks reuse.
+    /// check), returning its problems together with the blocks' boxes that
+    /// `blocks_fill`'s remaining checks reuse.
     fn assembled_over_reserved(
         &self,
         assembled: &Assembled<'_>,
         rings: &[(&str, i64)],
     ) -> Result<AssembledOverReserved, Stop> {
-        // over_reserved: each block's box, its open layers, its transform,
-        // its cell's shapes, flat, in its cell, and its pins where they are.
+        // over_reserved: each block's box, its transform, its cell's
+        // shapes, flat, in its cell, and its pins where they are.
         let mut boxes = Vec::new();
-        let mut opened = Vec::new();
         let mut flats: Vec<Vec<(String, Rect)>> = Vec::new();
         let mut pins: Vec<Vec<(String, Rect)>> = Vec::new();
         for b in &assembled.blocks {
             boxes.push(self.block_box(b)?);
-            opened.push(cells::opened(b.tree, b.at));
             let mut flat = Vec::new();
             for item in b.tree.flat(b.at) {
                 let item = item.map_err(|_| self.overflow())?;
@@ -887,10 +883,6 @@ impl Finishing<'_, '_> {
             }
             pins.push(placed);
         }
-        let opened_ref: Vec<Vec<&str>> = opened
-            .iter()
-            .map(|o| o.iter().map(String::as_str).collect())
-            .collect();
         let flats_ref: Vec<Vec<(&str, Rect)>> = flats
             .iter()
             .map(|f| f.iter().map(|(l, r)| (l.as_str(), *r)).collect())
@@ -907,7 +899,6 @@ impl Finishing<'_, '_> {
             .map(|(k, b)| fill_exclusion::Block {
                 name: b.name,
                 cell: names[k],
-                opened: &opened_ref[k],
             })
             .collect();
         let reserving: Vec<fill_exclusion::Reserving<'_>> = (0..blocks.len())
@@ -935,16 +926,23 @@ impl Finishing<'_, '_> {
             .iter()
             .map(String::as_str)
             .collect();
-        // Each MIM capacitor's top plate's layer and its bottom plate's,
-        // whose metal stays held within a block that draws the capacitor.
-        let plates: Vec<(&str, &str)> = self
+        // Each MIM capacitor whose merged bottom plate a rule caps, its top
+        // plate's layer, its bottom plate's and the rule, whose bottom
+        // plate's metal stays held within a block that draws the capacitor.
+        let plates: Vec<fill_exclusion::Plate<'_>> = self
             .inputs
             .tech
             .pdk()
             .layout
             .capacitors
             .iter()
-            .map(|c| (c.plate.as_str(), c.bottom.as_str()))
+            .filter_map(|c| {
+                c.shared_plate.as_option().map(|s| fill_exclusion::Plate {
+                    plate: c.plate.as_str(),
+                    bottom: c.bottom.as_str(),
+                    rule: s.rule.as_str(),
+                })
+            })
             .collect();
         let problems = fill_exclusion::over_reserved(&cell, &reserving, rings, &crossed, &plates)
             .map_err(|o| match o {
@@ -956,11 +954,7 @@ impl Finishing<'_, '_> {
                 "a coordinate past the 64 bits that a Rect or a Transform holds",
             ),
         })?;
-        Ok(AssembledOverReserved {
-            problems,
-            boxes,
-            opened,
-        })
+        Ok(AssembledOverReserved { problems, boxes })
     }
 
     /// `fill_exclusion::over_reserved` over the cell assembled with its
@@ -982,12 +976,7 @@ impl Finishing<'_, '_> {
         let AssembledOverReserved {
             mut problems,
             boxes,
-            opened,
         } = self.assembled_over_reserved(&assembled, &rings)?;
-        let opened_ref: Vec<Vec<&str>> = opened
-            .iter()
-            .map(|o| o.iter().map(String::as_str).collect())
-            .collect();
         let names: Vec<&str> = assembled.blocks.iter().map(|b| b.tree.name(b.at)).collect();
         let blocks: Vec<fill_exclusion::Block<'_>> = assembled
             .blocks
@@ -996,13 +985,8 @@ impl Finishing<'_, '_> {
             .map(|(k, b)| fill_exclusion::Block {
                 name: b.name,
                 cell: names[k],
-                opened: &opened_ref[k],
             })
             .collect();
-        let open = cells::opened_of(&self.drawing.cell.open_layers);
-        let open: Vec<&str> = open.iter().map(String::as_str).collect();
-        let filled: Vec<&str> = rings.iter().map(|(l, _)| *l).collect();
-        problems.extend(fill_exclusion::open_over_blocks(&open, &blocks, &filled));
         let areas = self.area_words();
         let mut stated: Vec<Vec<Rect>> = Vec::new();
         if !areas.is_empty() {

@@ -95,8 +95,8 @@ pub fn object_named_unheld() -> lowering::Request {
     case.request(&graph, Some(objects), &[])
 }
 
-/// An object at R1's box that stands for no layer, a row of cells' bound
-/// where every cell leaves every layer open, "A.open".
+/// An object at R1's box that stands for no layer, as a row of cells' bound
+/// of no layer would, "A.open".
 pub fn open_object(case: &Prepared) -> placed::Object {
     placed::Object {
         name: "A.open".into(),

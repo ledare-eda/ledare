@@ -175,8 +175,8 @@ pub(crate) fn pieces(rects: &[Rect]) -> Vec<usize> {
 }
 
 /// Of `shapes`, each one's wide space, 0 where it is of no wide metal, the
-/// space that its object keeps on its layer where its cell leaves the layer
-/// open ([`crate::instances::Open`]): on a layer with a
+/// space that its object keeps on its layer, of `m1` to `m5` or a cut between
+/// them ([`crate::instances::Open`]): on a layer with a
 /// wide-metal rule (`Layer.wide_width_nm`), a piece of the shapes, those
 /// that touch or overlap one another, corner to corner too, is wide metal
 /// where its box spans [`wide_from`] or more both ways, and each of its

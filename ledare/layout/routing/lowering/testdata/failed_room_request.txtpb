@@ -966,6 +966,7 @@ request {
         space_nm: 1200
         length_marker { layer: "mim_l_mk" depth_nm: 100 }
         plate_reach_nm: 1060
+        shared_plate { rule: "MIMTM.11" top_plate_area_nm2: 10000000000 }
       }
       fill_exclusion: "ndmy"
       relaxed_line_width_percent: 10

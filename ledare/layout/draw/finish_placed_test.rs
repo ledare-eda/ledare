@@ -12,8 +12,7 @@
 //!   its piece count, and refuses mixing `--connectivity` with `--records` or
 //!   finishing output flags.
 //! - Finishing mode: matches `draw`'s five output files byte for byte, rejects
-//!   a broken shape with its connectivity/pin-coverage diagnostic, expands
-//!   `open_layers` via `draw_lowering::applied::open_layers`, finishes a
+//!   a broken shape with its connectivity/pin-coverage diagnostic, finishes a
 //!   rowless cell without `--declarations`, refuses mixing `--records` with
 //!   finishing flags, and refuses a flag passed where a value is expected.
 
@@ -24,9 +23,7 @@ use buffa::{EnumValue, Message, MessageField};
 use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
-use cell_rust_proto::ledare::{
-    Cell, Geometry, Library, OpenLayers, Pin, Placement, Rect, Shape, cell, shape,
-};
+use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Placement, Rect, Shape, cell, shape};
 use circuit_rust_proto::ledare::{
     Device, Module, Mosfet, Netlist, Package, Polarity, Port, device, module, port,
 };
@@ -772,77 +769,6 @@ fn refuses_flag_consumed_as_missing_value() {
     assert!(
         !dir.join("--cells").exists(),
         "must not write a file named --cells"
-    );
-}
-
-#[test]
-fn expands_open_layers_on_rowless_cell() {
-    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("open_layers");
-    let mut placed = Placed::decode_from_slice(&std::fs::read(&placed_path).expect("read placed"))
-        .expect("decode Placed");
-    placed
-        .cell
-        .get_or_insert_default()
-        .open_layers
-        .push(OpenLayers {
-            layers: vec!["m3".to_string(), "m1".to_string()],
-            why: "wires run over it".to_string(),
-            ..Default::default()
-        });
-    let opened_path = dir.join("opened.binpb");
-    std::fs::write(&opened_path, placed.encode_to_vec()).expect("write opened Placed");
-    let cells_path = dir.join("cells.binpb");
-
-    run_ok(
-        &runfile("FINISH_PLACED"),
-        &[
-            format!("--placed={}", opened_path.display()),
-            format!("--circuit-in={}", circuit_path.display()),
-            format!("--pdk-descriptor={}", pdk.display()),
-            format!("--cells={}", cells_path.display()),
-        ],
-        "finish_placed open_layers",
-    );
-    let library = Library::decode_from_slice(&std::fs::read(&cells_path).expect("read cells"))
-        .expect("decode Library");
-    let top = library
-        .cells
-        .iter()
-        .find(|c| c.name == library.top)
-        .expect("top cell");
-    let geom = match &top.body {
-        Some(cell::Body::Geometry(g)) => g,
-        other => panic!("expected geometry, got {other:?}"),
-    };
-    assert_eq!(geom.open_layers.len(), 1);
-    assert_eq!(
-        geom.open_layers[0].layers,
-        vec!["li".to_string(), "m1".to_string(), "m3".to_string()]
-    );
-    assert_eq!(geom.open_layers[0].why, "wires run over it");
-
-    // Unknown layer is refused in leave_open's words.
-    placed.cell.get_or_insert_default().open_layers = vec![OpenLayers {
-        layers: vec!["bogus".to_string()],
-        why: "invalid".to_string(),
-        ..Default::default()
-    }];
-    let bad_path = dir.join("bad_open.binpb");
-    std::fs::write(&bad_path, placed.encode_to_vec()).expect("write bad Placed");
-    let bad = Command::new(runfile("FINISH_PLACED"))
-        .args([
-            format!("--placed={}", bad_path.display()),
-            format!("--circuit-in={}", circuit_path.display()),
-            format!("--pdk-descriptor={}", pdk.display()),
-            format!("--cells={}", dir.join("bad.cells.binpb").display()),
-        ])
-        .output()
-        .expect("run finish_placed on bogus open layer");
-    assert_eq!(bad.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&bad.stderr);
-    assert!(
-        stderr.contains("leave_open: sky130A draws no bogus"),
-        "expected leave_open refusal, got: {stderr}"
     );
 }
 

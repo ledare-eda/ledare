@@ -63,6 +63,6 @@ fn a_column_across_a_subcells_empty_interior_lowers() {
 }
 
 #[test]
-fn a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers() {
-    expansion_e5::run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers();
+fn a_column_over_a_block_of_a_subcell_lowers() {
+    expansion_e5::run_a_column_over_a_block_of_a_subcell_lowers();
 }

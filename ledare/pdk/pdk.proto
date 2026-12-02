@@ -566,12 +566,11 @@ message FillLayer {
   // as, so that each square is a floating net with its capacitances; empty
   // for fill that extraction leaves out (dummy diffusion and poly).
   string extracted_as = 2;
-  // The drawn layer that this fills, a Layer's name ("m1", "diff"), which
-  // a block may leave open (`Layout.leave_open`).
+  // The drawn layer that this fills, a Layer's name ("m1", "diff").
   string layer = 3;
   // A layer that the generator keeps this fill out of, which the fill
-  // draws while the generator runs and never in the layout: over the box
-  // of a block that leaves `layer` open, and as a ring inside the box,
+  // draws while the generator runs and never in the layout: as a ring
+  // inside a block's box,
   // `edge_nm` wide, so that whatever stands outside the box, a parent's
   // or a neighbour's shapes or the areas that they keep fill out of, is
   // as far from the block's own fill as the generator keeps its fill from
@@ -610,9 +609,9 @@ message FillMark {
   // kept the fill out: a mark that the PDK's layer table doesn't define,
   // which no foundry should see.
   bool stripped = 3;
-  // The drawn layers whose fill the mark keeps out (FillLayer.layer): a
-  // block that leaves them open draws no such mark. None for an outline,
-  // which every block draws.
+  // The drawn layers whose fill the mark keeps out (FillLayer.layer),
+  // which every block marks over its box. None for an outline, which every
+  // block draws too.
   repeated string keeps = 4;
 }
 
@@ -1049,9 +1048,11 @@ message CapacitorLayout {
   // Between the top plates of parallel devices (a multiplier), which share
   // a bottom plate.
   int64 plate_space_nm = 8;
-  // From the bottom plate to other nets' shapes on its metal; where
-  // `plate_reach_nm` is set, from the plate as the decks grow it to every
-  // other shape of its metal, its own net's included.
+  // From the bottom plate to every shape on its metal, whatever its net,
+  // but one that the lowering's proof takes as one conductor with the plate,
+  // as a wire joined to it; where `plate_reach_nm` is set, from the plate as
+  // the decks grow it to every other shape of its metal, its own net's
+  // included.
   int64 space_nm = 9;
   // The top plate must not straddle these layers: their shapes are
   // disjoint from it (abutment allowed), or enclose it, whatever their net.
@@ -1070,6 +1071,29 @@ message CapacitorLayout {
   // mim_b.rb). The same plate bounds where MIMTM.2 asks 0.4 um of Metal4
   // around a Via4.
   int64 plate_reach_nm = 12;
+  // The most top plate that one bottom plate may hold where the bottom
+  // plates of several capacitors are one piece of `bottom`'s metal, and the
+  // rule that caps it, which the decks check on the merged metal; unset
+  // where no rule caps a merged bottom plate. GF180MCU's MIMTM.11 caps it at
+  // MIMTM.8b's 10,000 um^2 of FuseTop on one Metal4 (the PDK's mim_b.rb);
+  // SKY130 has no such rule, its capm.12 capping each top plate alone. Where
+  // it is set, a parent's metal of `bottom` over a placed block that draws
+  // the capacitor, inside the block's box beyond the ring at its edge that
+  // its fill keeps clear (on GF180MCU's Metal4, 6 um), stands only on the
+  // block's own shapes and pins, which `finish` checks
+  // (layout/finish/fill_exclusion.rs, `over_reserved`). A parent's shape
+  // within that ring isn't held, so a join of two bottom plates there, as
+  // through pins at the block's edge, is the decks' to find.
+  SharedPlateLimit shared_plate = 13;
+}
+
+// The most top plate on one merged bottom plate (`CapacitorLayout.shared_plate`).
+message SharedPlateLimit {
+  // The rule's name, as the PDK's deck reports it: "MIMTM.11".
+  string rule = 1;
+  // The most top plate's area on one piece of bottom plate's metal, in
+  // nm^2: 10,000 um^2, 10000000000.
+  int64 top_plate_area_nm2 = 2;
 }
 
 // A strip inside a MIM capacitor's top plate, along its edge at the start

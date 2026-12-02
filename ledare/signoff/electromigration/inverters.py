@@ -63,7 +63,7 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
 # of its bulk, its gates joined on one wire between the rows and its drains
 # on y's column, a's and y's pins columns on m3 up to the top edge, and
 # vdd's and vss's from the bottom edge to the top, landed on their rails,
-# leaving m3 and m4 open to a parent's wires over it.
+# under a parent's wires over it on m3 and m4.
 inverter_layout = placed_rows.layout(inverter, "inverter.stk")
 
 

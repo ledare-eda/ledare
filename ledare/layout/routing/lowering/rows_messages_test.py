@@ -143,7 +143,7 @@ class RowsMessagesTest(unittest.TestCase):
         # A row of cells written by hand (testdata/cells.txtpb): its
         # cells' pins as contacts, a rail lying across and one upright
         # after a quarter turn, which the contact says (`upright`), its
-        # cells' shapes on an open layer, objects of one layer with spaces
+        # cells' shapes on a routing metal, objects of one layer with spaces
         # of their own; but its bound's cells' boxes (`Object.cells`), which
         # the layout view draws and the lowering doesn't read.
         written = text_format.Parse(CELLS.read_text(), placed_pb2.Rows())

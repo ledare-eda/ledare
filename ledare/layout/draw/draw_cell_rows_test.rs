@@ -32,7 +32,7 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    Cell, Geometry, Library, OpenLayers, Pin, Shape, cell, shape::Source as ShapeSource,
+    Cell, Geometry, Library, Pin, Shape, cell, shape::Source as ShapeSource,
 };
 use child_cells::{Child, Children};
 use circuit_rust_proto::ledare::{
@@ -313,11 +313,6 @@ fn draw_inverter_cell(pdk_env: &str, w_um: i64) -> (Module, Library, Vec<u8>) {
 
     let expanded = Expanded {
         graph: MessageField::some(inverter_graph()),
-        open_layers: vec![OpenLayers {
-            layers: vec!["m3".into(), "m4".into()],
-            why: "a parent routes over it on m4 and lands on its pins on m3".into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     let said = Said {
@@ -504,7 +499,6 @@ fn hand_cell(
     tech: &Tech,
     name: &str,
     ports: &[(&str, &[(&str, Rect)])],
-    open_layers: &[&str],
 ) -> (Module, Library, Vec<u8>) {
     let core = tech
         .pdk()
@@ -572,11 +566,6 @@ fn hand_cell(
         body: Some(cell::Body::Geometry(Box::new(Geometry {
             shapes,
             pins,
-            open_layers: vec![OpenLayers {
-                layers: open_layers.iter().map(|s| (*s).into()).collect(),
-                why: "test".into(),
-                ..Default::default()
-            }],
             ..Default::default()
         }))),
         ..Default::default()
@@ -1280,7 +1269,6 @@ fn a_solve_that_widens_the_gap_moves_the_cells_pins_and_metal() {
         &tech,
         "upper",
         &[("y", &[("m3", pin_rect)]), ("w", &[("m3", bar_rect)])],
-        &["m1", "m2", "m3", "m4"],
     );
     let m2_w = tech.width("m2").expect("m2 width");
     let (floor_mod, floor_lib, floor_bytes) = hand_cell(
@@ -1293,7 +1281,6 @@ fn a_solve_that_widens_the_gap_moves_the_cells_pins_and_metal() {
                 ("m2", Rect::new(100, 600 - m2_w, 2100, 600)),
             ],
         )],
-        &["m2", "m3", "m4"],
     );
 
     let make_stacked = |tag: &str| {
@@ -1607,7 +1594,6 @@ fn a_row_of_mim_cells_gives_the_lowering_its_spaces_between_layers() {
             ("t", &[("capm", Rect::new(0, 0, 2000, 2000))]),
             ("b", &[("m3", Rect::new(-140, -140, 2140, 2140))]),
         ],
-        &[],
     );
     let parent = Module {
         name: "capped".into(),

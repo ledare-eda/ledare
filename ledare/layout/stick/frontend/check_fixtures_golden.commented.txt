@@ -1077,21 +1077,6 @@ listed: layer_sets.stk:19:17: `pair`'s gate straps of "inp" in its left half has
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-== leave_open.stk
-passes on: 
-leave_open.stk:19:9: "m3" is left open twice: name each layer once, in one `leave_open` (in gf180mcuD, sky130A)
-        leave_open("m3", "m3", why = "a layer named twice in one statement"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-leave_open.stk:20:9: the PDK draws no "m9" (in gf180mcuD, sky130A)
-        leave_open("m9", "poly", why = "a layer that the PDK doesn't draw"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-leave_open.stk:21:9: this `leave_open` names no layer (in gf180mcuD, sky130A)
-        leave_open(why = "no layer"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-leave_open.stk:23:9: "m4" is left open twice: name each layer once, in one `leave_open` (in sky130A)
-        leave_open("m4", "m5", why = "m4 a second time, on sky130A alone", when = sky130),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 == listed.stk
 passes on: gf180mcuD, sky130A
 listed: listed.stk:17:44: "outn" at `outn_left` on `high` has no image under the symmetry statement at line 27 that compares it (in gf180mcuD, sky130A)

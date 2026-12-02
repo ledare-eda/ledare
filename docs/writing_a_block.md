@@ -1031,14 +1031,6 @@ layout(
     ],
     statements = [
         abut("left", "right"),
-        leave_open(
-            "m3",
-            "m4",
-            why = """
-                a chain of inverters, the buffer's, runs its supplies and its stages' joins over
-                them on m3 and m4
-            """,
-        ),
         single_cuts(["vdd"], when = gf180),
         single_cuts(["a", "vdd"], when = sky130 and well_tap),
     ],
@@ -1074,12 +1066,11 @@ layout(
   parent may abut the cell there, and the rails of cells abutted there meet
   where they stand at one height (see
   [Cells that abut their neighbours](layout.md#cells-that-abut-their-neighbours));
-  `leave_open("m3", "m4", why = ...)` leaves those layers to a parent, its own
-  fill drawing none there, as the buffer routes over it, though a parent may
-  route over a block on any of `m1` to `m5`, where its fill gives way, and the
-  statement is to go (see [Fill](layout.md#fill)); `single_cuts` keeps one cut
-  at the vias of those nets, whose reasons the exceptions file gives.
-  [stick_format.md](stick_format.md) defines every word.
+  `single_cuts` keeps one cut at the vias of those nets, whose reasons the
+  exceptions file gives. The cell states nothing for the buffer, which routes
+  over it on m3 and m4, where its fill gives way in the buffer's layout (see
+  [Fill](layout.md#fill)). [stick_format.md](stick_format.md) defines every
+  word.
 
 The lowering sizes and places the wires by the PDK's rules on the placed rows,
 and a diagram that it can't draw fails at the diagram's places.
@@ -2380,9 +2371,10 @@ layout(
   `mid`: the first inverter's `y` and the second's `a`. A wire on `m4` lands on
   each pin by a via up from its layer, whose pad the pin holds, so a block whose
   pins a parent lands on draws them a pad wide; the inverter's are `m3` columns
-  that reach its top edge, or span its height, and that leave `m3` and `m4` open
-  over it for the buffer's tracks. `to = ["left", "right"]` and `pin = True`
-  make a port's wire span the cell, its pin.
+  that reach its top edge, or span its height, under the buffer's tracks over
+  it, where its fill gives way to them in the buffer's layout.
+  `to = ["left", "right"]` and `pin = True` make a port's wire span the cell,
+  its pin.
 - The tracks keep their written order, top to bottom, which the lowering doesn't
   change, and a wire stands where every pin that it lands on reaches. A diagram
   reads no child's height, so the order is chosen from the parameters by a
@@ -2655,28 +2647,26 @@ its 6 transistors, adding at most 4.0 mΩ a terminal", and the block's own fill,
 the PDK's generator's, as the descriptor names it, "and with its own fill, 196
 squares of SkyWater's Magic fill style, its coarser passes kept from the metals
 beside, Ledare's choice, extracted as floating metal and taken out exactly as
-the couplings that they add", the layers that the block leaves open, "and
-without the fill or wiring over it on m3 and m4, which it leaves open to what
-places it", and where the PDK asks for no exclusion, Ledare's reading of the
-areas that the block states, "and its fill kept out of 1 stated area by
-SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks for
-them" ([layout.md](layout.md#fill)); and before layout, on a PDK whose models
-have the stress of the diffusion's length, as sky130A's do, which a schematic's
-transistors lack, "before layout, without the PDK's stress from the diffusion's
-length"; on gf180mcuD, where Ledare estimates the stress, "before layout,
-without Ledare's rough estimate of the diffusion's stress; after layout, with
-... and with Ledare's rough estimate of the diffusion's stress, from SKY130's
-coefficients". A line whose check holds one of Ledare's estimates of a check's
-figure is rated against it, "Well bias: OK, against Ledare's rough estimate", or
-in part, "Voltages: gate and channel: Not OK, V_GB against Ledare's rough
-estimate", Not OK so only where an item that the estimate holds falls short, and
-what checked it is the estimate, with why the PDK has none: such a line is held
-to a figure that Ledare chose (`ledare/pdk/<pdk>_estimates.txtpb`), not the
-foundry's sign-off, as the table's introduction says wherever one is; declined,
-it is Unchecked, with the reason; overridden, "against the block's own figure,
-in place of Ledare's estimate", with both figures and the reason. The voltage
-check keeps the one `voltages` key in the exceptions file and renders separate
-rows:
+the couplings that they add", and where the PDK asks for no exclusion, Ledare's
+reading of the areas that the block states, "and its fill kept out of 1 stated
+area by SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks
+for them" ([layout.md](layout.md#fill)); and before layout, on a PDK whose
+models have the stress of the diffusion's length, as sky130A's do, which a
+schematic's transistors lack, "before layout, without the PDK's stress from the
+diffusion's length"; on gf180mcuD, where Ledare estimates the stress, "before
+layout, without Ledare's rough estimate of the diffusion's stress; after layout,
+with ... and with Ledare's rough estimate of the diffusion's stress, from
+SKY130's coefficients". A line whose check holds one of Ledare's estimates of a
+check's figure is rated against it, "Well bias: OK, against Ledare's rough
+estimate", or in part, "Voltages: gate and channel: Not OK, V_GB against
+Ledare's rough estimate", Not OK so only where an item that the estimate holds
+falls short, and what checked it is the estimate, with why the PDK has none:
+such a line is held to a figure that Ledare chose
+(`ledare/pdk/<pdk>_estimates.txtpb`), not the foundry's sign-off, as the table's
+introduction says wherever one is; declined, it is Unchecked, with the reason;
+overridden, "against the block's own figure, in place of Ledare's estimate",
+with both figures and the reason. The voltage check keeps the one `voltages` key
+in the exceptions file and renders separate rows:
 
 - `Voltages: supply`: the use's highest supply against each device class.
 - `Voltages: gate and channel`: V_GS, V_GD, V_GB and V_DS at the DC states and

@@ -46,9 +46,9 @@
 //! own coordinates, and with the cuts that no via of the routing may draw
 //! on its metal or on metal of its layer joined to it ([`no_cuts`]), its
 //! shapes at every depth, and those on the
-//! layers that it leaves open ([`open_layers`]: those that
-//! `Layout.leave_open` names, and each cut between two of them), each with
-//! the space that other shapes on its layer keep from it. Its shapes' nets
+//! layers that a row reads a cell's own shapes on ([`object_layers`]: the
+//! routing's metals, and each cut between two of them), each with the
+//! space that other shapes on its layer keep from it. Its shapes' nets
 //! are the layout's that its instance joins them to, or, of a net within
 //! the cell, the net's path, "X1/n", "X1/X3/n" one level further down, read
 //! through the modules that the request gives (`PlaceRequest.modules`).
@@ -177,8 +177,9 @@ pub struct Pin {
     pub scope: String,
 }
 
-/// A placed cell's shape on a layer that it leaves open ([`open_layers`]:
-/// `m1` to `m5` among them, in every cell), where the row puts it, on the
+/// A placed cell's shape on a layer that a row reads its cells' own shapes
+/// on ([`object_layers`]: `m1` to `m5` and the cuts between them), where
+/// the row puts it, on the
 /// layout's net, and the space that other shapes on its layer keep from it
 /// (`spacing::obstacles_of`): its layer's drawn space, a wide metal's at
 /// its width, or a MIM capacitor's bottom plate's; a wide metal's where it
@@ -251,9 +252,8 @@ impl Side {
 /// A cell of a row of cells as placed: its instance, its cell (its
 /// module's name), its placement, its box, its pins in its cell's order,
 /// its shapes at every depth on the layout's nets, in the order of its
-/// cell's shapes and placements, those on the layers that it leaves open,
-/// in that order, and those layers, cuts between two of them among them
-/// ([`open_layers`]); and the edges of its box, where it stands, at which
+/// cell's shapes and placements, those on the layers that a row reads its
+/// cells' own shapes on ([`object_layers`]), in that order; and the edges of its box, where it stands, at which
 /// its cell states that it abuts its neighbours (`Geometry.abutting`, its
 /// own edges where its placement puts them), at which a neighbour that
 /// abuts it too stands edge to edge with it; and the `exclude_fill` group
@@ -272,7 +272,6 @@ pub struct Placed {
     pub pins: Vec<Pin>,
     pub shapes: Vec<Shape>,
     pub open: Vec<Open>,
-    pub opened: BTreeSet<String>,
     pub abutting: BTreeSet<Side>,
     pub fill: Option<usize>,
     pub matched: Vec<MatchedGroup>,
@@ -788,18 +787,17 @@ fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
 /// blocks route on (`LayoutRules.metals`, `m1` to `m5` on both PDKs), over
 /// which a parent routes on any block, its fill giving way under the
 /// parent's metal (decisions/layout_library.md, "A placed block's fill
-/// gives way to the metal that its placers draw over it, ..."); the layers
-/// that it states open, `stated` (`Layout.leave_open`); and each cut of the
-/// PDK that joins only layers among them. The one set by which a row of
-/// cells' bound stands for the rest ([`bound_layers`]) and its cells'
-/// shapes on these are objects, a cut's among them.
-pub fn open_layers(tech: &Tech, stated: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut found = stated.clone();
-    found.extend(tech.pdk().layout.metals.iter().cloned());
-    let open = found.clone();
+/// gives way to the metal that its placers draw over it, ..."); and each
+/// cut of the PDK that joins only layers among them. The one set by which
+/// a row of cells' bound stands for the rest ([`bound_layers`]) and its
+/// cells' shapes on these are objects, a cut's among them, the same in
+/// every cell.
+pub fn object_layers(tech: &Tech) -> BTreeSet<String> {
+    let mut found: BTreeSet<String> = tech.pdk().layout.metals.iter().cloned().collect();
+    let metals = found.clone();
     for cut in &tech.pdk().layout.cuts {
         let mut joined = cut.below.iter().chain(std::iter::once(&cut.above));
-        if joined.all(|layer| open.contains(layer)) {
+        if joined.all(|layer| metals.contains(layer)) {
             found.insert(cut.name.clone());
         }
     }
@@ -842,15 +840,13 @@ pub fn oriented(mirrored: bool, turn: i64) -> Transform {
 
 /// A cell of the row in its own coordinates, its module's name, its shapes
 /// at every depth on the layout's nets, its pins with their ports and the
-/// drawings that drew them (cell.proto's `Pin.scope`), its box
-/// and the layers that it leaves open, as it states them; and the records
+/// drawings that drew them (cell.proto's `Pin.scope`) and its box; and the records
 /// of the blocks that it holds ([`crate::matched`]), in its coordinates.
 struct Own {
     cell: String,
     shapes: Vec<Shape>,
     pins: Vec<(String, Shape, String)>,
     bbox: Rect,
-    opened: BTreeSet<String>,
     abutting: BTreeSet<Side>,
     matched: Vec<MatchedGroup>,
     channels: Vec<PlacedChannels>,
@@ -1247,11 +1243,6 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
             p.scope.clone(),
         ));
     }
-    let opened = geometry
-        .open_layers
-        .iter()
-        .flat_map(|o| o.layers.iter().cloned())
-        .collect();
     let abutting = geometry
         .abutting
         .iter()
@@ -1266,7 +1257,6 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         shapes: found.shapes,
         pins,
         bbox,
-        opened,
         abutting,
         channels: records.placed_channels(),
         matched: records.groups,
@@ -1346,8 +1336,8 @@ pub fn declared_pairs(module: &Module) -> Vec<(String, String)> {
 }
 
 /// A cell of a row as it is to stand, before the row places it: its
-/// instance, its cell in its own coordinates, the layers that it leaves
-/// open ([`open_layers`]), the space that other shapes keep from each of its
+/// instance, its cell in its own coordinates, the layers on which the row
+/// reads its own shapes ([`object_layers`]), the space that other shapes keep from each of its
 /// shapes (`spacing::obstacles_of`) and the space that shapes of its own
 /// net keep ([`stacking::own_net_spaces`]), whether the row mirrors it and
 /// how far it turns it, that orientation at the origin, and its instance's
@@ -1355,6 +1345,7 @@ pub fn declared_pairs(module: &Module) -> Vec<(String, String)> {
 struct Standing {
     name: String,
     own: Own,
+    objects: BTreeSet<String>,
     spaces: Vec<i64>,
     net_spaces: Vec<i64>,
     mirrored: bool,
@@ -1375,7 +1366,7 @@ impl Standing {
         let open = shapes
             .iter()
             .zip(self.spaces.iter().zip(&self.net_spaces))
-            .filter(|(s, _)| own.opened.contains(&s.layer) && !s.net.is_empty())
+            .filter(|(s, _)| self.objects.contains(&s.layer) && !s.net.is_empty())
             .map(|(s, (&space, &net_space))| Open {
                 shape: s.clone(),
                 space,
@@ -1409,7 +1400,6 @@ impl Standing {
             pins,
             shapes,
             open,
-            opened: own.opened.clone(),
             abutting: own.abutting.iter().map(|s| s.placed(&transform)).collect(),
             fill: self.fill,
             matched: matched_moved(&own.matched, &|r: &Rect| transform.rect(r)),
@@ -2082,23 +2072,21 @@ pub fn drawn_in(
         // that it mirrors the pair about across the row's, so it is refused
         // for good (proposals/done/stick_hierarchy.md, "Symmetry across a
         // cut"); any other subcell turns a quarter as a child block's cell
-        // does, its pins, its bound and its open layers with it.
+        // does, its pins and its bound with it.
         if children.subcells.get(name).is_some_and(|s| s.paired) && turn % 180 != 0 {
             return Err(refused(format!(
                 "the subcell {name} is turned {turn}, {PAIRED_TURN}"
             )));
         }
-        // The layers that it leaves open, the metals and cuts between two
-        // of them among them, and the space that other shapes keep from
-        // each of its shapes, and shapes of its own net, which no turn
-        // changes ([`own_spaces`], [`stacking::own_net_spaces`]).
-        let mut own = own;
-        own.opened = open_layers(tech, &own.opened);
+        // The space that other shapes keep from each of its shapes, and
+        // shapes of its own net, which no turn changes ([`own_spaces`],
+        // [`stacking::own_net_spaces`]).
         let spaces = own_spaces(tech, least, &own.shapes)?;
         let net_spaces = stacking::own_net_spaces(tech, &own.shapes)?;
         standing.push(Standing {
             name: name.clone(),
             own,
+            objects: object_layers(tech),
             spaces,
             net_spaces,
             mirrored,
@@ -2162,7 +2150,8 @@ fn route_layers(tech: &Tech) -> Result<Vec<&str>> {
 /// the routing ([`route_layers`]) that the bound stands for (`stands`,
 /// [`bound_stands`]), as a sky130A cell's top plate's cut, `capm_via`, on
 /// via3's GDS layer, makes it stand for via3, the largest, over the layers
-/// that the cells don't leave open (`filled`, their shapes on those), of the
+/// on which the row reads no cell's own shapes (`filled`, their shapes on
+/// those), of the
 /// seam's space between that layer and the routing's ([`seams::space`]),
 /// the largest that any rule asks between them, whatever widths, nets or
 /// merging, with `drawn` the layers that the row's cells draw, less how far
@@ -2173,7 +2162,7 @@ fn route_layers(tech: &Tech) -> Result<Vec<&str>> {
 /// none on a layer where that is no more than the least that an order keeps
 /// a shape of the layer from a bound that stands for it, the layer's space
 /// against itself (`spacing::layer_space`). The bound stands for no metal
-/// of the routing, as every cell leaves `m1` to `m5` open ([`open_layers`]),
+/// of the routing ([`object_layers`]),
 /// and its cells' shapes there are objects of their own, each with its
 /// space ([`Open`]). A cut of the routing takes nothing of the cells' cuts
 /// of its own layer here, which the proof holds by the cut's space and the
@@ -2409,7 +2398,7 @@ fn no_cuts(
 }
 
 /// The other layers of the routing ([`route_layers`]) that an object of a
-/// cell's shape on `layer`, a layer that the cell leaves open, stands for,
+/// cell's shape on `layer`, one of [`object_layers`], stands for,
 /// each with its space of its own there (`Open::also`): each
 /// on `layer`'s GDS layer ([`seams::aliases`]), which the decks can't tell
 /// from it, as a sky130A top plate's cut, `capm_via`, is a via3 to them;
@@ -2455,16 +2444,13 @@ fn open_also(
 /// again (`met`).
 fn bounded(tech: &Tech, least: LeastRows, mut cells: Vec<Placed>) -> Result<Drawn> {
     let shapes: Vec<Shape> = cells.iter().flat_map(|c| c.shapes.clone()).collect();
-    // Each shape on a layer that its cell doesn't leave open, of every shape
-    // of the row's cells.
-    let opened = cells
-        .iter()
-        .flat_map(|c| std::iter::repeat_n(&c.opened, c.shapes.len()));
+    // Each shape on a layer that the row reads no cell's own shapes on, of
+    // every shape of the row's cells.
+    let objects = object_layers(tech);
     let filled: Vec<Shape> = shapes
         .iter()
-        .zip(opened)
-        .filter(|(s, opened)| !opened.contains(&s.layer))
-        .map(|(s, _)| s.clone())
+        .filter(|s| !objects.contains(&s.layer))
+        .cloned()
         .collect();
     let owners: Vec<String> = cells
         .iter()
@@ -2473,7 +2459,7 @@ fn bounded(tech: &Tech, least: LeastRows, mut cells: Vec<Placed>) -> Result<Draw
     let owned: Vec<&str> = owners.iter().map(String::as_str).collect();
     let drawn: BTreeSet<&str> = shapes.iter().map(|s| s.layer.as_str()).collect();
     let bbox = devices::bounding(cells.iter().map(|c| c.bbox))?;
-    let layers = bound_stands(tech, &cells, &filled);
+    let layers = bound_stands(tech, &filled);
     let bound_spaces = bound_spaces(tech, least, &filled, &drawn, &bbox, &layers)?;
     let asks = cut_asks(tech, least, &drawn)?;
     let crosses = crosses(tech, least, &drawn)?;
@@ -2920,21 +2906,20 @@ pub fn met_no_cuts(
     Ok(())
 }
 
-/// The layers that a row of cells' bound stands for (`row.<name>`) by
-/// what its cells leave open, sorted: each conductor and each cut of the
-/// PDK that a cell of the row doesn't leave open ([`Placed::opened`], by
-/// [`open_layers`]), so that a layout's wire passes over the row on a layer
-/// that every cell of it leaves open, the routing's metals and the cuts
-/// between them among them, where the cells' own shapes are objects of
-/// their own, and nowhere else. None where every cell leaves every one
-/// open. [`Drawn::layers`] adds the layers that the decks can't tell from
-/// what the cells draw there.
-pub fn bound_layers(tech: &Tech, cells: &[Placed]) -> Vec<String> {
+/// The layers that a row of cells' bound stands for (`row.<name>`), sorted:
+/// each conductor and each cut of the PDK but those on which the row reads
+/// its cells' own shapes ([`object_layers`]), so that a layout's wire
+/// passes over the row on the routing's metals and the cuts between them,
+/// where the cells' own shapes are objects of their own, and nowhere else.
+/// [`Drawn::layers`] adds the layers that the decks can't tell from what
+/// the cells draw there.
+pub fn bound_layers(tech: &Tech) -> Vec<String> {
     let cuts = tech.pdk().layout.cuts.iter().map(|c| c.name.as_str());
+    let objects = object_layers(tech);
     let found: BTreeSet<&str> = tech
         .conducting()
         .chain(cuts)
-        .filter(|layer| cells.iter().any(|c| !c.opened.contains(*layer)))
+        .filter(|layer| !objects.contains(*layer))
         .collect();
     found.into_iter().map(str::to_string).collect()
 }
@@ -2945,9 +2930,9 @@ pub fn bound_layers(tech: &Tech, cells: &[Placed]) -> Vec<String> {
 /// ([`seams::aliases`], `filled` their shapes on those), which the decks
 /// can't tell from it, as a parent's via3 over a sky130A cell that draws
 /// its MIM top plate's cuts, `capm_via`, would be one of them, though the
-/// cell leaves via3 open.
-fn bound_stands(tech: &Tech, cells: &[Placed], filled: &[Shape]) -> Vec<String> {
-    let mut found: BTreeSet<String> = bound_layers(tech, cells).into_iter().collect();
+/// row reads its cells' own via3.
+fn bound_stands(tech: &Tech, filled: &[Shape]) -> Vec<String> {
+    let mut found: BTreeSet<String> = bound_layers(tech).into_iter().collect();
     let drawn: BTreeSet<&str> = filled.iter().map(|s| s.layer.as_str()).collect();
     for layer in drawn {
         for alias in seams::aliases(tech, layer) {

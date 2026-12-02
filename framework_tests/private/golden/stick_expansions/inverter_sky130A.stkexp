@@ -96,8 +96,6 @@ withins:
   left_end(pmos), y_pin, right_end(pmos)/y_pin/t_y_pmos-top: y_pin/t_y_pmos-top within row.pmos, by its points, labelled left_end(pmos), y_pin, right_end(pmos)
   left_end(nmos), y_pin, right_end(nmos)/y_pin/t_y_pmos-top: y_pin/t_y_pmos-top within row.nmos, by its points, labelled left_end(nmos), y_pin, right_end(nmos)
 abut: left, right
-leaves open:
-  m3, m4: a chain of inverters, the buffer's, runs its supplies and its stages' joins over them on m3 and m4
 provenance:
   a_pin.top: inverter.stk:13:17: the end of `a_pin` at the cell's top edge
   a_pin.bottom: inverter.stk:13:17: the end of `a_pin` at the cell's bottom edge

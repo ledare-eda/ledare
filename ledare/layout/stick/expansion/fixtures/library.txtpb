@@ -12,12 +12,11 @@
 #
 # stage, X1's and X2's, 2400 by 2400 nm: its vss and vdd m1 rails, 400 nm
 # across, along its bottom and its top, from its left edge to its right,
-# each a pin and so a rail; an m2 wire of its own net n, on a layer that it
-# fills; and m3 columns, each a pin from end to end and 400 nm wide, of a,
-# 1000 nm tall, and of y, two of 1200, the port's two pins, `.0` and `.1`,
-# each tall enough for two cuts of a via3 one above the other, on a layer
-# that it leaves open. It leaves m3 and m4 open, so that a parent's tracks
-# on m4 pass over it and land on its pins by via3.
+# each a pin and so a rail; an m2 wire of its own net n; and m3 columns,
+# each a pin from end to end and 400 nm wide, of a, 1000 nm tall, and of y,
+# two of 1200, the port's two pins, `.0` and `.1`, each tall enough for two
+# cuts of a via3 one above the other, on which a parent's tracks on m4 over
+# it land by via3.
 #
 # plug, X3's, 1600 by 2400 nm: an m1 pin of vss along its bottom, 400 nm
 # across, short of both its edges, so a terminal and no rail.
@@ -25,8 +24,7 @@
 # bar, X4's, 1600 by 2400 nm: an m2 rail of vss along its bottom, from its
 # left edge to its right.
 #
-# big, X5's, 30 by 30 um: two m2 pins of p deep inside it, and no m3, which
-# it fills: a parent's m3 over it is refused, though it lands on the pins.
+# big, X5's, 30 by 30 um: two m2 pins of p deep inside it, and no m3.
 #
 # tab, X6's, 1600 by 2400 nm: an m2 pin of vss along its bottom, short of
 # both its edges, so a terminal and no rail.
@@ -45,14 +43,13 @@
 # middle, its own mirror image across x.
 #
 # plank, XK's, 2400 by 2400 nm: one pin p on m3, 1200 nm across and 400
-# high, from near its left edge, and nothing else on m3, which it leaves
-# open, so a parent's m3 may stand over it beside the pin.
+# high, from near its left edge, and nothing else on m3, so a parent's m3
+# may stand over it beside the pin.
 #
 # strip, XS's and XU's, 2400 by 2400 nm, as the CDAC's columns: a pin s on
 # m3, 400 nm wide, from its bottom edge to its top, a pin h on m3, 400 nm
 # wide, short of both edges, a pin d on m3 above h, 400 nm square, at its
-# top edge alone, and m3 of o, no pin, beside them; it leaves m4 alone
-# open, so a parent's m3 over it stands on its own m3 alone.
+# top edge alone, and m3 of o, no pin, beside them.
 
 top: "stage"
 pdk: "gf180mcuD"
@@ -114,10 +111,6 @@ cells {
       layer: "m3"
       rect { x0: 1700 y0: 600 x1: 2100 y1: 1800 }
     }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
-    }
   }
 }
 cells {
@@ -138,10 +131,6 @@ cells {
       net: "vss"
       rect { x0: 0 y0: 2000 x1: 1600 y1: 2400 }
     }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
-    }
   }
 }
 cells {
@@ -161,10 +150,6 @@ cells {
       layer: "m1"
       net: "vss"
       rect { x0: 0 y0: 2000 x1: 1600 y1: 2400 }
-    }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
     }
   }
 }
@@ -196,10 +181,6 @@ cells {
       layer: "m2"
       rect { x0: 20000 y0: 15000 x1: 20400 y1: 15400 }
     }
-    open_layers {
-      layers: [ "m4" ]
-      why: "a parent's tracks run over it on m4 alone"
-    }
   }
 }
 cells {
@@ -219,10 +200,6 @@ cells {
       layer: "m1"
       net: "vss"
       rect { x0: 0 y0: 2000 x1: 1600 y1: 2400 }
-    }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
     }
   }
 }
@@ -274,10 +251,6 @@ cells {
       layer: "m3"
       rect { x0: 1600 y0: 400 x1: 2000 y1: 1000 }
     }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
-    }
   }
 }
 cells {
@@ -308,10 +281,6 @@ cells {
       layer: "m3"
       rect { x0: 1600 y0: 1600 x1: 2000 y1: 2000 }
     }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
-    }
   }
 }
 cells {
@@ -332,10 +301,6 @@ cells {
       layer: "m3"
       rect { x0: 1000 y0: 1000 x1: 1400 y1: 1400 }
     }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
-    }
   }
 }
 cells {
@@ -355,10 +320,6 @@ cells {
       net: "p"
       layer: "m3"
       rect { x0: 200 y0: 1000 x1: 1400 y1: 1400 }
-    }
-    open_layers {
-      layers: [ "m3", "m4" ]
-      why: "a parent's tracks run over it"
     }
   }
 }
@@ -404,10 +365,6 @@ cells {
       net: "d"
       layer: "m3"
       rect { x0: 1800 y0: 2000 x1: 2200 y1: 2400 }
-    }
-    open_layers {
-      layers: [ "m4" ]
-      why: "a parent's tracks run over it"
     }
   }
 }

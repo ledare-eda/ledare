@@ -1001,24 +1001,17 @@ mod subcells {
     }
 
     #[test]
-    fn a_placed_subcell_and_a_block_leave_every_routing_metal_open() {
-        // chain, a subcell whose units leave m3 and m4 open, and X4, a
-        // block's cell, which leaves nothing open: each, placed, leaves m1 to
-        // m5 open and the cuts between them, as a parent routes over a block
-        // on those and its fill gives way (`instances::open_layers`), but
-        // not li or mcon, and each of its shapes there of a net is an object
-        // of its own (`Placed::open`).
+    fn a_placed_subcell_and_a_block_have_their_routing_metals_as_objects() {
+        // chain, a subcell, and X4, a block's cell: each, placed, has its
+        // shapes of a net on m1 to m5 and the cuts between them, as a parent
+        // routes over a block on those and its fill gives way
+        // (`instances::object_layers`), but not on li or mcon, each an
+        // object of its own (`Placed::open`).
         let pdk = "sky130A";
         let routed = ["m1", "m2", "m3", "m4", "m5", "via1", "via2", "via3", "via4"];
         for (cells, names) in [(vec![chain(pdk)], ["chain"]), (Vec::new(), ["X4"])] {
             let found = among(pdk, "top", &cells, &cells_row(&names, &[], &[])).expect("placed");
             let placed = &found.cells[0];
-            for layer in routed {
-                assert!(placed.opened.contains(layer), "{names:?}: {layer}");
-            }
-            for layer in ["li", "mcon"] {
-                assert!(!placed.opened.contains(layer), "{names:?}: {layer}");
-            }
             let objects: Vec<&devices::Shape> = placed.open.iter().map(|o| &o.shape).collect();
             let expected: Vec<&devices::Shape> = placed
                 .shapes
@@ -1398,53 +1391,5 @@ mod subcells {
         let (cell, x, y) = &near["chain"];
         assert_eq!(far["chain"], (cell.clone(), *x, *y + 1000));
         assert_eq!(near["chain"].1, first["chain"].1);
-    }
-}
-
-#[test]
-fn a_bound_of_no_layer_says_so_in_its_message() {
-    // unit's cells leave every layer open: the row's bound stands for none,
-    // its layers empty and `no_layers` set; every other object's unset.
-    let pdk = crate::fixtures::descriptor("sky130A");
-    let tech = Tech::new(pdk.clone()).expect("the rules");
-    let mut unit = crate::fixtures::unit("sky130A");
-    let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) = unit.cells[0].body.as_mut()
-    else {
-        panic!("unit's geometry");
-    };
-    geometry.open_layers[0].layers = tech.conducting().map(str::to_string).collect();
-    let modules = crate::fixtures::cell_modules();
-    let row = Native::Instances(Instances {
-        left: vec!["X1".into()],
-        right: None,
-        name: Value::from("stages"),
-        mirrored: Vec::new(),
-        turned: Vec::new(),
-        source: None,
-    });
-    let request = message::PlaceRequest {
-        rules: MessageField::some(pdk),
-        declarations: MessageField::some(message::Declarations {
-            frames: vec![message::DeclaredFrame {
-                rows: vec![row_message(&row)],
-                ..Default::default()
-            }],
-            ..Default::default()
-        }),
-        circuit: MessageField::some(modules["top"].clone()),
-        cells: vec![unit],
-        modules: modules.into_values().filter(|m| m.name != "top").collect(),
-        ..Default::default()
-    };
-    let Some(message::place_result::Result::Placed(placed)) = place(&request).result else {
-        panic!("the row of cells is placed");
-    };
-    let rows = placed.rows.as_option().expect("rows");
-    for o in &rows.objects {
-        assert_eq!(o.no_layers, o.name == "row.stages", "{}", o.name);
-        if o.no_layers {
-            assert!(o.layers.is_empty() && o.spaces.is_empty());
-            assert_eq!(o.role, EnumValue::from(view::object::Role::BOUND));
-        }
     }
 }

@@ -462,9 +462,7 @@ def _ringed_with(work: Path, statement: str, nested: bool = False) -> Path:
     its `ringed`, a subcell of level 2, which states no gap."""
     if nested:
         text = _located(ARGUMENTS.nested).read_text()
-        statements = (
-            '            single_cuts(["d", "g", "s"]),\n            leave_open('
-        )
+        statements = '            single_cuts(["d", "g", "s"]),\n        ],\n    )\n\n\ndef held():'
         assert text.count(statements) == 1
         edited = work / "cut_nested.stk"
         edited.write_text(

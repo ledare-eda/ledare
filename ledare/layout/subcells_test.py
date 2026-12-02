@@ -35,7 +35,6 @@ from ledare.layout.cell import (
     Instance,
     NamedCut,
     NoMatchedEnclosuresStatement,
-    OpenLayersStatement,
     PartialSameMetalStatement,
     Pin,
     RelaxationStatement,
@@ -193,7 +192,6 @@ class FlattenTest(unittest.TestCase):
         sub.pin("n", "m1", Rect(0, 0, 2000, 460))
         # Of another size than the cell's own, so a dummy of its own.
         sub.dummy(_dummy(length_nm=500))
-        sub.open_layers = [OpenLayersStatement(("m3",), "open")]
         sub.top_to_bottom = True
         sub.abutting = frozenset({"top"})
         _records(sub, cut, via)
@@ -310,7 +308,6 @@ class FlattenTest(unittest.TestCase):
                 self.assertEqual(top.shapes[0].scope, "")
                 self.assertEqual([p.net for p in top.pins], ["n"])
                 self.assertEqual(top.pins[0].rect, Rect(-1000, 0, -500, 460))
-                self.assertEqual(top.open_layers, [])
                 self.assertFalse(top.top_to_bottom)
                 self.assertEqual(top.abutting, frozenset())
                 self.assertEqual([d.name for d in top.dummies], ["dummy1", "dummy2"])

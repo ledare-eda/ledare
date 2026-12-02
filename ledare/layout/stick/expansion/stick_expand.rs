@@ -7,8 +7,8 @@
 //! stick_format.md's "Each variant checks", and writes the graph that it
 //! makes on the rows, with each name's provenance, a binary
 //! `ledare.stick.Expanded` (expansion.proto), with the statements, the
-//! abutting edges, the pins' places and the layers left open that the
-//! caller states on the layout. Its rows, a binary `ledare.rows.Rows` (rows/placed.proto), are
+//! abutting edges and the pins' places that the caller states on the
+//! layout. Its rows, a binary `ledare.rows.Rows` (rows/placed.proto), are
 //! those that the rows' placement places from the variant's declarations,
 //! which `stick_declarations` writes, before any lowering widens a gap. Where the
 //! diagram fails in the variant, or the expansion refuses it on the rows,

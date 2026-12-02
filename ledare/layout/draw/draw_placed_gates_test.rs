@@ -21,7 +21,7 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    AllowUnrelatedConductors, Library, OpenLayers, Shape, cell, shape::Source as ShapeSource,
+    AllowUnrelatedConductors, Library, Shape, cell, shape::Source as ShapeSource,
 };
 use cell_tree::Tree;
 use child_cells::{Child, Children};
@@ -219,8 +219,8 @@ fn pair_module(tech: &Tech, name: &str, precise: bool) -> Module {
     }
 }
 
-/// Draws `pair` (M1, M2, M3) with `matched_free.txtpb`, leaving `m4` open so a
-/// parent may route/widen over it on `m4`, and finishes it through
+/// Draws `pair` (M1, M2, M3) with `matched_free.txtpb`, which a parent may
+/// route and widen over on `m4`, and finishes it through
 /// `draw_finishing::checked`.
 fn draw_pair_cell(pdk_env: &str, name: &str, precise: bool) -> (Module, Library, Vec<u8>) {
     let tech = fixture_tech(pdk_env);
@@ -326,11 +326,6 @@ fn draw_pair_cell(pdk_env: &str, name: &str, precise: bool) -> (Module, Library,
     let expanded = Expanded {
         graph: MessageField::some(graph),
         statements,
-        open_layers: vec![OpenLayers {
-            layers: vec!["m1".into(), "m2".into(), "m3".into(), "m4".into()],
-            why: "parent connects to the pair's pins and routes over it".into(),
-            ..Default::default()
-        }],
         ..Default::default()
     };
     let src_file = std::env::temp_dir().join(format!(
@@ -470,16 +465,9 @@ fn place_parent(
     (drawing, inputs, placement)
 }
 
-/// Copies `ports`' pins from `rows` and applies `open_layers` through
-/// production `draw_lowering::applied::said` (`pass_through` and `leave_open`).
-fn pass_pins_and_open_layers(
-    drawing: &mut Drawing,
-    inputs: &Inputs,
-    rows: &Rows,
-    ports: &[&str],
-    open_layers: Vec<OpenLayers>,
-    tag: &str,
-) {
+/// Copies `ports`' pins from `rows` through production
+/// `draw_lowering::applied::said` (`pass_through`).
+fn pass_pins(drawing: &mut Drawing, inputs: &Inputs, rows: &Rows, ports: &[&str], tag: &str) {
     let mut passed = Vec::new();
     for &port in ports {
         let contacts: Vec<String> = rows
@@ -502,7 +490,6 @@ fn pass_pins_and_open_layers(
     }
     let expanded = Expanded {
         passed,
-        open_layers,
         ..Default::default()
     };
     let said = Said {
@@ -517,7 +504,7 @@ fn pass_pins_and_open_layers(
 }
 
 /// Builds `outer` placing `X3` (`pair`) turned 180° in a row of cells, passing
-/// `n` and `vss` pins and leaving `m4` open through production
+/// `n` and `vss` pins through production
 /// `draw_lowering::applied::said`, connecting internal net `own` (`b` to `x`)
 /// cleanly below `X3` on `m4`, and finishing through production
 /// `draw_finishing::checked`.
@@ -565,18 +552,7 @@ fn draw_outer_cell(
         &tag,
     );
     let rows = placement.placed.rows.as_option().expect("outer rows");
-    pass_pins_and_open_layers(
-        &mut drawing,
-        &inputs,
-        rows,
-        &["n", "vss"],
-        vec![OpenLayers {
-            layers: vec!["m1".into(), "m2".into(), "m3".into(), "m4".into()],
-            why: "parent connects outer's pins and routes over outer on m4".into(),
-            ..Default::default()
-        }],
-        &tag,
-    );
+    pass_pins(&mut drawing, &inputs, rows, &["n", "vss"], &tag);
     // Connect X3's `b` (m1) and `x` (m3) pins on net `own` below X3's bounding
     // box (after the 180° turn, both sit at the bottom edge of X3) so `outer`
     // finishes cleanly through production `draw_finishing::checked`.
@@ -927,14 +903,7 @@ fn the_gates_and_nets_match_fingers_across_depths_and_minimal_match_is_none() {
         // shared nets `p` (above the row) and `vss` (below the row) on `m4` so
         // `top` finishes through production `draw_finishing::checked` and its
         // `--cells` library feeds `flat_channels_by_path`.
-        pass_pins_and_open_layers(
-            &mut drawing,
-            &inputs,
-            rows,
-            &["p", "q", "x", "vss"],
-            Vec::new(),
-            &tag,
-        );
+        pass_pins(&mut drawing, &inputs, rows, &["p", "q", "x", "vss"], &tag);
         let row_box = rect_of(placement.placed.placed_rows[0].active.as_option());
         let m4_w = inputs.tech.width("m4").expect("m4 width");
         let half = inputs.tech.snap_up(m4_w / 2 + 200).expect("snap half");
@@ -1205,14 +1174,7 @@ fn a_block_turned_a_quarter_has_its_gates_where_fingers_finds_them() {
 
             let rows = placement.placed.rows.as_option().expect("rows");
             assert_eq!(rows.matched_groups.len(), 1);
-            pass_pins_and_open_layers(
-                &mut drawing,
-                &inputs,
-                rows,
-                &["p", "q", "x", "vss"],
-                Vec::new(),
-                &tag,
-            );
+            pass_pins(&mut drawing, &inputs, rows, &["p", "q", "x", "vss"], &tag);
             let parent_bytes = finish_cells_bytes(&mut drawing, &mut inputs, &tag);
             let expected_turn = Transform {
                 x: 0,
@@ -1303,14 +1265,7 @@ fn covered_gates_by_member_paths_and_missing_or_incomplete_gates() {
             tag,
         );
         let rows = placement.placed.rows.as_option().expect("rows").clone();
-        pass_pins_and_open_layers(
-            &mut drawing,
-            &inputs,
-            &rows,
-            &["p", "q", "x", "vss"],
-            Vec::new(),
-            tag,
-        );
+        pass_pins(&mut drawing, &inputs, &rows, &["p", "q", "x", "vss"], tag);
         (drawing, inputs, rows)
     };
 
@@ -1634,12 +1589,11 @@ fn g13_keeps_off_and_waives_placed_groups_gates() {
         let xc_m1_0 = gate_of("XC/M1")[0];
         let xd_m1_0 = gate_of("XD/M1")[0];
 
-        pass_pins_and_open_layers(
+        pass_pins(
             &mut drawing,
             &inputs,
             &rows,
             &["p", "q", "r", "t", "x", "x2", "vss"],
-            Vec::new(),
             tag,
         );
         // Bridge XC's and XD's shared `vss` tap rails on m1.

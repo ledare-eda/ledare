@@ -2189,8 +2189,9 @@ pub fn apart_drawn(r: &Rect, s: &Rect, gap: i64) -> bool {
 /// each of the routing's shapes at the larger of the two layers' own spaces
 /// from a shape drawn before it (`base`, each its holder's) on another
 /// layer of the same GDS layer ([`same_gds`]), where the object that holds
-/// it stands for the routing shape's layer too, as a cell's open top
-/// plate's cut, `capm_via`, stands for via3 on sky130A, but one that the
+/// it stands for the routing shape's layer too, as a row of cells' bound
+/// stands for via3 over a cell's top plate's cut, `capm_via`, on sky130A,
+/// but one that the
 /// proof takes as one conductor with it. Two shapes stand far enough apart
 /// where `apart` says so: the proof by its differences, the drawing by the
 /// final geometry, the cuts that the drawing fills among it. A lack names

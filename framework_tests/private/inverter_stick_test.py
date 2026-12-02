@@ -17,8 +17,9 @@ a copy changed in memory:
   facing each other on one wire, share; with the well tap between them,
   each row's gates on a via of their own, as the tap's rail stands between
   them;
-- the cell leaving m3 and m4 open, with the diagram's reason, for the
-  buffer's wires over it;
+- its filled GDS marking its box on m3 and m4, as on every layer that the
+  PDK fills, under the buffer's wires over it, which its fill gives way to
+  in the buffer's layout alone;
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell.
 
@@ -35,7 +36,8 @@ block's own layout test; and its layouts' cells by the blocks' goldens.
 
     inverter_stick_test --diagram=<rlocation> --descriptors=<rlocation>
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation>
+        --pdk-descriptors=<rlocation> --draw=<rlocation>
+        --gds=<variant>:<pdk>=<rlocation> ...
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import gdstk
 from python.runfiles import runfiles
 
 from blocks.buffer import inverter_x3_parameters
@@ -55,15 +58,12 @@ from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
 from blocks.inverter.inverter_pb2 import InverterParameters
 from ledare.layout.drawers import diagram_drawer
+from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
 _PDKS = ("gf180mcuD", "sky130A")
 _BLOCK = "//blocks/inverter:inverter"
-_WHY = (
-    "a chain of inverters, the buffer's, runs its supplies and its stages' "
-    "joins over them on m3 and m4"
-)
 
 # Each variant by its name, the inverter's and inverter_x3's.
 _VARIANTS = {
@@ -88,6 +88,7 @@ class _Files:
     descriptors: Path
     programs: diagram.Programs
     copies: Path
+    gds: dict[tuple[str, str], Path]
 
 
 def _params(name: str, pdk: str) -> InverterParameters:
@@ -120,6 +121,32 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 def _drawn(name: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """The variant `name` drawn from the block's diagram on `pdk`."""
     return _layout().draw(_params(name, pdk), pdks.load(pdk))
+
+
+def _box_of(polygons: list[gdstk.Polygon]) -> tuple[int, int, int, int]:
+    """The box of `polygons`, read in nm, as whole nm."""
+    xs = [round(x) for p in polygons for x, _ in p.points]
+    ys = [round(y) for p in polygons for _, y in p.points]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _rectangle(polygon: gdstk.Polygon) -> tuple[int, int, int, int] | None:
+    """`polygon`'s box where it is an axis-aligned rectangle, else None:
+    four corners, in order, each edge horizontal or vertical, by turns, so
+    that a polygon of the same corners that crosses itself isn't one."""
+    points = [(round(x), round(y)) for x, y in polygon.points]
+    if len(points) != 4:
+        return None
+    edges = list(zip(points, points[1:] + points[:1]))
+    across = [a[1] == b[1] and a[0] != b[0] for a, b in edges]
+    up = [a[0] == b[0] and a[1] != b[1] for a, b in edges]
+    if not all(h != v for h, v in zip(across, up)):
+        return None
+    if not all(across[i] != across[i - 1] for i in range(4)):
+        return None
+    box = _box_of([polygon])
+    corners = {(box[0], box[1]), (box[0], box[3]), (box[2], box[1]), (box[2], box[3])}
+    return box if set(points) == corners else None
 
 
 def _variants() -> list[tuple[str, str]]:
@@ -167,12 +194,27 @@ class InverterRowsTest(unittest.TestCase):
                 well = _params(name, pdk).well_tap_between_rows
                 self.assertEqual(vias, 2 if well else 1, heights)
 
-    def test_the_cell_leaves_m3_and_m4_open(self) -> None:
-        # Its `leave_open`, which the buffer's wires over it need.
+    def test_its_fill_marks_its_box_on_m3_and_m4(self) -> None:
+        # The buffer's wires run over it on m3 and m4, where its fill gives
+        # way to them in the buffer's layout; its own GDS keeps its marks
+        # there, as on every layer that the PDK fills, each one rectangle
+        # exactly over the cell's drawn box, which keep a chip's fill off it.
         for name, pdk in _variants():
             with self.subTest(variant=name, pdk=pdk):
-                opened = [(s.layers, s.why) for s in _drawn(name, pdk).cell.open_layers]
-                self.assertEqual(opened, [(("m3", "m4"), _WHY)])
+                library = gdstk.read_gds(str(_Files.gds[name, pdk]), unit=1e-9)
+                (top,) = library.top_level()
+                assert isinstance(top, gdstk.Cell)
+                (holder,) = [c for c in library.cells if c.name == top.name + SUFFIX]
+                assert isinstance(holder, gdstk.Cell)
+                box = _box_of(top.polygons)
+                fill = pdks.load(pdk).descriptor.verification.fill
+                marks = [m for m in fill.marks if {"m3", "m4"} & set(m.keeps)]
+                self.assertEqual(len(marks), 2, [m.name for m in marks])
+                for mark in marks:
+                    gds = (mark.gds.layer, mark.gds.datatype)
+                    on = [p for p in holder.polygons if (p.layer, p.datatype) == gds]
+                    self.assertEqual(len(on), 1, mark.name)
+                    self.assertEqual(_rectangle(on[0]), box, mark.name)
 
 
 # A label, `name :=`, outside the diagram's strings.
@@ -223,7 +265,13 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
     p.add_argument("--draw", required=True)
+    p.add_argument("--gds", action="append", default=[], help="variant:pdk=rlocation")
     args, rest = p.parse_known_args(argv[1:])
+    _Files.gds = {}
+    for given in args.gds:
+        which, rlocation = given.split("=", 1)
+        name, pdk = which.split(":")
+        _Files.gds[name, pdk] = _runfile(rlocation)
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.programs = diagram.Programs(

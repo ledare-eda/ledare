@@ -485,8 +485,8 @@ class NativeRow:
     on its bottom plate's layer alone (rows/stacking.rs's `drawings_clear`,
     rows/facing.rs's `held_layer`); 0 for other rows.
     ``metal`` names the row's boxes of one net's
-    "m1" among NativeRows.objects, and a row of cells' cells' shapes on the
-    layers that they leave open, each with its net. ``plan`` is a
+    "m1" among NativeRows.objects, and a row of cells' cells' shapes on
+    ``m1`` to ``m5`` and the cuts between them, each with its net. ``plan`` is a
     transistor row's as planned, which the rows' crate draws
     (rows/building.rs's `build_mos`), and which a cell records for the
     source's distance to its taps' check to draw again
@@ -613,14 +613,14 @@ class NativeRows:
     sources to real native metal; these are not module-port exports. ``objects``
     supplies active regions, tap rails, individual contact supports and per-net
     M1 bounding boxes for explicitly authored spatial orders, and a row of
-    cells' cells' shapes on the layers that they leave open. ``object_layers``
-    gives a row's active region the row's own layers (its diffusion, poly,
-    contacts and metal), a row of cells' bound the layers that a cell of it
-    doesn't leave open, and a cell's shape its layer, which an order keeps
-    other shapes from by their layers' rules; the other objects stand for
-    every layer, but those of ``no_layers``, a row of cells' bound where
-    every cell leaves every layer open, which stand for none. A cell's metal
-    on a layer that it leaves open has its own space in ``object_spaces``,
+    cells' cells' shapes on ``m1`` to ``m5`` and the cuts between them.
+    ``object_layers`` gives a row's active region the row's own layers (its
+    diffusion, poly, contacts and metal), a row of cells' bound the layers
+    below the routing's metals, and a cell's shape its layer, which an order
+    keeps other shapes from by their layers' rules; the other objects stand
+    for every layer, but those of ``no_layers``, a row of cells' bound that
+    stands for no layer, which stand for none. A cell's metal has its own
+    space in ``object_spaces``,
     the wide-metal rule's at its width where that asks more.
 
     What moves with each row, for a lowering that asks how far apart the
@@ -702,8 +702,8 @@ class NativeRows:
     # otherwise: its lowering's rows are rows/placed.proto's.
     placed: placement_pb2.Placed | None = field(default=None, compare=False, repr=False)
     # The objects that stand for no layer, their `object_layers` empty: a
-    # row of cells' bound where every cell leaves every layer open, from
-    # which an order keeps nothing.
+    # row of cells' bound that stands for no layer, from which an order
+    # keeps nothing.
     no_layers: frozenset[str] = frozenset()
     # A row of cells' bound's spaces between a layer that its cells draw and
     # a layer of the routing, (layer, other, nm), where the seam asks more

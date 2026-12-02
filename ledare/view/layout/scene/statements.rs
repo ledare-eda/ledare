@@ -370,7 +370,7 @@ pub(super) fn build(
         }
     }
 
-    // 6d. Meets, PassThrough, FillExclusions, OpenLayers, Abut, PinsAt,
+    // 6d. Meets, PassThrough, FillExclusions, Abut, PinsAt,
     //     TopToBottom, Unpaired, Tap Reaches, Guard Rings, Child MatchedGroups.
     for (idx, m) in inputs.expanded.meets.iter().enumerate() {
         let ni = net_index.get(&m.net).copied().into_iter().collect();
@@ -467,24 +467,6 @@ pub(super) fn build(
             devices: dev_ids,
             entities: Vec::new(),
             overlays,
-        });
-    }
-    for (idx, ol) in inputs.expanded.open_layers.iter().enumerate() {
-        statements.push(StatementItem {
-            id: format!("open-layers-{idx}"),
-            kind: "leave_open".to_owned(),
-            badge: "OPEN".to_owned(),
-            title: format!("leave_open([{}])", ol.layers.join(", ")),
-            source: String::new(),
-            why: ol.why.trim().to_owned(),
-            detail: format!(
-                "Leaves {} open without fill marks so parent cells may route over this block.",
-                ol.layers.join(", ")
-            ),
-            nets: Vec::new(),
-            devices: Vec::new(),
-            entities: Vec::new(),
-            overlays: Vec::new(),
         });
     }
     if !inputs.expanded.abut.is_empty() {
