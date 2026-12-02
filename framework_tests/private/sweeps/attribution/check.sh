@@ -13,14 +13,18 @@
 # builds its variants and two runs never meet; the disk cache keeps what
 # the checkout's builds share with it.
 set -u
-workspace=$(git rev-parse --show-toplevel)
+workspace=$(git rev-parse --show-toplevel) || exit 1
 here=framework_tests/private/sweeps/attribution
 package=//$here/fixture
-copy=$(mktemp -d)
+# Without a temporary directory of its own, every path below would be one of
+# the root's.
+copy=$(mktemp -d) || exit 1
+[ -n "$copy" ] && [ -d "$copy" ] || exit 1
 out="$copy/out"
 cleanup() {
   if [ -d "$copy/workspace" ]; then
-    (cd "$copy/workspace" && bazel --output_base="$copy/output" shutdown) > /dev/null 2>&1
+    (cd "$copy/workspace" && bazel --output_base="$copy/output" shutdown) > /dev/null 2>&1 ||
+      echo "check.sh: the Bazel server of $copy/output didn't shut down" >&2
   fi
   chmod -R u+w "$copy" 2> /dev/null
   rm -rf "$copy"
