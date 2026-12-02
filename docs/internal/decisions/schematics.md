@@ -711,23 +711,23 @@ check, and a variant's parameters, are built from the block's target alone.
 `name_<pdk>_parameters` is `_block_parameters`, a rule of ledare.bzl that reads
 each child's built binary parameters and descriptor set on the process from its
 LedareBlockInfo and runs `//ledare/params:merge_parameters` to merge the
-parent's optional Stage-1 compiled file and inline values without the check of
-required fields, fill each child's field from the child's `.binpb` file, check
-the whole, and write deterministic `name_<pdk>_parameters.binpb`. It fails if
-the parent's file or values set a child's field, which would state the child's
-sizes twice, if the field isn't a message of the type that the child takes, or
-if the child has no parameters on the process. The children are among the
-dependencies of the parent's code, `name_code`, so that an unfinished child
-fails the parent's `name`, printing its entries, as it fails the rule. A parent
-whose schematic is a script reads its children's circuits: each child's
-`name_schematic_circuits` gathers its `name_<pdk>_schematic_circuit` on each of
-its processes, and the parent's `name` takes them, so that its LedareBlockInfo
-gives each child's `circuits`, which the parent's host action reads, a variant's
-from its block's provider, as a layout takes its children's cells (blocks.md, "A
-block's schematic is a script or Python's, never both, ..."). A parent of
-Python's takes none. The children test builds a script's parent through its
-generator, of its generator file, whose children are the children's generators,
-so it classifies their modules as a Python parent's.
+parent's optional Stage-1 compiled file without the check of required fields,
+fill each child's field from the child's `.binpb` file, check the whole, and
+write deterministic `name_<pdk>_parameters.binpb`. It fails if the parent's file
+sets a child's field, which would state the child's sizes twice, if the field
+isn't a message of the type that the child takes, or if the child has no
+parameters on the process. The children are among the dependencies of the
+parent's code, `name_code`, so that an unfinished child fails the parent's
+`name`, printing its entries, as it fails the rule. A parent whose schematic is
+a script reads its children's circuits: each child's `name_schematic_circuits`
+gathers its `name_<pdk>_schematic_circuit` on each of its processes, and the
+parent's `name` takes them, so that its LedareBlockInfo gives each child's
+`circuits`, which the parent's host action reads, a variant's from its block's
+provider, as a layout takes its children's cells (blocks.md, "A block's
+schematic is a script or Python's, never both, ..."). A parent of Python's takes
+none. The children test builds a script's parent through its generator, of its
+generator file, whose children are the children's generators, so it classifies
+their modules as a Python parent's.
 
 Every block's `name_<pdk>_children` builds the block's schematic from the
 complete parameters, and its spec's benches, as the first stage of each
@@ -841,50 +841,62 @@ package per variant (the variants' parameters and results apart from the block
 they size, which they are compared with); a copy of the schematic per variant
 (two drawings to keep alike).
 
-**A variant states its parameters as what differs from its block's, and outside
-the block's package only the fields that the block exposes.** Where a target's
-parameters differ from a block's in a field or two, it states those fields
-rather than copies of the files: a variant's merge over its block's (above).
-`ledare_block` and `ledare_variant` take four attributes, each keyed by process
-(the PDK's name): `parameters_files` and `requirements_files`, textproto files,
-and `parameters` and `requirements`, Starlark dicts such as
-`{"sky130A": {"w": {"um": 3.6}}, ...}`. Per process, a block's file comes first,
-then its dict, then a parent's children's fields, which neither may set (above);
-a variant's block's built file comes first, then the variant's file, merged over
-it as a sweep's variant merges (`parameters.replaced`), so that its `[]` leaves
-the block's values where the dict's empties them, then its dict, then the
-block's children's fields, filled in again. A block's processes are the keys
-that it names, each a PDK of `ledare/pdk/pdks.bzl`, checked when the BUILD file
-loads, as a misspelled one would leave the PDK meant with its file's values; its
-parameters and requirements name the same ones, and there is no value for all
-processes. A variant's are the keys of its four dicts, each one of its block's,
-which its rules check, and `{}` keeps a process as the block has it. The step
-that builds `<name>_<pdk>_parameters` or `_requirements` maps each dict onto the
-message by its descriptor, with `json_format.ParseDict`: nested dicts become
-messages, lists repeated fields, enum names their values, and `{"um": 3.6}` a
-`Length`. A key replaces the file's value, a list or a map too (`[]` and a map's
-`{}` empty them), and a dict for a message is merged field by field, as a
-sweep's variant merges, though its `pins: []` leaves the base's values, but for
-a quantity, which merges whole (specs.md, "A BUILD file states a quantity whole,
-..."); no value unsets a field, so a block that needs one unset has files of its
-own. The step imports the block's generator or spec from `<name>_code`, the
-block's code, which `name` forwards (`name` depends on the built parameters,
-which its LedareBlockInfo holds), so that a block whose generator is in its own
-`srcs` states values too; a variant's runs the block's binary, which its
-LedareBlockInfo names. A check before it holds each value to its field's kind
-and the keys to the fields' names, so that a misspelled or ill-typed field fails
-that build, naming the target, the process and the field's path. A dict reaches
-the step as `json.encode` on its command line, an action's argument, not a file
-format, so the rule against JSON files stands. In the package of the block whose
-parameters message it is, which LedareBlockInfo's `owner` names (the block's own
-label, which a variant copies, so that a variant of a variant, or of an alias,
-is judged by the block that owns the message, not by the target that it names),
-a variant may set any parameter: the block's author declares it. Elsewhere, it
-may set only the fields of the block's parameters message that the block
-exposes, `[(ledare.variant) = true]` (an option of `ledare/parameters.proto`),
-each whole, and the step fails, naming the field and the fields that the block
-exposes, if its file or its dict sets another. The members of a oneof are
-exposed alike, or the step fails: setting an exposed member would clear an
+**A variant states its parameters as what differs from its block's, in files,
+and outside the block's package only the fields that the block exposes, which
+are checked of what it states (proposals/symbolic_block_macros.md, step 2).**
+Where a target's parameters differ from a block's in a field or two, it states
+those fields rather than copies of the files: a variant's merge over its block's
+(above). `ledare_block` and `ledare_variant` take files, `parameters_files` and
+`requirements_files`, each keyed by process (the PDK's name), textproto files or
+files that a rule writes, and `processes`, the processes on which the target
+states no file. Per process, a block's file comes first, then a parent's
+children's fields, which it may not set (above); a variant's block's built file
+comes first, then the variant's file, merged over it as a sweep's variant merges
+(`parameters.replaced`), by the fields that the file sets, so that its `[]`
+leaves the block's values, then the block's children's fields, filled in again.
+A block's processes are the keys of `parameters_files` and its `processes`, each
+a PDK of `ledare/pdk/pdks.bzl`, checked when the BUILD file loads, as a
+misspelled one would leave the PDK meant with its file's values; its
+requirements name the same ones, and there is no value for all processes. A
+variant's are the keys of its files and its `processes`, each one of its
+block's, which its rules check, and `processes` keeps a process as the block has
+it. A dict that a BUILD file composes, of a `.bzl` file's constants or shared by
+several targets, reaches a target as a file that `ledare_values` writes
+(ledare/values.bzl; blocks.md, "A block's parameters and requirements are
+compiled to deterministic binary protos ..."), which maps each dict onto the
+message by its descriptor (`with_values`): nested dicts become messages, lists
+repeated fields, enum names their values, and `{"um": 3.6}` a `Length`. Over a
+file of its own a key replaces the file's value, a list or a map too (`[]` and a
+map's `{}` empty them), and a dict for a message is merged field by field, but
+for a quantity, which merges whole (specs.md, "A BUILD file states a quantity
+whole, ..."); no value unsets a field, so a block that needs one unset has files
+of its own. For a variant, given its block and the kind of values, it writes an
+overlay, the fields that the dict and its own file set, which the variant's
+merge applies as it applies a file; so a variant can't empty a list or a map of
+its block's, as its file can't, nor set a `oneof` back to a member that its file
+switched away from, and the user would have a variant state its values
+otherwise, one by one, which is a proposal of its own (the user's decision 15
+there). Step 2 found no variant whose built file that changed: each target's
+built parameters and requirements are the bytes that they were. A check holds
+each value to its field's kind and the keys to the fields' names, so that a
+misspelled or ill-typed field fails that build, naming the target, the process
+and the field's path. A dict reaches `//ledare/params:write_values` as
+`json.encode` on its command line, an action's argument, not a file format, so
+the rule against JSON files stands. In the package of the block whose parameters
+message it is, which LedareBlockInfo's `owner` names (the block's own label,
+which a variant copies, so that a variant of a variant, or of an alias, is
+judged by the block that owns the message, not by the target that it names), a
+variant may set any parameter: the block's author declares it. Elsewhere, it may
+set only the fields of the block's parameters message that the block exposes,
+`[(ledare.variant) = true]` (an option of `ledare/parameters.proto`), each
+whole, and the step fails, naming the field and the fields that the block
+exposes, if its file sets another; and `ledare_values` fails so for a variant's
+values, checking each field that its own file sets and each key of its dict
+before it joins them, from the block's LedareBlockInfo and its own label, as a
+key can leave nothing in the overlay, as an empty list does, which a check of
+the overlay would pass (the same check as the merge's, on the params crate's
+public API, which `write_values_test` holds equal to it). The members of a oneof
+are exposed alike, or the step fails: setting an exposed member would clear an
 unexposed one. A block exposes the sizes that a parent would choose, not the
 choices that its layout and spec rest on: the exposed fields are its public API,
 which other packages' variants depend on, and which it changes as it would an
@@ -904,27 +916,36 @@ block's children fills in, which is the child's target's. *Rejected:* copied
 parameter files (the base's comments and sizes, kept alike by hand); inline
 textproto snippets, `overrides`, which this replaced (a dict can be computed, by
 comprehensions and from `.bzl` constants, and its errors name the field's path);
-`proto.encode_text` on structs (neither runs in BUILD files, it quotes enum
-names, which the parser refuses, and it encodes nested dicts as maps);
-`ParseDict` alone (it also takes the fields' JSON names, `inputPair`, numbers as
-strings, a bool as a number, an enum's number, and None, which clears a field);
-a value for all processes (which processes a block has would be implicit);
-appending a repeated field's values to the base's, as `MergeFrom` does (a base
-that states pins would get each port's twice); merging when a test reads the
-file (each tool that reads parameter files would need the values, and a typo
-would fail every test rather than one build); choosing in the layout code by the
-block's name (a choice that no parameter file states, which sweeps and goldens
-wouldn't see); every field settable from any package (a block's every parameter
-would be its API, and its owner couldn't change a layout choice without breaking
-another package's variant); every size that a parent might choose exposed before
-a variant needs it, as the inverter's length was proposed (an API without a
-user, which another package could start to depend on without the block's owner
-deciding that the block supports it); the exposed fields listed in BUILD (beside
-neither the message nor its descriptor, which the step checks against, and in
-every block's BUILD file); the option read at every depth (a message type that
-blocks share, `ledare.MosfetSize`, would expose its fields in every block that
-has one, and a child's fields are the child's); a requirement option like the
-parameters' (a use states what it requires, which the block can't foresee).
+inline dicts on the macros, `parameters` and `requirements`, which this replaced
+(no symbolic macro's attribute holds a nested dict, and a value that a file can
+state is a file's, with its comments; the user's decision of 2026-12-02,
+proposals/symbolic_block_macros.md, decision 6); `ledare_values` writing a
+variant's whole merged file (it would keep a dict's power to empty a list, but
+the variant's merge would then have to skip its block's values, and couldn't
+check which fields the variant set); checking the overlay rather than what the
+variant states (a key that leaves nothing, as an empty list, would pass where
+the merge of a dict refused it); `proto.encode_text` on structs (neither runs in
+BUILD files, it quotes enum names, which the parser refuses, and it encodes
+nested dicts as maps); `ParseDict` alone (it also takes the fields' JSON names,
+`inputPair`, numbers as strings, a bool as a number, an enum's number, and None,
+which clears a field); a value for all processes (which processes a block has
+would be implicit); appending a repeated field's values to the base's, as
+`MergeFrom` does (a base that states pins would get each port's twice); merging
+when a test reads the file (each tool that reads parameter files would need the
+values, and a typo would fail every test rather than one build); choosing in the
+layout code by the block's name (a choice that no parameter file states, which
+sweeps and goldens wouldn't see); every field settable from any package (a
+block's every parameter would be its API, and its owner couldn't change a layout
+choice without breaking another package's variant); every size that a parent
+might choose exposed before a variant needs it, as the inverter's length was
+proposed (an API without a user, which another package could start to depend on
+without the block's owner deciding that the block supports it); the exposed
+fields listed in BUILD (beside neither the message nor its descriptor, which the
+step checks against, and in every block's BUILD file); the option read at every
+depth (a message type that blocks share, `ledare.MosfetSize`, would expose its
+fields in every block that has one, and a child's fields are the child's); a
+requirement option like the parameters' (a use states what it requires, which
+the block can't foresee).
 
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than a
 generic terminal list.

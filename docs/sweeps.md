@@ -193,9 +193,9 @@ A sweep file is a textproto of `ledare.Sweep`
   sets each field once, as a file does: a field set twice is refused, where it
   could join two halves of a quantity. So `"tail { w { um: 4 } }"` changes only
   the tail's width, and `parameters` may be empty for the base itself.
-  `pins: []` sets no values, so it leaves the base's, where `"pins": []` in a
-  BUILD file's `parameters` empties them
-  ([writing_a_block.md](writing_a_block.md#build)).
+  `pins: []` sets no values, so it leaves the base's, as a variant's file does,
+  where `"pins": []` in a dict that `ledare_values` merges over a block's own
+  file empties them ([writing_a_block.md](writing_a_block.md#build)).
 - `clear`, in a variant: fields of the parameters to clear before its
   `parameters` merge, each a path of field names joined by `.` (`"wire_width"`,
   `"tail.w"`): unset, or for a repeated field or a map, emptied, which a

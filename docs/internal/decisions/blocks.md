@@ -76,11 +76,11 @@ as `INTERNAL` for `.bzl` load `visibility()`). That keeps `third_party/drc/`
 independent of Ledare and keeps `framework_tests/public_api/` outside internal
 visibility so in-repo tests exercise the same visibility boundary as downstream
 Bazel modules. The public surface — block-authoring macros
-(`//ledare:ledare.bzl`, `//ledare/layout/stick/frontend:stick.bzl`,
-`//ledare/spec/runner:runner.bzl`, `//ledare/tables:tables.bzl`,
-`//ledare/layout/golden:spdx.bzl`), formatting and lint macros
-(`//ledare/format:defs.bzl`), measurement macros and built-in library
-(`//ledare/spec/measurements:measurement.bzl`,
+(`//ledare:ledare.bzl`, `//ledare:values.bzl`,
+`//ledare/layout/stick/frontend:stick.bzl`, `//ledare/spec/runner:runner.bzl`,
+`//ledare/tables:tables.bzl`, `//ledare/layout/golden:spdx.bzl`), formatting and
+lint macros (`//ledare/format:defs.bzl`), measurement macros and built-in
+library (`//ledare/spec/measurements:measurement.bzl`,
 `//ledare/spec/measurements/library/...`), block protos, user CLI tools and
 views, what a project's table writer uses (`//ledare/tables:table_file`, and
 `//ledare/layout:golden_py_pb2` to read its blocks' layout goldens), and the
@@ -135,17 +135,17 @@ it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
 samples ..."), and state its own schedule (`simulations`). The tests are a file
 per layout file, the alternative's beside the default's where they are written
 against them, as the StrongARM's are. A variant of its parameters that the block
-qualifies is a `ledare_block` with `parameters` that runs the whole spec, as the
-current mirror's are, and a sweep explores the rest. Another module needs a
-reason that these files can't meet. A layout that a better one replaces goes,
-with its comparisons: git keeps them. The blocks are examples of the API as well
-as its tests, and a new block copies their shape. *Rejected:* a picture module
-beside the layout, which splits one layout over two files and belongs to no
-layout; layout cases and check tests of a block's own, which a variant with the
-spec replaces; another layout that a block keeps checked by tests of its own,
-`layout_golden_test` given its generator, `layout_matching_test`, DRC and LVS
-tests in the block's package and in the original `layout_signoff_test`, as it
-was (each check was added one at a time, so the sign-off checks' was missing
+qualifies is a `ledare_variant` with parameters of its own that runs the whole
+spec, as the current mirror's are, and a sweep explores the rest. Another module
+needs a reason that these files can't meet. A layout that a better one replaces
+goes, with its comparisons: git keeps them. The blocks are examples of the API
+as well as its tests, and a new block copies their shape. *Rejected:* a picture
+module beside the layout, which splits one layout over two files and belongs to
+no layout; layout cases and check tests of a block's own, which a variant with
+the spec replaces; another layout that a block keeps checked by tests of its
+own, `layout_golden_test` given its generator, `layout_matching_test`, DRC and
+LVS tests in the block's package and in the original `layout_signoff_test`, as
+it was (each check was added one at a time, so the sign-off checks' was missing
 until the original sign-off test, each drew the layout again, four times, and
 the checks that a variant gets, the electromigration test and the spec after
 layout among them, found what those didn't: the divider's construction over
@@ -443,6 +443,23 @@ bottom-docked inspector or floating popover (diverges from `spec_view` and
 `signoff_view`'s inline fold drawers); parsing free-form `.txtpb` comments
 (fragile until needed).
 
+A file that `ledare_values` wrote is from that target's own file and its dict, a
+BUILD file's, which the view tells apart as it did the block's file from its
+inline dict before step 2 of proposals/symbolic_block_macros.md moved every dict
+there: `ledare_values` returns `LedareValuesInfo`, its own file compiled, that
+file's path and the dict, as `json.encode` gave it, and the Stage-1 rules that
+pass its file through (`_block_proto_binary`, `_block_parameters`,
+`_block_requirements`) give them to the view in their providers (`_origins`), in
+place of the file that it wrote, so a value of the dict is still `BUILD`
+(`BUILD.bazel`, or `variant BUILD.bazel`) and one of the file the file's, by its
+path, and the page and its data are the bytes that they were; only the manifest,
+which names the compiled files by their paths, changed. A literal dict that step
+2 made a file is that file's, by its path. *Rejected:* the view naming the file
+that `ledare_values` wrote (a generated path where the value is the BUILD file's
+or a source file's, which would say less than the view said); the dict on the
+block's provider (a dependency of `_block` that no check needs, as the view-only
+metadata adds none).
+
 **Every block and variant declares a manual tabbed info view per process
 (`<name>_<pdk>_info_view`) composing all of its available views via
 `//ledare/view/tabs:tab_view` without adding dependencies to `_block` or failing
@@ -485,28 +502,31 @@ telling users why a script has no schematic drawing and pointing them to
 logic.** A value that several blocks' BUILD files share is a constant of a
 `.bzl` file, which they load: the budget that the SAR ADC gives the blocks
 around its capacitor array, `SAR_ADC` in `blocks/cdac/requirements/sar_adc.bzl`,
-which their `requirements` take (specs.md, "What a use requires of a block is
-data"). A value that only one BUILD file uses is a constant there: the buffer's
-load, `_LOAD` in `blocks/buffer/BUILD.bazel`, which the buffer and its second
-stage, declared beside it, both take. A file that declares requirements lives in
-the `requirements/` directory of the block whose use it states, beside that
-block's requirement files: the SAR ADC's budget, as the converter is no block
-yet, with the capacitor array that it is for. A shared value that no one block
-owns lives in `blocks` (such as `blocks/users.bzl`). Values compose by plain
-dicts and small functions, such as one for a shared default, with nothing like
-GCL's inheritance or late binding, so that a value is what its dict says; a
-wrong one fails when the block's parameters or requirements are built, naming
-its field's path. Sizing, a value that a designer's rule computes from others,
-is block code: Starlark is a full language, but the purity lint, ty and the
-tests check Python, and a generator, a spec or an optimizer computes sizes
-there. Such a file states its load `visibility()` as the packages of
-`//blocks:users`, from `blocks/users.bzl`, which the package group takes too.
-*Rejected:* sizing logic in Starlark (nothing checks it as block code is
-checked, and it would compute what an optimizer is to search); a Python module
-that the specs import, as `sar_adc.py` was (specs.md); the users listed in each
-file (a copy of the package group, which could drift from it); the file beside
-the package's BUILD file, as the SAR ADC's first was (it declares requirements,
-which a block keeps in `requirements/`).
+which reach their requirements through `ledare_values`, a file on each process
+that it writes from their dicts over the block's own files (specs.md, "What a
+use requires of a block is data"; "A block's parameters and requirements are
+compiled to deterministic binary protos ...", below). A value that only one
+BUILD file uses is a constant there: the buffer's load, `_LOAD` in
+`blocks/buffer/BUILD.bazel`, which the buffer and its second stage, declared
+beside it, both take. A file that declares requirements lives in the
+`requirements/` directory of the block whose use it states, beside that block's
+requirement files: the SAR ADC's budget, as the converter is no block yet, with
+the capacitor array that it is for. A shared value that no one block owns lives
+in `blocks` (such as `blocks/users.bzl`). Values compose by plain dicts and
+small functions, such as one for a shared default, with nothing like GCL's
+inheritance or late binding, so that a value is what its dict says; a wrong one
+fails when the block's parameters or requirements are built, naming its field's
+path. Sizing, a value that a designer's rule computes from others, is block
+code: Starlark is a full language, but the purity lint, ty and the tests check
+Python, and a generator, a spec or an optimizer computes sizes there. Such a
+file states its load `visibility()` as the packages of `//blocks:users`, from
+`blocks/users.bzl`, which the package group takes too. *Rejected:* sizing logic
+in Starlark (nothing checks it as block code is checked, and it would compute
+what an optimizer is to search); a Python module that the specs import, as
+`sar_adc.py` was (specs.md); the users listed in each file (a copy of the
+package group, which could drift from it); the file beside the package's BUILD
+file, as the SAR ADC's first was (it declares requirements, which a block keeps
+in `requirements/`).
 
 **A block's name is a rule that forwards its code and returns LedareBlockInfo.**
 `ledare_block`'s `name` (`name_library` where an unfinished block's `name` fails
@@ -794,10 +814,26 @@ OTA did of the OTA's Python (its circuit would be the circuit writer's, its
 Python in the path from its parameters to its circuit again).
 
 **A block's parameters and requirements are compiled to deterministic binary
-protos by a two-stage native pipeline, and its circuit from its schematic alone
-by its schematic file's actions.** On each process, whenever a block or variant
-names a raw `parameters_files` or `requirements_files` `.txtpb` input, Stage 1
-compiles it to `name_<pdk>_parameters_file_binary` or
+protos by a two-stage native pipeline, from files, of which `ledare_values`
+writes those that a BUILD file composes, and its circuit from its schematic
+alone by its schematic file's actions.** A block's and a variant's values are
+files (proposals/symbolic_block_macros.md, step 2): a dict that a BUILD file
+composes, of a `.bzl` file's constants or shared by several targets, reaches a
+target through `ledare_values` (ledare/values.bzl), a symbolic macro whose
+`<name>_<pdk>` writes `<name>_<pdk>.binpb` on each process by
+`//ledare/params:write_values`, from the dict, as `json.encode` gives it, merged
+over its own file, compiled alone first, by the message's descriptor
+(`with_values`): a block's whole file, from `message` and `deps`, or, from a
+variant's `block` and `kind`, an overlay of what the dict and the file set,
+whose message and descriptors the block's provider gives, which it checks of
+what the variant states (schematics.md, "A variant states its parameters as what
+differs from its block's, ..."). The block names that file in `parameters_files`
+or `requirements_files`, as it names any, which Stage 1 passes through. So the
+merge of a dict is `ledare_values`', before the block's first stage, and the
+block's second stage merges files alone; a target with no file on a process
+names it in `processes`. On each process, whenever a block or variant names a
+raw `parameters_files` or `requirements_files` `.txtpb` input, Stage 1 compiles
+it to `name_<pdk>_parameters_file_binary` or
 `name_<pdk>_requirements_file_binary` via `tools/proto/binary_proto.bzl` (with
 `allow_partial = True` and `allow_extensions = True`, so comment-only edits
 produce identical bytes and downstream actions read only binary protos; as
@@ -806,9 +842,9 @@ produce identical bytes and downstream actions read only binary protos; as
 `type_url` and `value`, and no block proto uses `Any`). Stage 2 runs
 `//ledare/params:merge_parameters` (`_block_parameters` and
 `_block_requirements`) to merge the optional base `.binpb` (for a variant),
-Stage-1 raw `.binpb`, inline `values`, and children's built `.binpb` parameters,
-check fields, quantities, variant exposure, and required fields, and write
-deterministic `name_<pdk>_parameters.binpb` (`name_<pdk>_parameters`) and
+Stage-1 raw `.binpb` and children's built `.binpb` parameters, check fields,
+quantities, variant exposure, and required fields, and write deterministic
+`name_<pdk>_parameters.binpb` (`name_<pdk>_parameters`) and
 `name_<pdk>_requirements.binpb` (`name_<pdk>_requirements`), with
 `name_<pdk>_parameters_binary` and `name_<pdk>_requirements_binary` as aliases
 to them. Wire serialization matches C++ `binary_proto`'s `CanonicalizeMaps`
@@ -844,7 +880,20 @@ native schematic, layout, and parameters-view actions); the layout's circuit for
 these programs (they would wait for the layout, and a layout drawn from a stick
 diagram would read what its own action writes); the images in a field of
 circuit.proto (every action that reads a circuit would rerun); the images
-computed in Rust from the pairs (two definitions of one function).
+computed in Rust from the pairs (two definitions of one function); the dicts on
+the block macros, `parameters` and `requirements`, merged by the second stage
+from `--values` (no symbolic macro's attribute holds a nested dict, and a value
+that a file can state is a file's, with its comments; the user's decision of
+2026-12-02, proposals/symbolic_block_macros.md, decision 6); `write_values` as a
+mode of `merge_parameters` (two binaries share the flags' and files' handling,
+`//ledare/params:cli_rust`, and neither runs the other's checks); the variant's
+check of what it states moved into the params crate that both binaries link (the
+sign-off planners and the Python extension link that crate too, whose bytes any
+change of it changes, so that every planning and readings action of every block
+would rerun, with the same results, which a check in `write_values`, on the
+crate's public API, and a test that holds it equal to the merge's, avoid); a
+textproto that `ledare_values` writes, which a person could read (the merge
+reads binary, and the view shows the dict and the file that it came from).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the
@@ -907,22 +956,22 @@ its `name`, as a block's, and its `name_schematic`, which forwards the block's.
 So a variant has no code, binaries or purity test of its own, and in another
 package it depends on the block's targets, never on its sources. What BUILD
 files choose when they load is the variant's own, as they can't read another
-package's: its processes, the keys of its dicts; whether its block has a layout
-(`has_layout`, below); its spec checks' shards and its layout's tests' size; and
-its `exceptions` and `unfinished`, with Ledare's defaults (a variant may share
-its block's file through a `ledare_exceptions` target that names both, whose
-file names both targets; signoff.md, "A check's accepted shortfalls and opt-outs
-live in the target's exceptions file; ..."). No entry is inherited from the
-block, as each is a claim about sizes and the use (the current mirror's "the
-cell 31 % larger, past its area limit" isn't true of its `ratio1`), and
-`unfinished` makes its `name` fail to build, as a block's. Its simulations'
-schedule, which is in the provider, is the block's unless it states its own, as
-it follows the spec, which it shares. Its targets are a block's fixed set, known
-before its block is analysed: those of a layout, unless it states
-`has_layout = False` of a block without one, and the children test, which reads
-the children from the provider; with `has_layout = False` it takes no
-`layout_golden` and `name_exceptions_extract` refuses layout-only checks in its
-`exceptions`. Its parameters and its requirements, which every target of it
+package's: its processes, the keys of its files and its `processes`; whether its
+block has a layout (`has_layout`, below); its spec checks' shards and its
+layout's tests' size; and its `exceptions` and `unfinished`, with Ledare's
+defaults (a variant may share its block's file through a `ledare_exceptions`
+target that names both, whose file names both targets; signoff.md, "A check's
+accepted shortfalls and opt-outs live in the target's exceptions file; ..."). No
+entry is inherited from the block, as each is a claim about sizes and the use
+(the current mirror's "the cell 31 % larger, past its area limit" isn't true of
+its `ratio1`), and `unfinished` makes its `name` fail to build, as a block's.
+Its simulations' schedule, which is in the provider, is the block's unless it
+states its own, as it follows the spec, which it shares. Its targets are a
+block's fixed set, known before its block is analysed: those of a layout, unless
+it states `has_layout = False` of a block without one, and the children test,
+which reads the children from the provider; with `has_layout = False` it takes
+no `layout_golden` and `name_exceptions_extract` refuses layout-only checks in
+its `exceptions`. Its parameters and its requirements, which every target of it
 needs, fail to build, naming the block and the fix, where `has_layout` disagrees
 with the block's provider, either way, so that the fact is written twice but
 never wrong without an error. That is what it costs: adding a layout to a block
