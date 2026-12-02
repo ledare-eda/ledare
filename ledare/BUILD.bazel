@@ -37,6 +37,7 @@ exports_files([
     "layout_file.bzl",
     "listing.bzl",
     "parallel.bzl",
+    "proto_sets.bzl",
     "single_cpu.bzl",
     "testdata/hypot_cpython.commented.txt",
 ])
@@ -45,6 +46,7 @@ exports_files(
     [
         "language_versions.bzl",
         "ledare.bzl",
+        "values.bzl",
     ],
     visibility = ["//visibility:public"],
 )

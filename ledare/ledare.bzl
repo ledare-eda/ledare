@@ -28,7 +28,9 @@ load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "unsimulated_arguments", "unsimulated_words")
+load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
+load(":values.bzl", "LedareValuesInfo")
 
 visibility("public")
 
@@ -738,6 +740,7 @@ _BlockProtoBinaryInfo = provider(
     doc = "A block or variant raw parameter/requirement file compiled to binary by `binary_proto` (or passed through if already `.binpb`).",
     fields = {
         "file": "The compiled `.binpb` File.",
+        "origins": "Where its values are from, for `_parameters_view` (`_origins`).",
         "source_short_path": "The original input's `short_path`, for provenance labels and diagnostics without making the `.txtpb` a downstream action input.",
     },
 )
@@ -745,10 +748,33 @@ _BlockProtoBinaryInfo = provider(
 _BuiltProtoInfo = provider(
     doc = "Stage-1 raw input metadata carried by `_block_parameters` and `_block_requirements` for `_parameters_view`.",
     fields = {
+        "origins": "Where the raw input's values are from (`_origins`), or None without one.",
         "raw_file": "The compiled raw `.binpb` File, or None.",
         "raw_short_path": "The original raw input's `short_path`, or None.",
     },
 )
+
+def _origins(src, compiled, short_path):
+    """Where a block's or a variant's raw file's values are from, for its view.
+
+    A file that `ledare_values` wrote is from that target's own file and its
+    dict, which its LedareValuesInfo names, and the view tells a value of the
+    one from the other's, as it would a file's from a dict that the BUILD
+    file states; any other file is the file itself.
+
+    Args:
+      src: The raw input's target.
+      compiled: Its File in binary.
+      short_path: The raw input's path, as written.
+
+    Returns:
+      A struct of `file`, the File of what is a file's, or None; `short_path`,
+      its path as written, or None; and `json`, the dict, or "".
+    """
+    if LedareValuesInfo in src:
+        found = src[LedareValuesInfo]
+        return struct(file = found.file, short_path = found.file_path, json = found.values)
+    return struct(file = compiled, short_path = short_path, json = "")
 
 def _merge_child_arguments(children, pdk):
     """The `--child` arguments, input files and descriptor sets for `merge_parameters`.
@@ -773,11 +799,11 @@ def _stage1_input(ctx, message, descriptor_sets):
         fail("%s takes `file_binary` or `file`, not both" % ctx.label)
     if ctx.attr.file_binary:
         fb = ctx.attr.file_binary[_BlockProtoBinaryInfo]
-        return fb.file, fb.source_short_path
+        return fb.file, fb.source_short_path, fb.origins
     if ctx.file.file:
         src = ctx.file.file
         if src.extension == "binpb":
-            return src, src.short_path
+            return src, src.short_path, _origins(ctx.attr.file, src, src.short_path)
         compiled = ctx.actions.declare_file(ctx.label.name + "_raw.binpb")
         binary_proto_action(
             ctx,
@@ -788,8 +814,8 @@ def _stage1_input(ctx, message, descriptor_sets):
             allow_partial = True,
             allow_extensions = True,
         )
-        return compiled, src.short_path
-    return None, None
+        return compiled, src.short_path, _origins(ctx.attr.file, compiled, src.short_path)
+    return None, None, None
 
 def _block_parameters_impl(ctx):
     pdk = ctx.attr.pdk
@@ -852,14 +878,13 @@ def _block_parameters_impl(ctx):
             seen_desc[desc.path] = True
             descriptor_sets.append(desc)
 
-    raw_file, raw_short = _stage1_input(ctx, message, descriptor_sets)
+    raw_file, raw_short, origins = _stage1_input(ctx, message, descriptor_sets)
     arguments = ["--kind=parameters"] + [
         "--descriptor-set=" + d.path
         for d in descriptor_sets
     ] + [
         "--message=" + message,
         "--source=" + ctx.attr.source,
-        "--values=" + ctx.attr.values,
         "--out-binpb=" + out.path,
     ] + variant
     inputs += descriptor_sets + passed.files
@@ -879,22 +904,23 @@ def _block_parameters_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([out]), data_runfiles = ctx.runfiles(files = [out])),
-        _BuiltProtoInfo(raw_file = raw_file, raw_short_path = raw_short),
+        _BuiltProtoInfo(raw_file = raw_file, raw_short_path = raw_short, origins = origins),
     ]
 
 # A block's, parent's, or variant's parameters on a process, `<name>.binpb`
 # (in `rules_for_tests` as `block_parameters`): deterministic binary proto
 # built by `//ledare/params:merge_parameters` from its optional Stage-1
-# compiled raw parameter file (`file_binary` or `file`), inline `values`,
-# optional base block (`block`, for a `ledare_variant`), and optional
+# compiled raw parameter file (`file_binary` or `file`), which may be one that
+# `ledare_values` wrote from a dict (ledare/values.bzl), its optional base
+# block (`block`, for a `ledare_variant`), and optional
 # `children` filled in from each child's built `.binpb` parameters.
 # Depending on the children's `name`s, it fails to build, with the reason,
 # for an unfinished child or one without a spec, also as its `name_library`,
 # for a child without parameters on the process, and for a child without a
 # layout, where the parent has one; a variant's, for a block without a spec,
 # without parameters on the process, or whose layout the variant misstates
-# (`_variant_block`). `merge_parameters` fails if the parent's file or values
-# set a child's field, or a variant's a field that it may not set. In the
+# (`_variant_block`). `merge_parameters` fails if the parent's file sets a
+# child's field, or a variant's a field that it may not set. In the
 # runfiles of what has it in its `data`, as a genrule's outputs are.
 _block_parameters = rule(
     implementation = _block_parameters_impl,
@@ -926,8 +952,6 @@ _block_parameters = rule(
         "pdk": attr.string(mandatory = True),
         # What errors name: the block/variant and the process.
         "source": attr.string(mandatory = True),
-        # Inline values on the process, as json.encode gives them.
-        "values": attr.string(default = "{}"),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_merge_parameters": _MERGE_PARAMETERS,
     },
@@ -975,6 +999,7 @@ def _block_proto_binary_impl(ctx):
         ),
         _BlockProtoBinaryInfo(
             file = ctx.outputs.out,
+            origins = _origins(ctx.attr.src, ctx.outputs.out, src.short_path),
             source_short_path = src.short_path,
         ),
     ]
@@ -982,7 +1007,8 @@ def _block_proto_binary_impl(ctx):
 # Stage-1 compiler for a block's or variant's raw `parameters_files` /
 # `requirements_files` `.txtpb` overlay to deterministic `.binpb` via
 # `tools/proto/binary_proto.bzl` (with `allow_partial = True` and
-# `allow_extensions = True`); passes through `.binpb` inputs via symlink.
+# `allow_extensions = True`); passes through `.binpb` inputs via symlink, as
+# the files that `ledare_values` writes, whose origins it gives the view.
 _block_proto_binary = rule(
     implementation = _block_proto_binary_impl,
     attrs = {
@@ -1313,8 +1339,6 @@ _BlockParametersViewInfo = provider(
         "id": "Repository-qualified canonical Bazel label (`str(ctx.label)`) used as the unique manifest node key.",
         "name": "Short target name, e.g. `strongarm_four_tracks`.",
         "parameters_type": "Full proto message name of the block's parameters, or empty string if undeclared.",
-        "raw_parameters_values": "Dict from PDK name to JSON-encoded inline `parameters` dict, if any.",
-        "raw_requirements_values": "Dict from PDK name to JSON-encoded inline `requirements` dict, if any.",
         "requirements_type": "Full proto message name of the block's requirements, or empty string if the block has no spec.",
         "variant_of": "The base block or variant's `_BlockParametersViewInfo` for a `ledare_variant`, else None.",
     },
@@ -1323,7 +1347,7 @@ _BlockParametersViewInfo = provider(
 _ParametersViewBinariesInfo = provider(
     doc = "View-only compiled `.binpb` files gathered for `_parameters_view` across ancestors and children without adding dependencies to `_block`.",
     fields = {
-        "nodes": "Dict from canonical `_block` label id (`str(target.label)`) to a struct of per-PDK compiled `.binpb` files and raw source short paths.",
+        "nodes": "Dict from canonical `_block` label id (`str(target.label)`) to a struct of per-PDK compiled `.binpb` files, raw source short paths and the dicts of `ledare_values`.",
     },
 )
 
@@ -1342,41 +1366,36 @@ def _parameters_view_binaries_impl(target, ctx):
 
     parameters_binary = {}
     requirements_binary = {}
-    raw_parameters_binary = {}
-    raw_parameters_short = {}
-    raw_requirements_binary = {}
-    raw_requirements_short = {}
+    raw_parameters = {}
+    raw_requirements = {}
 
     for pdk in info.processes:
         merged_p = info.parameters_files.get(pdk)
         if merged_p != None:
             parameters_binary[pdk] = merged_p
         p_dep = ctx.rule.attr.parameters_files.get(pdk)
-        if p_dep != None and _BuiltProtoInfo in p_dep and p_dep[_BuiltProtoInfo].raw_file != None:
-            raw_parameters_binary[pdk] = p_dep[_BuiltProtoInfo].raw_file
-            raw_parameters_short[pdk] = p_dep[_BuiltProtoInfo].raw_short_path
+        if p_dep != None and _BuiltProtoInfo in p_dep and p_dep[_BuiltProtoInfo].origins != None:
+            raw_parameters[pdk] = p_dep[_BuiltProtoInfo].origins
 
         merged_r = info.requirements_files.get(pdk)
         if merged_r != None:
             requirements_binary[pdk] = merged_r
         r_dep = ctx.rule.attr.requirements_files.get(pdk)
-        if r_dep != None and _BuiltProtoInfo in r_dep and r_dep[_BuiltProtoInfo].raw_file != None:
-            raw_requirements_binary[pdk] = r_dep[_BuiltProtoInfo].raw_file
-            raw_requirements_short[pdk] = r_dep[_BuiltProtoInfo].raw_short_path
+        if r_dep != None and _BuiltProtoInfo in r_dep and r_dep[_BuiltProtoInfo].origins != None:
+            raw_requirements[pdk] = r_dep[_BuiltProtoInfo].origins
 
     nodes[pv.id] = struct(
         parameters_binary = parameters_binary,
         requirements_binary = requirements_binary,
-        raw_parameters_binary = raw_parameters_binary,
-        raw_parameters_short = raw_parameters_short,
-        raw_requirements_binary = raw_requirements_binary,
-        raw_requirements_short = raw_requirements_short,
+        raw_parameters = raw_parameters,
+        raw_requirements = raw_requirements,
     )
     return [_ParametersViewBinariesInfo(nodes = nodes)]
 
 # View-only aspect attached exclusively to `_parameters_view.block` that
 # collects ancestor (`variant_of`) and child merged `.binpb` files and Stage-1
-# compiled raw `.binpb` overlays without adding dependencies to `_block`.
+# compiled raw `.binpb` overlays, or for one that `ledare_values` wrote its
+# own file and dict (`_origins`), without adding dependencies to `_block`.
 _parameters_view_binaries = aspect(
     implementation = _parameters_view_binaries_impl,
     attr_aspects = ["deps", "children"],
@@ -1603,26 +1622,27 @@ def _parameters_view_impl(ctx):
             if node.id == root.id:
                 p_bin = ctx.file.parameters_binary
                 r_bin = ctx.file.requirements_binary if include_reqs else None
-                raw_p_info = ctx.attr.raw_parameters_binary[_BlockProtoBinaryInfo] if ctx.attr.raw_parameters_binary else None
-                raw_p_bin = raw_p_info.file if raw_p_info else None
-                raw_p_short = raw_p_info.source_short_path if raw_p_info else None
-                raw_r_info = ctx.attr.raw_requirements_binary[_BlockProtoBinaryInfo] if include_reqs and ctx.attr.raw_requirements_binary else None
-                raw_r_bin = raw_r_info.file if raw_r_info else None
-                raw_r_short = raw_r_info.source_short_path if raw_r_info else None
+                raw_p = ctx.attr.raw_parameters_binary[_BlockProtoBinaryInfo].origins if ctx.attr.raw_parameters_binary else None
+                raw_r = ctx.attr.raw_requirements_binary[_BlockProtoBinaryInfo].origins if include_reqs and ctx.attr.raw_requirements_binary else None
             else:
                 node_bins = aspect_nodes.get(node.id)
                 if node_bins == None:
                     fail("%s: missing compiled binary inputs for %s" % (ctx.label, node.block))
                 p_bin = node_bins.parameters_binary.get(pdk)
                 r_bin = node_bins.requirements_binary.get(pdk) if include_reqs else None
-                raw_p_bin = node_bins.raw_parameters_binary.get(pdk)
-                raw_p_short = node_bins.raw_parameters_short.get(pdk)
-                raw_r_bin = node_bins.raw_requirements_binary.get(pdk) if include_reqs else None
-                raw_r_short = node_bins.raw_requirements_short.get(pdk) if include_reqs else None
+                raw_p = node_bins.raw_parameters.get(pdk)
+                raw_r = node_bins.raw_requirements.get(pdk) if include_reqs else None
             if p_bin == None:
                 fail("%s: %s has no binary parameters on %s" % (ctx.label, node.block, pdk))
-            raw_p_vals = node.raw_parameters_values.get(pdk)
-            raw_r_vals = node.raw_requirements_values.get(pdk) if include_reqs else None
+
+            # A raw file's values, and those of the dict of the
+            # `ledare_values` that wrote it, if one did, apart (`_origins`).
+            raw_p_bin = raw_p.file if raw_p else None
+            raw_p_short = raw_p.short_path if raw_p else None
+            raw_p_vals = raw_p.json if raw_p else None
+            raw_r_bin = raw_r.file if raw_r else None
+            raw_r_short = raw_r.short_path if raw_r else None
+            raw_r_vals = raw_r.json if raw_r else None
 
             data_inputs.append(p_bin)
             if r_bin != None:
@@ -2358,26 +2378,8 @@ _bench_scenes_test = rule(
     },
 )
 
-_ProtoSetsInfo = provider(
-    doc = "The descriptor sets of the proto_libraries that a library depends on, at any depth.",
-    fields = {"sets": "A depset of the Files of their descriptor sets."},
-)
-
-def _proto_sets_impl(target, ctx):
-    direct = [target[ProtoInfo].transitive_descriptor_sets] if ProtoInfo in target else []
-    deps = getattr(ctx.rule.attr, "deps", [])
-    found = [dep[_ProtoSetsInfo].sets for dep in deps if _ProtoSetsInfo in dep] if type(deps) == "list" else []
-    return [_ProtoSetsInfo(sets = depset(transitive = direct + found))]
-
-# Gathers the descriptor sets of the proto_libraries that a library depends
-# on, through each py_proto_library to its proto_library.
-_proto_sets = aspect(
-    implementation = _proto_sets_impl,
-    attr_aspects = ["deps"],
-)
-
 def _parameters_descriptors_impl(ctx):
-    sets = depset(transitive = [dep[_ProtoSetsInfo].sets for dep in ctx.attr.deps])
+    sets = depset(transitive = [dep[ProtoSetsInfo].sets for dep in ctx.attr.deps])
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
     args = ctx.actions.args()
     args.add(out)
@@ -2408,7 +2410,7 @@ _parameters_descriptors = rule(
         # The block's code, `name_code`; for a block whose schematic is a
         # file, its `deps` and children, as its `name` writes its generator
         # file from this set.
-        "deps": attr.label_list(mandatory = True, aspects = [_proto_sets]),
+        "deps": attr.label_list(mandatory = True, aspects = [proto_sets]),
     },
 )
 
@@ -2713,8 +2715,6 @@ def _block_impl(ctx):
         children = params_view_children,
         parameters_type = shared.script.parameters_type,
         requirements_type = params_view_variant_of.requirements_type if params_view_variant_of else (shared.spec_data.requirements_type if shared.spec_data else ""),
-        raw_parameters_values = dict(ctx.attr.raw_parameters_values),
-        raw_requirements_values = dict(ctx.attr.raw_requirements_values),
     ))
     return providers
 
@@ -2788,10 +2788,6 @@ _block = rule(
         # alone, which its LedareBlockInfo names.
         "process_library": attr.label(providers = [PyInfo]),
         "processes": attr.string_list(mandatory = True),
-        # View-only inline BUILD values for `_BlockParametersViewInfo` (strings
-        # only, adding no label dependencies to `_block`).
-        "raw_parameters_values": attr.string_dict(),
-        "raw_requirements_values": attr.string_dict(),
         # Without a spec, none: a block may lack one, and then has no
         # requirements.
         "requirements_files": attr.string_keyed_label_dict(allow_files = [".binpb"]),
@@ -2940,7 +2936,7 @@ def _block_requirements_impl(ctx):
         variant = []
         inputs = [data.descriptors]
 
-    raw_file, raw_short = _stage1_input(ctx, data.requirements_type, [data.descriptors])
+    raw_file, raw_short, origins = _stage1_input(ctx, data.requirements_type, [data.descriptors])
     arguments = [
         "--kind=requirements",
         "--descriptor-set=" + data.descriptors.path,
@@ -2954,8 +2950,6 @@ def _block_requirements_impl(ctx):
             "--file-path=" + raw_short,
         ]
         inputs.append(raw_file)
-    if ctx.attr.values:
-        arguments.append("--values=" + ctx.attr.values)
     ctx.actions.run(
         executable = ctx.executable._merge_parameters,
         arguments = arguments,
@@ -2966,15 +2960,16 @@ def _block_requirements_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([out]), data_runfiles = ctx.runfiles(files = [out])),
-        _BuiltProtoInfo(raw_file = raw_file, raw_short_path = raw_short),
+        _BuiltProtoInfo(raw_file = raw_file, raw_short_path = raw_short, origins = origins),
     ]
 
 # A block's or variant's requirements on a process, `<name>.binpb`:
 # deterministic binary proto built and checked by
 # `//ledare/params:merge_parameters --kind=requirements` from its optional
-# Stage-1 compiled raw file (`file_binary` or `file`), optional inline
-# `values`, and (for a variant) its block's built requirements (`block`). In
-# the runfiles of what has it in its `data`, as a genrule's outputs are.
+# Stage-1 compiled raw file (`file_binary` or `file`), which may be one that
+# `ledare_values` wrote, and (for a variant) its block's built requirements
+# (`block`). In the runfiles of what has it in its `data`, as a genrule's
+# outputs are.
 _block_requirements = rule(
     implementation = _block_requirements_impl,
     attrs = {
@@ -2994,8 +2989,6 @@ _block_requirements = rule(
         "source": attr.string(mandatory = True),
         # For a base block: its `name_data_spec` target.
         "spec_data": attr.label(providers = [LedareSpecDataInfo]),
-        # Inline values on the process, as json.encode gives them, or "" for none.
-        "values": attr.string(),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_merge_parameters": _MERGE_PARAMETERS,
     },
@@ -3790,8 +3783,7 @@ def ledare_block(
         spec = None,
         parameters_files = {},
         requirements_files = {},
-        parameters = {},
-        requirements = {},
+        processes = [],
         layout = None,
         layout_edit = None,
         exceptions = None,
@@ -3856,7 +3848,7 @@ def ledare_block(
       the block's sweep runs in its process (ledare/spec/data_run.py): of
       a spec of data, those that the bench instantiates; else none.
     * `name_<pdk>`: for each of the block's PDKs, the keys of
-      `parameters_files` and `parameters`, unless the block has no spec, a
+      `parameters_files` and `processes`, unless the block has no spec, a
       test that the block meets its spec on that PDK, with its
       requirements for that PDK (`name_<pdk>_requirements`). It reads the
       check's reports, `name_<pdk>_report`, build actions (one a shard,
@@ -3875,18 +3867,18 @@ def ledare_block(
     * `name_<pdk>_requirements`: for each PDK, the deterministic binary proto
       (`name_<pdk>_requirements.binpb`) that every target of the block reads,
       built by `//ledare/params:merge_parameters --kind=requirements` from
-      Stage-1 compiled `requirements_files` (if any) with inline
-      `requirements` merged over it, after checking required fields, bounds,
-      and quantities against the spec's requirements message, or from none,
-      which only a spec of `NoRequirements` accepts.
+      Stage-1 compiled `requirements_files` (if any), after checking
+      required fields, bounds, and quantities against the spec's
+      requirements message, or from none, which only a spec of
+      `NoRequirements` accepts.
     * `name_<pdk>_requirements_binary`: alias to `name_<pdk>_requirements`
       (when the block has a spec).
     * `name_<pdk>_parameters`: for each PDK, the block's deterministic binary
       proto (`name_<pdk>_parameters.binpb`), as its targets use them: built by
       `//ledare/params:merge_parameters --kind=parameters` from Stage-1
-      compiled `parameters_files` (if any) with inline `parameters` merged
-      over it and a parent's children's `.binpb` parameters filled in, so
-      that a comment-only edit of the raw `.txtpb` reruns Stage 1 alone.
+      compiled `parameters_files` (if any) with a parent's children's
+      `.binpb` parameters filled in, so that a comment-only edit of the raw
+      `.txtpb` reruns Stage 1 alone.
     * `name_<pdk>_parameters_binary`: alias to `name_<pdk>_parameters`.
     * `name_<pdk>_parameters_file_binary` and
       `name_<pdk>_requirements_file_binary`: for each PDK that provides a
@@ -3895,8 +3887,8 @@ def ledare_block(
       `.txtpb` input to deterministic binary (`name_<pdk>_parameters_file.binpb`,
       `name_<pdk>_requirements_file.binpb`) via `tools/proto/binary_proto.bzl`
       with `allow_partial = True` and `allow_extensions = True` (or passing
-      through a `.binpb` input via symlink), shared by Stage 2 and
-      `name_<pdk>_parameters_view`.
+      through a `.binpb` input via symlink, as one that `ledare_values`
+      wrote), shared by Stage 2 and `name_<pdk>_parameters_view`.
     * `name_<pdk>_schematic_circuit`: for each PDK, the block's circuit
       from its schematic file, `name_<pdk>_schematic_circuit.binpb` (a
       binary Package), and `name_<pdk>_net_images.binpb` (a binary NetImages),
@@ -4485,46 +4477,35 @@ def ledare_block(
         the block rests on it there, or where it gives the estimate's own
         figure.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
-        with the block's parameters for that PDK. The block's PDKs are the
-        keys of this and of `parameters`, each one of `PDKS` in
-        ledare/pdk/pdks.bzl, as are the keys of `requirements_files` and
-        `requirements`; another fails when the BUILD file loads.
+        with the block's parameters for that PDK, a file of the package or
+        one that a rule writes, as `ledare_values` (ledare/values.bzl) writes
+        one from a dict where values are shared or composed. The block's
+        PDKs are the keys of this and `processes`, each one of `PDKS` in
+        ledare/pdk/pdks.bzl, as are the keys of `requirements_files`;
+        another fails when the BUILD file loads.
       requirements_files: Dict from PDK name to the textproto with what the
         block's use requires on that PDK, the conditions and limits that its
         spec reads as `self.requirements`: a message of the type that the
-        spec declares (`Spec[InverterParameters, InverterRequirements]`).
-        Its keys and those of `requirements` are the block's PDKs. A field
-        that the message doesn't have, a required one that the file and
-        `requirements` leave out, or a unit without its value, fails the
-        build, naming the block and the PDK. Both are empty (the default)
-        for a block whose spec declares `NoRequirements`, which requires
-        nothing, as Ledare's fixtures' specs do.
-      parameters: Dict from PDK name to a dict of parameters that the block
-        states inline on that PDK, such as `{"gf180mcuD": {"w": {"um":
-        3.6}}, "sky130A": {...}}`, a dict per PDK. Each is merged over the
-        PDK's file of `parameters_files`, or is the block's parameters there
-        if it has none. The parameters message's descriptor maps it
-        (`parameters.with_values`): a key names a field, a dict sets a
-        message (`{"um": 3.6}` a `Length`), a list a repeated field, and a
-        string an enum by its value's name. A key replaces the file's value,
-        a list too, and a dict is merged field by field.
-        `name_<pdk>_parameters` gets the dict as `json.encode` on its
-        command line, an action's argument, not a file format, and fails,
-        naming the block, the PDK and the field's path, on a misspelled or
-        ill-typed field.
-      requirements: Dict from PDK name to a dict of requirements that the
-        block states inline on that PDK, merged over its file of
-        `requirements_files` as `parameters` is, and checked as the file is.
+        spec declares (`Spec[InverterParameters, InverterRequirements]`), a
+        file of the package or one that a rule writes, as
+        `parameters_files`. Its keys are the block's PDKs. A field that the
+        message doesn't have, a required one that the file leaves out, or a
+        unit without its value, fails the build, naming the block and the
+        PDK. It is empty (the default) for a block whose spec declares
+        `NoRequirements`, which requires nothing, as Ledare's fixtures'
+        specs do.
+      processes: The PDKs on which the block has no parameters file, as a
+        parent whose parameters are all its children's (`children`); not
+        one that `parameters_files` names.
       children: Dict from a field of the block's parameters message, a
         message of another block's parameters, to the target of the block
         that it places with them, its `name`, e.g. `{"comparator":
         "//blocks/strongarm"}`: the block's children. The build fills in
         each field, on each PDK, from the child's built parameters there
-        (`name_<pdk>_parameters`), so the block's parameter files and
-        `parameters` don't state it, and fails if they do; a block whose
-        children's are all its parameters states `{}` on each of its PDKs
-        in `parameters`, and each child must have parameters on each of
-        them. The children are among the block's dependencies, so one that
+        (`name_<pdk>_parameters`), so the block's parameter files don't
+        state it, and fail if they do; a block whose children's are all its
+        parameters names its PDKs in `processes`, and each child must have
+        parameters on each of them. The children are among the block's dependencies, so one that
         is unfinished fails `name`, with its reason, and in
         its LedareBlockInfo, and the children test (`name_<pdk>_children`)
         checks that the schematic and the benches place other blocks'
@@ -4575,9 +4556,8 @@ def ledare_block(
         or a procedural layout's `layout`.
     """
     of_processes = processes_of(name, {
-        "parameters": parameters,
         "parameters_files": parameters_files,
-        "requirements": requirements,
+        "processes": processes,
         "requirements_files": requirements_files,
     })
     if of_processes.problem:
@@ -4596,8 +4576,8 @@ def ledare_block(
         fail("\n".join(problems))
     package = native.package_name()
     if not spec:
-        if requirements_files or requirements:
-            fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
+        if requirements_files:
+            fail("requirements_files: %s has no spec, whose requirements message they would be" % name)
 
     # A spec of data, bundled in one file, which the runner's actions and
     # the sweep read, and its hooks, which every other program that imports
@@ -4648,9 +4628,9 @@ def ledare_block(
     if subcell_depth != None and not diagram and not layout_script:
         fail("subcell_depth: %s's layout is no stick diagram or procedural layout, whose subcells it would bound: give it with `layout = \"<block>.stk\"` or `layout = \"<block>.stk.star\"` alone" % name)
 
-    required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
+    required = sorted(requirements_files)
     if required and required != sorted(processes):
-        fail("requirements_files and requirements: %s has parameters on %s, but requirements on %s" % (
+        fail("requirements_files: %s has parameters on %s, but requirements on %s" % (
             name,
             ", ".join(sorted(processes)),
             ", ".join(required),
@@ -4692,7 +4672,6 @@ def ledare_block(
         package,
         processes,
         parameters_files,
-        parameters,
         parameters_type,
         ":" + name + "_parameters_descriptors",
         children,
@@ -4762,7 +4741,6 @@ def ledare_block(
         package,
         processes,
         requirements_files,
-        requirements,
         ":" + name + "_data_spec",
         library_visibility,
     ) if spec else {}
@@ -4795,8 +4773,6 @@ def ledare_block(
         processes = processes,
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
-        raw_parameters_values = {pdk: json.encode(vals) for pdk, vals in parameters.items()},
-        raw_requirements_values = {pdk: json.encode(vals) for pdk, vals in requirements.items()},
         exceptions = exceptions_extract,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
@@ -4932,8 +4908,7 @@ def ledare_variant(
         block,
         parameters_files = {},
         requirements_files = {},
-        parameters = {},
-        requirements = {},
+        processes = [],
         has_layout = True,
         exceptions = None,
         unfinished = [],
@@ -4954,15 +4929,18 @@ def ledare_variant(
     ...)` in the buffer's package. It has the block's code, schematic,
     spec and layout, if the block has one, which it reads from
     the block's LedareBlockInfo, and parameters and requirements of its
-    own, which merge over the block's on each process: the block's built
-    file first, then the variant's file, then its dict, as `parameters`
-    merges over a file in `ledare_block`. In the package of the block
+    own, files, which merge over the block's on each process: the block's
+    built file first, then the variant's file, by the fields that it sets.
+    A dict that a BUILD file composes reaches it as a file that
+    `ledare_values` writes (ledare/values.bzl), an overlay of the fields
+    that the dict and its own file set. In the package of the block
     whose parameters message it is (its `owner`, also for a variant of a
     variant), a variant may set any parameter; elsewhere, only the fields
     that the block exposes, `[(ledare.variant) = true]` on the fields of
-    its parameters message, which the build checks. It may change any
-    requirement, and set none of the fields that the block's children fill
-    in, which the build fills in from the block's children.
+    its parameters message, which the build checks, of a file and of what
+    `ledare_values` states. It may change any requirement, and set none of
+    the fields that the block's children fill in, which the build fills in
+    from the block's children.
 
     Its targets are its block's, with the same names, made from the
     variant's `name` as `ledare_block` makes a block's from its own
@@ -5006,7 +4984,7 @@ def ledare_variant(
       its processes, are its deterministic binary parameters and requirements
       there (`.binpb`), built by `//ledare/params:merge_parameters` from the
       block's built `.binpb` files and the variant's Stage-1 compiled raw
-      files and inline values (`name_<pdk>_parameters_binary` and
+      files (`name_<pdk>_parameters_binary` and
       `name_<pdk>_requirements_binary` alias them); and
       `name_<pdk>_schematic_circuit` by its schematic file's front end and
       finish actions, from the variant's parameters.
@@ -5019,20 +4997,18 @@ def ledare_variant(
         variant's parameters merge over the block's there, as a sweep's
         variant merges (a scalar or a repeated field that it sets replaces
         the block's, and a message merges field by field), so that its
-        `pins: []` sets nothing and leaves the block's values, where the
-        dict's `{"pins": []}` empties them. The variant's
-        processes are the keys of this, `parameters`, `requirements_files`
-        and `requirements`, each one of the block's; `{}` keeps a process
-        as the block has it.
+        `pins: []` sets nothing and leaves the block's values: a file of
+        the package, or one that `ledare_values` writes from a dict, given
+        the block and `kind = "parameters"`. The variant's processes are
+        the keys of this, `requirements_files` and `processes`, each one
+        of the block's.
       requirements_files: Dict from PDK name to a textproto that merges
         over the block's requirements there, as `parameters_files` over its
-        parameters.
-      parameters: Dict from PDK name to a dict of parameters that merge
-        over the block's and the file's there, as `ledare_block`'s
-        `parameters` merge over its file, e.g. `{"sky130A": {"wn": {"um":
-        2.52}}}`.
-      requirements: Dict from PDK name to a dict of requirements that merge
-        over the block's and the file's there, as `parameters`.
+        parameters, or one that `ledare_values` writes, given
+        `kind = "requirements"`.
+      processes: The PDKs on which the variant keeps its block's
+        parameters and requirements as they are, with no file; not one
+        that `parameters_files` or `requirements_files` names.
       has_layout: Whether the block has a layout, as its `layout` says:
         True, the default, for one that has, whose layout the variant
         draws and checks; False for one with only a schematic, a bench and
@@ -5075,9 +5051,8 @@ def ledare_variant(
     if type(has_layout) != "bool":
         fail("has_layout: %s's has_layout is a %s, not whether its block has a layout, True or False" % (name, type(has_layout)))
     of_processes = processes_of(name, {
-        "parameters": parameters,
         "parameters_files": parameters_files,
-        "requirements": requirements,
+        "processes": processes,
         "requirements_files": requirements_files,
     }, variant = True)
     if of_processes.problem:
@@ -5133,7 +5108,6 @@ def ledare_variant(
             pdk = pdk,
             file_binary = param_file_bin,
             layoutless = not has_layout,
-            values = json.encode(parameters.get(pdk, {})),
             source = source,
         )
         built["parameters"][pdk] = ":" + target
@@ -5163,7 +5137,6 @@ def ledare_variant(
             pdk = pdk,
             file_binary = req_file_bin,
             layoutless = not has_layout,
-            values = json.encode(requirements[pdk]) if pdk in requirements else "",
             source = source,
         )
         built["requirements"][pdk] = ":" + target
@@ -5177,8 +5150,6 @@ def ledare_variant(
         processes = processes,
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
-        raw_parameters_values = {pdk: json.encode(vals) for pdk, vals in parameters.items()},
-        raw_requirements_values = {pdk: json.encode(vals) for pdk, vals in requirements.items()},
         exceptions = exceptions_extract,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
@@ -5223,16 +5194,16 @@ def ledare_variant(
         raw_requirements_files = raw_requirements_files,
     )
 
-def _requirements(name, package, processes, requirements_files, requirements, spec_data_target, file_binary_visibility):
+def _requirements(name, package, processes, requirements_files, spec_data_target, file_binary_visibility):
     """Builds the deterministic binary requirement files (`.binpb`) by PDK.
 
     Stage 1 compiles each PDK's raw file of `requirements_files` (if any) via
     `_block_proto_binary` (`name_<pdk>_requirements_file_binary`), and Stage 2
-    merges inline `requirements` and checks required fields, bounds, and
-    quantities via `//ledare/params:merge_parameters --kind=requirements`,
-    writing `name_<pdk>_requirements.binpb`. A block without either builds
-    from none, which checks that its spec's requirements message has no
-    required fields (such as `NoRequirements`).
+    checks required fields, bounds, and quantities via
+    `//ledare/params:merge_parameters --kind=requirements`, writing
+    `name_<pdk>_requirements.binpb`. A block without a file builds from none,
+    which checks that its spec's requirements message has no required fields
+    (such as `NoRequirements`).
     """
     built = {}
     for pdk in processes:
@@ -5259,18 +5230,17 @@ def _requirements(name, package, processes, requirements_files, requirements, sp
             pdk = pdk,
             source = "//%s:%s on %s" % (package, name, pdk),
             spec_data = spec_data_target,
-            values = json.encode(requirements[pdk]) if pdk in requirements else "",
         )
         built[pdk] = ":" + target
     return built
 
-def _merged_parameters(name, package, processes, parameters_files, parameters, parameters_type, descriptors, children, layout, file_binary_visibility):
+def _merged_parameters(name, package, processes, parameters_files, parameters_type, descriptors, children, layout, file_binary_visibility):
     """Builds the deterministic binary parameter files (`.binpb`) by PDK.
 
     Stage 1 compiles each PDK's raw file of `parameters_files` (if any) via
     `_block_proto_binary` (`name_<pdk>_parameters_file_binary`), so a
-    comment-only edit reruns Stage 1 alone. Stage 2 merges inline
-    `parameters` and fills in a parent's `children` via
+    comment-only edit reruns Stage 1 alone. Stage 2 fills in a parent's
+    `children` and checks the whole via
     `//ledare/params:merge_parameters --kind=parameters` (`_block_parameters`),
     writing `name_<pdk>_parameters.binpb`.
     """
@@ -5302,7 +5272,6 @@ def _merged_parameters(name, package, processes, parameters_files, parameters, p
             message = parameters_type,
             source = "//%s:%s on %s" % (package, name, pdk),
             file_binary = file_bin,
-            values = json.encode(parameters.get(pdk, {})),
             children = children,
             layoutless = not layout,
             pdk = pdk,

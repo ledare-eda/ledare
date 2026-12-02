@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Native CLI for merging and validating compiled binary parameter and
-//! requirement protos (`.binpb`), inline JSON `--values`, variants, and child
-//! block parameters into a deterministic `.binpb` output.
+//! requirement protos (`.binpb`), variants, and child block parameters into a
+//! deterministic `.binpb` output. A dict of values reaches it as a file, which
+//! `write_values` wrote (`ledare_values` in ledare/values.bzl).
 //!
 //! Usage:
 //!
@@ -13,21 +14,20 @@
 //!                  --message=<full.proto.Name>
 //!                  --source=<display source>
 //!                  [--file-binpb=<compiled.binpb>] [--file-path=<short_path>]
-//!                  [--values=<json>]
 //!                  [--base-binpb=<base.binpb> --base-path=<path>
 //!                   --variant-of=<block> [--exposed-by=<block>]]
 //!                  [--child=<field>|<target>|<child_message_type>|<child.binpb>]...
 //!                  --out-binpb=<out.binpb>
 //! ```
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use ledare_params::{
-    ChildInput, ParamError, ParamValue, Schema, VariantInput, check_fields, encode_deterministic,
+    ChildInput, ParamError, Schema, VariantInput, check_fields, encode_deterministic,
     merge_parameters, merge_requirements,
 };
+use ledare_params_cli::{next_flag_value, read_bytes, write_atomic};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -51,7 +51,6 @@ struct CliArgs {
     source: String,
     file_binpb: Option<PathBuf>,
     file_path: Option<String>,
-    values: Option<String>,
     base_binpb: Option<PathBuf>,
     base_path: Option<String>,
     variant_of: Option<String>,
@@ -75,18 +74,6 @@ fn parse_child_arg(raw: &str) -> Result<RawChildArg, ParamError> {
     })
 }
 
-fn next_flag_value<I: Iterator<Item = String>>(
-    flag: &str,
-    inline: Option<&str>,
-    iter: &mut I,
-) -> Result<String, ParamError> {
-    if let Some(v) = inline {
-        return Ok(v.to_owned());
-    }
-    iter.next()
-        .ok_or_else(|| ParamError::new(format!("{flag} requires a value")))
-}
-
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamError> {
     let mut kind: Option<Kind> = None;
     let mut descriptor_sets: Vec<PathBuf> = Vec::new();
@@ -94,7 +81,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
     let mut source: Option<String> = None;
     let mut file_binpb: Option<PathBuf> = None;
     let mut file_path: Option<String> = None;
-    let mut values: Option<String> = None;
     let mut base_binpb: Option<PathBuf> = None;
     let mut base_path: Option<String> = None;
     let mut variant_of: Option<String> = None;
@@ -136,9 +122,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
             }
             "--file-path" => {
                 file_path = Some(next_flag_value(flag, inline, &mut iter)?);
-            }
-            "--values" => {
-                values = Some(next_flag_value(flag, inline, &mut iter)?);
             }
             "--base-binpb" => {
                 base_binpb = Some(PathBuf::from(next_flag_value(flag, inline, &mut iter)?));
@@ -209,7 +192,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
         source,
         file_binpb,
         file_path,
-        values,
         base_binpb,
         base_path,
         variant_of,
@@ -217,33 +199,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
         children,
         out_binpb,
     })
-}
-
-fn read_bytes(path: &Path, label: &str) -> Result<Vec<u8>, ParamError> {
-    fs::read(path).map_err(|e| ParamError::new(format!("reading {label} {}: {e}", path.display())))
-}
-
-fn write_atomic(out_path: &Path, bytes: &[u8]) -> Result<(), ParamError> {
-    let mut partial_os = out_path.as_os_str().to_os_string();
-    partial_os.push(format!(".partial.{}", std::process::id()));
-    let partial_path = PathBuf::from(partial_os);
-
-    if let Err(err) = fs::write(&partial_path, bytes) {
-        let _ = fs::remove_file(&partial_path);
-        return Err(ParamError::new(format!(
-            "writing {}: {err}",
-            out_path.display()
-        )));
-    }
-    if let Err(err) = fs::rename(&partial_path, out_path) {
-        let _ = fs::remove_file(&partial_path);
-        return Err(ParamError::new(format!(
-            "renaming {} to {}: {err}",
-            partial_path.display(),
-            out_path.display()
-        )));
-    }
-    Ok(())
 }
 
 fn run(args: CliArgs) -> Result<(), ParamError> {
@@ -259,13 +214,6 @@ fn run(args: CliArgs) -> Result<(), ParamError> {
             let bytes = read_bytes(path, "input binpb")?;
             Some(schema.decode_message(&args.message, &bytes)?)
         }
-        None => None,
-    };
-
-    let values = match &args.values {
-        Some(raw) => Some(ParamValue::from_json_str(raw).map_err(|e| {
-            ParamError::new(format!("{}: invalid --values JSON: {e}", args.source))
-        })?),
         None => None,
     };
 
@@ -329,7 +277,7 @@ fn run(args: CliArgs) -> Result<(), ParamError> {
                 &args.message,
                 file_msg.as_ref(),
                 effective_file_path,
-                values.as_ref(),
+                None,
                 &args.source,
                 &child_inputs,
                 variant_input.as_ref(),
@@ -361,7 +309,7 @@ fn run(args: CliArgs) -> Result<(), ParamError> {
                 &args.message,
                 file_msg.as_ref(),
                 &req_source,
-                values.as_ref(),
+                None,
                 &values_source,
                 base_pair,
             )?

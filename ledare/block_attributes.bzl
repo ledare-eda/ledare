@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The checks of a block's and a variant's attributes that `ledare_block`
-and `ledare_variant` make when their BUILD file loads: the attributes
-keyed by process, from which they take the target's processes, a parent's
+and `ledare_variant` make when their BUILD file loads: the attributes that
+name processes, from which they take the target's processes, a parent's
 `children`, and `layout_golden` / `golden_spdx`. Each returns its problem,
 and the macro fails with it (ledare/ledare.bzl), so that
 block_attributes_bzl_test.bzl can call it, as a BUILD file that fails to
@@ -18,13 +18,14 @@ visibility(["//ledare/..."])
 def processes_of(name, attributes, variant = False):
     """The processes of a block or a variant, from its attributes.
 
-    It checks the attributes that are keyed by process first.
-    `attributes` is a dict from each attribute's name to its value:
-    `parameters_files` and `parameters`, whose keys are a block's
-    processes, in the order of `parameters_files`, and `requirements_files`
-    and `requirements`; a variant's processes are the keys of all four, in
-    that order. Each key must be a PDK of Ledare's, and each value of
-    `parameters` and `requirements` a dict.
+    It checks the attributes that name processes first. `attributes` is a
+    dict from each attribute's name to its value: `parameters_files`, whose
+    keys are a block's processes, `requirements_files`, and `processes`,
+    the processes on which the target states no file. A block's processes
+    are the keys of `parameters_files` and then `processes`; a variant's
+    the keys of `parameters_files`, `requirements_files` and then
+    `processes`. Each must be a PDK of Ledare's, and `processes` names
+    each once and none that a file names.
 
     Args:
       name: The block's or the variant's name.
@@ -36,37 +37,42 @@ def processes_of(name, attributes, variant = False):
       names the attribute and the target, or None; where `problem` is
       set, `processes` is empty.
     """
-    for attribute in ("parameters", "requirements"):
-        inline = attributes.get(attribute, {})
-        if type(inline) != "dict":
-            return _refused("%s: %s's %s is a %s, not a dict from PDK name to a dict of values" % (attribute, name, attribute, type(inline)))
-        for pdk, values in inline.items():
-            if type(values) != "dict":
-                return _refused("%s: %s's %s on %s is a %s, not a dict of values" % (attribute, name, attribute, pdk, type(values)))
+    stated = attributes.get("processes", [])
+    if type(stated) != "list":
+        return _refused("processes: %s's processes is a %s, not a list of PDK names" % (name, type(stated)))
 
     # A misspelled PDK would be a process of its own, and the one meant
     # would keep its file's values.
-    for attribute, by_pdk in attributes.items():
-        for pdk in by_pdk:
+    for attribute in ("parameters_files", "requirements_files", "processes"):
+        for pdk in attributes.get(attribute, {}):
             if pdk not in PDKS:
                 return _refused("%s: %s names %s, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % (attribute, name, pdk, ", ".join(PDKS)))
 
-    # A variant's are the keys of its dictionaries, each one of its
-    # block's, which its rules check.
+    # `processes` names those on which the target states no file: a
+    # block's parameters, a variant's either.
+    named = ["parameters_files", "requirements_files"] if variant else ["parameters_files"]
+    for index, pdk in enumerate(stated):
+        if pdk in stated[:index]:
+            return _refused("processes: %s names %s twice" % (name, pdk))
+        for attribute in named:
+            if pdk in attributes.get(attribute, {}):
+                return _refused("processes: %s names %s, which its %s names: `processes` names the processes on which it states no file" % (name, pdk, attribute))
+
+    # A variant's are the keys of its files and its `processes`, each one
+    # of its block's, which its rules check.
     if variant:
         processes = []
-        for attribute in ("parameters_files", "parameters", "requirements_files", "requirements"):
-            processes += [pdk for pdk in attributes[attribute] if pdk not in processes]
+        for attribute in ("parameters_files", "requirements_files", "processes"):
+            processes += [pdk for pdk in attributes.get(attribute, {}) if pdk not in processes]
         if not processes:
-            return _refused("%s names no process: a variant's processes are the keys of its parameters_files, parameters, requirements_files and requirements, where {} keeps a process as its block has it" % name)
+            return _refused("%s names no process: a variant's processes are the keys of its parameters_files and requirements_files, and its processes, on which it keeps its block's as they are" % name)
         return struct(processes = processes, problem = None)
 
     # The PDKs, which the parameters and requirements name, in the order of
     # `parameters_files`.
-    parameters_files = attributes["parameters_files"]
-    processes = list(parameters_files) + [pdk for pdk in attributes["parameters"] if pdk not in parameters_files]
+    processes = list(attributes.get("parameters_files", {})) + stated
     if not processes:
-        return _refused("%s has no parameters on any PDK: parameters_files and parameters are empty" % name)
+        return _refused("%s has no parameters on any PDK: parameters_files and processes are empty" % name)
     return struct(processes = processes, problem = None)
 
 def _refused(problem):

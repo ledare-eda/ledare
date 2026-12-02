@@ -164,9 +164,9 @@ test.""",
         "parameters_files": """Dict from process to the deterministic binary
 proto File (`.binpb`) of the block's parameters there, as every target of the
 block uses them (`name_<pdk>_parameters`): built by
-`//ledare/params:merge_parameters` from its parameter file and inline
-`parameters`, with a parent's children's filled in. Keyed in the order of
-`processes`.""",
+`//ledare/params:merge_parameters` from its parameter file, which may be one
+that `ledare_values` wrote, with a parent's children's filled in. Keyed in the
+order of `processes`.""",
         "process": """The module that states the gradients across the die
 that every spec assumes, as blocks/process.py does, e.g.
 "blocks.process", which a spec of data's checks are given (`--process` of
@@ -178,7 +178,8 @@ program imports by `process`, through `_block_libraries` of ledare.bzl;
 else None. A variant's is its block's.""",
         "processes": """The block's processes, the PDK names that its
 parameters and requirements are keyed by, in the order of
-`parameters_files`, then `parameters`.""",
+`parameters_files`, then `processes` (a variant's: `parameters_files`,
+`requirements_files`, then `processes`).""",
         "requirements_files": """Dict from process to the deterministic binary
 proto File (`.binpb`) of the block's requirements there, built and checked
 against the spec's requirements message by `//ledare/params:merge_parameters`
