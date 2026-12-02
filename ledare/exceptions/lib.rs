@@ -9,7 +9,7 @@
 //! block-owned transient figures (`transient_figure`), and what it takes of
 //! Ledare's estimates (`estimate_decline`, `estimate_override`) for one or
 //! more targets in a package (`docs/proposals/done/exceptions_file.md`,
-//! `docs/proposals/symbolic_block_macros.md`).
+//! `docs/proposals/done/symbolic_block_macros.md`).
 //!
 //! Every syntax and semantic error carries `<path>:<line>: ...` with the exact
 //! 1-based line number from the source textproto. Check flags, known PDKs, and

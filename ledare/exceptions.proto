@@ -4,7 +4,7 @@
 // A block's or variant's accepted check shortfalls, guideline declines,
 // check opt-outs, transient figures, and what it takes of Ledare's estimates
 // (docs/proposals/done/exceptions_file.md,
-// docs/proposals/symbolic_block_macros.md).
+// docs/proposals/done/symbolic_block_macros.md).
 //
 // Authored as textproto beside a block's other files (`Exceptions`), validated
 // and split per target, process, and check by `exceptions_extract` into binary

@@ -114,7 +114,7 @@ departure: the files of reasons are one per process and reader, not one per
 process, so that an edit of a reason reruns only the tests that read that
 estimate. [Acceptance](#acceptance)'s test of the cache is a manual tool,
 `//tools/estimates_cache:estimates_cache_check`
-([Checking the cache of a block's estimates](../internal/simulations.md#checking-the-cache-of-a-blocks-estimates)),
+([Checking the cache of a block's estimates](../../internal/simulations.md#checking-the-cache-of-a-blocks-estimates)),
 not a test of the suite, as it edits a block's files and builds in the output
 base; on `rc_lowpass` every step ran what it allows and nothing else. Step 4,
 `ledare_verification`, landed on 2026-12-02, with its decisions in specs.md ("A
@@ -270,8 +270,8 @@ ledare_block(
   `block_attributes.bzl`.
 - **Macros that wrap them.** A symbolic macro can't call a legacy macro that
   looks the package over or registers a finalizer. `ledare_sweep`
-  ([bazel_sweeps.md](bazel_sweeps.md)) makes variants, so it needs the variant's
-  implementation to be callable from a symbolic macro.
+  ([bazel_sweeps.md](../bazel_sweeps.md)) makes variants, so it needs the
+  variant's implementation to be callable from a symbolic macro.
 - **"Spec" names two things.** `spec_of_data(bench = ..., spec = ...)` calls the
   pair what one of its halves is called.
 
@@ -296,7 +296,7 @@ Out of scope:
 - **The qualification table keeps its name.**
 - **`layout_golden_test`,** the standalone macro, changes only as far as its
   `glob` must go.
-- **PDK packaging** ([pdk_packages.md](pdk_packages.md)).
+- **PDK packaging** ([pdk_packages.md](../pdk_packages.md)).
 
 ## Where the code stands
 
@@ -1047,15 +1047,15 @@ renames, with what it changes.
   module that the build writes"**: replaced.
 - **specs.md, "A block's bench and spec are data, ..."**: `spec_of_data` becomes
   `ledare_verification`.
-- **[signoff.md](../internal/decisions/signoff.md), "A check's accepted
+- **[signoff.md](../../internal/decisions/signoff.md), "A check's accepted
   shortfalls and opt-outs live in the target's exceptions file; ..."** and "A
   block may hold its devices' transients to a figure of its own, ...": the
   figures and the estimates are entries. Step 3 renamed the file from
   `verification.md`.
 - **docs/concepts.md** defines verification, and docs/writing_a_block.md,
   docs/bench_format.md, docs/sweeps.md and docs/layout.md state the new API.
-- **[bazel_sweeps.md](bazel_sweeps.md)** reads a block's declines and overrides
-  from its provider at analysis (`inherit_estimates`); it passes the
+- **[bazel_sweeps.md](../bazel_sweeps.md)** reads a block's declines and
+  overrides from its provider at analysis (`inherit_estimates`); it passes the
   extraction's files instead.
 
 ## Risks
@@ -1112,7 +1112,7 @@ renames, with what it changes.
     [Where the code stands](#where-the-code-stands) lists? The Python that
     imports one wasn't counted exhaustively.
 10. **The files' names.** `name_generator.binpb` and `name_description.binpb`
-    are placeholders; [bazel_sweeps.md](bazel_sweeps.md) uses "manifest" for
+    are placeholders; [bazel_sweeps.md](../bazel_sweeps.md) uses "manifest" for
     another file.
 
 ## Not chosen

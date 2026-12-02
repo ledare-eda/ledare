@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """What the build writes of a block for the Python that runs its schematic's
-generator, read (docs/proposals/symbolic_block_macros.md, "The block's
+generator, read (docs/proposals/done/symbolic_block_macros.md, "The block's
 description"): its generator file, which the framework's programs and the
 drawers take by its path (`load_generator`), and its description, which tests
 and tools read by the block's label (`load`), whose `//` is the caller's

@@ -7,7 +7,7 @@ its extraction writes it (`TakenEstimates` in ledare/exceptions.proto,
 and its own figures, without reasons, which the programs that simulate or
 compile answers read in place of arguments of each, so that an edit of a
 reason or of what a program doesn't read leaves their inputs the same
-(proposals/symbolic_block_macros.md, "Exceptions")."""
+(proposals/done/symbolic_block_macros.md, "Exceptions")."""
 
 from __future__ import annotations
 

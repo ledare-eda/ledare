@@ -5,7 +5,7 @@
 //! `ledare.SchematicGenerator` (ledare/block.proto), from its schematic file, a
 //! script (`<name>.schi.star`) or a drawn schematic (`<name>.schi`), and
 //! extracts its identity, `<name>_generator_identity.binpb`, a binary
-//! `ledare.GeneratorIdentity` (docs/proposals/symbolic_block_macros.md, "The
+//! `ledare.GeneratorIdentity` (docs/proposals/done/symbolic_block_macros.md, "The
 //! block's description").
 //!
 //! Usage in generator mode (`generator_file_action` in script.bzl):

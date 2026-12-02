@@ -6,7 +6,7 @@ actions wrote: on each process, the package that the generator of its
 generator file builds from the block's built parameters, both read through
 its description (ledare/block.py), byte for byte the block's
 `name_<pdk>_schematic_circuit.binpb` (proposals/done/procedural_schematics.md,
-"The tests and the fixture block"; docs/proposals/symbolic_block_macros.md,
+"The tests and the fixture block"; docs/proposals/done/symbolic_block_macros.md,
 "The block's description").
 
 The Python that runs a block's generator, the framework's programs, the

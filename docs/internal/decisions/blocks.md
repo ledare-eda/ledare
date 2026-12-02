@@ -89,10 +89,10 @@ marked `//visibility:public` (`visibility("public")` on public `.bzl` files).
 
 `ledare_block` and `ledare_variant` are Bazel symbolic macros, `macro(...)`,
 with no legacy wrapper (the user's decision of 2026-12-02;
-proposals/symbolic_block_macros.md, step 9). Each attribute is typed and none is
-configurable, as the macros read each to choose their targets, so Bazel refuses
-a value of another type before the implementation runs, which checks what a type
-can't say (ledare/block_attributes.bzl, ledare/layout_file.bzl and
+proposals/done/symbolic_block_macros.md, step 9). Each attribute is typed and
+none is configurable, as the macros read each to choose their targets, so Bazel
+refuses a value of another type before the implementation runs, which checks
+what a type can't say (ledare/block_attributes.bzl, ledare/layout_file.bzl and
 `schematic_problems`), and a label reaches it as a `Label` of the calling
 package. Every target that they make states its visibility, those that their
 helpers and other `.bzl` files' rules make for them too, with the calling
@@ -425,17 +425,17 @@ their declarations, or a `cquery` of every package's `:all` that fails on those
 unusable targets; the aggregates in a package of their own (it would need a
 second list of the blocks, as a package's `subpackages` finds only its own); one
 suite of a package, `ledare_<check>_tests`, which the macros declared until
-proposals/symbolic_block_macros.md's step 8, its first block's call finding with
-`native.existing_rule` whether another had (a symbolic macro can neither look
-the package over nor declare a target that its name doesn't prefix, and two of
-its instances can't both declare one name); a block package's suite stated in
+proposals/done/symbolic_block_macros.md's step 8, its first block's call finding
+with `native.existing_rule` whether another had (a symbolic macro can neither
+look the package over nor declare a target that its name doesn't prefix, and two
+of its instances can't both declare one name); a block package's suite stated in
 its BUILD file (a line in every package for what the macros can declare, and
 what `//blocks` needs matters less than what each block's package states, the
 user's decision of 2026-12-02).
 
 **A test or a tool reads a block's parameters, requirements and generator from
 its description, `:<name>_description`, with one loader, ledare/block.py
-(proposals/symbolic_block_macros.md, step 1).** `ledare_block` and
+(proposals/done/symbolic_block_macros.md, step 1).** `ledare_block` and
 `ledare_variant` make it, from the LedareBlockInfo of the target that the checks
 read, `name`, or `name_library` for a block that isn't finished: a rule writes
 `name_description.binpb`, the label, the path of the generator file (a variant's
@@ -524,10 +524,10 @@ bottom-docked inspector or floating popover (diverges from `spec_view` and
 
 A file that `ledare_values` wrote is from that target's own file and its dict, a
 BUILD file's, which the view tells apart as it did the block's file from its
-inline dict before step 2 of proposals/symbolic_block_macros.md moved every dict
-there: `ledare_values` returns `LedareValuesInfo`, its own file compiled, that
-file's path and the dict, as `json.encode` gave it, and the Stage-1 rules that
-pass its file through (`_block_proto_binary`, `_block_parameters`,
+inline dict before step 2 of proposals/done/symbolic_block_macros.md moved every
+dict there: `ledare_values` returns `LedareValuesInfo`, its own file compiled,
+that file's path and the dict, as `json.encode` gave it, and the Stage-1 rules
+that pass its file through (`_block_proto_binary`, `_block_parameters`,
 `_block_requirements`) give them to the view in their providers (`_origins`), in
 place of the file that it wrote, so a value of the dict is still `BUILD`
 (`BUILD.bazel`, or `variant BUILD.bazel`) and one of the file the file's, by its
@@ -794,9 +794,9 @@ layout's other targets are its package's alone but for the grants that
 framework_tests' specimens need (`name_<pdk>_gds_files` and the like); the file
 itself takes its package's default visibility, as the block's other files do
 (`//blocks:users` under `blocks/`), where `ledare_block` exported it private
-until proposals/symbolic_block_macros.md's step 8. A symbolic macro can't export
-a file that the block's name doesn't prefix, and the user decided, after that
-step's review on 2026-12-02, that the file is visible so rather than each
+until proposals/done/symbolic_block_macros.md's step 8. A symbolic macro can't
+export a file that the block's name doesn't prefix, and the user decided, after
+that step's review on 2026-12-02, that the file is visible so rather than each
 block's BUILD file stating a line to keep it private (the proposal's user's
 decision 16). So a target of a package that the default admits could name
 another block's layout file, as data of a tool or a test, which none does. A
@@ -865,12 +865,12 @@ schematic, or `"<block>.schi.star"`, a script, with `parameters_message`; its
 circuit is written by two actions of its own, and its generator file by its
 rule, the block's own (proposals/done/procedural_schematics.md, step 4;
 proposals/done/schematic_format.md, "The build";
-proposals/symbolic_block_macros.md, step 1).** Every `ledare_block`'s schematic
-is a file (proposals/done/schematic_format.md, steps 5 and 7; schematics.md, "A
-block's code makes no generator in code, ..."), including Ledare's fixture
-blocks and `framework_tests` specimens; `ledare_block` has no `generator`
-attribute and no `name_circuit_writer`. The attribute tells the two kinds of
-file by their extension, `SCHEMATIC_KINDS` in
+proposals/done/symbolic_block_macros.md, step 1).** Every `ledare_block`'s
+schematic is a file (proposals/done/schematic_format.md, steps 5 and 7;
+schematics.md, "A block's code makes no generator in code, ..."), including
+Ledare's fixture blocks and `framework_tests` specimens; `ledare_block` has no
+`generator` attribute and no `name_circuit_writer`. The attribute tells the two
+kinds of file by their extension, `SCHEMATIC_KINDS` in
 ledare/schematic/procedural/script.bzl, which gives each its front end, the
 program that writes a variant's declarations of it: a drawn schematic's
 `schi_declarations` (schematics.md, "A drawn schematic is a file,
@@ -930,10 +930,10 @@ Python in the path from its parameters to its circuit again).
 protos by a two-stage native pipeline, from files, of which `ledare_values`
 writes those that a BUILD file composes, and its circuit from its schematic
 alone by its schematic file's actions.** A block's and a variant's values are
-files (proposals/symbolic_block_macros.md, step 2): a dict that a BUILD file
-composes, of a `.bzl` file's constants or shared by several targets, reaches a
-target through `ledare_values` (ledare/values.bzl), a symbolic macro whose
-`<name>_<pdk>` writes `<name>_<pdk>.binpb` on each process by
+files (proposals/done/symbolic_block_macros.md, step 2): a dict that a BUILD
+file composes, of a `.bzl` file's constants or shared by several targets,
+reaches a target through `ledare_values` (ledare/values.bzl), a symbolic macro
+whose `<name>_<pdk>` writes `<name>_<pdk>.binpb` on each process by
 `//ledare/params:write_values`, from the dict, as `json.encode` gives it, merged
 over its own file, compiled alone first, by the message's descriptor
 (`with_values`): a block's whole file, from `message` and `deps`, or, from a
@@ -997,16 +997,16 @@ computed in Rust from the pairs (two definitions of one function); the dicts on
 the block macros, `parameters` and `requirements`, merged by the second stage
 from `--values` (no symbolic macro's attribute holds a nested dict, and a value
 that a file can state is a file's, with its comments; the user's decision of
-2026-12-02, proposals/symbolic_block_macros.md, decision 6); `write_values` as a
-mode of `merge_parameters` (two binaries share the flags' and files' handling,
-`//ledare/params:cli_rust`, and neither runs the other's checks); the variant's
-check of what it states moved into the params crate that both binaries link (the
-sign-off planners and the Python extension link that crate too, whose bytes any
-change of it changes, so that every planning and readings action of every block
-would rerun, with the same results, which a check in `write_values`, on the
-crate's public API, and a test that holds it equal to the merge's, avoid); a
-textproto that `ledare_values` writes, which a person could read (the merge
-reads binary, and the view shows the dict and the file that it came from).
+2026-12-02, proposals/done/symbolic_block_macros.md, decision 6); `write_values`
+as a mode of `merge_parameters` (two binaries share the flags' and files'
+handling, `//ledare/params:cli_rust`, and neither runs the other's checks); the
+variant's check of what it states moved into the params crate that both binaries
+link (the sign-off planners and the Python extension link that crate too, whose
+bytes any change of it changes, so that every planning and readings action of
+every block would rerun, with the same results, which a check in `write_values`,
+on the crate's public API, and a test that holds it equal to the merge's,
+avoid); a textproto that `ledare_values` writes, which a person could read (the
+merge reads binary, and the view shows the dict and the file that it came from).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the
@@ -1127,8 +1127,8 @@ comparing modules (exact only by the label).
 (`estimate_override`), by PDK, with why; each is the target's own, and a
 parent's spec follows the parent's alone, for its children's devices too
 (decided by the user: proposals/done/estimates.md, decisions 5 and 6;
-proposals/symbolic_block_macros.md, decision 7).** An `estimate_decline` names
-an estimate of `ESTIMATES` (ledare/listing.bzl) and why, and an
+proposals/done/symbolic_block_macros.md, decision 7).** An `estimate_decline`
+names an estimate of `ESTIMATES` (ledare/listing.bzl) and why, and an
 `estimate_override` the estimate, its figure and why, each scoped by `target`
 and `pdk` as the file's other entries are, an entry without `pdk` on each of the
 target's processes that has the estimate:

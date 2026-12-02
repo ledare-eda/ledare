@@ -117,7 +117,7 @@ so, or the pool's conditions and the check's limits follow them; their reasons
 reach the tests, the tables and `name_<pdk>_signoff_data` alone, from files of
 the extraction's own (`EstimateReasons`, `--estimates`), so that an edit of a
 reason changes no byte of what an action reads (proposals/done/estimates.md, "A
-model's data" and "A check's figure"; proposals/symbolic_block_macros.md,
+model's data" and "A check's figure"; proposals/done/symbolic_block_macros.md,
 "Exceptions"). What a block takes of Ledare's estimates of a check's figure is a
 listing as any other: the names, the reasons and the block's own figures reach
 the check's test, the table and `name_<pdk>_signoff_data` alone (`--estimates`,
@@ -782,7 +782,7 @@ measuring).
 file; no check adds an attribute of its own for either (decided by the user:
 proposals/done/signoff.md, decision 1, updated 2026-11-22 in
 proposals/done/exceptions_file.md; a shared file's target decided by the user on
-2026-12-02, proposals/symbolic_block_macros.md, decision 8).** Each
+2026-12-02, proposals/done/symbolic_block_macros.md, decision 8).** Each
 `ledare_block` and `ledare_variant` that lists anything names a textproto file,
 `exceptions = "<block>_exceptions.txtpb"` (`ledare.Exceptions`,
 `ledare/exceptions.proto`), whose top-level `target` lists every target that
@@ -828,16 +828,16 @@ an item's `target` narrows its entry's).
   every extraction of a file with `native.existing_rules()` gave each its
   readers until 2026-12-02, which a symbolic macro can neither call nor
   instantiate, and `ledare_block` and `ledare_variant` become symbolic macros
-  (proposals/symbolic_block_macros.md, step 5). *Rejected:* the finalizer, kept
-  (above); `ledare_package()`, a finalizer that each package of blocks calls (a
-  line in every package for what two targets of it need); `exceptions_readers`
-  on each reader (the same list, stated once a reader); each reader validating
-  the file from its own view (no new API, but a `target:` line for what no
-  longer reads the file would stand, and a variant that forgot its `exceptions`
-  would fail its checks without saying why); one extraction of a shared file for
-  its readers (two readers may list different shortfalls and take different
-  estimates on one process); `ledare_exceptions` depending on its readers'
-  targets (a cycle).
+  (proposals/done/symbolic_block_macros.md, step 5). *Rejected:* the finalizer,
+  kept (above); `ledare_package()`, a finalizer that each package of blocks
+  calls (a line in every package for what two targets of it need);
+  `exceptions_readers` on each reader (the same list, stated once a reader);
+  each reader validating the file from its own view (no new API, but a `target:`
+  line for what no longer reads the file would stand, and a variant that forgot
+  its `exceptions` would fail its checks without saying why); one extraction of
+  a shared file for its readers (two readers may list different shortfalls and
+  take different estimates on one process); `ledare_exceptions` depending on its
+  readers' targets (a cycle).
 - A check is named by one key. An item is the shortfall as the check's failure
   names it, so that an author copies it from the failure: a net and a layer,
   `vdd: m3`, for `electromigration`. An item carries `at_most` where the check
@@ -4639,35 +4639,36 @@ decision 7).**
 an entry of the target's exceptions file (`ledare/exceptions.proto`), scoped by
 `target` (when shared through `ledare_exceptions`) and `pdk` as the file's other
 entries are (moved from a `transient_figures` attribute of `ledare_block` and
-`ledare_variant` in step 6 of `proposals/symbolic_block_macros.md`), each the
-target's own, a parent's holding its children's devices flat, as their checks
-do: `peak`, above 1, the most that a value may be as a ratio to the figure that
-holds it at DC, and `duty`, above 0 and below 1, the most of a period that it
-may stay past that figure, by PDK, as a figure is one PDK's. The user agreed
-that a block may give its own figure, with why; that the default stays the DC
-figure, as no published number gives a framework-wide one; that it holds on both
-PDKs, a sky130A block's reason saying what it rests on, the models used a little
-past their validated range, briefly; that it is a peak and a duty cycle, each
-measured, so that the check verifies the block's claim rather than taking it, as
-TDDB depends on the time at the voltage; and that a junction's forward bias,
-another hazard with its own figure, stays held as before. So a figure holds
-every quantity whose figure is a most, a gate's to each other terminal, the
-drain to the source, a junction's reverse bias and a resistor's or a capacitor's
-across it, those that Ledare's estimates hold too, as sky130A's |V_GB|, and
-never the forward bias, by its class, a ratio covering each quantity's figure,
-so that the reason is one per class and PDK. The action measures what the test
-holds a figure to, from the waveforms that it reads already, every time of the
-period that each activity's transient ends with (`entering.period`, ngspice's
-own times, as `Tran` asks for no interpolation): of each finding over its figure
-over a period, its value beyond its tolerance (`beyond_v`) and the longest time
-in a period, over the activities and conditions, at which its value is beyond
-its figure by more than its tolerance, linear between the times, its excursions
-summed (signoff/voltages/voltages.rs's `time_past`; the report's `past`), which
-is the time when the exact value is past the figure, by the rule that makes a
-time over it, so that a rail that is the figure, as gf180mcuD's 3.63 V at 1.1 of
-the supply, counts none (commit ca077a802 measured what the opposite bound would
-count); a finding within its figure keeps neither, so that a block without one
-writes the report that it wrote, and no request of the pool changes. Extraction
+`ledare_variant` in step 6 of `proposals/done/symbolic_block_macros.md`), each
+the target's own, a parent's holding its children's devices flat, as their
+checks do: `peak`, above 1, the most that a value may be as a ratio to the
+figure that holds it at DC, and `duty`, above 0 and below 1, the most of a
+period that it may stay past that figure, by PDK, as a figure is one PDK's. The
+user agreed that a block may give its own figure, with why; that the default
+stays the DC figure, as no published number gives a framework-wide one; that it
+holds on both PDKs, a sky130A block's reason saying what it rests on, the models
+used a little past their validated range, briefly; that it is a peak and a duty
+cycle, each measured, so that the check verifies the block's claim rather than
+taking it, as TDDB depends on the time at the voltage; and that a junction's
+forward bias, another hazard with its own figure, stays held as before. So a
+figure holds every quantity whose figure is a most, a gate's to each other
+terminal, the drain to the source, a junction's reverse bias and a resistor's or
+a capacitor's across it, those that Ledare's estimates hold too, as sky130A's
+|V_GB|, and never the forward bias, by its class, a ratio covering each
+quantity's figure, so that the reason is one per class and PDK. The action
+measures what the test holds a figure to, from the waveforms that it reads
+already, every time of the period that each activity's transient ends with
+(`entering.period`, ngspice's own times, as `Tran` asks for no interpolation):
+of each finding over its figure over a period, its value beyond its tolerance
+(`beyond_v`) and the longest time in a period, over the activities and
+conditions, at which its value is beyond its figure by more than its tolerance,
+linear between the times, its excursions summed (signoff/voltages/voltages.rs's
+`time_past`; the report's `past`), which is the time when the exact value is
+past the figure, by the rule that makes a time over it, so that a rail that is
+the figure, as gf180mcuD's 3.63 V at 1.1 of the supply, counts none (commit
+ca077a802 measured what the opposite bound would count); a finding within its
+figure keeps neither, so that a block without one writes the report that it
+wrote, and no request of the pool changes. Extraction
 (`name_exceptions_extract`) writes one binary `TransientFigures` file per
 process (`<name>_exceptions_extract/<pdk>/transient_figures.binpb`), which
 reaches the voltage test (`--transient-figures=<rlocation>`), the sign-off table

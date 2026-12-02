@@ -14,7 +14,7 @@ the action that writes its generator file (`generator_file_action`), which
 a block's rule runs and `generator_file` runs without a block
 (proposals/done/procedural_schematics.md, "Step 4 in detail";
 proposals/done/schematic_format.md, "The build";
-docs/proposals/symbolic_block_macros.md, "The block's description").
+docs/proposals/done/symbolic_block_macros.md, "The block's description").
 """
 
 load("//ledare:block_attributes.bzl", "written")
@@ -290,7 +290,7 @@ def generator_file_action(ctx, out, script, descriptors, parameters_message, chi
     children's records, taken from their generator files, each once, at any
     depth. So it names no file, and the Python that reads it needs neither
     the schematic nor the descriptor set, nor the children's files
-    (docs/proposals/symbolic_block_macros.md, "The block's description").
+    (docs/proposals/done/symbolic_block_macros.md, "The block's description").
 
     Args:
       ctx: The context of the rule that writes it, whose package the file

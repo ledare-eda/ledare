@@ -338,7 +338,7 @@ fn check_settable(
 /// a variant's own, holds, as its default isn't written. The variant's merge
 /// visits only the fields that the overlay sets, so its block's value would
 /// stay where the dict replaced it, silently, as `merge_parameters` applied
-/// the dict itself before step 2 of proposals/symbolic_block_macros.md.
+/// the dict itself before step 2 of proposals/done/symbolic_block_macros.md.
 /// `overlay` is what `with_values` made of the file and the dict; a key is
 /// refused where its field holds no value there.
 fn check_carried(

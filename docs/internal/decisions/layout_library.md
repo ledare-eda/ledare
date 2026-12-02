@@ -4100,11 +4100,11 @@ the test reads and `--update` writes: a new golden is an empty file first
 (`touch` it, then `bazel run :<name>_layout_golden -- --update`), which the
 golden's parser reads as one with no entries (ledare/layout/golden/golden.rs),
 as a label of a missing file fails the test's build (the user's decision of
-2026-12-02, proposals/symbolic_block_macros.md, "Goldens"); `layout_golden_test`
-takes its file so too. Leaving `layout_golden` unset (`None`) omits
-`<name>_layout_golden` (and refuses `golden_spdx`). Within Ledare, pinning
-layouts across `blocks/` and framework tests is essential to verify that engine
-refactors, ports and lowering changes preserve geometry
+2026-12-02, proposals/done/symbolic_block_macros.md, "Goldens");
+`layout_golden_test` takes its file so too. Leaving `layout_golden` unset
+(`None`) omits `<name>_layout_golden` (and refuses `golden_spdx`). Within
+Ledare, pinning layouts across `blocks/` and framework tests is essential to
+verify that engine refactors, ports and lowering changes preserve geometry
 (`//framework_tests/private:blocks_layout_goldens_test` enforces that every
 layout target in the block packages aggregated by `//blocks:drc_tests` sets
 `layout_golden`). For downstream projects that author blocks on top of Ledare,

@@ -8,7 +8,7 @@ sorted, with no reason, which the simulations and the answers' compiles
 read (`TakenEstimates`); per process and reader, the same with why and of a
 check's figures the target's figures, which the tests and tables read
 (`EstimateReasons`); and, of a target without an exceptions file, an empty
-file of each kind, at the same path (proposals/symbolic_block_macros.md,
+file of each kind, at the same path (proposals/done/symbolic_block_macros.md,
 "Exceptions").
 
 Usage: taken_estimates_test.py <rlocation> ..., the files of the

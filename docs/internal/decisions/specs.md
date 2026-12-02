@@ -3632,19 +3632,19 @@ are apart, the verification's `name_measurement_types`, which the block's
 each type's program. *Rejected:* `spec_of_data(...)`, a struct that the block's
 `spec` took (a struct that a function returns into an attribute, which a
 symbolic macro can't take, and the pair called what one of its halves is called,
-proposals/symbolic_block_macros.md); the bench and the spec as attributes of the
-block (the pair would have no name of its own, and the blocks that share it
-would repeat four attributes); a verification that reads the block's parameters
-message from the block (the block depends on it); the descriptor set declared by
-hand, `<block>_format_descriptors` (the verification's `deps` give every block's
-and fixture's); the runner's rules beside the block's, of their own names, as
-(b) to (d) had them (a variant in another package couldn't choose them, and
-their solver actions' keys weren't the Python pool's); the types' libraries in
-the block's code (an edit of a type would rerun every program that imports the
-block's code, its layout's generator among them); a spec of data's class naming
-its messages by the block's code having imported them (the requirements' tool
-imports the spec alone, so the class imports each message's generated module,
-which the descriptors name).
+proposals/done/symbolic_block_macros.md); the bench and the spec as attributes
+of the block (the pair would have no name of its own, and the blocks that share
+it would repeat four attributes); a verification that reads the block's
+parameters message from the block (the block depends on it); the descriptor set
+declared by hand, `<block>_format_descriptors` (the verification's `deps` give
+every block's and fixture's); the runner's rules beside the block's, of their
+own names, as (b) to (d) had them (a variant in another package couldn't choose
+them, and their solver actions' keys weren't the Python pool's); the types'
+libraries in the block's code (an edit of a type would rerun every program that
+imports the block's code, its layout's generator among them); a spec of data's
+class naming its messages by the block's code having imported them (the
+requirements' tool imports the spec alone, so the class imports each message's
+generated module, which the descriptors name).
 
 **A spec of data reaches only the actions that read it, each as an input of its
 own, and so do the libraries that import it as a spec's class, never through the

@@ -6,7 +6,7 @@ variants, as their descriptions give them (ledare/block.py): `sized` and
 `sized_unpinned`, two blocks of one package on one script, share one, as the
 OTA and the low-offset OTA share theirs, and so do their variants, each its
 block's, `sized_long` and `sized_unpinned_variant`
-(docs/proposals/symbolic_block_macros.md, "The block's description")."""
+(docs/proposals/done/symbolic_block_macros.md, "The block's description")."""
 
 from __future__ import annotations
 
