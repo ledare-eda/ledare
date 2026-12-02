@@ -8,7 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -47,9 +47,18 @@ py_proto_library(
     deps = [":sized_proto"],
 )
 
+ledare_exceptions(
+    name = "sized_shared_exceptions",
+    src = "sized_exceptions.txtpb",
+    targets = [
+        ":sized",
+        ":sized_long",
+    ],
+)
+
 ledare_block(
     name = "sized",
-    exceptions = "sized_exceptions.txtpb",
+    exceptions = ":sized_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sized.stk",
     layout_golden = "sized_layout_golden.txtpb",
@@ -81,12 +90,21 @@ ledare_block(
 ledare_variant(
     name = "sized_long",
     block = ":sized",
-    exceptions = "sized_exceptions.txtpb",
+    exceptions = ":sized_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_long_layout_golden.txtpb",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulations = simulation_schedule(stages = 2),
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
+)
+
+ledare_exceptions(
+    name = "sized_unpinned_shared_exceptions",
+    src = "sized_unpinned_exceptions.txtpb",
+    targets = [
+        ":sized_unpinned",
+        ":sized_unpinned_variant",
+    ],
 )
 
 # A block and a variant with layouts that omit `layout_golden`: Ledare creates
@@ -96,7 +114,7 @@ ledare_variant(
 # confirms a variant does not inherit its base block's golden pin.
 ledare_block(
     name = "sized_unpinned",
-    exceptions = "sized_unpinned_exceptions.txtpb",
+    exceptions = ":sized_unpinned_shared_exceptions",
     layout = "sized.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     parameters_type = "ledare.tests.variant_test.SizedParameters",
@@ -120,7 +138,7 @@ ledare_block(
 ledare_variant(
     name = "sized_unpinned_variant",
     block = ":sized",
-    exceptions = "sized_unpinned_exceptions.txtpb",
+    exceptions = ":sized_unpinned_shared_exceptions",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
 )
 
@@ -151,14 +169,14 @@ block_info_test(
     name = "sized_long_block_info_test",
     block = "//ledare/tests/variant_test:sized_long",
     diagram = "ledare/tests/variant_test/sized.stk",
-    electromigration_opt_out = "ledare/tests/variant_test/sized_long_exceptions/electromigration_opt_out.binpb",
+    electromigration_opt_out = "ledare/tests/variant_test/sized_long_exceptions_extract/electromigration_opt_out.binpb",
     exceptions = {"gf180mcuD": [
-        "butted_taps=ledare/tests/variant_test/sized_long_exceptions/gf180mcuD/butted_taps.binpb",
-        "electromigration=ledare/tests/variant_test/sized_long_exceptions/gf180mcuD/electromigration.binpb",
-        "redundant_cuts=ledare/tests/variant_test/sized_long_exceptions/gf180mcuD/redundant_cuts.binpb",
+        "butted_taps=ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/butted_taps.binpb",
+        "electromigration=ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/electromigration.binpb",
+        "redundant_cuts=ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/redundant_cuts.binpb",
     ]},
     generator = "ledare.tests.variant_test.sized:sized",
-    guideline_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_exceptions/gf180mcuD/guidelines.binpb"},
+    guideline_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.tests.variant_test.SizedParameters",
@@ -174,8 +192,8 @@ block_info_test(
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_long",
     validations = [
-        "ledare/tests/variant_test/sized_exceptions/electromigration_opt_out.binpb",
-        "ledare/tests/variant_test/sized_long_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/variant_test/sized_exceptions_extract/electromigration_opt_out.binpb",
+        "ledare/tests/variant_test/sized_long_exceptions_extract/electromigration_opt_out.binpb",
     ],
 )
 

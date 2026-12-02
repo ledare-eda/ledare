@@ -100,7 +100,7 @@ mismatch by them, and the reasons the spec tests, the tables and the
 sign-off view's manual data action (`name_<pdk>_signoff_data`) alone. A
 process without overrides has no key; a variant's are its own.""",
         "exceptions": """Dict from process to dict from check key to the
-extracted binary `CheckExceptions` File (`name_exceptions`), for a target
+extracted binary `CheckExceptions` File (`name_exceptions_extract`), for a target
 with an `exceptions` file; empty otherwise. None of its files reach the
 runfiles of what depends on the block.""",
         "generator": """The schematic generator, "module:function", with
@@ -108,7 +108,7 @@ the module's dotted path from the workspace's root: the generator of the
 module that the build writes from the block's schematic file,
 "blocks.cdac.cdac:cdac" or "blocks.inverter.inverter:inverter" (`script`).""",
         "guideline_files": """Dict from process to the extracted binary
-`GuidelineDeclines` File (`name_exceptions`), for a target with an
+`GuidelineDeclines` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
 of what depends on the block.""",
         "layout": """The block's layout: for a block drawn from its stick

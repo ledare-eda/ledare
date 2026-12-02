@@ -854,37 +854,37 @@ spec, which a block may lack and without which it has no spec checks and no
 sweep, and can't be used (specs.md, "A block may lack a spec; ..."), the spec
 checks' shards, the layout's tests' size, the qualification table, and
 `unfinished`, the processes on which the target's exceptions file lists what
-marks it unfinished (which `name_exceptions` holds equal to the file, and with
-which `name` and `name_<pdk>_gds` fail, naming the file); no listing tags a test
-manual. A parent's children are in its LedareBlockInfo, which its children test
-reads, and from which a variant's parameters are built (schematics.md, "A parent
-names its children's targets, ..."). A variant's checks are made in any package
-from its target and whether its block has a layout, which no other package can
-read of the block, so the variant states it (`has_layout`), and its parameters
-and requirements check it against the block's provider ("A variant is made from
-its block's target, ...", below). Beside checking its attributes, `ledare_block`
-itself makes only what a variant makes another way, or not at all: the block's
-code (`name_code`); the built binary parameters and requirements on each process
-(`_block_proto_binary` for Stage 1 raw `.txtpb` inputs, and `_block_parameters`
-/ `_block_requirements` running `//ledare/params:merge_parameters` for Stage 2),
-whose `.binpb` files `name` returns, so that they can't read `name` (a variant
-builds its own from its block's provider, with `_block_parameters` and
-`_block_requirements` given the block, below), and which always compile raw
-`.txtpb` files through Stage 1 also where a block merges no values, so that an
-edit of it that changes no value, as a comment's, reruns Stage 1 alone and none
-of the many actions that read its output (commit 333a32fbf; pdks_and_tools.md,
-"A PDK's descriptor and sign-off file are compiled to binary protos, ...");
-`name`, and for an unfinished block or one without a spec the target that fails
-to build in its place; and the purity test of the block's own sources, which a
-variant, without sources, has none of. *Rejected:* the built files as rules that
-read the block's own provider (a cycle, as `name` returns them); the purity test
-as a rule (it checks the files that the BUILD file names, and a variant has
-none); the sweep's arguments in its `args`, formatted by the macro (a variant's
-sweep, which the proposal gives every variant, would name its block's entry
-points, which only the block's BUILD file states); a block's file itself where
-it merges no values, an alias, as it was until commit 333a32fbf (a comment in
-the StrongARM's gf180mcuD file reran 180 actions, 167 of them planning, in a
-build of every sign-off table).
+marks it unfinished (which `name_exceptions_extract` holds equal to the file,
+and with which `name` and `name_<pdk>_gds` fail, naming the file); no listing
+tags a test manual. A parent's children are in its LedareBlockInfo, which its
+children test reads, and from which a variant's parameters are built
+(schematics.md, "A parent names its children's targets, ..."). A variant's
+checks are made in any package from its target and whether its block has a
+layout, which no other package can read of the block, so the variant states it
+(`has_layout`), and its parameters and requirements check it against the block's
+provider ("A variant is made from its block's target, ...", below). Beside
+checking its attributes, `ledare_block` itself makes only what a variant makes
+another way, or not at all: the block's code (`name_code`); the built binary
+parameters and requirements on each process (`_block_proto_binary` for Stage 1
+raw `.txtpb` inputs, and `_block_parameters` / `_block_requirements` running
+`//ledare/params:merge_parameters` for Stage 2), whose `.binpb` files `name`
+returns, so that they can't read `name` (a variant builds its own from its
+block's provider, with `_block_parameters` and `_block_requirements` given the
+block, below), and which always compile raw `.txtpb` files through Stage 1 also
+where a block merges no values, so that an edit of it that changes no value, as
+a comment's, reruns Stage 1 alone and none of the many actions that read its
+output (commit 333a32fbf; pdks_and_tools.md, "A PDK's descriptor and sign-off
+file are compiled to binary protos, ..."); `name`, and for an unfinished block
+or one without a spec the target that fails to build in its place; and the
+purity test of the block's own sources, which a variant, without sources, has
+none of. *Rejected:* the built files as rules that read the block's own provider
+(a cycle, as `name` returns them); the purity test as a rule (it checks the
+files that the BUILD file names, and a variant has none); the sweep's arguments
+in its `args`, formatted by the macro (a variant's sweep, which the proposal
+gives every variant, would name its block's entry points, which only the block's
+BUILD file states); a block's file itself where it merges no values, an alias,
+as it was until commit 333a32fbf (a comment in the StrongARM's gf180mcuD file
+reran 180 actions, 167 of them planning, in a build of every sign-off table).
 
 **A variant is made from its block's target: the block's code, its own files and
 loading-time facts.** `ledare_variant` and `ledare_block` share one
@@ -906,9 +906,11 @@ package it depends on the block's targets, never on its sources. What BUILD
 files choose when they load is the variant's own, as they can't read another
 package's: its processes, the keys of its dicts; whether its block has a layout
 (`has_layout`, below); its spec checks' shards and its layout's tests' size; and
-its `exceptions` and `unfinished`, with Ledare's defaults (a variant may name
-its block's file where the file names both targets). No entry is inherited from
-the block, as each is a claim about sizes and the use (the current mirror's "the
+its `exceptions` and `unfinished`, with Ledare's defaults (a variant may share
+its block's file through a `ledare_exceptions` target that names both, whose
+file names both targets; signoff.md, "A check's accepted shortfalls and opt-outs
+live in the target's exceptions file; ..."). No entry is inherited from the
+block, as each is a claim about sizes and the use (the current mirror's "the
 cell 31 % larger, past its area limit" isn't true of its `ratio1`), and
 `unfinished` makes its `name` fail to build, as a block's. Its simulations'
 schedule, which is in the provider, is the block's unless it states its own, as
@@ -916,7 +918,7 @@ it follows the spec, which it shares. Its targets are a block's fixed set, known
 before its block is analysed: those of a layout, unless it states
 `has_layout = False` of a block without one, and the children test, which reads
 the children from the provider; with `has_layout = False` it takes no
-`layout_golden` and `name_exceptions` refuses layout-only checks in its
+`layout_golden` and `name_exceptions_extract` refuses layout-only checks in its
 `exceptions`. Its parameters and its requirements, which every target of it
 needs, fail to build, naming the block and the fix, where `has_layout` disagrees
 with the block's provider, either way, so that the fact is written twice but

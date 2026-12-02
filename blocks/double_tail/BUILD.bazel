@@ -8,7 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -93,10 +93,19 @@ _REQUIREMENTS_FILES = {
     "sky130A": "requirements/sky130A.txtpb",
 }
 
+ledare_exceptions(
+    name = "double_tail_shared_exceptions",
+    src = "double_tail_exceptions.txtpb",
+    targets = [
+        ":double_tail",
+        ":double_tail_procedural",
+    ],
+)
+
 ledare_block(
     name = "double_tail",
     srcs = [],
-    exceptions = "double_tail_exceptions.txtpb",
+    exceptions = ":double_tail_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk",
     layout_golden = "golden/double_tail_layout_golden.txtpb",
@@ -245,7 +254,7 @@ _KEPT = "the procedural layouts' example of routes that depend on the parameters
 # :double_tail_procedural_size_variants_golden.
 ledare_block(
     name = "double_tail_procedural",
-    exceptions = "double_tail_exceptions.txtpb",
+    exceptions = ":double_tail_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk.star",
     layout_golden = "golden/double_tail_procedural_layout_golden.txtpb",

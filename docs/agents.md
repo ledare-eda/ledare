@@ -53,7 +53,8 @@ guides that apply to your task:
   chooses techniques to meet it. Passing simulation cannot waive a declared
   intent or physical check. Record accepted shortfalls and check opt-outs with
   reasons in the target's exceptions file
-  (`exceptions = "<block>_exceptions.txtpb"`).
+  (`exceptions = "<block>_exceptions.txtpb"`, or a `ledare_exceptions` target
+  where several targets read one file).
 - **Respect composition boundaries.** Every parent block depends on declared
   child targets (`children = {...}`). Each child draws and qualifies its own
   layout with fixed pins independently of its parent. An unfinished block (no

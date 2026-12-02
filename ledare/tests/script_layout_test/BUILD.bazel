@@ -8,7 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -63,9 +63,32 @@ _MIN_LENGTH = pdk_parameters_files(
     ],
 )
 
+ledare_exceptions(
+    name = "shared_exceptions",
+    src = "exceptions.txtpb",
+    targets = [
+        ":cut_across",
+        ":diode_row",
+        ":drawn",
+        ":drawn_abutting",
+        ":drawn_cut",
+        ":drawn_nested",
+        ":drawn_nested_flat",
+        ":drawn_turned",
+        ":drawn_variant",
+        ":paired",
+        ":paired_list",
+        ":placing",
+        ":quarter",
+        ":sliced",
+        ":sliced_row",
+        ":stacked",
+    ],
+)
+
 ledare_block(
     name = "drawn",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn.stk.star",
     layout_golden = "drawn_layout_golden.txtpb",
@@ -104,7 +127,7 @@ py_library(
 ledare_variant(
     name = "drawn_variant",
     block = ":drawn",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_variant_layout_golden.txtpb",
     parameters = {
@@ -135,7 +158,7 @@ ledare_variant(
 ledare_variant(
     name = "drawn_abutting",
     block = ":drawn",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_abutting_layout_golden.txtpb",
     parameters = {
@@ -150,14 +173,14 @@ ledare_variant(
     block_info_test(
         name = name + "_block_info_test",
         block = "//ledare/tests/script_layout_test:" + name,
-        electromigration_opt_out = "ledare/tests/script_layout_test/%s_exceptions/electromigration_opt_out.binpb" % name,
+        electromigration_opt_out = "ledare/tests/script_layout_test/%s_exceptions_extract/electromigration_opt_out.binpb" % name,
         exceptions = {
-            pdk: ["electromigration=ledare/tests/script_layout_test/%s_exceptions/%s/electromigration.binpb" % (name, pdk)]
+            pdk: ["electromigration=ledare/tests/script_layout_test/%s_exceptions_extract/%s/electromigration.binpb" % (name, pdk)]
             for pdk in ("gf180mcuD", "sky130A")
         },
         generator = "ledare.tests.script_layout_test.drawn:drawn",
         guideline_files = {
-            pdk: "ledare/tests/script_layout_test/%s_exceptions/%s/guidelines.binpb" % (name, pdk)
+            pdk: "ledare/tests/script_layout_test/%s_exceptions_extract/%s/guidelines.binpb" % (name, pdk)
             for pdk in ("gf180mcuD", "sky130A")
         },
         layout = "ledare/tests/script_layout_test/drawn.stk.star",
@@ -182,8 +205,8 @@ ledare_variant(
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
         validations = (
-            ["ledare/tests/script_layout_test/drawn_exceptions/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
-        ) + ["ledare/tests/script_layout_test/%s_exceptions/electromigration_opt_out.binpb" % name],
+            ["ledare/tests/script_layout_test/drawn_exceptions_extract/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
+        ) + ["ledare/tests/script_layout_test/%s_exceptions_extract/electromigration_opt_out.binpb" % name],
     )
     for name in ("drawn", "drawn_variant")
 ]
@@ -324,7 +347,7 @@ _PAIRED_CUTS = "a via lands on each of the children's pin columns, a via's pad w
 ledare_block(
     name = "paired",
     children = {"drawn": ":drawn"},
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "paired.stk.star",
     layout_golden = "paired_layout_golden.txtpb",
@@ -475,7 +498,7 @@ _STACKED_CUTS = "the child's pin columns are m3's least width, a via's pad, whic
 ledare_block(
     name = "stacked",
     children = {"drawn": ":drawn_abutting"},
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "stacked.stk.star",
     layout_golden = "stacked_layout_golden.txtpb",
@@ -527,7 +550,7 @@ py_proto_library(
 ledare_block(
     name = "placing",
     children = {"drawn": ":drawn"},
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
     layout_golden = "placing_layout_golden.txtpb",
@@ -661,7 +684,7 @@ py_test(
 # subcell's axis, which the row of cells stands on the block's.
 ledare_block(
     name = "drawn_cut",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_cut.stk.star",
     layout_golden = "drawn_cut_layout_golden.txtpb",
@@ -685,7 +708,7 @@ ledare_block(
 # draws a pair turns a half or not at all.
 ledare_block(
     name = "drawn_turned",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_turned.stk.star",
     layout_golden = "drawn_turned_layout_golden.txtpb",
@@ -711,7 +734,7 @@ ledare_block(
 # places and flattens `outer`.
 ledare_block(
     name = "drawn_nested",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_nested.stk.star",
     layout_golden = "drawn_nested_layout_golden.txtpb",
@@ -744,7 +767,7 @@ ledare_block(
 # subcells' pins among it, as any wire.
 ledare_block(
     name = "cut_across",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_across.stk.star",
     layout_golden = "cut_across_layout_golden.txtpb",
@@ -815,7 +838,7 @@ py_test(
 ledare_variant(
     name = "drawn_nested_flat",
     block = ":drawn_nested",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_nested_flat_layout_golden.txtpb",
     parameters = {
@@ -830,7 +853,7 @@ ledare_variant(
 # sides. A subcell that draws no pair turns a quarter as a placed block does.
 ledare_block(
     name = "quarter",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "quarter.stk.star",
     layout_golden = "quarter_layout_golden.txtpb",
@@ -857,7 +880,7 @@ ledare_block(
 # as `Layout.diode` draws one, ...").
 ledare_block(
     name = "diode_row",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "diode_row.stk.star",
     layout_golden = "diode_row_layout_golden.txtpb",
@@ -943,7 +966,7 @@ py_test(
 # them, read the flat cell.
 ledare_block(
     name = "sliced",
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sliced.stk.star",
     layout_golden = "sliced_layout_golden.txtpb",
@@ -970,7 +993,7 @@ ledare_block(
 ledare_block(
     name = "paired_list",
     children = {"drawn": ":drawn"},
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "paired_list.stk.star",
     layout_golden = "paired_list_layout_golden.txtpb",
@@ -1008,7 +1031,7 @@ ledare_block(
 ledare_block(
     name = "sliced_row",
     children = {"drawn": ":drawn"},
-    exceptions = "exceptions.txtpb",
+    exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sliced_row.stk.star",
     layout_golden = "sliced_row_layout_golden.txtpb",
@@ -1078,14 +1101,14 @@ ledare_block(
 block_info_test(
     name = "drawn_nested_block_info_test",
     block = "//ledare/tests/script_layout_test:drawn_nested",
-    electromigration_opt_out = "ledare/tests/script_layout_test/drawn_nested_exceptions/electromigration_opt_out.binpb",
+    electromigration_opt_out = "ledare/tests/script_layout_test/drawn_nested_exceptions_extract/electromigration_opt_out.binpb",
     exceptions = {
-        pdk: ["electromigration=ledare/tests/script_layout_test/drawn_nested_exceptions/%s/electromigration.binpb" % pdk]
+        pdk: ["electromigration=ledare/tests/script_layout_test/drawn_nested_exceptions_extract/%s/electromigration.binpb" % pdk]
         for pdk in ("gf180mcuD", "sky130A")
     },
     generator = "ledare.tests.script_layout_test.drawn_nested:drawn_nested",
     guideline_files = {
-        pdk: "ledare/tests/script_layout_test/drawn_nested_exceptions/%s/guidelines.binpb" % pdk
+        pdk: "ledare/tests/script_layout_test/drawn_nested_exceptions_extract/%s/guidelines.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
     layout = "ledare/tests/script_layout_test/drawn_nested.stk.star",
@@ -1110,7 +1133,7 @@ block_info_test(
     subcell_depth = 2,
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":drawn_nested",
-    validations = ["ledare/tests/script_layout_test/drawn_nested_exceptions/electromigration_opt_out.binpb"],
+    validations = ["ledare/tests/script_layout_test/drawn_nested_exceptions_extract/electromigration_opt_out.binpb"],
 )
 
 # The host's plan, an action of its own, which writes the subcells' parts at

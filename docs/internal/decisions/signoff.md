@@ -670,17 +670,17 @@ activity, so that no check of it has anything to read there, and a target says
 so once, in `unchecked` for `electromigration`. Each other check of the pool,
 the diode bias check's included, follows that entry, as `opt_out_follows` in
 `CHECKS` (ledare/listing.bzl) says: the exceptions' extraction
-(`name_exceptions`) gives the check's own file that entry's reason, so that its
-test and its line of the sign-off table give it, as the check's ("Unchecked, as
-its exceptions file lists: ..."), and an edit of the reason reruns their tests,
-the tables and any sign-off view data (`name_<pdk>_signoff_data`) that someone
-builds, as an edit of any reason does. The extraction refuses an `unchecked`
-entry of a check that follows, saying to remove it and to add an
-`electromigration` entry only for a target that needs one and has none, as a
-stray entry would otherwise mean nothing, and an entry of `known_violation` or
-`guideline_decline` of one beside the opt-out that it follows, as of a check
-both listed and unchecked. signoff/pool_reading.rs names the check that they
-follow (`OPT_OUT`), which
+(`name_exceptions_extract`) gives the check's own file that entry's reason, so
+that its test and its line of the sign-off table give it, as the check's
+("Unchecked, as its exceptions file lists: ..."), and an edit of the reason
+reruns their tests, the tables and any sign-off view data
+(`name_<pdk>_signoff_data`) that someone builds, as an edit of any reason does.
+The extraction refuses an `unchecked` entry of a check that follows, saying to
+remove it and to add an `electromigration` entry only for a target that needs
+one and has none, as a stray entry would otherwise mean nothing, and an entry of
+`known_violation` or `guideline_decline` of one beside the opt-out that it
+follows, as of a check both listed and unchecked. signoff/pool_reading.rs names
+the check that they follow (`OPT_OUT`), which
 `//ledare/signoff/reading_tests:reading_program_rust_test` holds to `CHECKS`.
 The diode bias check follows it too, as it reads each diode's terminals from the
 same pool at the same DC states and activities, so that it has nothing to read
@@ -779,19 +779,58 @@ measuring).
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:
 proposals/done/signoff.md, decision 1, updated 2026-11-22 in
-proposals/done/exceptions_file.md).** Each `ledare_block` and `ledare_variant`
-that lists anything names a textproto file,
+proposals/done/exceptions_file.md; a shared file's target decided by the user on
+2026-12-02, proposals/symbolic_block_macros.md, decision 8).** Each
+`ledare_block` and `ledare_variant` that lists anything names a textproto file,
 `exceptions = "<block>_exceptions.txtpb"` (`ledare.Exceptions`,
 `ledare/exceptions.proto`), whose top-level `target` lists every target that
 reads it (a block and its variants may share one file, or each may have its own;
-no entry is inherited). Entries are `known_violation` (rules),
-`guideline_decline` (guidelines, either a Ledare check or a package deck's
-`guideline` ID with `output` counts), and `unchecked` (checks that have nothing
-to read in the block, independent of PDK). Each entry states its `why` once over
-all of its `item`s (or `output`s), scoped by `pdk` (empty means all of the
-target's processes) and `target` (empty means all targets named at the top; an
-item's `target` narrows its entry's).
+no entry is inherited), or, where several targets read one file, the
+`ledare_exceptions` target that names them. Entries are `known_violation`
+(rules), `guideline_decline` (guidelines, either a Ledare check or a package
+deck's `guideline` ID with `output` counts), and `unchecked` (checks that have
+nothing to read in the block, independent of PDK). Each entry states its `why`
+once over all of its `item`s (or `output`s), scoped by `pdk` (empty means all of
+the target's processes) and `target` (empty means all targets named at the top;
+an item's `target` narrows its entry's).
 
+- A file that one target reads is named as a file; one that several read is a
+  target, `ledare_exceptions(name, src, targets)`, which each of them names,
+  `exceptions = ":strongarm_shared_exceptions"`. The macros tell the two apart
+  by the label's extension, `.txtpb` for a file. Each block and variant declares
+  its facts, `name_facts`, a target without dependencies that holds its
+  processes, whether it has a layout and a spec, its `unfinished`, and the label
+  of the exceptions that it names, as a string. `ledare_exceptions`, a symbolic
+  macro, reads the facts of its `targets`, which it derives from their labels,
+  so a facts target is visible to `//ledare`; it can't read the targets
+  themselves, which depend on their extractions, and those on it. It fails for a
+  target of its list whose facts name other exceptions or none, and each
+  extraction fails for a shared target whose list lacks its own target, so the
+  readers are held both ways. Each target still extracts the file for itself,
+  its own entries on its own processes into its own files, which no other reader
+  shares: the shared target gives each extraction the file and every reader's
+  facts, against which the validator checks it, as it holds the file's `target:`
+  lines equal to its readers. So a file is read one way: where one target names
+  it directly and others through a shared target, each sees the others' lines as
+  targets that don't read it (`ledare/exceptions/tests.rs`,
+  `file_named_directly_and_through_a_shared_target_fails`). The extraction is
+  `name_exceptions_extract`, which leaves `name_exceptions` free. A shared
+  target is named after its file, `<stem>_shared_exceptions`, as
+  `strongarm_shared_exceptions` for `strongarm_exceptions.txtpb`, as no reader's
+  target then begins with its name. *Why:* a package-wide finalizer that found
+  every extraction of a file with `native.existing_rules()` gave each its
+  readers until 2026-12-02, which a symbolic macro can neither call nor
+  instantiate, and `ledare_block` and `ledare_variant` become symbolic macros
+  (proposals/symbolic_block_macros.md, step 5). *Rejected:* the finalizer, kept
+  (above); `ledare_package()`, a finalizer that each package of blocks calls (a
+  line in every package for what two targets of it need); `exceptions_readers`
+  on each reader (the same list, stated once a reader); each reader validating
+  the file from its own view (no new API, but a `target:` line for what no
+  longer reads the file would stand, and a variant that forgot its `exceptions`
+  would fail its checks without saying why); one extraction of a shared file for
+  its readers (two readers may list different shortfalls and take different
+  estimates on one process); `ledare_exceptions` depending on its readers'
+  targets (a cycle).
 - A check is named by one key. An item is the shortfall as the check's failure
   names it, so that an author copies it from the failure: a net and a layer,
   `vdd: m3`, for `electromigration`. An item carries `at_most` where the check
@@ -833,7 +872,7 @@ item's `target` narrows its entry's).
   shortfall that isn't listed, on a listed one beyond its `at_most` or that no
   longer falls short, and on an entry that names nothing that it measures; a
   listing tags no test manual, so the block's other items stay checked.
-- One build action per target, `name_exceptions`
+- One build action per target, `name_exceptions_extract`
   (`//ledare/exceptions:exceptions_extract`, Rust), validates the file and
   extracts one binary `CheckExceptions` file per process and check of `CHECKS`,
   plus one `GuidelineDeclines` file per process for package-deck guidelines (and
@@ -899,10 +938,10 @@ child's exceptions file, which nobody reading the parent would look at. Because
 Bazel decides when a BUILD file loads whether `name` is the block or a failing
 target and who may see `name_library`, `BUILD.bazel` declares
 `unfinished = ["<pdk>", ...]` for the processes on which the exceptions file
-lists an unfinishing check, and `name_exceptions` fails unless `unfinished`
-matches the file's unfinishing processes both ways. `name` is then a target that
-fails when anything depends on it, naming the processes and the exceptions file
-("... is unfinished on gf180mcuD: its exceptions file,
+lists an unfinishing check, and `name_exceptions_extract` fails unless
+`unfinished` matches the file's unfinishing processes both ways. `name` is then
+a target that fails when anything depends on it, naming the processes and the
+exceptions file ("... is unfinished on gf180mcuD: its exceptions file,
 unfinished_exceptions.txtpb, lists what a foundry or its use rejects, ..."), and
 the library is `name_library`, visible only to the block's package, to scratch
 code and to framework_tests, Ledare's tests on real blocks, which take a block
@@ -2919,10 +2958,10 @@ test compares, or a geometric rule, the matching test's, whose failure says to
 list it there. Where it refuses the opt-out because the spec declares a DC
 state, it judges the drops measured there too. A listing tags no test manual, so
 the block's other parasitics, groups and rules stay checked. The extraction
-action (`name_exceptions`) fails on an item in neither of its check's forms; on
-a placed block's group under `symmetry` or `drops`, which compare the block's
-own groups; and on the same drops under `symmetry` or `matching`, or the same
-coupling under `matching`, naming the check that takes it
+action (`name_exceptions_extract`) fails on an item in neither of its check's
+forms; on a placed block's group under `symmetry` or `drops`, which compare the
+block's own groups; and on the same drops under `symmetry` or `matching`, or the
+same coupling under `matching`, naming the check that takes it
 (`ledare/exceptions/`). `ledare/tests/known_failure_test`'s `mismatched` block,
 a precise pair whose halves, side by side, couple their drains unalike to the
 source that they share, lists the same coupling under `symmetry` and its four
@@ -4327,28 +4366,28 @@ names no net that carries current or no layer of it, or a layer without a limit;
 it isn't tagged manual, so a block's other nets stay checked, and a second wire
 of a listed layer passes within the bound, named in the report. An item is
 `<net>: <layer>`, `at_most` a number above 1 and `why` isn't blank, or
-`name_exceptions` fails. An `unchecked` entry for `electromigration` says that
-the check has nothing to read: the test requires it where nothing declares a DC
-state or an activity, a spec that refuses both or a block without a spec (as the
-symmetry test requires `drops` there where a group asks for them), and refuses
-it where the spec declares either, so that it can't go stale; with it the test
-reports "unchecked: <why>". A block without a spec lists it too, as the rule is
-that an opt-out names the check, with a reason, wherever the check has nothing
-to read. It is the opt-out of every check that reads the check's pool too, which
-each follows ("The checks that read the electromigration check's pool, ..."). It
-is the target's, the same on every PDK, and a variant's own, as each is a use; a
-check both listed and unchecked fails `name_exceptions`. Where the target
-doesn't opt out, the test checks too, before what the action measured, that a
-spec whose block has a differential pair at its inputs marks the hooks that hold
-each input above the other, or says why its use holds neither
-(`steering_problem`, which the action runs and records as the report's
-`steering`; specs.md, "A block with a differential pair at its inputs declares
-its steered states, ..."), and fails, saying what to add, otherwise. The test
-holds the opt-out to what the report records of the spec (`declared`,
-`no_operating_point`, `no_activity`), and needs none of the block's code. The
-targets that opt out today and the blocks that list shortfalls are in the
-proposal's steps 2 to 4 and 8 and the blocks' READMEs. *Rejected:* a report that
-fails nothing (a wire that wears out is a design error, and a report alone
+`name_exceptions_extract` fails. An `unchecked` entry for `electromigration`
+says that the check has nothing to read: the test requires it where nothing
+declares a DC state or an activity, a spec that refuses both or a block without
+a spec (as the symmetry test requires `drops` there where a group asks for
+them), and refuses it where the spec declares either, so that it can't go stale;
+with it the test reports "unchecked: <why>". A block without a spec lists it
+too, as the rule is that an opt-out names the check, with a reason, wherever the
+check has nothing to read. It is the opt-out of every check that reads the
+check's pool too, which each follows ("The checks that read the electromigration
+check's pool, ..."). It is the target's, the same on every PDK, and a variant's
+own, as each is a use; a check both listed and unchecked fails
+`name_exceptions_extract`. Where the target doesn't opt out, the test checks
+too, before what the action measured, that a spec whose block has a differential
+pair at its inputs marks the hooks that hold each input above the other, or says
+why its use holds neither (`steering_problem`, which the action runs and records
+as the report's `steering`; specs.md, "A block with a differential pair at its
+inputs declares its steered states, ..."), and fails, saying what to add,
+otherwise. The test holds the opt-out to what the report records of the spec
+(`declared`, `no_operating_point`, `no_activity`), and needs none of the block's
+code. The targets that opt out today and the blocks that list shortfalls are in
+the proposal's steps 2 to 4 and 8 and the blocks' READMEs. *Rejected:* a report
+that fails nothing (a wire that wears out is a design error, and a report alone
 rewards no width); entries without a bound (a listed shortfall could grow
 unseen); the spec's refusals alone as the opt-out (nothing there says that the
 check is off); an opt-out keyed by PDK (one string repeated, or inconsistent);

@@ -8,7 +8,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -86,10 +86,19 @@ descriptor_set(
     ],
 )
 
+ledare_exceptions(
+    name = "strongarm_shared_exceptions",
+    src = "strongarm_exceptions.txtpb",
+    targets = [
+        ":strongarm",
+        ":strongarm_four_tracks",
+    ],
+)
+
 ledare_block(
     name = "strongarm",
     srcs = [],
-    exceptions = "strongarm_exceptions.txtpb",
+    exceptions = ":strongarm_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "strongarm.stk",
     layout_golden = "golden/strongarm_layout_golden.txtpb",
@@ -151,7 +160,7 @@ _FOUR_TRACKS_ENCLOSURES = {
 ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
-    exceptions = "strongarm_exceptions.txtpb",
+    exceptions = ":strongarm_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
     parameters = {

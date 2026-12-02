@@ -9,7 +9,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -56,9 +56,23 @@ _DRAWN_PARAMETERS = pdk_parameters_files(
     fields = {"l": "device.core.min_length"},
 )
 
+ledare_exceptions(
+    name = "drawn_shared_exceptions",
+    src = "drawn_exceptions.txtpb",
+    targets = [
+        ":drawn",
+        ":drawn_open",
+        ":drawn_opened",
+        ":drawn_railed",
+        ":drawn_tapped",
+        ":drawn_variant",
+        ":drawn_wide",
+    ],
+)
+
 ledare_block(
     name = "drawn",
-    exceptions = "drawn_exceptions.txtpb",
+    exceptions = ":drawn_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn.stk",
     layout_golden = "drawn_layout_golden.txtpb",
@@ -99,7 +113,7 @@ py_library(
 ledare_variant(
     name = "drawn_variant",
     block = ":drawn",
-    exceptions = "drawn_exceptions.txtpb",
+    exceptions = ":drawn_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_variant_layout_golden.txtpb",
     parameters = {"gf180mcuD": {"w": {"nm": 880}}},
@@ -123,7 +137,7 @@ _WIDE = {
     ledare_variant(
         name = name,
         block = ":drawn",
-        exceptions = "drawn_exceptions.txtpb",
+        exceptions = ":drawn_shared_exceptions",
         golden_spdx = "//tools/lint:gpl_3_golden_spdx",
         layout_golden = name + "_layout_golden.txtpb",
         parameters = {"gf180mcuD": _WIDE | extra},
@@ -177,14 +191,14 @@ py_test(
             "gf180mcuD",
             "sky130A",
         ],
-        electromigration_opt_out = "ledare/tests/stick_block_test/%s_exceptions/electromigration_opt_out.binpb" % name,
+        electromigration_opt_out = "ledare/tests/stick_block_test/%s_exceptions_extract/electromigration_opt_out.binpb" % name,
         exceptions = {
-            pdk: ["electromigration=ledare/tests/stick_block_test/%s_exceptions/%s/electromigration.binpb" % (name, pdk)]
+            pdk: ["electromigration=ledare/tests/stick_block_test/%s_exceptions_extract/%s/electromigration.binpb" % (name, pdk)]
             for pdk in processes
         },
         generator = "ledare.tests.stick_block_test.drawn:drawn",
         guideline_files = {
-            pdk: "ledare/tests/stick_block_test/%s_exceptions/%s/guidelines.binpb" % (name, pdk)
+            pdk: "ledare/tests/stick_block_test/%s_exceptions_extract/%s/guidelines.binpb" % (name, pdk)
             for pdk in processes
         },
         layout = "ledare/tests/stick_block_test/drawn.stk",
@@ -199,8 +213,8 @@ py_test(
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
         validations = (
-            ["ledare/tests/stick_block_test/drawn_exceptions/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
-        ) + ["ledare/tests/stick_block_test/%s_exceptions/electromigration_opt_out.binpb" % name],
+            ["ledare/tests/stick_block_test/drawn_exceptions_extract/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
+        ) + ["ledare/tests/stick_block_test/%s_exceptions_extract/electromigration_opt_out.binpb" % name],
     )
     for name, processes in (
         (
@@ -225,7 +239,7 @@ py_test(
 ledare_variant(
     name = "drawn_opened",
     block = ":drawn",
-    exceptions = "drawn_exceptions.txtpb",
+    exceptions = ":drawn_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_opened_layout_golden.txtpb",
     parameters = {pdk: {"open": True} for pdk in ("gf180mcuD", "sky130A")},
@@ -243,6 +257,20 @@ py_proto_library(
     deps = [":placing_proto"],
 )
 
+ledare_exceptions(
+    name = "parents_shared_exceptions",
+    src = "parents_exceptions.txtpb",
+    targets = [
+        ":grandparent_drawn",
+        ":parent_drawn",
+        ":placing",
+        ":quartered",
+        ":tapping",
+        ":tapping_script",
+        ":tapping_upright",
+    ],
+)
+
 # A block drawn from its stick diagram that places another block,
 # parent_drawn.stk: the block drawn from its own diagram, `drawn_opened`,
 # in a row of cells (`cells`), its ports' tracks over it on m4. Its rows'
@@ -253,7 +281,7 @@ py_proto_library(
 ledare_block(
     name = "parent_drawn",
     children = {"drawn": ":drawn_opened"},
-    exceptions = "parents_exceptions.txtpb",
+    exceptions = ":parents_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "parent_drawn.stk",
     layout_golden = "parent_drawn_layout_golden.txtpb",
@@ -332,7 +360,7 @@ py_proto_library(
 ledare_block(
     name = "grandparent_drawn",
     children = {"parent": ":parent_drawn"},
-    exceptions = "parents_exceptions.txtpb",
+    exceptions = ":parents_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "grandparent_drawn.stk",
     layout_golden = "grandparent_drawn_layout_golden.txtpb",
@@ -539,7 +567,7 @@ layout_action_test(
 ledare_variant(
     name = "drawn_railed",
     block = ":drawn",
-    exceptions = "drawn_exceptions.txtpb",
+    exceptions = ":drawn_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_railed_layout_golden.txtpb",
     parameters = {pdk: {
@@ -563,7 +591,7 @@ ledare_variant(
 ledare_block(
     name = "placing",
     children = {"drawn": ":drawn_railed"},
-    exceptions = "parents_exceptions.txtpb",
+    exceptions = ":parents_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
     layout_golden = "placing_layout_golden.txtpb",
@@ -593,7 +621,7 @@ ledare_block(
 ledare_variant(
     name = "drawn_tapped",
     block = ":drawn",
-    exceptions = "drawn_exceptions.txtpb",
+    exceptions = ":drawn_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_tapped_layout_golden.txtpb",
     parameters = {pdk: {
@@ -613,7 +641,7 @@ ledare_variant(
 ledare_block(
     name = "tapping",
     children = {"drawn": ":drawn_tapped"},
-    exceptions = "parents_exceptions.txtpb",
+    exceptions = ":parents_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping.stk",
     layout_golden = "tapping_layout_golden.txtpb",
@@ -698,7 +726,7 @@ _TAPPING_SCRIPT_CUTS = "its ports' tracks land on its children's pins by one cut
 ledare_block(
     name = "tapping_script",
     children = {"drawn": ":drawn_tapped"},
-    exceptions = "parents_exceptions.txtpb",
+    exceptions = ":parents_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping_script.stk.star",
     layout_golden = "tapping_script_layout_golden.txtpb",
@@ -761,7 +789,7 @@ py_test(
 ledare_block(
     name = "tapping_upright",
     children = {"drawn": ":drawn_tapped"},
-    exceptions = "parents_exceptions.txtpb",
+    exceptions = ":parents_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping_upright.stk",
     layout_golden = "tapping_upright_layout_golden.txtpb",
@@ -1172,7 +1200,7 @@ descriptor_set(
 ledare_block(
     name = "quartered",
     children = {"drawn": ":drawn_opened"},
-    exceptions = "parents_exceptions.txtpb",
+    exceptions = ":parents_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "quartered.stk",
     layout_golden = "quartered_layout_golden.txtpb",
@@ -1194,6 +1222,15 @@ ledare_block(
     deps = [":quartered_py_pb2"],
 )
 
+ledare_exceptions(
+    name = "matched_shared_exceptions",
+    src = "matched_exceptions.txtpb",
+    targets = [
+        ":matched",
+        ":turned_checks",
+    ],
+)
+
 # A block drawn from its stick diagram whose two transistors are a matched
 # group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s
 # sizes, leaving m4 and m5 open for a parent's tracks: `turned_checks`'
@@ -1202,7 +1239,7 @@ ledare_block(
 # whose parameters library it reads (`matched_testing`, below).
 ledare_block(
     name = "matched",
-    exceptions = "matched_exceptions.txtpb",
+    exceptions = ":matched_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "matched.stk",
     layout_golden = "matched_layout_golden.txtpb",
@@ -1273,6 +1310,15 @@ descriptor_set(
     ],
 )
 
+ledare_exceptions(
+    name = "mim_shared_exceptions",
+    src = "mim_exceptions.txtpb",
+    targets = [
+        ":capped",
+        ":mim",
+    ],
+)
+
 # A block drawn from its stick diagram of one MIM capacitor, mim.stk, 5 um
 # wide and 8 um long, so that a reference with the two swapped is told
 # apart, and a rail below it that ties the substrate to s, among passive rows
@@ -1280,7 +1326,7 @@ descriptor_set(
 # turns a quarter.
 ledare_block(
     name = "mim",
-    exceptions = "mim_exceptions.txtpb",
+    exceptions = ":mim_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mim.stk",
     layout_golden = "mim_layout_golden.txtpb",
@@ -1333,7 +1379,7 @@ descriptor_set(
 ledare_block(
     name = "capped",
     children = {"mim": ":mim"},
-    exceptions = "mim_exceptions.txtpb",
+    exceptions = ":mim_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "capped.stk",
     layout_golden = "capped_layout_golden.txtpb",
@@ -1395,7 +1441,7 @@ ledare_block(
         "drawn": ":drawn_opened",
         "matched": ":matched",
     },
-    exceptions = "matched_exceptions.txtpb",
+    exceptions = ":matched_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_checks.stk",
     layout_golden = "turned_checks_layout_golden.txtpb",
@@ -1528,6 +1574,15 @@ py_test(
     ],
 )
 
+ledare_exceptions(
+    name = "precise_shared_exceptions",
+    src = "precise_exceptions.txtpb",
+    targets = [
+        ":precise",
+        ":precise_kept",
+    ],
+)
+
 # A block of a precise pair, `precise_match` of a symmetric pair, at
 # `drawn`'s sizes, precise.stk, `matched`'s diagram, leaving m4 and m5 open
 # for a parent's metal: `over_precise`'s child, whose group asks for no
@@ -1535,7 +1590,7 @@ py_test(
 # members' paths.
 ledare_block(
     name = "precise",
-    exceptions = "precise_exceptions.txtpb",
+    exceptions = ":precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise.stk",
     layout_golden = "precise_layout_golden.txtpb",
@@ -1561,7 +1616,7 @@ ledare_block(
 # the pair.
 ledare_block(
     name = "precise_kept",
-    exceptions = "precise_exceptions.txtpb",
+    exceptions = ":precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise_kept.stk",
     layout_golden = "precise_kept_layout_golden.txtpb",
@@ -1601,6 +1656,26 @@ descriptor_set(
     ],
 )
 
+ledare_exceptions(
+    name = "over_precise_shared_exceptions",
+    src = "over_precise_exceptions.txtpb",
+    targets = [
+        ":over_precise",
+        ":over_precise_def",
+        ":over_precise_equal",
+        ":over_precise_none",
+        ":over_precise_outer",
+        ":over_precise_outer_equal",
+        ":over_precise_script",
+        ":over_precise_script_equal",
+        ":over_precise_script_none",
+        ":over_precise_script_unequal",
+        ":over_precise_script_waived",
+        ":over_precise_unequal",
+        ":over_precise_waived",
+    ],
+)
+
 # A block drawn from its stick diagram that routes over a placed block's
 # precise pair on a layer that the block leaves open, over_precise.stk: X1,
 # `precise`, its pins passed through, and a and n, nets of the block's own
@@ -1613,7 +1688,7 @@ descriptor_set(
 ledare_block(
     name = "over_precise",
     children = {"precise": ":precise"},
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk",
     layout_golden = "over_precise_layout_golden.txtpb",
@@ -1641,7 +1716,7 @@ ledare_block(
 ledare_variant(
     name = "over_precise_waived",
     block = ":over_precise",
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_waived_layout_golden.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
@@ -1658,7 +1733,7 @@ ledare_variant(
 ledare_block(
     name = "over_precise_none",
     children = {"precise": ":precise_kept"},
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk",
     layout_golden = "over_precise_none_layout_golden.txtpb",
@@ -1685,7 +1760,7 @@ ledare_block(
 ledare_variant(
     name = "over_precise_unequal",
     block = ":over_precise",
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_unequal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
@@ -1698,7 +1773,7 @@ ledare_variant(
 ledare_variant(
     name = "over_precise_equal",
     block = ":over_precise",
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_equal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
@@ -1711,7 +1786,7 @@ ledare_variant(
 ledare_block(
     name = "over_precise_def",
     children = {"precise": ":precise"},
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise_def.stk",
     layout_golden = "over_precise_def_layout_golden.txtpb",
@@ -1748,7 +1823,7 @@ ledare_block(
 ledare_block(
     name = "over_precise_script",
     children = {"precise": ":precise"},
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk.star",
     layout_golden = "over_precise_script_layout_golden.txtpb",
@@ -1778,7 +1853,7 @@ ledare_block(
 ledare_variant(
     name = "over_precise_script_waived",
     block = ":over_precise_script",
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_script_waived_layout_golden.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
@@ -1790,7 +1865,7 @@ ledare_variant(
 ledare_block(
     name = "over_precise_script_none",
     children = {"precise": ":precise_kept"},
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk.star",
     layout_golden = "over_precise_script_none_layout_golden.txtpb",
@@ -1814,7 +1889,7 @@ ledare_block(
 ledare_variant(
     name = "over_precise_script_equal",
     block = ":over_precise_script",
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_script_equal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
@@ -1827,7 +1902,7 @@ ledare_variant(
 ledare_variant(
     name = "over_precise_script_unequal",
     block = ":over_precise_script",
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_script_unequal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
@@ -1867,7 +1942,7 @@ descriptor_set(
 ledare_block(
     name = "over_precise_outer",
     children = {"over_precise": ":over_precise_script"},
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise_outer.stk.star",
     layout_golden = "over_precise_outer_layout_golden.txtpb",
@@ -1890,7 +1965,7 @@ ledare_block(
 ledare_variant(
     name = "over_precise_outer_equal",
     block = ":over_precise_outer",
-    exceptions = "over_precise_exceptions.txtpb",
+    exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_outer_equal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},

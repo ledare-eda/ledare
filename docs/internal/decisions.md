@@ -534,26 +534,29 @@ cells without drawing them again.
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either.** A target names its
 textproto file (`ledare.Exceptions`, `exceptions = "<block>_exceptions.txtpb"`
-on `ledare_block` and `ledare_variant`), with `known_violation` entries for
-rules, `guideline_decline` entries for guidelines (items or a package deck's
-guideline ID with output counts), and `unchecked` entries for checks that have
-nothing to read, the same on every PDK; each entry states its `why` once over
-its items, each item as the check's failure names it, with `at_most` where the
-check holds a PDK's figure (or an exact count for `redundant_cuts` and
-`u_shaped_diffusion`). One build action per target (`name_exceptions`) validates
-the file against `CHECKS` (`ledare/listing.bzl`) and extracts a binary file per
-process and check (and one for deck guidelines), so editing a reason reruns only
-that check's tests, the tables and any sign-off view data
-(`name_<pdk>_signoff_data`) that someone builds, but the electromigration
-opt-out's reason also those of the checks that follow it (`opt_out_follows`). A
-check that they serve is strict both ways and keeps running, and `unfinished` in
-`BUILD.bazel` is held equal to the file's unfinishing processes. What a block
-takes of Ledare's estimates stays in `BUILD.bazel`
-(`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by PDK,
-checked at load against `ESTIMATES`, `CHECKS`' sibling, and refused where
-nothing in the block rests on the estimate), as does a block's own figure for a
-class's transients (`transient_figures`, by PDK), which states the figure that
-holds the items and accepts no shortfall.
+on `ledare_block` and `ledare_variant`), or, where several targets read one
+file, the `ledare_exceptions` target that names them, which reads their facts
+(`name_facts`) and fails for a target of its list that doesn't name it, as each
+reader's extraction fails where the list lacks the reader. The file has
+`known_violation` entries for rules, `guideline_decline` entries for guidelines
+(items or a package deck's guideline ID with output counts), and `unchecked`
+entries for checks that have nothing to read, the same on every PDK; each entry
+states its `why` once over its items, each item as the check's failure names it,
+with `at_most` where the check holds a PDK's figure (or an exact count for
+`redundant_cuts` and `u_shaped_diffusion`). One build action per target
+(`name_exceptions_extract`) validates the file against `CHECKS`
+(`ledare/listing.bzl`) and extracts a binary file per process and check (and one
+for deck guidelines), so editing a reason reruns only that check's tests, the
+tables and any sign-off view data (`name_<pdk>_signoff_data`) that someone
+builds, but the electromigration opt-out's reason also those of the checks that
+follow it (`opt_out_follows`). A check that they serve is strict both ways and
+keeps running, and `unfinished` in `BUILD.bazel` is held equal to the file's
+unfinishing processes. What a block takes of Ledare's estimates stays in
+`BUILD.bazel` (`declined_estimates = {"<estimate>": "why"}` and
+`estimate_overrides`, by PDK, checked at load against `ESTIMATES`, `CHECKS`'
+sibling, and refused where nothing in the block rests on the estimate), as does
+a block's own figure for a class's transients (`transient_figures`, by PDK),
+which states the figure that holds the items and accepts no shortfall.
 [Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 

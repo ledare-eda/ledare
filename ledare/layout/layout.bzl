@@ -1589,7 +1589,7 @@ layout_gds = rule(
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "unfinished_exceptions": attr.string(),
         "unsimulated": attr.string_list(),
-        # Targets whose `_validation` output group (e.g. `name_exceptions`)
+        # Targets whose `_validation` output group (e.g. `name_exceptions_extract`)
         # must pass whenever this GDS is built.
         "validations": attr.label_list(),
         "without_spec": attr.bool(),

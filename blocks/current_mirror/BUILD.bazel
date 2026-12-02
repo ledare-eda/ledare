@@ -3,7 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -47,9 +47,22 @@ _SPEC_OF_DATA = spec_of_data(
     types = ["//ledare/spec/measurements/library:operating_point"],
 )
 
+ledare_exceptions(
+    name = "current_mirror_shared_exceptions",
+    src = "current_mirror_exceptions.txtpb",
+    targets = [
+        ":current_mirror",
+        ":current_mirror_length0p9",
+        ":current_mirror_length1p1",
+        ":current_mirror_ratio1",
+        ":current_mirror_width3p6",
+        ":current_mirror_width4p4",
+    ],
+)
+
 ledare_block(
     name = "current_mirror",
-    exceptions = "current_mirror_exceptions.txtpb",
+    exceptions = ":current_mirror_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "current_mirror.stk",
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
@@ -98,7 +111,7 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
     ledare_variant(
         name = "current_mirror_" + variant,
         block = ":current_mirror",
-        exceptions = "current_mirror_exceptions.txtpb",
+        exceptions = ":current_mirror_shared_exceptions",
         golden_spdx = "//tools/lint:apache_2_golden_spdx",
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.txtpb",
         parameters = {

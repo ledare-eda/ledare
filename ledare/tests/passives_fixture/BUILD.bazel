@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -41,10 +41,21 @@ descriptor_set(
     ],
 )
 
+ledare_exceptions(
+    name = "rc_shared_exceptions",
+    src = "rc_exceptions.txtpb",
+    targets = [
+        ":crossed",
+        ":rc",
+        ":rc_and_r",
+        ":two_rc",
+    ],
+)
+
 # The leaves, each drawn from its stick diagram.
 ledare_block(
     name = "rc",
-    exceptions = "rc_exceptions.txtpb",
+    exceptions = ":rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "rc.stk",
     layout_golden = "rc_layout_golden.txtpb",
@@ -62,9 +73,18 @@ ledare_block(
     deps = [":passives_fixture_py_pb2"],
 )
 
+ledare_exceptions(
+    name = "diode_shared_exceptions",
+    src = "diode_exceptions.txtpb",
+    targets = [
+        ":diode",
+        ":two_diodes",
+    ],
+)
+
 ledare_block(
     name = "diode",
-    exceptions = "diode_exceptions.txtpb",
+    exceptions = ":diode_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "diode.stk",
     layout_golden = "diode_layout_golden.txtpb",
@@ -119,13 +139,13 @@ ledare_block(
                 "first": ":rc",
                 "second": ":rc",
             },
-            "rc_exceptions.txtpb",
+            ":rc_shared_exceptions",
         ),
         (
             "rc_and_r",
             "RcAndRParameters",
             {"rc": ":rc"},
-            "rc_exceptions.txtpb",
+            ":rc_shared_exceptions",
         ),
         (
             "two_diodes",
@@ -134,7 +154,7 @@ ledare_block(
                 "first": ":diode",
                 "second": ":diode",
             },
-            "diode_exceptions.txtpb",
+            ":diode_shared_exceptions",
         ),
     )
 ]
@@ -151,7 +171,7 @@ ledare_block(
         "first": ":rc",
         "second": ":rc",
     },
-    exceptions = "rc_exceptions.txtpb",
+    exceptions = ":rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "crossed.stk",
     layout_golden = "crossed_layout_golden.txtpb",
