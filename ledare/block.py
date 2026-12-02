@@ -23,7 +23,7 @@ states (`identity`): the package of the block whose rule wrote it, its
 schematic file, its parameters message's full name and its children's
 identities, which is what the module that the build wrote of a schematic file
 was of, and what the build's identity file states of it
-(ledare/schematic/procedural/generator_identity.py). So two
+(ledare/schematic/procedural/generator_file.rs). So two
 blocks of one package on one schematic file (`ota` and `ota_low_offset`), of
 one message and children, share a generator, a block and its variants do,
 and a block of another package on the file has its own; and the comparisons
@@ -64,16 +64,36 @@ _EXTENSIONS = (".schi.star", ".schi")
 Identity = tuple[str, str, str, tuple[tuple[str, ScriptGenerator[Any]], ...]]
 
 # Each generator that this process has made, by its identity, with what
-# its record held beside it, its text and its parameters' module and class,
+# its record held beside it, its text and its parameters' proto path,
 # which a second record of the identity must hold too; `_LOCK` guards both,
 # so that two threads that load one identity at once get one object.
 _GENERATORS: dict[Identity, ScriptGenerator[Any]] = {}
-_SOURCES: dict[Identity, tuple[str, str, str]] = {}
+_SOURCES: dict[Identity, tuple[str, str]] = {}
 _LOCK = threading.Lock()
 
 
 class ProcessError(LookupError):
     """A process that a block has no built file on."""
+
+
+def _parameters_binding(record: SchematicGenerator.Generator) -> tuple[str, str]:
+    """Python's `_pb2` module and top-level message class name derived from
+    `record.parameters_proto` and `record.parameters_message`."""
+    if not record.parameters_proto.endswith(".proto"):
+        raise ValueError(
+            f"{record.script}'s parameters_proto is {record.parameters_proto!r}, "
+            "not a .proto file path"
+        )
+    module_name = (
+        record.parameters_proto.removesuffix(".proto")
+        .replace("-", "_")
+        .replace("/", ".")
+        + "_pb2"
+    )
+    class_name = record.parameters_message.rpartition(".")[2]
+    if not class_name:
+        raise ValueError(f"{record.script}'s parameters_message is empty")
+    return module_name, class_name
 
 
 def identity(
@@ -104,16 +124,17 @@ def _made(
     first, which is then returned, so that the cache's read and its write
     are one step."""
     key = identity(record, children)
-    source = (record.text, record.parameters_module, record.parameters_class)
+    source = (record.text, record.parameters_proto)
     with _LOCK:
         found = _GENERATORS.get(key)
     if found is None:
-        module = importlib.import_module(record.parameters_module)
-        parameters_type = getattr(module, record.parameters_class)
+        module_name, class_name = _parameters_binding(record)
+        module = importlib.import_module(module_name)
+        parameters_type = getattr(module, class_name)
         if parameters_type.DESCRIPTOR.full_name != record.parameters_message:
             raise ValueError(
                 f"{record.script}'s parameters are a {record.parameters_message}, "
-                f"but {record.parameters_module}.{record.parameters_class} is a "
+                f"but {module_name}.{class_name} is a "
                 f"{parameters_type.DESCRIPTOR.full_name}"
             )
         name = PurePosixPath(record.script).name
@@ -142,11 +163,11 @@ def _made(
             f"two generators of {record.script} in {record.package} hold "
             "different texts of the file, which one build can't write"
         )
-    if published[1:] != source[1:]:
+    if published[1] != source[1]:
         raise ValueError(
             f"two generators of {record.script} in {record.package} name "
-            f"different classes of {record.parameters_message}, "
-            f"{'.'.join(published[1:])} and {'.'.join(source[1:])}"
+            f"different protos of {record.parameters_message}, "
+            f"{published[1]} and {source[1]}"
         )
     return found
 
@@ -183,8 +204,7 @@ def _checked(table: Sequence[SchematicGenerator.Generator]) -> None:
             record.script,
             record.text,
             record.parameters_message,
-            record.parameters_module,
-            record.parameters_class,
+            record.parameters_proto,
             record.host,
             record.finish,
             tuple(sorted((child.field, child.generator) for child in record.children)),

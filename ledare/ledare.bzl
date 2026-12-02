@@ -2665,7 +2665,7 @@ def _block_impl(ctx):
             writer = ctx.executable._generator_writer,
         )
         identity = ctx.actions.declare_file(ctx.label.name + "_generator_identity.binpb")
-        generator_identity_action(ctx, out = identity, generator = generator, writer = ctx.executable._identity_writer)
+        generator_identity_action(ctx, out = identity, generator = generator, writer = ctx.executable._generator_writer)
 
         diagram = struct(
             file = ctx.file.diagram,
@@ -4002,7 +4002,7 @@ def ledare_block(
       the block's `deps` and children, which its parameters are read by;
       `name_generator.binpb`, which `name` writes, the block's generator
       file, which the framework's programs, the drawers and its
-      description read (ledare/schematic/procedural/generator_file.py),
+      description read (ledare/schematic/procedural/generator_file.rs),
       the block's own also where another block of the package names the
       file, which the loader makes one generator of (ledare/block.py); and
       `name_generated_module_test`, a test that on each PDK the circuit

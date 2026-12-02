@@ -47,7 +47,12 @@ so that a program reads one file and resolves no path in two trees, while an
 edit of a child's schematic reruns the same actions as the paths would; and the
 framework's programs and the drawers still take "module:function" for a
 generator that Python makes, which Ledare's own tests of them name and no block
-has. Step 3, which frees the word, landed on 2026-12-02:
+has. After step 1, the generator file and identity writer was ported from Python
+to a single Rust binary (`ledare/schematic/procedural/generator_file.rs`) and
+the record replaced its Python module and class fields with the defining
+`.proto` path (`parameters_proto`) beside `parameters_message`, keeping the
+record language-neutral while `ledare/block.py` derives Python's `_pb2` module
+and class itself. Step 3, which frees the word, landed on 2026-12-02:
 `decisions/verification.md` is `decisions/signoff.md`,
 `ledare/signoff/verification.proto` is `reports.proto`, and the PDKs' tools'
 libraries are `//ledare/pdk:<pdk>_physical_verification`.

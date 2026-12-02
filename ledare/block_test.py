@@ -36,8 +36,7 @@ def _record(**given: str) -> SchematicGenerator.Generator:
         script="ledare/tests/chain_fixture/stage.schi.star",
         text="ports([])\n",
         parameters_message="ledare.tests.chain_fixture.StageParameters",
-        parameters_module="ledare.tests.chain_fixture.chain_fixture_pb2",
-        parameters_class="StageParameters",
+        parameters_proto="ledare/tests/chain_fixture/chain_fixture.proto",
         host="_main/ledare/schematic/procedural/script_declarations",
         finish="_main/ledare/schematic/procedural/script_circuit",
     )
@@ -277,27 +276,58 @@ class IdentityTest(unittest.TestCase):
     def test_a_class_of_another_message_is_refused(self) -> None:
         with self.assertRaisesRegex(
             ValueError,
-            "parameters are a ledare.tests.chain_fixture.ChainParameters, but "
+            "parameters are a other.pkg.StageParameters, but "
             "ledare.tests.chain_fixture.chain_fixture_pb2.StageParameters is a "
             "ledare.tests.chain_fixture.StageParameters",
         ):
             block.generator(
                 _stage_generator(
                     package="//message",
-                    parameters_message="ledare.tests.chain_fixture.ChainParameters",
+                    parameters_message="other.pkg.StageParameters",
                 )
             )
 
-    def test_another_class_of_one_identity_is_refused(self) -> None:
+    def test_a_non_proto_path_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "not a .proto file path"):
+            block.generator(
+                _stage_generator(
+                    package="//nonproto",
+                    parameters_proto="ledare/tests/chain_fixture/chain_fixture.txt",
+                )
+            )
+
+    def test_hyphens_in_proto_path_become_underscores(self) -> None:
+        self.assertEqual(
+            ("external_types.v1_pb2", "Params"),
+            block._parameters_binding(
+                _record(
+                    parameters_proto="external-types.v1.proto",
+                    parameters_message="external.v1.Params",
+                )
+            ),
+        )
+        self.assertEqual(
+            ("blocks.my_block.my_block_pb2", "MyBlockParameters"),
+            block._parameters_binding(
+                _record(
+                    parameters_proto="blocks/my-block/my-block.proto",
+                    parameters_message="blocks.my_block.MyBlockParameters",
+                )
+            ),
+        )
+
+    def test_another_proto_of_one_identity_is_refused(self) -> None:
         """The identity names the parameters by their message, as the
-        build's does; a second record of it that names another class of the
+        build's does; a second record of it that names another proto of the
         message, which one build can't write, is refused."""
         block.generator(_stage_generator(package="//classes"))
         with self.assertRaisesRegex(
-            ValueError, "different classes of ledare.tests.chain_fixture"
+            ValueError, "different protos of ledare.tests.chain_fixture"
         ):
             block.generator(
-                _stage_generator(package="//classes", parameters_module="elsewhere_pb2")
+                _stage_generator(
+                    package="//classes", parameters_proto="elsewhere.proto"
+                )
             )
 
     def test_two_threads_that_load_one_identity_get_one_object(self) -> None:

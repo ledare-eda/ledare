@@ -53,8 +53,8 @@ where it isn't there. For a block with no parameters of its own,
 includes `@ledare//ledare:parameters_py_pb2` in its descriptor sets
 automatically. The block's generator file
 ([The Python that builds its schematic](#the-python-that-builds-its-schematic))
-names the message's Python class, which the build finds in the descriptors that
-it gathers from `deps` and the children.
+names the parameters message and the `.proto` file that defines it, which the
+build finds in the descriptors that it gathers from `deps` and the children.
 
 A block's schematic is a Bazel file label for a script or a drawn schematic's
 `.schi` ([schematic_format.md](schematic_format.md)) — in the block's package or
@@ -372,10 +372,11 @@ This writes `<name>_<pdk>_symbol.svg` and `<name>_<pdk>_symbol.png` under
 
 The tests and tools that build a block's schematic are Python, which read its
 generator. The build writes no Python of the block: its target writes a
-generator file, `cdac_generator.binpb`, of the script's text, its parameters'
-class and its children's generators, which every program of Ledare's that builds
-the schematic is given by its path, and which a test or a tool reads through the
-block's description, `//blocks/cdac:cdac_description`:
+generator file, `cdac_generator.binpb`, of the script's text, its parameters
+message and defining `.proto` file, and its children's generators, which every
+program of Ledare's that builds the schematic is given by its path, and which a
+test or a tool reads through the block's description,
+`//blocks/cdac:cdac_description`:
 
 ```python
 from ledare import block

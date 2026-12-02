@@ -20,6 +20,7 @@ package ledare;
 message SchematicGenerator {
   // A schematic file's generator, a record of the file's table.
   message Generator {
+    reserved 4, 5;
     // The package of the block whose rule wrote it, as its label writes
     // it: "//blocks/ota", or "@@<repository>//<package>" in another
     // repository.
@@ -34,11 +35,12 @@ message SchematicGenerator {
     // which a generator's identity names it, as the build's does
     // (`GeneratorIdentity`).
     string parameters_message = 9;
-    // The Python module and class of the parameters message, protoc's
-    // module of the file that defines it and the message's name:
-    // "blocks.ota.ota_pb2" and "OtaParameters", which the loader imports.
-    string parameters_module = 4;
-    string parameters_class = 5;
+    // The path of the `.proto` file that defines the parameters message,
+    // from the descriptor set: "blocks/ota/ota.proto", beside
+    // `parameters_message`. Each reader derives its own language's binding
+    // from the path and the message's name (ledare/block.py derives
+    // Python's `_pb2` module).
+    string parameters_proto = 10;
     // Its children's generators, sorted by field.
     repeated Child children = 6;
     // The paths in the runfiles of the file's front end's program,
@@ -66,7 +68,7 @@ message SchematicGenerator {
 
 // What a block's generator is one of, `<name>_generator_identity.binpb`,
 // which the block's rule extracts from its generator file
-// (ledare/schematic/procedural/generator_identity.py): its table with each
+// (ledare/schematic/procedural/generator_file.rs): its table with each
 // record's identity alone, the package of the block whose rule wrote it, its
 // schematic file, its parameters message's full name and its children, as
 // ledare/block.py makes one object of each (`identity`). Two blocks of one
