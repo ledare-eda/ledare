@@ -1044,7 +1044,7 @@ From Sol's third review, for the implementing steps and their own reviews:
    that the pool's checks share, 15.3 GB for the slice (*calculated*), until
    step 4 removes them. *Decided on 2026-12-03:* not built. Nothing is built in
    this proposal to be removed in it unless the proposal's work needs it, and it
-   doesn't: step 0 and step 2's tests prove the crate.
+   doesn't: step 0 and step 2's tests validate the Arrow writer and reader.
 
 ## Not chosen
 
