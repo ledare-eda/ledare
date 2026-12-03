@@ -1863,10 +1863,15 @@ message Bindings {
   // Of each of its simulation's `kept`, in order, the vectors that hold
   // it: one of each MOSFET that its cell builds.
   repeated Vectors kept = 4;
-  // The names by which the views join its block under test to the
-  // schematic: before layout each device, instance and net; after it
-  // each card that the block's places and units name.
+  // The cards by which the views join its block under test to the
+  // schematic: before layout the schematic's device and instance cards;
+  // after it the cards that the block's places and units name.
   repeated Bound parts = 5;
+  // The schematic's nets that its capture shows, each bound to its lowered
+  // path, before layout and after, unprobed nets inside instances among
+  // them: after layout the net `mid` of `X1` to the extracted node
+  // `XX1.mid`, and no net to a wire's node such as `XX1.mid.n0`.
+  repeated Bound part_nets = 6;
 }
 
 message Bound {
@@ -2085,7 +2090,11 @@ take those.
 - **A schematic's net or device,** which the views show, it binds by the names
   that the views' join (`Join` in `ledare/view/spec/op.rs`) reads of the block
   under test, its schematic's before layout and its annotations' cards after,
-  and the views join each listed card's path to its schematic device by those.
+  and the views join each listed card's path to its schematic device by those
+  (`Bindings.parts`). The schematic's nets that the capture shows it binds
+  apart, to their lowered paths (`Bindings.part_nets`): after layout an unprobed
+  net `mid` of `X1` to the extracted node `XX1.mid`, as the view maps it today,
+  and no net to a wire's node.
 
 So two vectors can't be taken for one:
 
@@ -2976,8 +2985,11 @@ which name sessions and footers.
     the facade alone and all as the pool's stages, each simulation's member key,
     labels and decoded values the same on both;
   - a spec view's capture of an extracted block, with several cards of one
-    schematic device, several pieces of one card, and a card of none, and its
-    curves of a pool with Monte Carlo runs, which it skips as today;
+    schematic device, several pieces of one card, and a card of none; an
+    unprobed schematic net `X1/mid` that takes its voltage from the extracted
+    node `XX1.mid` through `Bindings.part_nets`, while the wire's node
+    `XX1.mid.n0` gets no reading; and its curves of a pool with Monte Carlo
+    runs, which it skips as today;
   - the hot carrier check's pool, whose readers find each metered device by
     `Bindings.kept`, and its reader's test of a kept device of two vectors,
     refused in today's words;
@@ -3317,9 +3329,10 @@ optional flag lets it set the flag then.
   The user chose an optional flag ([The user's decisions](#the-users-decisions),
   20), which only this repository's `.bazelrc` sets.
 
-- **The stress read-back failing the solver action.** The spec report would not
-  be written for a session that fails, where today the runner refuses the round
-  and the report records what the read-back found.
+- **A stress read-back record's problems, or its `unread`, failing the solver
+  action.** The spec report would not be written for a session that fails, where
+  today the runner refuses the round and the report records what the read-back
+  found.
 
 - **One simulator program,** request in and results out. Every edit of a PDK's
   translator would rerun all of that PDK's simulations.
