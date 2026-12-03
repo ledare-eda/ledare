@@ -519,13 +519,19 @@ Step 1, on a fixture of two MOSFETs and two MIM capacitors on their drains,
   `exclude_fill` the stacking stands the two exclusions 20 µm apart; with one
   `exclude_fill` over both rows, with or without the rail, the top plates stand
   within 20 µm, the fill-exclusion rules pass, and a `minimal_match` with its
-  proximity requirement passes. (Built: step 1a's
-  `capacitor_fill_exclusion_test` draws the rows with and without the rail under
-  one `exclude_fill` through DRC and LVS; step 1b's two-frame fixture, with the
-  rail, holds the `minimal_match` and its proximity, which, drawn without the
-  statement, its top plates miss (see the Status). Without the rail, two frames
-  side by side have nothing to align the capacitors' frame's axis on, so no
-  paired fixture holds a `minimal_match` there.)
+  proximity requirement passes. Built, and what shows which:
+  - **Tested, unpaired capacitors:** step 1a's `capacitor_fill_exclusion_test`
+    draws two rows of a capacitor with and without the rail, with and without
+    one `exclude_fill`, through DRC and LVS on both PDKs, and holds their
+    spacing in each case.
+  - **Tested, the pair under its `exclude_fill`:** step 1b's two-frame fixture,
+    with the rail, holds the `minimal_match` with its proximity, the symmetry
+    test and the two frames' axes at one height, on both PDKs.
+  - **Measured once, the pair without its `exclude_fill`:** drawn from a
+    temporary copy of that fixture and not kept as a test; the figures are in
+    the Status.
+  - **Not a fixture:** two frames without the rail, which have nothing to align
+    the capacitors' frame's axis on.
 - **The mirror check:** under `mirror_y` the placement refuses the other
   `contacts` side and a turn alone, and accepts the other side with a half turn;
   under a `half_turn` about the frame's axis it accepts the other side and
@@ -573,8 +579,13 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   design.
 - **Fill in a layout of several frames.** The fill isn't mirrored top to bottom
   there, and sky130A states no fill exclusion over a MIM capacitor, so the two
-  capacitors' fill may differ and the symmetry test may find it. A stated
-  `exclude_fill` over the pair keeps the fill out on either PDK. Not checked.
+  capacitors' fill may differ and the symmetry test may find it. Step 1b's
+  two-frame fixture decided it: under one `exclude_fill` over the pair the
+  symmetry test passes on both PDKs, which is tested; without the statement,
+  measured once, sky130A's test refuses the two outputs' coupling to vss, 3.774
+  against 3.907 fF, and on gf180mcuD the fill makes no difference to the
+  extraction but the top plates stand 40.8 µm apart, past the match's proximity.
+  So a pair in a frame among several states its `exclude_fill`, as the docs say.
 - **Step 2 lands without a block that asks for it.** Its fixtures show that it
   draws and checks, not that it routes well.
 - **A statement written for the capacitors holds the frame's other points too**,

@@ -1104,6 +1104,48 @@ fn the_plates_are_held_by_their_evidence_with_or_without_a_mirrored_pair_beside(
 }
 
 #[test]
+fn a_capacitor_on_the_axis_is_held_to_the_mirrored_pairs_images_too() {
+    // No symmetric pair, so the symmetric pairs' map makes every net its
+    // own image, which a capacitor from p to q on the axis passes. The
+    // mirrored resistors exchange p and q, so under the map with the
+    // mirrored pairs its top plate's net's image is its bottom plate's net:
+    // its own image has its plates swapped, which the second of a
+    // self-image's two checks refuses. R3, on m alone, keeps the resistors'
+    // pair from being a symmetry of the circuit, which validation would
+    // have declared symmetric and the check would skip.
+    let circuit = |plates: (&str, &str)| {
+        module(
+            &["p", "q", "m", "n", "vss"],
+            vec![
+                res("R1", "p", "m"),
+                res("R2", "q", "n"),
+                res("R3", "m", "vss"),
+                cap("C3", plates.0, plates.1),
+            ],
+            vec![stated(
+                circuit_rust_proto::ledare::MirroredPair {
+                    a: "R1".to_string(),
+                    b: "R2".to_string(),
+                    ..Default::default()
+                }
+                .into(),
+            )],
+        )
+    };
+    let rows = [capacitor_row("C3", "a.stk:1")];
+    let images: &[(u32, u32, bool)] = &[(0, 0, false)];
+    let Err(Failure::Rows(words)) = checked_framed(&circuit(("p", "q")), &[(&rows, images)]) else {
+        panic!("a capacitor on the axis, across two nets that the mirrored pairs exchange, passes");
+    };
+    assert!(words.contains("plates aren't interchangeable"), "{words}");
+    // On a net that the mirrored pairs leave its own image, it passes.
+    assert_eq!(
+        checked_framed(&circuit(("vss", "vss")), &[(&rows, images)]),
+        Ok(())
+    );
+}
+
+#[test]
 fn the_advice_to_declare_a_pictured_pair_of_capacitors_promises_no_more_than_it_checks() {
     // Nothing declared: the advice names the pair to declare, and says
     // what it leaves to the check once they are declared.
