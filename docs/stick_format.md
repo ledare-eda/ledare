@@ -1368,10 +1368,11 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
   `exclude_fill(sub, cap, why = "...")` the box is `cap`'s alone, whatever areas
   the subcell states. The rows' placement keeps no fill marker's space between
   two cells that it groups, where their stated areas cover the markers, nor
-  between the fill exclusions of two neighbouring passive rows that it groups
-  (`Declarations.fill_groups`), as the merged markers keep none. Each row is
-  named once. A row of a diode, a row of transistors, a rail and a track are
-  refused.
+  between the fill exclusions of two passive rows that it groups
+  (`Declarations.fill_groups`), neighbours or not, where no row of cells stands
+  between them, as the merged markers keep none: so two capacitor rows either
+  side of a rail stand as near as their other rules allow. Each row is named
+  once. A row of a diode, a row of transistors, a rail and a track are refused.
 
 | Written | Says |
 | -- | -- |

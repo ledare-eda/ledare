@@ -15,18 +15,21 @@ decided its open points ([The user's decisions](#the-users-decisions)). Step 1a
 `docs/stick_format.md`, `docs/layout.md` and
 `docs/internal/decisions/routing.md`, tested through DRC and LVS on both PDKs in
 `ledare/layout/stick/cases/capacitor_fill_exclusion_test.py` (neighbouring
-capacitor rows with and without `exclude_fill`, explicitly spaced
-`[c1, tie, c2]`, and a MIM capacitor row directly over a resistor row where
+capacitor rows with and without `exclude_fill`, `[c1, tie, c2]` bare and
+explicitly spaced, and a MIM capacitor row directly over a resistor row where
 excluding the resistor alone is refused at `finish` on gf180mcuD and naming both
-passes). During step 1a we also found that `ledare/layout/rows/stacking.rs` only
-checks non-adjacent rows when a row of cells is present (`beyond_neighbours`),
-so a bare `[c1, tie, c2]` without `least_gap` leaves `c1` and `c2` separated
-only by `tie`'s height (0.38 µm on gf180mcuD, where `finish` refuses without
-`exclude_fill` and `MIMTM.1` fails DRC with it; 0.32 µm on sky130A, failing
-`capm.2a`, `capm.2b` and `m3.3cd`), which a separate stacking fix addresses.
-Steps 1b and 2 are not yet built. The rest of this document was read at main
-`71196c897`; what is marked *reported* is that project's own run, not repeated
-here.
+passes). During step 1a we also found that `ledare/layout/rows/stacking.rs` kept
+a passive row's rules from its neighbours alone, so a bare `[c1, tie, c2]`
+without `least_gap` stood `c1` and `c2` only `tie`'s height apart (0.38 µm on
+gf180mcuD, where `finish` refused without `exclude_fill` and `MIMTM.1` failed
+DRC with it; 0.32 µm on sky130A, failing `capm.2a`, `capm.2b` and `m3.3cd`). The
+stacking now keeps a passive row's rules from the rows beyond its neighbour
+(`beyond_passives`), so the bare frame draws through DRC and LVS on both PDKs
+with no gap stated: its bottom plates 1.2 µm apart under one
+`exclude_fill(c1, c2)`, which draws the stated box over both rows and the rail,
+and its `ndmy` 20 µm apart on gf180mcuD without it. Steps 1b and 2 are not yet
+built. The rest of this document was read at main `71196c897`; what is marked
+*reported* is that project's own run, not repeated here.
 
 ## What
 
@@ -202,29 +205,32 @@ DE.4 asks two exclusions to stand 20 µm apart or merge
 ([layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
 "A block states where the foundry's fill is kept out, ..."):
 
-- The stacking keeps the exclusion's space between the exclusions of two
-  neighbouring passive rows unless one `exclude_fill` names both (`passive_gap`
-  in rows/stacking.rs, by `Declarations.fill_groups`). Two rows of a capacitor
-  without one stand with their bottom plates 20 µm apart, and their top plates,
-  each 0.6 µm inside its bottom plate, 21.2 µm apart, which is the reported
-  figure. (The 0.6 µm is arithmetic, `plate_reach_nm`'s 1.06 µm less the 0.46 µm
-  leg that rows.md records, not read in the descriptor.)
-- The stacking spaces neighbours only. Two capacitor rows with a rail between
-  them get no fill space from it, and `finish` then refuses the layout, as it
-  checks the exclusion's space on every shape of the layer that the cell draws.
-  This is from the decision's text, not from `finish`'s code.
+- The stacking keeps the exclusion's space between the exclusions of two passive
+  rows, neighbours or not, unless one `exclude_fill` names both and no row of
+  cells stands between them (`passive_gap` in rows/stacking.rs, by
+  `Declarations.fill_groups`). Two rows of a capacitor without one stand with
+  their bottom plates 20 µm apart, and their top plates, each 0.6 µm inside its
+  bottom plate, 21.2 µm apart, which is the reported figure. (The 0.6 µm is
+  arithmetic, `plate_reach_nm`'s 1.06 µm less the 0.46 µm leg that rows.md
+  records, not read in the descriptor.)
+- The stacking keeps a passive row's rules from the rows beyond its neighbour
+  too (`beyond_passives` in rows/stacking.rs). Two capacitor rows with a rail
+  between them and no `exclude_fill` stand their exclusions the exclusion's
+  space apart, as neighbours do. Before, it spaced neighbours only, they stood
+  the rail's height apart, and `finish` refused the layout.
 - With one `exclude_fill` the stated area is the members' bounding box, one box
   a statement, which covers both rows and what stands between them, with NDMY
   and PMNDMY. The decision cites GF180MCU's 10.8, "minimal use of NDMY layer in
   active transistor areas", against stating one over transistors.
 - A script's `exclude_fill` takes passive rows and rows of cells
   (procedural/rows.rs writes their devices and instances into one `FillGroup`).
-  Stick's takes rows of cells alone,
-  `exclude_fill(*rows: Ref<Cells>, why: Text)`: its expansion writes a group's
-  instances and no devices (`fill_groups` in stick/expansion/declarations.rs).
+  Before step 1a, Stick's took rows of cells alone,
+  `exclude_fill(*rows: Ref<Cells>, why: Text)`, its expansion writing a group's
+  instances and no devices (`fill_groups` in stick/expansion/declarations.rs);
+  step 1a made it take passive rows too, as the status at the top says.
 
-So a stick diagram can't draw two rows of a capacitor within 20 µm of each other
-on gf180mcuD, whatever else it states.
+So, before step 1a, a stick diagram couldn't draw two rows of a capacitor within
+20 µm of each other on gf180mcuD, whatever else it stated.
 
 ### What the symmetry test reads
 
@@ -447,9 +453,8 @@ Step 1, on a fixture of two MOSFETs and two MIM capacitors on their drains,
   transistors (`row("M1")`, `rail`, `row("M2")`), each under its own `mirror_y`,
   through DRC, LVS and the symmetry test on both PDKs.
 - **One frame draws:** `c1`, `row("M1")`, `rail`, `row("M2")`, `c2` under one
-  `mirror_y`, with the capacitors' exclusions at least 20 µm apart on gf180mcuD;
-  and `finish` refuses it, with the fill exclusion's message, where the rows
-  between them are lower than that.
+  `mirror_y`, with the capacitors' exclusions at least 20 µm apart on gf180mcuD,
+  which the stacking keeps where the rows between them are lower than that.
 - **The transistor rows stay accepted** beside the pictured pair, in the same
   frame and in another.
 - **An order that doesn't pair the rows is refused:** `row("M1")`, `rail`,
@@ -457,10 +462,10 @@ Step 1, on a fixture of two MOSFETs and two MIM capacitors on their drains,
   with `c2`, so nothing makes `c1` the image of `c2`, and the message names the
   statement to write.
 - **The fill:** in the capacitors' frame on gf180mcuD, with the rail and no
-  `exclude_fill` the layout is refused with the fill exclusion's message; with
-  one `exclude_fill` over both rows, with or without the rail, the top plates
-  stand within 20 µm, the fill-exclusion rules pass, and a `minimal_match` with
-  its proximity requirement passes.
+  `exclude_fill` the stacking stands the two exclusions 20 µm apart; with one
+  `exclude_fill` over both rows, with or without the rail, the top plates stand
+  within 20 µm, the fill-exclusion rules pass, and a `minimal_match` with its
+  proximity requirement passes.
 - **The mirror check:** under `mirror_y` the placement refuses the other
   `contacts` side and a turn alone, and accepts the other side with a half turn;
   under a `half_turn` about the frame's axis it accepts the other side and
@@ -501,9 +506,11 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 ## Risks
 
 - **What reading can't show.** That the expansion pairs the joins on a capacitor
-  row's contacts, that `finish` refuses two exclusions near each other across a
-  rail, and that one stated box merges them, are read from docs and decisions.
-  The fixtures decide them, and a miss changes a step's size, not the design.
+  row's contacts, and that one stated box merges two exclusions across a rail,
+  are read from docs and decisions (step 1a's fixture has since drawn the
+  second, and the stacking now keeps two exclusions across a rail apart without
+  one). The fixtures decide them, and a miss changes a step's size, not the
+  design.
 - **Fill in a layout of several frames.** The fill isn't mirrored top to bottom
   there, and sky130A states no fill exclusion over a MIM capacitor, so the two
   capacitors' fill may differ and the symmetry test may find it. A stated
