@@ -196,7 +196,10 @@ A sweep takes besides:
   into, clear each of its own fields that the variant leaves unset: to give
   `input` a width and a length alone, where the base's has fingers too,
   `clear = {"v": ["input.fingers"]}` with `{"input": {"w": ..., "l": ...}}`,
-  which is the message cleared and set again.
+  which is the message cleared and set again. A message within it that the
+  variant sets in part merges into the base's in turn, so clear that message's
+  unset fields too, and so on down: `input.bias.fingers` where the variant sets
+  `input.bias`'s width alone.
 - `verification`: a `ledare_verification`, of the block's parameters and
   requirements messages, whose bench and spec every variant runs in place of the
   block's: a spec of the tests in question, say, or of other tests, or of other
@@ -370,7 +373,10 @@ child's parameters fill in from its own children. To sweep a grandchild's
 fields, write the chain by hand: a `ledare_variant` of the grandchild at those
 fields, a `ledare_variant` of the child whose `children` places it, and a
 `ledare_variant` of the parent whose `children` places that, and sweep the
-parent's variant (`block`), one chain for each grandchild's size.
+parent's variant (`block`), one chain for each grandchild's size. Unlike a
+sweep's variant, a `ledare_variant` outside its block's package may set only the
+fields that the block exposes, so a grandchild's field that its block doesn't
+expose needs the grandchild's variant declared in the grandchild's own package.
 
 ## Adopting a variant
 
