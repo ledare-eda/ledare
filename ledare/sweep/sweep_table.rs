@@ -509,11 +509,25 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     Ok(())
 }
 
+/// The program's arguments: of a sweep's reader, `<name>_table`, first its
+/// file of arguments, `@<rlocation>`, by its path in the runfiles, which
+/// `bazel run` gives it in `LEDARE_SWEEP_TABLE_ARGUMENTS` (`_sweep_reader`
+/// in ledare/ledare.bzl), as no script runs it; then `argv`.
+pub fn given(argv: &[String], arguments: Option<String>) -> Vec<String> {
+    arguments
+        .filter(|path| !path.is_empty())
+        .map(|path| format!("@{path}"))
+        .into_iter()
+        .chain(argv.iter().cloned())
+        .collect()
+}
+
 /// The program's main: its exit status, as sweep_table.py's: 0, or 2 of a
 /// usage error, or 1 of an error, each said on stderr.
 pub fn main(argv: &[String]) -> i32 {
     let stdout = std::io::stdout();
-    let result = parse(argv).and_then(|args| run(&args, &mut stdout.lock()));
+    let argv = given(argv, std::env::var("LEDARE_SWEEP_TABLE_ARGUMENTS").ok());
+    let result = parse(&argv).and_then(|args| run(&args, &mut stdout.lock()));
     match result {
         Ok(()) => 0,
         Err(Stop::Help) => {

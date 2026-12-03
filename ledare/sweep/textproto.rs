@@ -217,19 +217,20 @@ impl<'a> Tokens<'a> {
                 bytes.push(value as u8);
             }
             b'u' | b'U' => {
-                let most = if c == b'u' { 4 } else { 8 };
-                let value = digits(self, most, 16)
-                    .ok_or_else(|| self.failed(line, "\\u without digits"))?;
-                let code = if (0xd800..0xdc00).contains(&value)
-                    && self.text[self.at..].starts_with(b"\\u")
-                {
-                    self.at += 2;
-                    let low = digits(self, 4, 16)
-                        .ok_or_else(|| self.failed(line, "\\u without digits"))?;
-                    0x10000 + ((value - 0xd800) << 10) + (low - 0xdc00)
-                } else {
-                    value
-                };
+                // Exactly four hex digits, or eight, and a character, not a
+                // surrogate, as Python's protobuf reads them.
+                let count = if c == b'u' { 4 } else { 8 };
+                let start = self.at;
+                self.at += count;
+                let written = self
+                    .text
+                    .get(start..self.at)
+                    .filter(|written| written.iter().all(u8::is_ascii_hexdigit))
+                    .ok_or_else(|| {
+                        self.failed(line, format!("\\{} without {count} hex digits", c as char))
+                    })?;
+                let code = u32::from_str_radix(&String::from_utf8_lossy(written), 16)
+                    .map_err(|_| self.failed(line, "an escape's hex digits"))?;
                 let found = char::from_u32(code)
                     .ok_or_else(|| self.failed(line, format!("no character U+{code:X}")))?;
                 let mut buffer = [0; 4];

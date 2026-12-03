@@ -208,20 +208,17 @@ fn unquote(text: &str) -> String {
 }
 
 /// The local file of a `file://` URI, as Python's `urlparse` and
-/// `unquote` give its path, or None for another.
+/// `unquote` give its path, or None for another: after its network
+/// location, up to a query or a fragment, its percent-escapes decoded. A
+/// `;` stays the path's, as `urlparse` splits no parameters off a `file`
+/// URI's path, and Bazel escapes none in a report's name.
 fn local(uri: &str) -> Option<PathBuf> {
     let rest = uri.strip_prefix("file://")?;
     // The network location, up to the path, a query or a fragment.
     let start = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let rest = &rest[start..];
     let end = rest.find(['?', '#']).unwrap_or(rest.len());
-    let mut path = &rest[..end];
-    // The parameters of its last segment, which `urlparse` splits off.
-    let last = path.rfind('/').unwrap_or(0);
-    if let Some(at) = path[last..].find(';') {
-        path = &path[..last + at];
-    }
-    Some(PathBuf::from(unquote(path)))
+    Some(PathBuf::from(unquote(&rest[..end])))
 }
 
 /// A failed action's words: what it wrote to its stderr, else as its

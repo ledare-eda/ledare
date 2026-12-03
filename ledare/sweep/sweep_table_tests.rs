@@ -725,3 +725,118 @@ fn quantities() {
     assert_eq!(render::quantity(1.0, "1", false), "1");
     assert_eq!(render::quantity(0.0, "", false), "0");
 }
+
+/// A string's `\u` and `\U` escapes, as Python's protobuf reads them:
+/// exactly four hex digits, or eight, of a character, never a surrogate,
+/// which is a parse error, as a short or a malformed escape is, never a
+/// panic.
+#[test]
+fn unicode_escapes() {
+    let wire = |text: &str| {
+        crate::textproto::wire(
+            &record::POOL,
+            "ledare.SweepManifest",
+            &format!("sweep: \"{text}\""),
+        )
+    };
+    let sweep = |text: &str| -> String {
+        let bytes = wire(text).expect("the text reads");
+        buffa::DecodeOptions::new()
+            .decode_from_slice::<SweepManifest>(&bytes)
+            .unwrap()
+            .sweep
+    };
+    assert_eq!(sweep("\\u00b5m"), "µm");
+    assert_eq!(sweep("\\U0001F600"), "\u{1F600}");
+    for refused in [
+        "\\uDBFF\\u0000",
+        "\\uD83D\\uDE00",
+        "\\uDC00",
+        "\\u1z",
+        "\\u12",
+        "\\U0001F60",
+        "\\U00110000",
+    ] {
+        assert!(wire(refused).is_err(), "{refused}");
+    }
+}
+
+/// A unit that starts with a digit as Python's `str.isdigit` counts one, of
+/// any script, has a space before it; one that starts with another numeric
+/// character, as a fraction, has none.
+#[test]
+fn a_unit_that_starts_with_a_digit() {
+    assert_eq!(render::quantity(0.5, "٢nd", false), "0.5 ٢nd");
+    assert_eq!(render::quantity(0.5, "²x", false), "0.5 ²x");
+    assert_eq!(render::quantity(0.5, "①x", false), "0.5 ①x");
+    assert_eq!(render::quantity(0.5, "½x", false), "0.5½x");
+    assert!(render::is_digit('9') && render::is_digit('\u{1D7FF}'));
+    assert!(!render::is_digit('a') && !render::is_digit('Ⅷ'));
+}
+
+/// A layout whose span is past 64 bits, `2^63` nm, which Python's ints
+/// divide: its size as a float, never a panic.
+#[test]
+fn a_layout_past_64_bits() {
+    let directory = Directory::new();
+    let shapes = [
+        cell_library::Shape {
+            layer: "m1",
+            net: "",
+            rect: cell_library::Rect {
+                x0: -(1 << 62),
+                y0: 0,
+                x1: 0,
+                y1: 1000,
+            },
+            source: 0,
+            relaxed_strip: false,
+            scope: "",
+        },
+        cell_library::Shape {
+            layer: "m1",
+            net: "",
+            rect: cell_library::Rect {
+                x0: 0,
+                y0: 0,
+                x1: 1 << 62,
+                y1: 2000,
+            },
+            source: 0,
+            relaxed_strip: false,
+            scope: "",
+        },
+    ];
+    let library = cell_library::library(
+        &[cell_library::cell(
+            "top",
+            &cell_library::drawn(&shapes, &[], &[]),
+            &[],
+        )],
+        "top",
+        "gf180mcuD",
+    );
+    let cells = directory.write("top_cells.binpb", &library);
+    let record = assembled(
+        &["wide"],
+        &vec![("wide".to_owned(), "layout".to_owned(), cells)],
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+    );
+    // 2^63 / 1000, as Python divides the ints.
+    assert_eq!(record.variants[0].width_um, 9_223_372_036_854_776.0);
+    assert_eq!(record.variants[0].height_um, 2.0);
+}
+
+/// The reader's file of arguments, which `bazel run` names in its
+/// environment, before the arguments that it is given.
+#[test]
+fn the_readers_file_of_arguments() {
+    let argv = vec!["--events=e.json".to_owned()];
+    assert_eq!(
+        crate::given(&argv, Some("_main/p/s_table_arguments.args".to_owned())),
+        ["@_main/p/s_table_arguments.args", "--events=e.json"]
+    );
+    assert_eq!(crate::given(&argv, None), argv);
+    assert_eq!(crate::given(&argv, Some(String::new())), argv);
+}

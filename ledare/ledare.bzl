@@ -6502,39 +6502,32 @@ def _sweep_reader_impl(ctx):
     arguments = ctx.attr.arguments[DefaultInfo].files.to_list()
     if len(arguments) != 1:
         fail("%s: its arguments are %d files, not one" % (ctx.label, len(arguments)))
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
 
-    # Its runfiles where neither `RUNFILES_DIR` nor a test's `TEST_SRCDIR`
-    # says them: beside it, as `bazel run` makes them.
-    ctx.actions.write(
-        script,
-        "\n".join([
-            "#!/bin/sh",
-            "if [ -z \"${RUNFILES_DIR:-}\" ]; then",
-            "  if [ -n \"${TEST_SRCDIR:-}\" ]; then",
-            "    RUNFILES_DIR=\"$TEST_SRCDIR\"",
-            "  else",
-            "    RUNFILES_DIR=\"$0.runfiles\"",
-            "  fi",
-            "fi",
-            "export RUNFILES_DIR",
-            "exec \"$RUNFILES_DIR/%s\" '@%s' \"$@\"" % (_rlocationpath(ctx, table), _rlocationpath(ctx, arguments[0])),
-            "",
-        ]),
-        is_executable = True,
-    )
-    return [DefaultInfo(
-        executable = script,
-        runfiles = ctx.runfiles(files = [table]).merge_all([
-            ctx.attr._table[DefaultInfo].default_runfiles,
-            ctx.attr.arguments[DefaultInfo].default_runfiles,
-        ]),
-    )]
+    # The program itself, no script, so that it finds its runfiles by their
+    # tree or by their manifest, whichever Bazel made (`--noenable_runfiles`
+    # makes none but the manifest); its file of arguments by its path in
+    # them, which `bazel run` gives it in its environment and it reads first,
+    # so that no shell quotes the path.
+    executable = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.symlink(output = executable, target_file = table, is_executable = True)
+    return [
+        DefaultInfo(
+            executable = executable,
+            runfiles = ctx.runfiles(files = [table]).merge_all([
+                ctx.attr._table[DefaultInfo].default_runfiles,
+                ctx.attr.arguments[DefaultInfo].default_runfiles,
+            ]),
+        ),
+        RunEnvironmentInfo(environment = {
+            "LEDARE_SWEEP_TABLE_ARGUMENTS": _rlocationpath(ctx, arguments[0]),
+        }),
+    ]
 
 # A sweep's reader, `<sweep>_table`: the table program
 # (ledare/sweep/sweep_table.rs) on the reader's file of arguments
-# (`_sweep_reader_arguments`), with the arguments that it is given after
-# them, as `bazel run` runs it: `--events`, `--table` and `--record`.
+# (`_sweep_reader_arguments`), which `bazel run` names in its
+# `LEDARE_SWEEP_TABLE_ARGUMENTS`, with the arguments that it is given after
+# them: `--events`, `--table` and `--record`.
 _sweep_reader = rule(
     implementation = _sweep_reader_impl,
     executable = True,

@@ -596,10 +596,12 @@ And the sweep's own targets:
 
 ### The table
 
-`<name>_all` and the reader write the table by one program, which assembles a
-`SweepReport` from the variants' reports and calls `sweep.table`
-(ledare/sweep/sweep.py:1682): the spec reports as text (`_report_0.txtpb`, a
-sharded check's shards merged by `reading.merge`), the others as binary. The
+`<name>_all` and the reader write the table by one program, in Rust since step
+3's first part (ledare/sweep/sweep_table.rs), which assembles a `SweepReport`
+from the variants' reports and renders it as sweep.py's `table` does, to the
+byte (render.rs); that Python renderer stays only for the in-process sweep, and
+goes with it. The spec reports are read as text (`_report_0.txtpb`, a sharded
+check's shards merged as `reading.merge` merges them), the others as binary. The
 reader runs it on a build's event file (`--build_event_json_file`), by each
 entry's own events. Which targets are the sweep's, it takes from the sweep's own
 list, `<name>_manifest`, which the macro writes and the reader's arguments name:

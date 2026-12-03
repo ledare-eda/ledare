@@ -418,8 +418,10 @@ pub fn assemble(
                 )));
             };
             let bounds = bounds(&read(path)?)?;
-            variant.width_um = python_format::true_divide(bounds.width(), 1000);
-            variant.height_um = python_format::true_divide(bounds.height(), 1000);
+            // Of spans past 64 bits too, as Python's ints divide them.
+            let (width, height) = bounds.spans();
+            variant.width_um = python_format::true_divide_wide(width, 1000);
+            variant.height_um = python_format::true_divide_wide(height, 1000);
         } else {
             let [path] = paths.as_slice() else {
                 return Err(Error(format!(

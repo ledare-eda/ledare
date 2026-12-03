@@ -513,3 +513,40 @@ fn canonical_labels() {
     assert_eq!(canonical("@@//p:s"), "//p:s");
     assert_eq!(canonical("@@other+//p:s"), "@@other+//p:s");
 }
+
+/// A report whose name holds a `;`, which Bazel writes in its URI as it is
+/// and Python's `urlparse` keeps in a `file` URI's path, and one whose
+/// name's space the URI escapes, which `unquote` decodes.
+#[test]
+fn a_reports_name_as_its_uri_writes_it() {
+    let directory = Directory::new();
+    let drc = directory.write("report;variant.binpb", b"");
+    let lvs = directory.write("s_a lvs.binpb", b"");
+    let files = json!({
+        "id": {"namedSet": {"id": "0"}},
+        "namedSetOfFiles": {"files": [
+            {"name": "report;variant.binpb", "uri": uri(&drc)},
+        ]},
+    });
+    let escaped = json!({
+        "id": {"namedSet": {"id": "1"}},
+        "namedSetOfFiles": {"files": [{
+            "name": "s_a lvs.binpb",
+            "uri": format!("file://{}/s_a%20lvs.binpb", directory.path().display()),
+        }]},
+    });
+    let found = reading(
+        &directory,
+        &[
+            files,
+            built("//p:s_a_drc_entry", "0"),
+            escaped,
+            built("//p:s_a_lvs_entry", "1"),
+        ],
+    );
+    assert_eq!(found.failures, BTreeMap::new());
+    assert_eq!(
+        found.reports,
+        vec![report("a", "drc", &drc), report("a", "lvs", &lvs)]
+    );
+}
