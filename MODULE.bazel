@@ -735,8 +735,9 @@ arrow_crate.spec(
 )
 
 # The flatbuffers runtime of arrow-ipc's generated code, at the version and
-# features that arrow-ipc locks, for the reader's tests alone, which forge
-# messages that the writer never writes (a compressed batch).
+# features that arrow-ipc locks: for the reader, which sets the verifier's
+# limits by a flatbuffer's size, and for its tests, which forge messages that
+# the writer never writes (a compressed batch).
 arrow_crate.spec(
     default_features = False,
     package = "flatbuffers",

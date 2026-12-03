@@ -21,10 +21,16 @@
 //! plot holds, the positions of its first and last vectors. It fails where a
 //! value isn't borrowed from the file's map, or a vector's values read as
 //! slices differ from their copy.
+//!
+//! It reads its argument into a private copy first, a file that it creates
+//! and unlinks at once, so that nothing else can name it, and maps that: so
+//! that the mapped reader's contract holds whatever its argument is, as a
+//! file that another process rewrites, or a pipe, which can't be mapped.
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::fs::{File, OpenOptions};
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use waveforms_read::{Series, Values, Waveforms};
 
@@ -43,13 +49,36 @@ fn values(file: &Waveforms, series: &Series) -> Result<Vec<f64>, String> {
     Ok(copied)
 }
 
+/// A private copy of the file at `path`: created anew in the temporary
+/// directory, its name unlinked once it is open, and `path`'s bytes copied
+/// into it.
+fn private_copy(path: &str) -> Result<File, String> {
+    let directory = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, Into::into);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let name = directory.join(format!("waveforms_dump.{}.{nanos}", std::process::id()));
+    let mut copy = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&name)
+        .map_err(|error| format!("{}: {error}", name.display()))?;
+    std::fs::remove_file(&name).map_err(|error| format!("{}: {error}", name.display()))?;
+    let mut source = File::open(path).map_err(|error| format!("{path}: {error}"))?;
+    std::io::copy(&mut source, &mut copy).map_err(|error| format!("{path}: {error}"))?;
+    Ok(copy)
+}
+
 /// What the reader reads of the file at `path`.
 fn dumped(path: &str) -> Result<String, String> {
-    // SAFETY: the files that this dumps are waveforms_test's own, written by
-    // waveforms_from_raw in its temporary directory before this runs, and
-    // nothing modifies or truncates them while it does.
+    let copy = private_copy(path)?;
+    // SAFETY: the copy is a file that this process created and unlinked,
+    // which no other process can name, and that nothing in this process
+    // writes once it is copied, from the call to open_file until it and
+    // everything read through it are gone.
     let file =
-        unsafe { Waveforms::open(Path::new(path)) }.map_err(|error| format!("{path}: {error}"))?;
+        unsafe { Waveforms::open_file(&copy) }.map_err(|error| format!("{path}: {error}"))?;
     let mut out = String::new();
     let _ = writeln!(out, "plot {}", file.plot());
     let _ = writeln!(out, "complex {}", file.complex());

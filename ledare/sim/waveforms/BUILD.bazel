@@ -43,6 +43,7 @@ rust_library(
         "@arrow_crates//:arrow-buffer",
         "@arrow_crates//:arrow-ipc",
         "@arrow_crates//:arrow-schema",
+        "@arrow_crates//:flatbuffers",
         "@arrow_crates//:memmap2",
     ],
 )
@@ -62,13 +63,16 @@ rust_test(
 rust_test(
     name = "reader_unit_test",
     size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
     crate = ":reader",
     edition = RUST_EDITION,
 )
 
 # The writer's properties, read back: its bytes, its batches, a plot so wide
-# that its batches are 8 rows, what it refuses. 2.6 s, and up to 8.8 s at a
-# load average of 30, the wide plot's file of 131,073 columns most of it.
+# that its batches are 8 rows, a plot of 300,000 vectors, what it refuses.
+# Up to 10.6 s at a load average of 30, the two wide plots most of it.
 rust_test(
     name = "write_test",
     size = "small",
@@ -95,8 +99,8 @@ rust_test(
 )
 
 # The reader's lookups and refusals, of files that arrow-rs writes otherwise
-# and of forged ones, and that what it opens reads whole, of 6,001 forged
-# files. 1.5 s, most of it those files.
+# and of forged ones, and that what it opens reads whole, of 8,000 forged
+# files. 1.3 s, most of it those files.
 rust_test(
     name = "read_test",
     size = "small",

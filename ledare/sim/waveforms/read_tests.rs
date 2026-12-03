@@ -10,11 +10,15 @@
 //! that differs, a buffer aligned to 8 bytes, a buffer missing, more rows
 //! than its values hold, a body whose length the message and the footer
 //! disagree on, variadic buffer counts, two columns' buffers at one place
-//! or overlapping); and the writer's own file cut short at many places. Each
+//! or overlapping, a batch that two footer entries name or that overlaps
+//! another, the schema's message or the footer, bytes between the last batch
+//! and the footer, a message's prefix that disagrees with the footer); and the writer's own file cut short at many places. Each
 //! is refused when it is opened, with an error, never a fault, so that no
 //! column of it, read alone, can be read. And the reader's guarantee itself,
-//! over 6,001 forged files, of one field or one byte changed: what `open`
-//! accepts reads whole.
+//! over 8,000 forged files of a real plot and a complex one, of one field,
+//! one footer entry or one byte changed: what `open` accepts reads whole,
+//! and, where nothing that it changed could change a value, reads the valid
+//! file's values.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -64,23 +68,36 @@ fn refused(name: &str, bytes: &[u8]) -> String {
 
 /// A small plot of three points: `time`, then `names`' voltages.
 fn small(names: &[&str]) -> (Plot, Vec<u8>) {
+    plot_file(false, names, 0.0)
+}
+
+/// A plot of three points, real or complex, of `time` (or `frequency`) and
+/// `names`' voltages, each value its column, its point and `base`, so that
+/// two files of other bases hold other values.
+fn plot_file(complex: bool, names: &[&str], base: f64) -> (Plot, Vec<u8>) {
+    let sweep = if complex { "frequency" } else { "time" };
     let mut vectors = vec![Vector {
-        name: "time".to_string(),
-        kind: "time".to_string(),
+        name: sweep.to_string(),
+        kind: sweep.to_string(),
     }];
     vectors.extend(names.iter().map(|name| Vector {
         name: name.to_string(),
         kind: "voltage".to_string(),
     }));
     let plot = Plot {
-        name: "Transient Analysis".to_string(),
-        complex: false,
+        name: if complex {
+            "AC Analysis"
+        } else {
+            "Transient Analysis"
+        }
+        .to_string(),
+        complex,
         vectors,
     };
     let mut raw = Vec::new();
     for point in 0..3 {
         for column in 0..plot.width() {
-            raw.extend_from_slice(&((column * 10 + point) as f64).to_le_bytes());
+            raw.extend_from_slice(&((column * 10 + point) as f64 + base).to_le_bytes());
         }
     }
     let bytes = write_points(&plot, 3, &raw[..], Vec::new()).expect("written");
@@ -278,6 +295,7 @@ struct BatchParts {
     compress: bool,
     variadic: Vec<i64>,
     block: (Option<i64>, Option<i32>, Option<i64>),
+    short_prefix: bool,
 }
 
 /// A file of float64 columns taken apart: its schema, as its footer and its
@@ -290,6 +308,8 @@ struct Parts {
     message_endianness: Endianness,
     schema_message: bool,
     batches: Vec<BatchParts>,
+    block_copy: Option<(usize, usize)>,
+    trailing: Vec<u8>,
 }
 
 /// `valid`, a file that arrow-rs or the writer wrote, taken apart.
@@ -316,11 +336,18 @@ fn parts(valid: &[u8]) -> Parts {
                 length: batch.length(),
                 nodes: batch.nodes().expect("nodes").iter().copied().collect(),
                 buffers: batch.buffers().expect("buffers").iter().copied().collect(),
-                body: valid[offset + meta..offset + meta + body].to_vec(),
+                // Padded to 64 bytes, as the writer pads it, where arrow-rs
+                // padded it to less.
+                body: {
+                    let mut found = valid[offset + meta..offset + meta + body].to_vec();
+                    found.resize(body.div_ceil(64) * 64, 0);
+                    found
+                },
                 body_length: None,
                 compress: false,
                 variadic: Vec::new(),
                 block: (None, None, None),
+                short_prefix: false,
             }
         })
         .collect();
@@ -331,6 +358,8 @@ fn parts(valid: &[u8]) -> Parts {
         message_endianness: Endianness::Little,
         schema_message: true,
         batches,
+        block_copy: None,
+        trailing: Vec::new(),
     }
 }
 
@@ -388,12 +417,19 @@ fn fb_schema<'a>(
 }
 
 /// Appends `data`, a message's flatbuffer, framed and padded so that its
-/// framing is a multiple of 64 bytes; gives that framing's length.
-fn framed(out: &mut Vec<u8>, data: &[u8]) -> usize {
+/// framing is a multiple of 64 bytes; gives that framing's length. Where
+/// `short`, and its padding is 8 bytes or more, its prefix states it 8 bytes
+/// shorter, which leaves a flatbuffer that verifies.
+fn framed(out: &mut Vec<u8>, data: &[u8], short: bool) -> usize {
     let padded = (8 + data.len()).div_ceil(64) * 64;
     let start = out.len();
+    let shrink = if short && padded - 8 - data.len() >= 8 {
+        8
+    } else {
+        0
+    };
     out.extend_from_slice(&[0xff; 4]);
-    out.extend_from_slice(&((padded - 8) as i32).to_le_bytes());
+    out.extend_from_slice(&((padded - 8 - shrink) as i32).to_le_bytes());
     out.extend_from_slice(data);
     out.resize(start + padded, 0);
     padded
@@ -416,7 +452,7 @@ fn forged(parts: &Parts) -> Vec<u8> {
             builder.finish()
         };
         fbb.finish(message, None);
-        framed(&mut out, fbb.finished_data());
+        framed(&mut out, fbb.finished_data(), false);
     }
     out.resize(out.len().div_ceil(64) * 64, 0);
     let mut blocks = Vec::new();
@@ -454,7 +490,7 @@ fn forged(parts: &Parts) -> Vec<u8> {
             builder.finish()
         };
         fbb.finish(message, None);
-        let meta = framed(&mut out, fbb.finished_data());
+        let meta = framed(&mut out, fbb.finished_data(), batch.short_prefix);
         out.extend_from_slice(&batch.body);
         out.resize(out.len().div_ceil(64) * 64, 0);
         blocks.push(Block::new(
@@ -462,6 +498,10 @@ fn forged(parts: &Parts) -> Vec<u8> {
             batch.block.1.unwrap_or(meta as i32),
             batch.block.2.unwrap_or(batch.body.len() as i64),
         ));
+    }
+    out.extend_from_slice(&parts.trailing);
+    if let Some((to, from)) = parts.block_copy {
+        blocks[to] = blocks[from];
     }
     let mut fbb = FlatBufferBuilder::new();
     let schema = fb_schema(
@@ -664,20 +704,26 @@ fn a_big_endian_schema_is_refused() {
 }
 
 /// The vectors of a file that `open` accepted, each read by position.
-fn read_whole(file: &Waveforms) -> Result<(), ReadError> {
-    for index in 0..file.vectors().len() {
-        let values = file.vector(index)?;
-        let series = match &values {
-            Values::Real(series) => vec![series],
-            Values::Complex { real, imaginary } => vec![real, imaginary],
-        };
-        for series in series {
-            assert_eq!(series.len(), file.points(), "vector {index}");
-        }
+fn read_whole(file: &Waveforms) -> Result<Vec<Vec<u64>>, ReadError> {
+    let bits = |series: &waveforms_read::Series| -> Vec<u64> {
+        assert_eq!(series.len(), file.points());
+        assert!(file.borrows(series));
+        series.to_vec().iter().map(|v| v.to_bits()).collect()
+    };
+    let mut columns = Vec::new();
+    for index in 0..file.columns().len() {
+        columns.push(bits(&file.column(index)?));
     }
-    Ok(())
+    for index in 0..file.vectors().len() {
+        let read = match file.vector(index)? {
+            Values::Real(series) => vec![bits(&series)],
+            Values::Complex { real, imaginary } => vec![bits(&real), bits(&imaginary)],
+        };
+        let width = read.len();
+        assert_eq!(read, columns[width * index..width * (index + 1)].to_vec());
+    }
+    Ok(columns)
 }
-
 #[test]
 fn a_batch_with_variadic_buffer_counts_is_refused() {
     // A float64 column has no variadic buffers, and arrow-rs refuses a
@@ -760,7 +806,13 @@ fn mutated(parts: &Parts, seeded: &mut Seeded) -> Parts {
     let index = seeded.below(parts.batches.len());
     let value = seeded.value();
     let batch = &mut parts.batches[index];
-    match seeded.below(10) {
+    match seeded.below(12) {
+        10 => batch.short_prefix = true,
+        11 => {
+            let count = parts.batches.len();
+            let to = seeded.below(count);
+            parts.block_copy = Some((to, (to + 1 + seeded.below(count - 1)) % count));
+        }
         0 => batch.length = value,
         1 => {
             let node = seeded.below(batch.nodes.len());
@@ -813,48 +865,148 @@ fn mutated(parts: &Parts, seeded: &mut Seeded) -> Parts {
 
 #[test]
 fn what_open_accepts_reads_whole() {
-    // Of every forgery here, and of 3,000 more, each of one field of a
-    // batch's message, or of the footer's record of it, forged, and of
-    // 3,000 files with one byte changed: either `open` refuses the file,
-    // or every vector of it reads, by position. None is accepted and then
-    // fails to read.
-    // The writer's small plot of three columns, in two batches.
-    let two = {
-        let mut parts = small_parts();
-        let second = parts.batches[0].clone();
-        parts.batches.push(second);
-        parts
-    };
-    let mut seeded = Seeded(0x5eed_1e0a_7ab1_e5ee);
-    let mut refused_count = 0;
-    let mut accepted = 0;
-    let mut check = |name: &str, bytes: &[u8]| match read(name, bytes) {
-        Err(_) => refused_count += 1,
-        Ok(file) => {
-            if let Err(error) = read_whole(&file) {
-                panic!("{name} was accepted at open, and then: {error}");
+    // Of each of two files, a real plot's and a complex one's, of two
+    // batches of other values: 2,000 forgeries of one field of a batch's
+    // message, or of the footer's record of one, or of where it is, and
+    // 2,000 files of one byte changed. Either `open` refuses the file, or
+    // every column and every vector of it reads, by position. And where
+    // what changed can't change a value, a forged field or a byte outside
+    // the batches' bodies, the values read are the valid file's: no batch
+    // read twice, no column read for another.
+    for complex in [false, true] {
+        let (_, first) = plot_file(complex, &["v(a)", "v(b)"], 0.0);
+        let (_, second) = plot_file(complex, &["v(a)", "v(b)"], 1000.0);
+        let mut two = parts(&first);
+        two.batches.extend(parts(&second).batches);
+        let valid = forged(&two);
+        let expected = read_whole(&read("valid.arrow", &valid).expect("valid")).expect("reads");
+        let bodies = bodies_of(&valid);
+        let mut seeded = Seeded(0x5eed_1e0a_7ab1_e5ee ^ u64::from(complex));
+        let (mut refused_count, mut accepted) = (0, 0);
+        let mut check = |name: &str, bytes: &[u8], same: bool| match read(name, bytes) {
+            Err(_) => refused_count += 1,
+            Ok(file) => {
+                let found = read_whole(&file)
+                    .unwrap_or_else(|e| panic!("{name} was accepted at open, and then: {e}"));
+                if same {
+                    assert_eq!(found, expected, "{name} read other values");
+                }
+                accepted += 1;
             }
-            accepted += 1;
+        };
+        for case in 0..2000 {
+            let forgery = mutated(&two, &mut seeded);
+            check(&format!("field{case}.arrow"), &forged(&forgery), true);
         }
-    };
-    check("unchanged.arrow", &forged(&two));
-    for case in 0..3000 {
-        let forgery = mutated(&two, &mut seeded);
-        check(&format!("field{case}.arrow"), &forged(&forgery));
+        for case in 0..2000 {
+            let mut bytes = valid.clone();
+            let at = seeded.below(bytes.len());
+            bytes[at] ^= 1 << seeded.below(8);
+            let in_body = bodies.iter().any(|body| body.contains(&at));
+            check(&format!("byte{case}.arrow"), &bytes, !in_body);
+        }
+        assert!(
+            accepted > 0 && refused_count > 0,
+            "{accepted} accepted, {refused_count} refused"
+        );
     }
-    let valid = forged(&two);
-    for case in 0..3000 {
-        let mut bytes = valid.clone();
-        let at = seeded.below(bytes.len());
-        bytes[at] ^= 1 << seeded.below(8);
-        check(&format!("byte{case}.arrow"), &bytes);
-    }
+}
+
+/// Where each batch's body lies in the file `bytes`, by its footer.
+fn bodies_of(bytes: &[u8]) -> Vec<std::ops::Range<usize>> {
+    let len = bytes.len();
+    let footer_len = le_i32(bytes, len - 10) as usize;
+    let footer = root_as_footer(&bytes[len - 10 - footer_len..len - 10]).expect("a footer");
+    footer
+        .recordBatches()
+        .expect("batches")
+        .iter()
+        .map(|block| {
+            let body = (block.offset() + i64::from(block.metaDataLength())) as usize;
+            body..body + block.bodyLength() as usize
+        })
+        .collect()
+}
+
+/// The writer's small plot in two batches of other values: the second
+/// file's batch after the first's.
+fn two_batches() -> Parts {
+    let (_, first) = plot_file(false, &["v(a)", "v(b)"], 0.0);
+    let (_, second) = plot_file(false, &["v(a)", "v(b)"], 1000.0);
+    let mut two = parts(&first);
+    two.batches.extend(parts(&second).batches);
+    two
+}
+
+#[test]
+fn a_batch_that_two_footer_entries_name_is_refused() {
+    // Both entries at the first batch: each passes alone, and the second
+    // batch's values would read as the first's.
+    let mut two = two_batches();
+    read("two.arrow", &forged(&two)).expect("two batches");
+    two.block_copy = Some((1, 0));
+    let error = refused("reused.arrow", &forged(&two));
     assert!(
-        accepted > 0 && refused_count > 0,
-        "{accepted} accepted, {refused_count} refused"
+        error.starts_with("record batch 1 is at ") && error.contains("it would be at "),
+        "{error}"
     );
 }
 
+#[test]
+fn overlapping_batches_are_refused() {
+    let mut two = two_batches();
+    let first = forged(&two);
+    let bodies = bodies_of(&first);
+    // The second entry begins within the first batch's body, 64 bytes
+    // into it, at a multiple of 64.
+    two.batches[1].block.0 = Some(bodies[0].start as i64 + 64);
+    let error = refused("overlapping.arrow", &forged(&two));
+    assert!(error.contains("it would be at "), "{error}");
+}
+
+#[test]
+fn a_batch_over_the_schemas_message_or_the_footer_is_refused() {
+    let mut parts = small_parts();
+    parts.batches[0].block.0 = Some(64);
+    let error = refused("over_schema.arrow", &forged(&parts));
+    assert!(
+        error.starts_with("record batch 0 is at 64, where the batches lie one after another"),
+        "{error}"
+    );
+    let mut parts = small_parts();
+    let body = parts.batches[0].body.len() as i64;
+    parts.batches[0].block.2 = Some(body + 64);
+    let error = refused("over_footer.arrow", &forged(&parts));
+    assert!(error.contains("lies past the file's data"), "{error}");
+}
+
+#[test]
+fn a_prefix_that_disagrees_with_the_footer_is_refused() {
+    // The message's prefix 8 bytes short, its flatbuffer still whole: the
+    // prefix ends the message 8 bytes before the footer begins its body.
+    let mut parts = small_parts();
+    parts.batches[0].short_prefix = true;
+    let error = refused("prefix.arrow", &forged(&parts));
+    assert!(
+        error.starts_with("record batch 0's message says that it ends at "),
+        "{error}"
+    );
+}
+
+#[test]
+fn bytes_between_the_last_batch_and_the_footer_are_refused() {
+    // Nothing or the end of the stream lies there, as arrow-rs writes it.
+    let mut parts = small_parts();
+    parts.trailing = vec![0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0];
+    read("end.arrow", &forged(&parts)).expect("the end of the stream");
+    parts.trailing = vec![0; 8];
+    let error = refused("between.arrow", &forged(&parts));
+    assert_eq!(
+        error,
+        "8 bytes lie between the last batch and the footer, where there is nothing or the end \
+         of the stream"
+    );
+}
 #[test]
 fn a_file_cut_short_anywhere_is_refused() {
     let (_, valid) = small(&["v(a)", "v(b)"]);

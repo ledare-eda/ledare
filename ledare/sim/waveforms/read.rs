@@ -15,7 +15,12 @@
 //! version; and every message, body and buffer within the file and aligned
 //! to 64 bytes, each column of each batch with its two buffers, its values'
 //! buffer holding the batch's rows, a batch's buffers in their columns'
-//! order, each after the one before, none overlapping. It checks all of it
+//! order, each after the one before, none overlapping; the batches one after
+//! another from the schema's message, in the footer's order, then nothing
+//! or the end of the stream, then the footer; each message framed to end
+//! where the footer says its body begins; and each flatbuffer verified with
+//! limits that its own size sets, so that a plot of any width that the
+//! writer writes opens. It checks all of it
 //! when it opens the file, and then decodes every batch once, every column,
 //! with arrow-rs's own decoder, dropping each before the next: so that a
 //! file cut short or corrupt is an error and not a fault, and a file that it
@@ -33,7 +38,8 @@ use arrow_buffer::{Buffer, ScalarBuffer};
 use arrow_ipc::convert::try_fb_to_schema;
 use arrow_ipc::reader::{FileDecoder, read_footer_length};
 use arrow_ipc::{
-    Block, Endianness, Message, MessageHeader, MetadataVersion, root_as_footer, root_as_message,
+    Block, Endianness, Message, MessageHeader, MetadataVersion, root_as_footer_with_opts,
+    root_as_message_with_opts,
 };
 use arrow_schema::{DataType, SchemaRef};
 
@@ -245,6 +251,21 @@ fn columns(schema: &SchemaRef) -> Result<(Vec<Column>, bool), ReadError> {
     Ok((found, complex))
 }
 
+/// The limits of verifying a flatbuffer of `length` bytes: a table takes 4
+/// bytes at least, so no flatbuffer that a writer wrote holds more tables
+/// than a quarter of its bytes, however many columns its plot has; and the
+/// library's defaults for its depth and its apparent size, which no plot
+/// nears.
+fn verifier(length: usize) -> flatbuffers::VerifierOptions {
+    flatbuffers::VerifierOptions {
+        max_tables: length / 4 + 1,
+        ..flatbuffers::VerifierOptions::default()
+    }
+}
+
+/// The end-of-stream marker that arrow-rs writes after the last batch.
+const END_OF_STREAM: [u8; 8] = [0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0];
+
 /// The message framed at `offset` of `bytes`, which ends no later than
 /// `end`: its continuation marker, its length, and its flatbuffer, verified;
 /// and where the framed message ends.
@@ -270,8 +291,9 @@ fn message<'a>(
     if stop > end {
         return Err(short());
     }
-    let message =
-        root_as_message(&bytes[offset + 8..stop]).map_err(|e| error(format!("{what}: {e}")))?;
+    let data = &bytes[offset + 8..stop];
+    let message = root_as_message_with_opts(&verifier(data.len()), data)
+        .map_err(|e| error(format!("{what}: {e}")))?;
     if message.version() != MetadataVersion::V5 {
         return Err(error(format!(
             "{what}'s metadata is of version {:?}, where it is V5",
@@ -282,15 +304,16 @@ fn message<'a>(
 }
 
 /// The record batch of `block` checked against the file of `bytes`, whose
-/// batches lie from `first` to `end`, where its footer begins, of `columns`
-/// columns: its message and body within them, aligned; a record batch,
-/// uncompressed, whose body is the footer's length, with a node of no nulls
-/// for each column, and for each column two buffers, its validity and its
-/// values, within the body and aligned, its values' buffer holding the
-/// batch's rows.
+/// footer begins at `end`, of `columns` columns, its place in the file
+/// checked with the others': its message and body before the footer,
+/// aligned, the message framed to end where the footer says its body
+/// begins; a record batch, uncompressed, whose body is the footer's length,
+/// with a node of no nulls for each column, and for each column two
+/// buffers, its validity and its values, within the body, aligned and in
+/// order, its values' buffer holding the batch's rows.
 fn batch(
     bytes: &[u8],
-    (first, end): (usize, usize),
+    end: usize,
     index: usize,
     block: &Block,
     columns: usize,
@@ -310,11 +333,6 @@ fn batch(
     if stop > end || meta < 8 {
         return Err(short());
     }
-    if offset < first {
-        return Err(error(format!(
-            "record batch {index} is at {offset}, within the schema's message, which ends at {first}"
-        )));
-    }
     if offset % ALIGNMENT != 0 || meta % ALIGNMENT != 0 {
         return Err(error(format!(
             "record batch {index} is at {offset}, its body {meta} bytes after, \
@@ -322,7 +340,14 @@ fn batch(
         )));
     }
     let what = format!("record batch {index}'s message");
-    let (message, _) = message(bytes, offset, offset + meta, &what)?;
+    let (message, framed) = message(bytes, offset, offset + meta, &what)?;
+    if framed != offset + meta {
+        return Err(error(format!(
+            "record batch {index}'s message says that it ends at {framed}, where the footer \
+             says that its body begins at {}",
+            offset + meta
+        )));
+    }
     if message.header_type() != MessageHeader::RecordBatch {
         return Err(error(format!(
             "message {index} is a {:?}, not a record batch",
@@ -466,27 +491,42 @@ impl Waveforms {
     ///
     /// # Safety
     ///
-    /// The file at `path` must not be modified or truncated, by this process
-    /// or any other, for as long as the `Waveforms` that this returns, or any
-    /// [`Series`] or slice of values obtained from it, is alive. Its values
-    /// are borrowed from a map of the file, which a change would change under
-    /// a shared reference, and a truncation would make a read of them fault,
-    /// as with `memmap2::Mmap::map`. A Bazel output, which a build doesn't
-    /// change once written, meets it while the build that reads it runs.
+    /// The file must not be modified or truncated, by this process or any
+    /// other, from the call to `open` until it has returned and every
+    /// `Waveforms`, [`Series`] and slice of values obtained from it is gone,
+    /// whether it returns `Ok` or `Err`: it reads the file through a map from
+    /// the start of its checks, and its values are borrowed from the map, so
+    /// that a change would change them under a shared reference and a
+    /// truncation would make a read fault, as with `memmap2::Mmap::map`. A
+    /// Bazel output, which a build doesn't change once written, meets it
+    /// while the build that reads it runs; a file that another process may
+    /// rewrite doesn't, and is to be read from a private copy, as the
+    /// waveforms_dump tool does.
     pub unsafe fn open(path: &Path) -> Result<Waveforms, ReadError> {
         let file = File::open(path).map_err(|e| error(format!("{}: {e}", path.display())))?;
-        let length = file
-            .metadata()
-            .map_err(|e| error(format!("{}: {e}", path.display())))?
-            .len();
+        // SAFETY: the caller's contract, which is open_file's own.
+        unsafe { Waveforms::open_file(&file) }
+    }
+
+    /// Maps the plot's file `file` and checks it as [`Waveforms::open`]
+    /// does; the map keeps the file open once `file` is closed.
+    ///
+    /// # Safety
+    ///
+    /// As [`Waveforms::open`]'s: the file must not be modified or truncated
+    /// from the call until it has returned and every `Waveforms`, [`Series`]
+    /// and slice of values obtained from it is gone, whether it returns `Ok`
+    /// or `Err`.
+    pub unsafe fn open_file(file: &File) -> Result<Waveforms, ReadError> {
+        let length = file.metadata().map_err(|e| error(e.to_string()))?.len();
         if length < (HEAD + TAIL) as u64 {
             return Err(error(format!(
                 "the file is {length} bytes, too short for an Arrow file: cut short?"
             )));
         }
         // SAFETY: the caller's contract, which is this function's own.
-        let map = unsafe { memmap2::Mmap::map(&file) }
-            .map_err(|e| error(format!("mapping {}: {e}", path.display())))?;
+        let map = unsafe { memmap2::Mmap::map(file) }
+            .map_err(|e| error(format!("mapping the file: {e}")))?;
         let pointer =
             NonNull::new(map.as_ptr() as *mut u8).ok_or_else(|| error("the map has no address"))?;
         let len = map.len();
@@ -517,7 +557,8 @@ impl Waveforms {
             .checked_sub(footer_length)
             .filter(|&end| end >= HEAD)
             .ok_or_else(|| error("the file's footer is longer than the file: cut short?"))?;
-        let footer = root_as_footer(&bytes[end..len - TAIL])
+        let data = &bytes[end..len - TAIL];
+        let footer = root_as_footer_with_opts(&verifier(data.len()), data)
             .map_err(|e| error(format!("the file's footer: {e}")))?;
         if footer.version() != MetadataVersion::V5 {
             return Err(error(format!(
@@ -578,12 +619,58 @@ impl Waveforms {
             .ok_or_else(|| error(format!("the file's schema has no {PLOT_KEY}")))?
             .clone();
         let (columns, complex) = columns(&schema)?;
-        let batches = footer
+        // The batches' places first, together, as the writer lays them out:
+        // one after another from the schema's message, in the footer's
+        // order, then nothing or the end-of-stream marker, then the footer;
+        // so that no batch is another, or overlaps another, the schema's
+        // message or the footer.
+        let blocks: Vec<Block> = footer
             .recordBatches()
             .into_iter()
             .flatten()
+            .copied()
+            .collect();
+        let mut next = first;
+        for (index, block) in blocks.iter().enumerate() {
+            let place = |value: i64| usize::try_from(value).ok();
+            let (Some(offset), Some(meta), Some(body)) = (
+                place(block.offset()),
+                place(i64::from(block.metaDataLength())),
+                place(block.bodyLength()),
+            ) else {
+                return Err(error(format!(
+                    "record batch {index} has a negative place or length in the footer"
+                )));
+            };
+            if offset != next {
+                return Err(error(format!(
+                    "record batch {index} is at {offset}, where the batches lie one after \
+                     another from the schema's message, and it would be at {next}"
+                )));
+            }
+            next = offset
+                .checked_add(meta)
+                .and_then(|at| at.checked_add(body))
+                .filter(|&stop| stop <= end)
+                .ok_or_else(|| {
+                    error(format!(
+                        "record batch {index} lies past the file's data: the file is cut short \
+                         or corrupt"
+                    ))
+                })?;
+        }
+        let between = &bytes[next..end];
+        if !between.is_empty() && between != END_OF_STREAM {
+            return Err(error(format!(
+                "{} bytes lie between the last batch and the footer, where there is nothing \
+                 or the end of the stream",
+                between.len()
+            )));
+        }
+        let batches = blocks
+            .iter()
             .enumerate()
-            .map(|(index, block)| batch(bytes, (first, end), index, block, columns.len()))
+            .map(|(index, block)| batch(bytes, end, index, block, columns.len()))
             .collect::<Result<Vec<Batch>, ReadError>>()?;
         let points = total(batches.iter().map(|batch| batch.rows))?;
         let buffer_ref = &buffer;

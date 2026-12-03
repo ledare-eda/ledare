@@ -1068,25 +1068,39 @@ it two buffers, its validity and its values, whose values' buffer holds the
 batch's rows, in checked arithmetic, as is the sum of the batches' rows; and
 each batch's buffers in their columns' order, each beginning at or after the end
 of the one before, none overlapping, as the writer lays them out, so that no two
-columns read the same bytes. Then it decodes every batch once, every column,
-with arrow-rs's own decoder and the alignment required, dropping each before the
-next, so that whatever arrow-rs would refuse of a column read later (as a
-batch's variadic buffer counts, which `open` accepted until a review found it)
-it refuses now, and whatever a later arrow-rs adds to what it checks: where
-`open` returns a file, any vector of it, in any projection, reads without an
-error of the file's. Decoding reads no value, only each batch's metadata: 0.05 s
-and about 1 MiB allocated for a plot of 810 vectors and 276,600 points in 215
+columns read the same bytes. The batches lie one after another from the schema's
+message, in the footer's order, then nothing or arrow-rs's end-of-stream marker,
+then the footer, as the writer lays them out, so that no footer entry names a
+batch twice or one that overlaps another, the schema's message or the footer;
+and each batch's message is framed to end where the footer says that its body
+begins. Each flatbuffer, the footer and every message, is verified with a limit
+of tables that its own size sets, a quarter of its bytes, as a table takes four
+bytes at least, rather than the library's million, which the schema of a plot of
+300,000 vectors exceeds: so that the format states no maximum of columns, and
+every plot that the writer writes opens. Then it decodes every batch once, every
+column, with arrow-rs's own decoder and the alignment required, dropping each
+before the next, so that whatever arrow-rs would refuse of a column read later
+(as a batch's variadic buffer counts, which `open` accepted until a review found
+it) it refuses now, as does what a later arrow-rs adds to the checks of the path
+that a whole decode and a projected one share: where `open` returns a file, any
+vector of it, in any projection, reads without an error of the file's, but for a
+check that a later release made of a projection alone, which its upgrade's tests
+would show. Decoding reads no value, only each batch's metadata: 0.05 s and
+about 1 MiB allocated for a plot of 810 vectors and 276,600 points in 215
 batches. It decodes the columns asked for alone, giving each as its batches'
-slices of the map. Its `open` is unsafe, as `memmap2`'s mapping is: its caller
-promises that the file is neither modified nor truncated while anything read of
-it lives, which a Bazel output meets while the build that reads it runs, and
-which no API can enforce on another process. The reader is a crate apart from
-the writer, as `raw_plot` is from the kernel: the kernel is to link the writer,
-and then an edit of the reader reruns no simulation, and the kernel links no map
-and no decoder. The writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`,
-`arrow-schema` and what they need, 25 crates, the reader `memmap2` besides, from
-a crate repository of their own, `@arrow_crates`, pinned exactly ("Rust crates
-come from crates.io through crate_universe, ..." in
+slices of the map. Its `open` and `open_file` are unsafe, as `memmap2`'s mapping
+is: their caller promises that the file is neither modified nor truncated from
+the call until it has returned and everything read of it is gone, whether it
+returns the file or an error, which a Bazel output meets while the build that
+reads it runs, and which no API can enforce on another process; a file that
+another process may rewrite is read from a private copy, as `waveforms_dump`
+reads one, created and unlinked, so that nothing else can name it. The reader is
+a crate apart from the writer, as `raw_plot` is from the kernel: the kernel is
+to link the writer, and then an edit of the reader reruns no simulation, and the
+kernel links no map and no decoder. The writer links `arrow-ipc`, `arrow-array`,
+`arrow-buffer`, `arrow-schema` and what they need, 25 crates, the reader
+`memmap2` besides, from a crate repository of their own, `@arrow_crates`, pinned
+exactly ("Rust crates come from crates.io through crate_universe, ..." in
 [PDKs and tools](pdks_and_tools.md)). `waveforms_test` holds both to the tests'
 own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
 every analysis, a noise analysis's spectra and totals among them, signed zeros,

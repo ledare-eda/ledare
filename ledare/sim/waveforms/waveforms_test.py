@@ -143,6 +143,46 @@ class WaveformsTest(unittest.TestCase):
             self.assertEqual(read.first[name], positions[0], (label, name))
             self.assertEqual(read.last[name], positions[-1], (label, name))
 
+    def test_the_dump_maps_a_copy_of_its_input(self) -> None:
+        """waveforms_dump maps a private copy of its input, not the input,
+        so that the mapped reader's contract holds of whatever it is given:
+        given a named pipe, which can't be mapped, and whose bytes it can
+        read once, it prints what it prints of the file itself."""
+        with tempfile.TemporaryDirectory() as directory:
+            here = Path(directory)
+            values = struct.pack("<6d", 0.0, 1.0, 1e-9, -0.0, 2e-9, float("inf"))
+            (here / "two.raw").write_bytes(
+                b"Title: * two vectors\nPlotname: Transient Analysis\n"
+                b"Flags: real\nNo. Variables: 2\nNo. Points: 3\nVariables:\n"
+                b"\t0\ttime\ttime\n\t1\tv(out)\tvoltage\nBinary:\n" + values
+            )
+            subprocess.run(
+                [_located(_FROM_RAW), str(here / "two.raw"), str(here / "two_")],
+                check=True,
+                capture_output=True,
+            )
+            arrow = (here / "two_0.arrow").read_bytes()
+            from_file = subprocess.run(
+                [_located(_DUMP), str(here / "two_0.arrow")],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+            pipe = here / "pipe.arrow"
+            os.mkfifo(pipe)
+            dump = subprocess.Popen(
+                [_located(_DUMP), str(pipe)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            with open(pipe, "wb") as writing:
+                writing.write(arrow)
+            out, err = dump.communicate(timeout=60)
+            self.assertEqual(dump.returncode, 0, err)
+            self.assertEqual(out, from_file)
+            self.assertIn("vector 1 voltage v(out)", out)
+
     def test_each_value_is_the_raw_files(self) -> None:
         ngspice, environment = kernel.ngspice()
         with tempfile.TemporaryDirectory() as directory:
