@@ -151,7 +151,10 @@ rust_binary(
 
 rust_test(
     name = "network_rust_test",
-    size = "small",
+    # Medium, as four times its fastbuild time (~49 s across 190 tests,
+    # including corridor, comb, and Bentley-Ottmann stress regressions)
+    # passes small's 60 s (decisions/netlists_and_simulation.md, "Test sizes").
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],

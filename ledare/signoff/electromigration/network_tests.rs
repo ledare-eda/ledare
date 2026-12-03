@@ -3516,3 +3516,187 @@ fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
         corner_budget.steps_left
     );
 }
+
+/// Round-12 Finding 1 regression: a connected comb with 3,800 persistent teeth
+/// past `2^53` nm plus 3,000 buried rectangles inside one tooth at distinct
+/// heights must canonicalize incrementally in `O((N + S) log N)` without
+/// rescanning unchanged runs, matching the bare comb in all three section modes
+/// and in fallback-width `networks`.
+#[test]
+fn comb_with_many_buried_rects_past_2_to_53_stays_o_n_log_n() {
+    let b: i64 = 1_i64 << 53;
+    let teeth = 3_800i64;
+    let tooth_h = 10_000i64;
+    // Spine across all 3,800 teeth at y in [0, 4] plus teeth of width 4 nm on
+    // 8 nm pitch (`x in [b + 8*t, b + 8*t + 4], y in [4, 10_004]`), all exact
+    // in `f64` at `2^53` nm so the bare comb meshes into `3 * 3800 - 1 = 11_399`
+    // cells at large `size` and infinite aspect.
+    let mut bare_comb = Vec::with_capacity(teeth as usize + 1);
+    bare_comb.push(rect(b, 0, b + 8 * teeth - 4, 4));
+    for t in 0..teeth {
+        bare_comb.push(rect(b + 8 * t, 4, b + 8 * t + 4, 4 + tooth_h));
+    }
+
+    let mut buried_comb = bare_comb.clone();
+    for k in 0..3_000i64 {
+        let y0 = 10 + 3 * k;
+        buried_comb.push(rect(b + 1, y0, b + 3, y0 + 2));
+    }
+
+    for mode in [
+        LayerSections::None,
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut bare_budget = DiagonalBudget::default();
+        let bare_raw = mesh::meshed_raw(
+            &bare_comb,
+            100_000.0,
+            f64::INFINITY,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut bare_budget,
+        )
+        .unwrap_or_else(|e| panic!("bare comb failed in {mode:?}: {e:?}"));
+        assert_eq!(bare_raw.mesh.cells.len(), 11_399);
+
+        let mut buried_budget = DiagonalBudget::default();
+        let buried_raw = mesh::meshed_raw(
+            &buried_comb,
+            100_000.0,
+            f64::INFINITY,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut buried_budget,
+        )
+        .unwrap_or_else(|e| panic!("buried comb failed in {mode:?}: {e:?}"));
+        assert_eq!(buried_raw.mesh.xs, bare_raw.mesh.xs, "mode {mode:?}");
+        assert_eq!(buried_raw.mesh.ys, bare_raw.mesh.ys, "mode {mode:?}");
+        assert_eq!(
+            buried_raw.mesh.cells.len(),
+            bare_raw.mesh.cells.len(),
+            "mode {mode:?}"
+        );
+        assert_eq!(
+            buried_raw.diagonals.len(),
+            bare_raw.diagonals.len(),
+            "mode {mode:?}"
+        );
+        assert!(
+            buried_budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            "3800-tooth comb + 3000 buried rects spent too many steps in {mode:?}: {} left",
+            buried_budget.steps_left
+        );
+    }
+
+    // Also verify `networks` and `networks_without_sections` with fallback
+    // `min_width_nm` unset (exercises `canonical_min_feature_nm` on the comb).
+    let mut no_min_rules = rules();
+    no_min_rules.min_width_nm.clear();
+    let bare_cell = cell(
+        bare_comb.iter().map(|&r| shape("m1", r, "a")).collect(),
+        Vec::new(),
+    );
+    let buried_cell = cell(
+        buried_comb.iter().map(|&r| shape("m1", r, "a")).collect(),
+        Vec::new(),
+    );
+    let bare_net = networks(&bare_cell, &no_min_rules, 100_000.0, f64::INFINITY, None)
+        .expect("bare comb networks");
+    let buried_net = networks(&buried_cell, &no_min_rules, 100_000.0, f64::INFINITY, None)
+        .expect("buried comb networks");
+    let buried_no_sec =
+        networks_without_sections(&buried_cell, &no_min_rules, 100_000.0, f64::INFINITY, None)
+            .expect("buried comb networks_without_sections");
+    assert_eq!(buried_net[0].a, bare_net[0].a);
+    assert_eq!(buried_net[0].b, bare_net[0].b);
+    assert_eq!(buried_net[0].sections, bare_net[0].sections);
+    assert_eq!(buried_no_sec[0].a, bare_net[0].a);
+    assert_eq!(buried_no_sec[0].b, bare_net[0].b);
+}
+
+/// Verifies that incremental `canonical_union_strips` matches a brute-force 2D
+/// exact-union grid oracle and produces pairwise-disjoint, maximally merged
+/// horizontal strips across 200 randomized overlapping, abutting, and nested
+/// rectangle configurations.
+#[test]
+fn canonical_union_strips_matches_grid_oracle_on_random_and_abutting_layouts() {
+    let mut seed = 0x5eed_cafe_1234_5678u64;
+    let mut next_u64 = || -> u64 {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        seed
+    };
+
+    for case in 0..200 {
+        let count = 1 + (next_u64() % 24) as usize;
+        let mut rects = Vec::with_capacity(count);
+        for _ in 0..count {
+            let x0 = (next_u64() % 10) as i64;
+            let x1 = x0 + 1 + (next_u64() % 6) as i64;
+            let y0 = (next_u64() % 10) as i64;
+            let y1 = y0 + 1 + (next_u64() % 6) as i64;
+            rects.push(rect(x0, y0, x1, y1));
+        }
+        // Add an abutting stacked pair and a buried rect to stress equal-y
+        // `+1`/`-1` cancellation and zero-flip updates.
+        if case % 2 == 0 {
+            rects.push(rect(0, 2, 12, 5));
+            rects.push(rect(0, 5, 12, 8));
+            rects.push(rect(1, 3, 11, 7));
+        }
+
+        let mut budget = DiagonalBudget::default();
+        let strips = mesh::canonical_union_strips(&rects, &mut budget).expect("canonical strips");
+
+        // Build brute-force occupancy over `[0..16) x [0..16)`.
+        let mut expected = [[false; 16]; 16];
+        for r in &rects {
+            for x in r.x0..r.x1 {
+                for y in r.y0..r.y1 {
+                    expected[x as usize][y as usize] = true;
+                }
+            }
+        }
+        let mut covered = [[0usize; 16]; 16];
+        for s in &strips {
+            assert!(
+                s.x0 < s.x1 && s.y0 < s.y1,
+                "case {case}: non-positive {s:?}"
+            );
+            for x in s.x0..s.x1 {
+                for y in s.y0..s.y1 {
+                    covered[x as usize][y as usize] += 1;
+                }
+            }
+        }
+        for x in 0..16 {
+            for y in 0..16 {
+                let want = usize::from(expected[x][y]);
+                assert_eq!(
+                    covered[x][y], want,
+                    "case {case}: occupancy mismatch at ({x}, {y}); strips={strips:?}"
+                );
+            }
+        }
+        // Verify maximality: no two strips can merge horizontally or vertically.
+        for i in 0..strips.len() {
+            for j in (i + 1)..strips.len() {
+                let (a, b) = (strips[i], strips[j]);
+                assert!(
+                    !(a.y0 == b.y0 && a.y1 == b.y1 && (a.x1 == b.x0 || b.x1 == a.x0)),
+                    "case {case}: horizontally mergeable {a:?} and {b:?}"
+                );
+                assert!(
+                    !(a.x0 == b.x0 && a.x1 == b.x1 && (a.y1 == b.y0 || b.y1 == a.y0)),
+                    "case {case}: vertically mergeable {a:?} and {b:?}"
+                );
+            }
+        }
+    }
+}

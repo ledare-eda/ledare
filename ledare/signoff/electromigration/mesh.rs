@@ -5106,6 +5106,34 @@ struct CoverNode {
     any: bool,
 }
 
+fn cover_collect_uncovered(
+    tree: &[CoverNode],
+    node: usize,
+    l: usize,
+    r: usize,
+    out: &mut Vec<(usize, usize)>,
+    budget: &mut DiagonalBudget,
+) -> Result<(), Raised> {
+    budget.take_step()?;
+    let cur = tree[node];
+    if cur.full {
+        return Ok(());
+    }
+    if !cur.any {
+        if let Some(last) = out.last_mut()
+            && last.1 == l
+        {
+            last.1 = r;
+        } else {
+            out.push((l, r));
+        }
+        return Ok(());
+    }
+    let mid = l + (r - l) / 2;
+    cover_collect_uncovered(tree, node * 2, l, mid, out, budget)?;
+    cover_collect_uncovered(tree, node * 2 + 1, mid, r, out, budget)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn cover_update(
     tree: &mut [CoverNode],
@@ -5115,30 +5143,72 @@ fn cover_update(
     ql: usize,
     qr: usize,
     delta: i32,
+    anc_covered: bool,
+    flipped: &mut Vec<(usize, usize)>,
     budget: &mut DiagonalBudget,
 ) -> Result<(), Raised> {
     budget.take_step()?;
     if ql <= l && r <= qr {
         if delta > 0 {
+            if !anc_covered && tree[node].cover == 0 && !tree[node].full {
+                cover_collect_uncovered(tree, node, l, r, flipped, budget)?;
+            }
             tree[node].cover += 1;
+            tree[node].full = true;
+            tree[node].any = true;
         } else {
             tree[node].cover -= 1;
+            if tree[node].cover > 0 {
+                tree[node].full = true;
+                tree[node].any = true;
+            } else if r - l == 1 {
+                tree[node].full = false;
+                tree[node].any = false;
+            } else {
+                let left = tree[node * 2];
+                let right = tree[node * 2 + 1];
+                tree[node].full = left.full && right.full;
+                tree[node].any = left.any || right.any;
+            }
+            if !anc_covered && tree[node].cover == 0 && !tree[node].full {
+                cover_collect_uncovered(tree, node, l, r, flipped, budget)?;
+            }
         }
-    } else {
-        let mid = l + (r - l) / 2;
-        if ql < mid {
-            cover_update(tree, node * 2, l, mid, ql, qr, delta, budget)?;
-        }
-        if qr > mid {
-            cover_update(tree, node * 2 + 1, mid, r, ql, qr, delta, budget)?;
-        }
+        return Ok(());
+    }
+    let child_anc = anc_covered || tree[node].cover > 0;
+    let mid = l + (r - l) / 2;
+    if ql < mid {
+        cover_update(
+            tree,
+            node * 2,
+            l,
+            mid,
+            ql,
+            qr,
+            delta,
+            child_anc,
+            flipped,
+            budget,
+        )?;
+    }
+    if qr > mid {
+        cover_update(
+            tree,
+            node * 2 + 1,
+            mid,
+            r,
+            ql,
+            qr,
+            delta,
+            child_anc,
+            flipped,
+            budget,
+        )?;
     }
     if tree[node].cover > 0 {
         tree[node].full = true;
         tree[node].any = true;
-    } else if r - l == 1 {
-        tree[node].full = false;
-        tree[node].any = false;
     } else {
         let left = tree[node * 2];
         let right = tree[node * 2 + 1];
@@ -5148,38 +5218,13 @@ fn cover_update(
     Ok(())
 }
 
-fn cover_extract_runs(
-    tree: &[CoverNode],
-    node: usize,
-    l: usize,
-    r: usize,
-    runs: &mut Vec<(usize, usize)>,
-    budget: &mut DiagonalBudget,
-) -> Result<(), Raised> {
-    budget.take_step()?;
-    let cur = tree[node];
-    if !cur.any {
-        return Ok(());
-    }
-    if cur.full {
-        if let Some(last) = runs.last_mut()
-            && last.1 == l
-        {
-            last.1 = r;
-        } else {
-            runs.push((l, r));
-        }
-        return Ok(());
-    }
-    let mid = l + (r - l) / 2;
-    cover_extract_runs(tree, node * 2, l, mid, runs, budget)?;
-    cover_extract_runs(tree, node * 2 + 1, mid, r, runs, budget)
-}
-
 /// Computes the exact canonical horizontal trapezoidal decomposition of the
-/// union of `rects` via a budgeted `O((N + S) log N)` y-sweep with a coverage
-/// segment tree, producing pairwise interior-disjoint rectangles without ever
-/// filling already-covered cells.
+/// union of `rects` via a budgeted `O((N + S) log N)` incremental y-sweep.
+/// At each distinct `y`, `+1` events run before `-1` events so `added` and
+/// `removed` capture the exact symmetric difference `C_after \ C_before` and
+/// `C_before \ C_after` with zero cancellation, updating only the affected runs
+/// in `active` so buried shapes or persistent comb teeth never rescan unchanged
+/// intervals.
 pub(crate) fn canonical_union_strips(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
@@ -5215,68 +5260,105 @@ pub(crate) fn canonical_union_strips(
         events.push((r.y0, 1, i0, i1));
         events.push((r.y1, -1, i0, i1));
     }
-    sort_budgeted_by(&mut events, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
+    // Sort by `y` ascending, `+1` before `-1` at equal `y` so abutting or
+    // overlapping entries and exits never spuriously flip coverage, then
+    // tie-break deterministically by `(i0, i1)`.
+    sort_budgeted_by(
+        &mut events,
+        |a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| b.1.cmp(&a.1))
+                .then_with(|| a.2.cmp(&b.2))
+                .then_with(|| a.3.cmp(&b.3))
+        },
+        || budget.take_step(),
+    )?;
 
     let tree_size = nx.saturating_mul(4).max(4);
     budget.take_steps(tree_size)?;
     let mut tree = vec![CoverNode::default(); tree_size];
-    let mut active: Vec<(usize, usize, i64)> = Vec::new();
-    let mut next_active: Vec<(usize, usize, i64)> = Vec::new();
-    let mut cur_runs: Vec<(usize, usize)> = Vec::new();
+    // Disjoint, non-adjacent active maximal covered runs `a0 -> (a1, y_start)`.
+    let mut active: BTreeMap<usize, (usize, i64)> = BTreeMap::new();
+    let mut added: Vec<(usize, usize)> = Vec::new();
+    let mut removed: Vec<(usize, usize)> = Vec::new();
     let mut strips: Vec<Rect> = Vec::new();
 
     let mut idx = 0usize;
     while idx < events.len() {
         let y_cur = events[idx].0;
+        added.clear();
+        removed.clear();
         while idx < events.len() && events[idx].0 == y_cur {
             let (_, delta, i0, i1) = events[idx];
-            cover_update(&mut tree, 1, 0, nx, i0, i1, delta, budget)?;
+            let flipped = if delta > 0 { &mut added } else { &mut removed };
+            cover_update(&mut tree, 1, 0, nx, i0, i1, delta, false, flipped, budget)?;
             idx += 1;
         }
-        cur_runs.clear();
-        if idx < events.len() && tree[1].any {
-            cover_extract_runs(&tree, 1, 0, nx, &mut cur_runs, budget)?;
+        if added.is_empty() && removed.is_empty() {
+            continue;
         }
-        budget.take_steps(active.len().saturating_add(cur_runs.len()))?;
-        next_active.clear();
-        let (mut p, mut c) = (0usize, 0usize);
-        while p < active.len() && c < cur_runs.len() {
-            let (pa0, pa1, py0) = active[p];
-            let (ca0, ca1) = cur_runs[c];
-            match (pa0, pa1).cmp(&(ca0, ca1)) {
-                Ordering::Equal => {
-                    next_active.push((pa0, pa1, py0));
-                    p += 1;
-                    c += 1;
-                }
-                Ordering::Less => {
-                    strips.push(Rect {
-                        x0: ex[pa0],
-                        y0: py0,
-                        x1: ex[pa1],
-                        y1: y_cur,
-                    });
-                    p += 1;
-                }
-                Ordering::Greater => {
-                    next_active.push((ca0, ca1, y_cur));
-                    c += 1;
-                }
+        for &(rl, rr) in &removed {
+            let op_cost = binary_search_steps(active.len().max(1))
+                .saturating_mul(3)
+                .max(1);
+            budget.take_steps(op_cost)?;
+            let (&a0, &(a1, y_start)) = active
+                .range(..=rl)
+                .next_back()
+                .expect("removed interval lies in an active run");
+            debug_assert!(a0 <= rl && rr <= a1);
+            active.remove(&a0);
+            if y_start < y_cur {
+                strips.push(Rect {
+                    x0: ex[a0],
+                    y0: y_start,
+                    x1: ex[a1],
+                    y1: y_cur,
+                });
+            }
+            if a0 < rl {
+                active.insert(a0, (rl, y_cur));
+            }
+            if rr < a1 {
+                active.insert(rr, (a1, y_cur));
             }
         }
-        for &(pa0, pa1, py0) in &active[p..] {
-            strips.push(Rect {
-                x0: ex[pa0],
-                y0: py0,
-                x1: ex[pa1],
-                y1: y_cur,
-            });
+        for &(al, ar) in &added {
+            let op_cost = binary_search_steps(active.len().max(1))
+                .saturating_mul(3)
+                .max(1);
+            budget.take_steps(op_cost)?;
+            let mut new_l = al;
+            let mut new_r = ar;
+            if let Some((&prev_a0, &(prev_a1, prev_y))) = active.range(..al).next_back()
+                && prev_a1 == al
+            {
+                active.remove(&prev_a0);
+                if prev_y < y_cur {
+                    strips.push(Rect {
+                        x0: ex[prev_a0],
+                        y0: prev_y,
+                        x1: ex[prev_a1],
+                        y1: y_cur,
+                    });
+                }
+                new_l = prev_a0;
+            }
+            if let Some((next_a1, next_y)) = active.remove(&ar) {
+                if next_y < y_cur {
+                    strips.push(Rect {
+                        x0: ex[ar],
+                        y0: next_y,
+                        x1: ex[next_a1],
+                        y1: y_cur,
+                    });
+                }
+                new_r = next_a1;
+            }
+            active.insert(new_l, (new_r, y_cur));
         }
-        for &(ca0, ca1) in &cur_runs[c..] {
-            next_active.push((ca0, ca1, y_cur));
-        }
-        std::mem::swap(&mut active, &mut next_active);
     }
+    debug_assert!(active.is_empty());
     Ok(strips)
 }
 
