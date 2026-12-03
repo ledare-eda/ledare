@@ -320,10 +320,9 @@ fn a_count_in_a_directory_of_any_name() {
         .path()
         .join(std::ffi::OsStr::from_bytes(b"counts-\xff"));
     if let Err(error) = std::fs::create_dir_all(&undecodable) {
-        assert!(
-            !cfg!(target_os = "linux"),
-            "a directory of a name of no UTF-8: {error}"
-        );
+        if cfg!(target_os = "linux") {
+            panic!("a directory of a name of no UTF-8: {error}");
+        }
         eprintln!("skipped: the file system refuses a name of no UTF-8: {error}");
         return;
     }
