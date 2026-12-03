@@ -171,6 +171,34 @@ fn a_plot_so_wide_that_8_mib_is_fewer_than_8_rows_has_batches_of_8() {
 }
 
 #[test]
+fn a_plot_of_300_000_vectors_and_no_points_opens_and_reads() {
+    // Its schema, a field, a type and two metadata pairs of each column,
+    // in the schema's message and in the footer, is more than the million
+    // tables that a flatbuffer's verifier allows by default; the reader
+    // allows a quarter of a flatbuffer's bytes, which no flatbuffer exceeds,
+    // so that every plot that the writer writes opens, however wide.
+    let vectors = 300_000;
+    let wide = Plot {
+        name: "Operating Point".to_string(),
+        complex: false,
+        vectors: (0..vectors)
+            .map(|k| Vector {
+                name: format!("v{k}"),
+                kind: "voltage".to_string(),
+            })
+            .collect(),
+    };
+    let (path, file) = written("widest.arrow", &wide, 0);
+    assert_eq!(file.vectors().len(), vectors);
+    assert_eq!(file.points(), 0);
+    for index in [0, vectors / 2, vectors - 1] {
+        assert!(file.column(index).expect("a column").is_empty());
+    }
+    assert_eq!(file.last("v299999"), Some(vectors - 1));
+    std::fs::remove_file(path).expect("removed");
+}
+
+#[test]
 fn what_the_writer_refuses() {
     let two = plot(2, false);
     assert_eq!(

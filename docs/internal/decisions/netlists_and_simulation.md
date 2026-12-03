@@ -1056,8 +1056,8 @@ them, holding the batch that it reads and the batch that it writes
 (`memory_test`). The reader maps the file and requires what the writer writes,
 saying what is wrong where a file differs. When it opens a file, before it
 decodes a batch, it checks: the magic padded with zeros to 64 bytes, and the
-schema's message there, which agrees with the footer's schema, both
-little-endian (arrow-rs's conversion drops a schema's endianness, so that a
+schema's message there, without a body, which agrees with the footer's schema,
+both little-endian (arrow-rs's conversion drops a schema's endianness, so that a
 big-endian file would read wrong values); each field float64, never null, named
 as its metadata names it; every message, body and buffer within the file, so
 that a file cut short is an error and not a fault, and at a multiple of 64
@@ -1068,48 +1068,72 @@ it two buffers, its validity and its values, whose values' buffer holds the
 batch's rows, in checked arithmetic, as is the sum of the batches' rows; and
 each batch's buffers in their columns' order, each beginning at or after the end
 of the one before, none overlapping, as the writer lays them out, so that no two
-columns read the same bytes. Then it decodes every batch once, every column,
-with arrow-rs's own decoder and the alignment required, dropping each before the
-next, so that whatever arrow-rs would refuse of a column read later (as a
-batch's variadic buffer counts, which `open` accepted until a review found it)
-it refuses now, and whatever a later arrow-rs adds to what it checks: where
-`open` returns a file, any vector of it, in any projection, reads without an
-error of the file's. Decoding reads no value, only each batch's metadata: 0.05 s
-and about 1 MiB allocated for a plot of 810 vectors and 276,600 points in 215
-batches. It decodes the columns asked for alone, giving each as its batches'
-slices of the map. Its `open` is unsafe, as `memmap2`'s mapping is: its caller
-promises that the file is neither modified nor truncated while anything read of
-it lives, which a Bazel output meets while the build that reads it runs, and
-which no API can enforce on another process. The reader is a crate apart from
-the writer, as `raw_plot` is from the kernel: the kernel is to link the writer,
-and then an edit of the reader reruns no simulation, and the kernel links no map
-and no decoder. The writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`,
-`arrow-schema` and what they need, 25 crates, the reader `memmap2` besides, from
-a crate repository of their own, `@arrow_crates`, pinned exactly ("Rust crates
-come from crates.io through crate_universe, ..." in
-[PDKs and tools](pdks_and_tools.md)). `waveforms_test` holds both to the tests'
-own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
-every analysis, a noise analysis's spectra and totals among them, signed zeros,
-infinities and NaNs among their values, real and complex, and a vector saved
-twice. The figures behind the choices are the prototype's of the Arrow waveforms
-proposal (proposals/arrow_waveforms.md, "The prototype", on a plot of 810
-vectors and 276,600 points): arrow-rs's mapped reading copies nothing and its
-validation reads no value; batches of 8 MiB hold the writer to about 20 MiB,
-where 64 MiB took about 130, and their metadata, 48 bytes a column, to 0.48% of
-the file, where 1 MiB took 3.8%; a column is 215 slices; and pyarrow, Arrow's
-C++ library, read the files bit for bit. Until the kernel writes them, nothing
-writes or reads these files, and no Ledare format is an Arrow file. *Rejected:*
-a file of Ledare's own, an index and raw columns (about a hundred lines, nothing
-in the kernel's closure, but no other tool reads it, where an agent or a person
-may want to); Parquet (its pages are encoded and compressed, so a reader decodes
-them into memory: a format for storage, not for mapping); compression (a
-compressed buffer is decoded into memory, and simulated doubles compress little:
-the prototype's plot by 5%); one table for every result, a row for each vector
-and a list of its values (a batch couldn't be a range of points, so the writer
-couldn't write a plot a part at a time); the library's default options (a
-default that changed would move the bytes unseen); the writer and the reader in
-one crate (the kernel would link the map and the decoder, and an edit of the
-reader would rerun every simulation).
+columns read the same bytes. The batches lie one after another from the schema's
+message, in the footer's order, then nothing or arrow-rs's end-of-stream marker,
+then the footer, as the writer lays them out, so that no footer entry names a
+batch twice or one that overlaps another, the schema's message or the footer;
+and each batch's message is framed to end where the footer says that its body
+begins. Each flatbuffer, the footer and every message, is verified with limits
+that its own length sets: tables, a quarter of its bytes, as a table takes four
+bytes at least, rather than the library's million, which the schema of a plot of
+300,000 vectors exceeds; and an apparent size of four times its bytes, rather
+than the library's 2 GiB, as the verifier charges a shared vtable again at every
+table that uses it and each offset of a vector of tables twice, so that a
+schema's charge exceeds its size: 1.36 to 1.41 times for the writer's schemas,
+measured on 100,000 columns, which a column's tables account for (about 156
+bytes charged about 220). Both limits keep the verifier's work proportional to
+the file, however its tables share. The format states no maximum of columns;
+what bounds a plot's width is FlatBuffers' own limit of 2 GiB on a buffer, which
+a footer's length, an i32, states, and which the writer can't exceed. Then it
+decodes every batch once, every column, with arrow-rs's own decoder and the
+alignment required, dropping each before the next, so that whatever arrow-rs
+would refuse of a column read later (as a batch's variadic buffer counts, which
+`open` accepted until a review found it) it refuses now, as does what a later
+arrow-rs adds to the checks of the path that a whole decode and a projected one
+share: where `open` returns a file, any vector of it, in any projection, reads
+without an error of the file's, but for a check that a later release made of a
+projection alone, which its upgrade's tests would show. Decoding reads no value,
+only each batch's metadata: 0.05 s and about 1 MiB allocated for a plot of 810
+vectors and 276,600 points in 215 batches. It decodes the columns asked for
+alone, giving each as its batches' slices of the map. Its `open` and `open_file`
+are unsafe, as `memmap2`'s mapping is: their caller promises that the file is
+neither modified nor truncated from the call until it has returned and
+everything read of it is gone, whether it returns the file or an error, which a
+Bazel output meets while the build that reads it runs, and which no API can
+enforce on another process; a file that another process may rewrite is read from
+a private copy, as `waveforms_dump` reads one: a file created with mode 0600 in
+a directory that it creates with mode 0700, both unlinked once the file is open,
+so that no process of another user can reach it and, once unlinked, none can
+name it; a process of the same user is outside what a file's permissions can
+exclude. The reader is a crate apart from the writer, as `raw_plot` is from the
+kernel: the kernel is to link the writer, and then an edit of the reader reruns
+no simulation, and the kernel links no map and no decoder. The writer links
+`arrow-ipc`, `arrow-array`, `arrow-buffer`, `arrow-schema` and what they need,
+25 crates, the reader `memmap2` besides, from a crate repository of their own,
+`@arrow_crates`, pinned exactly ("Rust crates come from crates.io through
+crate_universe, ..." in [PDKs and tools](pdks_and_tools.md)). `waveforms_test`
+holds both to the tests' own reader of raw files, raw_testing.py, bit for bit on
+ngspice's own plots, of every analysis, a noise analysis's spectra and totals
+among them, signed zeros, infinities and NaNs among their values, real and
+complex, and a vector saved twice. The figures behind the choices are the
+prototype's of the Arrow waveforms proposal (proposals/arrow_waveforms.md, "The
+prototype", on a plot of 810 vectors and 276,600 points): arrow-rs's mapped
+reading copies nothing and its validation reads no value; batches of 8 MiB hold
+the writer to about 20 MiB, where 64 MiB took about 130, and their metadata, 48
+bytes a column, to 0.48% of the file, where 1 MiB took 3.8%; a column is 215
+slices; and pyarrow, Arrow's C++ library, read the files bit for bit. Until the
+kernel writes them, nothing writes or reads these files, and no Ledare format is
+an Arrow file. *Rejected:* a file of Ledare's own, an index and raw columns
+(about a hundred lines, nothing in the kernel's closure, but no other tool reads
+it, where an agent or a person may want to); Parquet (its pages are encoded and
+compressed, so a reader decodes them into memory: a format for storage, not for
+mapping); compression (a compressed buffer is decoded into memory, and simulated
+doubles compress little: the prototype's plot by 5%); one table for every
+result, a row for each vector and a list of its values (a batch couldn't be a
+range of points, so the writer couldn't write a plot a part at a time); the
+library's default options (a default that changed would move the bytes unseen);
+the writer and the reader in one crate (the kernel would link the map and the
+decoder, and an edit of the reader would rerun every simulation).
 
 ## Running bench measurements in Bazel
 
