@@ -71,6 +71,7 @@ def _wire(gds: Path) -> None:
 class RelativeWorkdirTest(unittest.TestCase):
     def test_a_relative_workdir_is_where_magic_reads_its_files(self) -> None:
         magic = Path(_runfile(sys.argv[1])).absolute()
+        manifest = Path(_runfile(sys.argv[2])).absolute()
         with tempfile.TemporaryDirectory() as root:
             here = Path(root)
             _wire(here / "wire.gds")
@@ -87,7 +88,7 @@ class RelativeWorkdirTest(unittest.TestCase):
                     "--gds=wire.gds",
                     "--cells=cells.binpb",
                     "--circuit=circuit.binpb",
-                    f"--pdk={_PDK}",
+                    f"--pdk-manifest={manifest}",
                     f"--magic={magic}",
                     "--out=out.spice",
                     "--workdir=relative",

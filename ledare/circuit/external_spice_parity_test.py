@@ -19,7 +19,7 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from ledare.circuit import external_spice_parity
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
 
@@ -48,7 +48,7 @@ class ParityTest(unittest.TestCase):
                 self.assertEqual(
                     {case.generated for case in found.cases}, {False, True}
                 )
-                descriptor = pdk_lib.load(pdk).descriptor
+                descriptor = pdk_testing.load(pdk).descriptor
                 self.assertEqual(
                     external_spice_parity.differences(found, descriptor), []
                 )
@@ -65,8 +65,9 @@ class ParityTest(unittest.TestCase):
         self.assertEqual(external_spice_parity.differences(found, None), [])
 
     def test_a_descriptor_that_gives_the_netlisters_parameter(self) -> None:
-        descriptor = type(pdk_lib.load("sky130A").descriptor)()
-        descriptor.CopyFrom(pdk_lib.load("sky130A").descriptor)
+        sky130 = pdk_testing.load("sky130A")
+        descriptor = type(sky130.descriptor)()
+        descriptor.CopyFrom(sky130.descriptor)
         descriptor.simulation.mosfet_parameters.append("Ledare_Stress_on")
         found = external_spice_parity.probe("m", [""], [])
         self.assertEqual(external_spice_parity.differences(found, descriptor), [])
@@ -86,7 +87,11 @@ class ParityTest(unittest.TestCase):
                 out = root / f"{name}.txt"
                 self.assertEqual(
                     external_spice_parity.main(
-                        [f"--extracted={path}", "--pdk=sky130A", f"--out={out}"]
+                        [
+                            f"--extracted={path}",
+                            f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
+                            f"--out={out}",
+                        ]
                     ),
                     0,
                 )
@@ -95,7 +100,7 @@ class ParityTest(unittest.TestCase):
                 found = external_spice_parity.probe(
                     "pair", [text.replace("\n", ends)], []
                 )
-                descriptor = pdk_lib.load("sky130A").descriptor
+                descriptor = pdk_testing.load("sky130A").descriptor
                 readings = external_spice_parity.python_readings(found, descriptor)
                 self.assertEqual(
                     {reading.WhichOneof("result") for reading in readings.readings},

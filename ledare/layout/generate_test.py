@@ -31,6 +31,7 @@ from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers.diagram_drawer import DiagramLayout, DrawnLayout
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.matching import matching_program, matching_report_pb2
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
@@ -128,7 +129,12 @@ class GenerateTest(unittest.TestCase):
         }
         unrecognised: list[str] = []
         entries = list(
-            block_golden.entries(testing.stage_layout(), params, unrecognised)
+            block_golden.entries(
+                testing.stage_layout(),
+                params,
+                unrecognised,
+                pdks={pdk: pdk_testing.load(pdk) for pdk in testing.PDKS},
+            )
         )
         self.assertEqual([e.name for e in entries], list(testing.PDKS))
         self.assertEqual([e.drawing for e in entries], read)

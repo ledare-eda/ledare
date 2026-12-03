@@ -282,6 +282,7 @@ class RunTest(unittest.TestCase):
         """The sign-off program's error on a runfiles manifest that isn't
         UTF-8, via `@rules_rust//rust/runfiles`."""
         program = programs.located(own_path("ledare/signoff/program/signoff"))
+        pdk_manifest = pdk_testing.manifest_path("gf180mcuD")
         root = Path(os.environ["TEST_TMPDIR"])
         manifest = b"_main/ledare/pdk /tmp\nx \xff\n"
         (root / "MANIFEST").write_bytes(manifest)
@@ -298,7 +299,7 @@ class RunTest(unittest.TestCase):
                 "report",
                 f"--cells={root / 'empty'}",
                 f"--circuit={root / 'empty'}",
-                "--pdk=gf180mcuD",
+                f"--pdk-manifest={pdk_manifest}",
                 f"--answers={root / 'empty'}",
                 f"--report={root / 'report'}",
             ],

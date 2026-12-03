@@ -1191,6 +1191,7 @@ py_library(
 # (data_run.py).
 py_library(
     name = "data_run",
+    testonly = True,
     srcs = ["data_run.py"],
     data = ["//ledare/pdk:cell_devices"],
     deps = [

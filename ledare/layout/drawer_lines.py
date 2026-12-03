@@ -47,6 +47,7 @@ from ledare.layout.drawers.diagram_drawer import DiagramLayout, limit_words
 from ledare.layout.drawers.script_drawer import ScriptLayout
 from ledare.layout.routing.lowering.results import Limits
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 
 # The test's arguments: the layout's drawing lines' manifest, its reference's
 # file and the cells that its layout action drew, each an rlocation path.
@@ -232,6 +233,12 @@ class DrawerLinesTest(unittest.TestCase):
         (pdk_name,) = [
             w.removeprefix("--pdk=") for w in block if w.startswith("--pdk=")
         ]
+        (pdk_descriptor,) = [
+            w.removeprefix("--pdk-descriptor=")
+            for w in block
+            if w.startswith("--pdk-descriptor=")
+        ]
+        pdk = pdk_lib.Pdk(pdk_pb2.Pdk.FromString(Path(pdk_descriptor).read_bytes()))
         (parameters_file,) = [
             w.removeprefix("--parameters=")
             for w in block
@@ -254,7 +261,7 @@ class DrawerLinesTest(unittest.TestCase):
                 assert layout.draw_program is not None
                 stand_in = recorder(str(layout.draw_program), work)
                 drawer = dataclasses.replace(layout, draw_program=stand_in)
-            given = drawer(parameters, pdk_lib.load(pdk_name), children)
+            given = drawer(parameters, pdk, children)
             runs = range(len(list((work / "lines").iterdir())))
             recorded = [
                 (work / "lines" / str(n)).read_text().splitlines() for n in runs

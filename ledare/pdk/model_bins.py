@@ -10,16 +10,35 @@ that no other program carries them."""
 from __future__ import annotations
 
 import functools
+from pathlib import Path
 
 from ledare.pdk import model_bins_pb2
 from ledare.pdk import pdk as pdk_lib
 
 
+def path(pdk: pdk_lib.Pdk) -> Path:
+    """Path to `pdk`'s compiled `ModelBins` binary protobuf."""
+    if pdk._manifest is not None:
+        return pdk_lib.resolve(pdk, pdk._manifest.model_bins, "model_bins")
+    try:
+        return pdk_lib._runfile(f"ledare/pdk/{pdk.name}_model_bins.binpb", own=True)
+    except FileNotFoundError as error:
+        raise FileNotFoundError(
+            f"{error} {pdk.name}'s model bins are //ledare/pdk:{pdk.name}_model_bins'"
+        ) from error
+
+
+def load(pdk: pdk_lib.Pdk | str) -> model_bins_pb2.ModelBins:
+    """The bins of `pdk`'s MOSFET cells' models."""
+    if isinstance(pdk, pdk_lib.Pdk):
+        if pdk._manifest is not None:
+            return model_bins_pb2.ModelBins.FromString(path(pdk).read_bytes())
+        return _load_by_name(pdk.name)
+    return _load_by_name(pdk)
+
+
 @functools.cache
-def load(name: str) -> model_bins_pb2.ModelBins:
-    """The bins of PDK `name`'s MOSFET cells' models,
-    `<name>_model_bins.binpb`. Raises FileNotFoundError, naming the library
-    that has them, where it isn't in the runfiles."""
+def _load_by_name(name: str) -> model_bins_pb2.ModelBins:
     try:
         path = pdk_lib._runfile(f"ledare/pdk/{name}_model_bins.binpb", own=True)
     except FileNotFoundError as error:

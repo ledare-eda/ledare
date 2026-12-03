@@ -101,21 +101,19 @@ rust_test(
 )
 
 # The extraction's program, which the layout's extraction action runs, and
-# a sweep and the tests as a process (ledare/layout/extraction_check.py). It
-# carries every PDK's Magic files and descriptor's file, as LVS's program
-# does, but no Python.
+# a sweep and the tests as a process (ledare/layout/extraction_check.py). Its
+# action passes the PDK's manifest and physical-verification files as inputs.
 rust_binary(
     name = "extract_program",
     srcs = ["extract_main.rs"],
-    data = ["//ledare/pdk:%s_physical_verification" % pdk for pdk in PDKS],
     edition = RUST_EDITION,
     deps = [
         ":extraction",
-        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
         "//ledare/layout/devices:turned_rust",
+        "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
@@ -128,9 +126,16 @@ rust_test(
     name = "extract_program_test",
     size = "small",
     crate = ":extract_program",
-    data = [":extract_program"],
+    data = [
+        ":extract_program",
+        "//ledare/pdk:gf180mcuD_physical_verification",
+        "//pdks/gf180mcuD:runfiles_manifest",
+    ],
     edition = RUST_EDITION,
-    env = {"EXTRACT_PROGRAM": "$(rootpath :extract_program)"},
+    env = {
+        "EXTRACT_PROGRAM": "$(rootpath :extract_program)",
+        "GF180MCUD_MANIFEST": "$(rootpath //pdks/gf180mcuD:runfiles_manifest)",
+    },
 )
 
 # Each transistor's diffusion of a layout, as the crate figures it, for the

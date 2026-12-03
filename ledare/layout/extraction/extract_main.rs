@@ -10,7 +10,8 @@
 //! transistor with its diffusion (extract.rs):
 //!
 //!     extract_program --gds=<path> [--cells=<path>] [--dummies=<path>]
-//!         [--circuit=<path>] (--pdk=<pdk> | --descriptor=<path>)
+//!         [--circuit=<path>]
+//!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
 //!         --magic=<path> --out=<extracted.spice> [--workdir=<path>]
 //!
 //! Without `--circuit`, the nets' names are checked against no schematic;
@@ -20,20 +21,19 @@
 //! that states the dummies apart from the cells, as verified.py's
 //! `extract_verified` does, gives them so.
 //!
-//! The PDK's descriptor is the file `--descriptor`, or `--pdk`'s in the
-//! runfiles, `ledare/pdk/<pdk>.binpb`; the PDK's files are in the
-//! runfiles, found as a Python program finds its own (`eda::Runfiles`), its
-//! root the directory of `<family>/PDK_ROOT`. Magic runs in `--workdir`,
-//! which is kept; else in a temporary directory of the owner's alone,
-//! removed after, whose logs it prints where a tool fails, as extract.py
-//! printed them. The GDS is resolved as Python's `Path.resolve` resolves
-//! it, and Magic's wrapper made absolute, not resolved. Options are parsed with
-//! `lexopt` strictly as `--flag=value` (no space-separated values, `--`, short
-//! options, `-h`/`--help`, or prefix abbreviations); path options keep raw
-//! `OsString` bytes while `--pdk` validates UTF-8 on every occurrence. What it
-//! fails with at runtime it writes to stderr, `<class>: <words>`, the class by
-//! its traceback's name, and exits 1; a command line that it doesn't read
-//! writes two-line `usage:` / `extract_program: error:` stderr and exits 2.
+//! The PDK's descriptor and root are resolved from `--pdk-manifest` (a binary
+//! `ledare.PdkManifest`), or given directly by `--descriptor` and
+//! `--pdk-root`. Magic runs in `--workdir`, which is kept; else in a temporary
+//! directory of the owner's alone, removed after, whose logs it prints where a
+//! tool fails, as extract.py printed them. The GDS is resolved as Python's
+//! `Path.resolve` resolves it, and Magic's wrapper and `PDK_ROOT` are made
+//! absolute, not resolved. Options are parsed with `lexopt` strictly as
+//! `--flag=value` (no space-separated values, `--`, short options,
+//! `-h`/`--help`, or prefix abbreviations); path options keep raw `OsString`
+//! bytes. What it fails with at runtime it writes to stderr, `<class>: <words>`,
+//! the class by its traceback's name, and exits 1; a command line that it
+//! doesn't read writes two-line `usage:` / `extract_program: error:` stderr and
+//! exits 2.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -44,6 +44,7 @@ use cell_rust_proto::ledare::Library as Cells;
 use circuit_rust_proto::ledare::Package;
 use extraction::extract::{self, Schematic, Stop, Tools};
 use lexopt::Arg;
+use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use pdk_rust_proto::ledare::Pdk;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
@@ -54,8 +55,8 @@ const OWN: &str = "ledare/layout/extraction/extract_program";
 const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
 
 const USAGE: &str = "usage: extract_program --gds=GDS [--cells=CELLS] [--dummies=DUMMIES] \
-                     [--circuit=CIRCUIT] (--pdk=PDK | --descriptor=DESCRIPTOR) --magic=MAGIC \
-                     --out=OUT [--workdir=WORKDIR]";
+                     [--circuit=CIRCUIT] (--pdk-manifest=MANIFEST | --descriptor=DESCRIPTOR \
+                     --pdk-root=PDK_ROOT) --magic=MAGIC --out=OUT [--workdir=WORKDIR]";
 
 const REQUIRED: [&str; 3] = ["gds", "magic", "out"];
 
@@ -67,8 +68,7 @@ fn next_is_double_dash(parser: &mut lexopt::Parser) -> bool {
 }
 
 /// Parses `argv` (program name excluded) on `lexopt` strictly as
-/// `--flag=value`. Path flags keep raw `OsString` bytes; `--pdk` validates
-/// UTF-8 on every occurrence.
+/// `--flag=value`. Path flags keep raw `OsString` bytes.
 fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, String> {
     let mut parser = lexopt::Parser::from_args(argv);
     let mut options = BTreeMap::new();
@@ -84,8 +84,9 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
                     "cells" => "cells",
                     "dummies" => "dummies",
                     "circuit" => "circuit",
-                    "pdk" => "pdk",
+                    "pdk-manifest" => "pdk-manifest",
                     "descriptor" => "descriptor",
+                    "pdk-root" => "pdk-root",
                     "magic" => "magic",
                     "out" => "out",
                     "workdir" => "workdir",
@@ -96,12 +97,6 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
                 let Some(value) = parser.optional_value() else {
                     return Err(format!("--{key} requires --{key}=<value>"));
                 };
-                if key == "pdk" && value.to_str().is_none() {
-                    return Err(format!(
-                        "--pdk value is not UTF-8: {:?}",
-                        value.to_string_lossy()
-                    ));
-                }
                 options.insert(key, value);
             }
             Ok(Some(Arg::Short(ch))) => {
@@ -122,12 +117,19 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
         return Err(format!("missing {}", missing.join(", ")));
     }
     match (
-        options.contains_key("pdk"),
+        options.contains_key("pdk-manifest"),
         options.contains_key("descriptor"),
+        options.contains_key("pdk-root"),
     ) {
-        (false, false) => Err("missing --pdk or --descriptor".to_string()),
-        (true, true) => Err("--descriptor cannot be combined with --pdk".to_string()),
-        _ => Ok(options),
+        (true, false, false) | (false, true, true) => Ok(options),
+        (true, _, _) => {
+            Err("--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string())
+        }
+        (false, false, false) => {
+            Err("missing --pdk-manifest or --descriptor and --pdk-root".to_string())
+        }
+        (false, true, false) => Err("missing --pdk-root".to_string()),
+        (false, false, true) => Err("missing --descriptor".to_string()),
     }
 }
 
@@ -146,15 +148,16 @@ impl Drop for Workdir {
     }
 }
 
-/// The file of the runfiles at `path`, a path under their root, where one
-/// is there; else the FileNotFoundError that pdk.py raised.
-fn runfile(files: &eda::Runfiles, path: &str) -> Result<PathBuf, Stop> {
-    match files.rlocation(path) {
-        Some(found) if found.exists() => Ok(found),
-        _ => Err(Stop::Raised(
-            "FileNotFoundError".to_string(),
-            format!("{path} is not in the runfiles; is the PDK a dependency?"),
-        )),
+/// Maps a `PdkManifest` error to the `<class>: <words>` contract.
+fn manifest_stop(error: ManifestError) -> Stop {
+    match error {
+        ManifestError::Io(path, io_err) => Stop::from(eda::os_raised(&io_err, &path)),
+        ManifestError::Decode(path, words) => Stop::Raised(
+            "google.protobuf.message.DecodeError".to_string(),
+            format!("{}: {words}", eda::fs_str(path.as_os_str())),
+        ),
+        ManifestError::NotFound(words) => Stop::Raised("FileNotFoundError".to_string(), words),
+        other => Stop::Raised("ValueError".to_string(), other.to_string()),
     }
 }
 
@@ -174,16 +177,18 @@ fn decoded<M: Message>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
 }
 
 fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
-    let files = eda::Runfiles::of_program(OWN)
-        .map_err(|words| Stop::Raised("refused".to_string(), words))?;
     let path = |name: &str| given.get(name).map(|value| Path::new(value.as_os_str()));
-    let descriptor = match (path("descriptor"), given.get("pdk")) {
-        (Some(file), _) => file.to_path_buf(),
-        (None, Some(name)) => runfile(
-            &files,
-            &ledare_runfiles::own_path(&format!("ledare/pdk/{}.binpb", eda::fs_str(name))),
-        )?,
-        (None, None) => unreachable!("the arguments require one"),
+    let (descriptor, pdk_root) = if let Some(manifest_path) = path("pdk-manifest") {
+        let manifest = LoadedManifest::load(manifest_path).map_err(manifest_stop)?;
+        (
+            manifest.descriptor_path().map_err(manifest_stop)?,
+            manifest.root_dir().map_err(manifest_stop)?,
+        )
+    } else {
+        (
+            path("descriptor").expect("required").to_path_buf(),
+            path("pdk-root").expect("required").to_path_buf(),
+        )
     };
     let pdk: Pdk = decoded(&read(&descriptor)?, &descriptor)?;
     let package: Option<Package> = match path("circuit") {
@@ -194,21 +199,16 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         Some(cells) => decoded(&read(cells)?, cells)?,
         None => Cells::default(),
     };
-    // As pdk.py's `root` gives it, the directory of a file of the runfiles.
-    let pdk_root = runfile(&files, &format!("{}/PDK_ROOT", pdk.family))?
-        .parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| {
-            Stop::Raised(
-                "refused".to_string(),
-                "the PDK's root has no directory".to_string(),
-            )
-        })?;
-    // Not resolved: the wrapper finds Magic in its runfiles, next to it.
+    // Not resolved: the wrapper finds Magic in its runfiles, next to it; and
+    // `pdk_root` is made absolute without resolving symlinks so Magic finds it
+    // after changing into `workdir`.
+    let runfiles = eda::Runfiles::of_program(OWN)
+        .map(|files| files.variables().to_vec())
+        .unwrap_or_default();
     let tools = Tools {
         magic: eda::absolute(path("magic").expect("required")),
-        runfiles: files.variables().to_vec(),
-        pdk_root,
+        runfiles,
+        pdk_root: eda::absolute(&pdk_root),
     };
     let gds = eda::resolve(path("gds").expect("required"))?;
     let turned = turned::standing(&cells, &pdk).map_err(|refusal| match refusal {
@@ -311,12 +311,13 @@ mod tests {
             b"--magic=m",
             b"--out=o-\xfd.spice",
         ];
-        let mut with_pdk = all.to_vec();
-        with_pdk.push(b"--pdk=sky130A");
-        let found = given(&with_pdk).expect("read");
+        let mut with_manifest = all.to_vec();
+        with_manifest.push(b"--pdk-manifest=m-\xfc.binpb");
+        let found = given(&with_manifest).expect("read");
         assert_eq!(found["gds"].as_bytes(), b"bad-\xff.gds");
         assert_eq!(found["cells"].as_bytes(), b"c-\xfe.binpb");
         assert_eq!(found["out"].as_bytes(), b"o-\xfd.spice");
+        assert_eq!(found["pdk-manifest"].as_bytes(), b"m-\xfc.binpb");
         assert_eq!(found["circuit"], "p");
         // Values starting with `-`, holding spaces, or empty work when attached with `=`.
         let found = given(&[
@@ -324,6 +325,7 @@ mod tests {
             b"--magic=-a b",
             b"--out=",
             b"--descriptor=d-\xff.binpb",
+            b"--pdk-root=r-\xfe",
             b"--workdir=w-\xff",
             b"--dummies=u-\xff.binpb",
         ])
@@ -332,34 +334,49 @@ mod tests {
         assert_eq!(found["magic"], "-a b");
         assert_eq!(found["out"], "");
         assert_eq!(found["descriptor"].as_bytes(), b"d-\xff.binpb");
+        assert_eq!(found["pdk-root"].as_bytes(), b"r-\xfe");
         assert_eq!(found["workdir"].as_bytes(), b"w-\xff");
         assert_eq!(found["dummies"].as_bytes(), b"u-\xff.binpb");
         // The cells, the dummies and the circuit, each optional.
-        let found = given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--pdk=p"]).expect("read");
+        let found =
+            given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--pdk-manifest=m"]).expect("read");
         assert!(
             ["cells", "dummies", "circuit"]
                 .iter()
                 .all(|name| !found.contains_key(name))
         );
-        // Repeated valid `--pdk` keeps the last value.
+        // Repeated `--pdk-manifest` keeps the last value.
         let found = given(&[
             b"--gds=g",
             b"--magic=m",
             b"--out=o",
-            b"--pdk=gf180mcuD",
-            b"--pdk=sky130A",
+            b"--pdk-manifest=a.binpb",
+            b"--pdk-manifest=b.binpb",
         ])
         .expect("read");
-        assert_eq!(found["pdk"], "sky130A");
+        assert_eq!(found["pdk-manifest"], "b.binpb");
     }
 
     #[test]
-    fn invalid_arguments_help_double_dash_and_non_utf8_pdk_are_refused() {
-        let base: [&[u8]; 4] = [b"--gds=g", b"--magic=m", b"--out=o", b"--pdk=sky130A"];
-        // Missing required flags and `--pdk`/`--descriptor` exclusivity.
+    fn invalid_arguments_help_and_double_dash_are_refused() {
+        let base: [&[u8]; 4] = [
+            b"--gds=g",
+            b"--magic=m",
+            b"--out=o",
+            b"--pdk-manifest=m.binpb",
+        ];
+        // Missing required flags and `--pdk-manifest` vs `--descriptor`+`--pdk-root` exclusivity.
         assert_eq!(
             given(&[b"--gds=g", b"--magic=m", b"--out=o"]),
-            Err("missing --pdk or --descriptor".to_string())
+            Err("missing --pdk-manifest or --descriptor and --pdk-root".to_string())
+        );
+        assert_eq!(
+            given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--descriptor=d"]),
+            Err("missing --pdk-root".to_string())
+        );
+        assert_eq!(
+            given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--pdk-root=r"]),
+            Err("missing --descriptor".to_string())
         );
         assert_eq!(
             given(&[b"--gds=g"]),
@@ -370,7 +387,13 @@ mod tests {
         both.push(b"--descriptor=d");
         assert_eq!(
             given(&both),
-            Err("--descriptor cannot be combined with --pdk".to_string())
+            Err("--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string())
+        );
+        let mut with_root = base.to_vec();
+        with_root.push(b"--pdk-root=r");
+        assert_eq!(
+            given(&with_root),
+            Err("--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string())
         );
 
         // Space-separated values and bare flags are refused.
@@ -381,12 +404,18 @@ mod tests {
                 b"p",
                 b"--magic=m",
                 b"--out=o",
-                b"--pdk=p"
+                b"--pdk-manifest=m"
             ]),
             Err("--circuit requires --circuit=<value>".to_string())
         );
         assert_eq!(
-            given(&[b"--gds", b"-1", b"--magic=m", b"--out=o", b"--pdk=p"]),
+            given(&[
+                b"--gds",
+                b"-1",
+                b"--magic=m",
+                b"--out=o",
+                b"--pdk-manifest=m"
+            ]),
             Err("--gds requires --gds=<value>".to_string())
         );
         assert_eq!(
@@ -394,7 +423,7 @@ mod tests {
                 b"--gds=g",
                 b"--magic=m",
                 b"--out=o",
-                b"--pdk=p",
+                b"--pdk-manifest=m",
                 b"--workdir"
             ]),
             Err("--workdir requires --workdir=<value>".to_string())
@@ -405,6 +434,10 @@ mod tests {
         assert_eq!(
             given(&[b"--spice=s"]),
             Err("unexpected option \"--spice\"".to_string())
+        );
+        assert_eq!(
+            given(&[b"--pdk=sky130A"]),
+            Err("unexpected option \"--pdk\"".to_string())
         );
         assert_eq!(
             given(&[b"--gd=g"]),
@@ -440,28 +473,6 @@ mod tests {
             );
         }
 
-        // Non-UTF-8 `--pdk` is refused on every occurrence, including when a
-        // later valid `--pdk` follows, formatted lossily inside `{:?}`.
-        for bad_case in [
-            vec![
-                &b"--gds=g"[..],
-                &b"--magic=m"[..],
-                &b"--out=o"[..],
-                &b"--pdk=sky\xff"[..],
-            ],
-            vec![
-                &b"--gds=g"[..],
-                &b"--magic=m"[..],
-                &b"--out=o"[..],
-                &b"--pdk=sky\xff"[..],
-                &b"--pdk=sky130A"[..],
-            ],
-        ] {
-            assert_eq!(
-                given(&bad_case),
-                Err("--pdk value is not UTF-8: \"sky\u{fffd}\"".to_string())
-            );
-        }
         assert_eq!(
             given(&[b"pos_\xff"]),
             Err("unexpected argument \"pos_\u{fffd}\"".to_string())
@@ -501,7 +512,7 @@ mod tests {
                     &b"g"[..],
                     &b"--magic=m"[..],
                     &b"--out=o"[..],
-                    &b"--pdk=sky130A"[..],
+                    &b"--pdk-manifest=m"[..],
                 ],
                 "--gds requires --gds=<value>",
             ),
@@ -510,9 +521,9 @@ mod tests {
                     &b"--gds=g"[..],
                     &b"--magic=m"[..],
                     &b"--out=o"[..],
-                    &b"--pdk=sky\xff"[..],
+                    &b"--descriptor=d"[..],
                 ],
-                "--pdk value is not UTF-8: \"sky\u{fffd}\"",
+                "missing --pdk-root",
             ),
         ] {
             let output = run_proc(&args);
@@ -540,6 +551,7 @@ mod tests {
             b"--magic=m",
             b"--out=o.spice",
             descriptor_arg.as_bytes(),
+            b"--pdk-root=/tmp",
         ]);
         assert_eq!(output.status.code(), Some(1));
         assert!(
@@ -631,6 +643,9 @@ mod tests {
         };
         let binary =
             std::env::var_os("EXTRACT_PROGRAM").expect("EXTRACT_PROGRAM set by BUILD.bazel");
+        let manifest = std::env::var_os("GF180MCUD_MANIFEST")
+            .expect("GF180MCUD_MANIFEST set by BUILD.bazel");
+        let manifest_arg = format!("--pdk-manifest={}", Path::new(&manifest).display());
         let dir = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
         for (name, cells, words) in [
             (
@@ -652,7 +667,7 @@ mod tests {
                     "--gds=g.gds",
                     "--magic=m",
                     "--out=o.spice",
-                    "--pdk=gf180mcuD",
+                    &manifest_arg,
                 ])
                 .arg(format!("--cells={}", path.display()))
                 .output()

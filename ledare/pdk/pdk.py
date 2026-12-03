@@ -12,7 +12,8 @@ and tests read, are signoff.py's.
 from __future__ import annotations
 
 import functools
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -21,7 +22,7 @@ from ledare import parameters_pb2, units, units_pb2
 from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.literals import spelled
-from ledare.pdk import pdk_pb2
+from ledare.pdk import manifest_pb2, pdk_pb2
 from ledare.quantity import quantity
 from ledare.schematic import parts
 
@@ -42,6 +43,12 @@ class Pdk:
     """A PDK variant, as seen by block code."""
 
     descriptor: pdk_pb2.Pdk
+    _manifest: manifest_pb2.PdkManifest | None = field(
+        default=None, repr=False, compare=False, hash=False
+    )
+    _execroot: Path | None = field(
+        default=None, repr=False, compare=False, hash=False
+    )
 
     @property
     def name(self) -> str:
@@ -271,6 +278,110 @@ class DiodeClass:
         return parts.PdkDiode(d.cell, d.name, width_nm, length_nm)
 
 
+def _execroot_for_run(manifest_path: Path) -> Path | None:
+    """Under `bazel run` (where `BUILD_WORKING_DIRECTORY` is set), derives the
+    Bazel execution root from a resolved `bazel-bin/...` manifest path so that
+    `EXEC_PATH` manifests passed by a user still locate sibling outputs."""
+    if not os.environ.get("BUILD_WORKING_DIRECTORY"):
+        return None
+    resolved = manifest_path.resolve()
+    parts = resolved.parts
+    if "bazel-out" in parts:
+        idx = parts.index("bazel-out")
+        if idx > 0:
+            return Path(*parts[:idx])
+    return None
+
+
+def _resolve_manifest_path(
+    manifest: manifest_pb2.PdkManifest,
+    raw: str,
+    what: str,
+    *,
+    is_models_dir: bool = False,
+    execroot: Path | None = None,
+) -> Path:
+    if not raw:
+        raise FileNotFoundError(f"PDK manifest for {manifest.name!r} has no {what}")
+    if manifest.path_kind == manifest_pb2.PdkManifest.EXEC_PATH:
+        path = Path(raw)
+        if path.exists():
+            return path
+        if execroot is not None:
+            candidate = execroot / raw
+            if candidate.exists():
+                return candidate
+        raise FileNotFoundError(
+            f"{raw} ({what} of {manifest.name!r}) does not exist"
+        )
+    if manifest.path_kind == manifest_pb2.PdkManifest.RLOCATION_PATH:
+        files = runfiles.Create()
+        if is_models_dir:
+            # In runfiles-manifest mode (`--nobuild_runfile_links`), directory
+            # tree artifacts are indexed by files inside them (`<dir>/PDK_ROOT`)
+            # rather than the directory path alone.
+            marker = files.Rlocation(f"{raw}/PDK_ROOT") if files is not None else None
+            if marker is not None and Path(marker).exists():
+                return Path(marker).parent
+        located = files.Rlocation(raw) if files is not None else None
+        if located is None or not Path(located).exists():
+            raise FileNotFoundError(
+                f"{raw} ({what} of {manifest.name!r}) is not in the runfiles; "
+                "is the PDK file a dependency?"
+            )
+        return Path(located)
+    raise ValueError(
+        f"PDK manifest for {manifest.name!r} has unknown path_kind {manifest.path_kind}"
+    )
+
+
+def from_manifest(path: Path) -> Pdk:
+    """Loads a PDK from a compiled `ledare.PdkManifest` `.binpb`."""
+    manifest = manifest_pb2.PdkManifest.FromString(path.read_bytes())
+    execroot = _execroot_for_run(path)
+    descriptor_path = _resolve_manifest_path(
+        manifest, manifest.descriptor, "descriptor", execroot=execroot
+    )
+    descriptor = pdk_pb2.Pdk.FromString(descriptor_path.read_bytes())
+    return Pdk(descriptor, _manifest=manifest, _execroot=execroot)
+
+
+def manifest_of(pdk: Pdk) -> manifest_pb2.PdkManifest:
+    """The manifest attached to `pdk`, or raises FileNotFoundError if `pdk` was
+    constructed without one."""
+    if pdk._manifest is None:
+        raise FileNotFoundError(
+            f"{pdk.name!r} has no PDK manifest; load it with pdk.from_manifest "
+            "(or ledare.pdk.testing.load in tests)"
+        )
+    return pdk._manifest
+
+
+def resolve(
+    pdk: Pdk, raw: str, what: str, *, is_models_dir: bool = False
+) -> Path:
+    """Resolves `raw`, a path recorded in `pdk`'s manifest, according to the
+    manifest's `path_kind`."""
+    return _resolve_manifest_path(
+        manifest_of(pdk),
+        raw,
+        what,
+        is_models_dir=is_models_dir,
+        execroot=pdk._execroot,
+    )
+
+
+def cell_devices_path(pdk: Pdk) -> Path:
+    """The compiled `ledare.CellDevices` `.binpb` file for `pdk`.
+
+    For framework code only: block code must not read files.
+    """
+    manifest = manifest_of(pdk)
+    return _resolve_manifest_path(
+        manifest, manifest.cell_devices, "cell_devices", execroot=pdk._execroot
+    )
+
+
 def _runfile(path: str, *, own: bool = False) -> Path:
     files = runfiles.Create()
     if own:
@@ -324,6 +435,10 @@ def root(pdk: Pdk) -> Path:
 
     For framework code only: block code must not read files.
     """
+    if pdk._manifest is not None:
+        return _resolve_manifest_path(
+            pdk._manifest, pdk._manifest.root, "root", execroot=pdk._execroot
+        ).parent
     return _runfile(f"{pdk.descriptor.family}/PDK_ROOT").parent
 
 
@@ -334,6 +449,14 @@ def models_root(pdk: Pdk) -> Path:
 
     For framework code only: block code must not read files.
     """
+    if pdk._manifest is not None:
+        return _resolve_manifest_path(
+            pdk._manifest,
+            pdk._manifest.models_root,
+            "models_root",
+            is_models_dir=True,
+            execroot=pdk._execroot,
+        )
     return _runfile(f"ledare/pdk/{pdk.name}_models/PDK_ROOT", own=True).parent
 
 
@@ -345,4 +468,12 @@ def mismatch_root(pdk: Pdk) -> Path:
 
     For framework code only: block code must not read files.
     """
+    if pdk._manifest is not None:
+        return _resolve_manifest_path(
+            pdk._manifest,
+            pdk._manifest.mismatch_models_root,
+            "mismatch_models_root",
+            is_models_dir=True,
+            execroot=pdk._execroot,
+        )
     return _runfile(f"ledare/pdk/{pdk.name}_mismatch_models/PDK_ROOT", own=True).parent

@@ -26,7 +26,7 @@ load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "estimates_of", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
@@ -4139,10 +4139,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         name = dut,
         testonly = True,
         main_module = dut_module,
-        deps = [schematic, Label("//ledare/pdk:" + pdk + "_descriptor"), Label("//ledare/spec/dut")] + [
-            Label("//ledare/pdk:%s_%s" % (pdk, estimate))
-            for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
-        ] + process_libraries + dut_deps,
+        deps = [schematic, Label("//ledare/spec/dut")] + process_libraries + dut_deps,
         tags = ["manual"],
         visibility = _package_default(),
     )
@@ -7718,19 +7715,12 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
 
     # An image of the layout, for people and agents to look at. Built
     # only on request, also if the block fails its checks.
-    render = Label("//ledare/view/layout:render")
-    native.genrule(
+    _layout_render(
         name = name + "_render",
         testonly = testonly,
-        srcs = [gds],
-        outs = [name + ".png"],
-        cmd = " ".join([
-            "$(execpath %s)" % render,
-            "--gds=$<",
-            "--pdk=" + pdk,
-            "--out=$@",
-        ]),
-        tools = [render],
+        gds = gds,
+        layout = layout,
+        out = name + ".png",
         tags = ["manual"],
         visibility = private,
     )
@@ -7988,10 +7978,46 @@ def _tested_cells(children, pdk):
         fail("a block's children are nested more than 100 deep")
     return found
 
+def _layout_render_impl(ctx):
+    pdk_info = ctx.attr.layout[LedareLayoutInfo].pdk_info
+    out = ctx.outputs.out
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._render[DefaultInfo].files_to_run,
+        args = [
+            "--gds=" + ctx.file.gds.path,
+            "--pdk-manifest=" + pdk_info.manifest.path,
+            "--out=" + out.path,
+        ],
+        inputs = depset(
+            [ctx.file.gds, pdk_info.manifest, pdk_info.descriptor],
+            transitive = [pdk_info.layer_properties],
+        ),
+        outputs = [out],
+        mnemonic = "LedareLayoutRender",
+        progress_message = "Rendering layout %{label}",
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_layout_render = rule(
+    implementation = _layout_render_impl,
+    attrs = {
+        "gds": attr.label(mandatory = True, allow_single_file = [".gds"]),
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "out": attr.output(mandatory = True),
+        "_render": attr.label(
+            default = Label("//ledare/view/layout:render"),
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
 def _matching_origins_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
+    pdk_info = info.pdks[pdk]
     parameters_file = info.parameters_files[pdk]
     check_layout(info)
 
@@ -8007,11 +8033,11 @@ def _matching_origins_impl(ctx):
             "origins",
             "--generator=" + info.generator.path,
             "--parameters-file=" + parameters_file.path,
-            "--pdk=" + pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
         ] + others.args + [
             "--origins=" + origins.path,
         ],
-        inputs = depset([info.generator, parameters_file] + others.files).to_list(),
+        inputs = depset([info.generator, parameters_file, pdk_info.manifest, pdk_info.descriptor] + others.files).to_list(),
         outputs = [origins],
         mnemonic = "LedareMatchingOrigins",
         progress_message = "Finding whose code the modules of %{label} are",
@@ -8159,7 +8185,6 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
         (`_block_checks`).
     """
     private = _private()
-    descriptor = Label("//ledare/pdk:" + pdk + "_descriptor")
 
     # The origins' program, which imports the block's code, by whose layout
     # it builds the schematic, to say whose code each module that it places
@@ -8169,7 +8194,7 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
         name = name + "_origins_tool",
         testonly = True,
         main_module = "ledare.signoff.matching.matching_origins",
-        deps = [Label("//ledare/signoff/matching:matching_origins"), block, descriptor],
+        deps = [Label("//ledare/signoff/matching:matching_origins"), block],
         tags = ["manual"],
         visibility = private,
     )
@@ -9548,6 +9573,12 @@ def _golden_arguments_impl(ctx):
             ", ".join(ctx.attr.processes),
         ))
     files = {pdk: info.parameters_files[pdk] for pdk in ctx.attr.processes}
+    pdk_manifest_args = []
+    pdk_runfiles = []
+    for pdk in ctx.attr.processes:
+        pdk_info = info.pdks[pdk]
+        pdk_manifest_args.append("--pdk-manifest=%s=%s" % (pdk, _rlocationpath(ctx, pdk_info.runfiles_manifest)))
+        pdk_runfiles.extend([pdk_info.runfiles_manifest, pdk_info.descriptor])
     check_layout(info)
     rlocation = lambda file: _rlocationpath(ctx, file)
     own = _drawer_reference(info, rlocation)
@@ -9559,10 +9590,10 @@ def _golden_arguments_impl(ctx):
     ] + _repository_arguments(ctx.label) + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in files.items()
-    ] + ["--changes=" + change for change in ctx.attr.changes] + placed.args + golden_args)
+    ] + pdk_manifest_args + ["--changes=" + change for change in ctx.attr.changes] + placed.args + golden_args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files.values() + golden + own.files + placed.files).merge_all(own.runfiles + placed.runfiles),
+        runfiles = ctx.runfiles(files = [out] + files.values() + pdk_runfiles + golden + own.files + placed.files).merge_all(own.runfiles + placed.runfiles),
     )]
 
 # A golden test's arguments, a file of them, one a line, which the test
@@ -9678,9 +9709,6 @@ def layout_golden_test(
         deps = [
             block,
             Label("//ledare/layout:block_golden"),
-        ] + [
-            Label("//ledare/pdk:" + pdk + "_descriptor")
-            for pdk in processes
         ],
         tags = ["layout_golden"],
     )
@@ -9751,11 +9779,12 @@ def _children_arguments_impl(ctx):
     target = ctx.attr.block
     info = target[LedareBlockInfo]
     check_process(info, pdk)
-    files = [info.parameters_files[pdk]]
+    pdk_info = info.pdks[pdk]
+    files = [info.parameters_files[pdk], pdk_info.runfiles_manifest, pdk_info.descriptor]
     args = [
         "--block=" + info.block,
         "--generator=" + _rlocationpath(ctx, info.generator),
-        "--pdk=" + pdk,
+        "--pdk-manifest=" + _rlocationpath(ctx, pdk_info.runfiles_manifest),
         "--parameters-file=" + _rlocationpath(ctx, files[0]),
     ]
     files.append(info.generator)
@@ -9856,7 +9885,6 @@ def _children_test(name, block, pdk, spec_libraries = [], test_tags = []):
         deps = [
             block,
             Label("//ledare:children_run"),
-            Label("//ledare/pdk:" + pdk + "_descriptor"),
         ] + spec_libraries,
         tags = test_tags,
         visibility = _package_default(),

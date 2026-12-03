@@ -73,21 +73,36 @@ def coefficients(
     what ngspice simulated holds each instance (ledare/sim/readback.py):
     of `parts`, the estimates that a program loaded (`load`), or without,
     of the parts that hold their coefficients alone, which the copies of
-    the models write into the PDK's subcircuits, from their libraries
-    (`//ledare/pdk:<pdk>_<name>_coefficients`, on which the PDK's own
-    library depends), which must be in the runfiles."""
-    loaded = _coefficients(pdk.name) if parts is None else parts
+    the models write into the PDK's subcircuits, from `pdk`'s manifest."""
+    if parts is not None:
+        loaded: Sequence[estimate_part_pb2.EstimatePart] = parts
+    elif pdk._manifest is not None:
+        loaded = tuple(
+            estimate_part_pb2.EstimatePart.FromString(path.read_bytes())
+            for path in coefficient_files(pdk)
+        )
+    else:
+        loaded = _coefficients(pdk.name)
     stresses = {part.name: part.stress for part in loaded}
     return {cell: found for cell, (_, found) in cells(pdk, stresses).items()}
 
 
-def coefficient_files(name: str) -> list[Path]:
-    """The files of the parts of the PDK `name`'s estimates of a finger's
-    stress that hold their coefficients alone, in their estimates' names'
-    order, from their libraries (`//ledare/pdk:<pdk>_<name>_coefficients`),
-    which must be in the runfiles: what a pool's action gives sign-off's
-    planners and readers (`--stress-coefficients`), as a program in process
-    gives them too (ledare/signoff/local_pool.py)."""
+def coefficient_files(pdk: pdk_lib.Pdk | str) -> list[Path]:
+    """The files of the parts of `pdk`'s estimates of a finger's stress that
+    hold their coefficients alone, in their estimates' names' order."""
+    if isinstance(pdk, pdk_lib.Pdk):
+        if pdk._manifest is not None:
+            return [
+                pdk_lib.resolve(
+                    pdk,
+                    pdk._manifest.stress_coefficients[estimate],
+                    f"stress coefficients for {estimate}",
+                )
+                for estimate in sorted(pdk._manifest.stress_coefficients)
+            ]
+        name = pdk.name
+    else:
+        name = pdk
     found = []
     files = runfiles.Create()
     for estimate, listed in sorted(LISTED.items()):

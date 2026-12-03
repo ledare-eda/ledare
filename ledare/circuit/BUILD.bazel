@@ -159,9 +159,7 @@ py_library(
         ":external_spice_probe_py_pb2",
         "//ledare:runfiles",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -189,6 +187,7 @@ py_test(
         ":external_spice_parity",
         "//ledare:runfiles",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )

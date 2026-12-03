@@ -13,6 +13,7 @@ import gdstk
 import klayout.lay as klay
 
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.view.layout import render
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -44,7 +45,12 @@ class RenderTest(unittest.TestCase):
 
     def _render(self, *args: str) -> Path:
         out = self.dir / "images" / "layout.png"
-        argv = [f"--gds={self.gds}", "--pdk=sky130A", f"--out={out}", *args]
+        argv = [
+            f"--gds={self.gds}",
+            f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
+            f"--out={out}",
+            *args,
+        ]
         self.assertEqual(render.main(argv), 0)
         return out
 
@@ -73,7 +79,7 @@ class RenderTest(unittest.TestCase):
             self._render("--cell=top", "--size=0")
 
     def test_pin_visibility_preserves_all_other_layer_properties(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         view = klay.LayoutView()
         view.load_layout(str(self.gds), True)
         view.load_layer_props(
@@ -107,7 +113,7 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(ET.tostring(expected), ET.tostring(ET.parse(after).getroot()))
 
     def test_gf180_pin_shapes_are_visible_in_the_cli_render(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         pin = next(
             layer.pin for layer in pdk.descriptor.layout.layers if layer.HasField("pin")
         )
@@ -126,7 +132,12 @@ class RenderTest(unittest.TestCase):
         self.assertNotEqual(hidden.read_bytes(), visible.read_bytes())
         self.assertEqual(
             render.main(
-                [f"--gds={gds}", "--pdk=gf180mcuD", f"--out={cli}", "--size=100"]
+                [
+                    f"--gds={gds}",
+                    f"--pdk-manifest={pdk_testing.manifest_path('gf180mcuD')}",
+                    f"--out={cli}",
+                    "--size=100",
+                ]
             ),
             0,
         )

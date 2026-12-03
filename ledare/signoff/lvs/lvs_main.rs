@@ -6,10 +6,11 @@
 //! (proposals/done/layout_in_rust.md, step 11a):
 //!
 //!     lvs_program report --gds=<path> --spice=<path>
-//!         (--pdk=<pdk> | --descriptor=<path>) --magic=<path> --netgen=<path>
-//!         --report=<lvs_report.binpb> --netgen_report=<path>
-//!         [--workdir=<path>]
-//!     lvs_program extract --gds=<path> (--pdk=<pdk> | --descriptor=<path>)
+//!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
+//!         --magic=<path> --netgen=<path> --report=<lvs_report.binpb>
+//!         --netgen_report=<path> [--workdir=<path>]
+//!     lvs_program extract --gds=<path>
+//!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
 //!         --magic=<path> --workdir=<path>
 //!
 //! `report` compares the top cell of the GDS with the subcircuit of its
@@ -26,18 +27,15 @@
 //! bytes, and a script whose paths' bytes aren't UTF-8 refused as Python
 //! refused to write it.
 //!
-//! The PDK's descriptor is the file `--descriptor`, as a sweep and the
-//! tests give the one that they hold, or `--pdk`'s in its runfiles,
-//! `ledare/pdk/<pdk>.binpb`, as the action gives it; its files are in the
-//! runfiles, found as a Python program finds its own (`eda::Runfiles`), its
-//! root the directory of `<family>/PDK_ROOT`. What it fails with it
-//! writes to stderr, `<class>: <words>`, the class by its traceback's name,
-//! and exits 1, for ledare/signoff/programs.py to raise again. Its command
-//! line is read by the sign-off programs' parser (`signoff_command`): each
-//! option exactly `--option=value`, once, a path as the system gives it and
-//! the PDK's name UTF-8 and not empty, and `--pdk` or `--descriptor`, one; a line that it
-//! doesn't read ends it with its usage and why, `lvs_program ...: error:
-//! ...`, and status 2.
+//! The PDK's descriptor and root are resolved from `--pdk-manifest` (a binary
+//! `ledare.PdkManifest`), or given directly by `--descriptor` and
+//! `--pdk-root`. What it fails with it writes to stderr, `<class>: <words>`,
+//! the class by its traceback's name, and exits 1, for ledare/signoff/programs.py
+//! to raise again. Its command line is read by the sign-off programs' parser
+//! (`signoff_command`): each option exactly `--option=value`, once, a path as
+//! the system gives it, and `--pdk-manifest` or `--descriptor` with
+//! `--pdk-root`; a line that it doesn't read ends it with its usage and why,
+//! `lvs_program ...: error: ...`, and status 2.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -45,8 +43,11 @@ use std::path::{Path, PathBuf};
 use buffa::Message;
 use eda::{Failure, Raised};
 use lvs::Tools;
+use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use pdk_rust_proto::ledare::Pdk;
-use signoff_command::{Arguments, Help, Option_, Program, Refused, Stored, Style, parse_with};
+use signoff_command::{
+    Arguments, Help, Option_, Program, Refused, Stored, Style, parse_with, refusal,
+};
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
@@ -67,18 +68,19 @@ const STYLE: Style = Style {
     stored: Stored::Once,
 };
 
-/// `command`'s options, the PDK's name a text and the rest paths:
-/// `report`'s the GDS and the netlist, the PDK by its name or its
-/// descriptor's file, the tools, the reports and the working directory;
-/// `extract`'s the GDS, the PDK, Magic and the working directory, required.
+/// `command`'s options, all paths: `report`'s the GDS and the netlist, the PDK
+/// by its manifest or its descriptor and root, the tools, the reports and the
+/// working directory; `extract`'s the GDS, the PDK, Magic and the working
+/// directory, required.
 fn options(command: &str) -> Vec<Option_> {
     let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
-    let pdk = || Option_::stored("--pdk", false).nonempty().one_of("pdk");
+    let manifest = || path("--pdk-manifest", false).nonempty().one_of("pdk");
     if command == "extract" {
         return vec![
             path("--gds", true),
-            pdk(),
+            manifest(),
             path("--descriptor", false).one_of("pdk"),
+            path("--pdk-root", false),
             path("--magic", true),
             path("--workdir", true),
         ];
@@ -86,8 +88,9 @@ fn options(command: &str) -> Vec<Option_> {
     vec![
         path("--gds", true),
         path("--spice", true),
-        pdk(),
+        manifest(),
         path("--descriptor", false).one_of("pdk"),
+        path("--pdk-root", false),
         path("--magic", true),
         path("--netgen", true),
         path("--report", true),
@@ -96,10 +99,29 @@ fn options(command: &str) -> Vec<Option_> {
     ]
 }
 
-/// The command line `argv` (`signoff_command`), of one of `--pdk` and
-/// `--descriptor`; why not, as the program refuses it.
+/// The command line `argv` (`signoff_command`), of `--pdk-manifest` or
+/// `--descriptor` with `--pdk-root`; why not, as the program refuses it.
 fn arguments(argv: &[OsString]) -> Result<Arguments, Refused> {
-    parse_with("lvs_program", LVS, STYLE, argv)
+    let given = parse_with("lvs_program", LVS, STYLE, argv)?;
+    if given.given("--pdk-manifest") && given.given("--pdk-root") {
+        return Err(refusal(
+            "lvs_program",
+            LVS,
+            STYLE,
+            &given.command,
+            "--pdk-root cannot be combined with --pdk-manifest".to_string(),
+        ));
+    }
+    if given.given("--descriptor") && !given.given("--pdk-root") {
+        return Err(refusal(
+            "lvs_program",
+            LVS,
+            STYLE,
+            &given.command,
+            "missing --pdk-root".to_string(),
+        ));
+    }
+    Ok(given)
 }
 
 /// Why the program stopped: a tool, what Python raised, or another's
@@ -121,15 +143,14 @@ impl From<Raised> for Stop {
     }
 }
 
-/// The file of the runfiles at `path`, a path under their root, where one
-/// is there; else the FileNotFoundError that pdk.py raised.
-fn runfile(files: &eda::Runfiles, path: &str) -> Result<PathBuf, Stop> {
-    match files.rlocation(path) {
-        Some(found) if found.exists() => Ok(found),
-        _ => Err(Stop::from(Raised {
+fn manifest_stop(error: ManifestError) -> Stop {
+    match error {
+        ManifestError::Io(path, io_err) => Stop::from(eda::os_raised(&io_err, &path)),
+        ManifestError::NotFound(words) => Stop::from(Raised {
             class: "FileNotFoundError",
-            words: format!("{path} is not in the runfiles; is the PDK a dependency?"),
-        })),
+            words,
+        }),
+        other => Stop::Other(other.to_string()),
     }
 }
 
@@ -165,14 +186,17 @@ fn workdir(given: Option<&OsStr>) -> Result<Workdir, Raised> {
 }
 
 fn run(given: &Arguments) -> Result<(), Stop> {
-    let files = eda::Runfiles::of_program(OWN).map_err(Stop::Other)?;
-    let descriptor = match (given.path("--descriptor"), given.path("--pdk")) {
-        (Some(path), _) => PathBuf::from(path),
-        (None, Some(name)) => runfile(
-            &files,
-            &ledare_runfiles::own_path(&format!("ledare/pdk/{}.binpb", eda::fs_str(name))),
-        )?,
-        (None, None) => unreachable!("the arguments require one"),
+    let (descriptor, pdk_root) = if let Some(manifest_path) = given.path("--pdk-manifest") {
+        let manifest = LoadedManifest::load(Path::new(manifest_path)).map_err(manifest_stop)?;
+        (
+            manifest.descriptor_path().map_err(manifest_stop)?,
+            manifest.root_dir().map_err(manifest_stop)?,
+        )
+    } else {
+        (
+            PathBuf::from(given.path("--descriptor").expect("required")),
+            PathBuf::from(given.path("--pdk-root").expect("required")),
+        )
     };
     let bytes = std::fs::read(&descriptor).map_err(|error| eda::os_raised(&error, &descriptor))?;
     let pdk = Pdk::decode_from_slice(&bytes).map_err(|error| {
@@ -181,20 +205,18 @@ fn run(given: &Arguments) -> Result<(), Stop> {
             eda::fs_str(descriptor.as_os_str())
         ))
     })?;
-    // As pdk.py's `root` gives it, the directory of a file of the
-    // runfiles, under their tree where they are a directory.
-    let pdk_root = runfile(&files, &format!("{}/PDK_ROOT", pdk.family))?
-        .parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| Stop::Other("the PDK's root has no directory".to_string()))?;
     // Not resolved: the wrappers find their tools in their runfiles, next
-    // to them.
+    // to them; and `pdk_root` is made absolute without resolving symlinks so
+    // Magic and netgen find it after changing into `workdir`.
+    let runfiles = eda::Runfiles::of_program(OWN)
+        .map(|files| files.variables().to_vec())
+        .unwrap_or_default();
     let path = |name: &str| given.path(name).map(Path::new);
     let tools = Tools {
         magic: eda::absolute(path("--magic").expect("required")),
         netgen: path("--netgen").map(eda::absolute).unwrap_or_default(),
-        runfiles: files.variables().to_vec(),
-        pdk_root,
+        runfiles,
+        pdk_root: eda::absolute(&pdk_root),
     };
     // A GDS whose path's bytes aren't UTF-8 is kept as given so Magic's Tcl
     // script refuses it on that path, even when a symlink leads to a UTF-8
@@ -275,10 +297,12 @@ mod tests {
         .map_err(|refused| refused.printed())
     }
 
-    const EXTRACT: &str = "usage: lvs_program extract --gds=GDS (--pdk=PDK | \
-                           --descriptor=DESCRIPTOR) --magic=MAGIC --workdir=WORKDIR\n";
-    const REPORT: &str = "usage: lvs_program report --gds=GDS --spice=SPICE (--pdk=PDK | \
-                          --descriptor=DESCRIPTOR) --magic=MAGIC --netgen=NETGEN \
+    const EXTRACT: &str = "usage: lvs_program extract --gds=GDS (--pdk-manifest=PDK_MANIFEST | \
+                           --descriptor=DESCRIPTOR) [--pdk-root=PDK_ROOT] --magic=MAGIC \
+                           --workdir=WORKDIR\n";
+    const REPORT: &str = "usage: lvs_program report --gds=GDS --spice=SPICE \
+                          (--pdk-manifest=PDK_MANIFEST | --descriptor=DESCRIPTOR) \
+                          [--pdk-root=PDK_ROOT] --magic=MAGIC --netgen=NETGEN \
                           --report=REPORT --netgen_report=NETGEN_REPORT [--workdir=WORKDIR]\n";
     const MAIN: &str = "usage: lvs_program {report,extract} ...\n";
 
@@ -287,34 +311,39 @@ mod tests {
         let found = given(&[
             b"extract",
             b"--gds=bad-\xff.gds",
-            b"--pdk=sky130A",
+            b"--pdk-manifest=m-\xfe.binpb",
             b"--magic=m",
             b"--workdir=w",
         ])
         .expect("read");
         assert_eq!(found.command, "extract");
         assert_eq!(found.path("--gds").unwrap().as_bytes(), b"bad-\xff.gds");
-        assert_eq!(found.one("--pdk"), "sky130A");
+        assert_eq!(
+            found.path("--pdk-manifest").unwrap().as_bytes(),
+            b"m-\xfe.binpb"
+        );
         let found = given(&[
             b"extract",
             b"--gds=g",
             b"--magic=m",
             b"--workdir=w",
             b"--descriptor=d.binpb",
+            b"--pdk-root=r",
         ])
         .expect("read");
         assert_eq!(found.path("--descriptor").unwrap(), "d.binpb");
+        assert_eq!(found.path("--pdk-root").unwrap(), "r");
     }
 
     #[test]
     fn a_command_line_that_it_doesnt_read_is_refused_in_two_lines() {
-        let cases: [(&[&[u8]], String); 12] = [
+        let cases: [(&[&[u8]], String); 13] = [
             (
-                &[b"extract", b"--gds=g", b"--pdk=p", b"--magic=m"],
+                &[b"extract", b"--gds=g", b"--pdk-manifest=m", b"--magic=m"],
                 format!("{EXTRACT}lvs_program extract: error: missing --workdir\n"),
             ),
             (
-                &[b"report", b"--gds=g", b"--pdk=p"],
+                &[b"report", b"--gds=g", b"--pdk-manifest=m"],
                 format!(
                     "{REPORT}lvs_program report: error: missing --spice, --magic, --netgen, \
                      --report, --netgen_report\n"
@@ -322,7 +351,9 @@ mod tests {
             ),
             (
                 &[b"extract", b"--gds=g", b"--magic=m", b"--workdir=w"],
-                format!("{EXTRACT}lvs_program extract: error: missing --pdk or --descriptor\n"),
+                format!(
+                    "{EXTRACT}lvs_program extract: error: missing --pdk-manifest or --descriptor\n"
+                ),
             ),
             (
                 &[
@@ -330,12 +361,36 @@ mod tests {
                     b"--gds=g",
                     b"--magic=m",
                     b"--workdir=w",
-                    b"--pdk=p",
+                    b"--pdk-manifest=m",
                     b"--descriptor=d",
                 ],
                 format!(
-                    "{EXTRACT}lvs_program extract: error: give one of --pdk and --descriptor, \
-                     not both\n"
+                    "{EXTRACT}lvs_program extract: error: give one of --pdk-manifest and \
+                     --descriptor, not both\n"
+                ),
+            ),
+            (
+                &[
+                    b"extract",
+                    b"--gds=g",
+                    b"--magic=m",
+                    b"--workdir=w",
+                    b"--descriptor=d",
+                ],
+                format!("{EXTRACT}lvs_program extract: error: missing --pdk-root\n"),
+            ),
+            (
+                &[
+                    b"extract",
+                    b"--gds=g",
+                    b"--magic=m",
+                    b"--workdir=w",
+                    b"--pdk-manifest=m",
+                    b"--pdk-root=r",
+                ],
+                format!(
+                    "{EXTRACT}lvs_program extract: error: --pdk-root cannot be combined with \
+                     --pdk-manifest\n"
                 ),
             ),
             (
@@ -343,7 +398,7 @@ mod tests {
                 format!("{EXTRACT}lvs_program extract: error: unexpected option \"--spice\"\n"),
             ),
             (
-                &[b"extract", b"--gds", b"g", b"--pdk=p"],
+                &[b"extract", b"--gds", b"g", b"--pdk-manifest=m"],
                 format!("{EXTRACT}lvs_program extract: error: --gds requires --gds=<value>\n"),
             ),
             (
@@ -356,15 +411,12 @@ mod tests {
                     b"--gds=g",
                     b"--magic=m",
                     b"--workdir=w",
-                    b"--pdk=",
+                    b"--pdk-manifest=",
                 ],
                 format!(
-                    "{EXTRACT}lvs_program extract: error: --pdk is empty: give --pdk=<value>\n"
+                    "{EXTRACT}lvs_program extract: error: --pdk-manifest is empty: give \
+                     --pdk-manifest=<value>\n"
                 ),
-            ),
-            (
-                &[b"extract", b"--pdk=\xff"],
-                format!("{EXTRACT}lvs_program extract: error: --pdk=\"\u{fffd}\" isn't UTF-8\n"),
             ),
             (
                 &[b"report", b"-h"],

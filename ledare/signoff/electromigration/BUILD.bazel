@@ -136,6 +136,7 @@ rust_test(
 # cells' networks: `bazel run` it into the file.
 rust_binary(
     name = "record_network_goldens",
+    testonly = True,
     srcs = [
         "network_cells.rs",
         "network_golden_cells.rs",

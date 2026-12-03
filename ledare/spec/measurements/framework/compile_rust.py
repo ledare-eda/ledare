@@ -22,6 +22,7 @@ from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
 from ledare.pdk import cell_devices_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import _compile
 from ledare.spec.measurements.protocol import ProtocolError
@@ -56,6 +57,7 @@ def _serialize_cell_devices(
     cell_devices: CellDevicesInput,
     compile_inputs: bytes,
     plans: bytes,
+    pdk: pdk_lib.Pdk | None = None,
 ) -> bytes | None:
     """Converts an explicit `cell_devices` argument to serialized
     `ledare.CellDevices` bytes, or lazily loads the PDK's runfile when
@@ -63,6 +65,8 @@ def _serialize_cell_devices(
     if cell_devices is None:
         if not _compile.needs_cell_devices(plans):
             return None
+        if pdk is not None and pdk._manifest is not None:
+            return pdk_lib.cell_devices_path(pdk).read_bytes()
         name = _compile.pdk_name(compile_inputs)
         if name is None:
             return None
@@ -88,19 +92,20 @@ def compile_bytes(
     *,
     read_back: str = _DEFAULT_READ_BACK,
     cell_devices: CellDevicesInput = None,
+    pdk: pdk_lib.Pdk | None = None,
     subset: bool = False,
 ) -> bytes:
     """Byte-in, byte-out Rust deck compilation for in-process runners.
 
-    Resolves `<pdk>_cell_devices.binpb` from Bazel runfiles only when
-    `cell_devices` is `None` and `plans` contains a `Noise` analysis. Raises
-    `ProtocolError` on invalid `read_back`, undecodable protobufs, or call-id
-    pairing failures, and `FileNotFoundError` if a required `cell_devices`
-    file is missing.
+    Resolves `<pdk>_cell_devices.binpb` from Bazel runfiles (or `pdk`'s
+    manifest when provided) only when `cell_devices` is `None` and `plans`
+    contains a `Noise` analysis. Raises `ProtocolError` on invalid
+    `read_back`, undecodable protobufs, or call-id pairing failures, and
+    `FileNotFoundError` if a required `cell_devices` file is missing.
     """
     try:
         cell_devices_bytes = _serialize_cell_devices(
-            cell_devices, compile_inputs, plans
+            cell_devices, compile_inputs, plans, pdk=pdk
         )
         return _compile.compile_bytes(
             compile_inputs,
@@ -119,6 +124,7 @@ def compile_responses(
     *,
     read_back: str = _DEFAULT_READ_BACK,
     cell_devices: CellDevicesInput = None,
+    pdk: pdk_lib.Pdk | None = None,
     subset: bool = False,
 ) -> protocol_pb2.Responses:
     """Compiles every planned response in `plans` against `compile_inputs` into
@@ -128,6 +134,7 @@ def compile_responses(
         plans.SerializeToString(deterministic=True),
         read_back=read_back,
         cell_devices=cell_devices,
+        pdk=pdk,
         subset=subset,
     )
     return protocol_pb2.Responses.FromString(compiled)

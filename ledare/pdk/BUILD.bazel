@@ -11,6 +11,7 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare:pdk.bzl", "pdk_test_catalog")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -217,11 +218,76 @@ filegroup(
     srcs = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
 )
 
+proto_library(
+    name = "manifest_proto",
+    srcs = ["manifest.proto"],
+    visibility = ["//visibility:public"],
+)
+
+py_proto_library(
+    name = "manifest_py_pb2",
+    deps = [":manifest_proto"],
+)
+
+buffa_rust_library(
+    name = "manifest_rust_proto",
+    ordered_maps = True,
+    proto = ":manifest_proto",
+)
+
+rust_library(
+    name = "manifest_rust",
+    srcs = ["manifest.rs"],
+    crate_name = "pdk_manifest",
+    edition = RUST_EDITION,
+    deps = [
+        ":manifest_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "manifest_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":manifest_rust",
+    edition = RUST_EDITION,
+)
+
+pdk_test_catalog(
+    name = "test_catalog",
+    testonly = True,
+    pdks = {
+        "gf180mcuD": "//pdks/gf180mcuD",
+        "sky130A": "//pdks/sky130A",
+    },
+)
+
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    data = [":test_catalog"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":manifest_py_pb2",
+        ":pdk",
+        "//ledare:runfiles",
+        "//pdks/gf180mcuD:test_library",
+        "//pdks/sky130A:test_library",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_library(
     name = "pdk",
     srcs = ["pdk.py"],
     visibility = ["//visibility:public"],
     deps = [
+        ":manifest_py_pb2",
         "//ledare:literals",
         "//ledare:parameters_py_pb2",
         "//ledare:runfiles",

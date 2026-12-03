@@ -47,6 +47,7 @@ def extract_parasitics(
     arguments = [
         "--gds={gds}",
         "--descriptor={descriptor}",
+        "--pdk-root={pdk_root}",
         "--magic={magic}",
         "--workdir={workdir}",
         "--out={out}",
@@ -54,6 +55,7 @@ def extract_parasitics(
     inputs: dict[str, bytes | Path] = {
         "gds": gds,
         "descriptor": pdk.descriptor.SerializeToString(),
+        "pdk_root": pdk_lib.root(pdk),
         "magic": magic,
         "workdir": workdir,
     }

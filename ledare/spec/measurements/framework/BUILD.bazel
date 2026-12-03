@@ -178,6 +178,7 @@ py_library(
     deps = [
         ":compile_extension",
         "//ledare:runfiles",
+        "//ledare/pdk",
         "//ledare/pdk:cell_devices_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",

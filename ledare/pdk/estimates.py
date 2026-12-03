@@ -153,6 +153,20 @@ def load(
             f"no estimate is named {', '.join(unknown)} here: ESTIMATES in "
             "ledare/listing.bzl names each, with what it fills"
         )
+    if not whole and pdk._manifest is not None:
+        manifest = pdk._manifest
+        return [
+            parsed(
+                pdk.name,
+                name,
+                pdk_lib.resolve(
+                    pdk, manifest.estimate_read_files[name], f"estimate {name}"
+                ).read_bytes(),
+                message,
+            )
+            for name in names
+            if name in manifest.estimate_read_files
+        ]
     return [
         parsed(pdk.name, name, _file(pdk.name, name, whole), message)
         for name in names

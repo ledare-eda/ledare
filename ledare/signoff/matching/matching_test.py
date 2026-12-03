@@ -41,6 +41,7 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.intents import (
@@ -2530,7 +2531,7 @@ class MainTest(unittest.TestCase):
                     "origins",
                     f"--generator={__name__}:holder",
                     f"--parameters-file={empty}",
-                    f"--pdk={pdk.name}",
+                    f"--pdk-manifest={pdk_testing.manifest_path(pdk.name)}",
                     *(a for a in given if a.startswith("--other=")),
                     f"--origins={origins}",
                 ]

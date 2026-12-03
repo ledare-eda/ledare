@@ -1117,6 +1117,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:testing",
         "//ledare/signoff/voltages:voltages_program",
         "//third_party/python:protobuf",
     ],
@@ -1902,6 +1903,7 @@ py_library(
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers_py_pb2",
@@ -1932,10 +1934,12 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -1956,6 +1960,7 @@ alias(
 # as it does carry.
 py_library(
     name = "estimated",
+    testonly = True,
     deps = [
         "//ledare/pdk:%s_%s" % (pdk, estimate)
         for pdk in PDKS
@@ -1969,6 +1974,7 @@ py_library(
 # one's command line.
 py_library(
     name = "planned",
+    testonly = True,
     deps = [
         "//ledare/pdk:%s_%s" % (pdk, estimate)
         for pdk in PDKS

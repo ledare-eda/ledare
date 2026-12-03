@@ -94,7 +94,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -375,6 +375,7 @@ def entries(
     parameters: dict[str, Message],
     unrecognised: list[str] | None = None,
     *,
+    pdks: Mapping[str, pdk_lib.Pdk],
     changes: Sequence[str] = (),
     shard: Shard = Shard(),
     children: Sequence[ChildLayout] = (),
@@ -399,7 +400,11 @@ def entries(
                 f"{pdk_name}'s parameters have no ledare.MosfetSize field for "
                 f"the changes ({', '.join(changes)}) to vary"
             )
-        pdk = pdk_lib.load(pdk_name)
+        if pdk_name not in pdks:
+            raise KeyError(
+                f"no PDK loaded for {pdk_name!r}; pass --pdk-manifest={pdk_name}=<rlocation>"
+            )
+        pdk = pdks[pdk_name]
         if not changes:
             pending.append(
                 functools.partial(
@@ -504,6 +509,13 @@ def main(argv: Sequence[str]) -> None:
         help="pdk=rlocation",
     )
     p.add_argument(
+        "--pdk-manifest",
+        action="append",
+        default=[],
+        dest="pdk_manifests",
+        help="pdk=rlocation",
+    )
+    p.add_argument(
         "--changes",
         action="append",
         default=[],
@@ -543,10 +555,15 @@ def main(argv: Sequence[str]) -> None:
             generator.schematic.parameters_type,
             rlocation,
         )
+    loaded_pdks: dict[str, pdk_lib.Pdk] = {}
+    for arg in args.pdk_manifests:
+        name, _, rlocation = arg.partition("=")
+        loaded_pdks[name] = pdk_lib.from_manifest(_runfile(rlocation))
     drawn = entries(
         generator,
         params,
         unrecognised,
+        pdks=loaded_pdks,
         changes=args.changes,
         shard=shard,
         children=child_cells.child_layouts(

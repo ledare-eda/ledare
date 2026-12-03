@@ -163,7 +163,7 @@ def main(argv: Sequence[str]) -> int:
     for flag in ("--generator", "--block", "--descriptors", "--cells", "--process"):
         parser.add_argument(flag)
     for flag in (
-        "--pdk",
+        "--pdk-manifest",
         "--parameters-file",
         "--requirements-file",
         "--requirements-type",
@@ -174,9 +174,9 @@ def main(argv: Sequence[str]) -> int:
         parser.add_argument(flag, required=True)
     parser.add_argument("--taken-estimates", action="append", default=[])
     args = parser.parse_args(argv)
-    if args.pdk != "sky130A":
-        parser.error(f"--pdk={args.pdk}: the sensitivity circuit is sky130A's")
-    pdk = pdk_lib.load(args.pdk)
+    pdk = pdk_lib.from_manifest(Path(args.pdk_manifest))
+    if pdk.name != "sky130A":
+        parser.error(f"--pdk-manifest={args.pdk_manifest}: the sensitivity circuit is sky130A's, not {pdk.name}'s")
     params = parameters.read_file(
         Path(args.parameters_file), MillerOtaParameters, args.parameters_file
     )

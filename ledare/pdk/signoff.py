@@ -65,6 +65,9 @@ def file_of(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     """`pdk`'s sign-off file alone, as a program that reads it whole is
     given it (the diode bias's, signoff/pool_program.py), which `load`
     merges with the descriptor's answers."""
+    if pdk._manifest is not None:
+        path = pdk_lib.resolve(pdk, pdk._manifest.signoff, "signoff")
+        return signoff_pb2.Signoff.FromString(path.read_bytes())
     return _file(pdk.name)
 
 
@@ -74,4 +77,4 @@ def load(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     that depends on `//ledare/pdk:<name>_signoff` has (`whole`). For the
     checks and tests that read them: a program that draws or simulates
     reads only the descriptor's, `pdk.descriptor.signoff`."""
-    return whole(pdk.descriptor, _file(pdk.name))
+    return whole(pdk.descriptor, file_of(pdk))
