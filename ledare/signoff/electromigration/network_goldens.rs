@@ -32,6 +32,10 @@ pub const GOLDENS: &[(&str, &str)] = &[
     ),
     (
         "corner",
-        "Electromigration(\"n's m2 shapes (0, 0)-(1.5, 10) um and (1.2, 9.7)-(11.2, 11.2) um overlap only at a corner, over (1.2, 9.7)-(1.5, 10) um, where the metal narrows to 0.424 um across the overlap's diagonal, narrower than either, which the check's cross-sections don't measure: draw them to overlap across one's whole width\")",
+        "24ec022e53d1c266dc2d5c3654fd7825ef3aced90f98cd082576400d0e1bab49",
+    ),
+    (
+        "corner, rising",
+        "afe641f239a52b685aabc7a36675ec6beb65e88fd6737c14d40bcfd585798eb4",
     ),
 ];

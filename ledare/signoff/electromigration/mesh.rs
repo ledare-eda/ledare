@@ -6,9 +6,11 @@
 //! through every shape's edge and every edge of the cuts that join it to
 //! another layer, refined within bounds of size and aspect; the faces
 //! between neighbouring cells; and the cross-sections, the runs of faces
-//! along each grid line from edge to edge of the union. Each float is the
-//! one that mesh.py computed: its ints' arithmetic exact, each division of
-//! two ints correctly rounded, and each float operation in its order.
+//! along each grid line from edge to edge of the union, plus diagonal cuts
+//! between opposing concave corners where the union narrows diagonally.
+//! Each float is the one that mesh.py computed: its ints' arithmetic exact,
+//! each division of two ints correctly rounded, and each float operation in
+//! its order.
 //!
 //! Where mesh.py's arithmetic raised, the mesh raises as it did (`Raised`):
 //! a count of lines or cells that isn't finite, as `math.ceil` refused it,
@@ -17,7 +19,9 @@
 //! the mesh refuses a count past its bounds (`MOST_LINES`, `MOST_CELLS`,
 //! `MOST_BLOCKS`) before it allocates, with a MemoryError.
 
-use std::collections::BTreeMap;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
 use geometry::Rect;
 
@@ -51,15 +55,79 @@ impl Axis {
     }
 }
 
-/// A cross-section's run: its line's axis and place, its span, and its
-/// faces.
+/// The geometry of a cross-section: either a maximal span along a grid line,
+/// or a diagonal cut between two opposing concave corners of the union.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Span {
+    /// Along a grid line: `X` for `x = at`, `y` in `[low, high]`; `Y` for
+    /// `y = at`, `x` in `[low, high]`.
+    Axis {
+        axis: Axis,
+        at: f64,
+        low: f64,
+        high: f64,
+    },
+    /// Across a diagonal between two opposing concave corners `(x0, y0)` and
+    /// `(x1, y1)`, with `x0 < x1` and `y0 != y1`.
+    Diagonal { x0: f64, y0: f64, x1: f64, y1: f64 },
+}
+
+impl Span {
+    /// The length of the cross-section in nm.
+    pub fn length(self) -> f64 {
+        match self {
+            Span::Axis { low, high, .. } => high - low,
+            Span::Diagonal { x0, y0, x1, y1 } => portable_hypot::hypot(&[x1 - x0, y1 - y0]),
+        }
+    }
+
+    /// The midpoint of the cross-section in nm.
+    pub fn middle(self) -> (f64, f64) {
+        match self {
+            Span::Axis {
+                axis: Axis::X,
+                at,
+                low,
+                high,
+            } => (at, (low + high) / 2.0),
+            Span::Axis {
+                axis: Axis::Y,
+                at,
+                low,
+                high,
+            } => ((low + high) / 2.0, at),
+            Span::Diagonal { x0, y0, x1, y1 } => ((x0 + x1) / 2.0, (y0 + y1) / 2.0),
+        }
+    }
+
+    /// Sort key keeping `Axis::X` then `Axis::Y` in their original order,
+    /// followed by `Diagonal` sections.
+    pub fn sort_key(self) -> (u8, f64, f64, f64, f64) {
+        match self {
+            Span::Axis {
+                axis: Axis::X,
+                at,
+                low,
+                ..
+            } => (0, at, low, 0.0, 0.0),
+            Span::Axis {
+                axis: Axis::Y,
+                at,
+                low,
+                ..
+            } => (1, at, low, 0.0, 0.0),
+            Span::Diagonal { x0, y0, x1, y1 } => (2, x0, y0, x1, y1),
+        }
+    }
+}
+
+/// A cross-section's run: its span, and each face with its sign (+1 where
+/// the face's `a -> b` crosses in the section's positive direction, -1 where
+/// `b -> a` does).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
-    pub axis: Axis,
-    pub at: f64,
-    pub low: f64,
-    pub high: f64,
-    pub faces: Vec<usize>,
+    pub span: Span,
+    pub faces: Vec<(usize, i8)>,
 }
 
 /// A block of the grid inside the union: its first cell and how many
@@ -344,6 +412,7 @@ pub fn meshed(
             divided_blocks.push((i, j, p as usize, q as usize));
         }
     }
+    let diagonals = find_diagonals(&x_edges, &y_edges, &xs, &ys, &inside, columns, rows);
     drop(inside);
     let mut mesh = Mesh {
         xs,
@@ -351,6 +420,8 @@ pub fn meshed(
         cells: Vec::with_capacity(cells as usize),
         ..Mesh::default()
     };
+    let track = !diagonals.is_empty();
+    let mut block_internal: HashMap<(usize, usize), Range<usize>> = HashMap::new();
     for (i, j, p, q) in divided_blocks {
         let (xs, ys) = (&mesh.xs, &mesh.ys);
         let (x, y) = (xs[i], ys[j]);
@@ -367,6 +438,7 @@ pub fn meshed(
                 ]);
             }
         }
+        let face_start = mesh.a.len();
         for s in 0..p {
             for t in 0..q {
                 let k = first + s * q + t;
@@ -378,9 +450,14 @@ pub fn meshed(
                 }
             }
         }
+        if track && face_start < mesh.a.len() {
+            block_internal.insert((i, j), face_start..mesh.a.len());
+        }
     }
     // The runs of faces along each grid line, by (axis, line).
     let mut runs: BTreeMap<(Axis, usize), Vec<Along>> = BTreeMap::new();
+    let mut right_faces: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    let mut above_faces: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
     let blocks: Vec<((usize, usize), Block)> = mesh.blocks.iter().map(|(k, v)| (*k, *v)).collect();
     for ((i, j), Block { first, p, q }) in blocks {
         if let Some(right) = mesh.blocks.get(&(i + 1, j)).copied() {
@@ -394,7 +471,11 @@ pub fn meshed(
             let right_cells: Vec<Stretch> = (0..right.q)
                 .map(|t| (right.first + t, low, high, right.q, t))
                 .collect();
-            for (face, low, high) in overlaps(&mut mesh, &left, &right_cells, gap) {
+            let built = overlaps(&mut mesh, &left, &right_cells, gap);
+            if track {
+                right_faces.insert((i, j), built.iter().map(|&(f, _, _)| f).collect());
+            }
+            for (face, low, high) in built {
                 runs.entry((Axis::X, i + 1))
                     .or_default()
                     .push((low, high, face));
@@ -411,7 +492,11 @@ pub fn meshed(
             let upper: Vec<Stretch> = (0..above.p)
                 .map(|s| (above.first + s * above.q, low, high, above.p, s))
                 .collect();
-            for (face, low, high) in overlaps(&mut mesh, &lower, &upper, gap) {
+            let built = overlaps(&mut mesh, &lower, &upper, gap);
+            if track {
+                above_faces.insert((i, j), built.iter().map(|&(f, _, _)| f).collect());
+            }
+            for (face, low, high) in built {
                 runs.entry((Axis::Y, j + 1))
                     .or_default()
                     .push((low, high, face));
@@ -440,16 +525,479 @@ pub fn meshed(
         }
         mesh.sections.push(run(axis, place, &span));
     }
+    for diag in diagonals {
+        let cut = diagonal_run(
+            &mesh,
+            &diag,
+            cuts,
+            &block_internal,
+            &right_faces,
+            &above_faces,
+        );
+        if !cut.faces.is_empty() {
+            mesh.sections.push(cut);
+        }
+    }
     Ok(mesh)
 }
 
 fn run(axis: Axis, at: f64, span: &[(f64, f64, usize)]) -> Run {
     Run {
-        axis,
-        at,
-        low: span[0].0,
-        high: span[span.len() - 1].1,
-        faces: span.iter().map(|f| f.2).collect(),
+        span: Span::Axis {
+            axis,
+            at,
+            low: span[0].0,
+            high: span[span.len() - 1].1,
+        },
+        faces: span.iter().map(|f| (f.2, 1)).collect(),
+    }
+}
+
+/// A concave corner of the merged union on the coarse edge grid: its edge-grid
+/// indices `(a, b)`, its mesh grid indices `(ix, iy)`, its exact coordinates
+/// `(x, y)` in nm, and the shorter of the two orthogonal cross-sections of the
+/// union that end at it.
+#[derive(Clone, Copy)]
+struct Concave {
+    a: usize,
+    b: usize,
+    ix: usize,
+    iy: usize,
+    x: i64,
+    y: i64,
+    limit: i128,
+}
+
+/// A diagonal cross-section between two opposing concave corners, by their mesh
+/// grid indices `(ip, jp)` and `(iq, jq)` with `ip < iq`. `rising` is true for
+/// `SW-out -> NE-out` (`jp < jq`) and false for `NW-out -> SE-out` (`jp > jq`).
+struct DiagonalCut {
+    ip: usize,
+    jp: usize,
+    iq: usize,
+    jq: usize,
+    rising: bool,
+}
+
+/// Each original edge mapped to its first index in `lines`, deduplicated so
+/// both indices and exact coordinates strictly increase.
+fn edge_grid(edges: &[i64], lines: &[f64], count: usize) -> Vec<(usize, i64)> {
+    let mut found: Vec<(usize, i64)> = edges
+        .iter()
+        .map(|&e| (searchsorted(lines, e as f64, false).min(count), e))
+        .collect();
+    found.dedup_by_key(|item| item.0);
+    found
+}
+
+/// Opposing concave corners of the merged union whose open segment stays inside
+/// the union and is strictly shorter than the orthogonal cross-sections at both
+/// ends.
+fn find_diagonals(
+    x_edges: &[i64],
+    y_edges: &[i64],
+    xs: &[f64],
+    ys: &[f64],
+    inside: &[bool],
+    columns: usize,
+    rows: usize,
+) -> Vec<DiagonalCut> {
+    let gx = edge_grid(x_edges, xs, columns);
+    let gy = edge_grid(y_edges, ys, rows);
+    if gx.len() < 3 || gy.len() < 3 {
+        return Vec::new();
+    }
+    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
+    let cell = |a: usize, b: usize| -> bool { inside[gx[a].0 * rows + gy[b].0] };
+
+    let mut nw_out = Vec::new();
+    let mut se_out = Vec::new();
+    let mut sw_out = Vec::new();
+    let mut ne_out = Vec::new();
+
+    for a in 1..nx {
+        let (ix, x) = gx[a];
+        for b in 1..ny {
+            let sw = cell(a - 1, b - 1);
+            let se = cell(a, b - 1);
+            let nw = cell(a - 1, b);
+            let ne = cell(a, b);
+            let (iy, y) = gy[b];
+            if !nw && sw && se && ne {
+                let mut b_lo = b - 1;
+                while b_lo > 0 && cell(a - 1, b_lo - 1) && cell(a, b_lo - 1) {
+                    b_lo -= 1;
+                }
+                let mut a_hi = a + 1;
+                while a_hi < nx && cell(a_hi, b - 1) && cell(a_hi, b) {
+                    a_hi += 1;
+                }
+                let w_west = i128::from(y) - i128::from(gy[b_lo].1);
+                let w_north = i128::from(gx[a_hi].1) - i128::from(x);
+                nw_out.push(Concave {
+                    a,
+                    b,
+                    ix,
+                    iy,
+                    x,
+                    y,
+                    limit: w_west.min(w_north),
+                });
+            } else if !se && sw && nw && ne {
+                let mut b_hi = b + 1;
+                while b_hi < ny && cell(a - 1, b_hi) && cell(a, b_hi) {
+                    b_hi += 1;
+                }
+                let mut a_lo = a - 1;
+                while a_lo > 0 && cell(a_lo - 1, b - 1) && cell(a_lo - 1, b) {
+                    a_lo -= 1;
+                }
+                let w_east = i128::from(gy[b_hi].1) - i128::from(y);
+                let w_south = i128::from(x) - i128::from(gx[a_lo].1);
+                se_out.push(Concave {
+                    a,
+                    b,
+                    ix,
+                    iy,
+                    x,
+                    y,
+                    limit: w_east.min(w_south),
+                });
+            } else if !sw && se && nw && ne {
+                let mut b_hi = b + 1;
+                while b_hi < ny && cell(a - 1, b_hi) && cell(a, b_hi) {
+                    b_hi += 1;
+                }
+                let mut a_hi = a + 1;
+                while a_hi < nx && cell(a_hi, b - 1) && cell(a_hi, b) {
+                    a_hi += 1;
+                }
+                let w_west = i128::from(gy[b_hi].1) - i128::from(y);
+                let w_south = i128::from(gx[a_hi].1) - i128::from(x);
+                sw_out.push(Concave {
+                    a,
+                    b,
+                    ix,
+                    iy,
+                    x,
+                    y,
+                    limit: w_west.min(w_south),
+                });
+            } else if !ne && sw && se && nw {
+                let mut b_lo = b - 1;
+                while b_lo > 0 && cell(a - 1, b_lo - 1) && cell(a, b_lo - 1) {
+                    b_lo -= 1;
+                }
+                let mut a_lo = a - 1;
+                while a_lo > 0 && cell(a_lo - 1, b - 1) && cell(a_lo - 1, b) {
+                    a_lo -= 1;
+                }
+                let w_east = i128::from(y) - i128::from(gy[b_lo].1);
+                let w_north = i128::from(x) - i128::from(gx[a_lo].1);
+                ne_out.push(Concave {
+                    a,
+                    b,
+                    ix,
+                    iy,
+                    x,
+                    y,
+                    limit: w_east.min(w_north),
+                });
+            }
+        }
+    }
+
+    let mut found = Vec::new();
+    pair_corners(&nw_out, &se_out, false, &gx, &gy, &cell, &mut found);
+    pair_corners(&sw_out, &ne_out, true, &gx, &gy, &cell, &mut found);
+    found.sort_unstable_by_key(|d| (d.ip, d.jp, d.iq, d.jq));
+    found
+}
+
+/// Pairs opposing corners `left` (`NwOut` or `SwOut`) with `right` (`SeOut` or
+/// `NeOut`), both already sorted by `(a, b)`, where the diagonal is shorter
+/// than both corners' orthogonal limits and stays strictly inside the union.
+fn pair_corners(
+    left: &[Concave],
+    right: &[Concave],
+    rising: bool,
+    gx: &[(usize, i64)],
+    gy: &[(usize, i64)],
+    cell: &impl Fn(usize, usize) -> bool,
+    found: &mut Vec<DiagonalCut>,
+) {
+    for &p in left {
+        let start = right.partition_point(|q| q.a <= p.a);
+        for &q in &right[start..] {
+            let dx = i128::from(q.x) - i128::from(p.x);
+            if dx >= p.limit {
+                break;
+            }
+            if rising {
+                if q.b <= p.b {
+                    continue;
+                }
+            } else if q.b >= p.b {
+                continue;
+            }
+            let dy = (i128::from(q.y) - i128::from(p.y)).abs();
+            let limit = p.limit.min(q.limit);
+            if dx >= limit || dy >= limit {
+                continue;
+            }
+            let (dx_u, dy_u, lim_u) = (dx as u128, dy as u128, limit as u128);
+            let narrower = (dx_u * dx_u)
+                .checked_add(dy_u * dy_u)
+                .is_some_and(|sum| sum < lim_u * lim_u);
+            if !narrower {
+                continue;
+            }
+            let visible = if rising {
+                visible_rising(gx, gy, cell, p.a, p.b, q.a, q.b)
+            } else {
+                visible_falling(gx, gy, cell, p.a, p.b, q.a, q.b)
+            };
+            if visible {
+                found.push(DiagonalCut {
+                    ip: p.ix,
+                    jp: p.iy,
+                    iq: q.ix,
+                    jq: q.iy,
+                    rising,
+                });
+            }
+        }
+    }
+}
+
+/// Whether the open segment from `(a0, b0)` to `(a1, b1)` (`a0 < a1`,
+/// `b0 > b1`) lies strictly inside the union on the edge grid.
+fn visible_falling(
+    gx: &[(usize, i64)],
+    gy: &[(usize, i64)],
+    cell: &impl Fn(usize, usize) -> bool,
+    a0: usize,
+    b0: usize,
+    a1: usize,
+    b1: usize,
+) -> bool {
+    let (x0, y0) = (gx[a0].1, gy[b0].1);
+    let dx = u128::from(gx[a1].1.abs_diff(x0));
+    let dy = u128::from(y0.abs_diff(gy[b1].1));
+    let (mut i, mut j) = (a0, b0 - 1);
+    while i < a1 - 1 || j > b1 {
+        let lhs = u128::from(gx[i + 1].1.abs_diff(x0)) * dy;
+        let rhs = u128::from(y0.abs_diff(gy[j].1)) * dx;
+        match lhs.cmp(&rhs) {
+            Ordering::Less => {
+                i += 1;
+                if !cell(i, j) {
+                    return false;
+                }
+            }
+            Ordering::Greater => {
+                j -= 1;
+                if !cell(i, j) {
+                    return false;
+                }
+            }
+            Ordering::Equal => {
+                if !cell(i + 1, j) || !cell(i, j - 1) || !cell(i + 1, j - 1) {
+                    return false;
+                }
+                i += 1;
+                j -= 1;
+            }
+        }
+    }
+    true
+}
+
+/// Whether the open segment from `(a0, b0)` to `(a1, b1)` (`a0 < a1`,
+/// `b0 < b1`) lies strictly inside the union on the edge grid.
+fn visible_rising(
+    gx: &[(usize, i64)],
+    gy: &[(usize, i64)],
+    cell: &impl Fn(usize, usize) -> bool,
+    a0: usize,
+    b0: usize,
+    a1: usize,
+    b1: usize,
+) -> bool {
+    let (x0, y0) = (gx[a0].1, gy[b0].1);
+    let dx = u128::from(gx[a1].1.abs_diff(x0));
+    let dy = u128::from(gy[b1].1.abs_diff(y0));
+    let (mut i, mut j) = (a0, b0);
+    while i < a1 - 1 || j < b1 - 1 {
+        let lhs = u128::from(gx[i + 1].1.abs_diff(x0)) * dy;
+        let rhs = u128::from(gy[j + 1].1.abs_diff(y0)) * dx;
+        match lhs.cmp(&rhs) {
+            Ordering::Less => {
+                i += 1;
+                if !cell(i, j) {
+                    return false;
+                }
+            }
+            Ordering::Greater => {
+                j += 1;
+                if !cell(i, j) {
+                    return false;
+                }
+            }
+            Ordering::Equal => {
+                if !cell(i + 1, j) || !cell(i, j + 1) || !cell(i + 1, j + 1) {
+                    return false;
+                }
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    true
+}
+
+/// Builds the signed mesh-face cut separating the two sides of diagonal `diag`
+/// across its bounding box `[ip..iq] x [j_lo..j_hi]`. Cells covered by a cut
+/// in `cuts` are classified together with their cut so mesh refinement inside
+/// a cut never splits a shorted cut node across the diagonal.
+fn diagonal_run(
+    mesh: &Mesh,
+    diag: &DiagonalCut,
+    cuts: &[Rect],
+    block_internal: &HashMap<(usize, usize), Range<usize>>,
+    right_faces: &HashMap<(usize, usize), Vec<usize>>,
+    above_faces: &HashMap<(usize, usize), Vec<usize>>,
+) -> Run {
+    let (x_p, y_p) = (mesh.xs[diag.ip], mesh.ys[diag.jp]);
+    let (x_q, y_q) = (mesh.xs[diag.iq], mesh.ys[diag.jq]);
+    let (j_lo, j_hi) = (diag.jp.min(diag.jq), diag.jp.max(diag.jq));
+    let (y_lo, y_hi) = (mesh.ys[j_lo], mesh.ys[j_hi]);
+    let dx = x_q - x_p;
+    let h = y_hi - y_lo;
+    // Evaluates the side of a rectangle inside the box relative to the box's
+    // midpoint, avoiding cancellation at large coordinates: `false` is the low
+    // side (SW for falling, NW for rising), `true` is the high side (NE / SE).
+    let rect_high = |c: [f64; 4]| -> bool {
+        let ox = (c[0] - x_p) + (c[2] - x_q);
+        let oy = (c[1] - y_lo) + (c[3] - y_hi);
+        let value = if diag.rising {
+            ox * h - oy * dx
+        } else {
+            ox * h + oy * dx
+        };
+        value > 0.0
+    };
+    let box_cuts: Vec<([f64; 4], bool)> = cuts
+        .iter()
+        .filter_map(|cut| {
+            let r = [cut.x0 as f64, cut.y0 as f64, cut.x1 as f64, cut.y1 as f64];
+            if !(r[0] < x_q && x_p < r[2] && r[1] < y_hi && y_lo < r[3]) {
+                return None;
+            }
+            let touches_low = r[0] < x_p
+                || if diag.rising {
+                    r[3] > y_hi
+                } else {
+                    r[1] < y_lo
+                };
+            let touches_high = r[2] > x_q
+                || if diag.rising {
+                    r[1] < y_lo
+                } else {
+                    r[3] > y_hi
+                };
+            let side = if touches_low && !touches_high {
+                false
+            } else if touches_high && !touches_low {
+                true
+            } else {
+                rect_high(r)
+            };
+            Some((r, side))
+        })
+        .collect();
+    let is_high = |k: usize| -> bool {
+        let c = mesh.cells[k];
+        if !box_cuts.is_empty() {
+            let cx = (c[0] + c[2]) * 0.5;
+            let cy = (c[1] + c[3]) * 0.5;
+            for &(r, side) in &box_cuts {
+                if r[0] <= cx && cx <= r[2] && r[1] <= cy && cy <= r[3] {
+                    return side;
+                }
+            }
+        }
+        rect_high(c)
+    };
+    let mut faces: Vec<(usize, i8)> = Vec::new();
+    let mut record = |face: usize, a_high: bool, b_high: bool| {
+        if !a_high && b_high {
+            faces.push((face, 1));
+        } else if a_high && !b_high {
+            faces.push((face, -1));
+        }
+    };
+    // Internal faces of blocks inside the box.
+    for i in diag.ip..diag.iq {
+        for j in j_lo..j_hi {
+            if let Some(range) = block_internal.get(&(i, j)) {
+                for face in range.clone() {
+                    record(face, is_high(mesh.a[face]), is_high(mesh.b[face]));
+                }
+            }
+        }
+    }
+    // Vertical block boundaries: west exterior (always low), interior, east exterior (always high).
+    for j in j_lo..j_hi {
+        if let Some(fs) = right_faces.get(&(diag.ip - 1, j)) {
+            for &face in fs {
+                record(face, false, is_high(mesh.b[face]));
+            }
+        }
+        for i in diag.ip..(diag.iq - 1) {
+            if let Some(fs) = right_faces.get(&(i, j)) {
+                for &face in fs {
+                    record(face, is_high(mesh.a[face]), is_high(mesh.b[face]));
+                }
+            }
+        }
+        if let Some(fs) = right_faces.get(&(diag.iq - 1, j)) {
+            for &face in fs {
+                record(face, is_high(mesh.a[face]), true);
+            }
+        }
+    }
+    // Horizontal block boundaries: south exterior, interior, north exterior.
+    let south_high = diag.rising;
+    let north_high = !diag.rising;
+    for i in diag.ip..diag.iq {
+        if let Some(fs) = above_faces.get(&(i, j_lo - 1)) {
+            for &face in fs {
+                record(face, south_high, is_high(mesh.b[face]));
+            }
+        }
+        for j in j_lo..(j_hi - 1) {
+            if let Some(fs) = above_faces.get(&(i, j)) {
+                for &face in fs {
+                    record(face, is_high(mesh.a[face]), is_high(mesh.b[face]));
+                }
+            }
+        }
+        if let Some(fs) = above_faces.get(&(i, j_hi - 1)) {
+            for &face in fs {
+                record(face, is_high(mesh.a[face]), north_high);
+            }
+        }
+    }
+    faces.sort_unstable_by_key(|&(f, _)| f);
+    Run {
+        span: Span::Diagonal {
+            x0: x_p,
+            y0: y_p,
+            x1: x_q,
+            y1: y_q,
+        },
+        faces,
     }
 }
 

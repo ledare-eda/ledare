@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use em_network::{Axis, CutRule, Pin, Section, Shape};
+use em_network::{Axis, CutRule, Pin, Section, Shape, Span};
 use geometry::Rect;
 
 use super::*;
@@ -278,10 +278,12 @@ fn holders_of_fewer_shapes_than_the_cell_s() {
 fn a_cross_section_s_sides() {
     let section = Section {
         layer: POLY.to_string(),
-        axis: Axis::X,
-        at: 0.0,
-        low: 0.0,
-        high: 1.0,
+        span: Span::Axis {
+            axis: Axis::X,
+            at: 0.0,
+            low: 0.0,
+            high: 1.0,
+        },
     };
     let network = Network {
         net: "a".to_string(),
@@ -289,9 +291,10 @@ fn a_cross_section_s_sides() {
         // A cut, then three faces: the first two from one cell.
         a: vec![4, 3, 3, 1],
         b: vec![0, 0, 2, 4],
-        sections: vec![section.clone(), section],
-        rows: vec![0, 0, 0, 0],
-        columns: vec![2, 0, 1, 1],
+        sections: vec![section.clone(), section.clone(), section],
+        rows: vec![0, 0, 0, 0, 2, 2],
+        columns: vec![2, 0, 1, 1, 0, 2],
+        signs: vec![1, 1, 1, 1, 1, -1],
         ..Default::default()
     };
     let network = Network {
@@ -313,6 +316,10 @@ fn a_cross_section_s_sides() {
         averaging(&network, &[1]),
         Err(Raised::ZeroDivision("division by zero".to_string()))
     );
+    // Section 2 has face 0 (+1: a=3 -> b=0) and face 2 (-1: b=4 -> a=1).
+    let (low2, high2) = averaging(&network, &[2]).expect("signed averaged");
+    assert_eq!(low2, vec![vec![(3, 0.5), (4, 0.5)]]);
+    assert_eq!(high2, vec![vec![(0, 0.5), (1, 0.5)]]);
 }
 
 /// NumPy's `max`, `min` and `argmax` of a column: NaN where any is, the

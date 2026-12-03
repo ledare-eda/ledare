@@ -37,7 +37,7 @@ use signoff_numpy::sum;
 use tech::{Resistances, Reversing, Tech};
 
 use crate::figures::{FIGURES, Period, over_periods, period_carried};
-use crate::mesh::Axis;
+use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{Amount, Cell, Exit, Index, Network, Raised, Rules, Section, Sets, each_network};
@@ -415,9 +415,44 @@ fn crosses(section: &Section, rect: &Rect) -> bool {
         rect.x1 as f64,
         rect.y1 as f64,
     );
-    match section.axis {
-        Axis::X => x0 <= section.at && section.at <= x1 && y0 < section.high && section.low < y1,
-        Axis::Y => y0 <= section.at && section.at <= y1 && x0 < section.high && section.low < x1,
+    match section.span {
+        Span::Axis {
+            axis: Axis::X,
+            at,
+            low,
+            high,
+        } => x0 <= at && at <= x1 && y0 < high && low < y1,
+        Span::Axis {
+            axis: Axis::Y,
+            at,
+            low,
+            high,
+        } => y0 <= at && at <= y1 && x0 < high && low < x1,
+        Span::Diagonal {
+            x0: ax,
+            y0: ay,
+            x1: bx,
+            y1: by,
+        } => {
+            let dx = bx - ax;
+            if by > ay {
+                let dy = by - ay;
+                x0 < bx
+                    && ax < x1
+                    && y0 < by
+                    && ay < y1
+                    && (x0 - ax) * dy < (y1 - ay) * dx
+                    && (y0 - ay) * dx < (x1 - ax) * dy
+            } else {
+                let dy = ay - by;
+                x0 < bx
+                    && ax < x1
+                    && by < y1
+                    && y0 < ay
+                    && (x0 - ax) * dy < (ay - y0) * dx
+                    && (ay - y1) * dx < (x1 - ax) * dy
+            }
+        }
     }
 }
 
@@ -725,7 +760,7 @@ impl Units {
     pub fn of(network: &Network) -> Units {
         Units {
             per_section: (network.sections.iter())
-                .map(|s| 1e6 / (s.high - s.low))
+                .map(|s| 1e6 / s.length())
                 .collect(),
             per_cut: (network.cuts.iter())
                 .map(|c| 1e3 / (c.shapes.len() as f64).max(1.0))
@@ -1372,8 +1407,8 @@ fn crossing_product(network: &Network, faces: &[Row]) -> Vec<Row> {
     // The crossing's rows: each cross-section's faces, sorted, each the
     // number of its entries, summed.
     let mut crossing: Vec<Row> = vec![Vec::new(); network.sections.len()];
-    for (&row, &column) in network.rows.iter().zip(&network.columns) {
-        crossing[row as usize].push((column as usize, 1.0));
+    for (k, (&row, &column)) in network.rows.iter().zip(&network.columns).enumerate() {
+        crossing[row as usize].push((column as usize, f64::from(network.sign(k))));
     }
     (crossing.into_iter())
         .map(|row| {
@@ -1616,37 +1651,58 @@ pub fn wires(
             index.add(k, rect)?;
         }
         for axis in [Axis::X, Axis::Y] {
-            let mut on: Vec<usize> = (0..sections.len())
-                .filter(|&i| sections[i].axis == axis)
+            let mut on: Vec<(usize, f64, f64, f64)> = (0..sections.len())
+                .filter_map(|i| match sections[i].span {
+                    Span::Axis {
+                        axis: a,
+                        at,
+                        low,
+                        high,
+                    } if a == axis => Some((i, at, low, high)),
+                    _ => None,
+                })
                 .collect();
-            on.sort_by(|&a, &b| {
-                let (a, b) = (sections[a], sections[b]);
-                (a.at, a.low)
-                    .partial_cmp(&(b.at, b.low))
+            on.sort_by(|a, b| {
+                (a.1, a.2)
+                    .partial_cmp(&(b.1, b.2))
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
             // The last cross-section of each run yet, by its place in `ks`.
-            let mut runs: Vec<usize> = Vec::new();
-            for i in on {
-                let s = sections[i];
+            let mut runs: Vec<(usize, f64, f64, f64)> = Vec::new();
+            for (i, at, low_i, high_i) in on {
                 let mut joined = Vec::new();
-                for &j in &runs {
-                    let last = sections[j];
-                    let (low, high) = (s.low.max(last.low), s.high.min(last.high));
-                    let span = Span {
+                for &(j, last_at, last_low, last_high) in &runs {
+                    let (low, high) = (low_i.max(last_low), high_i.min(last_high));
+                    let strip = Strip {
                         axis,
-                        first: last.at,
-                        last: s.at,
+                        first: last_at,
+                        last: at,
                         low,
                         high,
                     };
-                    if high > low && covered(rects, &index, &span) {
+                    if high > low && covered(rects, &index, &strip) {
                         sets.union(i, j);
                         joined.push(j);
                     }
                 }
-                runs.retain(|j| !joined.contains(j));
-                runs.push(i);
+                runs.retain(|&(j, _, _, _)| !joined.contains(&j));
+                runs.push((i, at, low_i, high_i));
+            }
+        }
+        // Intersecting or endpoint-sharing diagonal cross-sections cross the
+        // same stepped corner neck and belong to one wire.
+        let diagonals: Vec<(usize, [f64; 4])> = (0..sections.len())
+            .filter_map(|i| match sections[i].span {
+                Span::Diagonal { x0, y0, x1, y1 } => Some((i, [x0, y0, x1, y1])),
+                Span::Axis { .. } => None,
+            })
+            .collect();
+        for a in 0..diagonals.len() {
+            let (ia, [ax0, ay0, ax1, ay1]) = diagonals[a];
+            for &(ib, [bx0, by0, bx1, by1]) in &diagonals[a + 1..] {
+                if segments_meet((ax0, ay0), (ax1, ay1), (bx0, by0), (bx1, by1)) {
+                    sets.union(ia, ib);
+                }
             }
         }
     }
@@ -1666,9 +1722,33 @@ pub fn wires(
         .collect())
 }
 
+/// Whether closed segments `a0-a1` and `b0-b1` intersect or share an endpoint.
+fn segments_meet(a0: (f64, f64), a1: (f64, f64), b0: (f64, f64), b1: (f64, f64)) -> bool {
+    let (ax0, ax1) = (a0.0.min(a1.0), a0.0.max(a1.0));
+    let (ay0, ay1) = (a0.1.min(a1.1), a0.1.max(a1.1));
+    let (bx0, bx1) = (b0.0.min(b1.0), b0.0.max(b1.0));
+    let (by0, by1) = (b0.1.min(b1.1), b0.1.max(b1.1));
+    if ax1 < bx0 || bx1 < ax0 || ay1 < by0 || by1 < ay0 {
+        return false;
+    }
+    let orient = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| -> i8 {
+        let v = (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
+        if v > 0.0 {
+            1
+        } else if v < 0.0 {
+            -1
+        } else {
+            0
+        }
+    };
+    let (o1, o2) = (orient(a0, a1, b0), orient(a0, a1, b1));
+    let (o3, o4) = (orient(b0, b1, a0), orient(b0, b1, a1));
+    o1 * o2 <= 0 && o3 * o4 <= 0
+}
+
 /// The rectangle between two cross-sections of a run: from line `first` to
 /// line `last` of `axis`, from `low` to `high` along them.
-struct Span {
+struct Strip {
     axis: Axis,
     first: f64,
     last: f64,
@@ -1676,11 +1756,11 @@ struct Span {
     high: f64,
 }
 
-/// worst.py's `_covered`: whether `rects` cover `span`.
-fn covered(rects: &[Rect], index: &Index, span: &Span) -> bool {
-    let (x0, x1, y0, y1) = match span.axis {
-        Axis::X => (span.first, span.last, span.low, span.high),
-        Axis::Y => (span.low, span.high, span.first, span.last),
+/// worst.py's `_covered`: whether `rects` cover `strip`.
+fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
+    let (x0, x1, y0, y1) = match strip.axis {
+        Axis::X => (strip.first, strip.last, strip.low, strip.high),
+        Axis::Y => (strip.low, strip.high, strip.first, strip.last),
     };
     let near = index.near(&Rect {
         x0: x0.floor() as i64,
@@ -1761,18 +1841,14 @@ impl Report<'_> {
         let section = &self.network.sections[k];
         let (value, limit, by) = naming(store, k, zero);
         let (at, resistances, exit, figure) = self.named_by(by);
-        let along = (section.low + section.high) / 2.0;
-        let (x, y) = match section.axis {
-            Axis::X => (section.at, along),
-            Axis::Y => (along, section.at),
-        };
+        let (x, y) = section.middle();
         let (instance, instance_net) = self.drawn.holder(section);
         let mut wire = WireCurrent {
             value_ma: value,
             limit_ma: limit,
             ratio: ratio(value, limit),
             figure: figure.to_string(),
-            width_um: (section.high - section.low) / 1000.0,
+            width_um: section.length() / 1000.0,
             x_um: x / 1000.0,
             y_um: y / 1000.0,
             state: at.state.clone(),

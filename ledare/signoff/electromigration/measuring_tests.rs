@@ -67,10 +67,12 @@ fn a_cross_section_s_row_as_scipy_s() {
         sections: vec![
             Section {
                 layer: "metal1".to_string(),
-                axis: Axis::X,
-                at: 0.0,
-                low: 0.0,
-                high: 1.0,
+                span: Span::Axis {
+                    axis: Axis::X,
+                    at: 0.0,
+                    low: 0.0,
+                    high: 1.0,
+                },
             };
             2
         ],
@@ -125,15 +127,15 @@ fn a_run_covered_and_broken() {
         }
         index
     };
-    let span = |last: f64| Span {
+    let strip = |last: f64| Strip {
         axis: Axis::X,
         first: 2.0,
         last,
         low: 0.0,
         high: 4.0,
     };
-    assert!(covered(&rects, &indexed(&rects), &span(18.0)));
-    assert!(!covered(&rects[..1], &indexed(&rects[..1]), &span(18.0)));
+    assert!(covered(&rects, &indexed(&rects), &strip(18.0)));
+    assert!(!covered(&rects[..1], &indexed(&rects[..1]), &strip(18.0)));
 }
 
 /// gf180mcuD's descriptor, of the test's runfiles.
@@ -690,14 +692,10 @@ fn an_l_s_arms_are_two_wires() {
     );
     assert_eq!(m1.over.len(), 2);
     let first = &network.sections[0];
-    let along = (first.low + first.high) / 2.0;
-    let (x, y) = match first.axis {
-        Axis::X => (first.at, along),
-        Axis::Y => (along, first.at),
-    };
+    let (x, y) = first.middle();
     assert_eq!(
         (w.x_um, w.y_um, w.width_um),
-        (x / 1000.0, y / 1000.0, (first.high - first.low) / 1000.0)
+        (x / 1000.0, y / 1000.0, first.length() / 1000.0)
     );
     let contact = &found[1];
     let c = contact.worst.as_option().expect("a worst");
@@ -799,17 +797,21 @@ fn a_cut_layer_of_a_wire_layer_s_name_takes_its_place() {
         sections: vec![
             Section {
                 layer: "x".to_string(),
-                axis: Axis::X,
-                at: 0.0,
-                low: 0.0,
-                high: 10.0,
+                span: Span::Axis {
+                    axis: Axis::X,
+                    at: 0.0,
+                    low: 0.0,
+                    high: 10.0,
+                },
             },
             Section {
                 layer: "y".to_string(),
-                axis: Axis::X,
-                at: 0.0,
-                low: 0.0,
-                high: 10.0,
+                span: Span::Axis {
+                    axis: Axis::X,
+                    at: 0.0,
+                    low: 0.0,
+                    high: 10.0,
+                },
             },
         ],
         shapes: vec![("x".to_string(), vec![0])],
@@ -921,10 +923,12 @@ fn what_the_floor_left_out_is_tolerated() {
 fn the_units_of_cross_sections_and_cuts() {
     let section = |high: f64| Section {
         layer: "m1".to_string(),
-        axis: Axis::X,
-        at: 0.0,
-        low: 0.0,
-        high,
+        span: Span::Axis {
+            axis: Axis::X,
+            at: 0.0,
+            low: 0.0,
+            high,
+        },
     };
     let cut = |cuts: usize| crate::Cut {
         layer: "via1".to_string(),
@@ -1946,7 +1950,7 @@ fn pin_exit(network: &Network, which: &str) -> Exit {
 fn per_um<'a>(network: &'a Network, currents: &[f64], layer: &str) -> Vec<(&'a Section, f64)> {
     (network.sections.iter().zip(currents))
         .filter(|(s, _)| s.layer == layer)
-        .map(|(s, &i)| (s, i.abs() * 1e6 / (s.high - s.low)))
+        .map(|(s, &i)| (s, i.abs() * 1e6 / s.length()))
         .collect()
 }
 
@@ -1977,7 +1981,7 @@ fn close(found: f64, expected: f64, rtol: f64, atol: f64) -> bool {
 
 /// Whether `section` crosses `axis` in the open span from `low` to `high`.
 fn along(section: &Section, axis: Axis, low: f64, high: f64) -> bool {
-    section.axis == axis && low < section.at && section.at < high
+    matches!(section.span, Span::Axis { axis: a, at, .. } if a == axis && low < at && at < high)
 }
 
 /// `at` turned a quarter, about the origin.
@@ -2012,18 +2016,26 @@ fn a_straight_wire_carries_its_current_over_its_width() {
     );
     assert!(almost(cut_ma(&network, &cuts, "contact")[0], 1.0, 7));
     let figures = per_um(&network, &sections, "m1");
-    let across: Vec<&(&Section, f64)> = figures.iter().filter(|(s, _)| s.axis == Axis::X).collect();
-    for (section, figure) in &across {
-        assert_eq!(section.high - section.low, 400.0);
-        if (400.0..=19000.0).contains(&section.at) {
-            assert!(almost(*figure, 2.5, 6), "{}: {figure}", section.at);
+    let across: Vec<(&Section, f64, f64)> = figures
+        .iter()
+        .filter_map(|&(s, fig)| match s.span {
+            Span::Axis {
+                axis: Axis::X, at, ..
+            } => Some((s, at, fig)),
+            _ => None,
+        })
+        .collect();
+    for &(section, at, figure) in &across {
+        assert_eq!(section.length(), 400.0);
+        if (400.0..=19000.0).contains(&at) {
+            assert!(almost(figure, 2.5, 6), "{at}: {figure}");
         } else {
-            assert!(*figure <= 2.5 + 1e-9, "{}: {figure}", section.at);
+            assert!(figure <= 2.5 + 1e-9, "{at}: {figure}");
         }
     }
     assert!(almost(worst_of(&figures), 2.5, 6));
-    let (middle, _) = (across.iter())
-        .find(|(s, _)| along(s, Axis::X, 9000.0, 11000.0))
+    let &(middle, _, _) = (across.iter())
+        .find(|&&(s, _, _)| along(s, Axis::X, 9000.0, 11000.0))
         .expect("a cross-section at the middle");
     let drawn = Drawn::of(&network, &cell, &[]);
     assert_eq!(drawn.crossed(middle), [rect(0, 0, 20000, 400)]);
@@ -2188,7 +2200,7 @@ fn an_l_bend_and_a_t_junction_carry_their_arms_current() {
             .fold(f64::NEG_INFINITY, f64::max)
     };
     assert!(almost(
-        most(&|s: &Section| s.axis == Axis::X && s.at < 9200.0),
+        most(&|s: &Section| matches!(s.span, Span::Axis { axis: Axis::X, at, .. } if at < 9200.0)),
         2.5,
         6
     ));
@@ -2257,7 +2269,7 @@ fn offset_overlaps_count_once() {
         .collect();
     assert!(!overlap.is_empty());
     for (section, figure) in overlap {
-        assert_eq!(section.high - section.low, 380.0);
+        assert_eq!(section.length(), 380.0);
         assert!(almost(*figure, 1.0 / 0.38, 6), "{figure}");
     }
     assert!(almost(worst_of(&figures), 1.0 / 0.28, 6));
@@ -2280,8 +2292,16 @@ fn a_loop_splits_its_current_by_its_paths_widths() {
     // of those across it near the middle, as the Python's dict kept it.
     let mut middle: Vec<((f64, f64), f64)> = Vec::new();
     for (s, f) in per_um(&network, &sections, "m1") {
-        if along(s, Axis::X, 11800.0, 12200.0) {
-            let (span, carried) = ((s.low, s.high), f * (s.high - s.low) / 1000.0);
+        if let Span::Axis {
+            axis: Axis::X,
+            at,
+            low,
+            high,
+        } = s.span
+            && 11800.0 < at
+            && at < 12200.0
+        {
+            let (span, carried) = ((low, high), f * (high - low) / 1000.0);
             match middle.iter_mut().find(|(at, _)| *at == span) {
                 Some((_, value)) => *value = carried,
                 None => middle.push((span, carried)),
@@ -2322,7 +2342,7 @@ fn the_same_turned_a_quarter() {
             let exit = pin_exit(&network, "middle");
             let (_, sections) = flowing(&network, Resistances::Typical, &[(0, MA)], &exit);
             let mut figures: Vec<(f64, f64)> = (per_um(&network, &sections, "m1").into_iter())
-                .map(|(s, f)| (python_round(s.high - s.low, 3), python_round(f, 6)))
+                .map(|(s, f)| (python_round(s.length(), 3), python_round(f, 6)))
                 .collect();
             figures.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
             figures
@@ -2492,10 +2512,12 @@ fn crossed_at(mut network: Network, faces: &[i64]) -> Network {
     network.sections = (faces.iter())
         .map(|_| Section {
             layer: "m1".to_string(),
-            axis: Axis::X,
-            at: 0.0,
-            low: 0.0,
-            high: 1000.0,
+            span: Span::Axis {
+                axis: Axis::X,
+                at: 0.0,
+                low: 0.0,
+                high: 1000.0,
+            },
         })
         .collect();
     network.rows = (0..faces.len() as i64).collect();
@@ -2963,4 +2985,341 @@ fn a_long_chain_s_currents_are_exact() {
         head.is_finite() && (head - exact).abs() <= 1e-7 * exact,
         "{head} against {exact}"
     );
+}
+
+/// `crossing_product` respects negative face signs in `Network.signs`.
+#[test]
+fn a_signed_crossing_product_applies_negative_signs() {
+    let network = Network {
+        sections: vec![Section {
+            layer: "m1".to_string(),
+            span: Span::Diagonal {
+                x0: 0.0,
+                y0: 0.0,
+                x1: 100.0,
+                y1: 100.0,
+            },
+        }],
+        rows: vec![0, 0],
+        columns: vec![0, 1],
+        signs: vec![1, -1],
+        ..Default::default()
+    };
+    let faces = vec![vec![(0, 2.0), (1, -2.0)], vec![(1, 3.0), (2, -3.0)]];
+    let found = crossing_product(&network, &faces);
+    // Face 0 (+1): (0, 2), (1, -2); face 1 (-1): (1, -3), (2, 3).
+    assert_eq!(found[0], vec![(2, 3.0), (1, -5.0), (0, 2.0)]);
+}
+
+/// A corner overlap in all four orientations (both falling NW->SE and rising
+/// SW->NE diagonals, current entering from either wire) is measured across its
+/// diagonal with the exact current density `I / hypot(w, h)`, including a
+/// 1-cell overlap box, a partial corner fill, and a full L-corner fill.
+#[test]
+fn a_diagonal_cross_section_measures_all_four_corner_orientations() {
+    let measure_m1 = |rects: &[Rect], feed: Rect, pin: Rect, layer: &str| {
+        let mut cell = Sketch::default();
+        let region = cell.diffusion("a", feed);
+        for &r in rects {
+            cell.add(layer, r, "a");
+        }
+        if layer == "m3" {
+            cell.add("m1", feed.grown(100, 100).expect("grown"), "a");
+            cell.add("m2", feed.grown(100, 100).expect("grown"), "a");
+            let cut = centered(feed.cx(), feed.cy(), 260, 260);
+            cell.add("via1", cut, "a");
+            cell.add("via2", cut, "a");
+        }
+        cell.pin("a", layer, pin);
+        let (report, problems) =
+            report_of("corner", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+        assert!(problems.is_empty(), "{problems:?}");
+        let net = report.nets.iter().find(|n| n.net == "a").expect("net a");
+        net.layers
+            .iter()
+            .find(|l| l.layer == layer)
+            .expect("layer")
+            .worst
+            .clone()
+    };
+
+    let diag_300 = 0.3_f64.hypot(0.3);
+    // All four 90-degree rotations/mirrors of two 1.5 um wires overlapping
+    // 0.3 x 0.3 um at a corner: two falling diagonals and two rising diagonals.
+    let cases = [
+        // Falling (NW-out at (9.7, 1.5), SE-out at (10.0, 1.2)).
+        (
+            [rect(0, 0, 10000, 1500), rect(9700, 1200, 11200, 11200)],
+            centered(1000, 750, 360, 360),
+            rect(9700, 10200, 11200, 11200),
+            (9.85, 1.35),
+        ),
+        // Falling, mirrored in x and y (current entering vertical wire).
+        (
+            [rect(0, 0, 1500, 10000), rect(1200, 9700, 11200, 11200)],
+            centered(750, 1000, 360, 360),
+            rect(10200, 9700, 11200, 11200),
+            (1.35, 9.85),
+        ),
+        // Rising (SW-out at (9.7, 9.7), NE-out at (10.0, 10.0)).
+        (
+            [rect(0, 9700, 10000, 11200), rect(9700, 0, 11200, 10000)],
+            centered(1000, 10450, 360, 360),
+            rect(9700, 0, 11200, 1000),
+            (9.85, 9.85),
+        ),
+        // Rising, mirrored (SW-out at (1.2, 1.2), NE-out at (1.5, 1.5)).
+        (
+            [rect(0, 1200, 1500, 11200), rect(1200, 0, 11200, 1500)],
+            centered(750, 10200, 360, 360),
+            rect(10200, 0, 11200, 1500),
+            (1.35, 1.35),
+        ),
+    ];
+    for (rects, feed, pin, (mx, my)) in cases {
+        let worst = measure_m1(&rects, feed, pin, "m1");
+        assert!(
+            (worst.width_um - diag_300).abs() < 1e-9,
+            "width {}: {worst:?}",
+            worst.width_um
+        );
+        assert!(
+            (worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
+            "value {}: {worst:?}",
+            worst.value_ma
+        );
+        assert!(
+            (worst.x_um - mx).abs() < 1e-9 && (worst.y_um - my).abs() < 1e-9,
+            "mid ({}, {}) vs ({mx}, {my})",
+            worst.x_um,
+            worst.y_um
+        );
+        assert_eq!(worst.shapes.len(), 2, "{:?}", worst.shapes);
+    }
+
+    // 1-cell overlap box: 0.25 x 0.25 um overlap on m3 (min_width = 0.28 um),
+    // so the entire overlap box is a single mesh cell whose center sits on the
+    // diagonal.
+    let diag_250 = 0.25_f64.hypot(0.25);
+    let single_cell = measure_m1(
+        &[rect(0, 0, 10000, 1500), rect(9750, 1250, 11250, 11250)],
+        centered(1000, 750, 360, 360),
+        rect(9750, 10250, 11250, 11250),
+        "m3",
+    );
+    assert!(
+        (single_cell.width_um - diag_250).abs() < 1e-9,
+        "{single_cell:?}"
+    );
+    assert!(
+        (single_cell.value_ma - 1.0 / diag_250).abs() < 1e-6,
+        "{single_cell:?}"
+    );
+
+    // Partial corner fill (0.7 x 0.7 um square over the 0.3 x 0.3 um overlap)
+    // widens the diagonal from 0.424 um to 0.707 um, still narrower than 1.5 um.
+    let diag_500 = 0.5_f64.hypot(0.5);
+    let partial = measure_m1(
+        &[
+            rect(0, 0, 10000, 1500),
+            rect(9700, 1200, 11200, 11200),
+            rect(9500, 1000, 10200, 1700),
+        ],
+        centered(1000, 750, 360, 360),
+        rect(9700, 10200, 11200, 11200),
+        "m1",
+    );
+    assert!((partial.width_um - diag_500).abs() < 1e-9, "{partial:?}");
+    assert!(
+        (partial.value_ma - 1.0 / diag_500).abs() < 1e-6,
+        "{partial:?}"
+    );
+
+    // Full L-corner fill eliminates the diagonal narrowing: worst reads the
+    // 1.5 um wire width.
+    let full = measure_m1(
+        &[
+            rect(0, 0, 10000, 1500),
+            rect(9700, 1200, 11200, 11200),
+            rect(9700, 0, 11200, 1500),
+        ],
+        centered(1000, 750, 360, 360),
+        rect(9700, 10200, 11200, 11200),
+        "m1",
+    );
+    assert!((full.width_um - 1.5).abs() < 1e-9, "{full:?}");
+    assert!((full.value_ma - 1.0 / 1.5).abs() < 1e-6, "{full:?}");
+}
+
+/// Exact dac_driver vss m3 geometry from the bug report: a 0.28 x 0.90 um
+/// child via-enclosure shape buried inside a 0.50 x 2.50 um pin column, plus a
+/// 0.38 x 0.62 um parent landing pad overlapping the column across its whole
+/// height. Measures cleanly at the 0.50 um column width.
+#[test]
+fn a_buried_shape_under_a_pin_column_does_not_narrow_the_metal() {
+    let mut cell = Sketch::default();
+    let buried = rect(-218580, 1050, -218300, 1950);
+    let pad = rect(-218780, 505, -218400, 1125);
+    let column = rect(-218580, 0, -218080, 2500);
+    let feed = centered(-218330, 2200, 260, 260);
+    let region = cell.diffusion("vss", feed);
+    cell.add("m1", feed.grown(100, 100).expect("grown"), "vss");
+    cell.add("m2", feed.grown(100, 100).expect("grown"), "vss");
+    cell.add("via1", feed, "vss");
+    cell.add("via2", feed, "vss");
+    cell.add("m3", buried, "vss");
+    cell.add("m3", pad, "vss");
+    cell.add("m3", column, "vss");
+    cell.pin("vss", "m3", rect(-218580, 0, -218080, 300));
+    let (report, problems) =
+        report_of("dac_vss", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+    assert!(problems.is_empty(), "{problems:?}");
+    let net = report.nets.iter().find(|n| n.net == "vss").expect("vss");
+    let m3 = net.layers.iter().find(|l| l.layer == "m3").expect("m3");
+    assert!((m3.worst.width_um - 0.5).abs() < 1e-9, "{:?}", m3.worst);
+    assert!((m3.worst.value_ma - 2.0).abs() < 1e-6, "{:?}", m3.worst);
+}
+
+/// Two 0.62 um pads sticking off opposite sides of a 0.50 um vertical rail,
+/// staggered so they overlap 0.125 um in y (diagonal 0.515 um < 0.62 um):
+/// current crossing from pad to pad is held at the 0.515 um diagonal, while
+/// current flowing along the 0.50 um rail is held at the 0.50 um rail width.
+#[test]
+fn staggered_opposite_side_pads_on_a_rail_are_measured_not_refused() {
+    let rail = rect(0, 0, 500, 4000);
+    let left_pad = rect(-2000, 505, 0, 1125);
+    let right_pad = rect(500, 1000, 2500, 1620);
+
+    // Pad-to-pad current crosses the 0.515 um diagonal neck.
+    let mut across = Sketch::default();
+    let region = across.diffusion("a", centered(-1500, 815, 360, 360));
+    for r in [rail, left_pad, right_pad] {
+        across.add("m1", r, "a");
+    }
+    across.pin("a", "m1", rect(2000, 1000, 2500, 1620));
+    let (report, problems) = report_of(
+        "staggered_across",
+        &across,
+        &[held_at("on", TT, &[(region, MA)])],
+        1.0,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = &report.nets[0].layers[0].worst;
+    let expected_w = 0.5_f64.hypot(0.125);
+    assert!((m1.width_um - expected_w).abs() < 1e-9, "{m1:?}");
+    assert!((m1.value_ma - 1.0 / expected_w).abs() < 1e-6, "{m1:?}");
+
+    // Along-rail current is held at the 0.50 um rail width (the oblique cut
+    // carries the same current over a longer 0.515 um length, so lower density).
+    let mut along = Sketch::default();
+    let region = along.diffusion("a", centered(250, 3600, 360, 360));
+    for r in [rail, left_pad, right_pad] {
+        along.add("m1", r, "a");
+    }
+    along.pin("a", "m1", rect(0, 0, 500, 400));
+    let (report, problems) = report_of(
+        "staggered_along",
+        &along,
+        &[held_at("on", TT, &[(region, MA)])],
+        1.0,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = &report.nets[0].layers[0].worst;
+    assert!((m1.width_um - 0.5).abs() < 1e-9, "{m1:?}");
+    assert!((m1.value_ma - 2.0).abs() < 1e-6, "{m1:?}");
+}
+
+/// A narrow corner overlap in one arm of a parallel loop converges cleanly
+/// when the mesh bound is halved.
+#[test]
+fn a_diagonal_neck_in_a_parallel_loop_converges_on_halving() {
+    let mut cell = Sketch::default();
+    let region = cell.diffusion("a", centered(1000, 750, 360, 360));
+    // Left bus, top arm with 0.3 x 0.3 um corner overlap, bottom straight arm,
+    // right bus.
+    cell.add("m1", rect(0, 0, 10000, 1500), "a");
+    cell.add("m1", rect(9700, 1200, 11200, 8000), "a");
+    cell.add("m1", rect(0, 0, 1500, 8000), "a");
+    cell.add("m1", rect(0, 6500, 11200, 8000), "a");
+    cell.pin("a", "m1", rect(9700, 6500, 11200, 8000));
+
+    let (coarse, problems) = report_of("loop", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+    assert!(problems.is_empty(), "{problems:?}");
+    let (fine, problems) = report_of("loop", &cell, &[held_at("on", TT, &[(region, MA)])], 0.5);
+    assert!(problems.is_empty(), "{problems:?}");
+    let w_coarse = &coarse.nets[0].layers[0].worst;
+    let w_fine = &fine.nets[0].layers[0].worst;
+    let diag = 0.3_f64.hypot(0.3);
+    assert!((w_coarse.width_um - diag).abs() < 1e-9, "{w_coarse:?}");
+    assert!((w_fine.width_um - diag).abs() < 1e-9, "{w_fine:?}");
+    let drift = (w_fine.value_ma - w_coarse.value_ma).abs() / w_fine.value_ma;
+    assert!(drift < 0.03, "drift {drift}: {w_coarse:?} vs {w_fine:?}");
+}
+
+/// A stepped corner overlap (partial corner fill) groups its overlapping
+/// diagonal cross-sections into one over-limit wire, and a via cut centered
+/// inside a narrow corner overlap does not split its shorted cells across the
+/// diagonal cut even when mesh halving subdivides the cut.
+#[test]
+fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
+    // Stepped corner over its limit: 1 mA across 0.707 um -> 1.414 mA/um > m1
+    // limit (0.67 mA/um at 125 C), while the 1.5 um arms (0.667 mA/um) stay
+    // below 0.67: all 4 overlapping diagonals collapse to 1 over entry (not 4).
+    let mut stepped = Sketch::default();
+    let region = stepped.diffusion("a", centered(1000, 750, 360, 360));
+    stepped.add("m1", rect(0, 0, 10000, 1500), "a");
+    stepped.add("m1", rect(9700, 1200, 11200, 11200), "a");
+    stepped.add("m1", rect(9500, 1000, 10200, 1700), "a");
+    stepped.pin("a", "m1", rect(9700, 10200, 11200, 11200));
+    let (report, problems) = report_of(
+        "stepped",
+        &stepped,
+        &[held_at("on", TT, &[(region, MA)])],
+        1.0,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = &report.nets[0].layers[0];
+    assert_eq!(m1.over.len(), 1, "{:?}", m1.over);
+    assert!(
+        (m1.over[0].width_um - 0.5_f64.hypot(0.5)).abs() < 1e-9,
+        "{:?}",
+        m1.over[0]
+    );
+
+    // A via1 sitting inside a 0.3 x 0.3 um corner overlap on m1 (with an m2
+    // cap carrying no exit current): at both size=1.0 and size=0.5 (which
+    // subdivides the 0.26 x 0.26 um via1 into 2x2 cells), the diagonal still
+    // measures the full 1 mA / 0.424 um.
+    let mut with_via = Sketch::default();
+    let region = with_via.diffusion("a", centered(1000, 750, 360, 360));
+    with_via.add("m1", rect(0, 0, 10000, 1500), "a");
+    with_via.add("m1", rect(9700, 1200, 11200, 11200), "a");
+    with_via.add("via1", rect(9720, 1220, 9980, 1480), "a");
+    with_via.add("m2", rect(9600, 1100, 10100, 1600), "a");
+    with_via.pin("a", "m1", rect(9700, 10200, 11200, 11200));
+    let diag = 0.3_f64.hypot(0.3);
+    for size in [1.0, 0.5] {
+        let (report, problems) = report_of(
+            "via_in_corner",
+            &with_via,
+            &[held_at("on", TT, &[(region, MA)])],
+            size,
+        );
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let m1 = report.nets[0]
+            .layers
+            .iter()
+            .find(|l| l.layer == "m1")
+            .expect("m1");
+        assert!(
+            (m1.worst.width_um - diag).abs() < 1e-9,
+            "size {size}: {:?}",
+            m1.worst
+        );
+        assert!(
+            (m1.worst.value_ma - 1.0 / diag).abs() < 1e-6,
+            "size {size}: {:?}",
+            m1.worst
+        );
+    }
 }

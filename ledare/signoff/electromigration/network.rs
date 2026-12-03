@@ -25,7 +25,7 @@ pub mod mesh;
 pub mod solve;
 pub mod worst;
 
-pub use mesh::{Axis, MOST_CELLS, Mesh, meshed};
+pub use mesh::{Axis, MOST_CELLS, Mesh, Span, meshed};
 
 /// The bounds of a mesh's cells (mesh.py's `MESH_SIZE`, `MESH_ASPECT`).
 pub const MESH_SIZE: f64 = 1.0;
@@ -138,14 +138,24 @@ pub struct Cut {
     pub shapes: Vec<usize>,
 }
 
-/// A cross-section of a layer's metal along a grid line.
+/// A cross-section of a layer's metal: along a grid line or diagonally
+/// between two opposing concave corners.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub layer: String,
-    pub axis: Axis,
-    pub at: f64,
-    pub low: f64,
-    pub high: f64,
+    pub span: Span,
+}
+
+impl Section {
+    /// The length of the cross-section in nm.
+    pub fn length(&self) -> f64 {
+        self.span.length()
+    }
+
+    /// The midpoint of the cross-section in nm.
+    pub fn middle(&self) -> (f64, f64) {
+        self.span.middle()
+    }
 }
 
 /// Where current leaves a net: the nodes held at 0 V, and where.
@@ -157,9 +167,9 @@ pub struct Exit {
 
 /// A net's resistor network, as network.py's `Network` holds it: its edges
 /// from `a` to `b`, the cuts first; each face's layer and geometry; the
-/// cross-sections and the faces of each (`rows`, `columns`); the wire
-/// layers' shapes, by their indices; each pin's exits; and the contacts of
-/// each region, in the order first found.
+/// cross-sections and the signed faces of each (`rows`, `columns`, `signs`);
+/// the wire layers' shapes, by their indices; each pin's exits; and the
+/// contacts of each region, in the order first found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Network {
     pub net: String,
@@ -173,9 +183,18 @@ pub struct Network {
     pub sections: Vec<Section>,
     pub rows: Vec<i64>,
     pub columns: Vec<i64>,
+    pub signs: Vec<i8>,
     pub shapes: Vec<(String, Vec<usize>)>,
     pub pins: Vec<[Exit; 3]>,
     pub contacts: Vec<(i64, Vec<(i64, Amount)>)>,
+}
+
+impl Network {
+    /// The sign (+1 or -1) of the `k`th entry in `(rows, columns)`, defaulting
+    /// to +1 where `signs` is left empty in hand-built test networks.
+    pub fn sign(&self, k: usize) -> i8 {
+        self.signs.get(k).copied().unwrap_or(1)
+    }
 }
 
 /// What the Python raised, with its words: network.py's
@@ -345,54 +364,6 @@ pub fn regions(shapes: &[Shape]) -> HashMap<usize, usize> {
         }
     }
     found
-}
-
-/// How the float `f` compares with the int `i`, exactly, as Python
-/// compares them; `f` isn't NaN.
-fn below_int(f: f64, i: i128) -> bool {
-    if f >= 2f64.powi(127) {
-        return false;
-    }
-    if f < -(2f64.powi(127)) {
-        return true;
-    }
-    let whole = f.floor();
-    (whole as i128) < i
-}
-
-/// mesh.py's `narrow_corners`: the first two of `rects` that overlap only
-/// at a corner, narrowly, with their overlap.
-fn narrow_corner(rects: &[Rect]) -> Result<Option<(Rect, Rect, Rect)>, Raised> {
-    let mut index = Index::default();
-    for (k, rect) in rects.iter().enumerate() {
-        index.add(k, rect)?;
-    }
-    for (k, a) in rects.iter().enumerate() {
-        for j in index.near(a) {
-            if j <= k {
-                continue;
-            }
-            let b = &rects[j];
-            let (x0, x1) = (a.x0.max(b.x0), a.x1.min(b.x1));
-            let (y0, y1) = (a.y0.max(b.y0), a.y1.min(b.y1));
-            if x1 <= x0 || y1 <= y0 {
-                continue;
-            }
-            let (w, h) = (
-                i128::from(x1) - i128::from(x0),
-                i128::from(y1) - i128::from(y0),
-            );
-            let ((aw, ah), (bw, bh)) = (a.spans(), b.spans());
-            if w >= aw.min(bw) || h >= ah.min(bh) {
-                continue;
-            }
-            let diagonal = portable_hypot::hypot(&[w as f64, h as f64]);
-            if below_int(diagonal, aw.min(ah).min(bw).min(bh)) {
-                return Ok(Some((*a, *b, Rect { x0, y0, x1, y1 })));
-            }
-        }
-    }
-    Ok(None)
 }
 
 /// The Python's `f"{value:.{digits}g}"`.
@@ -597,16 +568,6 @@ impl<'a> Builder<'a> {
         for (layer, ks) in &sorted {
             let layer: &'a str = layer;
             let piece_rects: Vec<Rect> = ks.iter().map(|&k| shapes[k].rect).collect();
-            if let Some((a, b, overlap)) = narrow_corner(&piece_rects)? {
-                let (w, h) = overlap.spans();
-                return Err(Raised::Electromigration(format!(
-                    "{net}'s {layer} shapes {a} and {b} overlap only at a corner, over \
-                     {overlap}, where the metal narrows to {} um across the overlap's \
-                     diagonal, narrower than either, which the check's cross-sections \
-                     don't measure: draw them to overlap across one's whole width",
-                    general(portable_hypot::hypot(&[w as f64, h as f64]) / 1000.0, 3)
-                )));
-            }
             let least = match rules.min_width_nm.get(layer).copied().unwrap_or(0) {
                 0 => (piece_rects.iter())
                     .map(|r| {
@@ -1041,11 +1002,11 @@ impl<'a> Builder<'a> {
         let mut face_layer: Vec<i64> = Vec::new();
         let mut factors: Vec<f64> = Vec::new();
         let mut sections = Vec::new();
-        let (mut rows, mut columns) = (Vec::new(), Vec::new());
+        let (mut rows, mut columns, mut signs) = (Vec::new(), Vec::new(), Vec::new());
         let meshes = std::mem::take(&mut self.meshes);
         for (layer, pieces) in &meshes {
             layers.push(layer.to_string());
-            let mut found: Vec<(Axis, f64, f64, f64, Vec<usize>)> = Vec::new();
+            let mut found: Vec<(Span, Vec<(usize, i8)>)> = Vec::new();
             for (mesh, first) in pieces {
                 let offset = face_layer.len();
                 face_layer.extend(std::iter::repeat_n(layers.len() as i64 - 1, mesh.a.len()));
@@ -1058,28 +1019,22 @@ impl<'a> Builder<'a> {
                 }
                 found.extend(mesh.sections.iter().map(|s| {
                     (
-                        s.axis,
-                        s.at,
-                        s.low,
-                        s.high,
-                        s.faces.iter().map(|f| offset + f).collect(),
+                        s.span,
+                        s.faces
+                            .iter()
+                            .map(|&(f, sign)| (offset + f, sign))
+                            .collect(),
                     )
                 }));
             }
-            found.sort_by(|x, y| {
-                (x.0.name(), x.1, x.2)
-                    .partial_cmp(&(y.0.name(), y.1, y.2))
-                    .expect("no NaN")
-            });
-            for (axis, at, low, high, faces) in found {
+            found.sort_by(|x, y| x.0.sort_key().partial_cmp(&y.0.sort_key()).expect("no NaN"));
+            for (span, faces) in found {
                 rows.extend(std::iter::repeat_n(sections.len() as i64, faces.len()));
-                columns.extend(faces.iter().map(|&f| f as i64));
+                columns.extend(faces.iter().map(|&(f, _)| f as i64));
+                signs.extend(faces.iter().map(|&(_, sign)| sign));
                 sections.push(Section {
                     layer: layer.to_string(),
-                    axis,
-                    at,
-                    low,
-                    high,
+                    span,
                 });
             }
         }
@@ -1116,6 +1071,7 @@ impl<'a> Builder<'a> {
             sections,
             rows,
             columns,
+            signs,
             shapes: (self.rects.into_iter())
                 .map(|(layer, ks)| (layer.to_string(), ks))
                 .collect(),

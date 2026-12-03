@@ -115,12 +115,12 @@ fn a_strap_and_a_via_are_one_network() {
     assert_eq!(network.a.len(), network.face_layer.len() + 1);
     assert_eq!(network.pins.len(), 1);
     assert!(network.pins[0][0].name.ends_with("alone, at its middle"));
-    assert!(network.sections.iter().all(|s| s.low < s.high));
+    assert!(network.sections.iter().all(|s| s.length() > 0.0));
 }
 
 #[test]
-fn a_narrow_corner_raises_as_the_python() {
-    let found = networks(
+fn a_narrow_corner_gets_a_diagonal_cross_section() {
+    let built = networks(
         &cell(
             vec![
                 shape("m1", rect(0, 0, 1000, 1000), "a"),
@@ -132,16 +132,23 @@ fn a_narrow_corner_raises_as_the_python() {
         MESH_SIZE,
         MESH_ASPECT,
         None,
-    );
-    let Err(Raised::Electromigration(words)) = found else {
-        panic!("an error, not {found:?}");
-    };
+    )
+    .expect("a network");
+    assert_eq!(built.len(), 1);
+    let diagonals: Vec<Span> = built[0]
+        .sections
+        .iter()
+        .filter(|s| matches!(s.span, Span::Diagonal { .. }))
+        .map(|s| s.span)
+        .collect();
     assert_eq!(
-        words,
-        "a's m1 shapes (0, 0)-(1, 1) um and (0.99, 0.99)-(2, 2) um overlap only at a \
-         corner, over (0.99, 0.99)-(1, 1) um, where the metal narrows to 0.0141 um across \
-         the overlap's diagonal, narrower than either, which the check's cross-sections \
-         don't measure: draw them to overlap across one's whole width"
+        diagonals,
+        vec![Span::Diagonal {
+            x0: 990.0,
+            y0: 1000.0,
+            x1: 1000.0,
+            y1: 990.0,
+        }]
     );
 }
 
@@ -277,15 +284,39 @@ fn a_wires_cells_faces_and_cross_sections() {
         (vec![0, 1, 2], vec![1, 2, 3])
     );
     assert!(found.factor.iter().all(|f| (f - 0.8).abs() < 1e-12));
-    let sections: Vec<(Axis, f64, f64, f64, Vec<usize>)> = (found.sections.iter())
-        .map(|s| (s.axis, s.at, s.low, s.high, s.faces.clone()))
+    let sections: Vec<(Span, Vec<(usize, i8)>)> = (found.sections.iter())
+        .map(|s| (s.span, s.faces.clone()))
         .collect();
     assert_eq!(
         sections,
         vec![
-            (Axis::X, 250.0, 0.0, 200.0, vec![0]),
-            (Axis::X, 500.0, 0.0, 200.0, vec![1]),
-            (Axis::X, 750.0, 0.0, 200.0, vec![2]),
+            (
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 250.0,
+                    low: 0.0,
+                    high: 200.0,
+                },
+                vec![(0, 1)]
+            ),
+            (
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 500.0,
+                    low: 0.0,
+                    high: 200.0,
+                },
+                vec![(1, 1)]
+            ),
+            (
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 750.0,
+                    low: 0.0,
+                    high: 200.0,
+                },
+                vec![(2, 1)]
+            ),
         ]
     );
     assert_eq!(found.at(250.0, 100.0), vec![0, 1]);
@@ -317,16 +348,20 @@ fn a_long_block_is_split_along_its_length() {
 
 #[test]
 fn a_cross_section_runs_from_edge_to_edge() {
-    let spans = |m: &Mesh| -> Vec<(Axis, f64, f64, f64)> {
-        m.sections
-            .iter()
-            .map(|s| (s.axis, s.at, s.low, s.high))
-            .collect()
+    let spans = |m: &Mesh| -> Vec<Span> { m.sections.iter().map(|s| s.span).collect() };
+    let axis = |axis, at, low, high| Span::Axis {
+        axis,
+        at,
+        low,
+        high,
     };
     let wide = mesh_of(&[rect(0, 0, 1000, 800)], 500.0, 3.0, &[]);
     assert_eq!(
         spans(&wide),
-        vec![(Axis::X, 500.0, 0.0, 800.0), (Axis::Y, 400.0, 0.0, 1000.0)]
+        vec![
+            axis(Axis::X, 500.0, 0.0, 800.0),
+            axis(Axis::Y, 400.0, 0.0, 1000.0)
+        ]
     );
     assert!(wide.sections.iter().all(|s| s.faces.len() == 2));
     let apart = mesh_of(
@@ -337,7 +372,10 @@ fn a_cross_section_runs_from_edge_to_edge() {
     );
     assert_eq!(
         spans(&apart),
-        vec![(Axis::X, 500.0, 0.0, 200.0), (Axis::X, 500.0, 400.0, 600.0)]
+        vec![
+            axis(Axis::X, 500.0, 0.0, 200.0),
+            axis(Axis::X, 500.0, 400.0, 600.0)
+        ]
     );
     let corner = mesh_of(
         &[rect(0, 0, 1000, 200), rect(800, 0, 1000, 1000)],
@@ -348,28 +386,156 @@ fn a_cross_section_runs_from_edge_to_edge() {
     assert_eq!(
         spans(&corner),
         vec![
-            (Axis::X, 800.0, 0.0, 200.0),
-            (Axis::Y, 200.0, 800.0, 1000.0)
+            axis(Axis::X, 800.0, 0.0, 200.0),
+            axis(Axis::Y, 200.0, 800.0, 1000.0)
         ]
     );
 }
 
 #[test]
-fn shapes_that_overlap_only_at_a_corner_narrowly() {
+fn diagonal_cross_sections_follow_the_merged_union() {
+    let diagonals = |rects: &[Rect]| -> Vec<Span> {
+        mesh_of(rects, 280.0, 3.0, &[])
+            .sections
+            .into_iter()
+            .filter(|s| matches!(s.span, Span::Diagonal { .. }))
+            .map(|s| s.span)
+            .collect()
+    };
     let a = rect(0, 0, 10000, 1500);
     let b = rect(9700, 1200, 11200, 11200);
-    let overlap = rect(9700, 1200, 10000, 1500);
-    assert_eq!(narrow_corner(&[a, b]), Ok(Some((a, b, overlap))));
+    // Falling diagonal across a 0.3 x 0.3 um corner overlap of 1.5 um wires.
+    assert_eq!(
+        diagonals(&[a, b]),
+        vec![Span::Diagonal {
+            x0: 9700.0,
+            y0: 1500.0,
+            x1: 10000.0,
+            y1: 1200.0,
+        }]
+    );
+    // Rising diagonal (SW-out to NE-out), whose cut uses both +1 and -1 faces.
+    let rising_mesh = mesh_of(
+        &[rect(0, 9700, 10000, 11200), rect(9700, 0, 11200, 10000)],
+        280.0,
+        3.0,
+        &[],
+    );
+    let rising_runs: Vec<&mesh::Run> = rising_mesh
+        .sections
+        .iter()
+        .filter(|s| matches!(s.span, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(rising_runs.len(), 1);
+    assert_eq!(
+        rising_runs[0].span,
+        Span::Diagonal {
+            x0: 9700.0,
+            y0: 9700.0,
+            x1: 10000.0,
+            y1: 10000.0,
+        }
+    );
+    assert!(rising_runs[0].faces.iter().any(|&(_, s)| s == 1));
+    assert!(rising_runs[0].faces.iter().any(|&(_, s)| s == -1));
+    // Overlaps wider than a wire, full-width L-bends, and corner-touching
+    // shapes leave no narrow diagonal.
     for other in [
         rect(8800, 300, 10300, 10300),
         rect(8500, 0, 10000, 10000),
         rect(9700, 1200, 10000, 11200),
         rect(10000, 1500, 11500, 11500),
     ] {
-        assert_eq!(narrow_corner(&[a, other]), Ok(None), "{other}");
+        assert_eq!(diagonals(&[a, other]), Vec::new(), "{other}");
     }
-    let filled = [a, b, rect(9500, 1000, 10200, 1700)];
-    assert_eq!(narrow_corner(&filled), Ok(Some((a, b, overlap))));
+    // A small third shape over the overlap widens the neck from 0.424 um to
+    // 0.707 um, still narrower than the 1.5 um wires: all four opposing
+    // concave-corner pairs across the stepped overlap are detected on the
+    // merged union.
+    let partial = [a, b, rect(9500, 1000, 10200, 1700)];
+    assert_eq!(
+        diagonals(&partial),
+        vec![
+            Span::Diagonal {
+                x0: 9500.0,
+                y0: 1500.0,
+                x1: 10000.0,
+                y1: 1000.0,
+            },
+            Span::Diagonal {
+                x0: 9500.0,
+                y0: 1500.0,
+                x1: 10200.0,
+                y1: 1200.0,
+            },
+            Span::Diagonal {
+                x0: 9700.0,
+                y0: 1700.0,
+                x1: 10000.0,
+                y1: 1000.0,
+            },
+            Span::Diagonal {
+                x0: 9700.0,
+                y0: 1700.0,
+                x1: 10200.0,
+                y1: 1200.0,
+            },
+        ]
+    );
+    // Filling the L-corner removes the opposing concave corner altogether.
+    let full_l = [a, b, rect(9700, 0, 11200, 1500)];
+    assert_eq!(diagonals(&full_l), Vec::new());
+    // Exact geometry from the dac_driver vss bug report: a 0.28 x 0.90 um
+    // buried shape inside a 0.50 x 2.50 um pin column plus a 0.38 x 0.62 um
+    // parent landing pad. The merged union has no narrow diagonal at all.
+    let buried = rect(-218580, 1050, -218300, 1950);
+    let pad = rect(-218780, 505, -218400, 1125);
+    let column = rect(-218580, 0, -218080, 2500);
+    assert_eq!(diagonals(&[buried, pad, column]), Vec::new());
+    // Three non-overlapping rectangles forming a diagonal narrowing (a 1.0 um
+    // left wire, a 0.5 um middle bar, and a 1.0 um right wire offset by 0.8 um)
+    // is caught on the merged union even though no two rectangles overlap.
+    let staircase = [
+        rect(-5000, 0, 0, 1000),
+        rect(0, 0, 500, 1800),
+        rect(500, 800, 5000, 1800),
+    ];
+    assert_eq!(
+        diagonals(&staircase),
+        vec![Span::Diagonal {
+            x0: 0.0,
+            y0: 1000.0,
+            x1: 500.0,
+            y1: 800.0,
+        }]
+    );
+    // A '+' crossing and a comb rail with opposite-side narrower teeth produce
+    // no diagonal cross-sections.
+    let cross = [rect(-5000, 0, 5000, 1000), rect(0, -5000, 2000, 5000)];
+    assert_eq!(diagonals(&cross), Vec::new());
+    let mut comb = vec![rect(0, 0, 1000, 20000)];
+    for k in 0..10 {
+        comb.push(rect(-1000, k * 2000, 0, k * 2000 + 500));
+        comb.push(rect(1000, k * 2000 + 1000, 2000, k * 2000 + 1500));
+    }
+    assert_eq!(diagonals(&comb), Vec::new());
+    // Two opposing concave corners whose connecting segment grazes an empty
+    // cutout are not falsely treated as visible across metal.
+    let framed = [
+        // Wide arms meeting at (0, 2000) NW-out and (2000, 0) SE-out, with an
+        // empty 1000 x 1000 cutout at [1000, 2000] x [1000, 2000] touching the
+        // midpoint (1000, 1000) of the diagonal (0, 2000)-(2000, 0).
+        rect(-5000, 0, 1000, 2000),
+        rect(0, -5000, 2000, 1000),
+        rect(0, 2000, 1000, 7000),
+        rect(2000, 0, 7000, 1000),
+    ];
+    assert!(!diagonals(&framed).contains(&Span::Diagonal {
+        x0: 0.0,
+        y0: 2000.0,
+        x1: 2000.0,
+        y1: 0.0,
+    }));
 }
 
 // network_test.py's cases of the builder's own.
