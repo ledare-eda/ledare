@@ -402,7 +402,7 @@ lead's decision 10). *Why:* one implementation of a pool's lifecycle, Bazel's,
 so that the in-process pool code can go with the in-process sweep; and a
 fixture's simulations cached as a block's are, which no test reruns. *Rejected:*
 the pools run in process (signoff/local_pool.py, spec/stages.py), which the
-lead's decision 10 removes; a forged `LedareBlockInfo` and layout of a fixture
+lead's decision 10 removed; a forged `LedareBlockInfo` and layout of a fixture
 (a fixture would pass as a block at every edge that consumes one); rules of the
 fixtures' own beside the pool rules (two implementations of the pools'
 arguments); a fixture's readings written by a block's readings' rule
@@ -683,18 +683,16 @@ reports hold are signoff/electromigration/limits.py, apart) and reads its file
 in place of the spec and the pools, so that Bazel keys the report on the file's
 bytes, and an edit of the block's code, its spec or the pools' benches that
 leaves a check's file the same reruns nothing of that check. A sweep's variant's
-are its pools' targets', as a block's are, and a test of the planners and
-readers writes them in process by the same programs (signoff/local_pool.py); a
-test's fixture's are its pools' targets' ("A sign-off check's test fixture's
-pools are the pool rules' targets, ..."); and a fixture's made-up readings are
-built by the Python's functions (`of_spec`). The seven that read the pool beside
-the electromigration check each define `measure`, their function of what they
-measure from (signoff/pool.py's `Given`), which runs their Rust program, the
-action's, as a process on the files that the action reads
-(signoff/pool_program.py), and share signoff/pool_measuring.py's steps of
-measuring and signoff/holding.rs's rule of tolerance; the eight tests share
-signoff/pool_reading.rs's verdict on an opt-out, which names the check by its
-key, as the diode bias test does.
+are its pools' targets', as a block's are; a test's fixture's are its pools'
+targets' ("A sign-off check's test fixture's pools are the pool rules' targets,
+..."); and a fixture's made-up readings are built by the Python's functions
+(`of_spec`). The seven that read the pool beside the electromigration check each
+define `measure`, their function of what they measure from (signoff/pool.py's
+`Given`), which runs their Rust program, the action's, as a process on the files
+that the action reads (signoff/pool_program.py), and share
+signoff/pool_measuring.py's steps of measuring and signoff/holding.rs's rule of
+tolerance; the eight tests share signoff/pool_reading.rs's verdict on an
+opt-out, which names the check by its key, as the diode bias test does.
 
 The opt-out is the electromigration check's entry alone (the user's decision of
 2026-11-23): the pool simulates nothing where nothing declares a DC state or an
@@ -838,24 +836,24 @@ assembled at the end using each spool's tracked byte length and positional reads
 repeatedly or concurrently without sharing a cursor) through a bounded 64 KiB
 buffer. A spool I/O error fails the action as a fault of the machine
 (`Fault::Io`, like `Unread::Io`) so Bazel caches nothing of it; the outputs'
-directory must therefore be writable, which Bazel and `local_pool.py` provide.
-Each sequence keeps the position in its field of each reading of values that it
-wrote, which a later logical entry of a group names in place of its own
-(`same_as`; "A sign-off pool of a check of a layout plans, simulates and reads
-one stored entry ..."). On the largest pools in this repository (StrongARM and
-double tail on `gf180mcuD`, 450 electromigration pool entries and 450 channel
-pool entries, then each stored apart, 623.8 MB across nine files), peak RSS fell
-from 260,780 kB to 13,204 kB on StrongARM and from 260,360 kB to 12,892 kB on
-double tail with byte-identical outputs. *Rejected:* keeping every sequence's
-encoded records in memory (memory grew with the pool's entries, reaching ~260 MB
-in this repository and 52 GB on a downstream block, out-of-memorying a 48 GB
-machine); spooling in the system temporary directory (`TMPDIR` / `/tmp`, which
-is memory-backed tmpfs on some machines and would defeat the fix); named spool
-files removed on `Drop` (a permission change or matching output path could leave
-stale files behind, truncate a live spool, or unlink a requested output); a
-second pass over the simulation results (decodes and extracts every transient
-raw plot twice, doubling I/O and CPU on large pools while still needing a length
-pass for length-prefixed wrappers).
+directory must therefore be writable, which Bazel provides. Each sequence keeps
+the position in its field of each reading of values that it wrote, which a later
+logical entry of a group names in place of its own (`same_as`; "A sign-off pool
+of a check of a layout plans, simulates and reads one stored entry ..."). On the
+largest pools in this repository (StrongARM and double tail on `gf180mcuD`, 450
+electromigration pool entries and 450 channel pool entries, then each stored
+apart, 623.8 MB across nine files), peak RSS fell from 260,780 kB to 13,204 kB
+on StrongARM and from 260,360 kB to 12,892 kB on double tail with byte-identical
+outputs. *Rejected:* keeping every sequence's encoded records in memory (memory
+grew with the pool's entries, reaching ~260 MB in this repository and 52 GB on a
+downstream block, out-of-memorying a 48 GB machine); spooling in the system
+temporary directory (`TMPDIR` / `/tmp`, which is memory-backed tmpfs on some
+machines and would defeat the fix); named spool files removed on `Drop` (a
+permission change or matching output path could leave stale files behind,
+truncate a live spool, or unlink a requested output); a second pass over the
+simulation results (decodes and extracts every transient raw plot twice,
+doubling I/O and CPU on large pools while still needing a length pass for
+length-prefixed wrappers).
 
 **A sign-off pool of a check of a layout plans, simulates and reads one stored
 entry for the conditions that differ only in their passive corner, where the
@@ -3169,9 +3167,8 @@ where the PDK's session is more than one seed, else one, the complete chunk that
 holds the sample, which the readings' reduction reads it from. Each requested
 sample retains its seed, device mismatch, dimensions and position in the
 complete reduction; unused final seeds are simulated but never included. Fixed
-chunks let shorter later populations reuse cached prefixes (local_pool_test.py's
-`test_a_smaller_population_simulates_a_prefix_of_the_sessions`, of the Python's
-plans of 35 samples, recorded, and symmetry_plan_tests.rs's
+chunks let shorter later populations reuse cached prefixes
+(symmetry_plan_tests.rs's
 `fewer_samples_reuse_the_larger_populations_sessions`). The PDK's ordinary
 session size still governs other benches, whose analyses may be much longer, and
 a spec's calls, which leave `session_seeds` unset (specs.md, "A condition

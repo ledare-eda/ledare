@@ -378,12 +378,9 @@ A block's test or script measures its bench's instances one call at a time
 [measurement_types.md](../measurement_types.md)), under its explicit worker
 budget and through the same protocol as a check, with no testbench of its own; a
 sweep's variants are checked by their own targets ([sweeps.md](../sweeps.md)).
-The tests of sign-off's planners and readers run their pools in process by the
-Rust programs that their actions run (`ledare/signoff/local_pool.py`), through
-the loop of a pool's stages (`ledare/spec/stages.py`). Each solver session there
-has a finite 3600-second deadline, which allows the existing slow extracted DC
-sweeps, and each of them takes `timeout=...` to change it; the actions of
-Bazel's pools and spec checks' reports have none
+Each solver session there has a finite 3600-second deadline by default (which
+allows the existing slow extracted DC sweeps, overridden with `timeout=...`),
+whereas the actions of Bazel's pools and spec checks' reports have none
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 "A simulation pool's actions and a spec check's report actions have no deadline
 of their own"). A test that simulates a testbench of its own, as the PDKs'

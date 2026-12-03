@@ -9,11 +9,15 @@ simulation of a testbench at a condition, as a pool's are."""
 
 from __future__ import annotations
 
+import functools
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+
+from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
@@ -24,7 +28,7 @@ from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_pb2
-from ledare.spec import _runner, preparation, preparation_pb2, recorded_plans
+from ledare.spec import _runner, preparation_pb2, recorded_plans
 from ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
 from ledare.spec.measurements.framework.measured import compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
@@ -136,6 +140,18 @@ def _waveforms(result: session_pb2.SessionResult) -> dict[str, bytes]:
     return {wave.name: wave.raw for wave in result.waveforms}
 
 
+_MERGE = own_path("ledare/spec/merge/preparation_merge")
+
+
+@functools.cache
+def _merge_tool() -> str:
+    files = runfiles.Create()
+    path = files.Rlocation(_MERGE) if files is not None else None
+    if path is None:
+        raise RuntimeError(f"cannot find the merge tool ({_MERGE}) in runfiles")
+    return path
+
+
 def _merged(
     requests: dict[str, _Request], dealt: bool, root: Path
 ) -> preparation_pb2.Preparation:
@@ -153,12 +169,25 @@ def _merged(
             digest=digest, shared=shared, seams=seams, mismatch_models=dealt
         )
     (root / "plan.binpb").write_bytes(plan.SerializeToString(deterministic=True))
-    return preparation.merge(
-        root / "plan.binpb",
-        root / "requests",
-        root / "sessions",
-        root / "mismatch_sessions",
+    merged = root / "merged.binpb"
+    completed = subprocess.run(
+        [
+            _merge_tool(),
+            f"--manifest={root / 'plan.binpb'}",
+            f"--requests={root / 'requests'}",
+            f"--output={merged}",
+            f"--requests-output={root / 'sessions'}",
+            f"--mismatch-requests-output={root / 'mismatch_sessions'}",
+        ],
+        capture_output=True,
+        check=False,
     )
+    if completed.returncode != 0:
+        raise ValueError(
+            f"the merge tool exited with {completed.returncode}: "
+            + completed.stderr.decode(errors="replace").strip()
+        )
+    return preparation_pb2.Preparation.FromString(merged.read_bytes())
 
 
 def _sessions(

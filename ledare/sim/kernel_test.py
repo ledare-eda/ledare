@@ -139,7 +139,7 @@ class KernelTest(unittest.TestCase):
         self.assertEqual(str(raised.exception), "the kernel was stopped by SIGTERM")
 
     def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
-        """Given a deadline, as a sweep gives it (ledare/spec/stages.py), the
+        """Given a deadline, as an in-process caller gives it, the
         kernel bounds ngspice's time: past it, ngspice is killed, and
         `execute` raises SimulationTimeout with what ngspice wrote. (The
         stand-in execs its sleep, as //third_party/ngspice's launcher execs
