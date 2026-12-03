@@ -16,9 +16,9 @@ the axis's unit; of output_noise, the marker that ends the noise summed over
 its band, and of dc_gain, the open-loop gain at the sweep's first frequency.
 
 Arguments, each a runfile: `prelayout_view=` and `prelayout_page=` of the
-view before layout alone (`<block>_<pdk>_prelayout_spec_view`), `report=` a
+view before layout alone (`<block>_<pdk>_prelayout_verification_view`), `report=` a
 shard of the check before layout (more than once), and `view=`, `page=` and
-`postlayout_report=` of the view of both checks (`<block>_<pdk>_spec_view`)
+`postlayout_report=` of the view of both checks (`<block>_<pdk>_verification_view`)
 and the check after layout.
 """
 

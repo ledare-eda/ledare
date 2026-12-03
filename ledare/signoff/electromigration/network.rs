@@ -422,6 +422,32 @@ pub fn networks(
     Ok(found)
 }
 
+/// As [`networks`], skipping electromigration cross-sections (`sections`,
+/// `rows`, `columns`, `signs`, and `section_ends` are left empty) for callers
+/// such as matching's `same_wiring` that only need the resistor graph,
+/// contacts, and pins. All other fields are bit-for-bit identical to
+/// [`networks`].
+pub fn networks_without_sections(
+    cell: &Cell,
+    rules: &Rules,
+    size: f64,
+    aspect: f64,
+    nets: Option<&HashSet<String>>,
+) -> Result<Vec<Network>, Raised> {
+    let mut found = Vec::new();
+    let sink = |network| {
+        found.push(network);
+        Ok::<(), std::convert::Infallible>(())
+    };
+    each_network_with_sections(cell, rules, size, aspect, nets, None, false, sink).map_err(
+        |stopped| match stopped {
+            Stopped::Raised(raised) => raised,
+            Stopped::Sink(never) => match never {},
+        },
+    )?;
+    Ok(found)
+}
+
 /// `networks`, each network given to `sink` as soon as it is built, so
 /// that a caller that converts it needn't hold every net's at once; it
 /// stops at the first that the build raises or `sink` refuses.
@@ -433,7 +459,7 @@ pub fn each_network<E>(
     nets: Option<&HashSet<String>>,
     sink: impl FnMut(Network) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
-    each_network_with_factors(cell, rules, size, aspect, nets, None, sink)
+    each_network_with_sections(cell, rules, size, aspect, nets, None, true, sink)
 }
 
 /// `each_network` with optional per-layer width inflation factors for
@@ -446,6 +472,20 @@ pub(crate) fn each_network_with_factors<E>(
     aspect: f64,
     nets: Option<&HashSet<String>>,
     cutset_factors: Option<&HashMap<String, f64>>,
+    sink: impl FnMut(Network) -> Result<(), E>,
+) -> Result<(), Stopped<E>> {
+    each_network_with_sections(cell, rules, size, aspect, nets, cutset_factors, true, sink)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn each_network_with_sections<E>(
+    cell: &Cell,
+    rules: &Rules,
+    size: f64,
+    aspect: f64,
+    nets: Option<&HashSet<String>>,
+    cutset_factors: Option<&HashMap<String, f64>>,
+    with_sections: bool,
     mut sink: impl FnMut(Network) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
     let region_of = regions(&cell.shapes);
@@ -493,6 +533,7 @@ pub(crate) fn each_network_with_factors<E>(
             faced,
             cutset_factors,
             &mut cells_left,
+            with_sections,
             &mut diagonal_budget,
         )?;
         sink(builder.build(cutset_factors, &mut diagonal_budget)?).map_err(Stopped::Sink)?;
@@ -539,10 +580,52 @@ struct Builder<'a> {
     pin_points: HashMap<String, Vec<PinPoint>>,
     /// Each wire layer's cut/via attachment nodes (on either side of a cut).
     cut_nodes: HashMap<String, Vec<usize>>,
+    with_sections: bool,
 }
 
 type PinPoint = (usize, (i128, i128));
+type PinExit = ((f64, f64), (i128, i128), &'static str);
 type WeightedEnd = Vec<(i64, f64)>;
+
+/// A pin's three exit points: `(rounded_xy, exact_doubled_xy, name)`, matching
+/// `Builder::pin`'s exact order and floating-point arithmetic.
+fn pin_exits(r: &Rect) -> [PinExit; 3] {
+    let x2 = i128::from(r.x0) + i128::from(r.x1);
+    let y2 = i128::from(r.y0) + i128::from(r.y1);
+    let x = x2 as f64 / 2.0;
+    let y = y2 as f64 / 2.0;
+    let (w, h) = r.spans();
+    let half2 = w.min(h);
+    let half = half2 as f64 / 2.0;
+    let ends = if w >= h {
+        [
+            (
+                (r.x0 as f64 + half, y),
+                (2 * i128::from(r.x0) + half2, y2),
+                "left end",
+            ),
+            (
+                (r.x1 as f64 - half, y),
+                (2 * i128::from(r.x1) - half2, y2),
+                "right end",
+            ),
+        ]
+    } else {
+        [
+            (
+                (x, r.y0 as f64 + half),
+                (x2, 2 * i128::from(r.y0) + half2),
+                "lower end",
+            ),
+            (
+                (x, r.y1 as f64 - half),
+                (x2, 2 * i128::from(r.y1) - half2),
+                "upper end",
+            ),
+        ]
+    };
+    [((x, y), (x2, y2), "middle"), ends[0], ends[1]]
+}
 
 impl<'a> Builder<'a> {
     #[allow(clippy::too_many_arguments)]
@@ -559,6 +642,7 @@ impl<'a> Builder<'a> {
         faces: Vec<&'a Face>,
         cutset_factors: Option<&HashMap<String, f64>>,
         cells_left: &mut usize,
+        with_sections: bool,
         diagonal_budget: &mut DiagonalBudget,
     ) -> Result<Builder<'a>, Raised> {
         let shapes = &cell.shapes;
@@ -607,9 +691,11 @@ impl<'a> Builder<'a> {
             contact_at: HashMap::new(),
             pin_points: HashMap::new(),
             cut_nodes: HashMap::new(),
+            with_sections,
         };
         let mut sorted = rects.clone();
         sorted.sort_by(|a, b| a.0.cmp(b.0));
+        let rect_f64 = |r: &Rect| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64];
         for (layer, ks) in &sorted {
             let layer: &'a str = layer;
             let piece_rects: Vec<Rect> = ks.iter().map(|&k| shapes[k].rect).collect();
@@ -628,19 +714,22 @@ impl<'a> Builder<'a> {
             for (k, cut) in joining_cuts.iter().enumerate() {
                 joining.add(k, cut)?;
             }
-            let layer_extra_obstacles: Vec<Rect> = builder
-                .faces
-                .iter()
-                .filter(|f| &*f.layer == layer)
-                .map(|f| f.rect)
-                .chain(
-                    builder
-                        .pins
-                        .iter()
-                        .filter(|p| &*p.layer == layer)
-                        .map(|p| p.rect),
-                )
-                .collect();
+            let layer_extra_obstacles: Vec<[f64; 4]> = if with_sections {
+                let mut extra: Vec<[f64; 4]> = builder
+                    .faces
+                    .iter()
+                    .filter(|f| &*f.layer == layer)
+                    .map(|f| rect_f64(&f.rect))
+                    .collect();
+                for p in builder.pins.iter().filter(|p| &*p.layer == layer) {
+                    for ((px, py), _, _) in pin_exits(&p.rect) {
+                        extra.push([px, py, px, py]);
+                    }
+                }
+                extra
+            } else {
+                Vec::new()
+            };
             let mut layer_meshes = Vec::new();
             let places = builder.places.entry(layer).or_default();
             for group in geometry::regions(&piece_rects) {
@@ -657,10 +746,19 @@ impl<'a> Builder<'a> {
                 under.dedup();
                 let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
                 let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
-                let mut obstacles = cuts.clone();
-                obstacles.extend(layer_extra_obstacles.iter().copied().filter(|r| {
-                    r.x0 <= bound.x1 && bound.x0 <= r.x1 && r.y0 <= bound.y1 && bound.y0 <= r.y1
-                }));
+                let obstacles: Vec<[f64; 4]> = if with_sections {
+                    let bound_f = rect_f64(&bound);
+                    let mut obs: Vec<[f64; 4]> = cuts.iter().map(rect_f64).collect();
+                    obs.extend(layer_extra_obstacles.iter().copied().filter(|ob| {
+                        ob[0] <= bound_f[2]
+                            && bound_f[0] <= ob[2]
+                            && ob[1] <= bound_f[3]
+                            && bound_f[1] <= ob[3]
+                    }));
+                    obs
+                } else {
+                    Vec::new()
+                };
                 let multi_factor = cutset_factors
                     .and_then(|factors| factors.get(layer).copied())
                     .unwrap_or(1.0);
@@ -672,6 +770,7 @@ impl<'a> Builder<'a> {
                     &obstacles,
                     *cells_left,
                     multi_factor,
+                    with_sections,
                     diagonal_budget,
                 )?;
                 *cells_left -= raw.mesh.cells.len();
@@ -955,16 +1054,18 @@ impl<'a> Builder<'a> {
         };
         let above_layer = cut.above.clone();
         let above = self.side(&above_layer, array)?;
-        if self.meshes.contains_key(&*below_layer) {
+        if self.with_sections {
+            if self.meshes.contains_key(&*below_layer) {
+                self.cut_nodes
+                    .entry(below_layer.to_string())
+                    .or_default()
+                    .push(below);
+            }
             self.cut_nodes
-                .entry(below_layer.to_string())
+                .entry(above_layer.clone())
                 .or_default()
-                .push(below);
+                .push(above);
         }
-        self.cut_nodes
-            .entry(above_layer.clone())
-            .or_default()
-            .push(above);
         let bound = Rect::bounding(array.iter().map(|&k| self.shapes[k].rect)).expect("cuts");
         self.ends.push((below, above));
         self.cuts.push(Cut {
@@ -1016,40 +1117,6 @@ impl<'a> Builder<'a> {
 
     fn pin(&mut self, pin: &Pin) -> Result<[Exit; 3], Raised> {
         let r = &pin.rect;
-        let x2 = i128::from(r.x0) + i128::from(r.x1);
-        let y2 = i128::from(r.y0) + i128::from(r.y1);
-        let x = x2 as f64 / 2.0;
-        let y = y2 as f64 / 2.0;
-        let (w, h) = r.spans();
-        let half2 = w.min(h);
-        let half = half2 as f64 / 2.0;
-        let ends = if w >= h {
-            [
-                (
-                    (r.x0 as f64 + half, y),
-                    (2 * i128::from(r.x0) + half2, y2),
-                    "left end",
-                ),
-                (
-                    (r.x1 as f64 - half, y),
-                    (2 * i128::from(r.x1) - half2, y2),
-                    "right end",
-                ),
-            ]
-        } else {
-            [
-                (
-                    (x, r.y0 as f64 + half),
-                    (x2, 2 * i128::from(r.y0) + half2),
-                    "lower end",
-                ),
-                (
-                    (x, r.y1 as f64 - half),
-                    (x2, 2 * i128::from(r.y1) - half2),
-                    "upper end",
-                ),
-            ]
-        };
         let place = format!("pin {} {r}", pin.layer);
         if self.under(&pin.layer, r).is_empty() {
             return Err(Raised::Electromigration(format!(
@@ -1058,7 +1125,7 @@ impl<'a> Builder<'a> {
             )));
         }
         let mut found = Vec::new();
-        for ((px, py), exact, name) in [((x, y), (x2, y2), "middle"), ends[0], ends[1]] {
+        for ((px, py), exact, name) in pin_exits(r) {
             let Some(node) = self.point(&pin.layer, px, py)? else {
                 return Err(Raised::Electromigration(format!(
                     "the {place} of {}: its {name}, at ({}, {}) um, where the check has the \
@@ -1069,10 +1136,12 @@ impl<'a> Builder<'a> {
                     pin.layer
                 )));
             };
-            self.pin_points
-                .entry(pin.layer.to_string())
-                .or_default()
-                .push((node, exact));
+            if self.with_sections {
+                self.pin_points
+                    .entry(pin.layer.to_string())
+                    .or_default()
+                    .push((node, exact));
+            }
             found.push(Exit {
                 nodes: vec![node as i64],
                 name: format!("{place} alone, at its {name}"),
@@ -1126,24 +1195,34 @@ impl<'a> Builder<'a> {
         for (layer, pieces) in &meshes {
             layers.push(layer.to_string());
             let mut pins_by_root: HashMap<usize, Vec<(i128, i128)>> = HashMap::new();
-            if let Some(layer_pins) = pin_points.get(*layer) {
-                for &(node, pt) in layer_pins {
-                    let root = self.nodes.find(node);
-                    pins_by_root.entry(root).or_default().push(pt);
-                }
-            }
             let mut cut_roots: HashSet<usize> = HashSet::new();
-            if let Some(layer_cuts) = cut_nodes.get(*layer) {
-                for &node in layer_cuts {
-                    cut_roots.insert(self.nodes.find(node));
+            let layer_face_rects: Vec<[f64; 4]> = if self.with_sections {
+                if let Some(layer_pins) = pin_points.get(*layer) {
+                    for &(node, pt) in layer_pins {
+                        let root = self.nodes.find(node);
+                        pins_by_root.entry(root).or_default().push(pt);
+                    }
                 }
-            }
-            let layer_face_rects: Vec<Rect> = self
-                .faces
-                .iter()
-                .filter(|f| &*f.layer == *layer)
-                .map(|f| f.rect)
-                .collect();
+                if let Some(layer_cuts) = cut_nodes.get(*layer) {
+                    for &node in layer_cuts {
+                        cut_roots.insert(self.nodes.find(node));
+                    }
+                }
+                self.faces
+                    .iter()
+                    .filter(|f| &*f.layer == *layer)
+                    .map(|f| {
+                        [
+                            f.rect.x0 as f64,
+                            f.rect.y0 as f64,
+                            f.rect.x1 as f64,
+                            f.rect.y1 as f64,
+                        ]
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let mut found: Vec<BuiltSection> = Vec::new();
             for (raw, first) in pieces {
                 let mesh = &raw.mesh;
@@ -1155,6 +1234,9 @@ impl<'a> Builder<'a> {
                 }
                 for &k in &mesh.b {
                     b.push(number(&mut self.nodes, first + k));
+                }
+                if !self.with_sections {
+                    continue;
                 }
                 found.extend(mesh.sections.iter().map(|s| {
                     BuiltSection {
@@ -1219,19 +1301,21 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            found.sort_by(|x, y| x.span.cmp_key(y.span));
-            for item in found {
-                let section = sections.len();
-                rows.extend(std::iter::repeat_n(section as i64, item.faces.len()));
-                columns.extend(item.faces.iter().map(|&(f, _)| f as i64));
-                signs.extend(item.faces.iter().map(|&(_, sign)| sign));
-                if let Some((low, high)) = item.ends {
-                    section_ends.push(SectionEnds { section, low, high });
+            if self.with_sections {
+                found.sort_by(|x, y| x.span.cmp_key(y.span));
+                for item in found {
+                    let section = sections.len();
+                    rows.extend(std::iter::repeat_n(section as i64, item.faces.len()));
+                    columns.extend(item.faces.iter().map(|&(f, _)| f as i64));
+                    signs.extend(item.faces.iter().map(|&(_, sign)| sign));
+                    if let Some((low, high)) = item.ends {
+                        section_ends.push(SectionEnds { section, low, high });
+                    }
+                    sections.push(Section {
+                        layer: layer.to_string(),
+                        span: item.span,
+                    });
                 }
-                sections.push(Section {
-                    layer: layer.to_string(),
-                    span: item.span,
-                });
             }
         }
         let pins: Vec<[Exit; 3]> = (exits.into_iter())

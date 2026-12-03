@@ -1270,13 +1270,14 @@ bazel build --output_groups=fragment //blocks/ota:ota_sky130A_view
 
 Every block view target (`<block>_<pdk>_parameters_view`,
 `<block>_<pdk>_schematic_view`, `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`,
-`<block>_<pdk>_bench_view`, `<block>_<pdk>_prelayout_spec_view`,
-`<block>_<pdk>_spec_view`, and `<block>_<pdk>_signoff_view`) exposes its view
-alone in its `fragment` output group (`--output_groups=fragment`, writing
-`<name>_fragment.html`, or `<block>_<pdk>_prelayout_spec_view_fragment.html` on
-a block without a layout where `<block>_<pdk>_spec_view` aliases its prelayout
-view). To show all available views of a block or variant together on one tabbed
-page, build its built-in `manual` `<block>_<pdk>_info_view` target:
+`<block>_<pdk>_bench_view`, `<block>_<pdk>_prelayout_verification_view`,
+`<block>_<pdk>_verification_view`, and `<block>_<pdk>_signoff_view`) exposes its
+view alone in its `fragment` output group (`--output_groups=fragment`, writing
+`<name>_fragment.html`, or
+`<block>_<pdk>_prelayout_verification_view_fragment.html` on a block without a
+layout where `<block>_<pdk>_verification_view` aliases its prelayout view). To
+show all available views of a block or variant together on one tabbed page,
+build its built-in `manual` `<block>_<pdk>_info_view` target:
 
 ```sh
 bazel build //blocks/miller_ota:miller_ota_sky130A_info_view
@@ -1301,44 +1302,45 @@ bazel build --output_groups=fragment \
   //blocks/miller_ota:miller_ota_sky130A_schematic_view \
   //blocks/miller_ota:miller_ota_sky130A_parameters_view \
   //blocks/miller_ota:miller_ota_sky130A_view \
-  //blocks/miller_ota:miller_ota_sky130A_spec_view \
+  //blocks/miller_ota:miller_ota_sky130A_verification_view \
   //blocks/miller_ota:miller_ota_sky130A_signoff_view
 bazel run @ledare//ledare/view/tabs:tab_view -- \
   --tab=Schematic=bazel-bin/blocks/miller_ota/miller_ota_sky130A_schematic_view_fragment.html \
   --tab="Parameters & Requirements=bazel-bin/blocks/miller_ota/miller_ota_sky130A_parameters_view_fragment.html" \
   --tab=Layout=bazel-bin/blocks/miller_ota/miller_ota_sky130A_view_fragment.html \
-  --tab=Spec=bazel-bin/blocks/miller_ota/miller_ota_sky130A_spec_view_fragment.html \
+  --tab=Spec=bazel-bin/blocks/miller_ota/miller_ota_sky130A_verification_view_fragment.html \
   --tab=Signoff=bazel-bin/blocks/miller_ota/miller_ota_sky130A_signoff_view_fragment.html \
   --title="Miller OTA (sky130A)" \
   --output=scratch/miller_ota_views.html
 ```
 
-Spec view pages (`<block>_<pdk>_prelayout_spec_view`, `<block>_<pdk>_spec_view`)
-omit saved simulator vectors for calls whose type draws a figure by default, and
-trim a check's curves, figures, operating points and non-judged per-member
-samples to favoured conditions once the check's data passes 2 MB:
+Verification view pages (`<block>_<pdk>_prelayout_verification_view`,
+`<block>_<pdk>_verification_view`) omit saved simulator vectors for calls whose
+type draws a figure by default, and trim a check's curves, figures, operating
+points and non-judged per-member samples to favoured conditions once the check's
+data passes 2 MB:
 
 - Request saved simulator vectors alongside figures with
   `--output_groups=saved_curves` (writing `<name>_saved_curves.html`, or
-  `<block>_<pdk>_prelayout_spec_view_saved_curves.html` on a block without a
-  layout where `<block>_<pdk>_spec_view` aliases its prelayout view;
-  `--saved-curves` on `@ledare//ledare/view/spec:bench_view`):
+  `<block>_<pdk>_prelayout_verification_view_saved_curves.html` on a block
+  without a layout where `<block>_<pdk>_verification_view` aliases its prelayout
+  view; `--saved-curves` on `@ledare//ledare/view/spec:bench_view`):
 
 ```sh
-bazel build --output_groups=saved_curves //blocks/miller_ota:miller_ota_sky130A_spec_view
-# writes bazel-bin/blocks/miller_ota/miller_ota_sky130A_spec_view_saved_curves.html
+bazel build --output_groups=saved_curves //blocks/miller_ota:miller_ota_sky130A_verification_view
+# writes bazel-bin/blocks/miller_ota/miller_ota_sky130A_verification_view_saved_curves.html
 ```
 
 - Lift the 2 MB per-check trimming threshold so every condition keeps its
   curves, figures, operating points and per-member samples with
   `--output_groups=all_curves` (writing `<name>_all_curves.html`, or
-  `<block>_<pdk>_prelayout_spec_view_all_curves.html` on a block without a
-  layout; `--all-curves` on `@ledare//ledare/view/spec:bench_view`, independent
-  of and combinable with `--saved-curves`):
+  `<block>_<pdk>_prelayout_verification_view_all_curves.html` on a block without
+  a layout; `--all-curves` on `@ledare//ledare/view/spec:bench_view`,
+  independent of and combinable with `--saved-curves`):
 
 ```sh
-bazel build --output_groups=all_curves //blocks/double_tail:double_tail_gf180mcuD_spec_view
-# writes bazel-bin/blocks/double_tail/double_tail_gf180mcuD_spec_view_all_curves.html
+bazel build --output_groups=all_curves //blocks/double_tail:double_tail_gf180mcuD_verification_view
+# writes bazel-bin/blocks/double_tail/double_tail_gf180mcuD_verification_view_all_curves.html
 ```
 
 `@ledare//ledare/view/layout:layout_view_png` renders any generated HTML view

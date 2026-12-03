@@ -240,12 +240,12 @@ plan's counts as the first, are refused.
 ## Showing what it judges
 
 A type may give `show`, which draws the figure that it judges of one call's
-result, for the spec views (`<block>_<pdk>_spec_view`): what its `extract`
-reads, the points that its result's fields are, where each lies on an axis, and
-in one sentence how. No check calls it: the view's own actions do, of a type
-whose description says that it shows (`Description.shows`, which `describe` sets
-of a type with `show`). A type without it keeps the view's curves of what its
-simulations saved.
+result, for the verification views (`<block>_<pdk>_verification_view`): what its
+`extract` reads, the points that its result's fields are, where each lies on an
+axis, and in one sentence how. No check calls it: the view's own actions do, of
+a type whose description says that it shows (`Description.shows`, which
+`describe` sets of a type with `show`). A type without it keeps the view's
+curves of what its simulations saved.
 
 ```python
 def show(

@@ -39,6 +39,17 @@ def _same(state: str, condition: str, position: int) -> PoolReadings.Reading:
 
 
 class SharedReadingsTest(unittest.TestCase):
+    def test_a_period_that_names_its_plots_rows_is_refused(self) -> None:
+        stored = PoolReadings.Reading(state="cycling", condition="tt")
+        stored.stored.session = "s"
+        readings = [stored, _same("cycling", "tt, passives ll", 0)]
+        for index in (0, 1):
+            with self.assertRaisesRegex(
+                ValueError,
+                f"reading {index} of the readings names its plot's rows",
+            ):
+                holding(readings, index)
+
     def test_a_shared_reading_is_read_as_the_one_that_holds_its_values(self) -> None:
         readings = [
             _held("rest", "tt", 1.5),

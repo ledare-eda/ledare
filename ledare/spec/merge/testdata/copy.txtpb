@@ -11,7 +11,7 @@
 # that each stage is handed, which the test makes up (copy_test.py,
 # `_simulated`), each a file of a session's directory, were recorded again of
 # the test's own when a session's result became its directory of files
-# (proposals/arrow_waveforms.md, step 3); the plans are as recorded.
+# (proposals/done/arrow_waveforms.md, step 3); the plans are as recorded.
 pools {
   key: "sources"
   value {

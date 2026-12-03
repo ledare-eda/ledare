@@ -95,6 +95,107 @@ impl Entering {
     }
 }
 
+/// What enters a cell's regions over an activity's period that the
+/// measuring derives where it needs it, rather than holds, as of a period
+/// that names its plot's rows (the readings' `Stored`): its state and
+/// condition; its times, held where they are asked for; the regions that its
+/// currents enter, in the order first entered; and, of any of the regions,
+/// what enters each, the sizes of what makes it up and what the floor left
+/// out of it, a row each at each of its times, none of a region that has
+/// none, as `Entering` holds them; and a key, which two periods share where
+/// they are one, as the logical entries of a pool's group share their stored
+/// entry's, whose figures the measuring integrates once.
+pub trait Derive {
+    fn state(&self) -> &str;
+    fn condition(&self) -> &str;
+    fn points(&self) -> usize;
+    fn times(&self) -> Result<Vec<f64>, Raised>;
+    fn entered(&self) -> &[i64];
+    fn regions(&self, regions: &[i64]) -> Result<Derived, Raised>;
+    fn key(&self) -> usize;
+}
+
+/// What a period that the measuring derives gives of each of the regions
+/// asked for, in their order, as `Entering` holds them: what enters it,
+/// the sizes of what makes it up and what the floor left out of it, a row
+/// each at each of its times, none of a region that has none.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Derived {
+    pub amperes: Vec<Option<Vec<f64>>>,
+    pub gross: Vec<Option<Vec<f64>>>,
+    pub left_out: Vec<Option<Vec<f64>>>,
+}
+
+/// A DC state or an activity's period at a condition, as the measuring
+/// reads it: what enters each region held (`Entering`), or, of a period
+/// that it derives where it needs it, derived then and dropped after
+/// (`Derive`), so that it holds no period's currents beyond one.
+#[derive(Clone, Copy)]
+pub enum State<'a> {
+    Held(&'a Entering),
+    Derived(&'a dyn Derive),
+}
+
+impl State<'_> {
+    /// Whether it is a DC state, of no times.
+    pub fn is_dc(&self) -> bool {
+        match self {
+            State::Held(at) => at.times.is_none(),
+            State::Derived(_) => false,
+        }
+    }
+
+    /// Its state's name.
+    pub fn state(&self) -> &str {
+        match self {
+            State::Held(at) => &at.state,
+            State::Derived(at) => at.state(),
+        }
+    }
+
+    /// Its condition, for people.
+    pub fn condition(&self) -> &str {
+        match self {
+            State::Held(at) => &at.condition,
+            State::Derived(at) => at.condition(),
+        }
+    }
+
+    /// at.py's `At.describe`.
+    pub fn describe(&self) -> String {
+        if self.condition().is_empty() {
+            self.state().to_string()
+        } else {
+            format!("{} at {}", self.state(), self.condition())
+        }
+    }
+
+    /// The sizes of what makes up what enters `region` of a state held.
+    fn gross(&self, region: i64) -> Option<&[f64]> {
+        match self {
+            State::Held(at) => at.gross.get(&region).map(Vec::as_slice),
+            State::Derived(_) => None,
+        }
+    }
+
+    /// What the floor left out of `region` of a state held.
+    fn left_out(&self, region: i64) -> Option<&[f64]> {
+        match self {
+            State::Held(at) => at.left_out.get(&region).map(Vec::as_slice),
+            State::Derived(_) => None,
+        }
+    }
+
+    /// The key of a period that it derives, which two periods share where
+    /// they are one; none of one held.
+    fn key(&self) -> Option<usize> {
+        match self {
+            State::Held(_) => None,
+            State::Derived(at) => Some(at.key()),
+        }
+    }
+}
+
 /// A DC state's value of `values`, a region's: its one value, 0 where it
 /// has none (measure.py's `rested`'s `float(amperes.get(region, 0.0))`).
 pub fn rested(values: Option<&[f64]>) -> f64 {
@@ -570,7 +671,35 @@ pub fn measure_entering(
     size: f64,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
-    let has_switching = states.iter().any(|at| at.times.is_some());
+    let states: Vec<State<'_>> = states.iter().map(State::Held).collect();
+    measure_states(
+        cell,
+        held,
+        rules,
+        tech,
+        temperature_c,
+        &states,
+        size,
+        aspect,
+    )
+}
+
+/// `measure_entering` of `states`, each held or derived where the measuring
+/// needs it (`State`): the same measuring, in the same order, of the same
+/// currents, so that each net's figures, its kept rows and its problems are
+/// those of the states held whole.
+#[allow(clippy::too_many_arguments)]
+pub fn measure_states(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    temperature_c: f64,
+    states: &[State<'_>],
+    size: f64,
+    aspect: f64,
+) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
+    let has_switching = states.iter().any(|at| !at.is_dc());
     let mut cutset_factors: HashMap<String, f64> = HashMap::new();
     if has_switching {
         for layer in &rules.wires {
@@ -615,7 +744,7 @@ pub fn measure_entering(
     })?;
     let mut problems = Vec::new();
     for at in states {
-        problems.extend(contactless(cell, at, &built)?);
+        problems.extend(contactless(cell, *at, &built)?);
     }
     let mut reading = Reading {
         tech,
@@ -629,14 +758,13 @@ pub fn measure_entering(
     for (i, layer) in tech.wires().into_iter().chain(cuts).enumerate() {
         order.insert(layer.to_string(), i);
     }
-    let dc: Vec<usize> = (0..states.len())
-        .filter(|&i| states[i].times.is_none())
-        .collect();
-    let switching: Vec<usize> = (0..states.len())
-        .filter(|&i| states[i].times.is_some())
-        .collect();
+    let dc: Vec<usize> = (0..states.len()).filter(|&i| states[i].is_dc()).collect();
+    let switching: Vec<usize> = (0..states.len()).filter(|&i| !states[i].is_dc()).collect();
     let amperes = (states.iter())
-        .map(|at| at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
+        .map(|at| match at {
+            State::Held(at) => at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect(),
+            State::Derived(_) => HashMap::new(),
+        })
         .collect();
     let ats = Ats {
         states,
@@ -664,30 +792,28 @@ pub fn measure_entering(
 }
 
 /// The states and activities at their conditions, what enters each region
-/// at each, by region, and which are DC states and which activities, each
-/// by its index, in their order.
+/// at each of those held, by region, and which are DC states and which
+/// activities, each by its index, in their order.
 struct Ats<'a> {
-    states: &'a [Entering],
+    states: &'a [State<'a>],
     amperes: Vec<HashMap<i64, &'a [f64]>>,
     dc: &'a [usize],
     switching: &'a [usize],
 }
 
 /// measure.py's `_contactless`: what enters diffusion, a tap or poly that
-/// no contact joins to metal, at `at`, and doesn't add up to nothing.
-fn contactless(cell: &Cell, at: &Entering, built: &[Network]) -> Result<Vec<String>, Raised> {
+/// no contact joins to metal, at `at`, and doesn't add up to nothing; of a
+/// period derived, of the regions that no contact joins derived alone.
+fn contactless(cell: &Cell, at: State<'_>, built: &[Network]) -> Result<Vec<String>, Raised> {
     let contacted: HashSet<i64> = (built.iter())
         .flat_map(|n| n.contacts.iter().map(|(r, _)| *r))
         .collect();
     let mut problems = Vec::new();
-    for (region, amperes) in &at.amperes {
-        if contacted.contains(region) {
-            continue;
-        }
-        let gross = at.gross.get(region).ok_or(Raised::Key(*region))?;
-        let out = at.left_out.get(region).map_or(&[0.0][..], Vec::as_slice);
+    let mut each = |region: i64, amperes: &[f64], gross: Option<&[f64]>, out: Option<&[f64]>| {
+        let gross = gross.ok_or(Raised::Key(region))?;
+        let out = out.unwrap_or(&[0.0][..]);
         if let Some(left) = unbalanced(amperes, gross, out)? {
-            let shape = usize::try_from(*region)
+            let shape = usize::try_from(region)
                 .ok()
                 .and_then(|r| cell.shapes.get(r))
                 .ok_or_else(|| Raised::Index("list index out of range".to_string()))?;
@@ -699,6 +825,39 @@ fn contactless(cell: &Cell, at: &Entering, built: &[Network]) -> Result<Vec<Stri
                 shape.layer,
                 shape.rect
             ));
+        }
+        Ok::<(), Raised>(())
+    };
+    match at {
+        State::Held(held) => {
+            for (region, amperes) in &held.amperes {
+                if contacted.contains(region) {
+                    continue;
+                }
+                each(
+                    *region,
+                    amperes,
+                    held.gross.get(region).map(Vec::as_slice),
+                    held.left_out.get(region).map(Vec::as_slice),
+                )?;
+            }
+        }
+        State::Derived(derived) => {
+            let regions: Vec<i64> = (derived.entered().iter().copied())
+                .filter(|region| !contacted.contains(region))
+                .collect();
+            if regions.is_empty() {
+                return Ok(problems);
+            }
+            let rows = derived.regions(&regions)?;
+            for (k, &region) in regions.iter().enumerate() {
+                each(
+                    region,
+                    rows.amperes[k].as_deref().unwrap_or(&[]),
+                    rows.gross[k].as_deref(),
+                    rows.left_out[k].as_deref(),
+                )?;
+            }
         }
     }
     Ok(problems)
@@ -721,22 +880,77 @@ pub fn product(feeds: &Feeds, dc: &[usize], value: impl Fn(usize, i64) -> f64) -
         .collect()
 }
 
-/// An activity's currents into each of a net's regions, a row each at each
-/// time: its index among the states, what enters each region, and the
-/// sizes of what makes it up.
-type Wave = (usize, Vec<Vec<f64>>, Vec<Vec<f64>>);
+/// An activity's currents into some of a net's regions, a row each at each
+/// of its times: what enters each region, the sizes of what makes it up,
+/// and what the floor left out of it, none of a region that has none; and
+/// its times.
+struct Wave<'s> {
+    times: std::borrow::Cow<'s, [f64]>,
+    w: Vec<Vec<f64>>,
+    gross: Vec<Vec<f64>>,
+    left_out: Vec<Option<Vec<f64>>>,
+}
+
+/// An activity's period as a net's measuring keeps it, its wave read again
+/// where it is needed: its index among the states, its number of times,
+/// what it carries, its average and its most at any time, or what computing
+/// that refused, and which of the net's regions its currents enter
+/// (`switched_on`).
+struct Switching {
+    i: usize,
+    points: usize,
+    carried: Result<(f64, f64), Raised>,
+    switched: Vec<bool>,
+}
+
+/// Whether anything enters the `k`th region of `w`, at any time.
+fn switched_on(w: &[Vec<f64>], k: usize) -> bool {
+    w[k].iter().any(|&v| v != 0.0)
+}
+
+/// The wave of `ats`' `i`th state, an activity's period, into `regions`,
+/// broadcast to its times as measure.py's `_by_region` broadcast it
+/// (`by_region`): of a period held, of what it holds; of one derived,
+/// derived now.
+fn wave<'s>(ats: &Ats<'s>, i: usize, regions: &[i64]) -> Result<Wave<'s>, Raised> {
+    match ats.states[i] {
+        State::Held(at) => {
+            let times = at.times.as_ref().map_or(0, Vec::len);
+            let amperes_of = |r: i64| ats.amperes[i].get(&r).copied();
+            Ok(Wave {
+                times: std::borrow::Cow::Borrowed(at.times.as_deref().unwrap_or(&[])),
+                w: by_region(regions, times, |_, r| amperes_of(r).map(<[f64]>::to_vec))?,
+                gross: by_region(regions, times, |_, r| at.gross.get(&r).cloned())?,
+                left_out: (regions.iter())
+                    .map(|r| at.left_out.get(r).cloned())
+                    .collect(),
+            })
+        }
+        State::Derived(at) => {
+            let rows = at.regions(regions)?;
+            let times = at.points();
+            Ok(Wave {
+                times: std::borrow::Cow::Owned(at.times()?),
+                w: by_region(regions, times, |k, _| rows.amperes[k].clone())?,
+                gross: by_region(regions, times, |k, _| rows.gross[k].clone())?,
+                left_out: rows.left_out,
+            })
+        }
+    }
+}
 
 /// What enters each of `regions`, a row each, at each of `times` times,
-/// of `value`, none where a region has none (measure.py's `_by_region`).
+/// of `value` of each region and its index, none where a region has none
+/// (measure.py's `_by_region`).
 fn by_region(
     regions: &[i64],
     times: usize,
-    value: impl Fn(i64) -> Option<Vec<f64>>,
+    value: impl Fn(usize, i64) -> Option<Vec<f64>>,
 ) -> Result<Vec<Vec<f64>>, Raised> {
     // Each broadcast to the period's times, as NumPy's `broadcast_to` did:
     // one value to each time, its ValueError of another length.
-    (regions.iter())
-        .map(|&r| match value(r) {
+    (regions.iter().enumerate())
+        .map(|(k, &r)| match value(k, r) {
             None => Ok(vec![0.0; times]),
             Some(v) if v.len() == times => Ok(v),
             Some(v) if v.len() == 1 => Ok(vec![v[0]; times]),
@@ -842,20 +1056,23 @@ fn measure_net(
     let regions = &feeds.regions;
     let amperes_of = |i: usize, r: i64| ats.amperes[i].get(&r).copied();
     let into = product(&feeds, dc, |i, r| rested(amperes_of(i, r)));
-    let sizes = product(&feeds, dc, |i, r| {
-        rested(states[i].gross.get(&r).map(Vec::as_slice))
-    });
-    let waves: Vec<Wave> = (ats.switching.iter())
-        .map(|&i| {
-            let at = &states[i];
-            let times = at.times.as_ref().map_or(0, Vec::len);
-            Ok((
-                i,
-                by_region(regions, times, |r| amperes_of(i, r).map(<[f64]>::to_vec))?,
-                by_region(regions, times, |r| at.gross.get(&r).cloned())?,
-            ))
-        })
-        .collect::<Result<_, Raised>>()?;
+    let sizes = product(&feeds, dc, |i, r| rested(states[i].gross(r)));
+    // Each activity's period's wave into the net's regions, in turn, kept
+    // of it what it carries and which regions it enters, and dropped, so
+    // that no more than one period's wave is held; what reading a wave
+    // refuses stops it before what it carries is judged.
+    let mut waves: Vec<Switching> = Vec::with_capacity(ats.switching.len());
+    for &i in ats.switching {
+        let wave = wave(ats, i, regions)?;
+        waves.push(Switching {
+            i,
+            points: wave.times.len(),
+            carried: carried_over(&wave.times, &wave.w),
+            switched: (0..regions.len())
+                .map(|k| switched_on(&wave.w, k))
+                .collect(),
+        });
+    }
     // What the net carries: the larger of what its regions let in and
     // what they draw, at a DC state, and that averaged over an activity's
     // period, with its most at any time.
@@ -868,9 +1085,8 @@ fn measure_net(
             (steady, steady)
         })
         .collect();
-    for (i, w, _) in &waves {
-        let times = states[*i].times.as_deref().unwrap_or(&[]);
-        carried.push(carried_over(times, w)?);
+    for found in &waves {
+        carried.push(found.carried.clone()?);
     }
     let amperes = python_max_of(carried.iter().map(|c| c.0), 0.0);
     let most = python_max_of(carried.iter().map(|c| c.1), 0.0);
@@ -915,9 +1131,8 @@ fn measure_net(
                 (k, sum(&shares))
             })
             .collect();
-        let switched_on = |w: &[Vec<f64>], k: usize| w[k].iter().any(|&v| v != 0.0);
-        let active: Vec<&Wave> = (waves.iter())
-            .filter(|(_, w, _)| here.iter().any(|&k| switched_on(w, k)))
+        let active: Vec<&Switching> = (waves.iter())
+            .filter(|found| here.iter().any(|&k| found.switched[k]))
             .collect();
         if dc_here.is_empty() && active.is_empty() {
             continue;
@@ -937,7 +1152,7 @@ fn measure_net(
             };
             problems.extend(no_pin(network, &piece, ats, &at_states, &active)?);
             let switched: Vec<usize> = (here.iter().copied())
-                .filter(|&k| active.iter().any(|(_, w, _)| switched_on(w, k)))
+                .filter(|&k| active.iter().any(|found| found.switched[k]))
                 .collect();
             let first = ons().find(|&n| {
                 dc_here.iter().any(|&j| into[n][j] != 0.0)
@@ -980,10 +1195,11 @@ fn measure_net(
                     let units = &net.units;
                     let mut response = units.scaled(&spread(&sections), &units.per_section, |v| v);
                     response.extend(units.scaled(&spread(&cuts), &units.per_cut, |v| v));
-                    let found = figures_over(&response, here.len(), &active, &here, states)?;
-                    for ((i, _, _), figures) in active.iter().zip(found) {
+                    let within: Vec<i64> = here.iter().map(|&k| regions[k]).collect();
+                    let found = figures_over(&response, &active, &within, ats)?;
+                    for (period, figures) in active.iter().zip(found) {
                         let first = worst.by.len() as i64;
-                        worst.by.extend((0..FIGURES).map(|f| by(*i, f)));
+                        worst.by.extend((0..FIGURES).map(|f| by(period.i, f)));
                         net.record_activity(&mut worst, &figures, first)?;
                     }
                 }
@@ -1061,36 +1277,80 @@ impl Net<'_> {
 /// The figures over each of `active`'s periods of the rows of `response`,
 /// a row each of a column for each of `here`, the regions that `active`'s
 /// currents enter (figures.py's `over_periods`, as its wrapper refused a
-/// period of no time and gave rows of none nothing).
+/// period of no time and gave rows of none nothing): the periods held,
+/// together, as `over_periods` integrates exactly equal periods once; and
+/// each period derived, its wave into `here` read again (`wave`),
+/// integrated and dropped in turn, so that no more than one is held, the
+/// figures of one period integrated once for every state that it is
+/// (`Derive::key`).
 fn figures_over(
     response: &[f64],
-    regions: usize,
-    active: &[&Wave],
-    here: &[usize],
-    states: &[Entering],
+    active: &[&Switching],
+    here: &[i64],
+    ats: &Ats<'_>,
 ) -> Result<Vec<Vec<f64>>, Raised> {
-    let flats: Vec<(Vec<f64>, &[f64])> = (active.iter())
-        .map(|(i, w, _)| {
-            let values = here.iter().flat_map(|&k| w[k].iter().copied()).collect();
-            (values, states[*i].times.as_deref().unwrap_or(&[]))
-        })
-        .collect();
-    if flats.iter().any(|(_, times)| times.is_empty()) {
+    let regions = here.len();
+    if active.iter().any(|found| found.points == 0) {
         return Err(Raised::Index(
             "index -1 is out of bounds for axis 0 with size 0".to_string(),
         ));
     }
     let rows = response.len().checked_div(regions).unwrap_or(0);
     if rows == 0 {
-        return Ok(vec![vec![]; flats.len()]);
+        return Ok(vec![vec![]; active.len()]);
     }
-    let periods: Vec<Period<'_>> = (flats.iter())
-        .map(|(values, times)| Period {
-            w: matrix(values, regions, times.len()),
-            times,
-        })
+    let response = matrix(response, rows, regions);
+    let mut found: Vec<Option<Vec<f64>>> = vec![None; active.len()];
+    // The periods held, together, as `over_periods` integrates each exactly
+    // equal period once, whose currents the check holds anyway.
+    let held: Vec<usize> = (0..active.len())
+        .filter(|&k| ats.states[active[k].i].key().is_none())
         .collect();
-    Ok(over_periods(matrix(response, rows, regions), &periods))
+    if !held.is_empty() {
+        let waves = (held.iter())
+            .map(|&k| wave(ats, active[k].i, here))
+            .collect::<Result<Vec<_>, Raised>>()?;
+        let flats: Vec<Vec<f64>> = (waves.iter())
+            .map(|wave| wave.w.iter().flatten().copied().collect())
+            .collect();
+        let periods: Vec<Period<'_>> = (waves.iter().zip(&flats))
+            .map(|(wave, values)| Period {
+                w: matrix(values, regions, wave.times.len()),
+                times: &wave.times,
+            })
+            .collect();
+        for (&k, figures) in held.iter().zip(over_periods(response, &periods)) {
+            found[k] = Some(figures);
+        }
+    }
+    // The periods derived, one at a time, each period once of every state
+    // that it is (`Derive::key`).
+    let mut by_key: HashMap<usize, Vec<f64>> = HashMap::new();
+    for (k, period) in active.iter().enumerate() {
+        let Some(key) = ats.states[period.i].key() else {
+            continue;
+        };
+        if let Some(figures) = by_key.get(&key) {
+            found[k] = Some(figures.clone());
+            continue;
+        }
+        let wave = wave(ats, period.i, here)?;
+        let values: Vec<f64> = wave.w.iter().flatten().copied().collect();
+        let mut integrated = over_periods(
+            response,
+            &[Period {
+                w: matrix(&values, regions, wave.times.len()),
+                times: &wave.times,
+            }],
+        );
+        let figures = integrated.pop().unwrap_or_default();
+        by_key.insert(key, figures.clone());
+        found[k] = Some(figures);
+    }
+    Ok(found
+        .into_iter()
+        .map(|figures| figures.expect("each period's figures"))
+        .collect())
 }
 
 /// A piece of a net's network, as `Feeds` reads it: which of its nodes are
@@ -1119,7 +1379,7 @@ fn no_pin(
     piece: &Piece<'_>,
     ats: &Ats<'_>,
     at_states: &DcState<'_>,
-    active: &[&Wave],
+    active: &[&Switching],
 ) -> Result<Vec<String>, Raised> {
     let (feeds, on) = (piece.feeds, piece.on);
     let (states, dc) = (ats.states, ats.dc);
@@ -1133,9 +1393,8 @@ fn no_pin(
             (at_states.dc_here.iter())
                 .map(|&j| {
                     let at = &states[dc[j]];
-                    (feeds.shares[n].iter().zip(&feeds.regions)).fold(0.0, |s, (share, r)| {
-                        s + share * rested(at.left_out.get(r).map(Vec::as_slice))
-                    })
+                    (feeds.shares[n].iter().zip(&feeds.regions))
+                        .fold(0.0, |s, (share, r)| s + share * rested(at.left_out(*r)))
                 })
                 .collect()
         })
@@ -1157,9 +1416,12 @@ fn no_pin(
             ));
         }
     }
-    for (i, w, gross) in active {
-        let at = &states[*i];
-        let times = at.times.as_ref().map_or(0, Vec::len);
+    for period in active {
+        let at = &states[period.i];
+        let Wave {
+            w, gross, left_out, ..
+        } = wave(ats, period.i, &feeds.regions)?;
+        let times = period.points;
         // The Python's `sum` of each region's share of its currents, from
         // the int 0, time by time.
         let weigh = |of: &dyn Fn(usize) -> Vec<f64>| -> Vec<f64> {
@@ -1177,9 +1439,7 @@ fn no_pin(
         // as NumPy's add broadcast it, its ValueError of another length.
         let mut outs = Vec::with_capacity(piece.here.len());
         for &k in piece.here {
-            let v = (at.left_out.get(&feeds.regions[k]))
-                .cloned()
-                .unwrap_or_else(|| vec![0.0]);
+            let v = left_out[k].clone().unwrap_or_else(|| vec![0.0]);
             outs.push(match v.len() {
                 n if n == times => v,
                 1 => vec![v[0]; times],
@@ -1486,7 +1746,7 @@ fn layers(
     network: &Network,
     worst: &Worst,
     drawn: &Drawn<'_>,
-    states: &[Entering],
+    states: &[State<'_>],
 ) -> Result<Vec<LayerCurrent>, Raised> {
     let report = Report {
         network,
@@ -2325,6 +2585,7 @@ fn sweep_slab(
     let mut treap = StatusTreap::new(slab.len());
     let mut root = TREAP_NONE;
     let mut active_verticals: Vec<usize> = Vec::new();
+    let mut v_pos: Vec<usize> = Vec::new();
     let mut passing: Vec<usize> = Vec::new();
     let mut reinsert: Vec<usize> = Vec::new();
     let mut v_hits: Vec<usize> = Vec::new();
@@ -2375,33 +2636,61 @@ fn sweep_slab(
             attach_anchor(id, sets, slab_components);
             reinsert.push(id);
         }
-        for &v in &ev.v_starts {
+        // All currently active verticals share one DSU component by induction,
+        // so unioning the representative `first_v` with `anchor` covers all of
+        // them in O(1) while preserving the single-component invariant across
+        // any newly starting verticals at `p`.
+        if let Some(&first_v) = active_verticals.first() {
             take_group_step(steps_left)?;
-            attach_anchor(v, sets, slab_components);
-            let seg = &slab[v];
-            if seg.y1 > seg.y0 {
-                let top = ExactPoint::from_int(seg.x1, seg.y1);
+            attach_anchor(first_v, sets, slab_components);
+        }
+        if !ev.v_starts.is_empty() {
+            if v_pos.is_empty() {
+                if *steps_left < slab.len() {
+                    return Err(Raised::Memory(format!(
+                        "grouping diagonal cross-sections exceeded {MOST_GROUPING_STEPS} steps"
+                    )));
+                }
+                *steps_left -= slab.len();
+                v_pos.resize(slab.len(), usize::MAX);
+            }
+            let first_seg = &slab[ev.v_starts[0]];
+            let v_x = first_seg.x0;
+            let v_y0 = first_seg.y0;
+            let mut max_y1 = v_y0;
+            for &v in &ev.v_starts {
+                take_group_step(steps_left)?;
+                attach_anchor(v, sets, slab_components);
+                max_y1 = max_y1.max(slab[v].y1);
+                v_pos[v] = active_verticals.len();
+                active_verticals.push(v);
+            }
+            if max_y1 > v_y0
+                && let Some(v_anchor) = anchor
+            {
+                let top = ExactPoint::from_int(v_x, max_y1);
                 let (hit, above) = treap.split(right, steps_left, |u| {
                     cmp_seg_vs_point(&slab[u], &top) != Ordering::Greater
                 })?;
                 v_hits.clear();
                 treap.collect_inorder(hit, &mut v_hits, steps_left)?;
                 for &u in &v_hits {
-                    union_pair(v, u, sets, slab_components);
+                    union_pair(v_anchor, u, sets, slab_components);
                 }
                 right = treap.merge(hit, above, steps_left)?;
             }
-            active_verticals.push(v);
-        }
-        for &v in &active_verticals {
-            take_group_step(steps_left)?;
-            attach_anchor(v, sets, slab_components);
         }
         if !ev.v_ends.is_empty() {
             for &v in &ev.v_ends {
                 take_group_step(steps_left)?;
-                if let Some(pos) = active_verticals.iter().position(|&id| id == v) {
-                    active_verticals.swap_remove(pos);
+                let pos = v_pos[v];
+                if pos != usize::MAX {
+                    let last = active_verticals.pop().expect("active vertical");
+                    if pos < active_verticals.len() {
+                        active_verticals[pos] = last;
+                        v_pos[last] = pos;
+                    }
+                    v_pos[v] = usize::MAX;
                 }
             }
         }
@@ -2631,13 +2920,13 @@ struct Report<'a> {
     network: &'a Network,
     worst: &'a Worst,
     drawn: &'a Drawn<'a>,
-    states: &'a [Entering],
+    states: &'a [State<'a>],
 }
 
 impl Report<'_> {
     /// The state or activity, the set of resistances, the exit and the
     /// figure of `by`.
-    fn named_by(&self, by: i64) -> (&Entering, &'static str, &str, &'static str) {
+    fn named_by(&self, by: i64) -> (&State<'_>, &'static str, &str, &'static str) {
         let (at, resistances, exit, figure) = &self.worst.by[by as usize];
         (
             &self.states[*at],
@@ -2664,8 +2953,8 @@ impl Report<'_> {
             width_um: section.length() / 1000.0,
             x_um: x / 1000.0,
             y_um: y / 1000.0,
-            state: at.state.clone(),
-            condition: at.condition.clone(),
+            state: at.state().to_string(),
+            condition: at.condition().to_string(),
             resistances: resistances.to_string(),
             exit: exit.to_string(),
             shapes: self
@@ -2699,8 +2988,8 @@ impl Report<'_> {
             below: cut.below.clone(),
             x_um: cut.x_nm / 1000.0,
             y_um: cut.y_nm / 1000.0,
-            state: at.state.clone(),
-            condition: at.condition.clone(),
+            state: at.state().to_string(),
+            condition: at.condition().to_string(),
             resistances: resistances.to_string(),
             exit: exit.to_string(),
             instance,

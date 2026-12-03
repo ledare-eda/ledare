@@ -14,6 +14,7 @@ const VOLTAGES: Takes = Takes {
     channels: false,
     records: false,
     limits: false,
+    periods: true,
 };
 
 const DIODE_BIAS: Takes = Takes {
@@ -23,6 +24,7 @@ const DIODE_BIAS: Takes = Takes {
     channels: false,
     records: false,
     limits: false,
+    periods: true,
 };
 
 /// hot_carriers_report's, which takes the records and the channels apart,
@@ -34,6 +36,7 @@ const HOT_CARRIERS: Takes = Takes {
     channels: true,
     records: true,
     limits: false,
+    periods: false,
 };
 
 fn argv(words: &[&str]) -> Vec<OsString> {
@@ -73,7 +76,10 @@ const VOLTAGES_USAGE: &str = "usage: tool report --block=BLOCK --circuit=CIRCUIT
                               --descriptor=DESCRIPTOR --readings=READINGS \
                               --pool-answers=POOL_ANSWERS --answers=ANSWERS --report=REPORT \
                               [--pool-part={given,deferred}] [--pool=POOL] \
-                              [--pool-error=POOL_ERROR] [--in-process]\n";
+                              [--pool-error=POOL_ERROR] \
+                              [--simulation-results=SIMULATION_RESULTS] \
+                              [--simulation-mismatch-results=SIMULATION_MISMATCH_RESULTS] \
+                              [--in-process]\n";
 
 #[test]
 fn the_report_command() {
@@ -85,6 +91,32 @@ fn the_report_command() {
     assert_eq!((found.block.as_str(), found.pdk.as_str()), ("//b:b", "p"));
     assert_eq!(found.signoff, None);
     assert!(!found.deferred && found.in_process);
+    assert!(found.results.is_empty() && found.mismatch_results.is_empty());
+    // The pool's results directories, each in the order given, whose plots
+    // the readings' periods name.
+    let mut words = GIVEN.to_vec();
+    words.extend([
+        "--simulation-results=r1",
+        "--simulation-mismatch-results=m1",
+        "--simulation-results=r0",
+    ]);
+    let found = arguments("tool", &argv(&words), VOLTAGES).unwrap();
+    assert_eq!(found.results, [PathBuf::from("r1"), PathBuf::from("r0")]);
+    assert_eq!(found.mismatch_results, [PathBuf::from("m1")]);
+    // A check that reads no period takes none.
+    let mut words = GIVEN.to_vec();
+    words.push("--simulation-results=r1");
+    assert_eq!(
+        why(arguments(
+            "tool",
+            &argv(&words),
+            Takes {
+                periods: false,
+                ..VOLTAGES
+            }
+        )),
+        "unexpected option \"--simulation-results\""
+    );
     let with = |part: &str| {
         let mut words = GIVEN.to_vec();
         words.push(part);

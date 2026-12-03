@@ -30,8 +30,8 @@ use pdk_rust_proto::ledare::{Pdk, VoltageFigure};
 use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL};
 use signoff_readings::pool_measuring::{self, modules, netlist};
 use signoff_readings::{
-    At, Class, Currents, Dict, Failure, PoolPart, PoolReadings, Raised, Readings, Voltages,
-    described,
+    At, Class, Currents, Dict, Failure, Plots, Pool, PoolPart, PoolReadings, Raised, Readings,
+    Stored, Voltages, described,
 };
 use signoff_rust_proto::ledare::hot_carrier_figure::Figure;
 use signoff_rust_proto::ledare::hot_carriers::Answer;
@@ -107,6 +107,9 @@ pub struct HotReadings<'a, E> {
     /// What fetches a channel's series that the channels don't hold, of
     /// its index among the caller's arrays (`Values::At`), of its shape.
     pub fetch: &'a dyn Fn(usize) -> Result<Nd<f64>, Fault<E>>,
+    /// The pool of channels' results, of which the check reads a period
+    /// that names its plot's rows (`Values::Stored`).
+    pub plots: &'a Plots,
 }
 
 /// A MOSFET's channel's squares, its width, every finger's and multiple's,
@@ -249,6 +252,29 @@ pub struct Period<'a> {
     pub reltol: f64,
 }
 
+/// A device over a period that names its plot's rows (readings.proto's
+/// `Stored`): its state and condition, the period, and the places in it,
+/// each a device's index and a terminal's, of the device's channel's
+/// current and its drain's and its source's voltages, which `frontier_of`
+/// reads of the plot a batch at a time, within the transient's tolerance.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredLine<'a> {
+    pub at: &'a At,
+    pub stored: &'a Stored,
+    pub current: (usize, usize),
+    pub drain: (usize, usize),
+    pub source: (usize, usize),
+}
+
+/// A device at a DC state or over a period as the check reads it: its
+/// series held (`Period`), or named in its period's plot (`StoredLine`),
+/// none of them held.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Read<'a> {
+    Held(Period<'a>),
+    Stored(StoredLine<'a>),
+}
+
 fn missing<E>(found: Option<E>, key: &str) -> Result<E, Raised> {
     found.ok_or_else(|| Raised::key(key))
 }
@@ -261,7 +287,7 @@ pub fn periods<'a, E>(
     item: &str,
     readings: &HotReadings<'a, E>,
     states: &[String],
-) -> Result<Vec<Period<'a>>, Fault<E>> {
+) -> Result<Vec<Read<'a>>, Fault<E>> {
     let mut found = Vec::new();
     for &(at, measured) in &readings.currents {
         if !states.contains(&at.state) {
@@ -284,14 +310,14 @@ pub fn periods<'a, E>(
         let current = through(&Nd::line(vec![d]), &Nd::line(vec![s]))?;
         let drain_v = missing(volts.get("d"), "d")?;
         let source_v = missing(volts.get("s"), "s")?;
-        found.push(Period {
+        found.push(Read::Held(Period {
             at,
             times: Nd::line(vec![0.0]),
             current,
             drain_v: Nd::line(vec![drain_v]),
             source_v: Nd::line(vec![source_v]),
             reltol: STATIC_RELTOL,
-        });
+        }));
     }
     for (at, channels) in readings.channels.iter() {
         let key = flat.to_string();
@@ -302,6 +328,34 @@ pub fn periods<'a, E>(
                 at.describe()
             )));
         };
+        // A period that names its plot's rows is read of it where the
+        // frontier reads it: its terminals' names now, as of a period held.
+        if let Values::Stored(stored, None) = &channels.times {
+            let drain = missing(volts.get(&"d".to_string()), "d")?;
+            let source = missing(volts.get(&"s".to_string()), "s")?;
+            let place = |values: &Values| -> Result<(usize, usize), Fault<E>> {
+                match values {
+                    Values::Stored(of, Some(place)) if std::rc::Rc::ptr_eq(of, stored) => {
+                        Ok(*place)
+                    }
+                    _ => Err(Fault::Raised(Raised::new(
+                        Class::ValueError,
+                        format!(
+                            "{} gives {item}'s channel apart from its period",
+                            at.describe()
+                        ),
+                    ))),
+                }
+            };
+            found.push(Read::Stored(StoredLine {
+                at,
+                stored,
+                current: place(current)?,
+                drain: place(drain)?,
+                source: place(source)?,
+            }));
+            continue;
+        }
         // Each series of the device's, held or fetched now, the times'
         // first, as the Python read the times' first, then the terminals'
         // names, then their values.
@@ -309,6 +363,13 @@ pub fn periods<'a, E>(
             match values {
                 Values::Owned(series) => Ok(series.clone()),
                 Values::At(k) => (readings.fetch)(*k),
+                Values::Stored(..) => Err(Fault::Raised(Raised::new(
+                    Class::ValueError,
+                    format!(
+                        "{} gives {item}'s channel apart from its period",
+                        at.describe()
+                    ),
+                ))),
             }
         };
         // `channels.times - channels.times[0]`.
@@ -316,14 +377,14 @@ pub fn periods<'a, E>(
         let times = nd::zip(&all, &all.row(0)?, signoff_numpy::subtract)?;
         let drain = missing(volts.get(&"d".to_string()), "d")?;
         let source = missing(volts.get(&"s".to_string()), "s")?;
-        found.push(Period {
+        found.push(Read::Held(Period {
             at,
             times,
             current: value(current)?,
             drain_v: value(drain)?,
             source_v: value(source)?,
             reltol: TRANSIENT_RELTOL,
-        });
+        }));
     }
     Ok(found)
 }
@@ -358,15 +419,80 @@ fn one_dimensional(period: &Period<'_>) -> Option<usize> {
 fn line_points<'a>(period: &Period<'a>, sign: f64, n: usize, points: &mut Vec<Point<'a>>) {
     let series = |nd: &Nd<f64>, k: usize| nd.values[k];
     for k in 0..n {
-        let (drain, source) = (series(&period.drain_v, k), series(&period.source_v, k));
-        let current = sign * series(&period.current, k);
-        let vds = sign * signoff_numpy::subtract(drain, source);
-        let within = period.reltol * ((0.0 + drain.abs()) + source.abs()) + 2.0 * VNTOL;
-        if current > 0.0 && vds > within {
-            let past = signoff_numpy::subtract(vds, within);
-            points.push((current, vds, past, period.at, series(&period.times, k)));
-        }
+        let sample = Sample {
+            time: series(&period.times, k),
+            current: series(&period.current, k),
+            drain: series(&period.drain_v, k),
+            source: series(&period.source_v, k),
+        };
+        points.extend(point(period.at, period.reltol, sign, sample));
     }
+}
+
+/// A device's sample of a period: its time, from the period's start, its
+/// channel's current and its drain's and its source's voltages.
+struct Sample {
+    time: f64,
+    current: f64,
+    drain: f64,
+    source: f64,
+}
+
+/// The point of `sample`, of a period at `at` within `reltol`, where it
+/// conducts the way of `sign` beyond its tolerance: its current, |V_DS|,
+/// how far beyond, its period's state and condition, and its time, each
+/// step as NumPy computed it, in their order; none where it doesn't.
+fn point(at: &At, reltol: f64, sign: f64, sample: Sample) -> Option<Point<'_>> {
+    let Sample {
+        time,
+        current,
+        drain,
+        source,
+    } = sample;
+    let current = sign * current;
+    let vds = sign * signoff_numpy::subtract(drain, source);
+    let within = reltol * ((0.0 + drain.abs()) + source.abs()) + 2.0 * VNTOL;
+    (current > 0.0 && vds > within).then(|| {
+        let past = signoff_numpy::subtract(vds, within);
+        (current, vds, past, at, time)
+    })
+}
+
+/// The points of `line`, a device over a period that names its plot's
+/// rows, read of `plots` a batch at a time, borrowed from the map but for
+/// its channel's current, which a batch's buffer holds: each sample's, as
+/// `line_points` takes them of a period held, its time from the period's
+/// start, within the transient's tolerance. It holds none of the period's
+/// series beyond a batch, and allocates no more for more periods.
+fn stored_points<'a>(
+    line: &StoredLine<'a>,
+    sign: f64,
+    plots: &Plots,
+    points: &mut Vec<Point<'a>>,
+) -> Result<(), Raised> {
+    let period = plots.period(Pool::Channels, line.stored)?;
+    let terminal =
+        |(device, terminal): (usize, usize)| &line.stored.devices[device].terminals[terminal];
+    let start = line.stored.start;
+    period.batches::<Raised>(
+        &[
+            terminal(line.current),
+            terminal(line.drain),
+            terminal(line.source),
+        ],
+        |times, series| {
+            for (k, &time) in times.iter().enumerate() {
+                let sample = Sample {
+                    time: signoff_numpy::subtract(time, start),
+                    current: series[0][k],
+                    drain: series[1][k],
+                    source: series[2][k],
+                };
+                points.extend(point(line.at, TRANSIENT_RELTOL, sign, sample));
+            }
+            Ok(())
+        },
+    )
 }
 
 /// The points of `period` that conduct the way of `sign` beyond its
@@ -412,11 +538,47 @@ fn array_points<'a>(
 pub fn frontier(periods: &[Period<'_>], sign: f64) -> Result<Vec<HotCarrierPoint>, Raised> {
     let mut points: Vec<Point<'_>> = Vec::new();
     for period in periods {
-        match one_dimensional(period) {
-            Some(n) => line_points(period, sign, n, &mut points),
-            None => array_points(period, sign, &mut points)?,
+        held_points(period, sign, &mut points)?;
+    }
+    ordered(points)
+}
+
+/// `frontier` of `read`, each period held or named in its plot, the
+/// latter read of `plots`, the pool of channels' results (`stored_points`),
+/// in their order, so that the points are those of the periods held whole
+/// in the same order.
+pub fn frontier_of(
+    read: &[Read<'_>],
+    sign: f64,
+    plots: &Plots,
+) -> Result<Vec<HotCarrierPoint>, Raised> {
+    let mut points: Vec<Point<'_>> = Vec::new();
+    for period in read {
+        match period {
+            Read::Held(period) => held_points(period, sign, &mut points)?,
+            Read::Stored(line) => stored_points(line, sign, plots, &mut points)?,
         }
     }
+    ordered(points)
+}
+
+/// The points of `period`, held, that conduct the way of `sign` beyond its
+/// tolerance, added to `points`.
+fn held_points<'a>(
+    period: &Period<'a>,
+    sign: f64,
+    points: &mut Vec<Point<'a>>,
+) -> Result<(), Raised> {
+    match one_dimensional(period) {
+        Some(n) => line_points(period, sign, n, points),
+        None => array_points(period, sign, points)?,
+    }
+    Ok(())
+}
+
+/// The frontier of `points`, in the order found: each the most |V_DS|
+/// beyond its tolerance of all those at its current or more.
+fn ordered(mut points: Vec<Point<'_>>) -> Result<Vec<HotCarrierPoint>, Raised> {
     // Python's sort by each point's negated current, stable: of one
     // dimension, each current is above 0, as its mask was; of arrays of
     // more, a current may be a NaN, which Python's sort placed by its own
@@ -749,8 +911,8 @@ pub fn device_findings<E>(
             ..Default::default()
         };
         let read = periods(&devices[k].flat, &item, readings, states)?;
-        device.forward = frontier(&read, 1.0)?;
-        device.reverse = frontier(&read, -1.0)?;
+        device.forward = frontier_of(&read, 1.0, readings.plots)?;
+        device.reverse = frontier_of(&read, -1.0, readings.plots)?;
         let drain = drain_figure(pdk, mosfet).map_err(Fault::lift)?;
         let mut reasons: Vec<&str> = Vec::new();
         if let Drain::Unchecked(unchecked) = &drain {
@@ -887,8 +1049,10 @@ pub struct Late<P, D, C, R> {
 /// The report that `target`'s action writes of the circuit `package`,
 /// whose spec and pools it reads in `readings`, on `pdk`, whose answers,
 /// filled from Ledare's estimates, are `filled`, what it reads late read
-/// where it reads it by `late` (hot_carriers.py's `measure_target`, whose
-/// docstring says what it records and when).
+/// where it reads it by `late`, a period of channels that names its plot's
+/// rows read of `plots`, the pool of channels' results (hot_carriers.py's
+/// `measure_target`, whose docstring says what it records and when).
+#[allow(clippy::too_many_arguments)]
 pub fn measure_target<'d, E, P, D, C, G, R>(
     package: &Package,
     pdk: &Pdk,
@@ -896,6 +1060,7 @@ pub fn measure_target<'d, E, P, D, C, G, R>(
     readings: &PoolReadings,
     late: Late<P, D, C, R>,
     target: &str,
+    plots: &Plots,
 ) -> Result<HotCarriersReport, Fault<E>>
 where
     P: FnOnce() -> Result<PoolPart, Fault<E>>,
@@ -952,6 +1117,7 @@ where
         &readings,
         late,
         target,
+        plots,
     ) {
         Ok(()) => Ok(report),
         Err(Fault::Reported(words)) => {
@@ -978,6 +1144,7 @@ fn measured<'d, E, P, D, C, G, R>(
     readings: &Readings<'_>,
     late: Late<P, D, C, R>,
     target: &str,
+    plots: &Plots,
 ) -> Result<(), Fault<E>>
 where
     P: FnOnce() -> Result<PoolPart, Fault<E>>,
@@ -1063,6 +1230,7 @@ where
         voltages: &volts.states,
         channels: &channels,
         fetch: &fetch,
+        plots,
     };
     let (found, longer) = device_findings(pdk, limits, &devices, &hot, &report.states, &named)?;
     report.longer = longer;

@@ -28,10 +28,26 @@ use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use python_format::{format_g, format_general};
 pub use readings_rust_proto::ledare::PoolReadings;
+pub use readings_rust_proto::ledare::pool_readings::Stored;
 use readings_rust_proto::ledare::pool_readings::reading::Measured;
 use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held, Reading, Use};
 
+pub mod plots;
 pub mod pool_measuring;
+
+pub use plots::{Plots, Pool, Rows, first_point, interpolated_after, resolved, rows_of, shape_of};
+
+/// The options that a file that a build wrote is decoded with, a check's
+/// readings and the files that a report reads beside them: protobuf's own
+/// limits, of a message's size and its nesting, and no budget of the memory
+/// that its elements take (buffa's default, 32 MiB, which the terminals'
+/// names of a block's readings alone exceed), as protobuf's Python, which
+/// read them before, has none. The one policy of a report's decoder
+/// (pool_program.rs's `decoded`) and of the readings' resolver
+/// (`resolved`).
+pub fn decode_options() -> buffa::DecodeOptions {
+    buffa::DecodeOptions::new().with_element_memory_limit(usize::MAX)
+}
 
 /// A Python exception's class, of those that a check's Python raised where
 /// it couldn't measure and didn't report it.
@@ -206,6 +222,31 @@ impl From<Raised> for Failure {
     fn from(raised: Raised) -> Failure {
         Failure::Raised(raised)
     }
+}
+
+/// The sign of `x`: 1 above zero, -1 below it, zero at either zero, and
+/// NaN of NaN (NumPy's `sign`).
+fn sign(x: f64) -> f64 {
+    if x > 0.0 {
+        1.0
+    } else if x < 0.0 {
+        -1.0
+    } else if x == 0.0 {
+        0.0
+    } else {
+        x
+    }
+}
+
+/// A MOSFET's channel current at a time: its static drain current,
+/// `amperes`, a magnitude, signed by its drain's voltage less its source's,
+/// as the channel's current runs from the higher of them to the lower
+/// (NumPy's `sign(drain - source) * abs(amperes)`, channels.py's
+/// `channels_of`): the one calculation of a channel's current held whole
+/// (signoff/measure/extract.rs's `channels_of`) and of one that names its
+/// plot's rows (readings.proto's `Signed`).
+pub fn channel_current(drain: f64, source: f64, amperes: f64) -> f64 {
+    sign(drain - source) * amperes.abs()
 }
 
 /// A DC state or an activity, by the name of the spec's method that builds
@@ -608,13 +649,19 @@ pub struct PartReading {
 /// (`Voltages::of`), so that no copy of the reading stays beside them, or
 /// what reading them raised, which `voltages` raises in the readings'
 /// order; or a period's times and its devices' names, in its order, whose
-/// waveforms the check fetches by their indices; or nothing, a DC state of
-/// no values.
+/// waveforms the check fetches by their indices; or of a period that names
+/// its plot's rows (readings.proto's `Stored`), its devices' names alone,
+/// whose times a check that holds them reads (`PoolPart::timed`) and whose
+/// waveforms it fetches or reads where it needs them; or nothing, a DC
+/// state of no values.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartMeasured {
     Held(Result<Voltages, Raised>),
     Cycled {
         times: Vec<f64>,
+        devices: Vec<String>,
+    },
+    Stored {
         devices: Vec<String>,
     },
     Unset,
@@ -633,6 +680,43 @@ impl PoolPart {
             voltages: part_readings(&found.voltages),
             currents: part_readings(&found.currents),
         }
+    }
+
+    /// This part, of the readings `found`, each period that names its
+    /// plot's rows given its times, read of `plots`, the pool's results
+    /// (`plots::Period::times`), as a check that holds each period's times
+    /// reads them, where a `Cycled` holds them; what reading a plot raised,
+    /// which fails the check's action, as a fault of the build's.
+    pub fn timed(mut self, found: &PoolReadings, plots: &Plots) -> Result<PoolPart, Raised> {
+        for (readings, part) in [
+            (&found.voltages, &mut self.voltages),
+            (&found.currents, &mut self.currents),
+        ] {
+            for (index, reading) in part.iter_mut().enumerate() {
+                let PartMeasured::Stored { devices } = &mut reading.measured else {
+                    continue;
+                };
+                let devices = std::mem::take(devices);
+                let times = plots
+                    .period(Pool::Pool, stored(readings, index)?)?
+                    .times()?;
+                reading.measured = PartMeasured::Cycled { times, devices };
+            }
+        }
+        Ok(self)
+    }
+}
+
+/// The `Stored` that `readings`' `index`th reading names its period by,
+/// its own or the one whose values it shares (`holding`); a ValueError of
+/// a reading that holds none.
+pub fn stored(readings: &[Reading], index: usize) -> Result<&Stored, Raised> {
+    match &holding(readings, index)?.measured {
+        Some(Measured::Stored(stored)) => Ok(stored),
+        _ => Err(Raised::new(
+            Class::ValueError,
+            format!("reading {index} of the readings names no plot's rows"),
+        )),
     }
 }
 
@@ -686,6 +770,9 @@ fn part_readings(readings: &[Reading]) -> Vec<PartReading> {
                     times: cycled.times.clone(),
                     devices: cycled.devices.iter().map(|d| d.name.clone()).collect(),
                 },
+                Ok(Some(Measured::Stored(stored))) => PartMeasured::Stored {
+                    devices: stored.devices.iter().map(|d| d.name.clone()).collect(),
+                },
                 Ok(Some(Measured::SameAs(_))) => unreachable!("`holding` gives values"),
                 Ok(None) => PartMeasured::Unset,
             },
@@ -697,25 +784,48 @@ fn part_readings(readings: &[Reading]) -> Vec<PartReading> {
 /// reading of its voltages, a period's, by terminal, a later terminal of a
 /// name in an earlier one's place: the waveforms that `PoolPart::of` leaves
 /// in it, of the reading whose values it shares where it shares one's
-/// (`holding`).
-pub fn device(found: &PoolReadings, reading: usize, device: usize) -> Dict<String, Vec<f64>> {
-    cycled_device(&found.voltages, reading, device)
+/// (`holding`); of a period that names its plot's rows, read of `plots`,
+/// the pool's results, each series whole (`plots::Period::series`), what
+/// reading its plot raised, which fails the check's action.
+pub fn device(
+    found: &PoolReadings,
+    plots: &Plots,
+    reading: usize,
+    device: usize,
+) -> Result<Dict<String, Vec<f64>>, Raised> {
+    cycled_device(&found.voltages, plots, reading, device)
 }
 
 /// `device`, of `found`'s currents.
 pub fn current_device(
     found: &PoolReadings,
+    plots: &Plots,
     reading: usize,
     device: usize,
-) -> Dict<String, Vec<f64>> {
-    cycled_device(&found.currents, reading, device)
+) -> Result<Dict<String, Vec<f64>>, Raised> {
+    cycled_device(&found.currents, plots, reading, device)
 }
 
-fn cycled_device(readings: &[Reading], reading: usize, device: usize) -> Dict<String, Vec<f64>> {
-    match holding(readings, reading).map(|found| &found.measured) {
-        Ok(Some(Measured::Cycled(cycled))) => terminals(cycled.devices[device].clone()),
-        _ => Dict::new(),
-    }
+fn cycled_device(
+    readings: &[Reading],
+    plots: &Plots,
+    reading: usize,
+    device: usize,
+) -> Result<Dict<String, Vec<f64>>, Raised> {
+    Ok(
+        match holding(readings, reading).map(|found| &found.measured) {
+            Ok(Some(Measured::Cycled(cycled))) => terminals(cycled.devices[device].clone()),
+            Ok(Some(Measured::Stored(stored))) => {
+                let period = plots.period(Pool::Pool, stored)?;
+                let mut found = Dict::new();
+                for (t, terminal) in stored.devices[device].terminals.iter().enumerate() {
+                    found.insert(terminal.name.clone(), period.series(device, t)?);
+                }
+                found
+            }
+            _ => Dict::new(),
+        },
+    )
 }
 
 /// A period's device's waveforms, by terminal, moved from `found`.
@@ -972,9 +1082,23 @@ pub fn voltages(part: PoolPart) -> Result<VoltageReadings, Raised> {
             ),
             PartMeasured::Held(held) => found.states.insert(at, held?),
             PartMeasured::Unset => found.states.insert(at, Voltages::default()),
+            PartMeasured::Stored { .. } => return Err(untimed(index)),
         }
     }
     Ok(found)
+}
+
+/// The ValueError of a period that names its plot's rows, the `index`th
+/// reading, read where its times are held, which `PoolPart::timed` gives it
+/// first.
+fn untimed(index: usize) -> Raised {
+    Raised::new(
+        Class::ValueError,
+        format!(
+            "reading {index} names its plot's rows, whose times the check reads before it holds \
+             them (PoolPart::timed)"
+        ),
+    )
 }
 
 /// A DC state's currents into each terminal of each device, or an
@@ -1018,6 +1142,7 @@ pub fn currents(part: PoolPart) -> Result<Dict<At, Currents>, Raised> {
             }),
             PartMeasured::Held(held) => Currents::Held(held?),
             PartMeasured::Unset => Currents::Held(Voltages::default()),
+            PartMeasured::Stored { .. } => return Err(untimed(index)),
         };
         found.insert(at, measured);
     }

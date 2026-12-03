@@ -263,10 +263,10 @@ no_judging_test(
             "gds_view",
             "info_view",
             "parameters_view",
-            "prelayout_spec_view",
+            "prelayout_verification_view",
             "signoff_data",
             "signoff_view",
-            "spec_view",
+            "verification_view",
             "view",
         )
     ],
@@ -286,16 +286,16 @@ filegroup(
     visibility = ["//ledare/view/tabs:__pkg__"],
 )
 
-# Spec and bench view output groups (`fragment`, `saved_curves`) and their
+# Verification and bench view output groups (`fragment`, `saved_curves`) and their
 # separate actions, leaving default page outputs unchanged.
 spec_view_actions_test(
-    name = "turned_rc_drawn_spec_view_actions_test",
-    target_under_test = ":turned_rc_drawn_sky130A_spec_view",
+    name = "turned_rc_drawn_verification_view_actions_test",
+    target_under_test = ":turned_rc_drawn_sky130A_verification_view",
 )
 
 spec_view_actions_test(
-    name = "turned_rc_drawn_prelayout_spec_view_actions_test",
-    target_under_test = ":turned_rc_drawn_sky130A_prelayout_spec_view",
+    name = "turned_rc_drawn_prelayout_verification_view_actions_test",
+    target_under_test = ":turned_rc_drawn_sky130A_prelayout_verification_view",
 )
 
 spec_view_actions_test(

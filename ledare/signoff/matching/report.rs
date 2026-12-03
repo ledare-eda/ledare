@@ -801,13 +801,35 @@ fn adds(here: &Parts, alone: &Parts) -> bool {
     })
 }
 
-/// The cell placed at a group's head, or the report's own (""), as the rules
-/// see it, and poly's resistance per square, by which the same wiring
-/// meshes its poly, None where the PDK gives none.
+/// Which cell's reading in [`Cells`]: the report's top cell, or one unique
+/// tested child cell by its index in the cell tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum ReadKey {
+    Top,
+    Child(usize),
+}
+
+#[cfg(test)]
+#[derive(Default, Debug, PartialEq, Eq)]
+struct ReportStats {
+    child_reads: usize,
+    alone_rule_measures: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static REPORT_STATS: std::cell::RefCell<Option<ReportStats>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The cell placed at a group's head (deduplicated by child cell index), or
+/// the report's own (`ReadKey::Top`), as the rules see it, and poly's
+/// resistance per square, by which the same wiring meshes its poly, None where
+/// the PDK gives none.
 struct Cells<'p> {
     pdk: &'p str,
     poly: Option<f64>,
-    read: HashMap<String, Read>,
+    read: HashMap<ReadKey, Read>,
 }
 
 impl Cells<'_> {
@@ -815,7 +837,7 @@ impl Cells<'_> {
     /// (matching_wiring.py's `Wiring.crossed`): its ElectromigrationError,
     /// reported, where the PDK gives no resistance of poly; then the cell
     /// and its rules, then the crossing.
-    fn crossed(&mut self, at: &str) -> Result<&mut matching_measures::wiring::Wiring, Fault> {
+    fn crossed(&mut self, at: ReadKey) -> Result<&mut matching_measures::wiring::Wiring, Fault> {
         let Some(poly) = self.poly else {
             return Err(Fault::Reported(format!(
                 "{}'s sign-off file gives no resistance of poly (signoff.poly_resistance), by \
@@ -823,7 +845,7 @@ impl Cells<'_> {
                 self.pdk
             )));
         };
-        let read = self.read.get_mut(at).expect("a cell read for its groups");
+        let read = self.read.get_mut(&at).expect("a cell read for its groups");
         let pending = read
             .wiring
             .as_mut()
@@ -979,7 +1001,7 @@ type Measures = (HashMap<String, MatchingRule>, HashMap<String, Parts>);
 #[allow(clippy::too_many_arguments)]
 fn measure(
     cells: &mut Cells<'_>,
-    at: &str,
+    at: ReadKey,
     path: &str,
     group: &Group<'_>,
     kind: &str,
@@ -997,7 +1019,7 @@ fn measure(
         "capacitor" => "plate",
         _ => "finger",
     };
-    let read = cells.read.get(at).expect("a cell read for its groups");
+    let read = cells.read.get(&at).expect("a cell read for its groups");
     let found_members = members(group.module, &group.members, kind, &read.nets, path)?;
     let measured = read.measured.as_ref().ok_or_else(|| {
         raised(
@@ -1050,14 +1072,14 @@ fn measure(
 /// and how far apart the members' wiring is on each net that they share.
 fn same_wiring(
     cells: &mut Cells<'_>,
-    at: &str,
+    at: ReadKey,
     path: &str,
     members: &[(String, Terminals)],
     unit: &str,
 ) -> Result<(MatchingRule, Parts), Fault> {
     let shared = matching_measures::wiring::shared(members)
         .ok_or_else(|| raised("IndexError", "list index out of range"))?;
-    let read = cells.read.get(at).expect("a cell read for its groups");
+    let read = cells.read.get(&at).expect("a cell read for its groups");
     let named: HashMap<String, String> = (shared.iter())
         .map(|(local, _)| (local.clone(), read.nets.net(path, local)))
         .collect();
@@ -1318,17 +1340,54 @@ fn measured(
     for &k in &checked {
         held.entry(head_of(&every[k]).0).or_default().push(k);
     }
+    // Unique tested child cell indices in the deterministic order of each
+    // cell's first instance name in `own`, so each unique child cell is read
+    // once and error-reporting order across distinct child cells is preserved.
+    let mut unique_own: Vec<usize> = Vec::new();
+    let mut own_heads_by_cell: HashMap<usize, Vec<&str>> = HashMap::new();
+    for &head in &own {
+        let at = children[head];
+        own_heads_by_cell
+            .entry(at)
+            .or_insert_with(|| {
+                unique_own.push(at);
+                Vec::new()
+            })
+            .push(head);
+    }
     let first: Result<(), Fault> = (|| {
         if !checked.is_empty() {
             sources(tree)?;
             let found = read(tree, asked(&checked, false))?;
-            cells.read.insert(String::new(), found);
+            cells.read.insert(ReadKey::Top, found);
         }
-        for head in &own {
-            let mine = held.get(*head).map(Vec::as_slice).unwrap_or_default();
-            let cell = subtree(tree, children[head])?;
-            let found = read(&cell, asked(mine, true))?;
-            cells.read.insert(head.to_string(), found);
+        for &at in &unique_own {
+            let mut asked_child: Vec<Asked> = Vec::new();
+            let mut seen_asked: HashSet<(String, String, Vec<String>, Vec<String>)> =
+                HashSet::new();
+            for &head in &own_heads_by_cell[&at] {
+                let mine = held.get(head).map(Vec::as_slice).unwrap_or_default();
+                for item in asked(mine, true) {
+                    let key = (
+                        item.path.clone(),
+                        item.kind.clone(),
+                        item.members.clone(),
+                        item.rules.clone(),
+                    );
+                    if seen_asked.insert(key) {
+                        asked_child.push(item);
+                    }
+                }
+            }
+            let cell = subtree(tree, at)?;
+            #[cfg(test)]
+            REPORT_STATS.with(|s| {
+                if let Some(stats) = s.borrow_mut().as_mut() {
+                    stats.child_reads += 1;
+                }
+            });
+            let found = read(&cell, asked_child)?;
+            cells.read.insert(ReadKey::Child(at), found);
         }
         Ok(())
     })();
@@ -1347,13 +1406,17 @@ fn measured(
     // Each cell's last group, after which its reading is dropped, its
     // crate's copy, its nets and its wiring with it, as the Python dropped
     // its `Measured`.
-    let mut ends: HashMap<usize, Vec<String>> = HashMap::new();
+    let mut ends: HashMap<usize, Vec<ReadKey>> = HashMap::new();
     if let Some(&k) = checked.last() {
-        ends.entry(k).or_default().push(String::new());
+        ends.entry(k).or_default().push(ReadKey::Top);
     }
-    for head in &own {
-        if let Some(&k) = held.get(*head).and_then(|mine| mine.last()) {
-            ends.entry(k).or_default().push(head.to_string());
+    for &at in &unique_own {
+        let last = own_heads_by_cell[&at]
+            .iter()
+            .filter_map(|&head| held.get(head).and_then(|mine| mine.last().copied()))
+            .max();
+        if let Some(k) = last {
+            ends.entry(k).or_default().push(ReadKey::Child(at));
         }
     }
     // Each cell's groups, by path, among which a group's related ones are.
@@ -1361,6 +1424,13 @@ fn measured(
     for group in &every {
         by_path.entry(group.path.as_str()).or_default().push(group);
     }
+    // Cached `alone` rule measurements keyed by unique child cell index,
+    // relative path inside that cell, group members, and sorted related
+    // members, storing each measured rule's `(MatchingRule, Parts)` so
+    // repeated placements reuse earlier `alone` measurements.
+    type AloneKey = (usize, String, Vec<String>, Vec<String>);
+    let mut alone_cache: HashMap<AloneKey, HashMap<&'static str, (MatchingRule, Parts)>> =
+        HashMap::new();
     for (k, group) in every.iter().enumerate() {
         let mut entry = MatchingGroup {
             name: group.name.clone(),
@@ -1389,11 +1459,11 @@ fn measured(
             .collect();
         let (head, rest) = head_of(group);
         let kind = kind_of(group);
-        let mine = own.contains(head.as_str());
-        let found: Result<(Measures, Option<Measures>, Vec<&'static str>), Fault> = (|| {
+        let child_at = own.contains(head.as_str()).then(|| children[head.as_str()]);
+        let found: Result<(Measures, Option<AloneKey>, Vec<&'static str>), Fault> = (|| {
             let (results, parts) = measure(
                 &mut cells,
-                "",
+                ReadKey::Top,
                 &group.path,
                 group,
                 &kind,
@@ -1405,17 +1475,55 @@ fn measured(
                 .filter(|r| !results[*r].passed)
                 .collect();
             // The rules that fall short here, measured in the cell of the
-            // instance that holds the group, by itself.
-            let alone = if mine && !failing.is_empty() {
-                Some(measure(
-                    &mut cells, &head, &rest, group, &kind, &failing, &near, sizes,
-                )?)
+            // instance that holds the group, by itself, reusing cached rule
+            // measurements across placements of the same tested child cell.
+            let alone_key = if let Some(at) = child_at
+                && !failing.is_empty()
+            {
+                let mut near_key: Vec<String> = near.iter().cloned().collect();
+                near_key.sort();
+                let key: AloneKey = (at, rest.clone(), group.members.clone(), near_key);
+                let mut missing: Vec<&'static str> = Vec::new();
+                {
+                    let cached = alone_cache.get(&key);
+                    for &rule in &failing {
+                        if cached.is_none_or(|c| !c.contains_key(rule)) && !missing.contains(&rule)
+                        {
+                            missing.push(rule);
+                        }
+                    }
+                }
+                if !missing.is_empty() {
+                    #[cfg(test)]
+                    REPORT_STATS.with(|s| {
+                        if let Some(stats) = s.borrow_mut().as_mut() {
+                            stats.alone_rule_measures += missing.len();
+                        }
+                    });
+                    let (mut alone_results, mut alone_parts) = measure(
+                        &mut cells,
+                        ReadKey::Child(at),
+                        &rest,
+                        group,
+                        &kind,
+                        &missing,
+                        &near,
+                        sizes,
+                    )?;
+                    let cached = alone_cache.entry(key.clone()).or_default();
+                    for &rule in &missing {
+                        let res = alone_results.remove(rule).expect("measured rule");
+                        let pts = alone_parts.remove(rule).expect("measured parts");
+                        cached.insert(rule, (res, pts));
+                    }
+                }
+                Some(key)
             } else {
                 None
             };
-            Ok(((results, parts), alone, failing))
+            Ok(((results, parts), alone_key, failing))
         })();
-        let ((mut results, parts), alone, failing) = match found {
+        let ((mut results, parts), alone_key, failing) = match found {
             Err(Fault::Reported(words)) => {
                 // A net's network that the same wiring can't build.
                 out.groups.push(entry);
@@ -1425,10 +1533,12 @@ fn measured(
             Err(raised) => return Err(raised),
             Ok(found) => found,
         };
-        if let Some((alone, alone_parts)) = &alone {
-            for rule in &failing {
-                let inner = !alone[*rule].passed && !adds(&parts[*rule], &alone_parts[*rule]);
-                results.get_mut(*rule).expect("measured").inner = inner;
+        if let Some(key) = &alone_key {
+            let cached = &alone_cache[key];
+            for &rule in &failing {
+                let (alone_rule, alone_parts) = &cached[rule];
+                let inner = !alone_rule.passed && !adds(&parts[rule], alone_parts);
+                results.get_mut(rule).expect("measured").inner = inner;
             }
         }
         entry.rules = rules.iter().map(|r| results[*r].clone()).collect();
@@ -1445,8 +1555,11 @@ fn measured(
         let unmeasured: &[&str] = if sizes.is_some() { &[] } else { &[NON_MINIMUM] };
         entry.meets = matching_rules::meets(&passed, &group.level, unmeasured);
         out.groups.push(entry);
-        for at in ends.remove(&k).unwrap_or_default() {
-            cells.read.remove(&at);
+        for key in ends.remove(&k).unwrap_or_default() {
+            cells.read.remove(&key);
+            if let ReadKey::Child(at) = key {
+                alone_cache.retain(|(cell_idx, _, _, _), _| *cell_idx != at);
+            }
         }
     }
     let held = (out.groups.iter())

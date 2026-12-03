@@ -248,7 +248,7 @@ implementation untouched, for the three in-process tests that share sessions
 (`conformance_test.py`, `stress_subcircuits_test.py`, and
 `monte_carlo_test.py`), rather than duplicating multi-threaded single-flight
 memoization into each test or colliding with
-[arrow_waveforms.md](../arrow_waveforms.md)'s step 3, which adapts
+[arrow_waveforms.md](arrow_waveforms.md)'s step 3, which adapts
 `session_cache.py` for directory-backed session results. Its gate: `pool_gate`
 found 0 differences across 1,320 pools, 3,515 stages, and 13,099 requests, with
 only `Rustc` on `//ledare/spec/merge:preparation_merge` (producing the

@@ -86,11 +86,12 @@ _CHECKS = {
 # actions give them (`signoff` of ledare.bzl's _POOL_CHECKS).
 _SIGNOFF = ["diode_bias", "high_voltage_wells", "preferred_resistor_currents", "resistor_currents"]
 
-# What no report is given: the pools, the block's code and its spec, which
-# the readings action reads in its place.
+# What no report is given: the pools' plans, the block's code and its spec,
+# which the readings action reads in its place; of the pools, only the
+# results directories whose plots its readings name (`_RESULTS`).
 _READ_ELSEWHERE = [
-    "--simulation-",
-    "--channel-",
+    "--simulation-manifest",
+    "--channel-manifest",
     "--generator=",
     "--spec=",
     "--spec-file=",
@@ -107,6 +108,25 @@ _NOT_GIVEN = [
     "--generator",
     "--spec",
 ]
+
+# The results directories that each check's report is given, as its
+# readings name their periods' plots, by its flags (`periods` and `channels`
+# of ledare.bzl's _POOL_CHECKS): the electromigration check's pool's of the
+# checks that read its activities' periods, the hot carrier check's own pool
+# of channels', and none of the poly checks, which read the DC states alone.
+_POOL_RESULTS = ["--simulation-results=", "--simulation-mismatch-results="]
+_RESULTS = {
+    "diode_bias": _POOL_RESULTS,
+    "electromigration": _POOL_RESULTS,
+    "high_voltage_wells": _POOL_RESULTS,
+    "hot_carriers": ["--channel-results="],
+    "narrow_poly": [],
+    "poly_currents": [],
+    "preferred_resistor_currents": _POOL_RESULTS,
+    "resistor_currents": _POOL_RESULTS,
+    "voltages": _POOL_RESULTS,
+}
+_ALL_RESULTS = _POOL_RESULTS + ["--channel-results="]
 
 # The estimate of a figure that only the electromigration check holds,
 # licon's, whose edit reruns no planning and no readings, as the pools'
@@ -139,8 +159,10 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     the PDK's, and no generator or spec's class; that the planning and the
     readings read no estimate of a figure that only the electromigration
     check holds; that the readings read the same files and the pool of
-    channels; that each report reads its readings and is given neither a
-    pool nor the block's code; and that no action has an argument with any
+    channels; that each report reads its readings and is given no pool's
+    plan nor the block's code, and of the pools the results directories
+    whose plots its readings name alone (`_RESULTS`); and that no action has
+    an argument with any
     of `absent`, its reasons: `name_<answers>_answers_test`,
     `name_pool_test`, `name_pool_files_test`, `name_channels_test`,
     `name_channels_files_test`, `name_readings_test` and
@@ -320,12 +342,12 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         )
         pool_actions_test(
             name = report + "_test",
-            absent = absent + _READ_ELSEWHERE,
+            absent = absent + _READ_ELSEWHERE + [flag for flag in _ALL_RESULTS if flag not in _RESULTS[check]],
             absent_inputs = unread,
             containing = [
                 "%s_%s_answers.binpb" % (name, answers),
                 "%s_%s_readings.binpb" % (name, check),
-            ],
+            ] + _RESULTS[check],
             mnemonic = mnemonic,
             target_under_test = ":" + report,
         )

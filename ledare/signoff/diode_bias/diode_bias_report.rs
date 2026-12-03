@@ -10,7 +10,14 @@
 //!         --readings=<path> --pool-answers=<path> --answers=<path>
 //!         --report=<path> [--pool-part=deferred | --pool=<path>]
 //!         [--pool-error=<path>]
+//!         [--simulation-results=<path> ...]
+//!         [--simulation-mismatch-results=<path> ...]
 //!         [--unrecorded=<k> [--unrecorded-error=<k>:<path>]]... [--in-process]
+//!
+//! An activity's period that names its plot's rows (readings.proto's
+//! `Stored`) is read of the pool's results directories that the action
+//! gives it, in the order that the readings action was given them, and of
+//! no other plot.
 //!
 //! It reads what the voltage check's program reads, and the PDK's sign-off
 //! file (`--signoff`), whose answer to the hazard it holds the diodes
@@ -28,7 +35,7 @@ use signoff_pool_program::{
     Arguments, Pooled, Takes, arguments, columns, descriptor, fail, limited, message, refuse,
     uncovered, write,
 };
-use signoff_readings::{Class, PoolReadings, Raised, Readings};
+use signoff_readings::{Class, Plots, PoolReadings, Raised, Readings};
 use signoff_voltages::{Filled, Late, Terminals};
 
 /// What the program takes beside what every pool check's does.
@@ -39,6 +46,7 @@ const TAKES: Takes = Takes {
     channels: false,
     records: true,
     limits: false,
+    periods: true,
 };
 
 fn main() {
@@ -47,13 +55,18 @@ fn main() {
         Ok(given) => given,
         Err(usage) => refuse(&usage),
     };
-    if let Err(raised) = report(&given) {
+    // SAFETY: the results directories that the action gives are its
+    // inputs, which no build modifies or truncates while it runs, and what
+    // `report` reads of them is gone when it returns.
+    let plots = unsafe { signoff_pool_program::plots(&given) };
+    if let Err(raised) = report(&given, &plots) {
         fail(&raised);
     }
 }
 
-/// What the action writes of `given`'s files.
-fn report(given: &Arguments) -> Result<(), Raised> {
+/// What the action writes of `given`'s files, its readings' periods
+/// read of `plots`, the pool's results that they name.
+fn report(given: &Arguments, plots: &Plots) -> Result<(), Raised> {
     use buffa::Message;
     let pdk = descriptor(given)?;
     let package: Package = message(&given.circuit)?;
@@ -85,10 +98,10 @@ fn report(given: &Arguments) -> Result<(), Raised> {
                 // reports, as the Python's `except` took it.
                 return Err(Fault::Reported(words));
             }
-            Pooled::Read(part, source) => (part, source),
+            Pooled::Read(part, source) => (part.timed(&source, plots)?, source),
         };
         let fetch = move |reading: usize, device: usize| -> Result<Terminals, Fault> {
-            Ok(signoff_readings::device(&source, reading, device))
+            Ok(signoff_readings::device(&source, plots, reading, device)?)
         };
         Ok((part, fetch))
     };

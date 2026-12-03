@@ -200,7 +200,7 @@ the view rules' programs:
 - the sign-off view's data program, `//ledare/signoff/table:signoff_data`, which
   `name_<pdk>_signoff_data` runs and which links the table's crate and the
   judges it composes from (the user's decision of 2026-11-26);
-- the spec and bench views' `//ledare/view/spec:bench_view`, which links
+- the verification and bench views' `//ledare/view/spec:bench_view`, which links
   `//ledare/spec:reading_rust` for its merge of a check's shards and for the
   words of a condition, of the supply's cap and of the chosen and the stressed
   mismatch, so that the page says them as the spec test and the tables do (the
@@ -218,36 +218,37 @@ on `inverter`, whose reports `framework_tests` already builds via
 `inverter_signoff_table`), the sign-off view of the framework's
 `folded_cascode_cut` (`signoff_view_blocks_test`, for its layout list's folds;
 its reports are built via `folded_cascode_cut_signoff_table`), and the bench-
-and spec-view actions of five blocks and one variant (`framework_tests`). None
-of those view actions adds a simulation or drawing action beyond the reports
-that those suites already build. `no_judging_test` takes `exempt`, refusing any
-target that is tagged `judges` or isn't executable, dropping any judge reachable
-only through an exempt program, and failing if an exempt program contains no
-judge or is reached by no target of `actions`, so that an exemption cannot go
-stale. `//ledare/signoff:judging_imports_found_test` holds that every listed
-library carries the tag. The aspect doesn't follow a rule's resolved toolchains
-(the Python interpreter, the compilers, protobuf's), which hold none of Ledare's
-code, nor find a copy of a judging source made under another name; a judge in
-either would pass unseen. A tag enters no action, so tagging a library reruns
-nothing. *Rejected:* a test program per check (five programs for one way of
-reading a report); the judges in the actions' programs behind commands of their
-own, as they were (an edit of a judge reran every action of its check); the
-tests' programs on what measures, as signoff/reading.py was on
-signoff/symmetry/mirror.py, the simulator and the electromigration check, and
-signoff/answers_reading.py on eda.py (each test loaded numpy and scipy, or
-gdstk, and held them in its runfiles, to read a report); a cquery that a merge
-request's author ran by hand, as it was (commit 912a971ca broke the rule without
-a failure); a list of the actions' programs in the test (each check's new tool
-would need its edit, which nothing reminds its author of); the inventory alone,
-without the tag (a judging library's tag sits beside its comment, and the scan
-finds a tagged library that the inventory misses); moving the table's composing
-out of the judging crates (would duplicate every check's verdict and listing
-logic, or require every judge to expose a structured CLI mode across a
-subprocess boundary); a sign-off view composed by a `bazel run` binary as the
-table is (would need no action and no exemption, but the views are pages that a
-build writes); a sign-off view that parses the rendered markdown table (its
-regular expressions read a reason's words as structure, and the user decided on
-2026-11-26 that the view reads protobuf data with no major logic).
+and verification-view actions of five blocks and one variant
+(`framework_tests`). None of those view actions adds a simulation or drawing
+action beyond the reports that those suites already build. `no_judging_test`
+takes `exempt`, refusing any target that is tagged `judges` or isn't executable,
+dropping any judge reachable only through an exempt program, and failing if an
+exempt program contains no judge or is reached by no target of `actions`, so
+that an exemption cannot go stale. `//ledare/signoff:judging_imports_found_test`
+holds that every listed library carries the tag. The aspect doesn't follow a
+rule's resolved toolchains (the Python interpreter, the compilers, protobuf's),
+which hold none of Ledare's code, nor find a copy of a judging source made under
+another name; a judge in either would pass unseen. A tag enters no action, so
+tagging a library reruns nothing. *Rejected:* a test program per check (five
+programs for one way of reading a report); the judges in the actions' programs
+behind commands of their own, as they were (an edit of a judge reran every
+action of its check); the tests' programs on what measures, as
+signoff/reading.py was on signoff/symmetry/mirror.py, the simulator and the
+electromigration check, and signoff/answers_reading.py on eda.py (each test
+loaded numpy and scipy, or gdstk, and held them in its runfiles, to read a
+report); a cquery that a merge request's author ran by hand, as it was (commit
+912a971ca broke the rule without a failure); a list of the actions' programs in
+the test (each check's new tool would need its edit, which nothing reminds its
+author of); the inventory alone, without the tag (a judging library's tag sits
+beside its comment, and the scan finds a tagged library that the inventory
+misses); moving the table's composing out of the judging crates (would duplicate
+every check's verdict and listing logic, or require every judge to expose a
+structured CLI mode across a subprocess boundary); a sign-off view composed by a
+`bazel run` binary as the table is (would need no action and no exemption, but
+the views are pages that a build writes); a sign-off view that parses the
+rendered markdown table (its regular expressions read a reason's words as
+structure, and the user decided on 2026-11-26 that the view reads protobuf data
+with no major logic).
 
 **A sign-off check's tests read fixtures that a test-only generator of its
 package writes as a build's action: its Rust tests read the fixtures' cells as
@@ -456,15 +457,22 @@ however long its check takes. Each action runs through `single_cpu_action`,
 reserving one CPU, with `LEDARE_WORKERS`, BLAS and OpenMP at one thread, which
 the tests got from `--test_env` and an action doesn't: numpy's BLAS took up to
 31 threads outside a test (framework_feedback.md, commit 7a7faac7a). It reserves
-512 MB, and the electromigration check's 1024: the action's peak in Bazel's
-execution log, at most 553 MB over the 57 reports (the Miller OTA's on
-gf180mcuD, commit 1ac7d29a4). *Rejected:* a deadline in the check's code (a
-loaded machine exceeds one that a quiet one meets, failing a build for the load,
-as "... have no deadline of their own" found of simulations); the programs
-capping their own threads (the environment caps every action alike; of the
-programs run outside Bazel, the in-process sweep's capped its own,
-netlists_and_simulation.md, "Every Bazel action and test uses one CPU unless it
-declares more", and a check's run by hand is framework_feedback.md's proposal).
+512 MB, and the electromigration check's and the poly checks' 1024: the
+electromigration check's action's peak in Bazel's execution log was at most 553
+MB over the 57 reports when it was chosen (the Miller OTA's on gf180mcuD, commit
+1ac7d29a4), and the poly checks' are at most 828 MB. That is too low for the
+electromigration check now: its report of the buck stage on sky130A peaks at
+about 2.3 GiB of resident memory (2,327 MB in Bazel's execution log, 2026-12-03,
+and 2,355 MB before the network's solver changed in #78), its meshing's, as much
+before its activities' periods named their plots' rows as after (2,355 MB of the
+same readings held whole); raising its reservation is a change of its own.
+*Rejected:* a deadline in the check's code (a loaded machine exceeds one that a
+quiet one meets, failing a build for the load, as "... have no deadline of their
+own" found of simulations); the programs capping their own threads (the
+environment caps every action alike; of the programs run outside Bazel, the
+in-process sweep's capped its own, netlists_and_simulation.md, "Every Bazel
+action and test uses one CPU unless it declares more", and a check's run by hand
+is framework_feedback.md's proposal).
 
 **A report action fails where its check can't run; what the check finds of the
 block, its errors among them, is in its report, which the test fails on.** DRC's
@@ -680,9 +688,12 @@ its tests). The report's program carries none of the block's code nor the pools'
 benches (`reports_read_no_benches_test`, and of the benches in Rust, the pools'
 measuring crates, `reports_read_no_rust_benches_test`; the limits that the
 reports hold are signoff/electromigration/limits.py, apart) and reads its file
-in place of the spec and the pools, so that Bazel keys the report on the file's
-bytes, and an edit of the block's code, its spec or the pools' benches that
-leaves a check's file the same reruns nothing of that check. A sweep's variant's
+in place of the spec and the pools, and, of a check whose readings hold the
+activities' periods, the results directories whose plots they name ("A check's
+readings name an activity's period in its result's own plot, ..."), so that
+Bazel keys the report on the file's bytes and those directories, and an edit of
+the block's code, its spec or the pools' benches that leaves a check's file and
+the pools' results the same reruns nothing of that check. A sweep's variant's
 are its pools' targets', as a block's are; a test's fixture's are its pools'
 targets' ("A sign-off check's test fixture's pools are the pool rules' targets,
 ..."); and a fixture's made-up readings are built by the Python's functions
@@ -806,19 +817,26 @@ the target writes); the tolerance in one module with the measuring steps (the
 voltage test, which holds a node within its tolerance, would load the checks'
 measuring).
 
-**The sign-off pool reader spools its three waveform-carrying readings sequences
-to anonymous temporary files beside its declared outputs so those records do not
-accumulate in memory.** `pool_readings_rust`
-(`ledare/signoff/measure/pool_readings.rs`, `_pool_readings` in
-`ledare/ledare.bzl`) decodes one session's result at a time, but cannot write
-each check's file directly while reading the pool: any failed logical entry
-discards its sequence's earlier records, duplicate `(state, condition)` pairs
-are rejected across the whole pool before a reading failure is reported,
-`voltages` places every DC state before every activity while the pool is read
-condition by condition, several checks share the same sequences with different
-surrounding fields, and `HotCarriersReadings` wraps its pool part in a
-length-prefixed field. Spooling the encoded `Reading` records of `currents`,
-`cycled_voltages`, and the hot carrier check's `channels` through
+**The sign-off pool reader spools its three readings sequences of the
+activities' periods to anonymous temporary files beside its declared outputs so
+those records do not accumulate in memory.** Since periods name their plots'
+rows ("A check's readings name an activity's period in its result's own plot,
+..."), a record of a period is a few hundred bytes, of its names and columns,
+and a period held whole, where its rows aren't a range of its plot, the only one
+that carries waveforms; the spool stays for those, and for a pool of many
+entries, whose records still add up: peak RSS was 12.0 MB at most over the 282
+pools (StrongARM's four tracks on sky130A, 2026-12-03), and the 2,376 readings
+files of this repository's blocks and sweeps together 20.3 MB, where they were
+1,296 MB. `pool_readings_rust` (`ledare/signoff/measure/pool_readings.rs`,
+`_pool_readings` in `ledare/ledare.bzl`) decodes one session's result at a time,
+but cannot write each check's file directly while reading the pool: any failed
+logical entry discards its sequence's earlier records, duplicate
+`(state, condition)` pairs are rejected across the whole pool before a reading
+failure is reported, `voltages` places every DC state before every activity
+while the pool is read condition by condition, several checks share the same
+sequences with different surrounding fields, and `HotCarriersReadings` wraps its
+pool part in a length-prefixed field. Spooling the encoded `Reading` records of
+`currents`, `cycled_voltages`, and the hot carrier check's `channels` through
 `ledare/signoff/measure/spool.rs` keeps those three sequences' records bounded
 to at most one entry's decoded result, period, and encoded record in memory at
 once; the small DC-only sequences (`held_currents`, `held_voltages`) and
@@ -978,19 +996,21 @@ recordings (recordings.py), the compressed fixture goldens
 (fixture_pools_test.py) and the framework tests' baselines (python_baselines.py,
 which hashes each whole reading as it is made, of the mapped file, so that it
 holds no more than a record however many readings share it), they are given
-whole first (shared_readings.py's `resolved`), so that what was recorded tests
-the readings as the decoders give them; the fixtures' generators write readings
-whole.
+whole first, each period held whole by the readings' resolver
+(//ledare/signoff:resolved_readings, "A check's readings name an activity's
+period in its result's own plot, ...") and each shared reading given its values
+(shared_readings.py's `resolved`), so that what was recorded tests the readings
+as the decoders give them; the fixtures' generators write readings whole.
 
 *Why every logical entry, not one reading for a group:* no report's code
 changes, so each report's order, its ties, its counts and the error that it
 reports first are what they were, the hot carrier check's frontier and the
 condition that it names among them, and every report and sign-off table is the
 same bytes; a report still computes at every condition, and computing once for a
-group is a later change, a check at a time (proposals/arrow_waveforms.md, step
-1). No simulation reran: the merged requests of every pool, every stage and both
-models were the same bytes at the same paths. *Rejected:* groups by what a deck
-reads of a condition (two conditions of one deck can differ for a check: by
+group is a later change, a check at a time (proposals/done/arrow_waveforms.md,
+step 1). No simulation reran: the merged requests of every pool, every stage and
+both models were the same bytes at the same paths. *Rejected:* groups by what a
+deck reads of a condition (two conditions of one deck can differ for a check: by
 their supply, as the voltage check holds each condition to its own supply and
 the high-voltage well check chooses conditions by their supply's scale, or by
 the period that the hooks give, which read the supply); sharing found by a key
@@ -1003,6 +1023,163 @@ typical passive corner alone for a block without passives, which
 netlists_and_simulation.md rejects (the groups are the deck compiler's own
 test's, of each package submitted, and every condition is still held to the PDK
 and read).
+
+**A check's readings name an activity's period in its result's own plot and hold
+none of its waveform (readings.proto's `Stored`); a check's report reads the
+period's rows of the plot, which its action is given with every other result of
+its pool, and opens no plot that its readings don't name.** The readings action
+binds each stored entry and holds its sessions to their read-back of the stress
+as before, then maps the activity's plot (extract.rs's `session_plots`) and
+names, of a period that its plot's rows give: the plot, by the results directory
+that holds its session, its position in the list of the pool's results
+directories that the readings action and the report are given in one order (of
+the electromigration check's pool, its stages' directories of the sessions with
+the PDK's models, then those with the models that deal mismatch; of the hot
+carrier check's channels, its pool of channels'), the session's directory, of a
+session of several the merged session's, and the plot's file, of a member its
+own, `m<position>_` before it, or the members' shared one
+(`SessionFiles::found_in`, `plot_file`); the time's column, the last vector of
+the plot's first vector's name, as `Analysis::x` reads it; the first row after
+the period's start; and each series, in the order that a `Cycled` holds them, as
+a recipe over the plot's columns, by a column's position, as the readings action
+found it by the vector's name (a current's or a voltage's column; a channel's
+current its static drain current's column, a magnitude, signed at each row by
+its drain's column less its source's, `channel_current`, the one calculation of
+a channel held whole and named), with its first point, the value at the start
+interpolated over the plot's whole time column by `period`'s own calculation
+(`interpolated_after`). A period names its rows where the rows whose times are
+at or before its start are a prefix of the plot, those whose times are after it
+a suffix, either possibly empty, and every row between the two, if any, has a
+time that isn't a number, which belongs to neither (`rows_of`, the readings'
+crate's, which `stored_rows` scans by; the times [0, NaN, 1, 2] at a start of
+0.5), so that the partition point of the times at or before the start, which the
+first point is interpolated at, is the same for any search; where they aren't,
+as where a time decreases to the start or below after one past it, or a time
+that isn't a number comes before a row at or before the start or after a row
+after it (the times [0, NaN, 0.2, 1] at a start of 0.5, whose rows after the
+start, the last alone, are a suffix, but whose rows at or before it, 0 and 2,
+aren't a prefix), the readings action writes the period whole, a `Cycled`, as
+before, chosen row by row as `period` chooses (no pool of this repository has
+one). What a period finds wrong is found and recorded as before, in its order
+and its words, of the plot's columns and its times read of the map: a vector
+that the plot lacks, a period outside its transient, a channel's vector missing
+or twice; and the checks that read the DC states alone take an activity's
+failure as before. The decoders give a period named or held alike: of the
+currents and the voltages, `PoolPart::timed` reads each period's times for the
+checks that hold them and `device`/`current_device` its devices' series, and of
+the channels `hot_carriers/channels.rs` names them (`Values::Stored`), each read
+of the report's `Plots`, which keeps each plot that it opens mapped, its
+metadata alone allocated; the plot, its columns past what a recipe names, or a
+row past its points, refused, as a fault of the build's, which fails the action.
+The readings action records each named plot's shape, its file's length, its
+points, its columns and its footer's SHA-256 (the Arrow file's schema and its
+record batches' places, `shape_of`), and a report holds the plot that it opens
+to the readings before it uses a period of it: the shape; the period's first
+row, found by the readings action's own scan of the plot's time column
+(`rows_of`), once for each plot and start; and, of each series that it reads,
+its value at the start, interpolated of the plot by the readings action's own
+calculation (`first_point`), against its first point: the same bits, or both
+NaN, as of a period that starts among samples that aren't numbers, whose NaN's
+sign and payload the code that computes it leaves open. In a build, Bazel gives
+a report the very results that its readings were read of. The check refuses, in
+words that say that the readings and the results aren't of one build, naming the
+plot, a plot that differs from what the readings action saw in its shape, in the
+row at which its rows after the start begin, its time column no longer
+qualifying at the start among that, or in the value at the start of a series
+that the report reads, as readings of one build and results of another after a
+change of a PDK's models, which leaves the requests' digests and the plots'
+names as they were, mostly would; a plot that agrees in all of those and differs
+elsewhere isn't detected, as at a later sample, or in its rows before that row
+where they qualify still (the times [0.5, NaN, 1, 2] and [0.5, 0.5, 1, 2] at a
+start of 0.5 both begin at row 2). Its evidence is the plot's shape and the
+values that a first point depends on, read where a report reads anyway, and not
+a digest of the plot's values, which a report would read whole to compute. It
+costs a report the scan of the time column, about 1 ms a million points, and two
+rows of each series that it reads, each record batch that holds them decoded
+once (`Waveforms::values`): of a plot of 8 columns and 2,000,000 points, 0.6 µs
+a series, where reading its 200,000 rows after the start takes 177 µs; of a plot
+of 4,096 columns in 16 batches, 13 µs a series, where reading its 410 rows takes
+30 µs (an optimized build, the plots in the page cache, 2026-12-03). The
+electromigration check and the hot carrier check read such a period where they
+measure it and keep of it what they reduce it to: the electromigration check
+derives what enters a net's regions of the devices' columns, read a batch at a
+time, for the regions that it measures (`StoredEntering`, measuring.rs's
+`Derive`), checked first in `entering_of`'s order and words, and keeps of each
+period, net by net, what it carries and which regions it enters, reading it
+again for a piece's balance and its figures, a period that several states are
+integrated once (`Derive::key`), its records in their order, so that its ties
+are today's; the hot carrier check reads each period's samples a batch at a time
+into its frontier's points (`frontier_of`), which it gathers and sorts as
+before. What each allocates of the periods' waveforms doesn't grow with them:
+the hot carrier check a record batch of a period's series at a time; the
+electromigration check one period at a time, series of that period's length and
+none of another period's, as many for each region that it measures of it as its
+code makes and no more for more periods: among them what enters each region
+(three sums a region) and, as it adds an inlet's, its terminal's whole series,
+its copy scaled by its part and the sum that the new one replaces
+(`StoredEntering::regions`); the period's times and a copy of the sums laid out
+by region (measuring.rs's `wave`); and what carrying and integrating the period
+copy of them and work in (`carried_over`, `figures_over`); and the readings
+action none of a period that names its rows, where of one that falls back to a
+`Cycled` it reads the period whole and copies it into its record, as before.
+What still grows with the periods is each plot's metadata, which a report keeps
+mapped, what a check reduces each period to (the electromigration check's, about
+25 KB a period in its test), and the hot carrier check's frontier's candidates,
+each period's samples that conduct beyond the tolerance, which it gathers and
+sorts as before. The readings action allocated 64 KB at most of the mirror's
+pools at one condition and 108 KB at 25, of transients of 6.08 MB
+(`pool_readings_memory_test`); the electromigration check 5.06 MB at most of the
+inverter cycling at one condition and 5.63 MB at 24, where held whole it took
+5.60 and 24.31 MB (`check_memory_test`); the hot carrier check's frontier 167 KB
+of one period and 293 KB of 24, each of 20,000 times
+(`hot_carriers_memory_test`). Resident memory counts the plots' mapped pages,
+which the page cache gives back: the hot carrier report peaked at 152 MB at most
+in Bazel's execution log (StrongARM's four tracks on sky130A), where of its
+readings held whole it peaked at 106 MB; the electromigration report's peak,
+about 2.3 GiB on the buck stage on sky130A, is its meshing's, as much of its
+readings held whole, and above what its action reserves ("A report action has no
+deadline of its own, ..."). A report's action takes the results directories of
+the pool whose periods its readings can name, every stage's, as Bazel gives an
+action its inputs before the readings exist: the electromigration, resistor
+current and its guideline's, voltage, diode bias and high-voltage well checks
+the electromigration check's pool's (`_POOL_CHECKS`' `periods`), the hot carrier
+check its pool of channels', its readings of the electromigration check's pool
+its DC states' alone, and the poly checks none (`LedareReadingsInfo.results`);
+its key holds every session of them, and it reruns where any changes. The Python
+that reads a file's readings is given them with each period held whole, the
+bytes that the readings action would have written before periods named their
+rows (`signoff_readings::resolved` and its program,
+//ledare/signoff:resolved_readings, run by the fixtures' readings,
+fixture_pools.bzl, whose `stored` output group keeps them as written, and by the
+framework's baselines, ledare.bzl's `_resolved_readings`), which decodes each
+reading as a report's program decodes its readings, without buffa's default
+budget of the memory of a message's elements, which a block's readings pass by
+their terminals' names alone (`decode_options`, the one policy of both); and
+shared_readings.py's `holding` refuses a period that names its rows. *Why:* the
+readings repeated the results' waveforms, a period's currents and voltages each
+on disk three times, which took a downstream block's readings action 52 GB
+(proposals/done/arrow_waveforms.md, "Why", and the lead's Decision 4 there);
+this repository's 2,376 readings files of blocks and sweeps are 20.3 MB where
+they were 1,296 MB, and every check's report and sign-off table's data is the
+same bytes. *Rejected:* the period copied into the readings, as it was (the
+waveforms on disk again in each check's file, and in the action's memory);
+waveform files of the readings' own (the proposal's Decision 7: built to be
+removed); the plot named by a boolean of its models (a further set of models
+would change the readings' schema, where a list's position doesn't); a recipe by
+the vector's name (larger, a lookup to resolve, and moved by a rename of the
+solver's outputs, where the readings action and the report read one file); a
+report given the plots that its readings name alone (Bazel gives an action its
+inputs before the readings exist); a plot opened again for each read (a large
+plot's checks repeated for each device and period, where its metadata kept is
+small); Rust's own binary search replicated over a column of batches for a time
+column that isn't partitioned at the start (a translation of the standard
+library's code; such a period is held whole); a report that trusts the plot at a
+period's path (readings and results paired outside a build would give a figure
+of two builds); a digest of each plot's values, recorded and checked (a report
+would read every plot that it names whole, which naming the rows is to spare
+it); the Python reading the plots through a binding (its callers are tests and
+recordings, which an action of the readings' resolver serves without mapping
+files in Python).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:
@@ -2858,7 +3035,20 @@ all 2,835. Its checks of the form and of ground take time: it solved them in
 0.54 of SciPy's time under the same load (44 s against 81 s, 0.57 s against 0.69
 s for the largest), against 0.28 for faer alone. SciPy itself gives other bits
 for 662 of the systems when their right-hand sides are solved one at a time
-rather than together, as the checks solve them.
+rather than together, as the checks solve them. `Factored::workspace`,
+`Factored::solve_one_with`, and `Factored::solve_column_with` expose a reusable
+single-column scratch buffer (with checked padded dimensions before entering
+faer and logical column indexing for `NotFinite` diagnostics) so callers with
+many terminals can solve one right-hand side at a time without allocating a
+dense `rows × columns` buffer or reallocating scratch per column, bit-for-bit
+identical to `Factored::solve`. `em_network::solve::factor` assembles the
+lower-triangle CSC matrix in a single edge pass using a flat fallibly-allocated
+open-addressing table keyed by unique `(low, high)` pairs (aggregating parallel
+edges in exact input order with temporary memory proportional to unique pairs
+rather than edge multiplicity), scatters directly into the CSC arrays, and sorts
+each column's unique rows in place with zero scratch memory instead of a
+`Vec<BTreeMap<usize, f64>>`, keeping the exact bits and error precedence while
+avoiding per-node heap allocations and infallible sort scratch.
 
 **The tolerance that a port starts from:** a figure from a sparse solve is held
 within 1e-7 of its group's reference, or no farther from the exact figure than
@@ -3416,17 +3606,23 @@ target declares, at any depth, drew at their targets' parameters, the cells that
 its own layout action placed (layout_library.md, "A placed block's cell is the
 one that its own layout drew, ..."), from the children in its LedareBlockInfo
 (`_tested_cells` in ledare.bzl); it reads those whose module is placed in the
-cell, drawing no block, and compares cells by their fingerprints. It decides
-whose a shortfall is one level down only: it finds the cells that blocks' own
-tests check at any depth only for the next entry's check, that a cell of another
-block's code is one of them. So a child's tested cell placed inside a cell of
-the parent's own code, as inside a unit cell that places a block, has its
-shortfalls charged to the parent, as the cell one level down is no test's;
-comparing with the nearest cell further down that is a test's stays rejected,
-below. A test places a block of two transistors drawn side by side twice, as the
-cell its own test checks, with an `m4` wire over one member of the first: that
-group falls short of the same metal and of no unrelated conductors in the
-parent, and both fall short of four rules by themselves, which are their
+cell, drawing no block, and compares cells by their fingerprints. Where a tested
+child cell is placed repeatedly in a parent (as an array's leaves),
+`matching_check::report` reads each unique tested child cell index once—in the
+deterministic order of its first instance name, dropping the reading after the
+last checked group across all its placements—and caches each failing rule's
+`alone` measurement by `(child_cell, relative_path, members, related)` so later
+instances reuse it instead of re-reading or re-solving the child's rules. It
+decides whose a shortfall is one level down only: it finds the cells that
+blocks' own tests check at any depth only for the next entry's check, that a
+cell of another block's code is one of them. So a child's tested cell placed
+inside a cell of the parent's own code, as inside a unit cell that places a
+block, has its shortfalls charged to the parent, as the cell one level down is
+no test's; comparing with the nearest cell further down that is a test's stays
+rejected, below. A test places a block of two transistors drawn side by side
+twice, as the cell its own test checks, with an `m4` wire over one member of the
+first: that group falls short of the same metal and of no unrelated conductors
+in the parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already crosses
 makes both metal rules the parent's; and placed as another cell, of the parent's
 own code, every shortfall is the parent's. `ledare/tests/known_failure_test`'s
@@ -3694,6 +3890,7 @@ places, the first is named, ..."):
   them: every member's gate, or one of every member's source and drain, a
   resistor's or a capacitor's a and b. A net that is every member's gate is
   compared as their gates', a diode's drain on it being another terminal.
+
 - A unit's wiring is its resistance to the net's node, through the
   electromigration check's network of the net's drawn metal and cuts, at the
   descriptor's typical resistances, and of its poly, meshed as the poly checks
@@ -3703,6 +3900,7 @@ places, the first is named, ..."):
   whole channel, however its poly is cut into shapes, and the poly outside the
   channels, as a bar that gates several fingers, is wiring: no model holds it,
   and the extraction extracts it.
+
 - A finger's source or drain enters at the contacts of its region of diffusion,
   as a MOSFET's model holds its diffusion's resistance, by nrs and nrd: meshing
   it would count it twice. A resistor's end enters over the whole of its head,
@@ -3716,11 +3914,13 @@ places, the first is named, ..."):
   joined, so that one member's unit isn't another's node. Other regions, as a
   tap row's diffusion, stay joined by their metal alone, as the network has
   them. A capacitor's current enters its plates where they face each other.
+
 - A member's wiring is its units' in parallel to the node, times their number,
   as the current shares them: their harmonic mean, n / sum(1 / R), so that a
   ratioed group is compared unit for unit, and a poorly wired unit weighs little
   beside a well-wired one (a member of one unit at 10 ohms and one of two at 1
   and 19 have the same mean, and 10 and 1.9 ohms per unit).
+
 - The node is the net's pins, where a parent joins it, as the drops take it; on
   a net without a pin, its other devices' terminals, and the members' own other
   terminals on it, but for a MOSFET's bulk and a resistor's body, which carry no
@@ -3731,6 +3931,7 @@ places, the first is named, ..."):
   regions join some units and not others is one that the network can't follow,
   which the rule reports as not measured, naming the units, and which fails it.
   The rule names what it didn't compare.
+
 - Resistance stands in for the widths and lengths that MP.6 names, and doesn't
   establish them: a wire twice as wide and twice as long has the same resistance
   and twice the area, and so another capacitance, and a contact's or a via's
@@ -3739,6 +3940,7 @@ places, the first is named, ..."):
   2.79 % apart where it is 46.9 % on gf180mcuD). The wiring's capacitance is the
   extraction's, which the symmetry test compares where a group asks for the same
   coupling or the module for parasitic symmetry.
+
 - 10 % is a tolerance of Ledare's own, and what supports it is what today's
   blocks measure, which leaves it a narrow margin, and none for some wiring that
   is unalike. Wiring that a layout mirrors or repeats unit for unit measures 0 %
@@ -3754,18 +3956,57 @@ places, the first is named, ..."):
   "increase the minimum line and space values by 10% to 20%", a rule about
   widening least widths, where the number comes from, not its evidence. The rule
   names the figure as Ledare's.
+
 - A placed block's group is compared by its own module's nets, so that its
   shortfall is the block's where its cell by itself falls as short ("A placed
   block's groups are measured in the parent, ..."): the CDAC's in the DAC
   comparator is the CDAC's.
+
 - The check builds the networks of the shared nets of the groups that ask for
   the rule, and a cell whose nets the electromigration check can't read, as a
   MIM's top plate over no bottom plate, has the report say why rather than
   measure. It builds them with the electromigration check's crate `em_network`
-  (matching_measures' wiring.rs), apart from what that check simulates, so that
-  the matching check holds no simulator. The electromigration check's planner
-  links no network crate (`plan_crates_test`), so that an edit of the network
-  reruns no plan.
+  (`em_network::networks_without_sections`, skipping electromigration
+  cross-sections while keeping all graph, contact and pin fields bit-for-bit
+  identical), apart from what that check simulates, so that the matching check
+  holds no simulator. To bound memory and runtime on large multi-group nets
+  (such as a capacitor array's shared top-plate bus),
+  `matching_measures::wiring` applies three measures:
+
+  - It collapses dead-end single-entry regions unconditionally when the net and
+    region are numerically safe (every non-self-loop edge in the net has
+    strictly positive finite conductance, every node has a finite incident
+    conductance sum, whole-net `max_u abs_diag[u] ≤ 1e7 × g_min_net`, and each
+    contracted region `S` has at least two nodes, is disjoint from the grounded
+    nodes and from every other contact region, is entered by at most one inlet,
+    attaches to the rest of the net through a single boundary vertex, is
+    internally connected, and satisfies
+    `|S| × max_{u ∈ S} abs_diag[u] ≤ 1e7 × min(g_boundary, g_min_incident, g_min_net)`).
+    In exact arithmetic KCL forces zero current into an unexcited dead-end
+    region so the effective resistance matrix is unchanged; the whole-net and
+    per-region positivity, finiteness, and `1e7` conditioning checks bound the
+    floating-point perturbation from eliminating `S` to `O(1e-9)` (well inside
+    `NOISE = 1e-7` and `TIES = 1e-6`), retaining the original uncontracted
+    system whenever an ill-conditioned conductance ratio anywhere in the net,
+    non-positive edge, ungrounded island, or overflowing diagonal could shift a
+    finite answer or change a refusal.
+  - It caches sparse factorizations in a bounded cross-net LRU cache keyed by
+    `(grounded, extra_whole)` (at most 4 nets and 250,000 combined unknown rows
+    across multiple nets; a single net larger than the multi-net node budget
+    still caches itself alone for repeated groups on that net), releasing any
+    stale factor on a key change and evicting LRU entries before preparing or
+    factoring a replacement.
+  - It solves one terminal column at a time with a single reusable `rhs` and
+    workspace rather than allocating a `rows × terminals` potential matrix,
+    deduplicating identical active unit contact sets, batching distinct dense
+    `m × m` unit blocks under a 16 MiB soft memory budget (with any larger
+    single unit solved in its own batch of one), reserving dense block and solve
+    buffers fallibly, tagging each solve with its sorted terminal column index
+    via `solve_column_with`, and deferring dense `Singular` errors until every
+    sparse terminal column has been verified in sorted order.
+
+  The electromigration check's planner links no network crate
+  (`plan_crates_test`), so that an edit of the network reruns no plan.
 
 As intents are part of a module's content, the intent renames every module with
 a moderate or a precise group, whose simulations rerun, the cost that the user
@@ -4301,15 +4542,17 @@ staggered along both axes (`NW-out` and `SE-out`, or `SW-out` and `NE-out`),
 visible to each other across the interior of the union, and no source-free
 orthogonal cutset bounds the diagonal's current density by Kirchhoff's current
 law (tested first on box-boundary cutsets and single-section overhangs with
-dead-end lip extensions against cuts, faces and pins, and then against the
-network's final electrical nodes via single-node inlet, stacked-cut wire-pad,
-and orthogonal-split cutset bounds, always using the reported `Span::Axis`
-mesh-line widths and inflating multi-section or sign-reversing cutsets by
-`1 + steady / reversing` rounded upward whenever a layer has a non-subadditive
-peak-selected bidirectional limit during switching checks), no horizontal or
-vertical cross-section crosses that constriction (two 1.5 µm wires that overlap
-0.3 µm by 0.3 µm narrow to 0.424 µm across the diagonal while reading as 1.5 µm
-wide orthogonally, which DRC bounds only at the least width): the network adds a
+dead-end lip extensions against cuts, faces and pin exit points in rounded mesh
+coordinates, and then against the network's final electrical nodes via
+single-node inlet, stacked-cut wire-pad, and orthogonal-split cutset bounds,
+always comparing reported `Span::Axis` mesh-line widths against the same
+`portable_hypot` diagonal length reported by `Span::Diagonal::length` and
+inflating multi-section or sign-reversing cutsets by `1 + steady / reversing`
+rounded upward whenever a layer has a non-subadditive peak-selected
+bidirectional limit during switching checks), no horizontal or vertical
+cross-section crosses that constriction (two 1.5 µm wires that overlap 0.3 µm by
+0.3 µm narrow to 0.424 µm across the diagonal while reading as 1.5 µm wide
+orthogonally, which DRC bounds only at the least width): the network adds a
 diagonal cross-section retaining its exact integer endpoints for width and
 intersection arithmetic, extracted from the O(Δi + Δj) straddling block strip
 and deformed by exact coboundary around any shorted electrical node (from cuts,
@@ -6116,11 +6359,11 @@ The user's decisions of 2026-11-26:
 - "On the layout" is the layout view, in Mask, on the left and the page's own
   list on the right, side by side at 728 px; picking an entry highlights it "by
   coordinate, net, device or group";
-- "Table order | Attention first", as the spec view's "Spec order | Tightest
-  first";
+- "Table order | Attention first", as the verification view's "Spec order |
+  Tightest first";
 - a list of what the checks that pass left out, so that a passing line's
   omissions aren't hidden;
-- no link to the spec view;
+- no link to the verification view;
 - the page waits for every report, the spec's too, and is built for a block that
   fails its checks ("The checks should be able to run even with bad blocks");
 - its data is protobuf, with "no major complex logic in the view program; the
@@ -6132,21 +6375,21 @@ The user's decisions of 2026-11-27, on its first builds:
 
 - no widget of another view's is drawn again: the share column is the shared
   strip's (specs.md, "In-cell strips of every view are drawn by the shared
-  widget ..."), and what opens and closes does so as in the spec view, from
-  settings that the two share ("I also miss animations ... share the animation
-  settings CSS (timing and whatnot) between the spec page so they are
+  widget ..."), and what opens and closes does so as in the verification view,
+  from settings that the two share ("I also miss animations ... share the
+  animation settings CSS (timing and whatnot) between the spec page so they are
   consistent");
 - the table's introduction isn't on the page ("too much of a wall of text"): the
   page has a short legend of its own, opened by a button in the bar beside the
   order toggle ("to save screen real estate. It is precious given this will live
   in a chat GUI"), and what isn't listed is said with what the passing checks
   left out, in one closed panel below the table ("more topically coherent");
-- its rows are the spec view's: the margin around the chevron, the group rows'
-  text centred, an opened row's detail on the page's background, and the bar at
-  a row's left edge on an open row always and on a closed one only while it has
-  the focus; the bar runs unbroken from an open row into its detail, the rule
-  between them starting right of it; the spec view's table took this table's
-  column headings, group bands and rules in turn;
+- its rows are the verification view's: the margin around the chevron, the group
+  rows' text centred, an opened row's detail on the page's background, and the
+  bar at a row's left edge on an open row always and on a closed one only while
+  it has the focus; the bar runs unbroken from an open row into its detail, the
+  rule between them starting right of it; the verification view's table took
+  this table's column headings, group bands and rules in turn;
 - the Worst column shows the worst item's share on every line, also where the
   figure is a least ("The view is technically correct, I don't find it confusing
   myself");
@@ -6186,7 +6429,7 @@ the tab and agreed ("basically all of these sound worth doing"):
 The page's own rules:
 
 - **The folds:** a fold's code is ledare/view/common/js/fold.mjs and its timing
-  and rules ledare/view/common/fold, which the spec view uses too.
+  and rules ledare/view/common/fold, which the verification view uses too.
 - **The layout tab embeds and asks:** the layout view's fragment is in the page
   as its own target built it, hidden, and moves into the tab when the tab first
   shows. The page reaches it through its focus method, its `configure` method

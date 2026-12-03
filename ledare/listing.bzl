@@ -1036,9 +1036,9 @@ def unsimulated_arguments(unsimulated):
 
     Each is `--unsimulated=<kind>|<why>`, by kind, for the sign-off and
     qualification tables, the sign-off view's manual data action
-    (`name_<pdk>_signoff_data`), and the bench and spec views
-    (`name_<pdk>_bench_view`, `name_<pdk>_prelayout_spec_view`,
-    `name_<pdk>_spec_view`), which say what the target leaves out and
+    (`name_<pdk>_signoff_data`), and the bench and verification views
+    (`name_<pdk>_bench_view`, `name_<pdk>_prelayout_verification_view`,
+    `name_<pdk>_verification_view`), which say what the target leaves out and
     why; the spec checks' actions get the kinds alone (the runner's
     `--unsimulated`, ledare/spec/simulation.bzl and report.bzl), so that an
     edit of a reason reruns no check's action.

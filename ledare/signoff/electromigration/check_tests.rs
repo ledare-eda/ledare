@@ -310,12 +310,12 @@ fn the_pool_s_currents() {
         ],
         ..Default::default()
     };
-    let fetched = |k: usize, d: usize| -> Dict<String, Vec<f64>> {
-        [(format!("{k}:{d}"), vec![k as f64, d as f64])]
+    let fetched = |k: usize, d: usize| -> Result<Dict<String, Vec<f64>>, Raised> {
+        Ok([(format!("{k}:{d}"), vec![k as f64, d as f64])]
             .into_iter()
-            .collect()
+            .collect())
     };
-    let found = currents(&part, fetched).expect("currents");
+    let found = currents(&part, fetched, unstored).expect("currents");
     let states: Vec<&str> = found.iter().map(|(at, _)| at.state.as_str()).collect();
     assert_eq!(states, ["a", "b", "c"]);
     let at = |state: &str| At {
@@ -350,9 +350,14 @@ fn the_pool_s_currents() {
         ..Default::default()
     };
     assert!(matches!(
-        currents(&unread, fetched),
+        currents(&unread, fetched, unstored),
         Err(Failure::Raised(_))
     ));
+}
+
+/// The `Stored` of a reading, of readings that hold none.
+fn unstored(k: usize) -> Result<Rc<Stored>, Raised> {
+    panic!("reading {k} names no plot's rows")
 }
 
 // What measure_test.py held measure.py's `measure` to, of cells drawn and
@@ -406,6 +411,7 @@ fn measured(
         pdk: &fixture.pdk,
         tech: &fixture.tech,
         readings: &readings,
+        plots: &Plots::none(),
         target: "//t",
         limits: None,
     };
@@ -1064,3 +1070,6 @@ fn a_gate_s_current_enters_over_its_channel() {
     let plain = super::inlets(tree, package, pdk, &flat, false).expect("the inlets");
     assert!(plain.faces.is_empty(), "{:?}", plain.faces);
 }
+
+#[path = "check_stored_tests.rs"]
+mod stored;

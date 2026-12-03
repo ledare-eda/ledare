@@ -78,7 +78,7 @@ guides that apply to your task:
 - **Inspect visual artifacts when needed.** Build the interactive views and
   renders provided by `ledare_block` (`:<block>_<pdk>_render`,
   `:<block>_<pdk>_view`, `:<block>_<pdk>_schematic_view`,
-  `:<block>_<pdk>_parameters_view`, `:<block>_<pdk>_spec_view`,
+  `:<block>_<pdk>_parameters_view`, `:<block>_<pdk>_verification_view`,
   `:<block>_<pdk>_signoff_view`). See
   [writing_a_block.md](writing_a_block.md#looking-at-a-layout).
 - **Update layout goldens where pinned.** Layout goldens are opt-in on

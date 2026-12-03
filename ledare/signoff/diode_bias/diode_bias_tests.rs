@@ -317,7 +317,12 @@ fn measured_in_process(
     let late = Late {
         pool: || -> Result<_, Fault> {
             let fetch = move |reading: usize, device: usize| -> Result<Terminals, Fault> {
-                Ok(signoff_readings::device(part, reading, device))
+                Ok(signoff_readings::device(
+                    part,
+                    &signoff_readings::Plots::none(),
+                    reading,
+                    device,
+                )?)
             };
             Ok((in_process(part), fetch))
         },
@@ -447,7 +452,12 @@ fn the_block_under_test_read_once_the_pool_is() {
         pool: || -> Result<_, Fault> {
             message.borrow_mut().dut = MessageField::some(package.clone());
             let fetch = move |reading: usize, device: usize| -> Result<Terminals, Fault> {
-                Ok(signoff_readings::device(part, reading, device))
+                Ok(signoff_readings::device(
+                    part,
+                    &signoff_readings::Plots::none(),
+                    reading,
+                    device,
+                )?)
             };
             Ok((in_process(part), fetch))
         },
@@ -533,7 +543,12 @@ fn a_count_past_int32() {
     let late = Late {
         pool: || -> Result<_, Fault> {
             let fetch = move |reading: usize, device: usize| -> Result<Terminals, Fault> {
-                Ok(signoff_readings::device(readings, reading, device))
+                Ok(signoff_readings::device(
+                    readings,
+                    &signoff_readings::Plots::none(),
+                    reading,
+                    device,
+                )?)
             };
             Ok((PoolPart::of(readings), fetch))
         },

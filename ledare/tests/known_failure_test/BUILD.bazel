@@ -1463,6 +1463,7 @@ spec_simulations_test(
 layout_action_test(
     name = "mismatched_electromigration_report_test",
     absent = [
+        "--channel-results",
         "--child",
         "--generator",
         "--listed",
@@ -1470,8 +1471,6 @@ layout_action_test(
         "--parameters-file",
         "--requirements-file",
         "--simulation-manifest",
-        "--simulation-mismatch-results",
-        "--simulation-results",
         "--spec",
     ],
     arguments = [
@@ -1481,6 +1480,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/electromigration/electromigration_report",
+    files = [
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ledare/sim/sessions/solve/results#2",
+    ],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
@@ -1517,14 +1520,13 @@ layout_action_test(
     name = "mismatched_voltages_report_test",
     absent = [
         "--cells",
+        "--channel-results",
         "--child",
         "--generator",
         "--listed",
         "--parameters-file",
         "--requirements-file",
         "--simulation-manifest",
-        "--simulation-mismatch-results",
-        "--simulation-results",
         "--spec",
         "--transient-figures",
     ],
@@ -1535,6 +1537,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/voltages/voltages_report",
+    files = [
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ledare/sim/sessions/solve/results#2",
+    ],
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--descriptor": "ledare/pdk/gf180mcuD.binpb",
@@ -1557,14 +1563,13 @@ layout_action_test(
     name = "mismatched_diode_bias_report_test",
     absent = [
         "--cells",
+        "--channel-results",
         "--child",
         "--generator",
         "--listed",
         "--parameters-file",
         "--requirements-file",
         "--simulation-manifest",
-        "--simulation-mismatch-results",
-        "--simulation-results",
         "--spec",
     ],
     arguments = [
@@ -1573,6 +1578,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/diode_bias/diode_bias_report",
+    files = [
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ledare/sim/sessions/solve/results#2",
+    ],
     inputs = {
         "--answers": "ledare/pdk/gf180mcuD_voltages_answers.binpb",
         "--descriptor": "ledare/pdk/gf180mcuD.binpb",
@@ -1849,14 +1858,13 @@ layout_action_test(
     name = "mismatched_resistor_currents_report_test",
     absent = [
         "--cells",
+        "--channel-results",
         "--child",
         "--generator",
         "--listed",
         "--parameters-file",
         "--requirements-file",
         "--simulation-manifest",
-        "--simulation-mismatch-results",
-        "--simulation-results",
         "--spec",
     ],
     arguments = [
@@ -1866,6 +1874,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/resistor_currents/resistor_currents_report",
+    files = [
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ledare/sim/sessions/solve/results#2",
+    ],
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--descriptor": "ledare/pdk/gf180mcuD.binpb",
@@ -1885,7 +1897,6 @@ layout_action_test(
     absent = [
         "--cells",
         "--channel-manifest",
-        "--channel-results",
         "--child",
         "--generator",
         "--listed",
@@ -1903,6 +1914,7 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/hot_carriers/hot_carriers_report",
+    files = ["--channel-results=ledare/sim/sessions/solve/results#1"],
     inputs = {
         "--answers": "ledare/pdk/gf180mcuD_hot_carriers_answers.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
@@ -1918,14 +1930,13 @@ layout_action_test(
 layout_action_test(
     name = "mismatched_high_voltage_wells_report_test",
     absent = [
+        "--channel-results",
         "--child",
         "--generator",
         "--listed",
         "--parameters-file",
         "--requirements-file",
         "--simulation-manifest",
-        "--simulation-mismatch-results",
-        "--simulation-results",
         "--spec",
     ],
     arguments = [
@@ -1935,6 +1946,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/high_voltage_wells/high_voltage_wells_report",
+    files = [
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ledare/sim/sessions/solve/results#2",
+    ],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
@@ -2138,6 +2153,7 @@ rules_for_tests.pool_report(
 layout_action_test(
     name = "overcurrents_report_test",
     absent = [
+        "--channel-results",
         "--child",
         "--generator",
         "--listed",
@@ -2145,8 +2161,6 @@ layout_action_test(
         "--parameters-file",
         "--requirements-file",
         "--simulation-manifest",
-        "--simulation-mismatch-results",
-        "--simulation-results",
         "--spec",
     ],
     arguments = [
@@ -2156,6 +2170,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/electromigration/electromigration_report",
+    files = [
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ledare/sim/sessions/solve/results#2",
+    ],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
@@ -2281,6 +2299,7 @@ rules_for_tests.pool_report(
 layout_action_test(
     name = "parent_overcurrents_report_test",
     absent = [
+        "--channel-results",
         "--child",
         "--generator",
         "--listed",
@@ -2288,8 +2307,6 @@ layout_action_test(
         "--parameters-file",
         "--requirements-file",
         "--simulation-manifest",
-        "--simulation-mismatch-results",
-        "--simulation-results",
         "--spec",
     ],
     arguments = [
@@ -2299,6 +2316,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/electromigration/electromigration_report",
+    files = [
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ledare/sim/sessions/solve/results#2",
+    ],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
@@ -3320,7 +3341,7 @@ layout_action_test(
         "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_spec_view_fragment.html",
+        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3342,7 +3363,7 @@ layout_action_test(
         "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_spec_view_fragment.html",
+        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoViewFragment",
     outputs = {

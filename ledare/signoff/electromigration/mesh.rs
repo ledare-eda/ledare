@@ -503,9 +503,39 @@ pub fn meshed(
     cuts: &[Rect],
     most: usize,
 ) -> Result<Mesh, Raised> {
+    meshed_with_sections(rects, size, aspect, cuts, most, true)
+}
+
+/// As [`meshed`], building cross-section runs only when `with_sections` is
+/// true; all cells, blocks, and inter-cell faces are identical either way.
+pub(crate) fn meshed_with_sections(
+    rects: &[Rect],
+    size: f64,
+    aspect: f64,
+    cuts: &[Rect],
+    most: usize,
+    with_sections: bool,
+) -> Result<Mesh, Raised> {
     let mut budget = DiagonalBudget::default();
-    let mut raw = meshed_raw(rects, size, aspect, cuts, cuts, most, 1.0, &mut budget)?;
-    if !raw.diagonals.is_empty() {
+    let cut_obstacles: Vec<[f64; 4]> = if with_sections {
+        cuts.iter()
+            .map(|r| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64])
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut raw = meshed_raw(
+        rects,
+        size,
+        aspect,
+        cuts,
+        &cut_obstacles,
+        most,
+        1.0,
+        with_sections,
+        &mut budget,
+    )?;
+    if with_sections && !raw.diagonals.is_empty() {
         let mut nodes = Sets::default();
         for _ in 0..raw.mesh.cells.len() {
             nodes.add();
@@ -563,6 +593,7 @@ pub(crate) fn collect_specials(
     for k in 0..mesh.cells.len() {
         *counts.entry(root_of(first + k)).or_default() += 1;
     }
+    budget.take_steps(mesh.cells.len())?;
     let mut by_root: HashMap<usize, usize> = HashMap::new();
     let mut specials: Vec<SpecialNode> = Vec::new();
     for (&(i, j), block) in &mesh.blocks {
@@ -589,6 +620,13 @@ pub(crate) fn collect_specials(
             } else {
                 let pos = specials.len();
                 by_root.insert(root, pos);
+                let pin_points = match pins_by_root.get(&root) {
+                    Some(pts) => {
+                        budget.take_steps(pts.len())?;
+                        pts.clone()
+                    }
+                    None => Vec::new(),
+                };
                 specials.push(SpecialNode {
                     cells: vec![(k, i, j)],
                     bbox: c,
@@ -597,7 +635,7 @@ pub(crate) fn collect_specials(
                     j_min: j,
                     j_max: j,
                     is_cut,
-                    pin_points: pins_by_root.get(&root).cloned().unwrap_or_default(),
+                    pin_points,
                 });
             }
         }
@@ -611,9 +649,10 @@ pub(crate) fn meshed_raw(
     size: f64,
     aspect: f64,
     cuts: &[Rect],
-    obstacles: &[Rect],
+    obstacles: &[[f64; 4]],
     most: usize,
     multi_factor: f64,
+    with_sections: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, Raised> {
     let spans = |along_x: bool, of: &[Rect]| -> Vec<(i64, i64)> {
@@ -684,18 +723,22 @@ pub(crate) fn meshed_raw(
             divided_blocks.push((i, j, p as usize, q as usize));
         }
     }
-    let (diagonals, split_grid) = find_diagonals(
-        &x_edges,
-        &y_edges,
-        &xs,
-        &ys,
-        &inside,
-        columns,
-        rows,
-        obstacles,
-        multi_factor,
-        budget,
-    )?;
+    let (diagonals, split_grid) = if with_sections {
+        find_diagonals(
+            &x_edges,
+            &y_edges,
+            &xs,
+            &ys,
+            &inside,
+            columns,
+            rows,
+            obstacles,
+            multi_factor,
+            budget,
+        )?
+    } else {
+        (Vec::new(), None)
+    };
     drop(inside);
     let mut mesh = Mesh {
         xs,
@@ -703,7 +746,7 @@ pub(crate) fn meshed_raw(
         cells: Vec::with_capacity(cells as usize),
         ..Mesh::default()
     };
-    let track = !diagonals.is_empty();
+    let track = with_sections && !diagonals.is_empty();
     let mut block_internal: HashMap<(usize, usize), Range<usize>> = HashMap::new();
     for (i, j, p, q) in divided_blocks {
         let (xs, ys) = (&mesh.xs, &mesh.ys);
@@ -754,14 +797,17 @@ pub(crate) fn meshed_raw(
             let right_cells: Vec<Stretch> = (0..right.q)
                 .map(|t| (right.first + t, low, high, right.q, t))
                 .collect();
-            let built = overlaps(&mut mesh, &left, &right_cells, gap);
+            let mut tracked = Vec::new();
+            add_overlaps(
+                &mut mesh,
+                &left,
+                &right_cells,
+                gap,
+                with_sections.then_some((&mut runs, (Axis::X, i + 1))),
+                track.then_some(&mut tracked),
+            );
             if track {
-                right_faces.insert((i, j), built.iter().map(|&(f, _, _)| f).collect());
-            }
-            for (face, low, high) in built {
-                runs.entry((Axis::X, i + 1))
-                    .or_default()
-                    .push((low, high, face));
+                right_faces.insert((i, j), tracked);
             }
         }
         if let Some(above) = mesh.blocks.get(&(i, j + 1)).copied() {
@@ -775,38 +821,43 @@ pub(crate) fn meshed_raw(
             let upper: Vec<Stretch> = (0..above.p)
                 .map(|s| (above.first + s * above.q, low, high, above.p, s))
                 .collect();
-            let built = overlaps(&mut mesh, &lower, &upper, gap);
+            let mut tracked = Vec::new();
+            add_overlaps(
+                &mut mesh,
+                &lower,
+                &upper,
+                gap,
+                with_sections.then_some((&mut runs, (Axis::Y, j + 1))),
+                track.then_some(&mut tracked),
+            );
             if track {
-                above_faces.insert((i, j), built.iter().map(|&(f, _, _)| f).collect());
-            }
-            for (face, low, high) in built {
-                runs.entry((Axis::Y, j + 1))
-                    .or_default()
-                    .push((low, high, face));
+                above_faces.insert((i, j), tracked);
             }
         }
     }
-    for ((axis, line), mut faces) in runs {
-        let place = match axis {
-            Axis::X => mesh.xs[line],
-            Axis::Y => mesh.ys[line],
-        };
-        faces.sort_by(|a, b| {
-            (a.0, a.1, a.2)
-                .partial_cmp(&(b.0, b.1, b.2))
-                .expect("no NaN")
-        });
-        let mut span: Vec<(f64, f64, usize)> = Vec::new();
-        for face in faces {
-            if let Some(last) = span.last()
-                && face.0 > last.1 + 1e-6
-            {
-                mesh.sections.push(run(axis, place, &span));
-                span.clear();
+    if with_sections {
+        for ((axis, line), mut faces) in runs {
+            let place = match axis {
+                Axis::X => mesh.xs[line],
+                Axis::Y => mesh.ys[line],
+            };
+            faces.sort_by(|a, b| {
+                (a.0, a.1, a.2)
+                    .partial_cmp(&(b.0, b.1, b.2))
+                    .expect("no NaN")
+            });
+            let mut span: Vec<(f64, f64, usize)> = Vec::new();
+            for face in faces {
+                if let Some(last) = span.last()
+                    && face.0 > last.1 + 1e-6
+                {
+                    mesh.sections.push(run(axis, place, &span));
+                    span.clear();
+                }
+                span.push(face);
             }
-            span.push(face);
+            mesh.sections.push(run(axis, place, &span));
         }
-        mesh.sections.push(run(axis, place, &span));
     }
     Ok(RawMesh {
         mesh,
@@ -833,7 +884,7 @@ impl RawMesh {
         first: usize,
         root_of: &mut impl FnMut(usize) -> usize,
         specials: &[SpecialNode],
-        face_rects: &[Rect],
+        face_rects: &[[f64; 4]],
         multi_factor: f64,
         budget: &mut DiagonalBudget,
     ) -> Result<Vec<BuiltDiagonal>, Raised> {
@@ -1058,8 +1109,8 @@ impl RawMesh {
         // Rule 1: Single-node-inlet KCL bound (stops as soon as 2 distinct
         // specials overlap `lo U hi`).
         if let (Some(lo), Some(hi)) = (diag.low_cert, diag.high_cert)
-            && !face_tree.any_touches(&lo.rect, budget)?
-            && !face_tree.any_touches(&hi.rect, budget)?
+            && !face_tree.any_touches(&lo.frect, budget)?
+            && !face_tree.any_touches(&hi.frect, budget)?
         {
             let boxes = [lo, hi];
             let mut found_ids: Vec<usize> = Vec::with_capacity(2);
@@ -1113,7 +1164,7 @@ impl RawMesh {
 
         // Rule 2: Stacked-cut wire-pad KCL bound.
         if let Some(pad) = diag.pad_cert
-            && !face_tree.any_touches(&pad.box_.rect, budget)?
+            && !face_tree.any_touches(&pad.box_.frect, budget)?
         {
             let mut inlet_ids = Vec::new();
             collect_inlet_ids(&[pad.box_], &mut inlet_ids, budget)?;
@@ -1180,15 +1231,15 @@ impl RawMesh {
         if let Some(grid) = &self.split_grid
             && multi_factor.is_finite()
         {
-            let box_rect = Rect {
-                x0: diag.x0,
-                y0: diag.y0.min(diag.y1),
-                x1: diag.x1,
-                y1: diag.y0.max(diag.y1),
-            };
-            if !face_tree.any_touches(&box_rect, budget)? {
+            let box_frect = [
+                mesh.xs[diag.ip],
+                mesh.ys[j_lo],
+                mesh.xs[diag.iq],
+                mesh.ys[j_hi],
+            ];
+            if !face_tree.any_touches(&box_frect, budget)? {
                 let box_cert = CertBox {
-                    rect: box_rect,
+                    frect: box_frect,
                     i0: diag.ip,
                     i1: diag.iq,
                     j0: j_lo,
@@ -1415,8 +1466,13 @@ impl RawMesh {
                 let h_cross = |a: usize, b: usize| -> bool {
                     b > 0 && b < ny && coarse_cell(a, b - 1) && coarse_cell(a, b)
                 };
-                let diag_len =
-                    (diag.x1.abs_diff(diag.x0) as f64).hypot(diag.y1.abs_diff(diag.y0) as f64);
+                let diag_len = Span::Diagonal {
+                    x0: diag.x0,
+                    y0: diag.y0,
+                    x1: diag.x1,
+                    y1: diag.y1,
+                }
+                .length();
                 let (b_lo, b_hi) = (diag.bp.min(diag.bq), diag.bp.max(diag.bq));
                 let dx_rep = grid.gx[diag.aq].2.abs_diff(grid.gx[diag.ap].2);
                 let dy_rep = grid.gy[b_hi].2.abs_diff(grid.gy[b_lo].2);
@@ -2173,9 +2229,19 @@ fn run(axis: Axis, at: f64, span: &[(f64, f64, usize)]) -> Run {
     }
 }
 
-/// Whether closed rectangles `a` and `b` share any point.
-fn rects_touch(a: &Rect, b: &Rect) -> bool {
-    a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
+/// Whether closed float rectangles `a` and `b` share any point.
+fn rects_touch_f64(a: &[f64; 4], b: &[f64; 4]) -> bool {
+    a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+}
+
+/// Bounding union of two float rectangles.
+fn rect_union_f64(a: &[f64; 4], b: &[f64; 4]) -> [f64; 4] {
+    [
+        a[0].min(b[0]),
+        a[1].min(b[1]),
+        a[2].max(b[2]),
+        a[3].max(b[3]),
+    ]
 }
 
 /// Whether half-open rectangles `[a.x0, a.x1) x [a.y0, a.y1)` and
@@ -2194,14 +2260,15 @@ fn rect_union(a: &Rect, b: &Rect) -> Rect {
     }
 }
 
-/// Compact static 2D BVH over rectangles for fast closed-touch queries without
-/// fixed-size grid bucket explosions on arbitrarily large rectangles.
+/// Compact static 2D BVH over rounded mesh rectangles for fast closed-touch
+/// queries without fixed-size grid bucket explosions on arbitrarily large
+/// rectangles.
 struct RectTree {
     nodes: Vec<RectTreeNode>,
 }
 
 struct RectTreeNode {
-    bbox: Rect,
+    bbox: [f64; 4],
     left: usize,
     right: usize,
     /// `usize::MAX` for internal nodes, otherwise the stored item value.
@@ -2209,7 +2276,10 @@ struct RectTreeNode {
 }
 
 impl RectTree {
-    fn build(mut items: Vec<(Rect, usize)>, budget: &mut DiagonalBudget) -> Result<Self, Raised> {
+    fn build(
+        mut items: Vec<([f64; 4], usize)>,
+        budget: &mut DiagonalBudget,
+    ) -> Result<Self, Raised> {
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
         if !items.is_empty() {
             Self::build_slice(&mut items, &mut nodes, 0, budget)?;
@@ -2218,7 +2288,7 @@ impl RectTree {
     }
 
     fn build_slice(
-        items: &mut [(Rect, usize)],
+        items: &mut [([f64; 4], usize)],
         nodes: &mut Vec<RectTreeNode>,
         depth: usize,
         budget: &mut DiagonalBudget,
@@ -2236,22 +2306,22 @@ impl RectTree {
         }
         let mut bbox = items[0].0;
         for &(r, _) in &items[1..] {
-            bbox = rect_union(&bbox, &r);
+            bbox = rect_union_f64(&bbox, &r);
         }
         let split_x = depth.is_multiple_of(2);
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             let ka = if split_x {
-                i128::from(a.0.x0) + i128::from(a.0.x1)
+                a.0[0] + a.0[2]
             } else {
-                i128::from(a.0.y0) + i128::from(a.0.y1)
+                a.0[1] + a.0[3]
             };
             let kb = if split_x {
-                i128::from(b.0.x0) + i128::from(b.0.x1)
+                b.0[0] + b.0[2]
             } else {
-                i128::from(b.0.y0) + i128::from(b.0.y1)
+                b.0[1] + b.0[3]
             };
-            ka.cmp(&kb)
+            ka.total_cmp(&kb)
         });
         let idx = nodes.len();
         nodes.push(RectTreeNode {
@@ -2268,7 +2338,7 @@ impl RectTree {
         Ok(idx)
     }
 
-    fn any_touches(&self, query: &Rect, budget: &mut DiagonalBudget) -> Result<bool, Raised> {
+    fn any_touches(&self, query: &[f64; 4], budget: &mut DiagonalBudget) -> Result<bool, Raised> {
         if self.nodes.is_empty() {
             return Ok(false);
         }
@@ -2276,7 +2346,7 @@ impl RectTree {
         while let Some(idx) = stack.pop() {
             budget.take_step()?;
             let node = &self.nodes[idx];
-            if !rects_touch(&node.bbox, query) {
+            if !rects_touch_f64(&node.bbox, query) {
                 continue;
             }
             if node.item != usize::MAX {
@@ -2613,11 +2683,11 @@ struct Concave {
 }
 
 /// A geometrically closed region on one side of a diagonal bounded by
-/// orthogonal cross-sections of total width `<= |pq|`, in both exact nm and
-/// mesh grid indices.
+/// orthogonal cross-sections of total width `<= |pq|`, in both rounded mesh
+/// coordinates and mesh grid indices.
 #[derive(Clone, Copy)]
 pub(crate) struct CertBox {
-    pub rect: Rect,
+    pub frect: [f64; 4],
     pub i0: usize,
     pub i1: usize,
     pub j0: usize,
@@ -2872,7 +2942,7 @@ fn find_diagonals(
     inside: &[bool],
     columns: usize,
     rows: usize,
-    obstacles: &[Rect],
+    obstacles: &[[f64; 4]],
     multi_factor: f64,
     budget: &mut DiagonalBudget,
 ) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
@@ -3012,6 +3082,8 @@ fn find_diagonals(
             false,
             &gx,
             &gy,
+            xs,
+            ys,
             &cell,
             &sums,
             &empty_grid,
@@ -3028,6 +3100,8 @@ fn find_diagonals(
             true,
             &gx,
             &gy,
+            xs,
+            ys,
             &cell,
             &sums,
             &empty_grid,
@@ -3142,27 +3216,30 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
     rising: bool,
     gx: &[(usize, i64, i128)],
     gy: &[(usize, i64, i128)],
+    xs: &[f64],
+    ys: &[f64],
     sums: &CrossingSums<'_, F>,
     obstacles: &RectTree,
     multi_factor: f64,
     budget: &mut DiagonalBudget,
 ) -> Result<PairCerts, Raised> {
     let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    let diag_len = (q.x.abs_diff(p.x) as f64).hypot(q.y.abs_diff(p.y) as f64);
-    let (y_lo, y_hi) = if rising { (p.y, q.y) } else { (q.y, p.y) };
+    let diag_len = Span::Diagonal {
+        x0: p.x,
+        y0: p.y,
+        x1: q.x,
+        y1: q.y,
+    }
+    .length();
     let (j_lo, j_hi) = if rising { (p.iy, q.iy) } else { (q.iy, p.iy) };
-    let box_cert = CertBox {
-        rect: Rect {
-            x0: p.x,
-            y0: y_lo,
-            x1: q.x,
-            y1: y_hi,
-        },
-        i0: p.ix,
-        i1: q.ix,
-        j0: j_lo,
-        j1: j_hi,
+    let cert_box = |i0: usize, i1: usize, j0: usize, j1: usize| CertBox {
+        frect: [xs[i0], ys[j0], xs[i1], ys[j1]],
+        i0,
+        i1,
+        j0,
+        j1,
     };
+    let box_cert = cert_box(p.ix, q.ix, j_lo, j_hi);
     let mut low_cert: Option<CertBox> = None;
     let mut high_cert: Option<CertBox> = None;
     let mut box_touched: Option<bool> = None;
@@ -3173,8 +3250,12 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let touched = if box_touched == Some(true) {
             true
         } else {
-            let hit = obstacles.any_touches(&cert.rect, budget)?;
-            if cert.rect == box_cert.rect {
+            let hit = obstacles.any_touches(&cert.frect, budget)?;
+            if cert.i0 == box_cert.i0
+                && cert.i1 == box_cert.i1
+                && cert.j0 == box_cert.j0
+                && cert.j1 == box_cert.j1
+            {
                 box_touched = Some(hit);
             }
             hit
@@ -3226,18 +3307,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.v_sum(q.a, p.v_end, q.b, budget)? == 0
             && let Some(b_bot) = extend_down(p.a, q.a, p.v_end.min(q.b), sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: p.x,
-                    y0: gy[b_bot].1,
-                    x1: q.x,
-                    y1: p.y,
-                },
-                i0: p.ix,
-                i1: q.ix,
-                j0: gy[b_bot].0,
-                j1: p.iy,
-            };
+            let cert = cert_box(p.ix, q.ix, gy[b_bot].0, p.iy);
             if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3256,18 +3326,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.h_sum(p.b, q.h_end, p.a, budget)? == 0
             && let Some(a_left) = extend_left(q.b, p.b, q.h_end.min(p.a), sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: gx[a_left].1,
-                    y0: q.y,
-                    x1: q.x,
-                    y1: p.y,
-                },
-                i0: gx[a_left].0,
-                i1: q.ix,
-                j0: q.iy,
-                j1: p.iy,
-            };
+            let cert = cert_box(gx[a_left].0, q.ix, q.iy, p.iy);
             if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3286,18 +3345,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.h_sum(q.b, q.a, p.h_end, budget)? == 0
             && let Some(a_right) = extend_right(q.b, p.b, p.h_end.max(q.a), nx, sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: p.x,
-                    y0: q.y,
-                    x1: gx[a_right].1,
-                    y1: p.y,
-                },
-                i0: p.ix,
-                i1: gx[a_right].0,
-                j0: q.iy,
-                j1: p.iy,
-            };
+            let cert = cert_box(p.ix, gx[a_right].0, q.iy, p.iy);
             if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3316,18 +3364,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.v_sum(p.a, p.b, q.v_end, budget)? == 0
             && let Some(b_top) = extend_up(p.a, q.a, q.v_end.max(p.b), ny, sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: p.x,
-                    y0: q.y,
-                    x1: q.x,
-                    y1: gy[b_top].1,
-                },
-                i0: p.ix,
-                i1: q.ix,
-                j0: q.iy,
-                j1: gy[b_top].0,
-            };
+            let cert = cert_box(p.ix, q.ix, q.iy, gy[b_top].0);
             if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3341,32 +3378,28 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let h_pad = west_cert
             .zip(east_cert)
             .and_then(|((w, b_bot), (e, b_top))| {
-                let rect = rect_union(&w.rect, &e.rect);
                 let w_rep = gy[b_top].2.abs_diff(gy[b_bot].2);
                 cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
-                    box_: CertBox {
-                        rect,
-                        i0: w.i0.min(e.i0),
-                        i1: w.i1.max(e.i1),
-                        j0: w.j0.min(e.j0),
-                        j1: w.j1.max(e.j1),
-                    },
+                    box_: cert_box(
+                        w.i0.min(e.i0),
+                        w.i1.max(e.i1),
+                        w.j0.min(e.j0),
+                        w.j1.max(e.j1),
+                    ),
                     horizontal_wire: true,
                 })
             });
         let v_pad = south_cert
             .zip(north_cert)
             .and_then(|((s, a_left), (n, a_right))| {
-                let rect = rect_union(&s.rect, &n.rect);
                 let w_rep = gx[a_right].2.abs_diff(gx[a_left].2);
                 cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
-                    box_: CertBox {
-                        rect,
-                        i0: s.i0.min(n.i0),
-                        i1: s.i1.max(n.i1),
-                        j0: s.j0.min(n.j0),
-                        j1: s.j1.max(n.j1),
-                    },
+                    box_: cert_box(
+                        s.i0.min(n.i0),
+                        s.i1.max(n.i1),
+                        s.j0.min(n.j0),
+                        s.j1.max(n.j1),
+                    ),
                     horizontal_wire: false,
                 })
             });
@@ -3415,18 +3448,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.v_sum(q.a, q.b, p.v_end, budget)? == 0
             && let Some(b_top) = extend_up(p.a, q.a, p.v_end.max(q.b), ny, sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: p.x,
-                    y0: p.y,
-                    x1: q.x,
-                    y1: gy[b_top].1,
-                },
-                i0: p.ix,
-                i1: q.ix,
-                j0: p.iy,
-                j1: gy[b_top].0,
-            };
+            let cert = cert_box(p.ix, q.ix, p.iy, gy[b_top].0);
             if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3445,18 +3467,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.h_sum(p.b, q.h_end, p.a, budget)? == 0
             && let Some(a_left) = extend_left(p.b, q.b, q.h_end.min(p.a), sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: gx[a_left].1,
-                    y0: p.y,
-                    x1: q.x,
-                    y1: q.y,
-                },
-                i0: gx[a_left].0,
-                i1: q.ix,
-                j0: p.iy,
-                j1: q.iy,
-            };
+            let cert = cert_box(gx[a_left].0, q.ix, p.iy, q.iy);
             if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3475,18 +3486,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.h_sum(q.b, q.a, p.h_end, budget)? == 0
             && let Some(a_right) = extend_right(p.b, q.b, p.h_end.max(q.a), nx, sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: p.x,
-                    y0: p.y,
-                    x1: gx[a_right].1,
-                    y1: q.y,
-                },
-                i0: p.ix,
-                i1: gx[a_right].0,
-                j0: p.iy,
-                j1: q.iy,
-            };
+            let cert = cert_box(p.ix, gx[a_right].0, p.iy, q.iy);
             if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3505,18 +3505,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             && sums.v_sum(p.a, q.v_end, p.b, budget)? == 0
             && let Some(b_bot) = extend_down(p.a, q.a, q.v_end.min(p.b), sums, budget)?
         {
-            let cert = CertBox {
-                rect: Rect {
-                    x0: p.x,
-                    y0: gy[b_bot].1,
-                    x1: q.x,
-                    y1: q.y,
-                },
-                i0: p.ix,
-                i1: q.ix,
-                j0: gy[b_bot].0,
-                j1: q.iy,
-            };
+            let cert = cert_box(p.ix, q.ix, gy[b_bot].0, q.iy);
             if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
@@ -3530,32 +3519,28 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let h_pad = west_cert
             .zip(east_cert)
             .and_then(|((w, b_top), (e, b_bot))| {
-                let rect = rect_union(&w.rect, &e.rect);
                 let w_rep = gy[b_top].2.abs_diff(gy[b_bot].2);
                 cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
-                    box_: CertBox {
-                        rect,
-                        i0: w.i0.min(e.i0),
-                        i1: w.i1.max(e.i1),
-                        j0: w.j0.min(e.j0),
-                        j1: w.j1.max(e.j1),
-                    },
+                    box_: cert_box(
+                        w.i0.min(e.i0),
+                        w.i1.max(e.i1),
+                        w.j0.min(e.j0),
+                        w.j1.max(e.j1),
+                    ),
                     horizontal_wire: true,
                 })
             });
         let v_pad = north_cert
             .zip(south_cert)
             .and_then(|((n, a_left), (s, a_right))| {
-                let rect = rect_union(&n.rect, &s.rect);
                 let w_rep = gx[a_right].2.abs_diff(gx[a_left].2);
                 cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
-                    box_: CertBox {
-                        rect,
-                        i0: n.i0.min(s.i0),
-                        i1: n.i1.max(s.i1),
-                        j0: n.j0.min(s.j0),
-                        j1: n.j1.max(s.j1),
-                    },
+                    box_: cert_box(
+                        n.i0.min(s.i0),
+                        n.i1.max(s.i1),
+                        n.j0.min(s.j0),
+                        n.j1.max(s.j1),
+                    ),
                     horizontal_wire: false,
                 })
             });
@@ -3627,6 +3612,8 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
     rising: bool,
     gx: &[(usize, i64, i128)],
     gy: &[(usize, i64, i128)],
+    xs: &[f64],
+    ys: &[f64],
     cell: &F,
     sums: &CrossingSums<'_, F>,
     empty_grid: &EmptyGrid,
@@ -3646,8 +3633,19 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
             } else if q.b >= p.b {
                 continue;
             }
-            let certs =
-                pair_certificates(p, q, rising, gx, gy, sums, obstacles, multi_factor, budget)?;
+            let certs = pair_certificates(
+                p,
+                q,
+                rising,
+                gx,
+                gy,
+                xs,
+                ys,
+                sums,
+                obstacles,
+                multi_factor,
+                budget,
+            )?;
             if certs.pruned {
                 continue;
             }
@@ -3780,20 +3778,25 @@ fn visible_rising(
 /// A face along a grid line: its stretch's ends and its index.
 type Along = (f64, f64, usize);
 
+/// The runs of faces along each grid line, keyed by `(axis, line)`.
+type Runs = BTreeMap<(Axis, usize), Vec<Along>>;
+
 /// A cell along a shared edge: its index, the edge's ends, how many cells
 /// divide the edge and which one it is.
 type Stretch = (usize, f64, f64, usize, usize);
 
 /// `_overlaps`: the faces between two blocks' cells along their shared
 /// edge, a face for each pair whose stretches overlap, of their overlap
-/// over `gap`; with the stretch of each.
-fn overlaps(
+/// over `gap`; recording each face into `runs` when cross-sections are
+/// requested.
+fn add_overlaps(
     mesh: &mut Mesh,
     first: &[Stretch],
     second: &[Stretch],
     gap: f64,
-) -> Vec<(usize, f64, f64)> {
-    let mut found = Vec::new();
+    mut runs: Option<(&mut Runs, (Axis, usize))>,
+    mut tracked: Option<&mut Vec<usize>>,
+) {
     for &(k, low, high, n, t) in first {
         let a0 = low + (high - low) * t as f64 / n as f64;
         let a1 = low + (high - low) * (t + 1) as f64 / n as f64;
@@ -3804,11 +3807,15 @@ fn overlaps(
             let shared = hi - lo;
             if shared > 0.0 {
                 let face = mesh.face(k, m, shared / gap);
-                found.push((face, lo, hi));
+                if let Some((ref mut map, key)) = runs {
+                    map.entry(key).or_default().push((lo, hi, face));
+                }
+                if let Some(ref mut faces) = tracked {
+                    faces.push(face);
+                }
             }
         }
     }
-    found
 }
 
 /// Python's `min` of two floats: the first unless the second is less.

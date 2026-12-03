@@ -61,7 +61,7 @@ _VARIANT_TARGETS = [
     "{pdk}_parameters_binary",
     "{pdk}_parameters_file_binary",
     "{pdk}_parameters_view",
-    "{pdk}_prelayout_spec_view",
+    "{pdk}_prelayout_verification_view",
     "{pdk}_report",
     "{pdk}_report_text_test",
     "{pdk}_requirements",
@@ -73,7 +73,7 @@ _VARIANT_TARGETS = [
     "{pdk}_signoff_data_arguments",
     "{pdk}_signoff_view",
     "{pdk}_simulations",
-    "{pdk}_spec_view",
+    "{pdk}_verification_view",
 ]
 
 _LAYOUT_TARGETS = [
@@ -171,9 +171,9 @@ _VARIANT_OUTPUTS = [
     "{pdk}_net_images.binpb",
     "{pdk}_parameters.binpb",
     "{pdk}_parameters_file.binpb",
-    "{pdk}_prelayout_spec_view.binpb",
-    "{pdk}_prelayout_spec_view.html",
-    "{pdk}_prelayout_spec_view_summary.txt",
+    "{pdk}_prelayout_verification_view.binpb",
+    "{pdk}_prelayout_verification_view.html",
+    "{pdk}_prelayout_verification_view_summary.txt",
     "{pdk}_requirements.binpb",
     "{pdk}_schematic_circuit.binpb",
     "{pdk}_signoff_data.binpb",
@@ -193,9 +193,9 @@ _DRAWN_OUTPUTS = [
     "{pdk}_lvs.report",
     "{pdk}_lvs_report.binpb",
     "{pdk}_signoff_report.binpb",
-    "{pdk}_spec_view.binpb",
-    "{pdk}_spec_view.html",
-    "{pdk}_spec_view_summary.txt",
+    "{pdk}_verification_view.binpb",
+    "{pdk}_verification_view.html",
+    "{pdk}_verification_view_summary.txt",
     "{pdk}_view.html",
     "{pdk}_view_summary.txt",
 ]

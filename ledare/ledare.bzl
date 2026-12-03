@@ -19,7 +19,7 @@ load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -2447,11 +2447,11 @@ _bench_view = rule(
     attrs = _VIEW_ATTRS,
 )
 
-# A block's spec check's results as a page (`name_<pdk>_spec_view`, the
+# A block's spec check's results as a page (`name_<pdk>_verification_view`, the
 # check after layout beside the one before it, and
-# `name_<pdk>_prelayout_spec_view`, the check before layout alone; of a block
-# without a layout `name_<pdk>_spec_view` is an alias of its
-# `name_<pdk>_prelayout_spec_view`, the same page built once, so that every
+# `name_<pdk>_prelayout_verification_view`, the check before layout alone; of a block
+# without a layout `name_<pdk>_verification_view` is an alias of its
+# `name_<pdk>_prelayout_verification_view`, the same page built once, so that every
 # block with a spec has both names; manual and testonly, as the checks'
 # reports are): the bench view's content
 # with each check's results, of its reports (`name_<pdk>_report`,
@@ -2462,7 +2462,7 @@ _bench_view = rule(
 # keeps both figures and saved vectors, and its `all_curves` output group
 # (`<name>_all_curves.html`) lifts the per-check budget so every condition keeps
 # its curves, figures and operating points.
-_spec_view = rule(
+_verification_view = rule(
     implementation = _bench_view_impl,
     attrs = _VIEW_ATTRS | {
         # The layout's view of a block with a layout, its
@@ -2495,14 +2495,14 @@ _spec_view = rule(
 )
 
 def _view_attributes(name, block, pdk, kind):
-    """The attributes of a spec view of `name` on `pdk` beside its checks'.
+    """The attributes of a verification view of `name` on `pdk` beside its checks'.
 
     Args:
       name: The block's or variant's name.
       block: Its `name` (`name_library`).
       pdk: The process.
-      kind: "prelayout_spec_view" or "spec_view", what the target's and its
-        files' names end with.
+      kind: "prelayout_verification_view" or "verification_view", what the
+        target's and its files' names end with.
 
     Returns:
       A dict of the rule's attributes, its tags and visibility too.
@@ -8079,10 +8079,17 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
 #   reads them, and gives the check the child that each instance places
 #   (`children` in readings.proto);
 # - `memory`: what its action reserves, in MB (`single_cpu_action`);
+# - `periods`: that its readings hold the activities' periods of the
+#   electromigration check's pool, which name their plots' rows
+#   (readings.proto's `Stored`), so that its action takes that pool's
+#   results directories, every stage's, in the order that the readings
+#   action took them (`LedareReadingsInfo.results`); none of a check that
+#   reads the DC states alone, the poly checks and the hot carrier check;
 # - `channels`, the hot carrier check's alone: that it plans a pool of its
 #   own beside the electromigration check's, which it reads too, each
 #   MOSFET's channel current over the activities' periods
-#   (`<block>_<pdk>_<check>_simulations`, `channel_simulations`);
+#   (`<block>_<pdk>_<check>_simulations`, `channel_simulations`), whose
+#   results directories its action takes, as its periods name their plots;
 # - its action's mnemonic and progress message;
 # A sweep checks each check here but the one that plans the pool, each a
 # report of its variant's, records each report in its field of the sweep's
@@ -8103,6 +8110,7 @@ _POOL_CHECKS = {
         cells = False,
         children = False,
         memory = 512,
+        periods = True,
         mnemonic = "LedareDiodeBiasReport",
         progress_message = "Holding the diodes of %{label} reverse-biased",
     ),
@@ -8114,9 +8122,31 @@ _POOL_CHECKS = {
         signoff = False,
         cells = True,
         children = True,
-        # The action's peak in Bazel's execution log, at most 553 MB over
-        # the 57 reports (the Miller OTA's on gf180mcuD, commit 1ac7d29a4).
+        # Too low: the action's peak in Bazel's execution log, at most
+        # 2,327 MB over the 256 reports (the buck stage's on sky130A,
+        # 2026-12-03; 2,355 MB before the network's solver changed in #78),
+        # is above the 1,024 MB that it reserves. It is the meshing's, as
+        # much before its activities' periods named their plots' rows as
+        # after (of its readings held whole the same report peaked at
+        # 2,355 MB); raising it is a change of its own. Of its
+        # periods, named in their plots' rows, what it allocates of their
+        # waveforms doesn't grow with them: it reduces one period at a time,
+        # holding series of that period's length and none of another
+        # period's, as many for each region that it measures of it as its
+        # code makes and no more for more periods: among them what enters
+        # each region (three sums), a terminal's whole series, its copy
+        # scaled by its part and the sum being replaced as it adds them,
+        # and what it copies of the sums and of the period's times as it
+        # lays them out, carries and integrates them
+        # (electromigration/check.rs's `StoredEntering::regions`,
+        # measuring.rs's `wave`, `carried_over` and `figures_over`). What
+        # it keeps of each
+        # period does grow, each plot's metadata, which it keeps mapped, and
+        # the period's reductions (check_memory_test: 5.06 MB at most of one
+        # period, 5.63 MB of 24, about 25 KB a period more, where held whole
+        # they took 5.60 and 24.31 MB).
         memory = 1024,
+        periods = True,
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
     ),
@@ -8129,6 +8159,7 @@ _POOL_CHECKS = {
         cells = True,
         children = False,
         memory = 512,
+        periods = True,
         mnemonic = "LedareHighVoltageWellsReport",
         progress_message = "Measuring the voltages of the wells of %{label}",
     ),
@@ -8147,8 +8178,20 @@ _POOL_CHECKS = {
         signoff = False,
         cells = False,
         children = False,
+        # The action's peak in Bazel's execution log, at most 152 MB over
+        # the 264 reports (StrongARM's four tracks on sky130A, 2026-12-03),
+        # the pages of its channels' plots that it maps among it: of its
+        # readings held whole the same report peaked at 106 MB. Of its
+        # channels' periods, named in their plots' rows, its frontier holds
+        # no period's series beyond a record batch of it; what grows with
+        # the periods is each plot's metadata, which it keeps mapped, and
+        # the frontier's candidates, each period's samples that conduct
+        # beyond the tolerance, which it gathers and sorts as before
+        # (hot_carriers_memory_test: 167 KB at most of one period, 293 KB of
+        # 24).
         memory = 512,
         channels = True,
+        periods = False,
         mnemonic = "LedareHotCarriersReport",
         progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
     ),
@@ -8166,6 +8209,7 @@ _POOL_CHECKS = {
         cells = True,
         children = False,
         memory = 1024,
+        periods = False,
         mnemonic = "LedareNarrowPolyReport",
         progress_message = "Measuring the width and the DC drop of the poly of %{label}",
     ),
@@ -8181,6 +8225,7 @@ _POOL_CHECKS = {
         cells = True,
         children = False,
         memory = 1024,
+        periods = False,
         mnemonic = "LedarePolyCurrentsReport",
         progress_message = "Measuring the current in the poly of %{label}",
     ),
@@ -8195,6 +8240,7 @@ _POOL_CHECKS = {
         cells = False,
         children = False,
         memory = 512,
+        periods = True,
         mnemonic = "LedarePreferredResistorCurrentsReport",
         progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
     ),
@@ -8207,6 +8253,7 @@ _POOL_CHECKS = {
         cells = False,
         children = False,
         memory = 512,
+        periods = True,
         mnemonic = "LedareResistorCurrentsReport",
         progress_message = "Measuring the current in the resistors of %{label}",
     ),
@@ -8219,6 +8266,7 @@ _POOL_CHECKS = {
         cells = False,
         children = False,
         memory = 512,
+        periods = True,
         mnemonic = "LedareVoltagesReport",
         progress_message = "Measuring the voltages across the devices of %{label}",
     ),
@@ -8274,6 +8322,11 @@ LedareReadingsInfo = provider(
     doc = "The readings of a block's pool, one file for each check that reads them.",
     fields = {
         "files": "Each check's file of its readings (ledare/signoff/readings.proto), by its key in `_POOL_CHECKS`.",
+        "results": """The results directories whose plots the readings' periods
+name (readings.proto's `Stored`), as the readings action took them, each in
+its order: a struct of `pool`, the electromigration check's pool's of each
+stage, `mismatch`, its stages' of the models that deal mismatch, and
+`channels`, the hot carrier check's pool of channels', Files.""",
     },
 )
 
@@ -8312,8 +8365,21 @@ def _pool_report_impl(ctx):
     # What the check reads of the block's spec and the pool, its
     # readings, in place of them: the report's action reads none of the
     # block's code, its spec or the pool, so that Bazel keys it on the
-    # readings file's bytes (`_pool_readings`).
-    readings = ctx.attr.readings[LedareReadingsInfo].files[ctx.attr.check]
+    # readings file's bytes (`_pool_readings`), and, of a check whose
+    # readings hold the activities' periods, on the results directories of
+    # the pools whose plots they name, every stage's, in the order that the
+    # readings action took them, as its readings name a directory by its
+    # place among them; Bazel gives an action its inputs before the
+    # readings exist, so a report takes every result there, its key every
+    # session's, and opens the plots that its readings name alone.
+    given = ctx.attr.readings[LedareReadingsInfo]
+    readings = given.files[ctx.attr.check]
+    named = []
+    if traits.periods:
+        named += [("--simulation-results", found) for found in given.results.pool]
+        named += [("--simulation-mismatch-results", found) for found in given.results.mismatch]
+    if getattr(traits, "channels", False):
+        named += [("--channel-results", found) for found in given.results.channels]
 
     # The PDK's files that a Rust program is given, which it doesn't carry
     # (`binary` of the check's traits).
@@ -8333,8 +8399,17 @@ def _pool_report_impl(ctx):
                ["--answers=" + f.path for f in answers] + [
             "--readings=" + readings.path,
             "--report=" + report.path,
-        ],
-        inputs = cells + [layout.circuit, readings] + pool_answers + answers + pdk_files,
+        ] + ["%s=%s" % (flag, found.path) for flag, found in named],
+        # What it reserves, `memory` of the check's traits: the peaks in
+        # Bazel's execution log over the repository's reports on
+        # 2026-12-03, each reading its activities' periods of their plots,
+        # were the electromigration check's 2,327 MB, above the 1,024 MB
+        # that it reserves, and the hot carrier check's 152 MB (beside their
+        # traits), the poly checks' 828 MB each, the voltage check's
+        # 87 MB, the high-voltage wells' 39 MB, the resistor currents' and
+        # their guideline's 24 MB and the diode bias's 5 MB.
+        inputs = cells + [layout.circuit, readings] + pool_answers + answers + pdk_files +
+                 [found for _, found in named],
         outputs = [report],
         mnemonic = traits.mnemonic,
         progress_message = traits.progress_message,
@@ -8433,22 +8508,36 @@ def _pool_readings_impl(ctx):
         outputs = files.values(),
         mnemonic = "LedarePoolReadings",
         progress_message = "Reading the pool of %{label}",
-        # The program reads one session's plot at a time and spools the
-        # encoded records of `currents`, `cycled_voltages`, and `channels`
-        # to anonymous temporary files beside its outputs before streaming
-        # them into each check's file (DC-only sequences and per-entry
-        # bookkeeping stay in memory): peak RSS was 13,204 kB on StrongARM
-        # and 12,892 kB on double tail on gf180mcuD (450 pool entries and
-        # 450 channel entries, each then stored apart, 623.8 MB across the
-        # nine output files, down from 260,780 kB and 260,360 kB before
-        # spooling). It reads each stored entry's result once, and a group's
-        # logical entries share one stored entry: StrongARM's 450 are 90,
-        # and its nine files 125.0 MB.
+        # The program maps one session's plots at a time, names each
+        # activity's period in its plot's rows and copies none (`Stored`),
+        # and spools the encoded records of `currents`, `cycled_voltages`,
+        # and `channels` to anonymous temporary files beside its outputs
+        # before streaming them into each check's file (DC-only sequences
+        # and per-entry bookkeeping stay in memory): peak RSS was 12.0 MB at
+        # most over the 282 pools (StrongARM's four tracks on sky130A,
+        # 2026-12-03), where it was 13,204 kB on StrongARM on gf180mcuD when it
+        # spooled the periods' waveforms and 260,780 kB before spooling. Of
+        # a period that names its plot's rows it allocates no waveform
+        # (pool_readings_memory_test: 64 KB at most at one condition and
+        # 108 KB at 25, of transients of 6.08 MB); a period that falls back
+        # to a `Cycled` it reads whole and copies into its record, as before
+        # (no pool of this repository has one). It reads each stored entry's result once, and a group's
+        # logical entries share one stored entry: StrongARM's 450 are 90.
+        # The 2,376 readings files of the repository's blocks and sweeps are
+        # 20.3 MB in all, where they were 1,296 MB.
         memory = 512,
     )
+    simulations = ctx.attr.simulations[SimulationsInfo]
     return [
         DefaultInfo(files = depset(files.values())),
-        LedareReadingsInfo(files = files),
+        LedareReadingsInfo(
+            files = files,
+            results = struct(
+                pool = simulations.results,
+                mismatch = simulations.mismatch_results,
+                channels = ctx.attr.channels[SimulationsInfo].results,
+            ),
+        ),
     ]
 
 # The readings of a block's pool, `<prefix>_<check>_readings.binpb` of each
@@ -8497,6 +8586,44 @@ _pool_readings = rule(
             cfg = "exec",
         ),
     }),
+)
+
+def _resolved_readings_impl(ctx):
+    given = ctx.attr.readings[LedareReadingsInfo]
+    resolver = ctx.attr._resolver[DefaultInfo].files_to_run
+    simulations = struct(results = given.results.pool, mismatch_results = given.results.mismatch)
+    channels = struct(results = given.results.channels)
+    files = []
+    for check, stored in given.files.items():
+        resolved = ctx.actions.declare_file("%s/%s" % (ctx.label.name, stored.basename))
+        resolved_readings_action(
+            ctx,
+            resolver,
+            stored,
+            resolved,
+            simulations,
+            channels = channels if getattr(_POOL_CHECKS[check], "channels", False) else None,
+            hot_carriers = getattr(_POOL_CHECKS[check], "channels", False),
+        )
+        files.append(resolved)
+    return [DefaultInfo(files = depset(files))]
+
+# A block's pool's readings, each check's file of `readings`
+# (`_pool_readings`), with each period that names its plot's rows held
+# whole, `<name>/<file>`, as the readings action wrote them before periods
+# named their rows (`resolved_readings_action`), of the results directories
+# that the readings action took, for the framework's tests that hold them to
+# the bytes that the Python wrote.
+_resolved_readings = rule(
+    implementation = _resolved_readings_impl,
+    attrs = {
+        "readings": attr.label(mandatory = True, providers = [LedareReadingsInfo]),
+        "_resolver": attr.label(
+            default = "//ledare/signoff:resolved_readings",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
 )
 
 def _pool_arguments_impl(ctx):
@@ -9080,13 +9207,15 @@ def _layout_checks(name, block, pdk, test_tags = []):
                 visibility = private,
             )
 
-            # The pool's readings as its actions write them, for the
-            # framework's tests that hold them to the recorded bytes of the
-            # Python's (framework_tests/private/python_baselines.py).
-            native.alias(
+            # The pool's readings as its actions write them, each period
+            # held whole, as the actions wrote them before periods named
+            # their plots' rows, for the framework's tests that hold them to
+            # the recorded bytes of the Python's
+            # (framework_tests/private/python_baselines.py).
+            _resolved_readings(
                 name = readings + "_baseline",
                 testonly = True,
-                actual = ":" + readings,
+                readings = ":" + readings,
                 tags = ["manual"],
                 visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
             )
@@ -10043,20 +10172,20 @@ def _block_checks(
             signoff_reports[pdk + "|spec"] = reports[-1]
 
             # Its results before layout as a page, beside its bench and spec;
-            # of a block without a layout, its `_spec_view` too, which has no
+            # of a block without a layout, its `_verification_view` too, which has no
             # results after layout to show beside them.
-            _spec_view(
-                name = name + "_" + pdk + "_prelayout_spec_view",
+            _verification_view(
+                name = name + "_" + pdk + "_prelayout_verification_view",
                 schematic_report = ":%s_%s_report" % (name, pdk),
                 schematic_simulations = ":%s_%s_simulations" % (name, pdk),
-                suffix = "_prelayout_spec_view",
+                suffix = "_prelayout_verification_view",
                 layout_view = ":%s_%s_gds_view" % (name, pdk) if draws else None,
-                **_view_attributes(name, block, pdk, "prelayout_spec_view")
+                **_view_attributes(name, block, pdk, "prelayout_verification_view")
             )
             if not draws:
                 native.alias(
-                    name = name + "_" + pdk + "_spec_view",
-                    actual = ":%s_%s_prelayout_spec_view" % (name, pdk),
+                    name = name + "_" + pdk + "_verification_view",
+                    actual = ":%s_%s_prelayout_verification_view" % (name, pdk),
                     tags = ["manual"],
                     testonly = True,
                     visibility = _package_default(),
@@ -10157,16 +10286,16 @@ def _block_checks(
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 
             # Its results after layout beside those before it, as a page: the
-            # spec view that a block with a layout is read by.
-            _spec_view(
-                name = name + "_" + pdk + "_spec_view",
+            # verification view that a block with a layout is read by.
+            _verification_view(
+                name = name + "_" + pdk + "_verification_view",
                 postlayout_report = ":%s_%s_postlayout_report" % (name, pdk),
                 postlayout_simulations = ":%s_%s_postlayout_simulations" % (name, pdk),
                 schematic_report = ":%s_%s_report" % (name, pdk),
                 schematic_simulations = ":%s_%s_simulations" % (name, pdk),
-                suffix = "_spec_view",
+                suffix = "_verification_view",
                 layout_view = ":%s_%s_gds_view" % (name, pdk),
-                **_view_attributes(name, block, pdk, "spec_view")
+                **_view_attributes(name, block, pdk, "verification_view")
             )
             programs.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
             planners.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
@@ -11013,8 +11142,8 @@ def _info_view_impl(ctx):
     if ctx.attr.layout_view != None:
         tabs.append(("Layout", ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()[0]))
 
-    if ctx.attr.spec_view != None:
-        tabs.append(("Spec", ctx.attr.spec_view[OutputGroupInfo].fragment.to_list()[0]))
+    if ctx.attr.verification_view != None:
+        tabs.append(("Spec", ctx.attr.verification_view[OutputGroupInfo].fragment.to_list()[0]))
 
     tabs.append(("Signoff", ctx.attr.signoff_view[OutputGroupInfo].fragment.to_list()[0]))
 
@@ -11067,7 +11196,7 @@ _info_view = rule(
         "pdk": attr.string(mandatory = True),
         "schematic_view": attr.label(),
         "signoff_view": attr.label(mandatory = True),
-        "spec_view": attr.label(),
+        "verification_view": attr.label(),
         "_schematic_view": attr.label(
             default = "//ledare/view/schematic:schematic_view",
             executable = True,
@@ -11096,7 +11225,7 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
             pdk = pdk,
             schematic_view = ":%s_%s_schematic_view" % (name, pdk) if drawn_schematic else None,
             signoff_view = ":%s_%s_signoff_view" % (name, pdk),
-            spec_view = ":%s_%s_spec_view" % (name, pdk) if spec else None,
+            verification_view = ":%s_%s_verification_view" % (name, pdk) if spec else None,
             tags = ["manual"],
             visibility = _package_default(),
         )

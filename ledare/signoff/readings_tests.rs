@@ -392,14 +392,140 @@ fn a_reading_that_shares_an_earlier_ones_values_is_read_as_that_one() {
         currents(PoolPart::of(&shared)),
         currents(PoolPart::of(&whole))
     );
+    let none = Plots::none();
     for k in [2, 3] {
-        assert_eq!(device(&shared, k, 0), device(&whole, k, 0));
-        assert_eq!(current_device(&shared, k, 0), current_device(&whole, k, 0));
+        assert_eq!(device(&shared, &none, k, 0), device(&whole, &none, k, 0));
+        assert_eq!(
+            current_device(&shared, &none, k, 0),
+            current_device(&whole, &none, k, 0)
+        );
     }
     assert_eq!(
-        device(&shared, 3, 0),
-        [("d".to_string(), vec![2.0, 3.0])].into_iter().collect()
+        device(&shared, &none, 3, 0),
+        Ok([("d".to_string(), vec![2.0, 3.0])].into_iter().collect())
     );
+}
+
+/// A period that names its plot's rows (readings.proto's `Stored`) is read
+/// as the period that it names, and so is a later reading that shares its
+/// values (`same_as`), as a pool's group's do: the part keeps its devices'
+/// names alone, whose times `PoolPart::timed` reads of its plot, which then
+/// is the part of the same readings with the `Cycled` that it names in its
+/// place; each device's waveforms are read of the plot, by both readings;
+/// and a period whose times aren't read is refused where they are held.
+#[test]
+fn a_reading_that_shares_a_stored_ones_values_is_read_as_that_one() {
+    use readings_rust_proto::ledare::pool_readings::{
+        Cycled, CycledDevice, CycledTerminal, StoredDevice, StoredTerminal,
+    };
+    let directory = plots::tests::scratch("shared_stored");
+    plots::tests::written(
+        &directory,
+        "s",
+        "0_0.arrow",
+        &["time", "v(d)"],
+        3,
+        |c, p| (if c == 0 { 0.0 } else { 5.0 }) + p as f64,
+    );
+    let stored = plots::tests::bound(
+        &directory,
+        Stored {
+            session: "s".to_string(),
+            plot: "0_0.arrow".to_string(),
+            row: 1,
+            start: 0.5,
+            devices: vec![StoredDevice {
+                name: "M1".to_string(),
+                terminals: vec![StoredTerminal {
+                    name: "d".to_string(),
+                    column: 1,
+                    first: 5.5,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let cycled = Measured::Cycled(Box::new(Cycled {
+        times: vec![0.5, 1.0, 2.0],
+        devices: vec![CycledDevice {
+            name: "M1".to_string(),
+            terminals: vec![CycledTerminal {
+                name: "d".to_string(),
+                values: vec![5.5, 6.0, 7.0],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }));
+    let of = |measured: Vec<Measured>| {
+        let readings: Vec<Reading> = ["rest", "cycling", "cycling"]
+            .into_iter()
+            .zip(["tt", "tt", "tt, passives ll"])
+            .zip(measured)
+            .map(|((state, condition), measured)| reading(state, condition, measured))
+            .collect();
+        PoolReadings {
+            read: true,
+            voltages: readings.clone(),
+            currents: readings,
+            ..Default::default()
+        }
+    };
+    let shared = of(vec![
+        state(1.5),
+        Measured::Stored(Box::new(stored.clone())),
+        Measured::SameAs(1),
+    ]);
+    let whole = of(vec![state(1.5), cycled.clone(), cycled]);
+    // SAFETY: the test's own directory, which nothing else writes while it
+    // reads it.
+    let plots = unsafe { Plots::new(vec![directory.clone()], Vec::new(), Vec::new()) };
+    let part = PoolPart::of(&shared);
+    for k in [1, 2] {
+        assert_eq!(
+            part.voltages[k].measured,
+            PartMeasured::Stored {
+                devices: vec!["M1".to_string()]
+            }
+        );
+        assert_eq!(stored_of(&shared, k), Ok(&stored));
+    }
+    let timed = part.clone().timed(&shared, &plots);
+    assert_eq!(timed, Ok(PoolPart::of(&whole)));
+    assert_eq!(
+        voltages(timed.clone().expect("timed")),
+        voltages(PoolPart::of(&whole))
+    );
+    assert_eq!(
+        currents(timed.expect("timed")),
+        currents(PoolPart::of(&whole))
+    );
+    let none = Plots::none();
+    for k in [1, 2] {
+        assert_eq!(device(&shared, &plots, k, 0), device(&whole, &none, k, 0));
+        assert_eq!(
+            current_device(&shared, &plots, k, 0),
+            current_device(&whole, &none, k, 0)
+        );
+    }
+    let refused = Raised::new(
+        Class::ValueError,
+        "reading 1 names its plot's rows, whose times the check reads before it holds them \
+         (PoolPart::timed)",
+    );
+    assert_eq!(voltages(part.clone()), Err(refused.clone()));
+    assert_eq!(currents(part), Err(refused));
+    // Without its results, a check can't read it, which fails its action.
+    assert!(device(&shared, &none, 2, 0).is_err_and(|e| e.class == Class::ValueError));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The `Stored` of `found`'s voltages' `index`th reading.
+fn stored_of(found: &PoolReadings, index: usize) -> Result<&Stored, Raised> {
+    super::stored(&found.voltages, index)
 }
 
 /// A reading that names no earlier reading of values, which no readings

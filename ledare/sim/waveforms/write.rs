@@ -43,7 +43,7 @@ pub const KIND_KEY: &str = "ledare.waveforms.kind";
 pub const PART_KEY: &str = "ledare.waveforms.part";
 
 /// The values that a record batch holds, every batch but the last: 8 MiB,
-/// which the prototype of proposals/arrow_waveforms.md chose (the writer
+/// which the prototype of proposals/done/arrow_waveforms.md chose (the writer
 /// holds two batches, about 20 MiB for a plot of 810 vectors; the metadata
 /// of a batch, 48 bytes a column, is 0.5% of the file).
 pub const BATCH_BYTES: usize = 8 << 20;

@@ -35,8 +35,8 @@ _OUTPUT_ATTRIBUTES = {
     "_schematic_circuit": ["circuit", "images"],
     "_signoff_data": ["data"],
     "_signoff_view": ["html"],
-    "_spec_view": ["data", "html", "summary"],
     "_sweep_parameters": ["out"],
+    "_verification_view": ["data", "html", "summary"],
 }
 
 _INPUT_ATTRIBUTES = {

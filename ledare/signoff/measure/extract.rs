@@ -17,7 +17,12 @@
 //! - each MOSFET's channel current over a period (`channel_vector`,
 //!   `channels_of`), and two passive units' values (`passive_values`);
 //! - the period that an activity's transient ends with, each value
-//!   interpolated linearly at its start (`period`).
+//!   interpolated linearly at its start (`period`);
+//! - of a period that names its plot's rows rather than copies them
+//!   (readings.proto's `Stored`), the plot mapped and where it is
+//!   (`session_plots`), its columns by name (`Columns`), each series' recipe
+//!   (`Recipe`), its rows (`stored_rows`) and its first point
+//!   (`first_value`), each read of the map, no series copied.
 //!
 //! What the Python raised, these fail with, by its class and its words
 //! (`Raised`); what a check reports, an `ElectromigrationError`, is
@@ -30,8 +35,12 @@ use circuit_rust_proto::ledare::{Device, Package};
 use ledare_literals::quoted;
 use python_format::{format_g, is_space};
 use raw_plot::{Plot, Vector};
-use signoff_readings::{Class, Dict, Failure, Raised};
+/// Where a period's rows are in its plot (`stored_rows`), as the readings'
+/// crate finds them, the report's scan too.
+pub use signoff_readings::Rows;
+use signoff_readings::{Class, Dict, Failure, Raised, channel_current, first_point, rows_of};
 use spec_decode::results::{Opened, Results, SessionFiles, Unread, raw_plot_of};
+use waveforms_read::{ReadError, Waveforms};
 
 use crate::transform::{FREQUENCY_HZ, GROUND, placed_in};
 
@@ -81,19 +90,7 @@ impl Analysis {
                 }
                 real => real,
             }),
-            None => {
-                let mut known: Vec<&str> = self.names.iter().map(String::as_str).collect();
-                known.sort_unstable();
-                Err(Raised::new(
-                    Class::KeyError,
-                    format!(
-                        "no vector {} in the results (they have: {}); nets inside instances \
-                         must be named in the simulation's probes",
-                        quoted(name),
-                        known.join(", ")
-                    ),
-                ))
-            }
+            None => Err(missing_vector(name, &self.names)),
         }
     }
 
@@ -146,6 +143,83 @@ impl Analysis {
     /// (`Result.scalar_i`).
     pub fn scalar_i(&self, source: &str) -> Result<f64, Raised> {
         first(real(self.i(source)?))
+    }
+}
+
+/// The KeyError of the vector `name` that results of the vectors `names`
+/// lack, as `Result._vector` raised it: the names that they have, sorted.
+fn missing_vector(name: &str, names: &[String]) -> Raised {
+    let mut known: Vec<&str> = names.iter().map(String::as_str).collect();
+    known.sort_unstable();
+    Raised::new(
+        Class::KeyError,
+        format!(
+            "no vector {} in the results (they have: {}); nets inside instances must be named \
+             in the simulation's probes",
+            quoted(name),
+            known.join(", ")
+        ),
+    )
+}
+
+/// The vectors of a mapped plot by name, as [`Analysis`] finds them, which
+/// a period that names its plot's rows reads (`stored_rows`): each name
+/// once, in the order of its first vector, and the position of each name's
+/// last vector, which is its column of a real plot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Columns {
+    names: Vec<String>,
+    last: HashMap<String, usize>,
+}
+
+impl Columns {
+    /// The vectors of `plot`.
+    pub fn of(plot: &Waveforms) -> Columns {
+        let mut names = Vec::new();
+        let mut last = HashMap::new();
+        for (index, vector) in plot.vectors().iter().enumerate() {
+            if last.insert(vector.name.clone(), index).is_none() {
+                names.push(vector.name.clone());
+            }
+        }
+        Columns { names, last }
+    }
+
+    /// The vectors' names, each once, in the order of their first vectors,
+    /// as [`Analysis::names`] gives them.
+    pub fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// The position of the vector `name`, in lower case, as
+    /// [`Analysis::vector`] finds it, and refused in its words.
+    pub fn vector(&self, name: &str) -> Result<usize, Raised> {
+        self.last
+            .get(&name.to_lowercase())
+            .copied()
+            .ok_or_else(|| missing_vector(name, &self.names))
+    }
+
+    /// The position of the swept variable, as [`Analysis::x`] reads it: of
+    /// the first vector's name, the last vector.
+    pub fn x(&self) -> Result<usize, Raised> {
+        let first = self
+            .names
+            .first()
+            .ok_or_else(|| Raised::new(Class::IndexError, "list index out of range"))?;
+        self.vector(first)
+    }
+
+    /// The position of the current through voltage source `source`, as
+    /// [`Analysis::i`] finds it.
+    pub fn i(&self, source: &str) -> Result<usize, Raised> {
+        self.vector(&format!("i(v{source})"))
+    }
+
+    /// The position of the voltage of `net` at the top of the testbench,
+    /// as [`Analysis::v`] finds it of a net that isn't its ground.
+    pub fn v(&self, net: &str) -> Result<usize, Raised> {
+        self.vector(&format!("v({net})"))
     }
 }
 
@@ -446,42 +520,124 @@ pub fn session_analyses(
     session: &PreparedSession,
     verify: impl FnOnce(&SessionFiles) -> Result<(), Raised>,
 ) -> Result<Vec<Analysis>, Unreadable> {
-    let result = results
-        .result(&session.digest, session.mismatch_models)
-        .map_err(Unreadable::Unread)?;
-    verify(&result).map_err(Unreadable::Raised)?;
-    let refused = |words: String| Unreadable::Raised(Raised::new(Class::ValueError, words));
-    // A plot that the reader refuses is a RawFileError, as a raw plot that
-    // rawfile.py's reader refused was, so that a reading records the class
-    // that it recorded; its words are the reader's. A file of no bytes holds
-    // no plot, as a raw file of none, which `invalid` refuses as it did.
-    let unparsed = |words: String| Unreadable::Raised(Raised::new(Class::RawFileError, words));
+    let result = held_result(results, session, verify)?;
     if session.commands.len() != session.plot_prefixes.len() {
         return Err(refused("invalid session analysis metadata".to_string()));
     }
     let mut analyses = Vec::with_capacity(session.plot_prefixes.len());
     for (index, prefix) in session.plot_prefixes.iter().enumerate() {
-        let name = format!("{}_{index}.raw", session.seed);
-        let invalid = || format!("invalid analysis {name} in {}", session.digest);
-        let plot = match result.plot(&name) {
-            Ok(Some(Opened::Plot(plot))) => plot,
-            Ok(Some(Opened::Empty)) => return Err(refused(invalid())),
-            Ok(None) => {
-                return Err(refused(format!(
-                    "missing analysis {name} in {}",
-                    session.digest
-                )));
-            }
-            Err(Unread::Data(words)) => return Err(unparsed(words)),
-            Err(unread) => return Err(Unreadable::Unread(unread)),
-        };
-        if !plot.plot().to_lowercase().starts_with(prefix.as_str()) {
-            return Err(refused(invalid()));
-        }
+        let (plot, _) = analysis_plot(&result, session, index, prefix)?;
         let plot = raw_plot_of(&plot).map_err(unparsed)?;
         analyses.push(Analysis::of(plot));
     }
     Ok(analyses)
+}
+
+/// Where a session's plot is, as a period that names its rows names it
+/// (readings.proto's `Stored`): the position of the results directory that
+/// holds its session in the list of the pool's (`SessionFiles::found_in`),
+/// the session's directory's name, of a session of several the session's,
+/// and the plot's file in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub results: usize,
+    pub session: String,
+    pub file: String,
+}
+
+/// An analysis's plot, mapped, and where it is.
+#[derive(Debug)]
+pub struct Mapped {
+    pub plot: Waveforms,
+    pub place: Place,
+}
+
+/// The plots of `session`'s analyses, of its files in `results`, held by
+/// `verify` before anything of them is decoded, refused as
+/// `session_analyses` refuses them, in its order and its words; each
+/// mapped, none of its values read, with its place.
+pub fn session_plots(
+    results: &mut Results,
+    session: &PreparedSession,
+    verify: impl FnOnce(&SessionFiles) -> Result<(), Raised>,
+) -> Result<Vec<Mapped>, Unreadable> {
+    let result = held_result(results, session, verify)?;
+    if session.commands.len() != session.plot_prefixes.len() {
+        return Err(refused("invalid session analysis metadata".to_string()));
+    }
+    let directory = result
+        .directory()
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut plots = Vec::with_capacity(session.plot_prefixes.len());
+    for (index, prefix) in session.plot_prefixes.iter().enumerate() {
+        let (plot, file) = analysis_plot(&result, session, index, prefix)?;
+        plots.push(Mapped {
+            plot,
+            place: Place {
+                results: result.found_in().unwrap_or_default(),
+                session: directory.clone(),
+                file,
+            },
+        });
+    }
+    Ok(plots)
+}
+
+/// A ValueError of `words`, as a session's analyses are refused.
+fn refused(words: String) -> Unreadable {
+    Unreadable::Raised(Raised::new(Class::ValueError, words))
+}
+
+/// A plot that the reader refuses: a RawFileError, as a raw plot that
+/// rawfile.py's reader refused was, so that a reading records the class that
+/// it recorded; its words are the reader's.
+fn unparsed(words: String) -> Unreadable {
+    Unreadable::Raised(Raised::new(Class::RawFileError, words))
+}
+
+/// The files of `session` in `results`, held by `verify` before anything of
+/// them is decoded.
+fn held_result(
+    results: &mut Results,
+    session: &PreparedSession,
+    verify: impl FnOnce(&SessionFiles) -> Result<(), Raised>,
+) -> Result<SessionFiles, Unreadable> {
+    let result = results
+        .result(&session.digest, session.mismatch_models)
+        .map_err(Unreadable::Unread)?;
+    verify(&result).map_err(Unreadable::Raised)?;
+    Ok(result)
+}
+
+/// The plot of `session`'s analysis `index`, of the name that begins with
+/// `prefix`, of its files `result`, mapped, and its file's name: refused
+/// where it is missing, of no bytes, as a raw file of none held no plot, of
+/// another analysis, or isn't a plot that the reader reads.
+fn analysis_plot(
+    result: &SessionFiles,
+    session: &PreparedSession,
+    index: usize,
+    prefix: &str,
+) -> Result<(Waveforms, String), Unreadable> {
+    let name = format!("{}_{index}.raw", session.seed);
+    let invalid = || format!("invalid analysis {name} in {}", session.digest);
+    let missing = || format!("missing analysis {name} in {}", session.digest);
+    let fault = |unread: Unread| match unread {
+        Unread::Data(words) => unparsed(words),
+        unread => Unreadable::Unread(unread),
+    };
+    let file = result.plot_file(&name).map_err(fault)?;
+    let plot = match result.plot(&name).map_err(fault)? {
+        Some(Opened::Plot(plot)) => plot,
+        Some(Opened::Empty) => return Err(refused(invalid())),
+        None => return Err(refused(missing())),
+    };
+    if !plot.plot().to_lowercase().starts_with(prefix) {
+        return Err(refused(invalid()));
+    }
+    Ok((plot, file.unwrap_or_else(missing)))
 }
 
 /// A value of each terminal of each device of the block, by the device's
@@ -563,6 +719,99 @@ pub fn metered_voltages(
     })
 }
 
+/// A terminal's series of a period that names its plot's rows, as a recipe
+/// over the plot's columns (readings.proto's `StoredTerminal`): a column's
+/// values; or a channel's current, its static drain current's column, a
+/// magnitude, signed at each row by its drain's column less its source's
+/// (`channel_current`), as `channels_of` computes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recipe {
+    Column(usize),
+    Signed {
+        magnitude: usize,
+        drain: usize,
+        source: usize,
+    },
+}
+
+impl Recipe {
+    /// Its value at `row` of `plot`, each column's value read of its batch.
+    pub fn value(self, plot: &Waveforms, row: usize) -> Result<f64, Raised> {
+        let at = |column: usize| plot.value(column, row).map_err(read_error);
+        Ok(match self {
+            Recipe::Column(column) => at(column)?,
+            Recipe::Signed {
+                magnitude,
+                drain,
+                source,
+            } => channel_current(at(drain)?, at(source)?, at(magnitude)?),
+        })
+    }
+}
+
+/// Of each device of `dut` placed in `bench`, the column of `columns`, a
+/// mapped transient of `metered(bench, dut)`, of each terminal's current,
+/// as `metered_currents` reads them, refused as it refuses them.
+pub fn metered_current_columns(
+    bench: &Package,
+    dut: &Package,
+    columns: &Columns,
+) -> Result<Terminals<usize>, Raised> {
+    each(bench, dut, |k, terminal| {
+        columns.i(&format!("VMETERED{k}_{terminal}"))
+    })
+}
+
+/// Of each device of `dut` placed in `bench`, the column of `columns` of
+/// each terminal's voltage, as `metered_voltages` reads them, refused as it
+/// refuses them.
+pub fn metered_voltage_columns(
+    bench: &Package,
+    dut: &Package,
+    columns: &Columns,
+) -> Result<Terminals<usize>, Raised> {
+    each(bench, dut, |k, terminal| {
+        columns.v(&format!("metered{k}_{terminal}"))
+    })
+}
+
+/// Each MOSFET's channel of `columns`, a mapped transient of the metered
+/// copy of testbench `bench` whose block under test is `dut`, as recipes
+/// (`Recipe`), in the order and with the refusals of `channels_of` before
+/// it reads the times: its current, signed; its drain's voltage; its
+/// source's. A device without a drain has no channel.
+pub fn channel_recipes(
+    bench: &Package,
+    dut: &Package,
+    columns: &Columns,
+) -> Result<Dict<String, [Recipe; 3]>, Failure> {
+    let volts = metered_voltage_columns(bench, dut, columns)?;
+    let names = columns.names();
+    let mut found = Dict::new();
+    for (k, (flat, terminals)) in volts.iter().enumerate() {
+        let Some(&drain) = terminals.get(&"d".to_string()) else {
+            continue;
+        };
+        let magnitude = columns.vector(channel_vector(names, k)?)?;
+        let &source = terminals
+            .get(&"s".to_string())
+            .ok_or_else(|| Raised::key("s"))?;
+        found.insert(
+            flat.clone(),
+            [
+                Recipe::Signed {
+                    magnitude,
+                    drain,
+                    source,
+                },
+                Recipe::Column(drain),
+                Recipe::Column(source),
+            ],
+        );
+    }
+    Ok(found)
+}
+
 /// Of `names`, a result's vectors, the static drain current of the device
 /// that the metered testbench places as its `k`th (`metered`):
 /// `i(@m.xmetered<k>.<its cell's device>[id])` of a cell that is a
@@ -633,20 +882,6 @@ pub struct Channels {
     pub channels: Dict<String, Channel>,
 }
 
-/// The sign of `x`: 1 above zero, -1 below it, zero at either zero, and
-/// NaN of NaN (NumPy's `sign`).
-fn sign(x: f64) -> f64 {
-    if x > 0.0 {
-        1.0
-    } else if x < 0.0 {
-        -1.0
-    } else if x == 0.0 {
-        0.0
-    } else {
-        x
-    }
-}
-
 /// Each MOSFET's channel current and terminals' voltages over the period
 /// from `start` to `stop` of `result`, a transient of the metered copy of
 /// testbench `bench` (`metered`), whose block under test is `dut`: its
@@ -676,7 +911,7 @@ pub fn channels_of(
             .iter()
             .zip(source)
             .zip(&current)
-            .map(|((d, s), i)| sign(d - s) * i.abs())
+            .map(|((d, s), i)| channel_current(*d, *s, *i))
             .collect();
         let mut channel = Dict::new();
         channel.insert("id".to_string(), id);
@@ -765,23 +1000,81 @@ pub fn passive_values(unit: &Device, result: &Analysis) -> Result<(f64, f64), Ra
 fn interpolated(x: f64, times: &[f64], values: &[f64]) -> f64 {
     // The last sample at or before `x`.
     let after = times.partition_point(|&t| t <= x);
-    if after == 0 {
-        return values[0];
+    signoff_readings::interpolated_after(x, after, times.len(), |i| times[i], |i| values[i])
+}
+
+/// The check's error of a period from `start` to `stop` that isn't within
+/// a transient from `first` to `last`.
+fn outside(start: f64, stop: f64, first: f64, last: f64) -> Failure {
+    Failure::Reported(format!(
+        "the period from {} s to {} s isn't within the transient's {} s to {} s",
+        format_g(start),
+        format_g(stop),
+        format_g(first),
+        format_g(last)
+    ))
+}
+
+/// Whether a period from `start` to `stop` is within a transient from
+/// `first` to `last`, its stop within its last time by a relative 1e-9.
+fn in_transient(start: f64, stop: f64, first: f64, last: f64) -> bool {
+    first <= start && start < stop && stop <= last * (1.0 + 1e-9)
+}
+
+/// A reader's error of a plot that it opened, which no plot that it opened
+/// gives: a RawFileError, as a plot that it refuses is.
+fn read_error(error: ReadError) -> Raised {
+    Raised::new(Class::RawFileError, error.0)
+}
+
+/// Where the period from `start` to `stop` is in `plot`, whose times are
+/// its column `time`, as `period` keeps it of the times held whole: refused
+/// as `period` refuses it, of no times its IndexError and of a period
+/// outside the transient the check's error; then where its rows are, as
+/// `rows_of` finds them, which a period names: the rows at or before the
+/// start a prefix of the plot, those after it a suffix, and none but rows
+/// whose times aren't numbers between them; none where they aren't, as
+/// where a time decreases to the start or below after one past it, or a
+/// time that isn't a number comes before a row at or before the start or
+/// after a row after it, so that the period is held whole, as `period`
+/// chooses its rows one by one. Reads the times a batch at a time,
+/// borrowed from the map.
+pub fn stored_rows(
+    plot: &Waveforms,
+    time: usize,
+    start: f64,
+    stop: f64,
+) -> Result<Option<Rows>, Failure> {
+    let points = plot.points();
+    if points == 0 {
+        return Err(out_of_bounds(0).into());
     }
-    let j = after - 1;
-    if j == times.len() - 1 || times[j] == x {
-        return values[j];
+    let first = plot.value(time, 0).map_err(read_error)?;
+    let last = plot.value(time, points - 1).map_err(read_error)?;
+    if !in_transient(start, stop, first, last) {
+        return Err(outside(start, stop, first, last));
     }
-    let (left, right) = (values[j], values[j + 1]);
-    match (left.is_infinite(), right.is_infinite()) {
-        (true, false) if !right.is_nan() => left,
-        (false, true) if !left.is_nan() => right,
-        (true, true) if left == right => left,
-        _ => {
-            let slope = (right - left) / (times[j + 1] - times[j]);
-            slope * (x - times[j]) + left
-        }
-    }
+    let times = plot.column(time).map_err(read_error)?;
+    Ok(rows_of(&times, start))
+}
+
+/// The value at `start` of a series of `plot`'s rows that `value` gives,
+/// row by row, as `period` interpolates it over the plot's whole time
+/// column, `time` (`interpolated_after`), of `rows`, the period's: the rows
+/// that the interpolation reads alone, each read of its batch.
+pub fn first_value(
+    plot: &Waveforms,
+    time: usize,
+    rows: Rows,
+    start: f64,
+    value: impl Fn(usize) -> Result<f64, Raised>,
+) -> Result<f64, Raised> {
+    first_point(
+        rows,
+        start,
+        |row| plot.value(time, row).map_err(read_error),
+        value,
+    )
 }
 
 /// The times of a transient, `times`, from `start` to `stop`, its last
@@ -801,14 +1094,8 @@ pub fn period(
     let (Some(&first), Some(&last)) = (times.first(), times.last()) else {
         return Err(out_of_bounds(0).into());
     };
-    if !(first <= start && start < stop && stop <= last * (1.0 + 1e-9)) {
-        return Err(Failure::Reported(format!(
-            "the period from {} s to {} s isn't within the transient's {} s to {} s",
-            format_g(start),
-            format_g(stop),
-            format_g(first),
-            format_g(last)
-        )));
+    if !in_transient(start, stop, first, last) {
+        return Err(outside(start, stop, first, last));
     }
     let keep: Vec<usize> = (0..times.len()).filter(|&i| times[i] > start).collect();
     let mut kept_times = Vec::with_capacity(keep.len() + 1);

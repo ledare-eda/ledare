@@ -645,6 +645,7 @@ fn cut_cells(shapes: Vec<Shape>) -> Vec<HashMap<String, Vec<[f64; 4]>>> {
         Vec::new(),
         None,
         &mut MOST_CELLS.clone(),
+        true,
         &mut diagonal_budget,
     )
     .expect("a builder");
@@ -932,6 +933,7 @@ fn a_cut_on_no_layer_raises_the_python_s_assertion() {
         Vec::new(),
         None,
         &mut MOST_CELLS.clone(),
+        true,
         &mut diagonal_budget,
     )
     .expect("a builder");
@@ -1130,7 +1132,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         ..DiagonalBudget::default()
     };
     assert!(matches!(
-        mesh::meshed_raw(&staircase, 200.0, 2.0, &[], &[], MOST_CELLS, 1.0, &mut tight_steps),
+        mesh::meshed_raw(&staircase, 200.0, 2.0, &[], &[], MOST_CELLS, 1.0, true, &mut tight_steps),
         Err(Raised::Memory(msg)) if msg.contains("steps")
     ));
     let mut tight_diags = DiagonalBudget {
@@ -1145,6 +1147,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &[],
         MOST_CELLS,
         1.0,
+        true,
         &mut tight_diags,
     )
     .expect("raw");
@@ -1177,6 +1180,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &[],
         MOST_CELLS,
         1.0,
+        true,
         &mut tight_faces,
     )
     .expect("raw");
@@ -1205,6 +1209,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &[],
         MOST_CELLS,
         1.0,
+        true,
         &mut after_discovery,
     )
     .expect("raw");
@@ -1238,6 +1243,25 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         Err(Raised::Memory(msg)) if msg.contains("steps")
     ));
 
+    // Cloning pin points in `collect_specials` must charge `steps_left`.
+    let many_pins: HashMap<usize, Vec<(i128, i128)>> =
+        HashMap::from([(nodes.find(0), vec![(0, 0); 1024])]);
+    let mut pin_budget = DiagonalBudget {
+        steps_left: raw.mesh.cells.len() * 2 + 16,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        mesh::collect_specials(
+            &raw.mesh,
+            0,
+            &mut |n| nodes.find(n),
+            &HashSet::new(),
+            &many_pins,
+            &mut pin_budget,
+        ),
+        Err(Raised::Memory(msg)) if msg.contains("steps")
+    ));
+
     // Obstacle BVH construction and queries during discovery must charge `steps_left`.
     let mut bare_budget = DiagonalBudget::default();
     let _ = mesh::meshed_raw(
@@ -1248,11 +1272,16 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &[],
         MOST_CELLS,
         1.0,
+        true,
         &mut bare_budget,
     )
     .expect("bare");
-    let many_obstacles: Vec<Rect> = (0..128)
-        .map(|k| rect(9500 + k * 5, 1000 + k * 5, 9502 + k * 5, 1002 + k * 5))
+    let many_obstacles: Vec<[f64; 4]> = (0..128)
+        .map(|k| {
+            let x = (9500 + k * 5) as f64;
+            let y = (1000 + k * 5) as f64;
+            [x, y, x + 2.0, y + 2.0]
+        })
         .collect();
     let mut obstacle_budget = DiagonalBudget::default();
     let _ = mesh::meshed_raw(
@@ -1263,6 +1292,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &many_obstacles,
         MOST_CELLS,
         1.0,
+        true,
         &mut obstacle_budget,
     )
     .expect("with obstacles");
@@ -1347,4 +1377,167 @@ fn sound_post_cut_pruning_rules_match_kcl_bounds() {
         !diag_spans(two_side_pad).is_empty(),
         "opposite-side cuts across a tall bar must keep their diagonal"
     );
+}
+
+/// Pruning certificates use `Span::Diagonal::length` (`portable_hypot`), matching
+/// reported diagonal length bit for bit even where native `f64::hypot` rounds 1 ULP
+/// higher (`5_014_049_949_260_864` vs `5_014_049_949_260_863` nm).
+#[test]
+fn pruning_uses_portable_hypot_length() {
+    let dx: i64 = 4_345_284_283_225_751;
+    let dy: i64 = 2_501_839_601_500_092;
+    let reported_len: i64 = 5_014_049_949_260_863;
+    let native_hypot_len: i64 = 5_014_049_949_260_864;
+    let diag = Span::Diagonal {
+        x0: 0,
+        y0: dy,
+        x1: dx,
+        y1: 0,
+    };
+    assert_eq!(diag.length(), reported_len as f64);
+
+    // Axis overhang equal to native `f64::hypot` (1 nm wider than `portable_hypot`)
+    // must NOT prune the diagonal.
+    let kept_rects = [
+        rect(-1_000_000_000_000_000, dy - native_hypot_len, dx, dy),
+        rect(0, 0, dx + 6_000_000_000_000_000, dy + 6_000_000_000_000_000),
+    ];
+    let kept = meshed(&kept_rects, 1e17, 100.0, &[], MOST_CELLS).expect("meshed");
+    let kept_diags: Vec<Span> = kept
+        .sections
+        .iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(kept_diags, vec![diag]);
+
+    // Shrinking the west overhang by 1 nm to match `portable_hypot` allows pruning.
+    let pruned_rects = [
+        rect(-1_000_000_000_000_000, dy - reported_len, dx, dy),
+        rect(0, 0, dx + 6_000_000_000_000_000, dy + 6_000_000_000_000_000),
+    ];
+    let pruned = meshed(&pruned_rects, 1e17, 100.0, &[], MOST_CELLS).expect("meshed");
+    let pruned_diags: Vec<Span> = pruned
+        .sections
+        .iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(pruned_diags, Vec::new());
+}
+
+/// `networks_without_sections` and `meshed_with_sections(..., false)` leave
+/// cross-sections empty while matching `networks` / `meshed` bit for bit on
+/// every other field (nodes, edges, cuts, layers, face factors, pins,
+/// contacts, and shapes), including narrow corners.
+#[test]
+fn networks_without_sections_matches_full_networks_bit_for_bit() {
+    let rects = [
+        rect(0, 0, 2000, 400),
+        rect(1600, 0, 2000, 1400),
+        rect(600, 300, 1200, 900),
+    ];
+    let cuts = [rect(100, 100, 200, 200), rect(1700, 1100, 1800, 1200)];
+    let full_mesh = meshed(&rects, 250.0, 3.0, &cuts, MOST_CELLS).expect("full mesh");
+    let no_sec_mesh =
+        mesh::meshed_with_sections(&rects, 250.0, 3.0, &cuts, MOST_CELLS, false).expect("mesh");
+    assert!(!full_mesh.sections.is_empty());
+    assert!(no_sec_mesh.sections.is_empty());
+    assert_eq!(no_sec_mesh.xs, full_mesh.xs);
+    assert_eq!(no_sec_mesh.ys, full_mesh.ys);
+    assert_eq!(no_sec_mesh.blocks, full_mesh.blocks);
+    assert_eq!(no_sec_mesh.cells, full_mesh.cells);
+    assert_eq!(no_sec_mesh.a, full_mesh.a);
+    assert_eq!(no_sec_mesh.b, full_mesh.b);
+    assert_eq!(
+        no_sec_mesh
+            .factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        full_mesh
+            .factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
+    let test_cell = Cell {
+        shapes: vec![
+            shape("diff", rect(0, 0, 600, 400), "a"),
+            shape("nplus", rect(-100, -100, 700, 500), ""),
+            shape("contact", rect(100, 100, 200, 200), "a"),
+            shape("m1", rect(0, 0, 1500, 400), "a"),
+            shape("m1", rect(1200, 0, 1500, 1200), "a"),
+            shape("via", rect(1250, 950, 1350, 1050), "a"),
+            shape("m2", rect(1000, 800, 2400, 1200), "a"),
+        ],
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m2".into(),
+            rect: rect(2200, 800, 2400, 1200),
+        }],
+        faces: vec![Face {
+            key: 77,
+            plate: 6,
+            layer: "m2".into(),
+            rect: rect(1100, 850, 1900, 1150),
+        }],
+    };
+    let r = rules();
+    let full = networks(&test_cell, &r, MESH_SIZE, MESH_ASPECT, None).expect("full");
+    let no_sec =
+        networks_without_sections(&test_cell, &r, MESH_SIZE, MESH_ASPECT, None).expect("no_sec");
+    assert_eq!(full.len(), 1);
+    assert_eq!(no_sec.len(), 1);
+    assert!(!full[0].sections.is_empty());
+    assert!(!full[0].rows.is_empty());
+    assert!(!full[0].columns.is_empty());
+    assert!(!full[0].signs.is_empty());
+    assert!(no_sec[0].sections.is_empty());
+    assert!(no_sec[0].rows.is_empty());
+    assert!(no_sec[0].columns.is_empty());
+    assert!(no_sec[0].signs.is_empty());
+    assert!(no_sec[0].section_ends.is_empty());
+
+    let mut stripped = full[0].clone();
+    stripped.sections.clear();
+    stripped.rows.clear();
+    stripped.columns.clear();
+    stripped.signs.clear();
+    stripped.section_ends.clear();
+    assert_eq!(no_sec[0], stripped);
+    assert_eq!(
+        no_sec[0]
+            .face_factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        full[0]
+            .face_factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
+    // Narrow corners mesh cleanly without sections too, matching `networks`
+    // on every non-section field.
+    let corner_cell = cell(
+        vec![
+            shape("m1", rect(0, 0, 1000, 1000), "a"),
+            shape("m1", rect(990, 990, 2000, 2000), "a"),
+        ],
+        Vec::new(),
+    );
+    let corner_full = networks(&corner_cell, &r, MESH_SIZE, MESH_ASPECT, None).expect("full");
+    let corner_no_sec =
+        networks_without_sections(&corner_cell, &r, MESH_SIZE, MESH_ASPECT, None).expect("no_sec");
+    assert!(corner_no_sec[0].sections.is_empty());
+    let mut corner_stripped = corner_full[0].clone();
+    corner_stripped.sections.clear();
+    corner_stripped.rows.clear();
+    corner_stripped.columns.clear();
+    corner_stripped.signs.clear();
+    corner_stripped.section_ends.clear();
+    assert_eq!(corner_no_sec[0], corner_stripped);
 }
