@@ -61,17 +61,17 @@ carries the dict, and the checks' rules (simulation.bzl, report.bzl) give the
 planning and the reports `--unsimulated=<kind>`, the key alone, only where the
 target names one, so no other target's command line changes. The reasons reach
 the sign-off and qualification tables, the sign-off view's manual data action
-(`name_<pdk>_signoff_data`), and the bench and spec views
-(`name_<pdk>_bench_view`, `name_<pdk>_prelayout_spec_view`,
-`name_<pdk>_spec_view`) alone, as `unchecked`'s reach its tests, so an edit of
-one reruns no check's action. The sign-off table's Spec line is Unchecked, as
-the target leaves part of its spec unchecked and could change that ("A line of
-the sign-off table is rated OK, Not OK, Not followed, Unchecked or Unsupported,
-...", signoff.md), but Not OK where the target lists a shortfall after layout
-too, and says which tests aren't simulated, why, and that this marks the target
-unfinished; the qualification table says so below its rows, as the tests left
-out have none. The reports don't name the tests left out: a field of
-`SpecReport` would change spec_report.proto, which every spec check's program
+(`name_<pdk>_signoff_data`), and the bench and verification views
+(`name_<pdk>_bench_view`, `name_<pdk>_prelayout_verification_view`,
+`name_<pdk>_verification_view`) alone, as `unchecked`'s reach its tests, so an
+edit of one reruns no check's action. The sign-off table's Spec line is
+Unchecked, as the target leaves part of its spec unchecked and could change that
+("A line of the sign-off table is rated OK, Not OK, Not followed, Unchecked or
+Unsupported, ...", signoff.md), but Not OK where the target lists a shortfall
+after layout too, and says which tests aren't simulated, why, and that this
+marks the target unfinished; the qualification table says so below its rows, as
+the tests left out have none. The reports don't name the tests left out: a field
+of `SpecReport` would change spec_report.proto, which every spec check's program
 imports, and so rerun every planning and report action; the tables name the
 kinds. Such a target is unfinished, as a block without a spec is ("A block may
 lack a spec; then nothing may use it, as nothing can judge it"): nothing has
@@ -1703,9 +1703,9 @@ one thing of one kind of fixture).
 given what `extract` was and the result that it gave (figure.proto,
 measurement_type.py's `Shows`): its curves, its result's fields as markers and
 as places on its axes, its reference lines, and one sentence of how the result
-is read; a spec view's own actions call it, and the view draws a spec line's
-limit on a figure only where the line's expectation judges a placed field bare,
-by one constant member of a collection, or across a placed collection with
+is read; a verification view's own actions call it, and the view draws a spec
+line's limit on a figure only where the line's expectation judges a placed field
+bare, by one constant member of a collection, or across a placed collection with
 `each(...)` or `every(...)`.** A type knows how its value is read off its
 simulations, which neither the view nor the spec does, so it states it, sharing
 its computation with `extract` so that what it shows is what was judged; the
@@ -2195,9 +2195,9 @@ step 3), so `Requests.views` carries that narrow `FixtureView` for the type's
 program (freeing every type's closure from `Block`, `schematic`, `circuit`,
 `pdk` and `simulator`), while `CompileInputs.fixtures` (written in a separate
 `CompileInputs` file that no type's program receives) keeps the full `Fixture`
-for the framework's deck compiler, decoder and spec view. What a type needs of a
-fixture's values it reads through a role: AmplifierSwing sweeps about its
-source's DC value, the common mode that the fixture gave it. A module's
+for the framework's deck compiler, decoder and verification view. What a type
+needs of a fixture's values it reads through a role: AmplifierSwing sweeps about
+its source's DC value, the common mode that the fixture gave it. A module's
 annotations are those of every block of it, which `fixture_proto` refuses
 otherwise, as a netlist has one subcircuit of a module, and a testbench through
 the message compiles to the same request
@@ -3862,214 +3862,216 @@ block's symbol in `BlockUnderTest` and validating fixture pictures inside
 planning on layout tweaks); leaving coordinates and wires in `hooks_spec` (would
 rerun sign-off checks whenever a fixture drawing is rearranged).
 
-**A spec check's results are shown by `<block>_<pdk>_spec_view`, the results
-after layout beside those before it, and before layout alone by
-`<block>_<pdk>_prelayout_spec_view`, of a block without a layout one page under
-both names (`_spec_view` an alias), manual pages that open on a top row of their
-switches and the block's pill and a table of the spec's lines, a row a line with
-its conditions as dots on the line's own scale against its limit, whose detail
-(its conditions, its values across them, its samples, how it is measured) opens
-in a row under it; `<block>_<pdk>_bench_view` is the same view without results,
-nothing simulated. Each reads what its checks give a downstream rule, the
-reports' shards and the pool's extractions (`RunnerPoolInfo.extracted`), and
-their spec through the runner's own loading, conditions and scopes
-(`spec_fixtures`), its content a message of its own (ledare/view/spec,
-bench_view.proto).** A report's shards, its text, are compiled to binary by
-binary_proto's compiler of `ledare.SpecReport` and merged as the check's test
-merges them (the reading crate's `merges`); a cell is the measurement of its
-test's condition, the condition's index the runner's, by which a call is named,
-so that what the call returned, decoded by the types' descriptors, stands beside
-it; what the results rest on is in the words of the spec test and the tables
-(`words`). Each line is drawn on its own scale, as a designer reads a corner
-sweep against its limit, and the table puts the tightest line first by one rule
-in Rust that its header and the summary's "Tightest" read too (results.rs,
-`tightest_first`): the report's relative margin; of a margin in dB, which the
-report gives none of, the ratio that it stands for less 1, as the quantities'
-library converts a level of the judged field's dimension (20 log10 of V/V, 10
-log10 of W/W), which the page writes beside other lines' percentages as "≈
-+6.7%", the margin itself still in dB; a line with neither after those with one,
-the reports unchanged; a matrix of lines by conditions as the opening view was
-rejected, as it buries that verdict in cells that mean nothing until one knows
-each line's limit. A line whose limit differs between its conditions is drawn on
-its margin, the limit at 0; after layout the figures are written in the unit of
-the line before it, so that both stand on one scale; an expectation of a test
-left out by `unsimulated` displays as "unsimulated" with its `BUILD.bazel`
-reason in its detail and under "What the results rest on", while one missing
-from the report for another reason remains "not checked", neither passed nor
-failed. The block under test of every view is the circuit from the block's
-schematic alone, with its parameters in binary and its merged requirements,
-compiled to binary by binary_proto's compiler, so a limit that reads `layout()`
-or `process()` has no value of the view's own; the spec views take the checks'
-figures for it from their reports. A view adds no layout of its own: the
-schematic check of a block with a layout reads its layout's cell, so its spec
-view depends on the layout's action through the check, and a block without one
-through nothing; a spec view of a block with a layout holds the layout viewer's
-fragment of its `name_<pdk>_gds_view` (its `fragment` output group, an action
-that only a build that asks for it runs), which a line that reads `layout()`
-shows under "Layout". The pages follow the layout viewer's fragment rules
-(layout_library.md, "A GDS file is shown by Ledare's unified layout viewer,
-..."), and their style and script reach nothing of a view that they hold; each
-fixture's picture is the schematic view of its scene alone (schematics.md, "A
-view of a scene alone, ..."), of which the page places a copy where it shows the
-fixture, a measurement's roles its annotations; a net of a fixture that the
-block's port is on is the block's net of the port's name in the page's
-`ledare:select`, and what a fixture's view selects lights the roles that bind
-it; and a selector names what a page opens with (`--focus`, its hash: `results`,
-a line `test/label` and its condition `test/label@3`, `test/label@ss,125` or
-`test/label@worst`, `test:<test>` its heading open, `how:test/label` a line
-under "How it is measured", and `rest` with "What the results rest on" open).
-There is one view, with results or without: the bench and spec browser that
-stood behind "Bench and spec" (its Spec and Bench lists, its back and forward, a
-section of each test, expectation, fixture, measurement, DC state and activity)
-is gone, as the owner found it inconsistent with the results and hard to read,
-nearly all of it already in a line's detail. What only it showed moved: a test's
-description, its conditions in words and its measures to a "+" on the test's
-heading row, which opens them in place (tightest first, where no heading row is,
-an "about the test" disclosure in a line's detail); a fixture's description
-above its picture under "How it is measured", and each of its elements' values
-as one tag of the element on the picture with its role and the operating point's
-readings, its expression on hover; the measurements that no line reads and what
-sign-off assumes, its DC states, activities and the spec's reasons for declaring
-none, to two lists under "What the results rest on". A page without results
-(`<block>_<pdk>_bench_view`) is the same table of Line and Limit, its detail
-opening on "How it is measured". The browser's selectors name the nearest thing:
-`expect:` a line; `measurement:` and `fixture:` the first line in the spec's
-order that the measurement or the fixture measures, under "How it is measured";
-`state:`, `activity:`, a DC state's or an activity's bare name, in the hash as
-in `--focus`, and `overview` `rest`; `list:spec` and `list:bench` `results`.
-What the browser showed of a limit is behind "where the limit comes from" in a
-line's detail, closed until opened: each bound as written and its value, the
-names that it reads, each with its formula and value, and a formula's own
-beneath it, down to requirements, parameters and the condition (`Name.names`);
-and its files and the nominal supply are a muted line under the header.
-Conditions that are a full product of two or more axes are a grid of two, corner
-by temperature where both are, each other axis a switch above it that opens at
-the line's worst and follows the chosen condition, and "Across conditions" draws
-the switches' slice, the other slices faint; other conditions are a list. A
-line's tabs stand on a row of their own above all that they switch. Every row of
-the table is one line: a test's or a line's name takes the width that the pane
-leaves it beside the other columns and a strip of 150 px, shortened in its
-middle past it and whole in the detail, as names broken at underscores made rows
-of up to four lines; while the pointer is on a shortened name it is written
-whole over its cell and as much of the next as it needs, wrapping at the frame's
-edge. The revealed name stays out of the table's layout and leaves pointer
-events to the cells underneath. The browser's hover text came late and small for
-a name that is what the row is about. The results table writes a row's shared
-unit once in a muted column after Margin, with an empty heading so it adds only
-its cell's padding. The Limit, Worst and Margin cells share that unit only where
-their written units match, prefix included. A cell in a different unit keeps it,
-and degrees and percent stay with their figures. A functional check leaves the
-unit cell empty. A limit that differs between conditions shows its range, "≥
-58.5 to 71.2", its statement on hover. _Rejected:_ repeating the unit in every
-cell, which gave the names less room on a narrow page. In the spec's order each
-test's name heads its lines in a muted row of its own and the table has no Test
-column; tightest first, a row is its line's name alone, its test on hover and
-after a name that two tests' lines share, and the Test column stands only where
-every name fits whole beside it, as measured from the names; where the browser
-lays the table out wider than its frame all the same, as bold figures and long
-units are wider than their characters' estimate, the names give up what it
-lacks, measured, in their middle (table.mjs, `fitTable`). Both the table's and
-the pane's widths are followed, including font changes, while height changes
-leave the names alone. A strip's forbidden side is a band of 14 px at any width,
-its limit that far inside the strip's edge, the values scaled into the room
-between; a value past its limit widens its band only as far as it lies, at its
-true place. A line of `each({...})` judges its own member: the view carries each
-member's key, value and measures (`EachMember`), its label made as the runner
-makes it (several.rs, `Expectations::new`), so that its claim, its figure, its
-limit, its snapshot and how it is measured are its member's, not guessed from
-the label's text. The page orders and picks every worst of a line's conditions
-by the report's own rule (ledare/spec/order.rs), which the page's data carries
-as each cell's rank (results.rs, `worst_first`): its grid's and its list's
-worst, the switches' markers, the strips' worst dot and the kept conditions,
-never ranked anew in the script; a margin is the headroom to the bound that
-applies, positive inside it. A report's line is of the spec's expectation whose
-label it is exactly, a literal's or a declared member's, or of the collection's
-pattern that gives it with a key that the collection has, which no file
-declares, read as the runner's evaluation reads every kind it reads across, the
-spec's formulas in place: a measure's result's collection in the pool's results,
-and the layout's coupling into a net in the pool's block under test (results.rs,
-`owner`, `collection_keys`), any key, the empty one too, as the runner labels a
-member of a map's empty key, and of a population each case's keys only as the
-runner reads them, every sample's result there and its keys alike, as it refuses
-the case at a missing or errored result or a differing key; a line of none, or
-of several, a literal's and a pattern's among them, says so, and why. A test's
-conditions are one of each recorded identity on the page, what the report can
-tell apart: the corner, the passive corner, the temperature, the supply (as the
-report records it, in V) and each axis of the block's own by its name, value and
-unit, and the sample, 0 of a test's condition (results.rs,
-`condition_identity`). Conditions equal in every field that the runner's
-`resolve` sets are one: their calls are the same requests, their results the
-same values. A condition that overlapping products state twice is one cell,
-stated twice, which its hover text and the detail say, and its calls are named
-by its first index in the runner's order (`Condition.indices`); conditions that
-differ in a field the report doesn't record, as two supply scales of one voltage
-do, are one cell too, never silently: it names what differs (`Condition.alike`),
-and their evaluations are listed as several. A line's measurements join their
-conditions by identity, in any order and from any shard, as the merge joins
-shards dealt round-robin in the order that it is given them; of one condition,
-measurements equal in every field the report records are one, as the doubles
-that one set of results gives are written whole, and ones that differ, as a
-literal label and an `each` member of one label give, are each kept, the cell
-the one that the report's own order ranks worst, the rest listed in the detail.
-A condition without a measurement of the line is unmeasured, with the report's
-error there. A label whose measurements the report keeps without a summary, of
-units that don't convert to one another, is still a line: each of its
-evaluations in its own unit, with its own limit and verdict on hover and in the
-detail, no worst, no rank and no strip, one of several in a cell never called
-the worst, failing where any fails (`Line.mixed`); and no figure of the page is
-written in a unit that it wasn't converted to (`in_unit`). The view's action
-fails on one thing alone, a measurement of no condition of its test, with the
-test, the line and the condition named, which no report of the build that made
-the view can hold, as a page silently wrong is the worst outcome. _Rejected:_
-ordering a line's conditions by margin in the page (its worst contradicts the
-report's where relative margins rank otherwise); matching a label by its
-pattern's prefix and suffix (another expectation's literal label could be
-claimed); a key inferred from the label alone (a stray line claimed a key that
-the collection doesn't have); a literal label preferred to a pattern that also
-gives it (a guess); identities rounded (1 A and 1.00000000001 A collided, a cell
-lost); a spec's repeated condition refused (a spec that the runner accepts
-failed its view); a repeated condition's measurements placed by the report's
-order (merged shards reverse them, an erred repeat shifts them, and two
-evaluations under one label overflow them); a notice on the page of an
-incomplete join (a page that is wrong somewhere reads as right elsewhere). The
-page takes its natural height, as a document does, unless `--height` fixes one
-in which its panes scroll. Nothing that a check's actions read changes, so an
-edit of a view reruns no planning, pool or report. _Rejected:_ the block under
-test of the check's `dut` program (it waits on the layout's action); the report
-written in binary by its action as well (every report would rerun); results read
-from `bazel-bin` (a view of what an earlier build left); one target for both
-checks (a block without a layout has no check after it, and a view before layout
-would wait on one); requirements or reports read by a text-format reader of the
-view's own (a second parser of the files); the picture as an image (no net could
-be lit by a role); the layout as a link to its own page (the line's detail is
-where its reader asks what was measured).
+**A spec check's results are shown by `<block>_<pdk>_verification_view`, the
+results after layout beside those before it, and before layout alone by
+`<block>_<pdk>_prelayout_verification_view`, of a block without a layout one
+page under both names (`_verification_view` an alias), manual pages that open on
+a top row of their switches and the block's pill and a table of the spec's
+lines, a row a line with its conditions as dots on the line's own scale against
+its limit, whose detail (its conditions, its values across them, its samples,
+how it is measured) opens in a row under it; `<block>_<pdk>_bench_view` is the
+same view without results, nothing simulated. Each reads what its checks give a
+downstream rule, the reports' shards and the pool's extractions
+(`RunnerPoolInfo.extracted`), and their spec through the runner's own loading,
+conditions and scopes (`spec_fixtures`), its content a message of its own
+(ledare/view/spec, bench_view.proto).** A report's shards, its text, are
+compiled to binary by binary_proto's compiler of `ledare.SpecReport` and merged
+as the check's test merges them (the reading crate's `merges`); a cell is the
+measurement of its test's condition, the condition's index the runner's, by
+which a call is named, so that what the call returned, decoded by the types'
+descriptors, stands beside it; what the results rest on is in the words of the
+spec test and the tables (`words`). Each line is drawn on its own scale, as a
+designer reads a corner sweep against its limit, and the table puts the tightest
+line first by one rule in Rust that its header and the summary's "Tightest" read
+too (results.rs, `tightest_first`): the report's relative margin; of a margin in
+dB, which the report gives none of, the ratio that it stands for less 1, as the
+quantities' library converts a level of the judged field's dimension (20 log10
+of V/V, 10 log10 of W/W), which the page writes beside other lines' percentages
+as "≈ +6.7%", the margin itself still in dB; a line with neither after those
+with one, the reports unchanged; a matrix of lines by conditions as the opening
+view was rejected, as it buries that verdict in cells that mean nothing until
+one knows each line's limit. A line whose limit differs between its conditions
+is drawn on its margin, the limit at 0; after layout the figures are written in
+the unit of the line before it, so that both stand on one scale; an expectation
+of a test left out by `unsimulated` displays as "unsimulated" with its
+`BUILD.bazel` reason in its detail and under "What the results rest on", while
+one missing from the report for another reason remains "not checked", neither
+passed nor failed. The block under test of every view is the circuit from the
+block's schematic alone, with its parameters in binary and its merged
+requirements, compiled to binary by binary_proto's compiler, so a limit that
+reads `layout()` or `process()` has no value of the view's own; the verification
+views take the checks' figures for it from their reports. A view adds no layout
+of its own: the schematic check of a block with a layout reads its layout's
+cell, so its verification view depends on the layout's action through the check,
+and a block without one through nothing; a verification view of a block with a
+layout holds the layout viewer's fragment of its `name_<pdk>_gds_view` (its
+`fragment` output group, an action that only a build that asks for it runs),
+which a line that reads `layout()` shows under "Layout". The pages follow the
+layout viewer's fragment rules (layout_library.md, "A GDS file is shown by
+Ledare's unified layout viewer, ..."), and their style and script reach nothing
+of a view that they hold; each fixture's picture is the schematic view of its
+scene alone (schematics.md, "A view of a scene alone, ..."), of which the page
+places a copy where it shows the fixture, a measurement's roles its annotations;
+a net of a fixture that the block's port is on is the block's net of the port's
+name in the page's `ledare:select`, and what a fixture's view selects lights the
+roles that bind it; and a selector names what a page opens with (`--focus`, its
+hash: `results`, a line `test/label` and its condition `test/label@3`,
+`test/label@ss,125` or `test/label@worst`, `test:<test>` its heading open,
+`how:test/label` a line under "How it is measured", and `rest` with "What the
+results rest on" open). There is one view, with results or without: the bench
+and spec browser that stood behind "Bench and spec" (its Spec and Bench lists,
+its back and forward, a section of each test, expectation, fixture, measurement,
+DC state and activity) is gone, as the owner found it inconsistent with the
+results and hard to read, nearly all of it already in a line's detail. What only
+it showed moved: a test's description, its conditions in words and its measures
+to a "+" on the test's heading row, which opens them in place (tightest first,
+where no heading row is, an "about the test" disclosure in a line's detail); a
+fixture's description above its picture under "How it is measured", and each of
+its elements' values as one tag of the element on the picture with its role and
+the operating point's readings, its expression on hover; the measurements that
+no line reads and what sign-off assumes, its DC states, activities and the
+spec's reasons for declaring none, to two lists under "What the results rest
+on". A page without results (`<block>_<pdk>_bench_view`) is the same table of
+Line and Limit, its detail opening on "How it is measured". The browser's
+selectors name the nearest thing: `expect:` a line; `measurement:` and
+`fixture:` the first line in the spec's order that the measurement or the
+fixture measures, under "How it is measured"; `state:`, `activity:`, a DC
+state's or an activity's bare name, in the hash as in `--focus`, and `overview`
+`rest`; `list:spec` and `list:bench` `results`. What the browser showed of a
+limit is behind "where the limit comes from" in a line's detail, closed until
+opened: each bound as written and its value, the names that it reads, each with
+its formula and value, and a formula's own beneath it, down to requirements,
+parameters and the condition (`Name.names`); and its files and the nominal
+supply are a muted line under the header. Conditions that are a full product of
+two or more axes are a grid of two, corner by temperature where both are, each
+other axis a switch above it that opens at the line's worst and follows the
+chosen condition, and "Across conditions" draws the switches' slice, the other
+slices faint; other conditions are a list. A line's tabs stand on a row of their
+own above all that they switch. Every row of the table is one line: a test's or
+a line's name takes the width that the pane leaves it beside the other columns
+and a strip of 150 px, shortened in its middle past it and whole in the detail,
+as names broken at underscores made rows of up to four lines; while the pointer
+is on a shortened name it is written whole over its cell and as much of the next
+as it needs, wrapping at the frame's edge. The revealed name stays out of the
+table's layout and leaves pointer events to the cells underneath. The browser's
+hover text came late and small for a name that is what the row is about. The
+results table writes a row's shared unit once in a muted column after Margin,
+with an empty heading so it adds only its cell's padding. The Limit, Worst and
+Margin cells share that unit only where their written units match, prefix
+included. A cell in a different unit keeps it, and degrees and percent stay with
+their figures. A functional check leaves the unit cell empty. A limit that
+differs between conditions shows its range, "≥ 58.5 to 71.2", its statement on
+hover. _Rejected:_ repeating the unit in every cell, which gave the names less
+room on a narrow page. In the spec's order each test's name heads its lines in a
+muted row of its own and the table has no Test column; tightest first, a row is
+its line's name alone, its test on hover and after a name that two tests' lines
+share, and the Test column stands only where every name fits whole beside it, as
+measured from the names; where the browser lays the table out wider than its
+frame all the same, as bold figures and long units are wider than their
+characters' estimate, the names give up what it lacks, measured, in their middle
+(table.mjs, `fitTable`). Both the table's and the pane's widths are followed,
+including font changes, while height changes leave the names alone. A strip's
+forbidden side is a band of 14 px at any width, its limit that far inside the
+strip's edge, the values scaled into the room between; a value past its limit
+widens its band only as far as it lies, at its true place. A line of
+`each({...})` judges its own member: the view carries each member's key, value
+and measures (`EachMember`), its label made as the runner makes it (several.rs,
+`Expectations::new`), so that its claim, its figure, its limit, its snapshot and
+how it is measured are its member's, not guessed from the label's text. The page
+orders and picks every worst of a line's conditions by the report's own rule
+(ledare/spec/order.rs), which the page's data carries as each cell's rank
+(results.rs, `worst_first`): its grid's and its list's worst, the switches'
+markers, the strips' worst dot and the kept conditions, never ranked anew in the
+script; a margin is the headroom to the bound that applies, positive inside it.
+A report's line is of the spec's expectation whose label it is exactly, a
+literal's or a declared member's, or of the collection's pattern that gives it
+with a key that the collection has, which no file declares, read as the runner's
+evaluation reads every kind it reads across, the spec's formulas in place: a
+measure's result's collection in the pool's results, and the layout's coupling
+into a net in the pool's block under test (results.rs, `owner`,
+`collection_keys`), any key, the empty one too, as the runner labels a member of
+a map's empty key, and of a population each case's keys only as the runner reads
+them, every sample's result there and its keys alike, as it refuses the case at
+a missing or errored result or a differing key; a line of none, or of several, a
+literal's and a pattern's among them, says so, and why. A test's conditions are
+one of each recorded identity on the page, what the report can tell apart: the
+corner, the passive corner, the temperature, the supply (as the report records
+it, in V) and each axis of the block's own by its name, value and unit, and the
+sample, 0 of a test's condition (results.rs, `condition_identity`). Conditions
+equal in every field that the runner's `resolve` sets are one: their calls are
+the same requests, their results the same values. A condition that overlapping
+products state twice is one cell, stated twice, which its hover text and the
+detail say, and its calls are named by its first index in the runner's order
+(`Condition.indices`); conditions that differ in a field the report doesn't
+record, as two supply scales of one voltage do, are one cell too, never
+silently: it names what differs (`Condition.alike`), and their evaluations are
+listed as several. A line's measurements join their conditions by identity, in
+any order and from any shard, as the merge joins shards dealt round-robin in the
+order that it is given them; of one condition, measurements equal in every field
+the report records are one, as the doubles that one set of results gives are
+written whole, and ones that differ, as a literal label and an `each` member of
+one label give, are each kept, the cell the one that the report's own order
+ranks worst, the rest listed in the detail. A condition without a measurement of
+the line is unmeasured, with the report's error there. A label whose
+measurements the report keeps without a summary, of units that don't convert to
+one another, is still a line: each of its evaluations in its own unit, with its
+own limit and verdict on hover and in the detail, no worst, no rank and no
+strip, one of several in a cell never called the worst, failing where any fails
+(`Line.mixed`); and no figure of the page is written in a unit that it wasn't
+converted to (`in_unit`). The view's action fails on one thing alone, a
+measurement of no condition of its test, with the test, the line and the
+condition named, which no report of the build that made the view can hold, as a
+page silently wrong is the worst outcome. _Rejected:_ ordering a line's
+conditions by margin in the page (its worst contradicts the report's where
+relative margins rank otherwise); matching a label by its pattern's prefix and
+suffix (another expectation's literal label could be claimed); a key inferred
+from the label alone (a stray line claimed a key that the collection doesn't
+have); a literal label preferred to a pattern that also gives it (a guess);
+identities rounded (1 A and 1.00000000001 A collided, a cell lost); a spec's
+repeated condition refused (a spec that the runner accepts failed its view); a
+repeated condition's measurements placed by the report's order (merged shards
+reverse them, an erred repeat shifts them, and two evaluations under one label
+overflow them); a notice on the page of an incomplete join (a page that is wrong
+somewhere reads as right elsewhere). The page takes its natural height, as a
+document does, unless `--height` fixes one in which its panes scroll. Nothing
+that a check's actions read changes, so an edit of a view reruns no planning,
+pool or report. _Rejected:_ the block under test of the check's `dut` program
+(it waits on the layout's action); the report written in binary by its action as
+well (every report would rerun); results read from `bazel-bin` (a view of what
+an earlier build left); one target for both checks (a block without a layout has
+no check after it, and a view before layout would wait on one); requirements or
+reports read by a text-format reader of the view's own (a second parser of the
+files); the picture as an image (no net could be lit by a role); the layout as a
+link to its own page (the line's detail is where its reader asks what was
+measured).
 
-**Each bench and spec view target (`<block>_<pdk>_bench_view`,
-`<block>_<pdk>_prelayout_spec_view`, and `<block>_<pdk>_spec_view`) exposes its
-view alone in its `fragment` output group via a separate
-`LedareBenchViewFragment` action, and each spec view target exposes a page with
-saved curves beside figures in its `saved_curves` output group via
-`LedareBenchViewSavedCurves` (`--saved-curves`) and a page without the per-check
-size budget in its `all_curves` output group via `LedareBenchViewAllCurves`
-(`--all-curves`).** Keeping each in a separate action that runs only when
-`--output_groups=fragment`, `--output_groups=saved_curves`, or
-`--output_groups=all_curves` (or a downstream target) asks for it leaves the
-default `LedareBenchView` page action's inputs, arguments, and outputs
-untouched, while letting hosts such as `//ledare/view/tabs:tab_view` compose any
-block's bench or spec view alongside its schematic and layout fragments and
-letting a reader request `<name>_saved_curves.html` or `<name>_all_curves.html`
-beside the default page; on blocks without a layout, the `_spec_view` alias
-forwards all three output groups from `_prelayout_spec_view` (writing
-`<block>_<pdk>_prelayout_spec_view_fragment.html`,
-`<block>_<pdk>_prelayout_spec_view_saved_curves.html`, and
-`<block>_<pdk>_prelayout_spec_view_all_curves.html`). No separate output group
-is offered for combinations (`fragment` with `saved_curves` or `all_curves`, or
-`all_curves` with `saved_curves` — keeping raw saved vectors for every condition
-of a long-transient block would inflate the page enormously while rarely being
-needed beside type figures), while `--fragment`, `--saved-curves`, and
-`--all-curves` combine freely on the `bench_view` command line. _Rejected:_
-adding extra pages as outputs of `LedareBenchView` (would run them even when
-only the default standalone page is requested).
+**Each bench and verification view target (`<block>_<pdk>_bench_view`,
+`<block>_<pdk>_prelayout_verification_view`, and
+`<block>_<pdk>_verification_view`) exposes its view alone in its `fragment`
+output group via a separate `LedareBenchViewFragment` action, and each
+verification view target exposes a page with saved curves beside figures in its
+`saved_curves` output group via `LedareBenchViewSavedCurves` (`--saved-curves`)
+and a page without the per-check size budget in its `all_curves` output group
+via `LedareBenchViewAllCurves` (`--all-curves`).** Keeping each in a separate
+action that runs only when `--output_groups=fragment`,
+`--output_groups=saved_curves`, or `--output_groups=all_curves` (or a downstream
+target) asks for it leaves the default `LedareBenchView` page action's inputs,
+arguments, and outputs untouched, while letting hosts such as
+`//ledare/view/tabs:tab_view` compose any block's bench or verification view
+alongside its schematic and layout fragments and letting a reader request
+`<name>_saved_curves.html` or `<name>_all_curves.html` beside the default page;
+on blocks without a layout, the `_verification_view` alias forwards all three
+output groups from `_prelayout_verification_view` (writing
+`<block>_<pdk>_prelayout_verification_view_fragment.html`,
+`<block>_<pdk>_prelayout_verification_view_saved_curves.html`, and
+`<block>_<pdk>_prelayout_verification_view_all_curves.html`). No separate output
+group is offered for combinations (`fragment` with `saved_curves` or
+`all_curves`, or `all_curves` with `saved_curves` — keeping raw saved vectors
+for every condition of a long-transient block would inflate the page enormously
+while rarely being needed beside type figures), while `--fragment`,
+`--saved-curves`, and `--all-curves` combine freely on the `bench_view` command
+line. _Rejected:_ adding extra pages as outputs of `LedareBenchView` (would run
+them even when only the default standalone page is requested).
 
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it
@@ -4092,17 +4094,17 @@ view's `curves`, of each pool's last plan and results, which the view's actions
 alone take): each analysis that swept something, its plot's vectors, those that
 the measurement's roles name first, which know nothing of the type, so draw no
 limit and no reading. By default a page keeps saved curves only of calls whose
-type draws no figure (or a figure with no panels); `--saved-curves` (and a spec
-view target's `saved_curves` output group) keeps both. Where a call has a figure
-and its saved analyses were omitted on purpose (recorded per call in `cv.om`,
-distinct from calls that saved no vectors and from conditions dropped by
-`curves::BUDGET`), the "Figure | Saved vectors" switch stays and choosing "Saved
-vectors" shows one short sentence saying that the saved vectors were omitted to
-keep the page small and that the page can be built with them, with no command,
-target label or flag name (the program cannot reliably know how it was run);
-calls that saved no vectors get neither switch nor note. The former byte limit
-(`html::size_target`) counted the script and styles, so growth of the script
-removed saved curves silently without letting a reader know they existed.
+type draws no figure (or a figure with no panels); `--saved-curves` (and a
+verification view target's `saved_curves` output group) keeps both. Where a call
+has a figure and its saved analyses were omitted on purpose (recorded per call
+in `cv.om`, distinct from calls that saved no vectors and from conditions
+dropped by `curves::BUDGET`), the "Figure | Saved vectors" switch stays and
+choosing "Saved vectors" shows one short sentence saying that the saved vectors
+were omitted to keep the page small and that the page can be built with them,
+with no command, target label or flag name (the program cannot reliably know how
+it was run); calls that saved no vectors get neither switch nor note. The former
+byte limit (`html::size_target`) counted the script and styles, so growth of the
+script removed saved curves silently without letting a reader know they existed.
 _Rejected:_ a larger size limit (still drops curves silently as the script or a
 block grows); a limit that does not count the script (still a silent cutoff
 between blocks); always carrying both (inflates every default page with raw
@@ -4120,8 +4122,8 @@ only the `.raw` plot headers without decoding or thinning dropped vectors; with
 `--saved-curves`, saved vectors are embedded and charged against
 `curves::BUDGET` at their embedded JSON/base64 byte size (base64-encoded series
 and axes plus their call, analysis, and series JSON metadata, matching
-`results_html`). `--all-curves` (and a spec view target's `all_curves` output
-group) lifts that threshold so every condition keeps its curves, figures,
+`results_html`). `--all-curves` (and a verification view target's `all_curves`
+output group) lifts that threshold so every condition keeps its curves, figures,
 operating points, and per-member samples when a reader asks for them,
 independently of `--saved-curves` (with or without `--saved-curves`, nothing is
 trimmed). Once a check's embedded data passes 2 MB, it trims non-favoured
@@ -4419,15 +4421,15 @@ test's and the measurement's (a second account of what the plan did, beside its
 record); a card guessed as `x<part>` and `<part>` (a native diode, `dD1`, went
 unjoined); the nets inside the block of no dot (a net `M1.d` was dropped).
 
-**A spec view's drawings descend into the block under test and its children, as
-the schematic view's do: a fixture's block under test opens the block's own
-drawing, and the block's drawing, in "How it is measured" and under "Schematic",
-its drawn children's; the page holds each distinct drawn module once, and keeps
-where each drawing was left per line; each level shows what the page can
-truthfully say of it.** The owner's request of 2026-11-27: a bench often has
-little in it, and its block under test is what a reader opens next. The levels
-are the schematic view's of a scene alone (schematics.md, "A view of a scene
-alone opens the levels that its host holds once, ..."): the page's
+**A verification view's drawings descend into the block under test and its
+children, as the schematic view's do: a fixture's block under test opens the
+block's own drawing, and the block's drawing, in "How it is measured" and under
+"Schematic", its drawn children's; the page holds each distinct drawn module
+once, and keeps where each drawing was left per line; each level shows what the
+page can truthfully say of it.** The owner's request of 2026-11-27: a bench
+often has little in it, and its block under test is what a reader opens next.
+The levels are the schematic view's of a scene alone (schematics.md, "A view of
+a scene alone opens the levels that its host holds once, ..."): the page's
 `.schematic-views` holds the block's drawing and each distinct drawn module
 below it once (`BenchView.block_levels`), each fixture's view opens the first
 from its block under test, and the block's view under "Schematic" is that level
@@ -4498,9 +4500,9 @@ the block's devices').
 
 **The page's interaction is an Alpine component of the selection's state alone,
 its data plain objects outside it, a line's detail opening in a row under its
-own, one at a time, and the page a shadow host.** The spec view's fragment, as
-every view's, assumes that its host provides Alpine and never holds it; a page
-is the views' shared frame, `view_common::html::page_with_alpine`
+own, one at a time, and the page a shadow host.** The verification view's
+fragment, as every view's, assumes that its host provides Alpine and never holds
+it; a page is the views' shared frame, `view_common::html::page_with_alpine`
 (ledare/view/common), which provides it once after the fragments, so that the
 layout's view under "Layout" has its sidebar and inspector. The view's
 interaction is an Alpine component (component.mjs, `component`), its markup
@@ -4638,22 +4640,22 @@ document's observer alone sees nothing inside an outer shadow root (context.mjs,
 the browser's own focus between, its `aria-expanded` its detail's state, so that
 assistive technology follows.
 
-**The bench and spec views are shadow hosts, as the layout's and the schematic's
-views are (`view_common::html`): the host, `div.ledare-view.bench-view` of
-`--id`, holds an open declarative shadow root of the views' shared chrome, the
-view's stylesheet (bench_view.css) and its markup in `.shell`, and in its light
-DOM its data, the fixtures' and the layout's views and its script, bound to its
-host.** Its style scoped by its root's id kept the view's rules from reaching
-out, but nothing from reaching in: a host page's `table td` or `code` restyled
-its table and its code. The shadow root does both, so that one stylesheet, with
-no id in it, serves every view, and a page's views take one mechanism. Its
-script finds its host as theirs do (`findMountHost`, the host's binding where a
-host runs it inside a shadow root of its own) and works in the shadow root: its
-queries, its hover text, its keys, `scrollIntoView` and the copies of the
-fixtures' views, placed in its slots as before, each a shadow host of its own,
-whose `ledare:select` it reads by their ids in its shadow root; the hash stays
-the document's, and the whole-pixel padding is the host's. The host carries the
-height, where `--height` gives one, and a natural height is
+**The bench and verification views are shadow hosts, as the layout's and the
+schematic's views are (`view_common::html`): the host,
+`div.ledare-view.bench-view` of `--id`, holds an open declarative shadow root of
+the views' shared chrome, the view's stylesheet (bench_view.css) and its markup
+in `.shell`, and in its light DOM its data, the fixtures' and the layout's views
+and its script, bound to its host.** Its style scoped by its root's id kept the
+view's rules from reaching out, but nothing from reaching in: a host page's
+`table td` or `code` restyled its table and its code. The shadow root does both,
+so that one stylesheet, with no id in it, serves every view, and a page's views
+take one mechanism. Its script finds its host as theirs do (`findMountHost`, the
+host's binding where a host runs it inside a shadow root of its own) and works
+in the shadow root: its queries, its hover text, its keys, `scrollIntoView` and
+the copies of the fixtures' views, placed in its slots as before, each a shadow
+host of its own, whose `ledare:select` it reads by their ids in its shadow root;
+the hash stays the document's, and the whole-pixel padding is the host's. The
+host carries the height, where `--height` gives one, and a natural height is
 `:host([data-natural="1"])`; the shared chrome's `:host` tokens are the shadow
 root's. Without the script or Alpine, the server's lines show in the shadow root
 as written, as the declarative shadow root needs no script. _Rejected:_ the id
@@ -4662,9 +4664,9 @@ scoping (a host's rules reach in); a shadow root that the script alone attaches
 layout's in the shadow root as written (their scripts find their hosts from
 where they stand, which inside a shadow root no script can).
 
-**The spec view looks as the layout's and the schematic's views do, by their
-rules: its frame, panels, secondary tabs, chips, legend row and tokens are the
-views' shared chrome's (view_common's chrome.css), its plots the figure
+**The verification view looks as the layout's and the schematic's views do, by
+their rules: its frame, panels, secondary tabs, chips, legend row and tokens are
+the views' shared chrome's (view_common's chrome.css), its plots the figure
 renderer's (figure.css), its strips the strip widget's (strip.css), and a look
 that only another view had moves into the chrome, never copied.** Its table
 stands in the views' frame (`.frame`) flush with both inside edges. Its legend
@@ -4747,29 +4749,30 @@ never by swapping the host's children, as a view that morphed them in place kept
 an earlier condition's description to be drawn again. Its rules (figure.css,
 with the figures' inks) are under the host's class, `.lv-figure`, so they reach
 nothing else, and a view that draws figures adds them to its shadow root after
-the shared chrome (`view_figure::FIGURE_CSS`), as the spec view does; they ride
-in no chrome, so a view without figures carries none of them. The renderer
-builds on the views' shared modules (ledare/view/common: the element builder and
-the writing of numbers), which know nothing of it. What is a view's own stays in
-the code that fills in the description: of the spec view, a line's limit and its
-sibling's, the chosen condition highlighted, the others faint, the other stage
-dashed, which conditions keep curves, and whether "how this is read" first
-opens. The spec view's plots became descriptions without a pixel of change,
-measured on four blocks' pages at 728 px, dark and light. _Rejected:_ a plotting
-library (a dependency in every page for what a few hundred lines draw, in a look
-that isn't the chrome's, and zoom on its terms); each view its own plot code
-(the next view would copy the spec view's, and zoom would be written once per
-copy); a description that holds callbacks (a Rust writer could not emit it, and
-the renderer could not draw it again at another range without calling back into
-the view); a shared x axis as a flag over each panel's own (their units and
-frames could differ); a left margin from the tick labels (the spec view's tabs
-align figures whose labels differ, and the page would change); one stroke colour
-for all curves on a panel (multi-curve panels such as differential outputs and
-gate drives could not be told apart); whole-viewport hover pinned to the first
-curve (left every other curve on a multi-curve panel inaccessible and showed a
-reading in empty space); placing the dot at the pointer's x and judging
-proximity by vertical distance alone (leaves steep edges unreachable unless the
-pointer sits directly on the edge).
+the shared chrome (`view_figure::FIGURE_CSS`), as the verification view does;
+they ride in no chrome, so a view without figures carries none of them. The
+renderer builds on the views' shared modules (ledare/view/common: the element
+builder and the writing of numbers), which know nothing of it. What is a view's
+own stays in the code that fills in the description: of the verification view, a
+line's limit and its sibling's, the chosen condition highlighted, the others
+faint, the other stage dashed, which conditions keep curves, and whether "how
+this is read" first opens. The verification view's plots became descriptions
+without a pixel of change, measured on four blocks' pages at 728 px, dark and
+light. _Rejected:_ a plotting library (a dependency in every page for what a few
+hundred lines draw, in a look that isn't the chrome's, and zoom on its terms);
+each view its own plot code (the next view would copy the verification view's,
+and zoom would be written once per copy); a description that holds callbacks (a
+Rust writer could not emit it, and the renderer could not draw it again at
+another range without calling back into the view); a shared x axis as a flag
+over each panel's own (their units and frames could differ); a left margin from
+the tick labels (the verification view's tabs align figures whose labels differ,
+and the page would change); one stroke colour for all curves on a panel
+(multi-curve panels such as differential outputs and gate drives could not be
+told apart); whole-viewport hover pinned to the first curve (left every other
+curve on a multi-curve panel inaccessible and showed a reading in empty space);
+placing the dot at the pointer's x and judging proximity by vertical distance
+alone (leaves steep edges unreachable unless the pointer sits directly on the
+edge).
 
 **Every figure zooms and pans in the figure renderer, as the schematic and
 layout views do: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about the
@@ -4846,24 +4849,24 @@ intent: following the new condition's opening range while still opened, staying
 on the whole range after "show all", or keeping a manual zoom cut to the new
 domains and their limits (and a `redraw` at the current range preserves each
 axis's intent). A touch zooms nothing: it does on a figure what it does anywhere
-on the page, scrolling it or pinching it, as the spec view's own rule is, since
-a figure that took two fingers swallowed a two-finger scroll of the page.
-_Rejected:_ a touchscreen's pinch (the owner never asked for it, and it took the
-page's scroll); always zooming both axes on a drag (a time or frequency axis and
-a voltage or gain axis rarely want the same zoom); a modifier key for one-axis
-drag (not discoverable, and an extra chord to learn); a pure angle threshold
-alone (fickle on short drags and too wide on long drags over low stacked
-panels); a pure pixel band alone (too tight on long trackpad swipes across wide
-panels, and misclassifies short diagonal drags); vertical guide stems above and
-below the dragged panel's rectangle on a shared x axis (panel titles already
-break the vertical lines between panels, and protruding stems blur the
-distinction between a two-axis box and an x-only band); panning by dragging (the
-drag is zoom's, and a scroller pans with the platform's own inertia and hand-off
-to the page); the plot scaled as a picture (its lines, labels and ticks would
-grow with it, and nothing past the domains' samples could be drawn again); a
-modifier to pan (a gesture to learn, where scrolling already pans everything
-else on the page); a slight zoom snapped back to the domains (a slow pinch's
-small steps were each dropped).
+on the page, scrolling it or pinching it, as the verification view's own rule
+is, since a figure that took two fingers swallowed a two-finger scroll of the
+page. _Rejected:_ a touchscreen's pinch (the owner never asked for it, and it
+took the page's scroll); always zooming both axes on a drag (a time or frequency
+axis and a voltage or gain axis rarely want the same zoom); a modifier key for
+one-axis drag (not discoverable, and an extra chord to learn); a pure angle
+threshold alone (fickle on short drags and too wide on long drags over low
+stacked panels); a pure pixel band alone (too tight on long trackpad swipes
+across wide panels, and misclassifies short diagonal drags); vertical guide
+stems above and below the dragged panel's rectangle on a shared x axis (panel
+titles already break the vertical lines between panels, and protruding stems
+blur the distinction between a two-axis box and an x-only band); panning by
+dragging (the drag is zoom's, and a scroller pans with the platform's own
+inertia and hand-off to the page); the plot scaled as a picture (its lines,
+labels and ticks would grow with it, and nothing past the domains' samples could
+be drawn again); a modifier to pan (a gesture to learn, where scrolling already
+pans everything else on the page); a slight zoom snapped back to the domains (a
+slow pinch's small steps were each dropped).
 
 **In-cell strips of every view are drawn by the shared widget from a plain-data
 description.** A view says what a table row's horizontal strip shows, and the
@@ -4914,62 +4917,63 @@ dot is clicked, checks `isPickClick(event)` to skip its own row click without
 inspecting strip DOM while letting the raw click keep propagating to page-level
 handlers, and lets its chrome display the widget's `data-tip` hover texts
 unchanged. The widget builds on `ledare/view/common`, which knows nothing of it,
-nor does `figure`. What stays in the spec view (`ledare/view/spec/js/strip.mjs`)
-is filling a description from a spec row (value, margin or holds mode, stage
-comparison, Monte Carlo estimate stretch, hover words) and driving `setPick`
-from the selection; its strip rules live in `strip.css` rather than
-`bench_view.css`. A view may ask for the strip by keyboard (`keyboard: true` in
-the description, off unless asked, so that a strip that is only drawn, as a
-legend's example, has the DOM that it had): the strip is then one control, not
-one for each of its dots, of which a row may have hundreds; a tab stop of its
-own, or, where the view says so (`tabStop: false`), one that the view alone
-gives the focus. Inside it Left, Right, Home and End move over its dots and
-tipped marks in the order of their places on the scale, which is also the order
-that it tells assistive technology (`aria-posinset`), the current one named
-through `aria-activedescendant` while the focus stays on the strip, so that
-redrawing its dots never drops the focus; it is entered at its picked dot where
-it has one; Enter or Space picks a pickable dot with the event and detail of a
-click, and does nothing on a mark; Up and Down are left to the view; Left at the
-first stop and Escape tell the view that the reader leaves it
-(`ledare:strip-exit`); and the current stop's tip is sent to the view as an
+nor does `figure`. What stays in the verification view
+(`ledare/view/spec/js/strip.mjs`) is filling a description from a spec row
+(value, margin or holds mode, stage comparison, Monte Carlo estimate stretch,
+hover words) and driving `setPick` from the selection; its strip rules live in
+`strip.css` rather than `bench_view.css`. A view may ask for the strip by
+keyboard (`keyboard: true` in the description, off unless asked, so that a strip
+that is only drawn, as a legend's example, has the DOM that it had): the strip
+is then one control, not one for each of its dots, of which a row may have
+hundreds; a tab stop of its own, or, where the view says so (`tabStop: false`),
+one that the view alone gives the focus. Inside it Left, Right, Home and End
+move over its dots and tipped marks in the order of their places on the scale,
+which is also the order that it tells assistive technology (`aria-posinset`),
+the current one named through `aria-activedescendant` while the focus stays on
+the strip, so that redrawing its dots never drops the focus; it is entered at
+its picked dot where it has one; Enter or Space picks a pickable dot with the
+event and detail of a click, and does nothing on a mark; Up and Down are left to
+the view; Left at the first stop and Escape tell the view that the reader leaves
+it (`ledare:strip-exit`); and the current stop's tip is sent to the view as an
 event (`ledare:strip-tip`), as the tip's layer is the view's and the widget
 knows no view, a strip that is scrolled out of view coming back into view first.
 A pointer is as it was: a press of any button on a dot neither enters the
 strip's keys nor leaves a keyboard's focus ring anywhere. Both views' tables are
-one tab stop, a row's disclosure (the sign-off view's as it was; the spec view's
-from the page's load now, where no row was a stop until one had the focus, and
-with Home and End between its rows, as the sign-off view has): Right on it
-enters the row's strip, Left at the strip's first stop and Escape come back to
-it, Up and Down go to the rows beside it from inside the strip too, and Tab
-leaves the table from a strip as from its row; the disclosure of a row with such
-a strip says so to assistive technology (the user's decision of 2026-11-28, that
-a mark's and a dot's tip be readable without a pointer). _Rejected:_ a tab stop
-for each dot (hundreds a row); a tab stop for each row's strip (forty stops
-across a table, for rows that the reader never moved to: built first, and found
-heavy in review); the focus moved onto the dots (a redraw would drop it, and
-Escape would have to move it back); the widget showing its own tip (a second tip
-layer beside each view's); a strip implementation per view (the sign-off view
-would copy the spec view's scale, hatching and dot styles and the two would
-drift); the strip as a kind of figure in `ledare/view/common/figure` (an in-cell
-strip is a 22 px HTML bar positioned by CSS `calc()` across a fluid table cell
-with no SVG axes, ticks, legend or crosshair, whereas figures are multi-panel
-SVGs, so merging them would couple unrelated renderers and stylesheets); a
-custom element with a shadow root per strip (the global `customElements`
-registry is shared across the document and collides when several bundled view
-fragments coexist on one page, tooltips via `data-tip` and pick marking would
-have to cross a nested shadow boundary, and because every view is already a
-shadow host, a nested shadow root per table cell would only shield a strip from
-its own view's stylesheet, whereas `.lv-strip` scoping already keeps the strip's
-rules out of the view and each view's stylesheet is authored in this repository
-to stay clear of `.lv-strip`); stopping raw click propagation inside the widget
-(hides dot clicks from outside-click handlers on the host page); views querying
-`.dot` elements or view-specific `data-*` attributes inside a strip (couples
-callers to internal DOM and breaks opaque ids for other views).
+one tab stop, a row's disclosure (the sign-off view's as it was; the
+verification view's from the page's load now, where no row was a stop until one
+had the focus, and with Home and End between its rows, as the sign-off view
+has): Right on it enters the row's strip, Left at the strip's first stop and
+Escape come back to it, Up and Down go to the rows beside it from inside the
+strip too, and Tab leaves the table from a strip as from its row; the disclosure
+of a row with such a strip says so to assistive technology (the user's decision
+of 2026-11-28, that a mark's and a dot's tip be readable without a pointer).
+_Rejected:_ a tab stop for each dot (hundreds a row); a tab stop for each row's
+strip (forty stops across a table, for rows that the reader never moved to:
+built first, and found heavy in review); the focus moved onto the dots (a redraw
+would drop it, and Escape would have to move it back); the widget showing its
+own tip (a second tip layer beside each view's); a strip implementation per view
+(the sign-off view would copy the verification view's scale, hatching and dot
+styles and the two would drift); the strip as a kind of figure in
+`ledare/view/common/figure` (an in-cell strip is a 22 px HTML bar positioned by
+CSS `calc()` across a fluid table cell with no SVG axes, ticks, legend or
+crosshair, whereas figures are multi-panel SVGs, so merging them would couple
+unrelated renderers and stylesheets); a custom element with a shadow root per
+strip (the global `customElements` registry is shared across the document and
+collides when several bundled view fragments coexist on one page, tooltips via
+`data-tip` and pick marking would have to cross a nested shadow boundary, and
+because every view is already a shadow host, a nested shadow root per table cell
+would only shield a strip from its own view's stylesheet, whereas `.lv-strip`
+scoping already keeps the strip's rules out of the view and each view's
+stylesheet is authored in this repository to stay clear of `.lv-strip`);
+stopping raw click propagation inside the widget (hides dot clicks from
+outside-click handlers on the host page); views querying `.dot` elements or
+view-specific `data-*` attributes inside a strip (couples callers to internal
+DOM and breaks opaque ids for other views).
 
-**What the spec view defers: a bench shown on its own, all of a block's fixtures
-without going through a line, which the owner deferred.** A bench shown on its
-own, all of a block's fixtures without going through a line, is not there: the
-owner deferred it.
+**What the verification view defers: a bench shown on its own, all of a block's
+fixtures without going through a line, which the owner deferred.** A bench shown
+on its own, all of a block's fixtures without going through a line, is not
+there: the owner deferred it.
 
 **The runner's pool is the Python pool's rounds, on the Python pool's merge,
 round copy and solver actions: each round, the runner writes each type's calls,
@@ -5065,8 +5069,8 @@ a plot, so that a report that records it is the same wherever it is made; a
 plot's file that won't open or map is the machine's. A type's program reads
 neither a PDK's coefficients nor a session's plots ("A measurement type is a
 program of its own, ..."), so both checks and decoding are the runner's; the
-spec views' curves (`ledare/view/spec/curves.rs`) read each analysis's plot
-directly via `results::analysis_plots`. *Rejected:* the read-back held in a
+verification views' curves (`ledare/view/spec/curves.rs`) read each analysis's
+plot directly via `results::analysis_plots`. *Rejected:* the read-back held in a
 Python program of the framework's beside the types' (a Python start each round,
 for arithmetic); held after the extraction (a type would read results that its
 netlist's stress didn't give).

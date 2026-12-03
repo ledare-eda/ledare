@@ -3471,53 +3471,53 @@ py_test(
 # (ota_sky130A_postlayout_report_text_test reads the one after layout) and
 # whose solver actions the shared cache holds.
 filegroup(
-    name = "ota_prelayout_spec_view_data",
+    name = "ota_prelayout_verification_view_data",
     testonly = True,
-    srcs = ["//blocks/ota:ota_sky130A_prelayout_spec_view"],
+    srcs = ["//blocks/ota:ota_sky130A_prelayout_verification_view"],
     output_group = "data",
 )
 
 # The Miller OTA's view after layout, whose `each({...})` lines each judge
 # one member, which the test holds to the report.
 filegroup(
-    name = "miller_ota_spec_view_data",
+    name = "miller_ota_verification_view_data",
     testonly = True,
-    srcs = ["//blocks/miller_ota:miller_ota_sky130A_spec_view"],
+    srcs = ["//blocks/miller_ota:miller_ota_sky130A_verification_view"],
     output_group = "data",
 )
 
 filegroup(
-    name = "ota_spec_view_data",
+    name = "ota_verification_view_data",
     testonly = True,
-    srcs = ["//blocks/ota:ota_sky130A_spec_view"],
+    srcs = ["//blocks/ota:ota_sky130A_verification_view"],
     output_group = "data",
 )
 
 filegroup(
-    name = "ota_prelayout_spec_view_fragment",
+    name = "ota_prelayout_verification_view_fragment",
     testonly = True,
-    srcs = ["//blocks/ota:ota_sky130A_prelayout_spec_view"],
+    srcs = ["//blocks/ota:ota_sky130A_prelayout_verification_view"],
     output_group = "fragment",
 )
 
 filegroup(
-    name = "ota_spec_view_fragment",
+    name = "ota_verification_view_fragment",
     testonly = True,
-    srcs = ["//blocks/ota:ota_sky130A_spec_view"],
+    srcs = ["//blocks/ota:ota_sky130A_verification_view"],
     output_group = "fragment",
 )
 
 filegroup(
-    name = "ota_spec_view_saved_curves",
+    name = "ota_verification_view_saved_curves",
     testonly = True,
-    srcs = ["//blocks/ota:ota_sky130A_spec_view"],
+    srcs = ["//blocks/ota:ota_sky130A_verification_view"],
     output_group = "saved_curves",
 )
 
 filegroup(
-    name = "miller_ota_spec_view_fragment",
+    name = "miller_ota_verification_view_fragment",
     testonly = True,
-    srcs = ["//blocks/miller_ota:miller_ota_sky130A_spec_view"],
+    srcs = ["//blocks/miller_ota:miller_ota_sky130A_verification_view"],
     output_group = "fragment",
 )
 
@@ -3526,34 +3526,34 @@ py_test(
     size = "small",
     srcs = ["spec_view_blocks_test.py"],
     args = [
-        "prelayout_view=$(rlocationpath :ota_prelayout_spec_view_data)",
-        "prelayout_page=$(rlocationpath //blocks/ota:ota_sky130A_prelayout_spec_view)",
-        "prelayout_fragment=$(rlocationpath :ota_prelayout_spec_view_fragment)",
+        "prelayout_view=$(rlocationpath :ota_prelayout_verification_view_data)",
+        "prelayout_page=$(rlocationpath //blocks/ota:ota_sky130A_prelayout_verification_view)",
+        "prelayout_fragment=$(rlocationpath :ota_prelayout_verification_view_fragment)",
         "report=$(rlocationpaths //blocks/ota:ota_sky130A_report)",
-        "view=$(rlocationpath :ota_spec_view_data)",
-        "page=$(rlocationpath //blocks/ota:ota_sky130A_spec_view)",
-        "fragment=$(rlocationpath :ota_spec_view_fragment)",
-        "saved_curves=$(rlocationpath :ota_spec_view_saved_curves)",
+        "view=$(rlocationpath :ota_verification_view_data)",
+        "page=$(rlocationpath //blocks/ota:ota_sky130A_verification_view)",
+        "fragment=$(rlocationpath :ota_verification_view_fragment)",
+        "saved_curves=$(rlocationpath :ota_verification_view_saved_curves)",
         "postlayout_report=$(rlocationpaths //blocks/ota:ota_sky130A_postlayout_report)",
-        "miller_view=$(rlocationpath :miller_ota_spec_view_data)",
-        "miller_page=$(rlocationpath //blocks/miller_ota:miller_ota_sky130A_spec_view)",
-        "miller_fragment=$(rlocationpath :miller_ota_spec_view_fragment)",
+        "miller_view=$(rlocationpath :miller_ota_verification_view_data)",
+        "miller_page=$(rlocationpath //blocks/miller_ota:miller_ota_sky130A_verification_view)",
+        "miller_fragment=$(rlocationpath :miller_ota_verification_view_fragment)",
         "miller_report=$(rlocationpaths //blocks/miller_ota:miller_ota_sky130A_postlayout_report)",
     ],
     data = [
-        ":miller_ota_spec_view_data",
-        ":miller_ota_spec_view_fragment",
-        ":ota_prelayout_spec_view_data",
-        ":ota_prelayout_spec_view_fragment",
-        ":ota_spec_view_data",
-        ":ota_spec_view_fragment",
-        ":ota_spec_view_saved_curves",
+        ":miller_ota_verification_view_data",
+        ":miller_ota_verification_view_fragment",
+        ":ota_prelayout_verification_view_data",
+        ":ota_prelayout_verification_view_fragment",
+        ":ota_verification_view_data",
+        ":ota_verification_view_fragment",
+        ":ota_verification_view_saved_curves",
         "//blocks/miller_ota:miller_ota_sky130A_postlayout_report",
-        "//blocks/miller_ota:miller_ota_sky130A_spec_view",
+        "//blocks/miller_ota:miller_ota_sky130A_verification_view",
         "//blocks/ota:ota_sky130A_postlayout_report",
-        "//blocks/ota:ota_sky130A_prelayout_spec_view",
+        "//blocks/ota:ota_sky130A_prelayout_verification_view",
         "//blocks/ota:ota_sky130A_report",
-        "//blocks/ota:ota_sky130A_spec_view",
+        "//blocks/ota:ota_sky130A_verification_view",
     ],
     python_version = PYTHON_VERSION,
     deps = [
@@ -3609,9 +3609,9 @@ filegroup(
 )
 
 filegroup(
-    name = "inverter_spec_view_fragment",
+    name = "inverter_verification_view_fragment",
     testonly = True,
-    srcs = ["//blocks/inverter:inverter_sky130A_spec_view"],
+    srcs = ["//blocks/inverter:inverter_sky130A_verification_view"],
     output_group = "fragment",
 )
 
@@ -3643,11 +3643,11 @@ py_test(
         "parameters=$(rlocationpath :miller_ota_parameters_view_fragment)",
         "schematic=$(rlocationpath :miller_ota_schematic_view_fragment)",
         "layout=$(rlocationpath :miller_ota_view_fragment)",
-        "spec=$(rlocationpath :miller_ota_spec_view_fragment)",
+        "spec=$(rlocationpath :miller_ota_verification_view_fragment)",
         "inv_parameters=$(rlocationpath :inverter_parameters_view_fragment)",
         "inv_schematic=$(rlocationpath :inverter_schematic_view_fragment)",
         "inv_layout=$(rlocationpath :inverter_view_fragment)",
-        "inv_spec=$(rlocationpath :inverter_spec_view_fragment)",
+        "inv_spec=$(rlocationpath :inverter_verification_view_fragment)",
         "inv_signoff=$(rlocationpath :inverter_signoff_view_fragment)",
         "inv_info_view=$(rlocationpath //blocks/inverter:inverter_sky130A_info_view)",
         "inv_info_view_fragment=$(rlocationpath :inverter_info_view_fragment)",
@@ -3657,11 +3657,11 @@ py_test(
         ":inverter_parameters_view_fragment",
         ":inverter_schematic_view_fragment",
         ":inverter_signoff_view_fragment",
-        ":inverter_spec_view_fragment",
+        ":inverter_verification_view_fragment",
         ":inverter_view_fragment",
         ":miller_ota_parameters_view_fragment",
         ":miller_ota_schematic_view_fragment",
-        ":miller_ota_spec_view_fragment",
+        ":miller_ota_verification_view_fragment",
         ":miller_ota_view_fragment",
         "//blocks/inverter:inverter_sky130A_info_view",
         "//ledare/view/tabs:tab_view",
@@ -3686,7 +3686,7 @@ layout_action_test(
         "--tab=Parameters & Requirements": "blocks/strongarm/strongarm_four_tracks_sky130A_parameters_view_fragment.html",
         "--tab=Schematic": "blocks/strongarm/strongarm_four_tracks_sky130A_info_view_schematic_fragment.html",
         "--tab=Signoff": "blocks/strongarm/strongarm_four_tracks_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "blocks/strongarm/strongarm_four_tracks_sky130A_spec_view_fragment.html",
+        "--tab=Spec": "blocks/strongarm/strongarm_four_tracks_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3705,7 +3705,7 @@ layout_action_test(
         "--tab=Layout": "blocks/voltage_divider/voltage_divider_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "blocks/voltage_divider/voltage_divider_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "blocks/voltage_divider/voltage_divider_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "blocks/voltage_divider/voltage_divider_sky130A_spec_view_fragment.html",
+        "--tab=Spec": "blocks/voltage_divider/voltage_divider_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3724,7 +3724,7 @@ layout_action_test(
         "--tab=Layout": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_spec_view_fragment.html",
+        "--tab=Spec": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3823,16 +3823,16 @@ rust_test(
     ],
 )
 
-# Spec and bench view actions pass `--unsimulated=<kind>|<why>` to
+# Verification and bench view actions pass `--unsimulated=<kind>|<why>` to
 # LedareBenchView, LedareBenchViewFragment, and LedareBenchViewSavedCurves
 # when the target sets `unsimulated`, and omit it otherwise.
 spec_view_actions_test(
-    name = "strongarm_four_tracks_sky130A_spec_view_actions_test",
+    name = "strongarm_four_tracks_sky130A_verification_view_actions_test",
     expected_unsimulated_kinds = [
         "gradients",
         "monte_carlo",
     ],
-    target_under_test = "//blocks/strongarm:strongarm_four_tracks_sky130A_spec_view",
+    target_under_test = "//blocks/strongarm:strongarm_four_tracks_sky130A_verification_view",
 )
 
 spec_view_actions_test(
@@ -3846,8 +3846,8 @@ spec_view_actions_test(
 )
 
 spec_view_actions_test(
-    name = "strongarm_sky130A_spec_view_actions_test",
-    target_under_test = "//blocks/strongarm:strongarm_sky130A_spec_view",
+    name = "strongarm_sky130A_verification_view_actions_test",
+    target_under_test = "//blocks/strongarm:strongarm_sky130A_verification_view",
 )
 
 # First-round `Requests` of real schematic and post-layout pools (built by
