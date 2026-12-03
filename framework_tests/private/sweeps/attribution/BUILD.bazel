@@ -5,7 +5,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
-# How a sweep's reader attributes each failure (proposals/bazel_sweeps.md,
+# How a sweep's reader attributes each failure (proposals/done/bazel_sweeps.md,
 # "The table"), which check.sh shows by hand on the sweeps of
 # fixture/fixture.bazel, whose reports fail by stand-ins: no test can run a
 # build. Their package is the script's for its run alone, so that no

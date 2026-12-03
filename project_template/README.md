@@ -94,7 +94,10 @@ take several minutes; subsequent builds reuse the Bazel cache.
 The agent will create a set of files, several in Ledare-specific formats (such
 as `.schi`, `.stk`, `.bench`, and `.spec`). You can ask the agent about the
 purpose, format, and contents of each file, as well as questions about Ledare's
-design, layout checks, parameter sweeps, and capabilities.
+design, layout checks, parameter sweeps, and capabilities. A sweep
+(`ledare_sweep`) can live in any package of the project, for instance under
+`scratch/`, which `.gitignore` ignores, and needs no setting beyond
+`.bazelrc`'s.
 
 ## Formatting and linting
 

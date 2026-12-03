@@ -5,7 +5,7 @@
 //! and its counts (ledare/sweep/sweep_test.py's `TableTest`, and the
 //! columns and counts of its `ElectromigrationTest`, `PoolChecksTest` and
 //! `SignoffTest`), recorded from the Python before it went
-//! (proposals/bazel_sweeps.md, step 3): each record that a case rendered,
+//! (proposals/done/bazel_sweeps.md, step 3): each record that a case rendered,
 //! with the table that sweep.py's `table` wrote of it, which this crate's
 //! renderer writes byte for byte; each column that a case read of a report,
 //! in the table of one variant that holds it; each quantity's words; and

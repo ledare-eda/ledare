@@ -1315,30 +1315,30 @@ execution platform; not the pool, its stage, its block, its package or the
 configuration that names the stage. A session that one pool simulated is then a
 disk or remote cache hit, or deduplicated in flight, for every pool, stage,
 block and branch that asks for it (the lead's decision 6 of
-proposals/bazel_sweeps.md, its Decision 1, option B). The kernel and the copies
-of the models reach the solver target from the round, which its pool's rule
-gives them (`_SessionsInfo`), in the build's configuration, so that no round's
-setting reaches the exec configuration that builds the kernel, which a Starlark
-flag otherwise does, and the kernel, the models and the solver target's other
-inputs are built once (the lead's decision 7, the effect of the forwarding rules
-that it chose, without a target of their own). The pool's later rounds, its
-readers and its reports read each stage's results where the solver target wrote
-them, in the configuration of the stage's round, through `<pool>_results_<n>`,
-which also removes their stale results ("Stale results are removed ..."); the
-pool keeps its name and every other path, so its first round's actions kept
-their keys when the solver moved. An aspect that follows every attribute visits
-the solver target in each round's configuration, so what such an aspect depends
-on itself is entered with `which` reset: the inventory of judging libraries,
-which `no_judging_test`'s aspect reads, configured the judging libraries'
-dependencies again in each round's configuration, 179,273 targets for the
-inverter's package where main configured 69,977, and the whole repository's
-analysis ran out of a 15.5 GB heap, where with it the repository analyses with
-710 MB retained, 69 MB more than before. The two lines are a project's choice
-(project_template/.bazelrc carries them commented out, as they act on the
-project's own actions that opt into path mapping too): without them a session is
-keyed by its round's configuration, correct, and simulated again in each pool
-and stage that asks for it. Path mapping needs a sandboxed or remote spawn
-(`--spawn_strategy=local` fails a `LedareSimulate`), and the flag is
+proposals/done/bazel_sweeps.md, its Decision 1, option B). The kernel and the
+copies of the models reach the solver target from the round, which its pool's
+rule gives them (`_SessionsInfo`), in the build's configuration, so that no
+round's setting reaches the exec configuration that builds the kernel, which a
+Starlark flag otherwise does, and the kernel, the models and the solver target's
+other inputs are built once (the lead's decision 7, the effect of the forwarding
+rules that it chose, without a target of their own). The pool's later rounds,
+its readers and its reports read each stage's results where the solver target
+wrote them, in the configuration of the stage's round, through
+`<pool>_results_<n>`, which also removes their stale results ("Stale results are
+removed ..."); the pool keeps its name and every other path, so its first
+round's actions kept their keys when the solver moved. An aspect that follows
+every attribute visits the solver target in each round's configuration, so what
+such an aspect depends on itself is entered with `which` reset: the inventory of
+judging libraries, which `no_judging_test`'s aspect reads, configured the
+judging libraries' dependencies again in each round's configuration, 179,273
+targets for the inverter's package where main configured 69,977, and the whole
+repository's analysis ran out of a 15.5 GB heap, where with it the repository
+analyses with 710 MB retained, 69 MB more than before. The two lines are a
+project's choice (project_template/.bazelrc carries them commented out, as they
+act on the project's own actions that opt into path mapping too): without them a
+session is keyed by its round's configuration, correct, and simulated again in
+each pool and stage that asks for it. Path mapping needs a sandboxed or remote
+spawn (`--spawn_strategy=local` fails a `LedareSimulate`), and the flag is
 experimental: //ledare/sim/sessions/sharing_test, in `bazel test //...`, holds
 that two pools' sessions of one request, at stage 0 and at stage 1, have one key
 where the build maps paths, by a stand-in for the kernel that writes its command
@@ -1392,7 +1392,7 @@ counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
 check's two, the hot carrier check's one). //ledare/tests/scheduling_test's
 five-stage block, a variant of it and a variant of that variant each plan six
 rounds and solve five stages, and variants that state four and none fail to
-analyse, saying so (the lead's decision 5 of proposals/bazel_sweeps.md).
+analyse, saying so (the lead's decision 5 of proposals/done/bazel_sweeps.md).
 *Rejected:* the stages walked at analysis through the block's provider (it needs
 Bazel's dormant dependencies, `--experimental_dormant_deps`, a flag that every
 adopting project would set, and an experimental API may change in any release);

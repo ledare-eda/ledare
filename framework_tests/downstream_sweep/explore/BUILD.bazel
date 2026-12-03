@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@ledare//ledare/sweep:sweep.bzl", "grid", "ledare_sweep")
+
+# The module's inverter's widths on gf180mcuD, from a package of no special
+# name: a 2 x 2 grid of NMOS and PMOS widths, each variant checked through
+# layout as the block is, its delay and area tests alone.
+ledare_sweep(
+    name = "widths",
+    block = "//gates:inverter",
+    pdk = "gf180mcuD",
+    tests = [
+        "test_area",
+        "test_delay",
+    ],
+    variants = grid(
+        wn = [
+            {"um": 1.0},
+            {"um": 1.2},
+        ],
+        wp = [
+            {"um": 2.5},
+            {"um": 3.0},
+        ],
+    ),
+)

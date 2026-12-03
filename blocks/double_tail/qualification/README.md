@@ -279,8 +279,8 @@ mismatch; they don't qualify Monte Carlo or gradients), each its run's `--tests`
 supply, `test_decisions` and `test_late_clkb`, of `switches_sky130A.txtpb`'s
 `one_finger` with either layout and its `base` with the authored construction).
 The sweep files and the sweep went with the in-process sweep
-(proposals/bazel_sweeps.md, step 3); git keeps them, and the figures here are of
-their runs, on the dates given. To check the points again, write a
+(proposals/done/bazel_sweeps.md, step 3); git keeps them, and the figures here
+are of their runs, on the dates given. To check the points again, write a
 `ledare_sweep` of them, of `double_tail` or of `double_tail_procedural`, with
 its `tests`, in a package of your own ([Sweeps](../../../docs/sweeps.md)). A
 completed sweep can contain failed expectations or errors; read its record.

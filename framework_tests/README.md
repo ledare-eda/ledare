@@ -18,6 +18,16 @@ types, a symbolic macro of the package's own that wraps `ledare_block` and
 (`//blocks/buck_stage`, `//blocks/current_mirror`, `//blocks/dac_comparator` and
 `//blocks/rc_lowpass`) directly guard Ledare's public block-authoring surface.
 
+[`downstream_sweep/`](downstream_sweep/check.sh) is a module that uses Ledare,
+which `.bazelignore` keeps out of this workspace's packages, as no test of this
+workspace can build another module: `check.sh`, run by hand, makes it from
+`project_template/` as the template's quick start does, with Ledare by a
+`local_path_override` to the checkout, and builds its block, a copy of the
+inverter (`gates`), and a sweep of it from a package of no special name
+(`explore`), whose table it reads, and holds a sweep of it at the package path
+and name of one of Ledare's that would place that sweep's child variant to its
+refusal.
+
 Tests in [`private/spec_format/`](private/spec_format/BUILD.bazel) exercise
 `//ledare/spec/format` on each block's `.bench` and `.spec` files (canonical
 text, schema checking, and error diagnostics on malformed edits).

@@ -71,7 +71,7 @@ descriptor_set(
 # The table of a sweep of Bazel targets (`ledare_sweep`, which sweep.bzl
 # gives any package): a SweepReport of its variants' reports, rendered as
 # the in-process sweep's Python rendered its own, to the byte, until it went
-# (proposals/bazel_sweeps.md, step 3), and what a build's event file says
+# (proposals/done/bazel_sweeps.md, step 3), and what a build's event file says
 # of its entries, by its manifest, which each sweep's `<name>_table`, the
 # reader of an event file, runs, and `<name>_all`'s action, through
 # `sweep_table_program`. It counts the columns' shortfalls by the tests'

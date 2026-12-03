@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+schematic(
+    ports = [
+        inp("a", edge = "top", at = (4, 9)),
+        out("y", edge = "top", at = (14, 9)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    symbol = drawn(
+        box = ((-3, -2), (3, 2)),
+        pins = {
+            "a": pin((-3, 0), "left"),
+            "y": pin((3, 0), "right"),
+            "vdd": pin((0, -2), "up"),
+            "vss": pin((0, 2), "down"),
+        },
+        art = r"""
+            <polygon points="-2,-2 -2,2 2,0" class="outline"/>
+            <circle cx="2.32" cy="0" r="0.32" class="mark"/>
+            <line x1="-3" y1="0" x2="-2" y2="0" class="pin"/>
+            <line x1="2.64" y1="0" x2="3" y2="0" class="pin"/>
+            <line x1="0" y1="-2" x2="0" y2="-1" class="pin"/>
+            <line x1="0" y1="1" x2="0" y2="2" class="pin"/>
+        """,
+    ),
+    parts = {
+        "MP": pmos("core", w = p().wp, l = p().l, at = (10, 6)),
+        "MN": nmos("core", w = p().wn, l = p().l, at = (10, 12)),
+    },
+    wires = [
+        wire("a", [port("a"), x(6), "MP.g"]),
+        wire("a", [(6, 9), "MN.g"]),
+        wire("y", ["MP.d", "MN.d"]),
+        wire("y", [(10, 9), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
+    doc = "A CMOS inverter.",
+)

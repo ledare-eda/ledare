@@ -8,7 +8,7 @@ load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
 load("//LICENSES:lint.bzl", "license_check")
 
 # A sweep of a real parent, the buffer, whose variant changes a child's
-# field (`ledare_sweep`'s `children`; proposals/bazel_sweeps.md, step 1).
+# field (`ledare_sweep`'s `children`; proposals/done/bazel_sweeps.md, step 1).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//visibility:private"],
@@ -59,7 +59,7 @@ py_test(
 # own parameters, each with the sign-off checks that need no layout, the
 # electromigration check's pool simulated from the circuit for those that
 # read it (the in-process sweep's case, framework_tests/private/
-# sweep_buffer_test.py's, ported; proposals/bazel_sweeps.md, step 3).
+# sweep_buffer_test.py's, ported; proposals/done/bazel_sweeps.md, step 3).
 ledare_sweep(
     name = "circuit",
     block = "//blocks/buffer",

@@ -19,7 +19,7 @@
 //! it, and to nothing else, but the failure of one of a variant's own
 //! targets, its analysis or its action, where no entry of the variant
 //! built: that is the variant's error, once, as it kept every report of
-//! the variant from building (proposals/bazel_sweeps.md, "The table"). An
+//! the variant from building (proposals/done/bazel_sweeps.md, "The table"). An
 //! entry that Bazel stopped for another reason than a failure of analysis,
 //! as `SKIPPED`, says so, and an entry that built but whose report the
 //! event file names where the reader can't read it, as a remote cache's

@@ -724,9 +724,9 @@ are valid, where the spec now caps it. Both run the spec's deterministic
 electrical and area checks before layout, and after it, with DRC, LVS, matching,
 and electrical symmetry, each variant that draws, which on sky130A
 `replica_long_bias` doesn't. Their sweep files, `sweeps/bias.txtpb` and
-`sweeps/load.txtpb`, went with the in-process sweep (proposals/bazel_sweeps.md,
-step 3); git keeps them, and the figures below are of their runs. A
-`ledare_sweep` of the same variants checks them again
+`sweeps/load.txtpb`, went with the in-process sweep
+(proposals/done/bazel_sweeps.md, step 3); git keeps them, and the figures below
+are of their runs. A `ledare_sweep` of the same variants checks them again
 ([Sweeps](../../docs/sweeps.md)).
 
 All three fixed-bias load variants pass the deterministic checks at all 45 PVT

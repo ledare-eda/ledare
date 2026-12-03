@@ -4,7 +4,7 @@
 """That no test of a sweep's is one that a wildcard runs: each of its targets
 that is a test, as `tests(:all)` lists them, and its suite of them, are
 tagged manual, so that `bazel test //...` runs none of its variants' tests
-(proposals/bazel_sweeps.md, "What the macro expands to")."""
+(proposals/done/bazel_sweeps.md, "What the macro expands to")."""
 
 visibility("private")
 

@@ -270,8 +270,8 @@ ledare_block(
   `block_attributes.bzl`.
 - **Macros that wrap them.** A symbolic macro can't call a legacy macro that
   looks the package over or registers a finalizer. `ledare_sweep`
-  ([bazel_sweeps.md](../bazel_sweeps.md)) makes variants, so it needs the
-  variant's implementation to be callable from a symbolic macro.
+  ([bazel_sweeps.md](bazel_sweeps.md)) makes variants, so it needs the variant's
+  implementation to be callable from a symbolic macro.
 - **"Spec" names two things.** `spec_of_data(bench = ..., spec = ...)` calls the
   pair what one of its halves is called.
 
@@ -1054,8 +1054,8 @@ renames, with what it changes.
   `verification.md`.
 - **docs/concepts.md** defines verification, and docs/writing_a_block.md,
   docs/bench_format.md, docs/sweeps.md and docs/layout.md state the new API.
-- **[bazel_sweeps.md](../bazel_sweeps.md)** reads a block's declines and
-  overrides from its provider at analysis (`inherit_estimates`); it passes the
+- **[bazel_sweeps.md](bazel_sweeps.md)** reads a block's declines and overrides
+  from its provider at analysis (`inherit_estimates`); it passes the
   extraction's files instead.
 
 ## Risks
@@ -1112,7 +1112,7 @@ renames, with what it changes.
     [Where the code stands](#where-the-code-stands) lists? The Python that
     imports one wasn't counted exhaustively.
 10. **The files' names.** `name_generator.binpb` and `name_description.binpb`
-    are placeholders; [bazel_sweeps.md](../bazel_sweeps.md) uses "manifest" for
+    are placeholders; [bazel_sweeps.md](bazel_sweeps.md) uses "manifest" for
     another file.
 
 ## Not chosen

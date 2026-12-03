@@ -6,8 +6,8 @@ SPDX-License-Identifier: GPL-3.0-only
 # The in-process sweep's recorded cases
 
 What the in-process sweep's Python wrote, recorded before it went
-(`docs/proposals/bazel_sweeps.md`, step 3), which `../in_process_tests.rs` holds
-the sweep table crate's renderer to:
+(`docs/proposals/done/bazel_sweeps.md`, step 3), which `../in_process_tests.rs`
+holds the sweep table crate's renderer to:
 
 - `tables/<nn>_<test>.txtpb`: a `ledare.SweepReport` that a case of
   `sweep_test.py` gave `sweep.table`. Beside it, `tables/<nn>_<test>.txt` holds

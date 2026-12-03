@@ -3,7 +3,7 @@
 
 """A spec of data's tests' calls, made and answered in process on a block
 under test, for the blocks' bench tests and characterization scripts,
-which the lead keeps in process (proposals/bazel_sweeps.md, the lead's
+which the lead keeps in process (proposals/done/bazel_sweeps.md, the lead's
 decision 3): the runner's first round through its crate's extension,
 `ledare.spec._runner`, the function that `spec_runner plan` calls, which
 makes each type's calls of the tests that a test or a script names

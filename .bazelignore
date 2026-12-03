@@ -3,3 +3,4 @@
 
 node_modules
 project_template
+framework_tests/downstream_sweep

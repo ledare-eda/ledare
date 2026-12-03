@@ -5,7 +5,7 @@
 //! assembled of its variants' reports (`record`), rendered as the in-process
 //! sweep's `table` rendered a sweep's (`render`), with the same columns,
 //! legends and lists, to the byte, as sweep_table.py wrote them before this
-//! crate (proposals/bazel_sweeps.md, step 3).
+//! crate (proposals/done/bazel_sweeps.md, step 3).
 //!
 //! Two programs run it. `<name>_all`'s action gives it each entry's report
 //! (`--report`), where every report built. The reader, `<name>_table`,

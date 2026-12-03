@@ -52,9 +52,9 @@ The other points below are sweep points, which no target declares and
 `bazel test //...` doesn't check. The pictures draw the targets' chains only, so
 the sweep varied the units' length. The sweep files, `qualification/<pdk>.txtpb`
 and `qualification/<pdk>_procedural.txtpb`, and their sweep went with the
-in-process sweep (proposals/bazel_sweeps.md, step 3); git keeps them, and the
-figures below are of their runs, on the dates given. To check the points again,
-write a `ledare_sweep` of them, of `voltage_divider` or of
+in-process sweep (proposals/done/bazel_sweeps.md, step 3); git keeps them, and
+the figures below are of their runs, on the dates given. To check the points
+again, write a `ledare_sweep` of them, of `voltage_divider` or of
 `voltage_divider_procedural`, in a package of your own
 ([Sweeps](../../../docs/sweeps.md)).
 
