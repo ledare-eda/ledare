@@ -158,6 +158,36 @@ failed; a sweep declines and overrides the estimates that its simulations and
 the pool's planning read alone, and refuses one of a check's figure, which no
 column of its would follow.
 
+Step 3's first part landed on 2026-12-03: the table program, the reader of a
+build's events and the renderer that both use are Rust, ledare/sweep/
+sweep_table.rs, events.rs, record.rs and render.rs, which `<name>_all`'s action
+and `<name>_table` run (specs.md, "A sweep of Bazel targets writes its table and
+its record with a Rust program, ..."); sweep_table.py, events.py and their tests
+are deleted, their cases ported to `sweep_table_rust_test`. Every fixture
+sweep's `_all` table and record, the readers' outputs of the fixture sweeps' and
+the attribution fixture's event files, before and after another command, and the
+unit tests' tables and records are the bytes that the Python wrote; only the
+fixture sweeps' table and reader actions reran, and no block's or variant's
+action, by an `aquery` of the inverter before and after. Where it departs from
+the step as written: sweep.py's `table` and its helpers stay, for the in-process
+sweep, which step 3's second part deletes with them; the record is written by
+`reports::text_format` with each map's entry an ordinary message, as that writer
+finds a map's entry type only in its file's first message, which a fix there
+would rerun every spec pool's runner actions for; the spec reports' shards and
+the manifest are read by a reader of the text format of the crate's own, as
+buffa's `text` feature would rebuild every Rust target; the reader is a rule of
+ledare.bzl's, `_sweep_reader`, a script that runs the program on its file of
+arguments, where it was a `py_binary`; the record of the in-process sweep's
+undeclared cells, which no sweep of Bazel targets records, is refused by the
+Rust renderer. With it came three follow-ups of step 1's first part: the
+finalizer test of a sweep's targets counts as outputs only the attributes of
+each rule's kind that are, refusing any other that names a file; and the docs'
+words of a variant's names and of the alias's edge. The review's other
+follow-up, that a sweep's check of its names see the package's other targets,
+waits: only a finalizer may read them, and a finalizer sees no other finalizer's
+targets, so a sweep made a finalizer would leave `sweep_targets_test`, itself
+one, nothing to read.
+
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 
 1. **Sweeps become Bazel targets,** declared in packages of the user's own that
@@ -1408,12 +1438,13 @@ oracle, with a negative check on a modified copy of its input.
    sign-off. As the in-process sweep goes, its table program
    (ledare/sweep/sweep_table.py), its reader of a build's events (events.py) and
    the renderer that both use (`sweep.table`) are ported to Rust (decided by the
-   user on 2026-12-02). And before the in-process sweep goes, what it does that
-   `ledare_sweep`'s `clear` and `children` don't yet is accounted for (step 1a's
-   review): its clearing of a required field that its variant then sets again,
-   which `clear` refuses, and its changing a descendant deeper than a child,
-   which a child variant of the sweep's can't, as its own children are its
-   block's.
+   user on 2026-12-02); that first part landed (above), and `sweep.table` goes
+   with the in-process sweep. And before the in-process sweep goes, what it does
+   that `ledare_sweep`'s `clear` and `children` don't yet is accounted for (step
+   1a's review): its clearing of a required field that its variant then sets
+   again, which `clear` refuses, and its changing a descendant deeper than a
+   child, which a child variant of the sweep's can't, as its own children are
+   its block's.
 
 4. **The sign-off fixtures on the pool rules, and the in-process path trimmed**
    (the lead's decision 10). In this order: each simulated fixture's circuit,

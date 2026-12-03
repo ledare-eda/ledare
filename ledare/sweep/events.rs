@@ -1,0 +1,695 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! What a build's event file says of a sweep of Bazel targets: the reader
+//! of `ledare_sweep`'s `<name>_table` (sweep_table.rs).
+//!
+//! A sweep's suite expands into one top-level target of each report, its
+//! entry, which Bazel analyses and builds apart, and the event file
+//! (`bazel build --build_event_json_file=<file>`) names each one's own root
+//! causes. The sweep's manifest lists its own targets by label, each entry
+//! with its variant and its check, and each variant's own targets: `read`
+//! takes those labels and no other, so that another sweep's entries in the
+//! same event file are none of its, whatever their names. Of each entry,
+//! its report where it built, and where it didn't, its own root causes: the
+//! targets whose analysis failed it, or the failed actions that it waited
+//! on, its report's own or a target's that names no variant, as a solver
+//! stage that two variants' pools share, each by its event's kind, label
+//! and configuration. A cause goes to the report of each entry that names
+//! it, and to nothing else, but the failure of one of a variant's own
+//! targets, its analysis or its action, where no entry of the variant
+//! built: that is the variant's error, once, as it kept every report of
+//! the variant from building (proposals/bazel_sweeps.md, "The table"). An
+//! entry that Bazel stopped for another reason than a failure of analysis,
+//! as `SKIPPED`, says so, and an entry that built but whose report the
+//! event file names where the reader can't read it, as a remote cache's
+//! `bytestream://`, is that report's failure, so that no report is missing
+//! without a word.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use python_format::splitlines;
+use serde_json::{Map, Value};
+use sweep_rust_proto::ledare::SweepManifest;
+
+use crate::render::{Error, strip};
+
+/// A cause of an entry's failure, each by the event that names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Cause {
+    /// A target whose analysis failed it, by its id's kind,
+    /// `configuredLabel` or, of a target that failed to load,
+    /// `unconfiguredLabel`, its label and its configuration's id.
+    Analysis(String, String, String),
+    /// Its analysis, where no event names the target that failed it, or
+    /// what else stopped it: Bazel's reason and its words.
+    Aborted(String, String),
+    /// A failed action that it waited on: its label, its primary output and
+    /// its configuration's id.
+    Action(String, String, String),
+    /// Its build's own failure, which names no action: its label and words.
+    Target(String, String),
+    /// A report that it built that the reader can't read: its label and
+    /// why.
+    Unread(String, String),
+}
+
+/// The reasons of an abort that are a failure of analysis, whose children
+/// name the targets that failed it.
+const ANALYSIS: [&str; 2] = ["ANALYSIS_FAILURE", "LOADING_FAILURE"];
+
+/// What a remote build of a sweep needs, so that the event file names its
+/// reports by their local paths, which it downloads (docs/sweeps.md).
+const REMOTE: &str = "build with --nobuild_event_json_file_path_conversion, and with the \
+                      reports downloaded, as --remote_download_outputs=toplevel does";
+
+/// The lines that Bazel's console writes of its own, which end a failed
+/// action's words in its progress.
+const BAZEL_LINES: [&str; 15] = [
+    "[",
+    "INFO:",
+    "ERROR:",
+    "WARNING:",
+    "DEBUG:",
+    "FAILED:",
+    "Analyzing:",
+    "Loading:",
+    "Computing",
+    "Fetching",
+    "Target ",
+    "Aspect ",
+    "Use --",
+    "Build ",
+    "Elapsed time",
+];
+
+/// `label` as the event file writes one of the main repository's: without
+/// the `@@` that `str` of a Label of it starts with.
+pub fn canonical(label: &str) -> String {
+    match label.strip_prefix("@@//") {
+        Some(rest) => format!("//{rest}"),
+        None => label.to_owned(),
+    }
+}
+
+/// What an event file says of a sweep's entries: each file of each entry
+/// that built, its variant, its check and its path; each entry's failure
+/// that is its own report's, its words, by variant and check; and each
+/// variant's own failure, its words, by variant.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Read {
+    pub reports: Vec<(String, String, PathBuf)>,
+    pub failures: BTreeMap<(String, String), String>,
+    pub errors: BTreeMap<String, String>,
+}
+
+/// A map that keeps its keys in the order that first named them, as
+/// Python's dicts do.
+struct Ordered<K, V> {
+    entries: Vec<(K, V)>,
+}
+
+impl<K: PartialEq + Clone, V> Ordered<K, V> {
+    fn new() -> Self {
+        Ordered {
+            entries: Vec::new(),
+        }
+    }
+
+    fn get(&self, key: &K) -> Option<&V> {
+        self.entries
+            .iter()
+            .find(|(found, _)| found == key)
+            .map(|(_, value)| value)
+    }
+
+    fn contains(&self, key: &K) -> bool {
+        self.get(key).is_some()
+    }
+
+    fn setdefault(&mut self, key: &K, value: impl FnOnce() -> V) -> &mut V {
+        let at = match self.entries.iter().position(|(found, _)| found == key) {
+            Some(at) => at,
+            None => {
+                self.entries.push((key.clone(), value()));
+                self.entries.len() - 1
+            }
+        };
+        &mut self.entries[at].1
+    }
+
+    fn put(&mut self, key: &K, value: V) {
+        match self.entries.iter().position(|(found, _)| found == key) {
+            Some(at) => self.entries[at].1 = value,
+            None => self.entries.push((key.clone(), value)),
+        }
+    }
+}
+
+/// A JSON object's member `name`, as Python's `dict.get(name, {})` gives
+/// it, an empty object where it has none.
+fn object<'a>(value: &'a Value, name: &str) -> &'a Map<String, Value> {
+    static EMPTY: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
+    value.get(name).and_then(Value::as_object).unwrap_or(&EMPTY)
+}
+
+/// A JSON object's string member `name`, "" where it has none.
+fn string(value: &Map<String, Value>, name: &str) -> String {
+    value
+        .get(name)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
+}
+
+fn list<'a>(value: &'a Map<String, Value>, name: &str) -> &'a [Value] {
+    value
+        .get(name)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// The configuration id of an event's id or of a child's, "" for none.
+fn configuration(found: &Map<String, Value>) -> String {
+    found
+        .get("configuration")
+        .and_then(Value::as_object)
+        .map(|configuration| string(configuration, "id"))
+        .unwrap_or_default()
+}
+
+/// The text of `bytes`, as Python's `read_text(errors="replace")` reads a
+/// file: UTF-8, each line's end `\n`.
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
+/// Percent-decoded `text`, as Python's `unquote` decodes it.
+fn unquote(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%' && at + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[at + 1..at + 3]).ok();
+            if let Some(value) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                out.push(value);
+                at += 3;
+                continue;
+            }
+        }
+        out.push(bytes[at]);
+        at += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The local file of a `file://` URI, as Python's `urlparse` and
+/// `unquote` give its path, or None for another.
+fn local(uri: &str) -> Option<PathBuf> {
+    let rest = uri.strip_prefix("file://")?;
+    // The network location, up to the path, a query or a fragment.
+    let start = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let rest = &rest[start..];
+    let end = rest.find(['?', '#']).unwrap_or(rest.len());
+    let mut path = &rest[..end];
+    // The parameters of its last segment, which `urlparse` splits off.
+    let last = path.rfind('/').unwrap_or(0);
+    if let Some(at) = path[last..].find(';') {
+        path = &path[..last + at];
+    }
+    Some(PathBuf::from(unquote(path)))
+}
+
+/// A failed action's words: what it wrote to its stderr, else as its
+/// console printed it, after the failure's own message, up to Bazel's next
+/// line of its own, where the console prints the message once; else that
+/// message's first line.
+fn words(action: &Map<String, Value>, console: &str) -> String {
+    let message = action
+        .get("failureDetail")
+        .and_then(Value::as_object)
+        .map(|detail| string(detail, "message"))
+        .unwrap_or_default();
+    let stderr = action
+        .get("stderr")
+        .and_then(Value::as_object)
+        .map(|stderr| string(stderr, "uri"))
+        .unwrap_or_default();
+    if let Some(path) = local(&stderr)
+        && path.exists()
+        && let Ok(bytes) = std::fs::read(&path)
+    {
+        let said = text_of(&bytes);
+        let said = strip(&said);
+        if !said.is_empty() {
+            return said.to_owned();
+        }
+    }
+    if !message.is_empty() && console.matches(message.as_str()).count() == 1 {
+        let at = console
+            .find(message.as_str())
+            .expect("the message is in the console");
+        let mut said = Vec::new();
+        for line in splitlines(&console[at + message.len()..])
+            .into_iter()
+            .skip(1)
+        {
+            if BAZEL_LINES.iter().any(|own| line.starts_with(own)) {
+                break;
+            }
+            said.push(line);
+        }
+        let joined = said.join("\n");
+        let text = strip(&joined);
+        if !text.is_empty() {
+            return text.to_owned();
+        }
+    }
+    splitlines(&message)
+        .first()
+        .copied()
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// The files of the named sets `ids` and of those that they name.
+fn files<'a>(sets: &'a HashMap<String, Value>, ids: &[String]) -> Vec<&'a Map<String, Value>> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    let mut pending: std::collections::VecDeque<String> = ids.iter().cloned().collect();
+    while let Some(named) = pending.pop_front() {
+        if !seen.insert(named.clone()) {
+            continue;
+        }
+        let Some(files) = sets.get(&named).and_then(Value::as_object) else {
+            continue;
+        };
+        found.extend(list(files, "files").iter().filter_map(Value::as_object));
+        pending.extend(
+            list(files, "fileSets")
+                .iter()
+                .filter_map(Value::as_object)
+                .map(|nested| string(nested, "id")),
+        );
+    }
+    found
+}
+
+/// The reports among the files of the named sets `ids`, an entry's
+/// default outputs: those that the reader can read, by their local paths,
+/// and why each other can't be.
+fn report_files(sets: &HashMap<String, Value>, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
+    let mut readable = Vec::new();
+    let mut unread = Vec::new();
+    for file in files(sets, ids) {
+        let name = string(file, "name");
+        if !name.ends_with(".binpb") && !name.ends_with(".txtpb") {
+            continue;
+        }
+        let uri = string(file, "uri");
+        match local(&uri) {
+            None => unread.push(format!(
+                "the event file names its report {name} at {uri}: {REMOTE}"
+            )),
+            Some(path) if !path.exists() => unread.push(format!(
+                "its report {name} is no longer at {}, which a later build or a clean may have \
+                 removed: build the sweep again",
+                path.display()
+            )),
+            Some(path) => readable.push(path),
+        }
+    }
+    if readable.is_empty() && unread.is_empty() {
+        unread.push("the event file names no report of it".to_owned());
+    }
+    (readable, unread)
+}
+
+/// Bazel's console escapes that colour its words, removed.
+fn uncoloured(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.char_indices().peekable();
+    let bytes = text.as_bytes();
+    while let Some((at, c)) = chars.next() {
+        if c == '\x1b' && bytes.get(at + 1) == Some(&b'[') {
+            let mut end = at + 2;
+            while bytes
+                .get(end)
+                .is_some_and(|b| b.is_ascii_digit() || *b == b';')
+            {
+                end += 1;
+            }
+            if bytes.get(end).is_some_and(u8::is_ascii_alphabetic) {
+                while chars.peek().is_some_and(|(next, _)| *next <= end) {
+                    chars.next();
+                }
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// What the build event file at `path` (JSON, one event a line) says of
+/// the sweep whose manifest is `manifest`: the reports that its entries
+/// built, and each failure, its entry's report's or its variant's.
+pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
+    let bytes =
+        std::fs::read(path).map_err(|error| Error(format!("{}: {error}", path.display())))?;
+    let text =
+        String::from_utf8(bytes).map_err(|_| Error(format!("{}: not UTF-8", path.display())))?;
+    let mut entries: HashMap<String, (String, String)> = HashMap::new();
+    // Each entry's label by its variant and check, the manifest's last of
+    // one, as Python's dicts of them keep it.
+    let mut labels: HashMap<(String, String), String> = HashMap::new();
+    for entry in &manifest.entries {
+        let place = (entry.variant.clone(), entry.check.clone());
+        entries.insert(canonical(&entry.label), place.clone());
+        labels.insert(place, canonical(&entry.label));
+    }
+    let mut own: HashMap<String, String> = HashMap::new();
+    for found in &manifest.own {
+        own.insert(canonical(&found.label), found.variant.clone());
+    }
+    let mut sets: HashMap<String, Value> = HashMap::new();
+    let mut built: Ordered<(String, String), Vec<String>> = Ordered::new();
+    let mut causes: Ordered<(String, String), Vec<Cause>> = Ordered::new();
+    // Each aborted target's words, by its event's kind, label and
+    // configuration id, so that two configurations of one label keep their
+    // own.
+    let mut aborted: HashMap<(String, String, String), String> = HashMap::new();
+    let mut actions: HashMap<(String, String, String), Map<String, Value>> = HashMap::new();
+    // Of each entry that Bazel stopped, by its reason, its words, where no
+    // event names a target that failed it.
+    let mut stopped: Ordered<(String, String), (String, String)> = Ordered::new();
+    let mut console = String::new();
+    for line in splitlines(&text) {
+        if strip(line).is_empty() {
+            continue;
+        }
+        let event: Value = serde_json::from_str(line)
+            .map_err(|error| Error(format!("{}: {error}", path.display())))?;
+        if let Some(said) = object(&event, "progress")
+            .get("stderr")
+            .and_then(Value::as_str)
+        {
+            console.push_str(said);
+        }
+        let key = object(&event, "id");
+        let kind = key.keys().next().cloned().unwrap_or_default();
+        let found = match key.get(&kind) {
+            None => Map::new(),
+            Some(found) => match found.as_object() {
+                Some(found) => found.clone(),
+                None => continue,
+            },
+        };
+        let label = canonical(&string(&found, "label"));
+        match kind.as_str() {
+            "namedSet" => {
+                sets.insert(
+                    string(&found, "id"),
+                    event
+                        .get("namedSetOfFiles")
+                        .cloned()
+                        .unwrap_or(Value::Object(Map::new())),
+                );
+            }
+            "actionCompleted" => {
+                actions.insert(
+                    (
+                        label.clone(),
+                        string(&found, "primaryOutput"),
+                        configuration(&found),
+                    ),
+                    object(&event, "action").clone(),
+                );
+            }
+            "configuredLabel" | "unconfiguredLabel" if event.get("aborted").is_some() => {
+                aborted.insert(
+                    (kind.clone(), label.clone(), configuration(&found)),
+                    string(object(&event, "aborted"), "description"),
+                );
+            }
+            _ => {}
+        }
+
+        // The sweep's own entries alone, by their exact labels, whatever
+        // their configuration; not an aspect's events of them.
+        if !matches!(kind.as_str(), "targetConfigured" | "targetCompleted")
+            || found.contains_key("aspect")
+        {
+            continue;
+        }
+        let Some(place) = entries.get(&label) else {
+            continue;
+        };
+        causes.setdefault(place, Vec::new);
+        if event.get("aborted").is_some() {
+            let abort = object(&event, "aborted");
+            let reason = string(abort, "reason");
+            let description = string(abort, "description");
+            if !ANALYSIS.contains(&reason.as_str()) {
+                // Not a failure: Bazel's reason stays the entry's status,
+                // which a report that built overrides.
+                stopped.put(place, (reason, description));
+                continue;
+            }
+            // Its analysis failed: the targets that failed it are its
+            // children. Bazel may send an entry's abort twice, once without
+            // them: the placeholder goes where no event names one.
+            let named = causes.setdefault(place, Vec::new);
+            for child in event
+                .get("children")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice)
+            {
+                for which in ["configuredLabel", "unconfiguredLabel"] {
+                    if let Some(target) = child.get(which).and_then(Value::as_object) {
+                        let cause = Cause::Analysis(
+                            which.to_owned(),
+                            canonical(&string(target, "label")),
+                            configuration(target),
+                        );
+                        if !named.contains(&cause) {
+                            named.push(cause);
+                        }
+                    }
+                }
+            }
+            if !named
+                .iter()
+                .any(|cause| matches!(cause, Cause::Analysis(..)))
+            {
+                stopped.put(place, (reason, description));
+            }
+        } else if kind == "targetCompleted" {
+            let completed = object(&event, "completed");
+            if completed.get("success").is_some_and(truthy) {
+                // Built, if with no default outputs, so that its report's
+                // absence is named rather than lost.
+                let ids = built.setdefault(place, Vec::new);
+                for group in list(completed, "outputGroup")
+                    .iter()
+                    .filter_map(Value::as_object)
+                {
+                    if group.get("name").and_then(Value::as_str) == Some("default") {
+                        ids.extend(
+                            list(group, "fileSets")
+                                .iter()
+                                .filter_map(Value::as_object)
+                                .map(|fileset| string(fileset, "id")),
+                        );
+                    }
+                }
+                continue;
+            }
+            // Its build failed: the failed actions that it waited on, its
+            // root causes, are its children.
+            let named = causes.setdefault(place, Vec::new);
+            let before = named.len();
+            for child in event
+                .get("children")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice)
+            {
+                if let Some(action) = child.get("actionCompleted").and_then(Value::as_object) {
+                    let cause = Cause::Action(
+                        canonical(&string(action, "label")),
+                        string(action, "primaryOutput"),
+                        configuration(action),
+                    );
+                    if !named.contains(&cause) {
+                        named.push(cause);
+                    }
+                }
+            }
+            if named.len() == before {
+                let detail = completed
+                    .get("failureDetail")
+                    .and_then(Value::as_object)
+                    .map(|detail| string(detail, "message"))
+                    .unwrap_or_default();
+                named.push(Cause::Target(
+                    label.clone(),
+                    if detail.is_empty() {
+                        "its build failed".to_owned()
+                    } else {
+                        detail
+                    },
+                ));
+            }
+        }
+    }
+
+    // What built: each readable report, and of an entry whose report can't
+    // be read, why, as its failure, which no report it built overrides.
+    let mut reports = Vec::new();
+    for (place, ids) in &built.entries {
+        let (readable, unread) = report_files(&sets, ids);
+        reports.extend(
+            readable
+                .into_iter()
+                .map(|path| (place.0.clone(), place.1.clone(), path)),
+        );
+        causes.put(
+            place,
+            unread
+                .into_iter()
+                .map(|words| Cause::Unread(labels[place].clone(), words))
+                .collect(),
+        );
+    }
+    for (place, (reason, description)) in &stopped.entries {
+        let analysed = causes.get(place).is_some_and(|named| {
+            named
+                .iter()
+                .any(|cause| matches!(cause, Cause::Analysis(..)))
+        });
+        if !built.contains(place) && !analysed {
+            causes
+                .setdefault(place, Vec::new)
+                .push(Cause::Aborted(reason.clone(), description.clone()));
+        }
+    }
+    let printed = uncoloured(&console);
+    let said = |cause: &Cause| -> String {
+        match cause {
+            Cause::Analysis(which, label, configuration) => {
+                let description = aborted
+                    .get(&(which.clone(), label.clone(), configuration.clone()))
+                    .map_or("", String::as_str);
+                format!(
+                    "the analysis of {label} failed: {}",
+                    splitlines(strip(description)).last().copied().unwrap_or("")
+                )
+            }
+            Cause::Aborted(reason, description) => {
+                let lines = splitlines(strip(description));
+                if ANALYSIS.contains(&reason.as_str()) {
+                    return format!(
+                        "the analysis of its target failed: {}",
+                        lines.last().copied().unwrap_or("")
+                    );
+                }
+                format!(
+                    "Bazel stopped it ({})",
+                    if reason.is_empty() {
+                        "no reason"
+                    } else {
+                        reason
+                    }
+                ) + &lines
+                    .last()
+                    .map(|last| format!(": {last}"))
+                    .unwrap_or_default()
+            }
+            Cause::Unread(label, words) => {
+                format!("{label} built, but the reader can't read it: {words}")
+            }
+            Cause::Target(label, words) => format!("{label} failed: {words}"),
+            Cause::Action(label, output, configuration) => {
+                let empty = Map::new();
+                let action = actions
+                    .get(&(label.clone(), output.clone(), configuration.clone()))
+                    .unwrap_or(&empty);
+                let mnemonic = string(action, "type");
+                format!(
+                    "{label}'s {} failed:\n{}",
+                    if mnemonic.is_empty() {
+                        "action"
+                    } else {
+                        &mnemonic
+                    },
+                    words(action, &printed)
+                )
+            }
+        }
+    };
+
+    // A variant of which no entry built, whose own target failed, failed
+    // whole: that is its error, once. Where an entry of it built, the
+    // failure of its own target is each report's that it kept from
+    // building, as a failed merge of its requirements keeps its layout's
+    // checks.
+    let built_variants: HashSet<&String> = built
+        .entries
+        .iter()
+        .map(|((variant, _), _)| variant)
+        .collect();
+    let whole: HashSet<&String> = causes
+        .entries
+        .iter()
+        .map(|((variant, _), _)| variant)
+        .filter(|variant| !built_variants.contains(variant))
+        .collect();
+    let mut failures = BTreeMap::new();
+    let mut errors: Ordered<String, Vec<String>> = Ordered::new();
+    for ((variant, check), named) in &causes.entries {
+        let mut mine = Vec::new();
+        for cause in named {
+            let owner = match cause {
+                Cause::Analysis(_, label, _) | Cause::Action(label, _, _) => own.get(label),
+                _ => None,
+            };
+            if owner == Some(variant) && whole.contains(variant) {
+                let words = said(cause);
+                let found = errors.setdefault(variant, Vec::new);
+                if !found.contains(&words) {
+                    found.push(words);
+                }
+            } else {
+                mine.push(said(cause));
+            }
+        }
+        if !mine.is_empty() {
+            failures.insert((variant.clone(), check.clone()), mine.join("\n"));
+        }
+    }
+    Ok(Read {
+        reports,
+        failures,
+        errors: errors
+            .entries
+            .into_iter()
+            .map(|(variant, words)| (variant, words.join("\n")))
+            .collect(),
+    })
+}
+
+/// Whether a JSON value is true as Python's truth tests it.
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(found) => *found,
+        Value::Number(number) => number.as_f64().is_some_and(|found| found != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(members) => !members.is_empty(),
+    }
+}

@@ -13,6 +13,39 @@ load(":sweep_parts.bzl", "sweep_targets")
 
 visibility(["//framework_tests/...", "//ledare/..."])
 
+# The attributes, by the kind of the rule, whose files of the package a
+# sweep's targets name as their outputs (`attr.output` and
+# `attr.output_list`), and those whose such files they read: each file that
+# a sweep's target names is one or the other, so that an input of the
+# package, or another target's output that a sweep's target reads, is never
+# counted as the sweep's output, and an attribute of neither, which a change
+# to a rule adds, fails the test until it is named here.
+_OUTPUT_ATTRIBUTES = {
+    "block_layout": ["cells", "circuit", "drawing", "gds", "spice"],
+    "genrule": ["outs"],
+    "layout_drc": ["report"],
+    "layout_extraction": ["extracted"],
+    "layout_lvs": ["netgen_report", "report"],
+    "layout_signoff": ["report"],
+    "layout_view": ["html", "summary"],
+    "_bench_view": ["data", "html", "summary"],
+    "_block_proto_binary": ["out"],
+    "_block_requirements": ["out"],
+    "_info_view": ["html"],
+    "_schematic_circuit": ["circuit", "images"],
+    "_signoff_data": ["data"],
+    "_signoff_view": ["html"],
+    "_spec_view": ["data", "html", "summary"],
+    "_sweep_parameters": ["out"],
+}
+
+_INPUT_ATTRIBUTES = {
+    "genrule": ["srcs"],
+    "py_test": ["data"],
+    "spec_simulations": ["extracted", "lvs"],
+    "_spec_round": ["extracted", "lvs"],
+}
+
 def _targets_impl(ctx):
     run = ctx.actions.declare_file(ctx.label.name + ".sh")
     lines = ["#!/bin/sh", "echo '%s declares %d targets and %d outputs'" % (ctx.attr.sweep, ctx.attr.declared, ctx.attr.outputs)]
@@ -20,11 +53,12 @@ def _targets_impl(ctx):
         ("declares, and sweep_targets does not name", ctx.attr.unexpected),
         ("does not declare, and sweep_targets names", ctx.attr.missing),
         ("has, as sweep_targets names them, twice", ctx.attr.twice),
+        ("names a file of the package in an attribute of neither its outputs nor its inputs", ctx.attr.unclassified),
     ]:
         lines.append("echo '%s %s: %s'" % (ctx.attr.sweep, words, ", ".join(found) or "none"))
 
     # A sweep of no target found would hold nothing.
-    held = ctx.attr.declared > 0 and ctx.attr.outputs > 0 and not (ctx.attr.unexpected or ctx.attr.missing or ctx.attr.twice)
+    held = ctx.attr.declared > 0 and ctx.attr.outputs > 0 and not (ctx.attr.unexpected or ctx.attr.missing or ctx.attr.twice or ctx.attr.unclassified)
     lines.append("exit %d" % (0 if held else 1))
     ctx.actions.write(run, "\n".join(lines) + "\n", is_executable = True)
     return [DefaultInfo(executable = run)]
@@ -38,6 +72,7 @@ _targets_test = rule(
         "outputs": attr.int(mandatory = True),
         "sweep": attr.string(mandatory = True),
         "twice": attr.string_list(),
+        "unclassified": attr.string_list(),
         "unexpected": attr.string_list(),
     },
 )
@@ -95,23 +130,35 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
 
     # What its macro declared, in this package, as its `generator_name`
     # says, whatever their names; and the files of this package that they
-    # name, ":<file>", which are no target's: each an output that one of them
-    # declares, or one that another reads of it, but the sweep's own
-    # exceptions file, a source file, which only `exceptions` names, and a
-    # package of `visibility`, ":__pkg__".
+    # name as their outputs, ":<file>", by the attributes of their rules'
+    # kinds that are outputs (`_OUTPUT_ATTRIBUTES`), not those that they
+    # read (`_INPUT_ATTRIBUTES`), nor the sweep's own exceptions file, a
+    # source file, which only `exceptions` names, nor a package of
+    # `visibility`, ":__pkg__".
     declared = {
         found["name"]: None
         for found in rules.values()
         if found.get("generator_name") == sweep
     }
     outputs = {}
+    unclassified = {}
     for target in declared:
+        kind = rules[target]["kind"]
         for attribute, value in rules[target].items():
             if attribute in ("exceptions", "visibility"):
                 continue
-            for each in (value if type(value) in ("list", "tuple") else [value]):
-                if type(each) == "string" and each.startswith(":") and each[1:] not in rules:
-                    outputs[each[1:]] = None
+            files = [
+                each[1:]
+                for each in (value if type(value) in ("list", "tuple") else [value])
+                if type(each) == "string" and each.startswith(":") and each[1:] not in rules
+            ]
+            if not files or attribute in _INPUT_ATTRIBUTES.get(kind, []):
+                continue
+            if attribute not in _OUTPUT_ATTRIBUTES.get(kind, []):
+                unclassified["%s: %s of %s" % (target, attribute, kind)] = None
+                continue
+            for each in files:
+                outputs[each] = None
     _targets_test(
         name = name,
         size = "small",
@@ -120,6 +167,7 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
         outputs = len(outputs),
         sweep = sweep,
         twice = sorted([found for found, whose in expected.names.items() if len(whose) > 1]),
+        unclassified = sorted(unclassified),
         unexpected = sorted([found for found in declared if found not in expected.targets] + [found for found in outputs if found not in expected.outputs]),
         visibility = visibility,
     )

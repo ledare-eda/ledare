@@ -6436,8 +6436,9 @@ def _sweep_all_impl(ctx):
 
 # A sweep's table where every report built, `<sweep>_all`: the table, `.txt`,
 # and the record, `.txtpb`, a `ledare.SweepReport`, which the table program
-# (ledare/sweep/sweep_table.py) assembles of the entries' reports and renders
-# by `sweep.table`, as the reader does of a build's event file.
+# (ledare/sweep/sweep_table.rs) assembles of the entries' reports and renders
+# as the in-process sweep's `sweep.table` does, as the reader does of a build's
+# event file.
 _sweep_all = rule(
     implementation = _sweep_all_impl,
     attrs = {
@@ -6493,6 +6494,57 @@ _sweep_reader_arguments = rule(
         "layout": attr.bool(default = True),
         "manifest": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
         "pdk": attr.string(mandatory = True),
+    },
+)
+
+def _sweep_reader_impl(ctx):
+    table = ctx.attr._table[DefaultInfo].files_to_run.executable
+    arguments = ctx.attr.arguments[DefaultInfo].files.to_list()
+    if len(arguments) != 1:
+        fail("%s: its arguments are %d files, not one" % (ctx.label, len(arguments)))
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+
+    # Its runfiles where neither `RUNFILES_DIR` nor a test's `TEST_SRCDIR`
+    # says them: beside it, as `bazel run` makes them.
+    ctx.actions.write(
+        script,
+        "\n".join([
+            "#!/bin/sh",
+            "if [ -z \"${RUNFILES_DIR:-}\" ]; then",
+            "  if [ -n \"${TEST_SRCDIR:-}\" ]; then",
+            "    RUNFILES_DIR=\"$TEST_SRCDIR\"",
+            "  else",
+            "    RUNFILES_DIR=\"$0.runfiles\"",
+            "  fi",
+            "fi",
+            "export RUNFILES_DIR",
+            "exec \"$RUNFILES_DIR/%s\" '@%s' \"$@\"" % (_rlocationpath(ctx, table), _rlocationpath(ctx, arguments[0])),
+            "",
+        ]),
+        is_executable = True,
+    )
+    return [DefaultInfo(
+        executable = script,
+        runfiles = ctx.runfiles(files = [table]).merge_all([
+            ctx.attr._table[DefaultInfo].default_runfiles,
+            ctx.attr.arguments[DefaultInfo].default_runfiles,
+        ]),
+    )]
+
+# A sweep's reader, `<sweep>_table`: the table program
+# (ledare/sweep/sweep_table.rs) on the reader's file of arguments
+# (`_sweep_reader_arguments`), with the arguments that it is given after
+# them, as `bazel run` runs it: `--events`, `--table` and `--record`.
+_sweep_reader = rule(
+    implementation = _sweep_reader_impl,
+    executable = True,
+    attrs = {
+        "arguments": attr.label(mandatory = True),
+        "_table": attr.label(
+            default = Label("//ledare/sweep:sweep_table_program"),
+            executable = True,
+            cfg = "target",
+        ),
     },
 )
 
@@ -6846,14 +6898,10 @@ def _ledare_sweep_impl(
         visibility = _private(),
         **({"layout": False} if not layout else {})
     )
-    py_binary(
-        python_version = PYTHON_VERSION,
+    _sweep_reader(
         name = name + "_table",
-        main_module = "ledare.sweep.sweep_table",
         testonly = True,
-        args = ["@$(rlocationpath :%s_table_arguments)" % name],
-        data = [":%s_table_arguments" % name],
-        deps = [Label("//ledare/sweep:sweep_table")],
+        arguments = ":%s_table_arguments" % name,
         tags = ["manual"],
         visibility = visibility,
     )

@@ -3,15 +3,16 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "pool_checks_listing", "rules_for_tests", "swept_pool_check_libraries")
 load("//ledare:listing.bzl", "estimates_of")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":sweep_bzl_test.bzl", "sweep_bzl_test_suite")
 
 package(
@@ -135,83 +136,116 @@ py_library(
     ],
 )
 
-# A sweep of Bazel targets (`ledare_sweep`, which sweep.bzl gives any
-# package): what a build's event file says of its entries, by its manifest.
-py_library(
-    name = "events",
-    srcs = ["events.py"],
+# A sweep's record in Rust, and the descriptors of sweep.proto and of every
+# file that it imports, by which the table program reads the spec reports'
+# shards and the manifest in the text format and writes the record in it.
+# They hold no comments, so that a comment's edit reruns nothing.
+buffa_rust_library(
+    name = "sweep_rust_proto",
+    ordered_maps = True,
+    proto = ":sweep_proto",
     deps = [
-        ":sweep_py_pb2",
-        "//third_party/python:protobuf",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff:reports_rust_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "//ledare/signoff/matching:matching_report_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/spec:spec_report_rust_proto",
     ],
 )
 
-# Its table: a SweepReport of its variants' reports, rendered by the sweep's
-# own `table`, which each sweep's `<name>_table`, the reader of an event
-# file, runs, and `<name>_all`'s action, through `sweep_table_program`.
-py_library(
-    name = "sweep_table",
-    srcs = ["sweep_table.py"],
+descriptor_set(
+    name = "sweep_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [":sweep_proto"],
+)
+
+# The table of a sweep of Bazel targets (`ledare_sweep`, which sweep.bzl
+# gives any package): a SweepReport of its variants' reports, rendered as
+# sweep.py's `table` renders the in-process sweep's, to the byte
+# (proposals/bazel_sweeps.md, step 3), and what a build's event file says
+# of its entries, by its manifest, which each sweep's `<name>_table`, the
+# reader of an event file, runs, and `<name>_all`'s action, through
+# `sweep_table_program`. It counts the columns' shortfalls by the tests'
+# programs, run as processes, as the build runs them, so that it carries no
+# check's judge.
+rust_library(
+    name = "sweep_table_rust",
+    srcs = [
+        "events.rs",
+        "events_tests.rs",
+        "record.rs",
+        "render.rs",
+        "sweep_table.rs",
+        "sweep_table_tests.rs",
+        "textproto.rs",
+    ],
+    compile_data = [":sweep_descriptors"],
+    crate_name = "sweep_table",
+    crate_root = "sweep_table.rs",
+    data = [
+        "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/reading_tests:reading",
+    ],
+    edition = RUST_EDITION,
+    rustc_env = {
+        "SWEEP_DESCRIPTORS": "$(execpath :sweep_descriptors)",
+    },
     deps = [
-        ":events",
-        ":sweep",
-        ":sweep_py_pb2",
-        "//ledare:arguments",
-        "//ledare:exceptions_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/signoff/reading_tests:arguments",
-        "//ledare/spec:reading",
-        "//ledare/spec:spec_report_py_pb2",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
+        ":sweep_rust_proto",
+        "//ledare:exceptions_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare/layout/model:cell_library_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/reading_tests:shortfalls_rust_proto",
+        "//ledare/spec:reading_rust",
+        "//ledare/spec:reports_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+        "@view_crates//:serde_json",
     ],
 )
 
-py_binary(
+rust_binary(
     name = "sweep_table_program",
-    main_module = "ledare.sweep.sweep_table",
-    python_version = PYTHON_VERSION,
-    deps = [":sweep_table"],
+    srcs = ["sweep_table_main.rs"],
+    edition = RUST_EDITION,
+    deps = [":sweep_table_rust"],
+)
+
+# The reader's attribution of each failure, of event files that the test
+# writes as Bazel 9's are, and the table program's record and table of
+# reports of its own, each failed check in its column (events_tests.rs,
+# sweep_table_tests.rs). Small: they run no simulation.
+rust_test(
+    name = "sweep_table_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":sweep_table_rust",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+    ],
 )
 
 # What a sweep's BUILD file loads with, `grid`'s variants and what it and
 # `ledare_sweep` refuse (sweep_bzl_test.bzl).
 sweep_bzl_test_suite(name = "sweep_bzl")
-
-# The reader's attribution of each failure, of event files that the test
-# writes as Bazel 9's are, and the table program's record and table of
-# reports of its own, each failed check in its column (events_test.py,
-# sweep_table_test.py). Small: they run no simulation.
-py_test(
-    name = "events_test",
-    size = "small",
-    srcs = ["events_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":events",
-        ":sweep_py_pb2",
-    ],
-)
-
-py_test(
-    name = "sweep_table_test",
-    size = "small",
-    srcs = ["sweep_table_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":sweep",
-        ":sweep_py_pb2",
-        ":sweep_table",
-        "//ledare:exceptions_py_pb2",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff:reports_py_pb2",
-        "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-        "//ledare/spec:spec_report_py_pb2",
-        "//third_party/python:protobuf",
-    ],
-)
 
 # A variant's electromigration check simulates an inverter of Ledare's own
 # (ledare/signoff/electromigration/testing.py) at every MOSFET corner with
