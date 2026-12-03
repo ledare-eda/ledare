@@ -502,7 +502,7 @@ _SolvedInfo = provider(
 # simulation. It gives the kernel no deadline. A session's result is a
 # directory of its own, named by its request's digest, of files that the
 # template declares one by one, as Bazel 9.3.3's template has no
-# `declare_subdirectory` (proposals/arrow_waveforms.md, "Results"): its
+# `declare_subdirectory` (proposals/done/arrow_waveforms.md, "Results"): its
 # protobuf, `<digest>/session.binpb`, and of each plot that the merge marked
 # (`plots/<digest>/<name>.raw`, the request's outputs that aren't text) its
 # Arrow file, `<digest>/<name>.arrow`, in the markers' names' order. Each

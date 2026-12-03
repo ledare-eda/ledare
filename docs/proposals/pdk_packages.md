@@ -24,10 +24,10 @@ Revised again on 2026-12-03, as three pieces of work have landed since:
   configuration per pool stage, and path mapping. Its gate M (#75) has a
   downstream module build and sweep a block of its own
   (`framework_tests/downstream_sweep/check.sh`).
-- [arrow_waveforms.md](arrow_waveforms.md) makes a session's results a directory
-  of a `session.binpb` and an Arrow file for each plot, which the kernel writes.
-  Its steps 1 to 3 landed, step 3 (#74) the results' directory, and step 4,
-  readings that name a result's rows, follows. Its format is much of the
+- [arrow_waveforms.md](done/arrow_waveforms.md) makes a session's results a
+  directory of a `session.binpb` and an Arrow file for each plot, which the
+  kernel writes. Its steps 1 to 4 landed, step 3 (#74) the results' directory
+  and step 4 (#79) readings that name a result's rows. Its format is much of the
   container of Ledare's that [The simulator](#the-simulator) asked for.
 
 The revision records the user's decisions 11 to 23, of 2026-12-03: blocks stay
@@ -1136,7 +1136,7 @@ session. The compile program also writes, beside each request, the names of the
 plots that solving it writes, which the solver target's template declares before
 the solve program runs; the merge tool writes them today, from the decks, which
 it reads (`plots/<digest>/`, arrow_waveforms.md's
-[Results](arrow_waveforms.md#results)).
+[Results](done/arrow_waveforms.md#results)).
 
 **The results: what Arrow's format already gives.** Since arrow_waveforms.md's
 step 3 (#74), a session's results are a directory: `<digest>/session.binpb`,

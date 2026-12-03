@@ -1200,7 +1200,7 @@ own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
 every analysis, a noise analysis's spectra and totals among them, signed zeros,
 infinities and NaNs among their values, real and complex, and a vector saved
 twice. The figures behind the choices are the prototype's of the Arrow waveforms
-proposal (proposals/arrow_waveforms.md, "The prototype", on a plot of 810
+proposal (proposals/done/arrow_waveforms.md, "The prototype", on a plot of 810
 vectors and 276,600 points): arrow-rs's mapped reading copies nothing and its
 validation reads no value; batches of 8 MiB hold the writer to about 20 MiB,
 where 64 MiB took about 130, and their metadata, 48 bytes a column, to 0.48% of
@@ -1310,8 +1310,8 @@ test can list it). No Python is in it, so that an upgrade of Python,
 rules_python, the protobuf wheel or Python's runfiles library reruns no
 simulation, and a solver action neither links an interpreter's runfiles nor
 starts one. A session's result is a directory of its own
-(proposals/arrow_waveforms.md, "Results"): its protobuf, `session.binpb`, the
-request's digest and its text outputs, whose encoding is prost's, protobuf's
+(proposals/done/arrow_waveforms.md, "Results"): its protobuf, `session.binpb`,
+the request's digest and its text outputs, whose encoding is prost's, protobuf's
 deterministic one for these messages, as the merge tool's is ("Merging is a Rust
 program, ..."); and each plot's Arrow file, its output's name with `.raw`
 replaced by `.arrow`, which the kernel writes a batch of points at a time from
@@ -1503,8 +1503,8 @@ protobuf, `<digest>/session.binpb`, and each plot's Arrow file,
 9.3.3's template has no `declare_subdirectory`, from the markers of the plots
 that the merge writes (`plots_<n>`, `<digest>/<name>.raw`, linked as the solver
 target's `plots`), in their names' order, a spawn's inputs its request and the
-models alone (proposals/arrow_waveforms.md, "Results"), each path a File of the
-action's arguments, so that with `--experimental_output_paths=strip` every
+models alone (proposals/done/arrow_waveforms.md, "Results"), each path a File of
+the action's arguments, so that with `--experimental_output_paths=strip` every
 pool's and stage's spawn for a request has the same paths,
 `bazel-out/cfg/bin/ledare/sim/sessions/solve/...`, and the same key: the
 request's bytes, the copy of the models that it simulates with, the kernel's
@@ -1923,7 +1923,7 @@ once. An action per results' directory, `LedareRemoveStaleResults`, runs a Rust
 program that keeps the session's directory of each current request, named by its
 digest, of the directory's own models, and removes every other entry directly in
 it: a file or a symlink, as a result of the format before a session's result was
-a directory (proposals/arrow_waveforms.md, step 3), and a directory of no
+a directory (proposals/done/arrow_waveforms.md, step 3), and a directory of no
 current request with what it holds, following no symlink in it; never what a
 symlink names, nor a name that differs from a current one only in case, nor
 anything of a directory that resolves outside `bazel-out`, nor an entry whose
