@@ -483,6 +483,10 @@ those six, `arrow-cmp` and 17 that they need ([The prototype](#the-prototype)).
 
 ### Results
 
+This is the design as proposed. [Results, as landed](#results-as-landed) says
+what step 3 made of it, and is the one to read for the markers' directories, the
+header's reading, a member of a merged session and the Python that stayed.
+
 A solver action writes, for its session, a small protobuf, the request's digest
 and the text outputs as `SessionResult` holds them today, and an Arrow file for
 each plot.
@@ -586,16 +590,20 @@ the account to rely on; this is their outline.
   `--plot=<directory>/<name>.arrow` for each plot. It is an internal interface
   of two callers, the solver's action and `kernel.py`, and what the kernel
   promises of any command line is what it checks itself before it exits 0. The
-  paths are held byte for byte to those that it derives from the request, and a
-  flag that takes one value is given once.
+  caller names the session's directory through `--output`; the kernel derives
+  each plot's path from that directory and the request's outputs' names, and
+  holds the paths that it is given to those, byte for byte. A flag that takes
+  one value is given at most once.
 - **A session's directory appears whole.** The kernel writes every file, each
   created exclusively, into a directory beside the session's,
   `.<pid>-<n>.writing`, and publishes it by one rename, into a destination that
   is absent or an empty directory; any other destination is refused before
-  ngspice runs. A name that is taken, or that is the session's own directory,
-  which it checks by identity and not by spelling, it passes over for the next,
-  four times at most. Its last act before success, after every cleanup, is to
-  open each file that it was asked for at the path that it was given.
+  ngspice runs. A staging name spelled as the destination it doesn't try; one
+  that is taken it leaves; and one that it has created it checks, by identity
+  and not by spelling, not to be the session's own directory. In each case it
+  goes on to the next number, of four at most. Its last act before success,
+  after every cleanup, is to open each file that it was asked for at the path
+  that it was given.
 - **A raw plot's header is read as a stream.** The kernel keeps the plot's name,
   whether it is complex, its two counts and each declared variable's name and
   kind, and reads past every other line, however long. On three headers that
@@ -609,24 +617,31 @@ the account to rely on; this is their outline.
   are still its request and the models. The merge tool refuses an output's name
   that isn't one component of a path.
 - **The stale-results cleanup** keeps the current requests' sessions'
-  directories and removes every other entry directly in a results directory, a
-  file or a directory of no current request, without following a symlink. It
-  never removes an entry named as the kernel's staging directory: where path
-  mapping is off, a kernel that was killed leaves one until the output tree is
-  cleaned, and no reader takes it for a session. The pool gate lists a session
-  by its `session.binpb`.
-- **`SessionFiles`** in `ledare/spec/runner/results.rs` is the one way to a
-  session's files, and its `member` gives a merged session's member, in place of
-  `member_result`. A name from a plan or a request is one component of a path.
-  The promise that a mapped file doesn't change is made where it can be kept:
-  the constructors that map are `unsafe`, up to each program's `main`, whose
-  paths are its action's inputs; a function that is given a path from elsewhere
-  reads of a private copy.
-- **What a reader says of a plot that it can't read** keeps its class: a file of
-  no bytes is no plot, in the words that it had, and any other file that the
-  reader refuses is, in sign-off, a `RawFileError` still, in the reader's words,
-  which name the plot and its session and no path. A result that the kernel
-  wrote is never such a file.
+  directories, and an entry whose name differs from a current one's only in the
+  case of ASCII letters, and removes the other entries directly in a results
+  directory under `bazel-out`, a file or a directory of no current request,
+  following no symlink, and saying so of one that it can't remove. It never
+  removes an entry named as the kernel's staging directory: where path mapping
+  is off and the solver runs outside a sandbox, a kernel that was killed can
+  leave one, which stays until the output tree is cleaned, and no reader takes
+  it for a session. The pool gate lists a session by its `session.binpb`.
+- **`SessionFiles`** in `ledare/spec/runner/results.rs` is what the Rust readers
+  share to decode a session's result, and its `member` gives a merged session's
+  member, in place of `member_result`; the Python wrapper of the kernel reads
+  the protobuf itself, and the runner's extension can list a session's plots'
+  paths without mapping them. A name from a plan or a request is one component
+  of a path. The promise that a mapped file doesn't change is made where it can
+  be kept: the constructors that map are `unsafe`, up to each program's `main`,
+  whose paths are its action's inputs, which no build changes while the action
+  runs; the Python decoder maps in place a directory that the framework made and
+  keeps, and of any other path a private copy.
+- **What a reader says of a plot that it can't read** keeps its class. A file of
+  no bytes is no plot, in the words that it had. A file whose content the reader
+  refuses is, in sign-off, a `RawFileError` still, in the reader's words, which
+  name the plot and its session and no path. A file that can't be opened, mapped
+  or copied is the machine's, as before, and its words may name a path. A result
+  that the kernel wrote is none of these; the fixtures of malformed plots have
+  the new words.
 - **Sign-off still reads a plot whole,** and the readings action still copies
   each period into its readings, until step 4.
 - **The Python that calls the kernel in process** gives it a new directory for
@@ -635,15 +650,17 @@ the account to rely on; this is their outline.
   tests use now, copies a session into its caller's directory. `stages.py`,
   `local_pool.py` and the in-process sweep were deleted by the sweeps proposal
   before this step landed, so nothing of them was ported.
-- **Three recorded plans were recorded again,** as they hold the results' paths
-  and hashes; nothing else of them changed.
+- **A recorded fixture of three stages was recorded again** where it holds
+  results: the second and third stages' lists of the results handed to them,
+  their paths and hashes. Its three plans and their hashes are as they were.
 
 What it measured (*landed*):
 
-- **The kernel's memory.** At its peak about 20 MB for a plot of 810 vectors at
-  276,600 points, 1.79 GB, and about 2.6 MB for a small one, and no more for a
-  plot written as text or one behind 64 MiB of blank lines. Converting the large
-  plot takes 2 to 3 s on a quiet machine. The kernel's binary is 2.16 MB where
+- **The kernel's memory,** of the optimized kernel with a stand-in for ngspice
+  that hands it a plot. At its peak about 20 MB for a plot of 810 vectors at
+  276,600 points, 1.79 GB, and about 2.6 MB for a small one; no more for a plot
+  written as text, which it refuses, or for one behind 64 MiB of blank lines.
+  Converting the large plot took 2 to 3 s. The kernel's binary is 2.16 MB where
   it was 0.71 MB.
 - **The rerun.** Every session was rerun, 10,825 executed and the rest shared,
   in 15 minutes at 20 jobs, and once more, in 23 minutes, after a change to how
@@ -1065,10 +1082,10 @@ From Sol's third review, for the implementing steps and their own reviews:
 - **Step 1.** `same_as` is tested against the positions of each field as it is
   written, the voltages' among them, where the DC states' readings come before
   the activities'.
-- **Step 4.** `local_pool.readings_of` returns readings after it removes the
-  directory that they would name: step 4 follows the local pool's removal, or
-  keeps its results until the readings are read. The hot carrier check's file
-  stays a `HotCarriersReadings` around its pool's readings.
+- **Step 4.** The local pool, whose `readings_of` returned readings after it
+  removed the directory that they would name, is gone with the in-process sweep,
+  so nothing is left to keep for it. The hot carrier check's file stays a
+  `HotCarriersReadings` around its pool's readings.
 
 What the reviews of the steps that landed left for later, none of it a fault in
 what a pool or a file gives:
@@ -1081,13 +1098,18 @@ what a pool or a file gives:
 - **Of step 2.** `waveforms_dump` left its private directory behind where the
   copy in it couldn't be created; step 3 took that with its own changes there.
 - **Of step 3.** On a filesystem that ignores case, a command line written by
-  hand that names its destination as a staging directory left by a killed kernel
-  is published into, where before it was refused; neither caller of the kernel
-  writes such a name, and changing it reruns every simulation. In an output base
-  that holds nothing yet, a build can fail once with "Permission denied" as
-  Bazel fetches a pool's requests, which two actions reach under two names, and
-  succeeds as Bazel tries again; it was so before this step, and mending it
-  means changing the solver's rule.
+  hand can name as its destination a staging name that the kernel would try, in
+  another case, `.<pid>-0.WRITING`, where an empty directory of that staging
+  name is left of a killed kernel. The kernel before the change to its staging
+  names failed there; the kernel as landed passes over the taken name and
+  publishes into the empty directory. A directory that isn't empty is refused
+  before ngspice runs, as any is. Neither caller of the kernel writes such a
+  name, and changing it reruns every simulation.
+- **Of step 3.** In an output base that holds nothing yet, a build can fail once
+  with "Permission denied" as Bazel fetches a pool's requests, which two actions
+  reach under two names, and succeeds as Bazel tries again. It was so before
+  this step. Mending it means one artifact that both read, a change to the
+  solver's rule, or a fix in Bazel.
 
 ## Acceptance
 
@@ -1100,13 +1122,15 @@ what a pool or a file gives:
   use with several passive corners, stores one entry for them; a bench with one,
   and conditions that differ in their supply, store an entry each; and a plan of
   another catalog is refused.
-- **Step 3.** Every measurement's value, every reading and every report is the
-  same bytes as before. The Arrow files hold ngspice's values bit for bit, for
-  Op, Dc, Ac, Tran and Noise, signed zeros, infinities and NaNs among them, with
-  a plot that repeats a name, the vectors' kinds and order, the operating point
-  view's noise totals and a capture that failed. The kernel's peak memory on a
-  plot of the prototype's size is within a stated bound of its memory on a small
-  one, measured and recorded.
+- **Step 3.** Every measurement's value, every reading and every report that the
+  repository's builds give is the same bytes as before; what a reader says of a
+  malformed plot, which only fixtures hold, has new words
+  ([Results, as landed](#results-as-landed)). The Arrow files hold ngspice's
+  values bit for bit, for Op, Dc, Ac, Tran and Noise, signed zeros, infinities
+  and NaNs among them, with a plot that repeats a name, the vectors' kinds and
+  order, the operating point view's noise totals and a capture that failed. The
+  kernel's peak memory on a plot of the prototype's size is within a stated
+  bound of its memory on a small one, measured and recorded.
 - **Step 4.** Every check's report and sign-off table is the same bytes as
   before, the electromigration and the hot carrier checks' orders and ties among
   them. A pool's readings hold no waveform but a `Cycled`'s, of a plot whose
