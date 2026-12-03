@@ -53,6 +53,7 @@ const TAKES: Takes = Takes {
     channels: false,
     records: true,
     limits: false,
+    periods: false,
 };
 
 fn main() {

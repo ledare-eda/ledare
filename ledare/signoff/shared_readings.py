@@ -12,7 +12,15 @@ given a copy of those values (`resolved`), as the readings action wrote them
 before a pool's groups shared their values, which the fixtures' recordings,
 the compressed fixture goldens and the framework tests' baselines hold, so
 that today's expected values test the readings as the decoders give
-them."""
+them.
+
+A period that names its plot's rows (readings.proto's `Stored`), as the
+readings action writes an activity's period, holds none of its values: the
+Python that reads a file's readings is given them held whole, as the
+readings action wrote them before periods named their rows, by the program
+//ledare/signoff:resolved_readings (fixture_pools.bzl's fixture readings,
+ledare.bzl's baseline readings), and `holding` refuses one that it is given
+unresolved."""
 
 from __future__ import annotations
 
@@ -34,17 +42,31 @@ def holding(
     itself, where it holds its own, or, where it shares an earlier reading's,
     the reading at the position that it names, which holds its own. Raises
     ValueError where it names no earlier reading, or one that names another
-    in turn, which no readings action writes."""
+    in turn, which no readings action writes; and where the reading whose
+    values it gives names its plot's rows rather than holds them (`Stored`),
+    which the Python reads held whole (resolved_readings)."""
     reading = readings[index]
     if reading.WhichOneof("measured") != "same_as":
-        return reading
+        return _held_whole(reading, index)
     position = reading.same_as
     if position < index and readings[position].WhichOneof("measured") != "same_as":
-        return readings[position]
+        return _held_whole(readings[position], index)
     raise ValueError(
         f"reading {index} of the readings is the same as reading {position}, "
         "which isn't an earlier reading of values"
     )
+
+
+def _held_whole(reading: PoolReadings.Reading, index: int) -> PoolReadings.Reading:
+    """`reading`, which gives the `index`th reading its values, where it
+    holds them; a ValueError where it names its plot's rows."""
+    if reading.WhichOneof("measured") == "stored":
+        raise ValueError(
+            f"reading {index} of the readings names its plot's rows, which the "
+            "Python reads held whole, as //ledare/signoff:resolved_readings "
+            "writes them"
+        )
+    return reading
 
 
 def _resolve(readings: Sequence[PoolReadings.Reading]) -> list[PoolReadings.Reading]:

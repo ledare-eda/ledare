@@ -17,9 +17,10 @@ use signoff_readings::{Class, Dict, Failure, Raised};
 use spec_decode::results::{Results, SessionFiles, Unread};
 
 use super::{
-    Analysis, Channel, Channels, PreparedSession, Terminals, Unreadable, channel_vector,
-    channels_of, metered_currents, metered_voltages, passive_values, period, read_currents,
-    read_plots, read_voltages, session_analyses,
+    Analysis, Channel, Channels, Columns, Mapped, Place, PreparedSession, Recipe, Rows, Terminals,
+    Unreadable, channel_recipes, channel_vector, channels_of, first_value, metered_currents,
+    metered_voltages, passive_values, period, read_currents, read_plots, read_voltages,
+    session_analyses, session_plots, stored_rows,
 };
 use crate::testing::{
     analysis, bench, dc, fed, ground, instance, mirror, module, nested, nmos, package, port,
@@ -1024,4 +1025,351 @@ fn a_passive_units_values() {
              must be named in the simulation's probes"
         ))
     );
+}
+
+/// The transient plot of `times` and of `v(a)` at them, `values`, in a
+/// pool's results directory of its own, `name`, mapped as a period that
+/// names its rows reads it (`session_plots`).
+fn mapped(name: &str, times: &[f64], values: &[f64]) -> Mapped {
+    let real = |values: &[f64]| -> Vec<(f64, f64)> { values.iter().map(|v| (*v, 0.0)).collect() };
+    let plot = raw(
+        "Transient Analysis",
+        &[("time", real(times)), ("v(a)", real(values))],
+        false,
+    );
+    let directory = results_of(name, "d1", &[("7_0.raw", &plot)]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
+    session_plots(&mut results, &session("d1", &["transient"]), unchecked)
+        .expect("the plots")
+        .remove(0)
+}
+
+/// The period from `start` to `stop` of `found`'s `v(a)` that names its
+/// rows, read whole of them: its times and its series, each its first point
+/// and its rows' values; none where its rows aren't a range of the plot.
+#[allow(clippy::type_complexity)]
+fn named_period(
+    found: &Mapped,
+    start: f64,
+    stop: f64,
+) -> Result<Option<(Rows, Vec<f64>, Vec<f64>)>, Failure> {
+    let plot = &found.plot;
+    let columns = Columns::of(plot);
+    let time = columns.x()?;
+    let column = columns.v("a")?;
+    let Some(rows) = stored_rows(plot, time, start, stop)? else {
+        return Ok(None);
+    };
+    let recipe = Recipe::Column(column);
+    let first = first_value(plot, time, rows, start, |row| recipe.value(plot, row))?;
+    let tail = |column: usize| -> Vec<f64> {
+        plot.column_from(column, rows.row)
+            .expect("the rows")
+            .to_vec()
+    };
+    let mut times = vec![start];
+    times.extend(tail(time));
+    let mut values = vec![first];
+    values.extend(tail(column));
+    Ok(Some((rows, times, values)))
+}
+
+/// `period`'s period of the same times and values, held whole, as the
+/// readings action wrote every period before.
+fn held_period(times: &[f64], values: &[f64], start: f64, stop: f64) -> (Vec<f64>, Vec<f64>) {
+    let series = terminals(&[("a", &[("v", values.to_vec())])]);
+    let (times, kept) = period(times, &series, start, stop).expect("a period");
+    let values = kept
+        .get(&"a".to_string())
+        .and_then(|a| a.get(&"v".to_string()))
+        .expect("its series")
+        .clone();
+    (times, values)
+}
+
+/// `values`' bits.
+fn bits(values: &[f64]) -> Vec<u64> {
+    values.iter().map(|v| v.to_bits()).collect()
+}
+
+/// The rows of a period that names them, at their boundaries: of a start
+/// at the plot's first time, between two times, at a time that the plot
+/// repeats, and at its last time, its stop within the transient's by the
+/// tolerance, from the plot's end, none of its rows; of a time that
+/// decreases before the start or after it, past it, a range still, as the
+/// rows after the start are the rows to the plot's end; and none, the
+/// period held whole, where a time decreases to the start or below after
+/// one past it, or a time that isn't a number comes after the start or
+/// before a time at or before it. Where they are a range, the period that
+/// they name, its first point interpolated of the plot's whole time column,
+/// ordered or not, is `period`'s of the times and values held whole, bit
+/// for bit.
+#[test]
+fn a_periods_rows_are_a_range_of_its_plot_or_it_is_held_whole() {
+    let nan = f64::NAN;
+    // Each case's name, its times, its start and its stop, and the rows
+    // that it names, its row and its partition point, or none.
+    type Case<'a> = (&'a str, &'a [f64], f64, f64, Option<(usize, usize)>);
+    let cases: [Case<'_>; 12] = [
+        ("first", &[0.0, 1.0, 2.0], 0.0, 2.0, Some((1, 1))),
+        ("between", &[0.0, 1.0, 2.0], 0.5, 2.0, Some((1, 1))),
+        ("repeated", &[0.0, 1.0, 1.0, 2.0], 1.0, 2.0, Some((3, 3))),
+        (
+            "last",
+            &[0.0, 1.0, 2.0],
+            2.0,
+            2.0 * (1.0 + 5e-10),
+            Some((3, 3)),
+        ),
+        (
+            "decreasing_before",
+            &[0.0, 2.0, 1.0, 3.0],
+            2.5,
+            3.0,
+            Some((3, 3)),
+        ),
+        (
+            "decreasing_past",
+            &[0.0, 1.0, 3.0, 2.0],
+            1.5,
+            2.0,
+            Some((2, 2)),
+        ),
+        (
+            "unordered_start",
+            &[0.0, 3.0, 2.0, 1.0, 4.0],
+            3.5,
+            4.0,
+            Some((4, 4)),
+        ),
+        ("nan_before", &[0.0, nan, 1.0, 2.0], 0.5, 2.0, Some((2, 1))),
+        (
+            "decreasing_back",
+            &[0.0, 1.0, 3.0, 1.2, 4.0],
+            1.5,
+            4.0,
+            None,
+        ),
+        ("nan_after", &[0.0, 1.0, nan, 2.0], 0.5, 2.0, None),
+        ("nan_between", &[0.0, nan, 0.2, 1.0], 0.5, 1.0, None),
+        ("repeated_after", &[0.0, 1.0, 2.0, 1.0, 3.0], 1.5, 3.0, None),
+    ];
+    for (name, times, start, stop, expected) in cases {
+        // Each value distinct, the first a negative zero, so that the first
+        // point is the interpolation's of the right rows.
+        let values: Vec<f64> = (0..times.len())
+            .map(|k| if k == 0 { -0.0 } else { (k * k) as f64 + 0.25 })
+            .collect();
+        let found = mapped(&format!("rows_{name}"), times, &values);
+        let named = named_period(&found, start, stop).expect("within the transient");
+        assert_eq!(
+            named.as_ref().map(|(rows, _, _)| (rows.row, rows.after)),
+            expected,
+            "{name}'s rows"
+        );
+        let (held_times, held_values) = held_period(times, &values, start, stop);
+        if let Some((rows, named_times, named_values)) = named {
+            assert_eq!(rows.points, times.len(), "{name}");
+            assert_eq!(bits(&named_times), bits(&held_times), "{name}'s times");
+            // The first point beside a time that isn't a number is a NaN
+            // that arithmetic made, whose bits the two calculations needn't
+            // share; every other value is the same bits.
+            assert_eq!(named_values.len(), held_values.len(), "{name}'s values");
+            for (k, (named, held)) in named_values.iter().zip(&held_values).enumerate() {
+                assert!(
+                    named.to_bits() == held.to_bits() || (named.is_nan() && held.is_nan()),
+                    "{name}'s value {k}: {named:?} where held whole it is {held:?}"
+                );
+            }
+        }
+    }
+    // The period's refusals, `period`'s, before its rows.
+    let found = mapped("rows_outside", &[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
+    for (start, stop) in [(-1.0, 1.0), (1.0, 1.0), (0.5, 2.0 * (1.0 + 2e-9))] {
+        assert_eq!(
+            named_period(&found, start, stop),
+            Err(Failure::Reported(format!(
+                "the period from {} s to {} s isn't within the transient's 0 s to 2 s",
+                python_format::format_g(start),
+                python_format::format_g(stop)
+            )))
+        );
+    }
+    let empty = mapped("rows_empty", &[], &[]);
+    assert_eq!(
+        named_period(&empty, 0.0, 1.0),
+        Err(Failure::Raised(Raised::new(
+            Class::IndexError,
+            "index 0 is out of bounds for axis 0 with size 0"
+        )))
+    );
+}
+
+/// A period's first point between two samples of which one is infinite or
+/// NaN is the interpolation's, as `period`'s: the infinite one, of a finite
+/// neighbour; the line's NaN, of opposite infinities or a NaN.
+#[test]
+fn a_periods_first_point_is_interpolated_as_periods() {
+    let times = [0.0, 1.0, 2.0, 3.0];
+    for (name, values) in [
+        ("left_infinite", [0.0, f64::INFINITY, 2.0, 3.0]),
+        ("right_infinite", [0.0, 1.0, f64::NEG_INFINITY, 3.0]),
+        ("opposite", [0.0, f64::INFINITY, f64::NEG_INFINITY, 3.0]),
+        ("nan", [0.0, 1.0, f64::NAN, 3.0]),
+        ("finite", [0.0, 1.0, -7.0, 3.0]),
+    ] {
+        let found = mapped(&format!("first_{name}"), &times, &values);
+        let (_, named_times, named_values) = named_period(&found, 1.25, 3.0)
+            .expect("within the transient")
+            .expect("a range");
+        let (held_times, held_values) = held_period(&times, &values, 1.25, 3.0);
+        assert_eq!(bits(&named_times), bits(&held_times), "{name}");
+        assert_eq!(bits(&named_values), bits(&held_values), "{name}");
+    }
+}
+
+/// A channel's current, as its recipe gives it at each row, is its static
+/// drain current, a magnitude, signed by its drain's voltage less its
+/// source's, as `channels_of` computes it of the series held whole: the
+/// channel of each metered device of the inverter read of a mapped plot,
+/// its drain above, below and level with its source and a NaN, its first
+/// point and each row's, bit for bit.
+#[test]
+fn a_channels_recipe_is_its_current_signed_by_its_drain_less_its_source() {
+    let (bench, dut) = inverter();
+    let times = [0.0, 1.0, 2.0, 3.0];
+    let row = |values: [f64; 4]| -> Vec<(f64, f64)> { values.iter().map(|v| (*v, 0.0)).collect() };
+    let mut vectors = vec![("time".to_string(), row(times))];
+    for k in 0..2 {
+        for terminal in ["b", "d", "g", "s"] {
+            let base = if terminal == "d" { 1.0 } else { 0.5 };
+            let volts = [base, base - 1.0, base, f64::NAN];
+            vectors.push((format!("v(metered{k}_{terminal})"), row(volts)));
+        }
+        vectors.push((
+            format!("i(@m.xmetered{k}.m0[id])"),
+            row([-1e-6, 2e-6, -3e-6, 4e-6]),
+        ));
+    }
+    let named: Vec<(&str, Vec<(f64, f64)>)> = vectors
+        .iter()
+        .map(|(n, v)| (n.as_str(), v.clone()))
+        .collect();
+    let plot = raw("Transient Analysis", &named, false);
+    let directory = results_of("channel_recipe", "d1", &[("7_0.raw", &plot)]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![directory.clone()], vec![], &[]) };
+    let found = session_plots(&mut results, &session("d1", &["transient"]), unchecked)
+        .expect("the plots")
+        .remove(0);
+    let columns = Columns::of(&found.plot);
+    let recipes = channel_recipes(&bench, &dut, &columns).expect("the recipes");
+    let time = columns.x().expect("the times");
+    let (start, stop) = (0.5, 3.0);
+    let rows = stored_rows(&found.plot, time, start, stop)
+        .expect("within")
+        .expect("a range");
+    // SAFETY: as above.
+    let mut whole = unsafe { Results::new(vec![directory], vec![], &[]) };
+    let held = session_analyses(&mut whole, &session("d1", &["transient"]), unchecked)
+        .expect("the analyses");
+    let channels = channels_of(&bench, &dut, &held[0], start, stop).expect("the channels");
+    assert_eq!(
+        recipes.keys().collect::<Vec<_>>(),
+        channels.channels.keys().collect::<Vec<_>>()
+    );
+    for (device, recipes) in recipes.iter() {
+        let channel = channels.channels.get(device).expect("its channel");
+        let held = [
+            &channel.amperes,
+            &channel.drain_volts,
+            &channel.source_volts,
+        ];
+        assert!(matches!(recipes[0], Recipe::Signed { .. }), "{device}");
+        for (recipe, held) in recipes.iter().zip(held) {
+            let first = first_value(&found.plot, time, rows, start, |row| {
+                recipe.value(&found.plot, row)
+            })
+            .expect("its first point");
+            let mut series = vec![first];
+            for row in rows.row..rows.points {
+                series.push(recipe.value(&found.plot, row).expect("a row"));
+            }
+            assert_eq!(bits(&series), bits(held), "{device}");
+        }
+    }
+}
+
+/// A session's plots, mapped, are refused as its analyses are, in their
+/// words, and named where they are: by the position of the results
+/// directory that holds the session in the pool's list, the PDK models'
+/// directories and then those of the models that deal mismatch, and of a
+/// member of a session of several, the session's directory and the
+/// member's own plot's file, its prefix before it, or the plot that the
+/// members share.
+#[test]
+fn a_sessions_plots_are_named_where_they_are() {
+    let plot = |volts: f64| raw("Transient Analysis", &[("time", vec![(volts, 0.0)])], false);
+    let first = results_of("places_first", "d0", &[("7_0.raw", &plot(0.0))]);
+    let second = results_of(
+        "places_second",
+        "c1",
+        &[("m0_7_0.raw", &plot(1.0)), ("7_1.raw", &plot(2.0))],
+    );
+    let mismatch = results_of("places_mismatch", "d3", &[("7_0.raw", &plot(3.0))]);
+    let combined = CombinedSession {
+        digest: "c1".to_string(),
+        members: vec!["d1".to_string(), "d2".to_string()],
+        shared_outputs: vec!["7_1.raw".to_string()],
+        ..Default::default()
+    };
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe {
+        Results::new(
+            vec![first, second],
+            vec![PathBuf::from("/nonexistent"), mismatch],
+            &[combined],
+        )
+    };
+    let place = |results: &mut Results, digest: &str, prefixes: &[&str], mismatch: bool| {
+        let mut found = session(digest, prefixes);
+        found.mismatch_models = mismatch;
+        session_plots(results, &found, unchecked)
+            .expect("the plots")
+            .into_iter()
+            .map(|mapped| mapped.place)
+            .collect::<Vec<_>>()
+    };
+    let at = |results: usize, session: &str, file: &str| Place {
+        results,
+        session: session.to_string(),
+        file: file.to_string(),
+    };
+    assert_eq!(
+        place(&mut results, "d0", &["transient"], false),
+        [at(0, "d0", "7_0.arrow")]
+    );
+    assert_eq!(
+        place(&mut results, "d1", &["transient", "transient"], false),
+        [at(1, "c1", "m0_7_0.arrow"), at(1, "c1", "7_1.arrow")]
+    );
+    // The models that deal mismatch: their directories after the PDK's.
+    assert_eq!(
+        place(&mut results, "d3", &["transient"], true),
+        [at(3, "d3", "7_0.arrow")]
+    );
+    // Its refusals are its analyses', in their words.
+    for (digest, prefixes) in [
+        ("d0", &["transient", "ac"][..]),
+        ("d0", &["operating point"][..]),
+        ("d9", &["transient"][..]),
+    ] {
+        let found = session(digest, prefixes);
+        assert_eq!(
+            session_plots(&mut results, &found, unchecked).map(|_| ()),
+            session_analyses(&mut results, &found, unchecked).map(|_| ()),
+            "{digest}"
+        );
+    }
 }

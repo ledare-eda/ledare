@@ -11,7 +11,7 @@
 //!         --pool-answers=<path> --answers=<path> --report=<path>
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
 //!         [--channels-part=deferred | --channels=<path>]
-//!         [--channels-error=<path>]
+//!         [--channels-error=<path>] [--channel-results=<path> ...]
 //!         [--unrecorded=<k> [--unrecorded-error=<path>]] [--in-process]
 //!
 //! It reads the circuit that the block's layout action drew, its readings
@@ -26,7 +26,10 @@
 //! pool's part is apart, read where the check reads it, the channels of
 //! their arrays' shapes (channels_part.proto), and the fills' records that
 //! couldn't be made named (`--unrecorded`); a sweep's error is the check's
-//! own (`--in-process`).
+//! own (`--in-process`). A period of channels that names its plot's rows is
+//! read of the pool of channels' results directories that the action gives
+//! it, in the order that the readings action was given them
+//! (`--channel-results`), and of no other plot.
 //! What it fails with it writes to stderr, its class and words, and exits 1
 //! (`fail`).
 
@@ -42,7 +45,7 @@ use signoff_pool_program::{
     Arguments, Part, Pooled, Takes, arguments, descriptor, fail, limited, message, refuse,
     uncovered, write,
 };
-use signoff_readings::{At, Class, Dict, PoolPart, PoolReadings, Raised, Readings};
+use signoff_readings::{At, Class, Dict, Plots, PoolPart, PoolReadings, Raised, Readings};
 
 /// The program's name, as its usage names it.
 const PROGRAM: &str = "hot_carriers_report";
@@ -56,6 +59,7 @@ const TAKES: Takes = Takes {
     channels: true,
     records: true,
     limits: false,
+    periods: false,
 };
 
 fn main() {
@@ -64,13 +68,18 @@ fn main() {
         Ok(given) => given,
         Err(usage) => refuse(&usage),
     };
-    if let Err(raised) = report(&given) {
+    // SAFETY: the results directories that the action gives are its
+    // inputs, which no build modifies or truncates while it runs, and what
+    // `report` reads of them is gone when it returns.
+    let plots = unsafe { signoff_pool_program::plots(&given) };
+    if let Err(raised) = report(&given, &plots) {
         fail(&raised);
     }
 }
 
-/// What the action writes of `given`'s files.
-fn report(given: &Arguments) -> Result<(), Raised> {
+/// What the action writes of `given`'s files, its channels' periods read
+/// of `plots`, the pool of channels' results that they name.
+fn report(given: &Arguments, plots: &Plots) -> Result<(), Raised> {
     use buffa::Message;
     let pdk = descriptor(given)?;
     let package: Package = message(&given.circuit)?;
@@ -143,6 +152,7 @@ fn report(given: &Arguments) -> Result<(), Raised> {
         &pool,
         late,
         &given.block,
+        plots,
     )
     .map_err(|fault| match fault {
         Fault::Raised(raised) => raised,

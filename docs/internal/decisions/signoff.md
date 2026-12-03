@@ -457,15 +457,22 @@ however long its check takes. Each action runs through `single_cpu_action`,
 reserving one CPU, with `LEDARE_WORKERS`, BLAS and OpenMP at one thread, which
 the tests got from `--test_env` and an action doesn't: numpy's BLAS took up to
 31 threads outside a test (framework_feedback.md, commit 7a7faac7a). It reserves
-512 MB, and the electromigration check's 1024: the action's peak in Bazel's
-execution log, at most 553 MB over the 57 reports (the Miller OTA's on
-gf180mcuD, commit 1ac7d29a4). *Rejected:* a deadline in the check's code (a
-loaded machine exceeds one that a quiet one meets, failing a build for the load,
-as "... have no deadline of their own" found of simulations); the programs
-capping their own threads (the environment caps every action alike; of the
-programs run outside Bazel, the in-process sweep's capped its own,
-netlists_and_simulation.md, "Every Bazel action and test uses one CPU unless it
-declares more", and a check's run by hand is framework_feedback.md's proposal).
+512 MB, and the electromigration check's and the poly checks' 1024: the
+electromigration check's action's peak in Bazel's execution log was at most 553
+MB over the 57 reports when it was chosen (the Miller OTA's on gf180mcuD, commit
+1ac7d29a4), and the poly checks' are at most 828 MB. That is too low for the
+electromigration check now: its report of the buck stage on sky130A peaks at
+about 2.3 GiB of resident memory (2,327 MB in Bazel's execution log, 2026-12-03,
+and 2,355 MB before the network's solver changed in #78), its meshing's, as much
+before its activities' periods named their plots' rows as after (2,355 MB of the
+same readings held whole); raising its reservation is a change of its own.
+*Rejected:* a deadline in the check's code (a loaded machine exceeds one that a
+quiet one meets, failing a build for the load, as "... have no deadline of their
+own" found of simulations); the programs capping their own threads (the
+environment caps every action alike; of the programs run outside Bazel, the
+in-process sweep's capped its own, netlists_and_simulation.md, "Every Bazel
+action and test uses one CPU unless it declares more", and a check's run by hand
+is framework_feedback.md's proposal).
 
 **A report action fails where its check can't run; what the check finds of the
 block, its errors among them, is in its report, which the test fails on.** DRC's
@@ -681,9 +688,12 @@ its tests). The report's program carries none of the block's code nor the pools'
 benches (`reports_read_no_benches_test`, and of the benches in Rust, the pools'
 measuring crates, `reports_read_no_rust_benches_test`; the limits that the
 reports hold are signoff/electromigration/limits.py, apart) and reads its file
-in place of the spec and the pools, so that Bazel keys the report on the file's
-bytes, and an edit of the block's code, its spec or the pools' benches that
-leaves a check's file the same reruns nothing of that check. A sweep's variant's
+in place of the spec and the pools, and, of a check whose readings hold the
+activities' periods, the results directories whose plots they name ("A check's
+readings name an activity's period in its result's own plot, ..."), so that
+Bazel keys the report on the file's bytes and those directories, and an edit of
+the block's code, its spec or the pools' benches that leaves a check's file and
+the pools' results the same reruns nothing of that check. A sweep's variant's
 are its pools' targets', as a block's are; a test's fixture's are its pools'
 targets' ("A sign-off check's test fixture's pools are the pool rules' targets,
 ..."); and a fixture's made-up readings are built by the Python's functions
@@ -807,19 +817,26 @@ the target writes); the tolerance in one module with the measuring steps (the
 voltage test, which holds a node within its tolerance, would load the checks'
 measuring).
 
-**The sign-off pool reader spools its three waveform-carrying readings sequences
-to anonymous temporary files beside its declared outputs so those records do not
-accumulate in memory.** `pool_readings_rust`
-(`ledare/signoff/measure/pool_readings.rs`, `_pool_readings` in
-`ledare/ledare.bzl`) decodes one session's result at a time, but cannot write
-each check's file directly while reading the pool: any failed logical entry
-discards its sequence's earlier records, duplicate `(state, condition)` pairs
-are rejected across the whole pool before a reading failure is reported,
-`voltages` places every DC state before every activity while the pool is read
-condition by condition, several checks share the same sequences with different
-surrounding fields, and `HotCarriersReadings` wraps its pool part in a
-length-prefixed field. Spooling the encoded `Reading` records of `currents`,
-`cycled_voltages`, and the hot carrier check's `channels` through
+**The sign-off pool reader spools its three readings sequences of the
+activities' periods to anonymous temporary files beside its declared outputs so
+those records do not accumulate in memory.** Since periods name their plots'
+rows ("A check's readings name an activity's period in its result's own plot,
+..."), a record of a period is a few hundred bytes, of its names and columns,
+and a period held whole, where its rows aren't a range of its plot, the only one
+that carries waveforms; the spool stays for those, and for a pool of many
+entries, whose records still add up: peak RSS was 12.0 MB at most over the 282
+pools (StrongARM's four tracks on sky130A, 2026-12-03), and the 2,376 readings
+files of this repository's blocks and sweeps together 20.3 MB, where they were
+1,296 MB. `pool_readings_rust` (`ledare/signoff/measure/pool_readings.rs`,
+`_pool_readings` in `ledare/ledare.bzl`) decodes one session's result at a time,
+but cannot write each check's file directly while reading the pool: any failed
+logical entry discards its sequence's earlier records, duplicate
+`(state, condition)` pairs are rejected across the whole pool before a reading
+failure is reported, `voltages` places every DC state before every activity
+while the pool is read condition by condition, several checks share the same
+sequences with different surrounding fields, and `HotCarriersReadings` wraps its
+pool part in a length-prefixed field. Spooling the encoded `Reading` records of
+`currents`, `cycled_voltages`, and the hot carrier check's `channels` through
 `ledare/signoff/measure/spool.rs` keeps those three sequences' records bounded
 to at most one entry's decoded result, period, and encoded record in memory at
 once; the small DC-only sequences (`held_currents`, `held_voltages`) and
@@ -979,9 +996,11 @@ recordings (recordings.py), the compressed fixture goldens
 (fixture_pools_test.py) and the framework tests' baselines (python_baselines.py,
 which hashes each whole reading as it is made, of the mapped file, so that it
 holds no more than a record however many readings share it), they are given
-whole first (shared_readings.py's `resolved`), so that what was recorded tests
-the readings as the decoders give them; the fixtures' generators write readings
-whole.
+whole first, each period held whole by the readings' resolver
+(//ledare/signoff:resolved_readings, "A check's readings name an activity's
+period in its result's own plot, ...") and each shared reading given its values
+(shared_readings.py's `resolved`), so that what was recorded tests the readings
+as the decoders give them; the fixtures' generators write readings whole.
 
 *Why every logical entry, not one reading for a group:* no report's code
 changes, so each report's order, its ties, its counts and the error that it
@@ -1004,6 +1023,162 @@ typical passive corner alone for a block without passives, which
 netlists_and_simulation.md rejects (the groups are the deck compiler's own
 test's, of each package submitted, and every condition is still held to the PDK
 and read).
+
+**A check's readings name an activity's period in its result's own plot and hold
+none of its waveform (readings.proto's `Stored`); a check's report reads the
+period's rows of the plot, which its action is given with every other result of
+its pool, and opens no plot that its readings don't name.** The readings action
+binds each stored entry and holds its sessions to their read-back of the stress
+as before, then maps the activity's plot (extract.rs's `session_plots`) and
+names, of a period that its plot's rows give: the plot, by the results directory
+that holds its session, its position in the list of the pool's results
+directories that the readings action and the report are given in one order (of
+the electromigration check's pool, its stages' directories of the sessions with
+the PDK's models, then those with the models that deal mismatch; of the hot
+carrier check's channels, its pool of channels'), the session's directory, of a
+session of several the merged session's, and the plot's file, of a member its
+own, `m<position>_` before it, or the members' shared one
+(`SessionFiles::found_in`, `plot_file`); the time's column, the last vector of
+the plot's first vector's name, as `Analysis::x` reads it; the first row after
+the period's start; and each series, in the order that a `Cycled` holds them, as
+a recipe over the plot's columns, by a column's position, as the readings action
+found it by the vector's name (a current's or a voltage's column; a channel's
+current its static drain current's column, a magnitude, signed at each row by
+its drain's column less its source's, `channel_current`, the one calculation of
+a channel held whole and named), with its first point, the value at the start
+interpolated over the plot's whole time column by `period`'s own calculation
+(`interpolated_after`). A period names its rows where the rows whose times are
+at or before its start are a prefix of the plot, those whose times are after it
+a suffix, either possibly empty, and every row between the two, if any, has a
+time that isn't a number, which belongs to neither (`rows_of`, the readings'
+crate's, which `stored_rows` scans by; the times [0, NaN, 1, 2] at a start of
+0.5), so that the partition point of the times at or before the start, which the
+first point is interpolated at, is the same for any search; where they aren't,
+as where a time decreases to the start or below after one past it, or a time
+that isn't a number comes before a row at or before the start or after a row
+after it (the times [0, NaN, 0.2, 1] at a start of 0.5, whose rows after the
+start, the last alone, are a suffix, but whose rows at or before it, 0 and 2,
+aren't a prefix), the readings action writes the period whole, a `Cycled`, as
+before, chosen row by row as `period` chooses (no pool of this repository has
+one). What a period finds wrong is found and recorded as before, in its order
+and its words, of the plot's columns and its times read of the map: a vector
+that the plot lacks, a period outside its transient, a channel's vector missing
+or twice; and the checks that read the DC states alone take an activity's
+failure as before. The decoders give a period named or held alike: of the
+currents and the voltages, `PoolPart::timed` reads each period's times for the
+checks that hold them and `device`/`current_device` its devices' series, and of
+the channels `hot_carriers/channels.rs` names them (`Values::Stored`), each read
+of the report's `Plots`, which keeps each plot that it opens mapped, its
+metadata alone allocated; the plot, its columns past what a recipe names, or a
+row past its points, refused, as a fault of the build's, which fails the action.
+The readings action records each named plot's shape, its file's length, its
+points, its columns and its footer's SHA-256 (the Arrow file's schema and its
+record batches' places, `shape_of`), and a report holds the plot that it opens
+to the readings before it uses a period of it: the shape; the period's first
+row, found by the readings action's own scan of the plot's time column
+(`rows_of`), once for each plot and start; and, of each series that it reads,
+its value at the start, interpolated of the plot by the readings action's own
+calculation (`first_point`), against its first point: the same bits, or both
+NaN, as of a period that starts among samples that aren't numbers, whose NaN's
+sign and payload the code that computes it leaves open. In a build, Bazel gives
+a report the very results that its readings were read of. The check refuses, in
+words that say that the readings and the results aren't of one build, naming the
+plot, a plot that differs from what the readings action saw in its shape, in the
+row at which its rows after the start begin, its time column no longer
+qualifying at the start among that, or in the value at the start of a series
+that the report reads, as readings of one build and results of another after a
+change of a PDK's models, which leaves the requests' digests and the plots'
+names as they were, mostly would; a plot that agrees in all of those and differs
+elsewhere isn't detected, as at a later sample, or in its rows before that row
+where they qualify still (the times [0.5, NaN, 1, 2] and [0.5, 0.5, 1, 2] at a
+start of 0.5 both begin at row 2). Its evidence is the plot's shape and the
+values that a first point depends on, read where a report reads anyway, and not
+a digest of the plot's values, which a report would read whole to compute. It
+costs a report the scan of the time column, about 1 ms a million points, and two
+rows of each series that it reads, each record batch that holds them decoded
+once (`Waveforms::values`): of a plot of 8 columns and 2,000,000 points, 0.6 µs
+a series, where reading its 200,000 rows after the start takes 177 µs; of a plot
+of 4,096 columns in 16 batches, 13 µs a series, where reading its 410 rows takes
+30 µs (an optimized build, the plots in the page cache, 2026-12-03). The
+electromigration check and the hot carrier check read such a period where they
+measure it and keep of it what they reduce it to: the electromigration check
+derives what enters a net's regions of the devices' columns, read a batch at a
+time, for the regions that it measures (`StoredEntering`, measuring.rs's
+`Derive`), checked first in `entering_of`'s order and words, and keeps of each
+period, net by net, what it carries and which regions it enters, reading it
+again for a piece's balance and its figures, a period that several states are
+integrated once (`Derive::key`), its records in their order, so that its ties
+are today's; the hot carrier check reads each period's samples a batch at a time
+into its frontier's points (`frontier_of`), which it gathers and sorts as
+before. What each allocates of the periods' waveforms doesn't grow with them:
+the hot carrier check a record batch of a period's series at a time; the
+electromigration check one period at a time, series of that period's length and
+none of another period's, as many for each region that it measures of it as its
+code makes and no more for more periods: among them what enters each region
+(three sums a region) and, as it adds an inlet's, its terminal's whole series,
+its copy scaled by its part and the sum that the new one replaces
+(`StoredEntering::regions`); the period's times and a copy of the sums laid out
+by region (measuring.rs's `wave`); and what carrying and integrating the period
+copy of them and work in (`carried_over`, `figures_over`); and the readings
+action none of a period that names its rows, where of one that falls back to a
+`Cycled` it reads the period whole and copies it into its record, as before.
+What still grows with the periods is each plot's metadata, which a report keeps
+mapped, what a check reduces each period to (the electromigration check's, about
+25 KB a period in its test), and the hot carrier check's frontier's candidates,
+each period's samples that conduct beyond the tolerance, which it gathers and
+sorts as before. The readings action allocated 64 KB at most of the mirror's
+pools at one condition and 108 KB at 25, of transients of 6.08 MB
+(`pool_readings_memory_test`); the electromigration check 5.06 MB at most of the
+inverter cycling at one condition and 5.63 MB at 24, where held whole it took
+5.60 and 24.31 MB (`check_memory_test`); the hot carrier check's frontier 167 KB
+of one period and 293 KB of 24, each of 20,000 times
+(`hot_carriers_memory_test`). Resident memory counts the plots' mapped pages,
+which the page cache gives back: the hot carrier report peaked at 152 MB at most
+in Bazel's execution log (StrongARM's four tracks on sky130A), where of its
+readings held whole it peaked at 106 MB; the electromigration report's peak,
+about 2.3 GiB on the buck stage on sky130A, is its meshing's, as much of its
+readings held whole, and above what its action reserves ("A report action has no
+deadline of its own, ..."). A report's action takes the results directories of
+the pool whose periods its readings can name, every stage's, as Bazel gives an
+action its inputs before the readings exist: the electromigration, resistor
+current and its guideline's, voltage, diode bias and high-voltage well checks
+the electromigration check's pool's (`_POOL_CHECKS`' `periods`), the hot carrier
+check its pool of channels', its readings of the electromigration check's pool
+its DC states' alone, and the poly checks none (`LedareReadingsInfo.results`);
+its key holds every session of them, and it reruns where any changes. The Python
+that reads a file's readings is given them with each period held whole, the
+bytes that the readings action would have written before periods named their
+rows (`signoff_readings::resolved` and its program,
+//ledare/signoff:resolved_readings, run by the fixtures' readings,
+fixture_pools.bzl, whose `stored` output group keeps them as written, and by the
+framework's baselines, ledare.bzl's `_resolved_readings`), which decodes each
+reading as a report's program decodes its readings, without buffa's default
+budget of the memory of a message's elements, which a block's readings pass by
+their terminals' names alone (`decode_options`, the one policy of both); and
+shared_readings.py's `holding` refuses a period that names its rows. *Why:* the
+readings repeated the results' waveforms, a period's currents and voltages each
+on disk three times, which took a downstream block's readings action 52 GB
+(proposals/arrow_waveforms.md, "Why", and the lead's Decision 4 there); this
+repository's 2,376 readings files of blocks and sweeps are 20.3 MB where they
+were 1,296 MB, and every check's report and sign-off table's data is the same
+bytes. *Rejected:* the period copied into the readings, as it was (the waveforms
+on disk again in each check's file, and in the action's memory); waveform files
+of the readings' own (the proposal's Decision 7: built to be removed); the plot
+named by a boolean of its models (a further set of models would change the
+readings' schema, where a list's position doesn't); a recipe by the vector's
+name (larger, a lookup to resolve, and moved by a rename of the solver's
+outputs, where the readings action and the report read one file); a report given
+the plots that its readings name alone (Bazel gives an action its inputs before
+the readings exist); a plot opened again for each read (a large plot's checks
+repeated for each device and period, where its metadata kept is small); Rust's
+own binary search replicated over a column of batches for a time column that
+isn't partitioned at the start (a translation of the standard library's code;
+such a period is held whole); a report that trusts the plot at a period's path
+(readings and results paired outside a build would give a figure of two builds);
+a digest of each plot's values, recorded and checked (a report would read every
+plot that it names whole, which naming the rows is to spare it); the Python
+reading the plots through a binding (its callers are tests and recordings, which
+an action of the readings' resolver serves without mapping files in Python).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:

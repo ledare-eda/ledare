@@ -16,6 +16,7 @@
 //! Python's order, with its words, its arithmetic the Python's.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use cell_tree::{Nets, Overflow, Tree};
 use circuit::modules::Modules;
@@ -24,14 +25,17 @@ use circuit_rust_proto::ledare::{Module, Package, device, module, port};
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use electromigration_report_rust_proto::ledare::{ElectromigrationReport, SteeredSplit};
 use em_network::entering::{self, Finger, Inlets, Read};
-use em_network::measuring::{self, Entering, FLOOR};
+use em_network::measuring::{self, Derive, Derived, Entering, FLOOR, State};
 use em_network::{Cell, CutRule, Face, Name, Pin, Raised as Built, Rules, Shape};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use python_format::format_g;
 use readings_rust_proto::ledare::PoolReadings;
-use signoff_readings::{At, Class, Dict, Failure, PartMeasured, PoolPart, Raised, Readings};
+use readings_rust_proto::ledare::pool_readings::StoredTerminal;
+use signoff_readings::{
+    At, Class, Dict, Failure, PartMeasured, Plots, Pool, PoolPart, Raised, Readings, Stored,
+};
 use tech::Tech;
 
 #[cfg(test)]
@@ -54,6 +58,11 @@ const STEERING_RULE: &str = "decisions/specs.md, \"A block with a differential p
 /// What a DC state's devices draw, by device and terminal, in amperes, or
 /// each at each time of an activity's period (entering.py's `Measured`,
 /// `Waveforms`), as the readings give them (readings.py's `currents`).
+///
+/// Or an activity's period that names its plot's rows (readings.proto's
+/// `Stored`), whose devices' currents the check reads of the plot where it
+/// needs them (`StoredEntering`), none held; one for each of the readings'
+/// periods of values, which the readings that share its values share.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Measured {
     Held(Dict<String, Dict<String, f64>>),
@@ -61,6 +70,7 @@ pub enum Measured {
         times: Vec<f64>,
         currents: Dict<String, Dict<String, Vec<f64>>>,
     },
+    Stored(Rc<Stored>),
 }
 
 /// The PDK's electromigration limits filled from Ledare's estimates, as the
@@ -95,14 +105,16 @@ impl Limits {
 
 /// What a target's check reads: its drawn cells, its circuit, its PDK's
 /// descriptor with the electromigration limits that the check holds, and
-/// its rules; the readings of its spec and its pool; the target, as errors
-/// name it; and the limits' fills, where its answers give them.
+/// its rules; the readings of its spec and its pool, and the pool's results
+/// that their periods name; the target, as errors name it; and the limits'
+/// fills, where its answers give them.
 pub struct Check<'a> {
     pub tree: &'a Tree,
     pub package: &'a Package,
     pub pdk: &'a Pdk,
     pub tech: &'a Tech,
     pub readings: &'a PoolReadings,
+    pub plots: &'a Plots,
     pub target: &'a str,
     pub limits: Option<&'a Limits>,
 }
@@ -190,11 +202,13 @@ pub fn measure_layout(
 /// readings.py's `currents`: each DC state's currents and each activity's
 /// at each condition, of the pool's `part`, refused as the check refuses
 /// it (`pool_part`), each period's devices' waveforms fetched by `fetch`,
-/// by the reading's and the device's indices, a later reading of a state
-/// and condition in an earlier one's place.
+/// by the reading's and the device's indices, of a period that names its
+/// plot's rows its `Stored` given by `stored`, by the reading's index, a
+/// later reading of a state and condition in an earlier one's place.
 pub fn currents(
     part: &PoolPart,
-    fetch: impl Fn(usize, usize) -> Dict<String, Vec<f64>>,
+    fetch: impl Fn(usize, usize) -> Result<Dict<String, Vec<f64>>, Raised>,
+    mut stored: impl FnMut(usize) -> Result<Rc<Stored>, Raised>,
 ) -> Result<Dict<At, Measured>, Failure> {
     let part = signoff_readings::pool_part(part)?;
     let mut found = Dict::new();
@@ -221,9 +235,10 @@ pub fn currents(
             PartMeasured::Cycled { times, devices } => Measured::Cycled {
                 times: times.clone(),
                 currents: (devices.iter().enumerate())
-                    .map(|(d, name)| (name.clone(), fetch(k, d)))
-                    .collect(),
+                    .map(|(d, name)| Ok((name.clone(), fetch(k, d)?)))
+                    .collect::<Result<_, Raised>>()?,
             },
+            PartMeasured::Stored { .. } => Measured::Stored(stored(k)?),
             PartMeasured::Unset => Measured::Held(Dict::new()),
         };
         found.insert(at, measured);
@@ -559,6 +574,14 @@ pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Ente
                 .collect(),
             Some(times),
         ),
+        Measured::Stored(_) => {
+            return Err(Raised::new(
+                Class::ValueError,
+                "a period that names its plot's rows is read where it is measured \
+                 (StoredEntering), not held",
+            )
+            .into());
+        }
     };
     let by_device: HashMap<&str, &Vec<(&str, Amperes)>> =
         currents.iter().map(|(d, t)| (*d, t)).collect();
@@ -711,10 +734,266 @@ fn measure(
 ) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
     let flat = Flat::of(check.tree, check.package)?;
     let found = inlets(check.tree, check.package, check.pdk, &flat, false)?;
-    let states = (currents.iter())
-        .map(|(at, measured)| entering_of(&found, at, measured))
-        .collect::<Result<Vec<_>, Failure>>()?;
+    // Each state held, or of a period that names its plot's rows, read
+    // where it is measured, in the readings' order, the first refused
+    // stopping it.
+    let mut held: Vec<Entering> = Vec::new();
+    let mut derived: Vec<StoredEntering<'_>> = Vec::new();
+    let mut order: Vec<(bool, usize)> = Vec::with_capacity(currents.len());
+    for (at, measured) in currents.iter() {
+        match measured {
+            Measured::Stored(stored) => {
+                derived.push(StoredEntering::of(&found, at, stored.clone(), check.plots)?);
+                order.push((true, derived.len() - 1));
+            }
+            _ => {
+                held.push(entering_of(&found, at, measured)?);
+                order.push((false, held.len() - 1));
+            }
+        }
+    }
+    let states: Vec<State<'_>> = (order.iter())
+        .map(|&(stored, k)| {
+            if stored {
+                State::Derived(&derived[k])
+            } else {
+                State::Held(&held[k])
+            }
+        })
+        .collect();
     measure_entering(check, &flat, temperature_c, &states)
+}
+
+/// What enters a cell's regions over an activity's period that names its
+/// plot's rows (`Measured::Stored`), as `entering_of` gives it of the period
+/// held, derived of its devices' currents read of the plot where the
+/// measuring needs them (`measuring::Derive`), so that the check holds no
+/// period's currents beyond the regions that it measures at a time: its
+/// state and condition, the period and the pool's results that hold it,
+/// the cell's inlets, the place in the period of each inlet's terminal,
+/// none of one that it lacks, whose current is none, and whether each is of
+/// a passive that draws less than 1 pA at every time, whose current the
+/// floor leaves out; the regions that its currents enter, in the order
+/// first entered; and its number of times.
+pub struct StoredEntering<'a> {
+    at: &'a At,
+    stored: Rc<Stored>,
+    plots: &'a Plots,
+    inlets: &'a Inlets,
+    places: Vec<Option<(usize, usize)>>,
+    quiet: Vec<bool>,
+    entered: Vec<i64>,
+    points: usize,
+}
+
+impl<'a> StoredEntering<'a> {
+    /// The period that `stored` names at `at`, whose devices' currents
+    /// enter the cell by `inlets`, read of `plots`: refused as `entering_of`
+    /// refuses the period held, in its order and its words, a current that
+    /// it reads that isn't finite, a device of another kind than those that
+    /// it places that draws current, and a passive that draws current where
+    /// the cell has none of its parts; each device's currents read once for
+    /// that, a batch at a time, none held.
+    pub fn of(
+        inlets: &'a Inlets,
+        at: &'a At,
+        stored: Rc<Stored>,
+        plots: &'a Plots,
+    ) -> Result<StoredEntering<'a>, Failure> {
+        let period = plots.period(Pool::Pool, &stored)?;
+        // Of each device, by its index: of each terminal, its first value
+        // that isn't finite; and whether any of its currents is 1 pA or
+        // more at any time (`entering_of`'s `draws`).
+        let mut scanned: Vec<(Vec<Option<f64>>, bool)> = Vec::with_capacity(stored.devices.len());
+        for device in &stored.devices {
+            let terminals: Vec<&StoredTerminal> = device.terminals.iter().collect();
+            let mut bad: Vec<Option<f64>> = vec![None; terminals.len()];
+            let mut draws = false;
+            period.batches::<Raised>(&terminals, |_, series| {
+                for (found, values) in bad.iter_mut().zip(series) {
+                    if found.is_none() {
+                        *found = values.iter().copied().find(|v| !v.is_finite());
+                    }
+                    draws |= values.iter().any(|v| v.abs() >= FLOOR);
+                }
+                Ok(())
+            })?;
+            scanned.push((bad, draws));
+        }
+        let index: HashMap<&str, usize> = (stored.devices.iter().enumerate())
+            .map(|(d, device)| (device.name.as_str(), d))
+            .collect();
+        let draws = |name: &str| index.get(name).is_some_and(|&d| scanned[d].1);
+        let kinds: HashMap<&str, Option<&str>> =
+            inlets.kinds.iter().map(|(n, k)| (n.as_str(), *k)).collect();
+        let passives: HashMap<&str, &str> = (inlets.passives.iter())
+            .map(|(n, w)| (n.as_str(), w.as_str()))
+            .collect();
+        let fed: HashSet<(&str, &str)> = (inlets.inlets.iter())
+            .map(|i| (i.device.as_str(), i.terminal.as_str()))
+            .collect();
+        for (d, device) in stored.devices.iter().enumerate() {
+            let name = device.name.as_str();
+            let Some(&Some(kind)) = kinds.get(name) else {
+                continue;
+            };
+            let whole = passives.contains_key(name) || !placed(kind);
+            for (t, terminal) in device.terminals.iter().enumerate() {
+                if !whole && !fed.contains(&(name, terminal.name.as_str())) {
+                    continue;
+                }
+                if let Some(bad) = scanned[d].0[t] {
+                    return Err(Failure::Reported(format!(
+                        "{name}'s current into its {} is {} at a time of the period, not a \
+                         finite current",
+                        terminal.name,
+                        python_float(bad)
+                    )));
+                }
+            }
+            if placed(kind) {
+                continue;
+            }
+            if draws(name) {
+                return Err(Failure::Reported(format!(
+                    "{name}, a {kind}, draws current, and the check knows only how MOSFETs', \
+                     resistors', capacitors' and diodes' enters their nets"
+                )));
+            }
+        }
+        let drawn: HashSet<&str> = inlets.drawn.iter().map(String::as_str).collect();
+        let mut sorted: Vec<(&str, &str)> = passives.iter().map(|(n, w)| (*n, *w)).collect();
+        sorted.sort();
+        for (name, what) in sorted {
+            if !drawn.contains(name) && draws(name) {
+                let kind = kinds.get(name).copied().flatten().unwrap_or("");
+                return Err(Failure::Reported(format!(
+                    "{name}, {what}, draws current, and the cell has none of its {}",
+                    parts(kind)
+                )));
+            }
+        }
+        let quiet: Vec<bool> = (inlets.inlets.iter())
+            .map(|inlet| passives.contains_key(inlet.device.as_str()) && !draws(&inlet.device))
+            .collect();
+        // Each inlet's terminal: of its device, the last of its name.
+        let places = (inlets.inlets.iter())
+            .map(|inlet| {
+                let d = *index.get(inlet.device.as_str())?;
+                let t = (stored.devices[d].terminals.iter())
+                    .rposition(|terminal| terminal.name == inlet.terminal)?;
+                Some((d, t))
+            })
+            .collect();
+        let mut entered: Vec<i64> = Vec::new();
+        let mut seen: HashSet<i64> = HashSet::new();
+        for (inlet, quiet) in inlets.inlets.iter().zip(&quiet) {
+            if !quiet && seen.insert(inlet.region) {
+                entered.push(inlet.region);
+            }
+        }
+        let points = period.points();
+        drop(period);
+        Ok(StoredEntering {
+            at,
+            stored,
+            plots,
+            inlets,
+            places,
+            quiet,
+            entered,
+            points,
+        })
+    }
+}
+
+/// What reading a period's plot refused, as the measuring raises it, which
+/// fails the check's action, as a fault of the build's.
+fn unread(raised: Raised) -> Built {
+    Built::Value(raised.words)
+}
+
+impl Derive for StoredEntering<'_> {
+    fn state(&self) -> &str {
+        &self.at.state
+    }
+
+    fn condition(&self) -> &str {
+        &self.at.condition
+    }
+
+    fn points(&self) -> usize {
+        self.points
+    }
+
+    fn times(&self) -> Result<Vec<f64>, Built> {
+        (self.plots.period(Pool::Pool, &self.stored))
+            .and_then(|period| period.times())
+            .map_err(unread)
+    }
+
+    fn entered(&self) -> &[i64] {
+        &self.entered
+    }
+
+    /// What enters each of `regions`, the sizes of what makes it up and
+    /// what the floor left out of it, as `entering_of` sums them of the
+    /// period held: of each inlet into one of them, in the inlets' order,
+    /// its terminal's current, of none a zero at each time, times its part
+    /// over its parts, into the region out of the device, or its size
+    /// left out of a quiet passive's, each sum from Python's float 0. It
+    /// holds the sums, three of the period's length a region at most, and,
+    /// as it adds an inlet's, its terminal's whole series, its copy scaled
+    /// by its part and the sum that the new one replaces. Its callers hold
+    /// more of the same period beside them, among it what measuring.rs's
+    /// `wave` copies of the sums as it lays them out by region, the
+    /// period's times, and what `carried_over` and `figures_over` copy of
+    /// them and work in: each of the period's length, and none of another
+    /// period's. The check's bound of a period's waveforms is so series of
+    /// one period's length, as many for each region that it measures of it
+    /// as this code makes, and no more for more periods.
+    fn regions(&self, regions: &[i64]) -> Result<Derived, Built> {
+        let wanted: HashMap<i64, usize> =
+            (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();
+        let period = self
+            .plots
+            .period(Pool::Pool, &self.stored)
+            .map_err(unread)?;
+        let width = self.points;
+        let none = || vec![None; regions.len()];
+        let mut found = Derived {
+            amperes: none(),
+            gross: none(),
+            left_out: none(),
+        };
+        let add = |sums: &mut Option<Vec<f64>>, by: &[f64], f: fn(f64, f64) -> f64| {
+            let held = sums.take().unwrap_or_else(|| vec![0.0; width]);
+            *sums = Some(held.iter().zip(by).map(|(s, a)| f(*s, *a)).collect());
+        };
+        for (k, inlet) in self.inlets.inlets.iter().enumerate() {
+            let Some(&at) = wanted.get(&inlet.region) else {
+                continue;
+            };
+            let current = match self.places[k] {
+                Some((d, t)) => period.series(d, t).map_err(unread)?,
+                None => vec![0.0; width],
+            };
+            let (part, parts) = (as_float(inlet.part), as_float(inlet.parts));
+            let amperes: Vec<f64> = current.iter().map(|a| a * part / parts).collect();
+            if self.quiet[k] {
+                add(&mut found.left_out[at], &amperes, |s, a| s + a.abs());
+                continue;
+            }
+            // Into the net, out of the device.
+            add(&mut found.amperes[at], &amperes, |s, a| s - a);
+            add(&mut found.gross[at], &amperes, |s, a| s + a.abs());
+        }
+        Ok(found)
+    }
+
+    fn key(&self) -> usize {
+        Rc::as_ptr(&self.stored) as usize
+    }
 }
 
 /// measure.py's `measure_entering`: the report's header, the rules'
@@ -724,7 +1003,7 @@ fn measure_entering(
     check: &Check<'_>,
     flat: &Flat,
     temperature_c: f64,
-    states: &[Entering],
+    states: &[State<'_>],
 ) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
     let tech = check.tech;
     let column = tech.limit_column(temperature_c).map_err(tech_failure)?;
@@ -745,9 +1024,9 @@ fn measure_entering(
         .map_err(|e| Raised::new(Class::QuantityError, e.to_string()))?;
     let names = |dc: bool| -> Vec<String> {
         let mut found: Vec<String> = Vec::new();
-        for state in states.iter().filter(|s| s.times.is_none() == dc) {
-            if !found.contains(&state.state) {
-                found.push(state.state.clone());
+        for state in states.iter().filter(|s| s.is_dc() == dc) {
+            if !found.iter().any(|name| name == state.state()) {
+                found.push(state.state().to_string());
             }
         }
         found
@@ -763,7 +1042,7 @@ fn measure_entering(
     };
     let cell = cell_of(flat, check.pdk, &[])?;
     let rules = rules(tech, &flat.shapes, false)?;
-    let (nets, problems) = measuring::measure_entering(
+    let (nets, problems) = measuring::measure_states(
         &cell,
         &flat.held,
         &rules,

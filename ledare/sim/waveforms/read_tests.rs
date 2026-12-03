@@ -277,7 +277,125 @@ fn a_file_of_arrow_rs_with_the_writers_options_is_read() {
     );
 }
 
+/// A column from a point on, and one value, of a file of two batches: the
+/// batches that hold them alone, borrowed from the map, the first slice from
+/// the point; none from the plot's points; and what is past them refused.
+#[test]
+fn a_column_from_a_point_and_a_value_read_the_batches_that_hold_them() {
+    let values = [1.0, -0.0, 3.0];
+    let (field, array) = doubles(&values);
+    let file = read("from.arrow", &arrow_file(field, array, VERSION, options())).expect("read");
+    let whole: Vec<u64> = values.iter().chain(&values).map(|v| v.to_bits()).collect();
+    for row in 0..=6 {
+        let series = file.column_from(0, row).expect("the column from the point");
+        assert!(file.borrows(&series), "from {row}");
+        let bits: Vec<u64> = series.to_vec().iter().map(|v| v.to_bits()).collect();
+        assert_eq!(bits, whole[row..], "from {row}");
+        let slices: Vec<usize> = series.slices().map(<[f64]>::len).collect();
+        let expected: &[usize] = match row {
+            0 => &[3, 3],
+            1 | 2 => &[3 - row, 3],
+            6 => &[],
+            _ => &[6 - row],
+        };
+        assert_eq!(slices, expected, "from {row}");
+    }
+    for (row, bits) in whole.iter().enumerate() {
+        let found = file.value(0, row).expect("a value");
+        assert_eq!(found.to_bits(), *bits, "at {row}");
+    }
+    assert!(
+        file.value(0, 6)
+            .is_err_and(|e| e.0.contains("has 6 points"))
+    );
+    assert!(
+        file.column_from(0, 7)
+            .is_err_and(|e| e.0.contains("has 6 points"))
+    );
+    assert!(
+        file.value(1, 0)
+            .is_err_and(|e| e.0.contains("has 1 columns"))
+    );
+    assert!(
+        file.column_from(1, 0)
+            .is_err_and(|e| e.0.contains("has 1 columns"))
+    );
+}
+
 /// The little-endian i32 of `bytes` at `at`.
+/// Several columns' values at several points, in the orders asked, a
+/// column asked twice given twice, across the batches that hold them: each
+/// the value that `value` reads; and a point or a column past the plot's
+/// refused.
+#[test]
+fn columns_values_at_points_are_their_values() {
+    let mut names = vec!["time".to_string()];
+    names.extend((1..4096).map(|c| format!("v(n{c})")));
+    let plot = Plot {
+        name: "Transient Analysis".to_string(),
+        complex: false,
+        vectors: names
+            .iter()
+            .map(|name| Vector {
+                name: name.clone(),
+                kind: "voltage".to_string(),
+            })
+            .collect(),
+    };
+    // 4,096 columns, so 256 rows a batch: 600 points are three batches.
+    let mut raw = Vec::new();
+    for point in 0..600 {
+        for column in 0..4096 {
+            raw.extend_from_slice(&((column * 1000 + point) as f64).to_le_bytes());
+        }
+    }
+    let bytes = write_points(&plot, 600, &raw[..], Vec::new()).expect("written");
+    let file = read("values.arrow", &bytes).expect("read");
+    let (indices, rows) = ([4095, 7, 4095, 0], [599, 255, 256, 0, 255]);
+    let found = file.values(&indices, &rows).expect("the values");
+    for (c, &index) in indices.iter().enumerate() {
+        for (k, &row) in rows.iter().enumerate() {
+            assert_eq!(found[c][k], (index * 1000 + row) as f64);
+            assert_eq!(
+                found[c][k].to_bits(),
+                file.value(index, row).expect("a value").to_bits()
+            );
+        }
+    }
+    assert!(
+        file.values(&[1], &[600])
+            .is_err_and(|e| e.0.contains("has 600 points"))
+    );
+    assert!(
+        file.values(&[4096], &[0])
+            .is_err_and(|e| e.0.contains("has 4096 columns"))
+    );
+}
+
+/// A file's length is its bytes', and its footer is the flatbuffer that the
+/// file's last ten bytes give the length of: of two plots of other values,
+/// the same; of a vector renamed alike in length, another footer in a file
+/// of the same length.
+#[test]
+fn a_files_length_and_footer_are_as_it_holds_them() {
+    let (_, bytes) = small(&["v(a)"]);
+    let file = read("footer.arrow", &bytes).expect("read");
+    assert_eq!(file.file_length(), bytes.len());
+    let length = usize::try_from(le_i32(&bytes, bytes.len() - 10)).expect("a length");
+    assert_eq!(
+        file.footer(),
+        &bytes[bytes.len() - 10 - length..bytes.len() - 10]
+    );
+    let (_, other_values) = plot_file(false, &["v(a)"], 0.5);
+    let other = read("footer_values.arrow", &other_values).expect("read");
+    assert_eq!(other.file_length(), file.file_length());
+    assert_eq!(other.footer(), file.footer());
+    let (_, renamed) = small(&["v(b)"]);
+    let renamed = read("footer_renamed.arrow", &renamed).expect("read");
+    assert_eq!(renamed.file_length(), file.file_length());
+    assert_ne!(renamed.footer(), file.footer());
+}
+
 fn le_i32(bytes: &[u8], at: usize) -> i32 {
     i32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
 }

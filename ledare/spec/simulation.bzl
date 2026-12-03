@@ -369,6 +369,45 @@ def pool_reading_files(found, kind = "simulation", mismatch = True):
         ([("--%s-mismatch-results" % kind, result) for result in found.mismatch_results] if mismatch else []),
     )
 
+def resolved_readings_action(ctx, resolver, stored, resolved, simulations, channels = None, hot_carriers = False):
+    """An action that writes a check's readings with its periods held whole.
+
+    The program `//ledare/signoff:resolved_readings` writes `stored`, a
+    check's file of its readings as the readings action wrote it, with each
+    period that names its plot's rows (readings.proto's `Stored`) held whole
+    in its place, as the action would have written it before periods named
+    their rows, into `resolved`, of the results directories that the
+    readings action took, in its order (`pool_reading_files`), for the
+    Python that reads a file's readings: the fixtures' recordings and the
+    tests that read their pools, and the framework's baselines.
+
+    Args:
+      ctx: The rule context.
+      resolver: The program's FilesToRunProvider.
+      stored: The File of the readings as the readings action wrote them.
+      resolved: The File that it writes.
+      simulations: The electromigration check's pool's SimulationsInfo.
+      channels: The hot carrier check's pool of channels' SimulationsInfo,
+        or None.
+      hot_carriers: Whether the file is the hot carrier check's.
+    """
+    named = [("--simulation-results", found) for found in simulations.results]
+    named += [("--simulation-mismatch-results", found) for found in simulations.mismatch_results]
+    if channels:
+        named += [("--channel-results", found) for found in channels.results]
+    single_cpu_action(
+        ctx,
+        runner = resolver,
+        args = [
+            "--readings=" + stored.path,
+            "--resolved=" + resolved.path,
+        ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s" % (flag, found.path) for flag, found in named],
+        inputs = [stored] + [found for _, found in named],
+        outputs = [resolved],
+        mnemonic = "LedareResolvedReadings",
+        progress_message = "Holding the periods of %{label} whole",
+    )
+
 def pool_readings_arguments(block, pdk, files, simulations, readings, channels = None, extra = None):
     """The arguments and inputs of a pool's readings' action.
 

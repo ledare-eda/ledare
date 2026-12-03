@@ -20,7 +20,7 @@ load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare/spec:simulation.bzl", "SIGNOFF_PDK_ATTRS", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "pool_readings_arguments", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "SIGNOFF_PDK_ATTRS", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
 
 visibility(INTERNAL)
 
@@ -128,10 +128,20 @@ def _fixture_readings_impl(ctx):
         fail("%s: give the checks whose readings to write" % ctx.label)
     if (_CHANNELS_READER in ctx.attr.checks) != bool(ctx.attr.channels):
         fail("%s: the %s check, and it alone, reads the pool of channels, `channels`" % (ctx.label, _CHANNELS_READER))
+
+    # Each check's readings as the readings action writes them, their
+    # periods named in their plots, and each held whole, which the tests and
+    # the recordings read (`resolved_readings_action`).
+    stored = {
+        check: ctx.actions.declare_file("%s_stored/%s.binpb" % (ctx.label.name, check))
+        for check in ctx.attr.checks
+    }
     files = {
         check: ctx.actions.declare_file("%s/%s.binpb" % (ctx.label.name, check))
         for check in ctx.attr.checks
     }
+    simulations = ctx.attr.simulations[SimulationsInfo]
+    channels = ctx.attr.channels[SimulationsInfo] if ctx.attr.channels else None
 
     # What the pool was planned of, as its planner was given it, by which
     # the program binds it (`PoolIdentity`), and the pools, as a block's
@@ -142,9 +152,9 @@ def _fixture_readings_impl(ctx):
         fixture.pdk,
         signoff_pdk_files(ctx) + signoff_fixture_files(fixture) +
         [("--pool-answers", ctx.file.pool_answers)],
-        ctx.attr.simulations[SimulationsInfo],
-        files,
-        channels = ctx.attr.channels[SimulationsInfo] if ctx.attr.channels else None,
+        simulations,
+        stored,
+        channels = channels,
         extra = struct(
             args = ["--max-conditions=%d" % ctx.attr.max_conditions] if ctx.attr.max_conditions else [],
             files = [],
@@ -155,18 +165,34 @@ def _fixture_readings_impl(ctx):
         runner = ctx.attr._runner[DefaultInfo].files_to_run,
         args = given.args,
         inputs = given.inputs,
-        outputs = files.values(),
+        outputs = stored.values(),
         mnemonic = "LedarePoolReadings",
         progress_message = "Reading the pool of %{label}",
     )
-    return [DefaultInfo(files = depset(files.values()))]
+    for check, found in stored.items():
+        resolved_readings_action(
+            ctx,
+            ctx.attr._resolver[DefaultInfo].files_to_run,
+            found,
+            files[check],
+            simulations,
+            channels = channels,
+            hot_carriers = check == _CHANNELS_READER,
+        )
+    return [
+        DefaultInfo(files = depset(files.values())),
+        OutputGroupInfo(stored = depset(stored.values())),
+    ]
 
 # The readings of a fixture's pool, `<name>/<check>.binpb` of each of
 # `checks`, by the readings' program that a block's readings' action runs
 # (//ledare/signoff:pool_readings_rust), given what its pools were planned of
 # and, of the hot carrier check alone, its own pool of channels, at the first
 # `max_conditions` of its use's conditions where given, as its pools were
-# planned.
+# planned: each period held whole (`resolved_readings_action`), as the
+# readings action wrote it before periods named their plots' rows, which
+# the tests and the recordings read; as the action writes them,
+# `<name>_stored/<check>.binpb`, the output group `stored`.
 _fixture_readings = rule(
     implementation = _fixture_readings_impl,
     attrs = dict(SIGNOFF_PDK_ATTRS, **{
@@ -182,6 +208,11 @@ _fixture_readings = rule(
         "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The electromigration check's pool of the fixture.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+        "_resolver": attr.label(
+            default = "//ledare/signoff:resolved_readings",
+            executable = True,
+            cfg = "exec",
+        ),
         "_runner": attr.label(
             default = "//ledare/signoff:pool_readings_rust",
             executable = True,

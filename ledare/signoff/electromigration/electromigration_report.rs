@@ -8,6 +8,8 @@
 //!     electromigration_report report --cells=<path> --circuit=<path>
 //!         --pdk=gf180mcuD --descriptor=<path> --block=<label>
 //!         --answers=<path> --readings=<path> --report=<path>
+//!         [--simulation-results=<path> ...]
+//!         [--simulation-mismatch-results=<path> ...]
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
 //!         [--in-process]
 //!
@@ -21,8 +23,10 @@
 //! column above the PDK's hottest that would have covered the use, but of
 //! readings built in process (`--in-process`), as a sweep and a test read
 //! them, whose error is the check's own, as check.py's `measure_layout`
-//! gave it. What it fails with it writes to stderr, its class and words,
-//! and exits 1 (`fail`).
+//! gave it. An activity's period that names its plot's rows is read of the
+//! pool's results directories that the action gives it, in the order that
+//! the readings action was given them, and of no other plot. What it fails
+//! with it writes to stderr, its class and words, and exits 1 (`fail`).
 
 use buffa::Message;
 use circuit_rust_proto::ledare::Package;
@@ -32,7 +36,10 @@ use signoff_pool_program::{
     Arguments, Pooled, Takes, arguments, cells, descriptor, fail, limited, message, refuse,
     uncovered, write,
 };
-use signoff_readings::{At, Class, Dict, Failure, PoolReadings, Raised};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use signoff_readings::{At, Class, Dict, Failure, Plots, PoolReadings, Raised, Stored};
 
 /// The program's name, as its usage names it.
 const PROGRAM: &str = "electromigration_report";
@@ -47,6 +54,7 @@ const TAKES: Takes = Takes {
     channels: false,
     records: false,
     limits: true,
+    periods: true,
 };
 
 fn main() {
@@ -55,15 +63,20 @@ fn main() {
         Ok(given) => given,
         Err(usage) => refuse(&usage),
     };
-    if let Err(raised) = report(&given) {
+    // SAFETY: the results directories that the action gives are its
+    // inputs, which no build modifies or truncates while it runs, and what
+    // `report` reads of them is gone when it returns.
+    let plots = unsafe { signoff_pool_program::plots(&given) };
+    if let Err(raised) = report(&given, &plots) {
         fail(&raised);
     }
 }
 
 /// What the action writes of `given`'s files, read in main.py's order: the
 /// PDK, its limits of the answers, its rules, the circuit, the cells and
-/// the readings.
-fn report(given: &Arguments) -> Result<(), Raised> {
+/// the readings, whose periods are read of `plots`, the pool's results
+/// that they name.
+fn report(given: &Arguments, plots: &Plots) -> Result<(), Raised> {
     let pdk = descriptor(given)?;
     let answers: DescriptorAnswers = message(&given.answers)?;
     let limits = limited(pdk, &answers)?;
@@ -89,9 +102,25 @@ fn report(given: &Arguments) -> Result<(), Raised> {
             // What reading the pool in process raised that the check
             // reports, as the Python's `except` took it.
             Pooled::Refused(words) => Err(Failure::Reported(words)),
-            Pooled::Read(part, source) => currents(&part, |reading, device| {
-                signoff_readings::current_device(&source, reading, device)
-            }),
+            Pooled::Read(part, source) => {
+                // One `Stored` of each period of values, which the readings
+                // that share it share, so that the check measures it once.
+                let mut shared: HashMap<usize, Rc<Stored>> = HashMap::new();
+                currents(
+                    &part,
+                    |reading, device| {
+                        signoff_readings::current_device(&source, plots, reading, device)
+                    },
+                    |reading| {
+                        let holder = signoff_readings::holder(&source.currents, reading)?;
+                        let stored = signoff_readings::stored(&source.currents, holder)?;
+                        Ok(shared
+                            .entry(holder)
+                            .or_insert_with(|| Rc::new(stored.clone()))
+                            .clone())
+                    },
+                )
+            }
         }
     };
     let check = Check {
@@ -100,6 +129,7 @@ fn report(given: &Arguments) -> Result<(), Raised> {
         pdk: &limits.pdk,
         tech: &tech,
         readings: &readings,
+        plots,
         target: &given.block,
         limits: Some(&fills),
     };

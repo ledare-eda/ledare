@@ -679,7 +679,13 @@ fn an_l_s_arms_are_two_wires() {
     );
     let network = network_of(&cell, "a");
     let worst = kept(&network, 2.0, 0.5);
-    let found = layers(&network, &worst, &Drawn::of(&network, &cell, &[]), &on()).expect("layers");
+    let found = layers(
+        &network,
+        &worst,
+        &Drawn::of(&network, &cell, &[]),
+        &held(&on()),
+    )
+    .expect("layers");
     let layers: Vec<&str> = found.iter().map(|l| l.layer.as_str()).collect();
     assert_eq!(layers, ["m1", "contact"]);
     let m1 = &found[0];
@@ -728,13 +734,13 @@ fn near_tied_places_keep_the_first_without_hiding_a_failure() {
         found.sort();
         found
     };
-    let initial = layers(&network, &worst, &drawn, &on()).expect("layers");
+    let initial = layers(&network, &worst, &drawn, &held(&on())).expect("layers");
     for delta in [1e-10, -1e-10] {
         for store in [&mut worst.section, &mut worst.cut] {
             store.key[0] = 2.0 * (1.0 + delta);
             store.value[0] = 2.0 * (1.0 + delta);
         }
-        let found = layers(&network, &worst, &drawn, &on()).expect("layers");
+        let found = layers(&network, &worst, &drawn, &held(&on())).expect("layers");
         assert_eq!(places(&found), places(&initial));
         assert_eq!(over(&found), over(&initial));
     }
@@ -747,7 +753,7 @@ fn near_tied_places_keep_the_first_without_hiding_a_failure() {
             store.value[k] = figure;
         }
     }
-    let found = layers(&network, &worst, &drawn, &on()).expect("layers");
+    let found = layers(&network, &worst, &drawn, &held(&on())).expect("layers");
     for layer in &found {
         assert!(layer.worst.ratio > 1.0, "{}", layer.layer);
         assert_eq!(layer.over.len(), 1, "{}", layer.layer);
@@ -776,7 +782,7 @@ fn over_limit_wires_from_the_worst_down() {
         figures[k] = 3.0;
     }
     let worst = kept_each(&network, &figures, 0.5);
-    let found = layers(&network, &worst, &drawn, &on()).expect("layers");
+    let found = layers(&network, &worst, &drawn, &held(&on())).expect("layers");
     let ratios: Vec<f64> = found[0].over.iter().map(|w| w.ratio).collect();
     assert_eq!(ratios, [3.0, 2.0]);
 }
@@ -817,7 +823,13 @@ fn a_cut_layer_of_a_wire_layer_s_name_takes_its_place() {
     };
     let cell = cell_of(&[("x", rect(0, 0, 10, 10), "a")], &[]);
     let worst = kept(&network, 0.5, 0.25);
-    let found = layers(&network, &worst, &Drawn::of(&network, &cell, &[]), &on()).expect("layers");
+    let found = layers(
+        &network,
+        &worst,
+        &Drawn::of(&network, &cell, &[]),
+        &held(&on()),
+    )
+    .expect("layers");
     let names: Vec<(&str, &str)> = (found.iter())
         .map(|l| (l.layer.as_str(), l.worst.below.as_str()))
         .collect();
@@ -855,13 +867,30 @@ fn a_period_s_currents_refused() {
     );
     assert_eq!(carried_over(&[], &[]), Ok((0.0, 0.0)));
     let states = [entering(Some(Vec::new()), &[])];
-    let wave: Wave = (0, vec![vec![]], vec![vec![]]);
+    let held = held(&states);
+    let ats = Ats {
+        states: &held,
+        amperes: vec![HashMap::new()],
+        dc: &[],
+        switching: &[0],
+    };
+    let period = Switching {
+        i: 0,
+        points: 0,
+        carried: Ok((0.0, 0.0)),
+        switched: vec![false],
+    };
     assert_eq!(
-        figures_over(&[1.0], 1, &[&wave], &[0], &states),
+        figures_over(&[1.0], &[&period], &[0], &ats),
         Err(Raised::Index(
             "index -1 is out of bounds for axis 0 with size 0".to_string()
         ))
     );
+}
+
+/// `states`, each held, as the measuring reads them.
+fn held(states: &[Entering]) -> Vec<State<'_>> {
+    states.iter().map(State::Held).collect()
 }
 
 /// A current of one value over an activity's period is that value at each

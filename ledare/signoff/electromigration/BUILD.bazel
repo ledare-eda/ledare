@@ -227,6 +227,8 @@ rust_library(
     name = "check_rust",
     srcs = [
         "check.rs",
+        "check_memory_tests.rs",
+        "check_stored_tests.rs",
         "check_tests.rs",
     ],
     crate_name = "signoff_electromigration",
@@ -289,9 +291,12 @@ rust_test(
 
 rust_test(
     name = "check_rust_test",
-    # Small: 28 s at a load near 20, measuring the drawn cells unoptimized
-    # (fastbuild), the chain's stage oriented every way nine runs in 11 s.
-    size = "small",
+    # Medium: 36 s and 48 s in full `bazel test //...` runs that started at
+    # loads of 17 and 21 (32 s alone at a load below 1), measuring the drawn
+    # cells unoptimized (fastbuild), of which the periods named in their
+    # plots' rows 4.4 s (check_stored_tests.rs); four times it is past
+    # small's 60 s and within medium's 300 s.
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
@@ -303,6 +308,35 @@ rust_test(
     deps = [
         ":electromigration_reading_rust",
         "//ledare/signoff:fixture_reading_rust",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/sim/waveforms:writer",
+    ],
+)
+
+# What the check allocates of its activities' periods, of periods held
+# whole and named in their plots' rows, at one condition and at 24
+# (check_memory_tests.rs), counted by an allocator of its own, the whole
+# binary's: one thread, as it counts the harness's too. Medium: 42 s and
+# 63 s in full `bazel test //...` runs that started at loads of 17 and 21
+# (38 s alone at a load below 1), unoptimized (fastbuild), the inverter
+# measured of 24 periods of 4,000 times twice; four times it is past small's
+# 60 s and within medium's 300 s.
+rust_test(
+    name = "check_memory_test",
+    size = "medium",
+    args = [
+        "--test-threads=1",
+        "::memory::",
+    ],
+    crate = ":check_rust",
+    crate_features = ["memory_test"],
+    data = [":fixtures"],
+    edition = RUST_EDITION,
+    deps = [
+        ":electromigration_reading_rust",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/sim/waveforms:writer",
     ],
 )
 

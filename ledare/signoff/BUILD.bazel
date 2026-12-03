@@ -1332,6 +1332,8 @@ buffa_rust_library(
 rust_library(
     name = "readings_rust",
     srcs = [
+        "plots.rs",
+        "plots_tests.rs",
         "pool_measuring.rs",
         "readings.rs",
         "readings_tests.rs",
@@ -1349,7 +1351,25 @@ rust_library(
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
+        "//ledare/sim/waveforms:reader",
+        "@crates//:buffa",
+        "@crates//:sha2",
     ],
+)
+
+# A check's readings with each period that names its plot's rows held
+# whole, as the readings action would have written them before periods named
+# their rows, for the Python that reads a file's readings: the fixtures'
+# recordings, their recorder and the tests that read their pools' readings
+# (fixture_pools.bzl), and the framework's baselines
+# (`resolved_readings` in ledare/ledare.bzl).
+rust_binary(
+    name = "resolved_readings",
+    srcs = ["resolved_readings.rs"],
+    edition = RUST_EDITION,
+    # Every block's baseline readings run it, a project's own among them.
+    visibility = ["//visibility:public"],
+    deps = [":readings_rust"],
 )
 
 rust_test(
@@ -1360,6 +1380,12 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":readings_rust",
     edition = RUST_EDITION,
+    # The plots of periods that name their rows, written as the kernel
+    # writes them.
+    deps = [
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "//ledare/sim/waveforms:writer",
+    ],
 )
 
 # Of the tests that hold each check that reads the electromigration

@@ -1,0 +1,899 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The periods of a check's readings that name their plots' rows rather
+//! than hold them (readings.proto's `Stored`), as a check's report reads
+//! them: of the results directories that its action is given, in the order
+//! that the pool's readings action was given them (`Plots`), each period's
+//! plot opened through a map of its file, and its times and its series read
+//! of the map a record batch at a time (`Period`), a channel's current
+//! computed of its columns as the readings action computed it
+//! (`channel_current`). A report opens the plots that its readings name and
+//! no other, so that it reads no result that the readings action didn't
+//! hold to its read-back of the stress; it refuses a plot that differs
+//! from what the readings action read before it uses a period of it, in
+//! the plot's shape (`shape_of`), the period's rows (`rows_of`) or the
+//! first point of a series that it reads (`first_point`), so that readings
+//! and results of two builds that differ there are an error and not a
+//! figure, where a plot that agrees there and differs at a later sample
+//! isn't detected; and a series that it holds whole is the series that the
+//! readings action would have written (`Period::cycled`, which the
+//! readings' resolver writes in a `Stored`'s place).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use readings_rust_proto::ledare::pool_readings::{
+    Cycled, CycledDevice, CycledTerminal, Stored, StoredShape, StoredTerminal,
+};
+use sha2::{Digest, Sha256};
+use waveforms_read::{ReadError, Series, Waveforms};
+
+use crate::{Class, Raised, channel_current};
+
+/// What a `Stored` holds of `plot`, as the readings action read it
+/// (readings.proto's `StoredShape`): its file's length, its points, its
+/// columns, and the SHA-256 of its footer.
+pub fn shape_of(plot: &Waveforms) -> StoredShape {
+    StoredShape {
+        length: u64::try_from(plot.file_length()).unwrap_or(u64::MAX),
+        points: u64::try_from(plot.points()).unwrap_or(u64::MAX),
+        columns: u32::try_from(plot.columns().len()).unwrap_or(u32::MAX),
+        footer: Sha256::digest(plot.footer()).to_vec(),
+        ..Default::default()
+    }
+}
+
+/// Where a period's rows are in a plot of `points` points, of a period
+/// that names them (readings.proto's `Stored`): `row`, the first row after
+/// its start, from which every row to the plot's end is after it, `points`
+/// where none is; and `after`, how many rows at or before its start begin
+/// the plot, which no row at or before it follows, so that it is the
+/// partition point that `interpolated_after` takes of the plot's times.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rows {
+    pub row: usize,
+    pub after: usize,
+    pub points: usize,
+}
+
+/// Where the rows of a period from `start` are among `times`, a plot's
+/// time column, read a batch at a time (`Rows`): where the rows whose times
+/// are at or before the start are a prefix of the plot, those whose times
+/// are after it a suffix, either possibly empty, and every row between the
+/// two, if any, has a time that isn't a number (the times [0, NaN, 1, 2] at
+/// a start of 0.5); none where they aren't, as where a time decreases to
+/// the start or below after one past it, or a time that isn't a number
+/// comes before a row at or before the start or after a row after it (the
+/// times [0, NaN, 0.2, 1] at a start of 0.5). The one scan of the readings
+/// action, which names a period's rows by it, and of a report, which holds
+/// a period's row to it. `start` is a number: of one that isn't, every
+/// time is between the two and any plot would qualify, which the readings
+/// action never asks, as it refuses a period outside its transient first
+/// (measure/extract.rs's `stored_rows`).
+pub fn rows_of(times: &Series, start: f64) -> Option<Rows> {
+    let (mut after, mut row) = (0usize, None);
+    let mut at = 0usize;
+    for slice in times.slices() {
+        for &t in slice {
+            if t <= start {
+                if after != at {
+                    // A row at or before the start after one that isn't.
+                    return None;
+                }
+                after += 1;
+            }
+            if t > start {
+                row.get_or_insert(at);
+            } else if row.is_some() {
+                // A row that isn't after the start after one that is.
+                return None;
+            }
+            at += 1;
+        }
+    }
+    Some(Rows {
+        row: row.unwrap_or(at),
+        after,
+        points: at,
+    })
+}
+
+/// The value at `x` of `points` samples, the `i`th at `time(i)` of
+/// `value(i)`, given `after`, the partition point of the samples at or
+/// before `x`, as NumPy's `interp` is observed to give it (extract.rs's
+/// `interpolated`): the one calculation of a period's first point, of a
+/// series held whole, of one that the readings action names in its plot's
+/// rows and of one that a report holds to it (`first_point`), which reads
+/// the samples that it reads alone.
+pub fn interpolated_after(
+    x: f64,
+    after: usize,
+    points: usize,
+    time: impl Fn(usize) -> f64,
+    value: impl Fn(usize) -> f64,
+) -> f64 {
+    if after == 0 {
+        return value(0);
+    }
+    let j = after - 1;
+    if j == points - 1 || time(j) == x {
+        return value(j);
+    }
+    let (left, right) = (value(j), value(j + 1));
+    match (left.is_infinite(), right.is_infinite()) {
+        (true, false) if !right.is_nan() => left,
+        (false, true) if !left.is_nan() => right,
+        (true, true) if left == right => left,
+        _ => {
+            let slope = (right - left) / (time(j + 1) - time(j));
+            slope * (x - time(j)) + left
+        }
+    }
+}
+
+/// The rows that a first point of a period of `rows` is interpolated of:
+/// the plot's first, or the last at or before the start and the next where
+/// there is one.
+fn interpolated_rows(rows: Rows) -> [usize; 2] {
+    match rows.after {
+        0 => [0, 0],
+        after => [after - 1, after.min(rows.points - 1)],
+    }
+}
+
+/// The value at `start` of a series of a plot's rows that `value` gives,
+/// row by row, whose times `time` gives, as `period` interpolates it over
+/// the plot's whole time column (`interpolated_after`), of `rows`, the
+/// period's: the rows that the interpolation reads alone. The one
+/// calculation of the first point that the readings action writes and that
+/// a report holds it to.
+pub fn first_point<E>(
+    rows: Rows,
+    start: f64,
+    time: impl Fn(usize) -> Result<f64, E>,
+    value: impl Fn(usize) -> Result<f64, E>,
+) -> Result<f64, E> {
+    let read = interpolated_rows(rows);
+    let mut times = [0.0; 2];
+    let mut values = [0.0; 2];
+    for (k, &row) in read.iter().enumerate() {
+        times[k] = time(row)?;
+        values[k] = value(row)?;
+    }
+    let of = |found: &[f64; 2], i: usize| {
+        found[read
+            .iter()
+            .position(|&row| row == i)
+            .expect("a row that it read")]
+    };
+    Ok(interpolated_after(
+        start,
+        rows.after,
+        rows.points,
+        |i| of(&times, i),
+        |i| of(&values, i),
+    ))
+}
+
+/// Which pool's results directories a `Stored` names: the electromigration
+/// check's pool's, of a check's currents and voltages, or the hot carrier
+/// check's own pool of channels', of its channels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pool {
+    Pool,
+    Channels,
+}
+
+/// A period's rows in an opened plot, of a time column and a start, as a
+/// report found them (`rows_of`), and the times of the rows that a first
+/// point is interpolated of.
+#[derive(Clone, Copy, Debug)]
+struct Partition {
+    rows: Rows,
+    times: [f64; 2],
+}
+
+impl Partition {
+    /// The time of `row`, one of those that a first point is interpolated
+    /// of.
+    fn time(&self, row: usize) -> f64 {
+        if row == interpolated_rows(self.rows)[0] {
+            self.times[0]
+        } else {
+            self.times[1]
+        }
+    }
+}
+
+/// A plot that a report has opened, kept open: its map, its shape as a
+/// `Stored` holds it, and the rows of each period's start of each time
+/// column that its periods have been held to, found once each.
+struct Opened {
+    plot: Waveforms,
+    shape: StoredShape,
+    partitions: RefCell<HashMap<(usize, u64), Option<Partition>>>,
+}
+
+impl Opened {
+    /// The rows after `start` of the time column `time`, and the times
+    /// that a first point is interpolated of; none where they aren't a
+    /// range of the plot.
+    fn partition(&self, time: usize, start: f64) -> Result<Option<Partition>, Raised> {
+        let key = (time, start.to_bits());
+        if let Some(found) = self.partitions.borrow().get(&key) {
+            return Ok(*found);
+        }
+        let unread =
+            |error: ReadError| refused(format!("a period's times don't read: {}", error.0));
+        let times = self.plot.column(time).map_err(unread)?;
+        let found = match rows_of(&times, start) {
+            None => None,
+            Some(rows) if rows.points == 0 => None,
+            Some(rows) => {
+                let [first, second] = interpolated_rows(rows);
+                Some(Partition {
+                    rows,
+                    times: [
+                        self.plot.value(time, first).map_err(unread)?,
+                        self.plot.value(time, second).map_err(unread)?,
+                    ],
+                })
+            }
+        };
+        self.partitions.borrow_mut().insert(key, found);
+        Ok(found)
+    }
+}
+
+/// The results directories that a check's report is given, of each pool
+/// whose plots its readings can name, each pool's a list in the order that
+/// the pool's readings action was given them, by which a `Stored` names one
+/// by its position: of the electromigration check's pool, its directories of
+/// the sessions with the PDK's models (`--simulation-results`) and then
+/// those of the sessions with the models that deal mismatch
+/// (`--simulation-mismatch-results`); of the hot carrier check's pool of
+/// channels, its own (`--channel-results`); and the plots that it has
+/// opened, each kept open, its metadata, its map, its shape and the rows of
+/// its periods' starts, none of its values read but where they are asked
+/// for.
+pub struct Plots {
+    pool: Vec<PathBuf>,
+    channels: Vec<PathBuf>,
+    opened: RefCell<HashMap<PathBuf, Rc<Opened>>>,
+}
+
+impl Plots {
+    /// No results directory: a period that names a plot is refused.
+    pub fn none() -> Plots {
+        Plots {
+            pool: Vec::new(),
+            channels: Vec::new(),
+            opened: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// The results directories `pool` and `mismatch` of the pool, of the
+    /// sessions with the PDK's models and those with the models that deal
+    /// mismatch, and `channels`, of the hot carrier check's pool of
+    /// channels, each in the order that the readings action was given them;
+    /// each plot that it opens kept open.
+    ///
+    /// # Safety
+    ///
+    /// No file under the directories may be modified or truncated while
+    /// what this returns, or anything read of it, lives, as each plot is
+    /// read through a map of its file (`Waveforms::open`): a build action's
+    /// inputs, which no build changes while the action runs, meet it.
+    pub unsafe fn new(pool: Vec<PathBuf>, mismatch: Vec<PathBuf>, channels: Vec<PathBuf>) -> Plots {
+        Plots {
+            pool: pool.into_iter().chain(mismatch).collect(),
+            channels,
+            opened: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// The directory of `pool`'s results at the position `results` in its
+    /// list.
+    fn directory(&self, pool: Pool, stored: &Stored) -> Result<&Path, Raised> {
+        let (directories, which) = match pool {
+            Pool::Pool => (&self.pool, "the pool's results"),
+            Pool::Channels => (&self.channels, "the pool of channels' results"),
+        };
+        usize::try_from(stored.results)
+            .ok()
+            .and_then(|at| directories.get(at))
+            .map(PathBuf::as_path)
+            .ok_or_else(|| {
+                refused(format!(
+                    "a period names {which}' directory {}, of the {} that the check is given",
+                    stored.results,
+                    directories.len()
+                ))
+            })
+    }
+
+    /// The plot that `stored`, a period of `pool`'s, names: opened, or as
+    /// it was opened before, where it is kept; refused, as a fault of the
+    /// build's, where the check isn't given its directory or the file isn't
+    /// a plot that the reader reads.
+    fn plot(&self, pool: Pool, stored: &Stored) -> Result<Rc<Opened>, Raised> {
+        for name in [&stored.session, &stored.plot] {
+            if !component(name) {
+                return Err(refused(format!(
+                    "a period names {}, which isn't one entry of a directory",
+                    ledare_literals::quoted(name)
+                )));
+            }
+        }
+        let path = self
+            .directory(pool, stored)?
+            .join(&stored.session)
+            .join(&stored.plot);
+        if let Some(found) = self.opened.borrow().get(&path) {
+            return Ok(found.clone());
+        }
+        // SAFETY: `Plots::new`'s contract, of the directories that hold
+        // `path`; what this returns is read of `self`, whose contract holds
+        // while it lives.
+        let plot = unsafe { Waveforms::open(&path) }.map_err(|error| {
+            refused(format!(
+                "the plot {} of the session {} doesn't read: {}",
+                stored.plot, stored.session, error.0
+            ))
+        })?;
+        if plot.complex() {
+            return Err(refused(format!(
+                "the plot {} of the session {} is complex, where a period's is real",
+                stored.plot, stored.session
+            )));
+        }
+        let opened = Rc::new(Opened {
+            shape: shape_of(&plot),
+            plot,
+            partitions: RefCell::new(HashMap::new()),
+        });
+        self.opened.borrow_mut().insert(path, opened.clone());
+        Ok(opened)
+    }
+
+    /// The period that `stored`, a period of `pool`'s, names, its plot
+    /// opened (`plot`) and held to the one that the readings action read:
+    /// refused, as a fault of the build's, where the plot isn't of the shape
+    /// that the readings hold (`shape_of`), or the rows after the period's
+    /// start don't begin at its row as the readings action's scan finds
+    /// them (`rows_of`), in words that say that the readings and the results
+    /// aren't of one build; and where the plot has fewer columns than its
+    /// time column, or fewer points than its row. Each series that it reads
+    /// is held to its first point (`Period::batches`).
+    pub fn period<'s>(&self, pool: Pool, stored: &'s Stored) -> Result<Period<'s>, Raised> {
+        let opened = self.plot(pool, stored)?;
+        let found = &opened.shape;
+        let held = stored
+            .shape
+            .as_option()
+            .ok_or_else(|| another(stored, "the readings hold none of its shape".to_string()))?;
+        if found.length != held.length {
+            return Err(another(
+                stored,
+                format!(
+                    "its file is {} bytes, where the readings hold {}",
+                    found.length, held.length
+                ),
+            ));
+        }
+        if found.points != held.points {
+            return Err(another(
+                stored,
+                format!(
+                    "it has {} points, where the readings hold {}",
+                    found.points, held.points
+                ),
+            ));
+        }
+        if found.columns != held.columns {
+            return Err(another(
+                stored,
+                format!(
+                    "it has {} columns, where the readings hold {}",
+                    found.columns, held.columns
+                ),
+            ));
+        }
+        if found.footer != held.footer {
+            return Err(another(
+                stored,
+                format!(
+                    "its footer's SHA-256 is {}, where the readings hold {}",
+                    hex(&found.footer),
+                    hex(&held.footer)
+                ),
+            ));
+        }
+        let time = named_column(stored, &opened.plot, stored.time)?;
+        let row = usize::try_from(stored.row).unwrap_or(usize::MAX);
+        if row > opened.plot.points() {
+            return Err(refused(format!(
+                "a period of the plot {} of the session {} begins at row {}, of its {} points",
+                stored.plot,
+                stored.session,
+                stored.row,
+                opened.plot.points()
+            )));
+        }
+        let partition = match opened.partition(time, stored.start)? {
+            Some(found) if found.rows.row == row => found,
+            Some(found) => {
+                return Err(another(
+                    stored,
+                    format!(
+                        "its rows after the period's start, {:?} s, begin at row {}, where the \
+                         readings name row {}",
+                        stored.start, found.rows.row, stored.row
+                    ),
+                ));
+            }
+            None => {
+                return Err(another(
+                    stored,
+                    format!(
+                        "its rows after the period's start, {:?} s, aren't a range to its end",
+                        stored.start
+                    ),
+                ));
+            }
+        };
+        Ok(Period {
+            opened,
+            stored,
+            time,
+            row,
+            partition,
+        })
+    }
+}
+
+/// A ValueError of `words`: of a period whose plot the check can't read,
+/// which fails its action, as a fault of the build's.
+fn refused(words: String) -> Raised {
+    Raised::new(Class::ValueError, words)
+}
+
+/// The ValueError of a plot that isn't the one that `stored` was read of,
+/// as `what` says: of readings and results of two builds.
+fn another(stored: &Stored, what: String) -> Raised {
+    refused(format!(
+        "the plot {} of the session {} isn't the one that the readings were read of: {what}; \
+         the readings and the results aren't of one build",
+        stored.plot, stored.session
+    ))
+}
+
+/// Whether `found`, a first point that a report recomputed of the plot,
+/// agrees with `held`, the one that the readings hold: the same bits, or
+/// both NaN. Of a period whose start falls among samples that aren't
+/// numbers, the readings action and the report each compute a NaN, whose
+/// sign and payload arithmetic leaves to the code that computes it; a NaN
+/// against a number, or two numbers of other bits, is another plot's. It
+/// decides only whether a report reads the series: what it reads of it is
+/// the readings' first point and the plot's rows, as before.
+fn same_first_point(found: f64, held: f64) -> bool {
+    found.to_bits() == held.to_bits() || (found.is_nan() && held.is_nan())
+}
+
+/// `bytes` in lowercase hexadecimal.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// `column`, a column that `stored` names, as an index of `plot`'s:
+/// refused where the plot has fewer columns.
+fn named_column(stored: &Stored, plot: &Waveforms, column: u32) -> Result<usize, Raised> {
+    usize::try_from(column)
+        .ok()
+        .filter(|&at| at < plot.columns().len())
+        .ok_or_else(|| {
+            refused(format!(
+                "the plot {} of the session {} has {} columns, where a period's recipe names \
+                 column {column}",
+                stored.plot,
+                stored.session,
+                plot.columns().len()
+            ))
+        })
+}
+
+/// Whether `name` is one entry's of a directory: not empty, `.` or `..`,
+/// and without a separator.
+fn component(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
+/// `series`' slices, one for each record batch, borrowed from its map.
+fn slices(series: &Series) -> Vec<&[f64]> {
+    series.slices().collect()
+}
+
+/// A period that names its plot's rows, its plot opened and held to the
+/// one that the readings action read: its points, its start's and each of
+/// the plot's rows' from `row` to its end, read of the map where they are
+/// needed.
+pub struct Period<'s> {
+    opened: Rc<Opened>,
+    stored: &'s Stored,
+    time: usize,
+    row: usize,
+    partition: Partition,
+}
+
+/// A terminal's columns, borrowed from the map from the period's row: its
+/// column, or a channel's current's three, which its values are computed
+/// of.
+enum Columns {
+    One(Series),
+    Signed {
+        magnitude: Series,
+        drain: Series,
+        source: Series,
+    },
+}
+
+impl Period<'_> {
+    /// Its points: its start's, and each row's from its row on.
+    pub fn points(&self) -> usize {
+        1 + self.opened.plot.points() - self.row
+    }
+
+    /// The `Stored` that names it.
+    pub fn stored(&self) -> &Stored {
+        self.stored
+    }
+
+    /// Its plot's column `column` from its row, borrowed from the map.
+    fn column(&self, column: usize) -> Result<Series, Raised> {
+        self.opened
+            .plot
+            .column_from(column, self.row)
+            .map_err(|error| refused(format!("a period's column doesn't read: {}", error.0)))
+    }
+
+    /// `terminal`'s columns from its row, held to the readings first: each
+    /// column that its recipe names one of the plot's, and its value at the
+    /// period's start, interpolated of the plot as the readings action
+    /// interpolated it (`first_point`), its first point, the same bits or
+    /// both NaN (`same_first_point`).
+    fn columns(&self, terminal: &StoredTerminal) -> Result<Columns, Raised> {
+        let plot = &self.opened.plot;
+        let magnitude = named_column(self.stored, plot, terminal.column)?;
+        let signed = match terminal.signed.as_option() {
+            None => None,
+            Some(signed) => Some((
+                named_column(self.stored, plot, signed.drain)?,
+                named_column(self.stored, plot, signed.source)?,
+            )),
+        };
+        // The recipe's columns at the rows that the first point is
+        // interpolated of, each batch that holds them decoded once.
+        let read = interpolated_rows(self.partition.rows);
+        let columns: Vec<usize> = std::iter::once(magnitude)
+            .chain(
+                signed
+                    .into_iter()
+                    .flat_map(|(drain, source)| [drain, source]),
+            )
+            .collect();
+        let at = plot
+            .values(&columns, &read)
+            .map_err(|error| refused(format!("a period's column doesn't read: {}", error.0)))?;
+        let value = |row: usize| -> Result<f64, Raised> {
+            let k = usize::from(row != read[0]);
+            Ok(match signed {
+                None => at[0][k],
+                Some(_) => channel_current(at[1][k], at[2][k], at[0][k]),
+            })
+        };
+        let start = self.stored.start;
+        let found = first_point(
+            self.partition.rows,
+            start,
+            |row| Ok(self.partition.time(row)),
+            value,
+        )?;
+        if !same_first_point(found, terminal.first) {
+            return Err(another(
+                self.stored,
+                format!(
+                    "terminal {}'s series is {found:?} at the period's start, {start:?} s, where \
+                     the readings hold {:?}",
+                    terminal.name, terminal.first
+                ),
+            ));
+        }
+        Ok(match signed {
+            None => Columns::One(self.column(magnitude)?),
+            Some((drain, source)) => Columns::Signed {
+                magnitude: self.column(magnitude)?,
+                drain: self.column(drain)?,
+                source: self.column(source)?,
+            },
+        })
+    }
+
+    /// Its times and the series of `terminals`, in turn: first its start
+    /// and each terminal's first point, then a record batch's rows at a
+    /// time, each a slice of equal length, borrowed from the map, but of a
+    /// channel's current, which it computes of its columns into a batch's
+    /// buffer of its own (`channel_current`). Each terminal is held to its
+    /// first point before any is given (`columns`). What `each` refuses
+    /// stops it.
+    pub fn batches<E: From<Raised>>(
+        &self,
+        terminals: &[&StoredTerminal],
+        mut each: impl FnMut(&[f64], &[&[f64]]) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let columns = terminals
+            .iter()
+            .map(|terminal| self.columns(terminal))
+            .collect::<Result<Vec<_>, Raised>>()?;
+        let times = self.column(self.time)?;
+        let firsts: Vec<[f64; 1]> = terminals.iter().map(|t| [t.first]).collect();
+        let views: Vec<&[f64]> = firsts.iter().map(|first| &first[..]).collect();
+        each(&[self.stored.start], &views)?;
+        let time_slices = slices(&times);
+        let split: Vec<Vec<Vec<&[f64]>>> = columns
+            .iter()
+            .map(|found| match found {
+                Columns::One(series) => vec![slices(series)],
+                Columns::Signed {
+                    magnitude,
+                    drain,
+                    source,
+                } => vec![slices(magnitude), slices(drain), slices(source)],
+            })
+            .collect();
+        let mut computed: Vec<Vec<f64>> = vec![Vec::new(); terminals.len()];
+        for (batch, &at) in time_slices.iter().enumerate() {
+            for (k, parts) in split.iter().enumerate() {
+                if parts
+                    .iter()
+                    .any(|part| part.get(batch).map(|s| s.len()) != Some(at.len()))
+                {
+                    return Err(refused(
+                        "a period's columns aren't of the plot's batches".to_string(),
+                    )
+                    .into());
+                }
+                if let [magnitude, drain, source] = &parts[..] {
+                    let buffer = &mut computed[k];
+                    buffer.clear();
+                    buffer.extend(
+                        (drain[batch].iter().zip(source[batch]).zip(magnitude[batch]))
+                            .map(|((d, s), i)| channel_current(*d, *s, *i)),
+                    );
+                }
+            }
+            let views: Vec<&[f64]> = split
+                .iter()
+                .zip(&computed)
+                .map(|(parts, buffer)| {
+                    if parts.len() == 1 {
+                        parts[0][batch]
+                    } else {
+                        buffer.as_slice()
+                    }
+                })
+                .collect();
+            each(at, &views)?;
+        }
+        Ok(())
+    }
+
+    /// Its times, in seconds, held whole: its start and each row's time.
+    pub fn times(&self) -> Result<Vec<f64>, Raised> {
+        let mut found = Vec::with_capacity(self.points());
+        self.batches::<Raised>(&[], |times, _| {
+            found.extend_from_slice(times);
+            Ok(())
+        })?;
+        Ok(found)
+    }
+
+    /// The series of its `device`th device's `terminal`th terminal, held
+    /// whole: its first point and its recipe's value at each row.
+    pub fn series(&self, device: usize, terminal: usize) -> Result<Vec<f64>, Raised> {
+        let found = self
+            .stored
+            .devices
+            .get(device)
+            .and_then(|d| d.terminals.get(terminal))
+            .ok_or_else(|| {
+                refused(format!(
+                    "a period has no terminal {terminal} of device {device}"
+                ))
+            })?;
+        let mut values = Vec::with_capacity(self.points());
+        self.batches::<Raised>(&[found], |_, series| {
+            values.extend_from_slice(series[0]);
+            Ok(())
+        })?;
+        Ok(values)
+    }
+
+    /// The period held whole, as the readings action would have written it
+    /// of the plot (readings.proto's `Cycled`): its times, and each device's
+    /// terminals' series, in their order.
+    pub fn cycled(&self) -> Result<Cycled, Raised> {
+        let mut devices = Vec::with_capacity(self.stored.devices.len());
+        for (k, device) in self.stored.devices.iter().enumerate() {
+            let mut terminals = Vec::with_capacity(device.terminals.len());
+            for (t, terminal) in device.terminals.iter().enumerate() {
+                terminals.push(CycledTerminal {
+                    name: terminal.name.clone(),
+                    values: self.series(k, t)?,
+                    ..Default::default()
+                });
+            }
+            devices.push(CycledDevice {
+                name: device.name.clone(),
+                terminals,
+                ..Default::default()
+            });
+        }
+        Ok(Cycled {
+            times: self.times()?,
+            devices,
+            ..Default::default()
+        })
+    }
+}
+
+/// The field numbers of a `PoolReadings`' readings, its currents' and its
+/// voltages', and of a `HotCarriersReadings`' pool's part and channels.
+const CURRENTS: u64 = 6;
+const VOLTAGES: u64 = 7;
+const HOT_POOL: u64 = 1;
+const HOT_CHANNELS: u64 = 2;
+
+/// The readings `bytes`, a check's file, a `HotCarriersReadings` where
+/// `hot_carriers`, else a `PoolReadings`, with each period that names its
+/// plot's rows (`Stored`) held whole in its place, read of `plots`, the
+/// pools' results that they name (`Period::cycled`), and every other byte as
+/// it is: the file as the readings action would have written it before
+/// periods named their rows, which the Python that reads a file's readings
+/// is given (the fixtures' recordings and their tests, the framework's
+/// baselines). What reading a plot raised, or bytes of no message.
+pub fn resolved(bytes: &[u8], hot_carriers: bool, plots: &Plots) -> Result<Vec<u8>, Raised> {
+    if hot_carriers {
+        rewritten(bytes, |number, value, out| match number {
+            HOT_POOL => {
+                let pool = rewritten(value, |number, value, out| {
+                    held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES])
+                })?;
+                field(HOT_POOL, &pool, out);
+                Ok(true)
+            }
+            _ => held_reading(number, value, out, plots, Pool::Channels, &[HOT_CHANNELS]),
+        })
+    } else {
+        rewritten(bytes, |number, value, out| {
+            held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES])
+        })
+    }
+}
+
+/// Of a length-delimited field `number` of `value`, where it is one of
+/// `readings`' and a `Reading` of a period that names its plot's rows, the
+/// reading with that period held whole, written to `out`; false, writing
+/// nothing, of any other.
+fn held_reading(
+    number: u64,
+    value: &[u8],
+    out: &mut Vec<u8>,
+    plots: &Plots,
+    pool: Pool,
+    readings: &[u64],
+) -> Result<bool, Raised> {
+    use buffa::Message;
+    use readings_rust_proto::ledare::pool_readings::Reading;
+    use readings_rust_proto::ledare::pool_readings::reading::Measured;
+    if !readings.contains(&number) {
+        return Ok(false);
+    }
+    let mut reading: Reading = crate::decode_options()
+        .decode_from_slice(value)
+        .map_err(|_| unparsed())?;
+    let Some(Measured::Stored(stored)) = &reading.measured else {
+        return Ok(false);
+    };
+    let cycled = plots.period(pool, stored)?.cycled()?;
+    reading.measured = Some(Measured::Cycled(Box::new(cycled)));
+    field(number, &reading.encode_to_vec(), out);
+    Ok(true)
+}
+
+/// The DecodeError of bytes that aren't readings.
+fn unparsed() -> Raised {
+    Raised::new(Class::DecodeError, "the readings don't parse")
+}
+
+/// A length-delimited field `number` of `value`, written to `out`.
+fn field(number: u64, value: &[u8], out: &mut Vec<u8>) {
+    varint(number << 3 | 2, out);
+    varint(value.len() as u64, out);
+    out.extend_from_slice(value);
+}
+
+/// `value` as protobuf's wire format writes a varint, written to `out`.
+fn varint(mut value: u64, out: &mut Vec<u8>) {
+    loop {
+        let byte = (value & 0x7f) as u8;
+        value >>= 7;
+        if value == 0 {
+            out.push(byte);
+            return;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+/// The varint of `bytes` at `at`, and where it ends; none past their end.
+fn read_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
+    let mut value = 0u64;
+    for shift in (0..64).step_by(7) {
+        let byte = *bytes.get(at)?;
+        at += 1;
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Some((value, at));
+        }
+    }
+    None
+}
+
+/// The message `bytes`, each top-level field in its order: of a
+/// length-delimited one, what `each` writes of its number and its value to
+/// the output, where it says that it wrote it, else the field as it is.
+fn rewritten(
+    bytes: &[u8],
+    mut each: impl FnMut(u64, &[u8], &mut Vec<u8>) -> Result<bool, Raised>,
+) -> Result<Vec<u8>, Raised> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let start = at;
+        let (key, next) = read_varint(bytes, at).ok_or_else(unparsed)?;
+        at = next;
+        let end = match key & 7 {
+            0 => read_varint(bytes, at).ok_or_else(unparsed)?.1,
+            1 => at + 8,
+            5 => at + 4,
+            2 => {
+                let (length, next) = read_varint(bytes, at).ok_or_else(unparsed)?;
+                let length = usize::try_from(length).map_err(|_| unparsed())?;
+                at = next;
+                let end = at.checked_add(length).ok_or_else(unparsed)?;
+                if end > bytes.len() {
+                    return Err(unparsed());
+                }
+                if each(key >> 3, &bytes[at..end], &mut out)? {
+                    at = end;
+                    continue;
+                }
+                end
+            }
+            _ => return Err(unparsed()),
+        };
+        if end > bytes.len() {
+            return Err(unparsed());
+        }
+        out.extend_from_slice(&bytes[start..end]);
+        at = end;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+#[path = "plots_tests.rs"]
+pub(crate) mod tests;

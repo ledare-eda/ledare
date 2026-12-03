@@ -29,7 +29,7 @@ use std::fmt;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, Message, MessageName};
+use buffa::{Message, MessageName};
 use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
@@ -37,7 +37,7 @@ use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use readings_rust_proto::ledare::PoolReadings;
 use signoff_command::{Help, Option_, Refused, Stored, Style, Table, parse_table, refusal_table};
-use signoff_readings::{Class, PoolPart, Raised};
+use signoff_readings::{Class, Plots, PoolPart, Raised};
 
 /// The `report` command's arguments, of the check's action: the target, as
 /// errors name it; the circuit that the layout action drew; the block's
@@ -90,6 +90,15 @@ pub struct Arguments {
     /// Python's `measure`'s: its error as the check gave it, never naming a
     /// declined column, which only the action's did (`uncovered`).
     pub in_process: bool,
+    /// The pool's results directories, of the sessions with the PDK's
+    /// models (`--simulation-results`) and with those that deal mismatch
+    /// (`--simulation-mismatch-results`), and the hot carrier check's pool
+    /// of channels' (`--channel-results`), each in the order that the
+    /// readings action was given them, whose plots the readings' periods
+    /// name (readings.proto's `Stored`, `plots`).
+    pub results: Vec<PathBuf>,
+    pub mismatch_results: Vec<PathBuf>,
+    pub channel_results: Vec<PathBuf>,
 }
 
 /// What a program's `report` command takes beside what every one does: the
@@ -103,7 +112,11 @@ pub struct Arguments {
 /// `--channels-error`), as the pool's own (`pool`); and, of a check whose
 /// own answers file holds its fills' records, which a sweep makes in
 /// process, each that it couldn't make (`records`, `--unrecorded`,
-/// `--unrecorded-error`).
+/// `--unrecorded-error`); of a check that reads the activities' periods of
+/// the electromigration check's pool, the pool's results directories,
+/// whose plots its readings' periods name (`periods`,
+/// `--simulation-results`, `--simulation-mismatch-results`), and of one
+/// that reads a pool of channels, that pool's (`--channel-results`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Takes {
     pub signoff: bool,
@@ -111,6 +124,7 @@ pub struct Takes {
     pub cells: bool,
     pub channels: bool,
     pub records: bool,
+    pub periods: bool,
     /// That the check's own answers hold the electromigration limits, the
     /// electromigration check's, which takes no answers of the pool's
     /// programs (`--pool-answers`).
@@ -170,6 +184,13 @@ pub fn options(takes: Takes) -> Vec<Option_> {
             Option_::stored("--channels-part", false).metavar("{given,deferred}"),
             path("--channels", false),
             path("--channels-error", false),
+            Option_::appended("--channel-results").path(),
+        ]);
+    }
+    if takes.periods {
+        found.extend([
+            Option_::appended("--simulation-results").path(),
+            Option_::appended("--simulation-mismatch-results").path(),
         ]);
     }
     if takes.records {
@@ -211,6 +232,8 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
     let given = parse_table(program, table, STYLE, argv).map_err(Usage)?;
     let refuse = |words: String| Usage(refusal_table(program, table, STYLE, "report", words));
     let path = |name: &str| given.path(name).map(PathBuf::from);
+    let paths =
+        |name: &str| -> Vec<PathBuf> { given.paths(name).into_iter().map(PathBuf::from).collect() };
     let part = |name: &str| match given.path(name).map(|v| v.as_bytes()) {
         None | Some(b"given") => Ok(false),
         Some(b"deferred") => Ok(true),
@@ -239,6 +262,9 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
         unrecorded: Vec::new(),
         unrecorded_error: Vec::new(),
         in_process: given.given("--in-process"),
+        results: paths("--simulation-results"),
+        mismatch_results: paths("--simulation-mismatch-results"),
+        channel_results: paths("--channel-results"),
     };
     for value in given.all("--unrecorded") {
         let k = fill(value.as_bytes())
@@ -281,6 +307,27 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
     Ok(found)
 }
 
+/// The results directories that `given` names, whose plots its readings'
+/// periods name, in the order that the readings action was given them
+/// (`signoff_readings::Plots`): every plot that it opens kept open, as the
+/// checks that fetch a period's device at a time read each plot again.
+///
+/// # Safety
+///
+/// No file under the directories may be modified or truncated while what
+/// this returns, or anything read of it, lives (`Plots::new`): a program's
+/// `main` gives its action's inputs, which no build changes while it runs.
+pub unsafe fn plots(given: &Arguments) -> Plots {
+    // SAFETY: this function's own contract.
+    unsafe {
+        Plots::new(
+            given.results.clone(),
+            given.mismatch_results.clone(),
+            given.channel_results.clone(),
+        )
+    }
+}
+
 /// The error of a library that the tree refused, as `Library.FromString`
 /// or `from_library` raised it.
 pub fn refused_cells(refusal: Refusal) -> Raised {
@@ -314,11 +361,11 @@ pub fn cells(given: &Arguments, package: &Package) -> Result<Tree, Raised> {
 }
 
 /// `bytes` decoded as `M`, as protobuf's Python decodes it, its repeated
-/// fields as long as a block's: protobuf's DecodeError where they don't
+/// fields as long as a block's (`signoff_readings::decode_options`, the
+/// readings' resolver's too): protobuf's DecodeError where they don't
 /// decode, in upb's words, which name the message's type.
 pub fn decoded<M: Message + MessageName>(bytes: &[u8]) -> Result<M, Raised> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
+    signoff_readings::decode_options()
         .decode_from_slice(bytes)
         .map_err(|_| {
             Raised::new(
