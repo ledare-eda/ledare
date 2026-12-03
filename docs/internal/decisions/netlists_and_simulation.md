@@ -1071,14 +1071,17 @@ that no other process can name what it maps. That rests on an assumption, which
 it states: the copy's mode excludes other users' processes, and a process of the
 same user that opened the copy while it was empty, before the unlink, could
 still write through what it opened, which no file's permissions prevent; the
-framework trusts the processes of its own user. It refuses what `read` refuses,
-in the same order and words, and, besides, fails as the machine's where it can't
-make a plot's private copy, as where the system's temporary directory can't be
-written, of a plot that `read` would read. A Python function can't be `unsafe`,
-so the bindings that take a session's or a pool's directories (`_decode`,
-`_runner`) are private to the framework: `_decode` reads of copies but where
-decode.py says that the directory is one that the framework made and keeps (its
-`_Owned`), and the function that the framework offers its callers, decode.py's
+framework trusts the processes of its own user. It reads in `read`'s order and
+holds each plot to the same checks of an Arrow file, so that a plot that `read`
+refuses for what it holds it refuses in the same words; what the filesystem
+fails to give it may fail of in other words, as it copies a file where `read`
+maps it; and, besides, it fails as the machine's where it can't make a plot's
+private copy, as where the system's temporary directory can't be written, of a
+plot that `read` would read. A Python function can't be `unsafe`, so the
+bindings that take a session's or a pool's directories (`_decode`, `_runner`)
+are private to the framework: `_decode` reads of copies but where decode.py says
+that the directory is one that the framework made and keeps (its `_Owned`), and
+the function that the framework offers its callers, decode.py's
 `simulation_result`, says so of an `_Owned` directory alone. Their oracle is the
 tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from its
 offset and assigns a complex value's parts as the file holds them:

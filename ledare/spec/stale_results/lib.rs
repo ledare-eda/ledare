@@ -58,11 +58,12 @@ fn folded(name: &OsStr) -> Vec<u8> {
 /// kernel writes a session in, beside the session's, before it renames it
 /// to the session's (ledare/sim/solver, `Session::numbered`):
 /// `.<pid>-<n>.writing`, a dot, the process's number, a hyphen, a count,
-/// `.writing`, both numbers decimal without a leading zero, as the kernel
-/// writes them, so that it spares no name that the kernel can't write. The
-/// one statement of the
-/// form: `kernel_staging_test` runs the kernel and holds the name that it
-/// takes to it, as the kernel's own tests hold its numbering.
+/// `.writing`, both numbers decimal digits without a leading zero, as the
+/// kernel spells them. It is the spelling that this recognizes, not the
+/// numbers' sizes: a number of more digits than a process's or a count's
+/// can be is spared too. The one statement of the form:
+/// `kernel_staging_test` runs the kernel and holds the name that it takes
+/// to it, as the kernel's own tests hold its numbering.
 ///
 /// The removal never removes such an entry. Where solver actions run
 /// without a sandbox (path mapping off and a local strategy), a running

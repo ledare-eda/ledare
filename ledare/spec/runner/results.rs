@@ -151,11 +151,14 @@ impl SessionFiles {
     /// prevent: the framework trusts the processes of its own user. Its
     /// protobuf, which it reads whole into memory and maps not, as `read`
     /// does, and each plot's file, which it copies as it opens it, it reads
-    /// in place, in the order that `read` would, so that it refuses what
-    /// `read` refuses, in the same words; and, besides, it fails, as the
-    /// machine's, where it can't make a plot's private copy, as where the
-    /// system's temporary directory can't be written, of a plot that `read`
-    /// would read.
+    /// in place, in the order that `read` would, and holds each plot to the
+    /// same checks of an Arrow file, so that a plot that `read` refuses for
+    /// what it holds it refuses in the same words. What the filesystem
+    /// fails to give it may fail of in other words, as it copies a file
+    /// where `read` maps it; and, besides, it fails, as the machine's,
+    /// where it can't make a plot's private copy, as where the system's
+    /// temporary directory can't be written, of a plot that `read` would
+    /// read.
     pub fn copying(directory: &Path) -> Result<SessionFiles, Unread> {
         SessionFiles::loaded(directory, true)
     }
