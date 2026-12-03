@@ -5,112 +5,153 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a symmetric pair of capacitors, drawn as mirror images
 
-Status: proposed on 2026-12-02, from a feature request of a downstream project,
-whose comparator's charge pump holds its two bodies' voltages on a symmetric
-pair of MIM capacitors that no layout of Ledare's can draw. The request was
-reviewed with that project until both sides agreed on its text, and the user
-decided its open points ([The user's decisions](#the-users-decisions)). Step 1a
-(Stick's `exclude_fill` for passive rows) is built in
-`ledare/layout/stick/frontend/`, `ledare/layout/stick/expansion/`,
-`docs/stick_format.md`, `docs/layout.md` and
-`docs/internal/decisions/routing.md`, tested through DRC and LVS on both PDKs in
-`ledare/layout/stick/cases/capacitor_fill_exclusion_test.py` (neighbouring
-capacitor rows with and without `exclude_fill`, `[c1, tie, c2]` bare and
-explicitly spaced, and a MIM capacitor row directly over a resistor row where
-excluding the resistor alone is refused at `finish` on gf180mcuD and naming both
-passes). During step 1a we also found that `ledare/layout/rows/stacking.rs` kept
-a passive row's rules from its neighbours alone, so a bare `[c1, tie, c2]`
-without `least_gap` stood `c1` and `c2` only `tie`'s height apart (0.38 µm on
-gf180mcuD, where `finish` refused without `exclude_fill` and `MIMTM.1` failed
-DRC with it; 0.32 µm on sky130A, failing `capm.2a`, `capm.2b` and `m3.3cd`). The
-stacking now keeps a passive row's rules from the rows beyond its neighbour
-(`beyond_passives`), so the bare frame draws through DRC and LVS on both PDKs
-with no gap stated: its bottom plates 1.2 µm apart under one
-`exclude_fill(c1, c2)`, which draws the stated box over both rows and the rail,
-and its `ndmy` 20 µm apart on gf180mcuD without it. Step 1b is built: the
-declarations' row images, which `stick_declarations` writes, the pairs check's
-pictured pairs, plates and the transistor rows' allowance keyed to rows with an
-axis of their own, and the placement's mirror check, with the decisions and docs
-that the table below marks 1b. What differed from the design:
+Status: implemented (proposed 2026-12-02, from a downstream project's feature
+request whose comparator's charge pump holds its two bodies' voltages on a
+symmetric pair of MIM capacitors that no layout of Ledare's could draw; reviewed
+with that project until both sides agreed, with the user deciding its open
+points under [The user's decisions](#the-users-decisions)). Built across these
+pull requests:
+
+- **#52:** the proposal.
+- **#56 (step 1a):** Stick's `exclude_fill` takes passive rows (rows of
+  resistors and of a capacitor) alongside rows of cells
+  (`ledare/layout/stick/frontend/`, `ledare/layout/stick/expansion/`,
+  `docs/stick_format.md`, `docs/layout.md`,
+  `docs/internal/decisions/routing.md`).
+- **#63:** a stacking fix uncovered during step 1a: `beyond_passives` in
+  `ledare/layout/rows/stacking.rs` keeps a passive row's rules from the rows
+  beyond a thin neighbour (fixing bare `[c1, tie, c2]`, which had stood bottom
+  plates 0.38 µm apart on gf180mcuD and 0.32 µm on sky130A, breaking MIMTM.1,
+  capm.2a, capm.2b, m3.3cd, and DE.4).
+- **#59 (step 1b):** a frame's `mirror_y`, or its `half_turn` without `about`,
+  pictures two capacitor rows as a pair (`DeclaredFrame.images`), checked by the
+  pairs check (with evidence-based plate checking and the transistor rows'
+  allowance keyed to rows with an axis of their own) and the placement's mirror
+  check on netted shapes.
+- **#71 and #72 (step 2):** a row of capacitor units takes an axis (`|`,
+  `CapacitorUnits.right`, #71), and a procedural layout states top-to-bottom row
+  images with `images` on `frame` or single-frame `place_rows` (#72).
+- **#83:** the lowering gets a passive row's bound beyond its neighbour itself.
+  Where no such bound raises a row with no gap stated, `least_apart` gives the
+  zero-gap leasts and no bound, as before. Where one does, the rows as placed
+  hold every neighbours-only least and every bound, and the lowering's floors
+  (the leasts with the stated and pinned gaps) leave one bound at least unmet,
+  it gives the neighbours-only leasts and every bound that those leasts alone
+  don't hold (`Rows.beyond`), one that the floors hold among them, as the
+  lowering's discovery holds the leasts alone; otherwise the frame keeps each
+  gap as placed, as before. Each bound that the floors leave unmet and that has
+  two rows or more between its two rows gets an objective level
+  (`Objective.rows_between`) keeping those interior rows together, so the
+  passive rows' own gaps take the slack (`beside`, with one row between, gets no
+  level). Without a symmetry statement the slack stands in the bound's two edge
+  gaps, divided as the later objective levels decide: a choice made in the
+  implementation's review, in place of forcing the slack into one gap, and
+  reported to the user. Before #83, a symmetry statement (or `alike`) that tied
+  another gap to the gap that the stacking's fold had widened duplicated the
+  widening (bottom plates 2.02 µm on gf180mcuD and 2.08 µm on sky130A across a
+  tie; `ndmy` 36.53 µm in `one_frame`).
+- **#82:** narrows `top_to_bottom` to a request that the mirrored fill also be
+  mirrored across the drawn box's middle row, with no geometric check against
+  the drawing: the fill is mirrored across both the axis (`x = 0`) and the
+  middle row inside the band about the axis that both sides of the box share,
+  and across the middle row alone beyond it, keeping its names and behaviour
+  unchanged; adds an ungraded `Note` line in the sign-off table ("Fill mirrored
+  across the middle", outside the Rules heading's tally), counted by a separate
+  action (`LedareFillMirrored`) for the top cell's own fill
+  ([layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
+  [signoff.md](../../internal/decisions/signoff.md#the-sign-off-table)); and, on
+  measuring the flag's effect on each layout (chosen in implementation and
+  reported to the user), restores `top_to_bottom()` on `pair_centroid` and
+  leaves `pair_imaged` unflagged.
+
+What differed from the design:
 
 - A `half_turn` with any written `about` writes no row images, as the text can't
-  say that it turns about the frame's axis.
+  say that it turns about the frame's axis (#59).
 - The plates are held by evidence of which plate is which: for a pair declared
-  symmetric, and a capacitor that is its own image, by the symmetric pairs' map,
-  every net's image; for a pair declared only mirrored, by the map with the
-  mirrored pairs where it has an image, else by a net that both capacitors
-  share, else not at all (docs/internal/decisions/rows.md). The advice to
-  declare a pictured pair says that it checks neither the plates nor the
-  declarations' validity.
-- A subcell's layout pictures no pair: its cut carries one axis, across, which
-  its parent credits with every pair that it owns, so the front end refuses the
-  statement there ([Left for later](#left-for-later)).
-- The acceptance's two frames "without the rail" was wrong to ask of two frames:
-  nothing aligns the capacitors' frame's axis with the other's without a rail on
-  it. The fixture drew it on gf180mcuD with the frames aligned at their tops,
-  its axis 1.76 µm from the transistors' frame's, and the symmetry test refused
-  its gate and drain wires' coupling, 0.176 against 0.205 fF; it is no fixture,
-  and docs/layout.md states the limit.
-
-The fixtures (`ledare/tests/capacitor_pairs_test`), built on the stacking's
-`beyond_passives` and stating no gap, confirmed what was read: the statement
-takes its centre from the two capacitors' terminals, on which the straps' joins
-stand, pairs the straps' other joins and keeps the gaps to a tie alike (the
-expansion's `capacitor_pair_*` fixtures). The two-frame shape, `c1`, `tie`, `c2`
-under one `exclude_fill` beside the transistors' frame, aligned at their ties,
-passes DRC, LVS, the symmetry test and its capacitors' `minimal_match`, their
-nearest plates 2.4 µm apart on gf180mcuD and 1.48 µm on sky130A. Without the
-`exclude_fill` it draws and passes DRC and LVS on both, but on gf180mcuD its
-plates stand 21.2 µm apart, past the match's 20 µm proximity, and in two frames
-the fill isn't mirrored top to bottom ([Risks](#risks)): on sky130A the two
-outputs coupled to vss 3.774 and 3.907 fF, which the symmetry test refuses. The
-one-frame shape passes DRC, LVS and the symmetry test on both, its capacitors'
-exclusions kept apart on gf180mcuD across the transistors' rows, which no
-`exclude_fill` over them should merge. Each draws the bound and no more: across
-the tie the bottom plates stand MIMTM.1's 1.2 µm apart, 0.41 µm either side on
-gf180mcuD and 0.44 µm on sky130A, and in one frame the capacitors' `ndmy` stand
-DE.4's 20 µm apart, the slack split between the capacitors' own gaps, the
-transistors' rows where the routing alone stands them. The fixtures first drew
-the capacitors further apart than the rules' minimums (2.02 µm, 36.53 µm), as
-the lowering held each gap at least as placed, where the stacking folds the
-bound into one gap, and the symmetry held its image as wide; the lowering now
-keeps the bound itself between the two rows (decisions/routing.md, "A passive
-row's bound beyond its neighbour is the lowering's, ..."). Building them showed
-a limit of the lowering's beside this proposal: two rows of transistors whose
-sources a rail between them takes from both sides are refused, as no proof
-separates the two straps at one x; the fixtures give each row a rail of its own.
-
-Step 2 is built: a row of capacitor units takes at most one `|` for an axis
-(`CapacitorUnits.right` in `declarations.proto`, Rust/Python readers and
-mirrors, `units.rs` mirror and grid checks, `inputs.rs` unified unit-image,
-evidence-based plates check and axis handling, `procedural/rows.rs`, `plan.rs`,
-`centroids.rs`, and `view/layout/scene/`), and a procedural layout states
-top-to-bottom row images with `images = [...]` on `frame` or single-frame
-`place_rows` (`procedural/frames.rs`, `rows.rs`, `recorder.rs`, `describe.rs`),
-refusing two different capacitor rows paired inside a subcell as Stick does. Six
-drawn fixtures across two scripts (`pair_units.stk.star`: `pair_single`,
-`pair_double`, `pair_centroid`; `imaged_units.stk.star`: `pair_imaged_single`,
-`pair_imaged`, `pair_half_turn`), `pair_symmetry_test`, `imaged_symmetry_test`,
-`pair_refusals_test`, and `imaged_refusals_test` in
-`ledare/tests/capacitor_units_test` pass DRC, LVS, matching (including common
-centroid on `pair_centroid` and `pair_imaged`), symmetry (3, 6, 18, 3, 6, and 6
-comparisons respectively with 0 mismatches on both PDKs, no waivers), and layout
-goldens on both PDKs; all existing layouts remain byte-identical. Open questions
-1 and 2 were decided following the proposal's leanings (for the user to
-confirm). Differences from the initial sketch:
-
+  symmetric, by the symmetric pairs' map (`symmetry::mirror`), every net's
+  image; for a pair declared only mirrored, by the map with the mirrored pairs
+  (`symmetry::partial`) where it has an image, else by a net that both
+  capacitors share, else not at all; and for a capacitor that is its own image,
+  by the symmetric pairs' map and, where the schematic has mirrored pairs, by
+  that mirrored evidence too ([rows.md](../../internal/decisions/rows.md#rows)).
+  The advice to declare a pictured pair states that it checks neither the plates
+  nor validation (#59).
+- A subcell's layout pictures no top-to-bottom pair of two different capacitor
+  rows: a subcell of one frame carries an axis at x = 0 to its parent only where
+  a row with a `|` or a callee with an axis gives it one, and the parent's pairs
+  check credits that axis with every pair that the part owns. Both Stick's front
+  end (`subcell_capacitor_pairs`) and a script's `images` (`images_in`)
+  therefore refuse pairing two different capacitor rows inside a subcell, while
+  still allowing a row paired with itself ([Left for later](#left-for-later))
+  (#59, #71, #72).
+- The acceptance's two frames "without the rail" was wrong to assume two frames'
+  axes align on their own: aligning frames at the rails on their axes stands
+  both axes at one height whatever the frames' heights, whereas aligned at their
+  tops or bottoms two axes stand at one height only where each stands as far
+  from the aligned edge. Measured once on gf180mcuD aligned at their tops (#59),
+  the capacitors' axis stood 1.76 µm from the transistors' frame's and the
+  symmetry test refused its gate and drain wires' coupling, 0.176 against 0.205
+  fF; it is no fixture, and [layout.md](../../layout.md#frames-side-by-side)
+  states the limit (#59).
 - `images` on `frame` and single-frame `place_rows` takes 2-tuples `(a, b)` for
-  `"mirror_y"` or 3-tuples `(a, b, kind)` for `"mirror_y"` / `"half_turn"`, and
-  refuses pairing two different capacitor rows inside a subcell, matching step
-  1b's Stick front-end rule (`subcell_capacitor_pairs`).
-- `units.rs` refuses a mirrored row of units both when the row's span puts the
-  axis between grid points (`span % (2 * grid) != 0`) and when a unit's drawn
-  width across the row puts its plate middle between grid points
-  (`width % (2 * grid) != 0`, e.g. 5005 nm wide), before running the mirror
-  check on netted shapes (`!s.net.is_empty()`), so the error names the drawn
-  width and two-grid-step requirement directly.
+  `"mirror_y"` or 3-tuples `(a, b, kind)` for `"mirror_y"` / `"half_turn"`,
+  holding each pair as mirror images about their own midline without placing
+  rows, holding gaps equal, or stating wire or fill symmetry (#72).
+- `units.rs` refuses a mirrored row of units both when its span puts the axis
+  between grid points (`span % (2 * grid) != 0`) and when a unit's drawn width
+  across the row puts its plate middle between grid points
+  (`width % (2 * grid) != 0`), before running the mirror check on netted shapes
+  (#71).
+- Building the Stick fixtures also noted an unrelated lowering limit: two rows
+  of transistors whose sources one rail takes from both sides are refused, as no
+  proof separates the two straps at one x; the fixtures give each row a rail of
+  its own (#59).
 
-What is marked *reported* is that project's own run, not repeated here.
+Measured on `main`:
+
+- **`ledare/layout/stick/cases/capacitor_fill_exclusion_test.py`** (unpaired
+  passive rows through DRC and LVS on both PDKs): neighbouring capacitor rows
+  with and without `exclude_fill`; bare `[c1, tie, c2]` with no gap stated
+  (without `exclude_fill`, `ndmy` 20 µm apart on gf180mcuD and bottom plates 1.2
+  µm apart on sky130A; under one `exclude_fill(c1, c2)`, bottom plates 1.2 µm
+  apart on both PDKs with the stated box over both rows and the rail);
+  explicitly spaced `[c1, tie, c2]`; a MIM capacitor over a resistor (excluding
+  the resistor alone refused at `finish` on gf180mcuD; naming both passes on
+  both PDKs); and the lowering-bound regression cases.
+- **`ledare/tests/capacitor_pairs_test`** (with the expansion's
+  `capacitor_pair_*` fixtures confirming the centre, paired strap joins, and
+  equal tie gaps): `beside` (`c1`, `tie`, `c2` under one `exclude_fill` beside
+  the transistors' frame, aligned at their ties, no gap stated) passes DRC, LVS,
+  the symmetry test, `minimal_match` (top plates within 20 µm), and `axes_test`
+  on both PDKs, its bottom plates 1.2 µm apart, 0.41 µm either side of the tie
+  on gf180mcuD and 0.44 µm on sky130A. `one_frame` (`c1`, `M1`, `tie`, `M2`,
+  `c2` under one `mirror_y`, no gap stated) passes DRC, LVS, and the symmetry
+  test on both PDKs; on gf180mcuD, `axes_test` checks its spacing (`ndmy` 20.00
+  µm apart, equal outer gaps — 4.485 µm from each transistor rail in
+  `routing.md` — the transistors' rows 0.90 µm from their rails and 1.355 µm
+  from the tie as the routing alone stands them, and `Objective.rows_between`
+  holding the interior span). `refusals_test` holds the unpaired-order and
+  wrong-side refusals.
+- **`ledare/tests/capacitor_units_test`**: six drawn fixtures across two scripts
+  (`pair_units.stk.star`: `pair_single`, `pair_double`, `pair_centroid`;
+  `imaged_units.stk.star`: `pair_imaged_single`, `pair_imaged`,
+  `pair_half_turn`), plus `pair_symmetry_test`, `imaged_symmetry_test`,
+  `pair_refusals_test`, `imaged_refusals_test`, and `tie_gaps_test`, pass DRC,
+  LVS, matching (including common centroid on `pair_centroid` and
+  `pair_imaged`), symmetry (3, 6, 18 and 3, 6, 6 comparisons respectively with 0
+  mismatches and no waivers on both PDKs), `tie_gaps_test` (bottom plates 1.2 µm
+  apart, 0.41 µm either side of the tie on gf180mcuD and 0.44 µm on sky130A
+  across all four two-row fixtures), and layout goldens on both PDKs.
+
+One-off measurements (not kept as tests): on a throwaway copy of `beside`
+without `exclude_fill` measured during #59 and carried in
+[layout.md](../../layout.md#frames-side-by-side), sky130A's symmetry test
+refused the outputs' coupling to `vss` (3.774 against 3.907 fF); on gf180mcuD,
+#59 measured the top plates 40.8 µm apart under the pre-#83 doubled bound, which
+#83 updated to 21.2 µm (DE.4's 20 µm plus both 0.6 µm bottom-plate enclosures),
+still past the 20 µm proximity. What is marked *reported* is that project's own
+run, not repeated here.
 
 ## What
 
@@ -184,11 +225,14 @@ Out of scope, each with its reason under [Not chosen](#not-chosen) or
 
 ## Where the code stands
 
+*Historical: as written on 2026-12-02 before implementation; see the Status
+above and the linked decisions for what exists on `main`.*
+
 ### The pairs check
 
 `check_pairs_among` (ledare/layout/rows/inputs.rs) compares what the rows mirror
 with the schematic's symmetric and mirrored pairs
-([rows.md](../internal/decisions/rows.md#rows), "A row's axis mirrors the
+([rows.md](../../internal/decisions/rows.md#rows), "A row's axis mirrors the
 schematic's pairs."):
 
 - **`pictured`**, each device that a row shows as one of a pair, is filled from
@@ -216,11 +260,11 @@ refusal.
 ### What a statement knows before the rows are placed
 
 The stick front end judges each symmetry statement on the text
-([routing.md](../internal/decisions/routing.md#stick-diagrams), "`resolve`
+([routing.md](../../internal/decisions/routing.md#stick-diagrams), "`resolve`
 judges a diagram's symmetry, its orders and its shields on the text alone,
 ..."). Under `mirror_y` and `half_turn` the bands between the statement's
 `first` and `last` pair off in reverse order
-([stick_format.md](../stick_format.md#symmetry)), which `line_images`
+([stick_format.md](../../stick_format.md#symmetry)), which `line_images`
 (stick/frontend/symmetry.rs) computes and `Judged.lines` holds
 (stick/frontend/variant.rs), before `stick_declarations` writes the rows'
 declarations. So which rows a statement makes each other's images is known, from
@@ -230,7 +274,7 @@ The front end also makes a point of each row's own contacts by net, a
 capacitor's row's among them, and maps one row's set to the image row's set of
 the partner net; the expansion then pairs the joins that land on them where the
 rows place them, at one x under `mirror_y`
-([routing.md](../internal/decisions/routing.md#stick-diagrams), "A contact's
+([routing.md](../../internal/decisions/routing.md#stick-diagrams), "A contact's
 image under a symmetry statement is the partner net's contact at its mirror
 place as the rows place them, ..."). A row's own contacts pair with nothing; the
 joins on them do. So a statement over two capacitor rows should hold their wires
@@ -246,9 +290,9 @@ as images today, were the rows placed. This is from reading, and
   `"right"`. Top to bottom the drawing is its own mirror image in every
   conductor and cut; only gf180mcuD's `mim_l_mk`, a strip 100 nm deep along the
   plate's edge at y = 0, a marker with no net, isn't
-  ([routing.md](../internal/decisions/routing.md#native-rows-and-frames), "A row
-  of a capacitor is drawn as `passives.capacitor` draws one, ...": "A half turn
-  isn't the same geometry as the other side's drawing, its mirror image, as
+  ([routing.md](../../internal/decisions/routing.md#native-rows-and-frames), "A
+  row of a capacitor is drawn as `passives.capacitor` draws one, ...": "A half
+  turn isn't the same geometry as the other side's drawing, its mirror image, as
   gf180mcuD's `MIM_L_MK` marker then stands at the top"). So two rows that state
   the same `contacts` side are one drawing at two heights, images top to bottom
   but for the marker, and the exact image is the other side with a half turn.
@@ -273,8 +317,8 @@ as images today, were the rows placed. This is from reading, and
 A PDK capacitor's `a` and `b` are ends that a mirror image may take either way
 round, as a resistor's are (`ends: Some(("a", "b"))` in
 ledare/circuit/devices.rs;
-[schematics.md](../internal/decisions/schematics.md#symmetry-and-matching)). A
-MIM capacitor drawn isn't: `a` is its top plate and `b` its bottom plate. A
+[schematics.md](../../internal/decisions/schematics.md#symmetry-and-matching)).
+A MIM capacitor drawn isn't: `a` is its top plate and `b` its bottom plate. A
 resistor's row answers this with `flipped`. A capacitor has no drawing that
 swaps its plates, so a pair that the circuit's symmetry takes plate for plate
 the other way round can't be drawn as mirror images.
@@ -283,7 +327,7 @@ the other way round can't be drawn as mirror images.
 
 On gf180mcuD a MIM capacitor's bottom plate carries the fill exclusion NDMY, and
 DE.4 asks two exclusions to stand 20 µm apart or merge
-([layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
+([layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
 "A block states where the foundry's fill is kept out, ..."):
 
 - The stacking keeps the exclusion's space between the exclusions of two passive
@@ -326,6 +370,9 @@ the cell's middle row too only where a `mirror_y` without `within` stands in a
 layout of one frame (`Cell.top_to_bottom`).
 
 ## The design
+
+*Historical: the proposal as written on 2026-12-02; see the Status above and the
+linked decisions for what landed.*
 
 ### A statement pictures two rows
 
@@ -445,8 +492,8 @@ its frame's image and no more:
 
 - Nothing but the alignment of the frames' rails puts that frame's axis at the
   height of another frame's
-  ([composition.md](done/composition.md#symmetry-within-and-across-frames),
-  decision 6: symmetry across frames waits for a block that needs it).
+  ([composition.md](composition.md#symmetry-within-and-across-frames), decision
+  6: symmetry across frames waits for a block that needs it).
 - The fill is mirrored top to bottom in a layout of one frame only.
 - The wires between the frames are judged by the parasitic symmetry test alone.
 
@@ -502,10 +549,11 @@ Its shape is [Open questions](#open-questions), 1.
 Each is a merge request or two and leaves `bazel test //...` green.
 
 0. **The docs say the limit.** Until step 1b lands,
-   [stick_format.md](../stick_format.md#passive-rows),
-   [layout.md](../layout.md#rows-of-resistors-and-of-a-capacitor) and
-   [layout_coverage.md](../layout_coverage.md)'s "Mirror symmetry about an axis"
-   say that a schematic that pairs two capacitors has no layout. Docs only.
+   [stick_format.md](../../stick_format.md#passive-rows),
+   [layout.md](../../layout.md#rows-of-resistors-and-of-a-capacitor) and
+   [layout_coverage.md](../../layout_coverage.md)'s "Mirror symmetry about an
+   axis" say that a schematic that pairs two capacitors has no layout. Docs
+   only.
 1. **Step 1.**
    - **1a. Stick's `exclude_fill` takes passive rows.** The front end's type and
      checks, the expansion's groups and fill exclusions, the format's docs.
@@ -590,14 +638,14 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 
 | Entry | Change | Step |
 | -- | -- | -- |
-| [rows.md](../internal/decisions/rows.md#rows), "A row's axis mirrors the schematic's pairs." | A paired capacitor in a row without an axis is accepted where a top-to-bottom statement of its frame makes its row the image of its pair's row, and the two are mirror images as drawn; "as a row of a capacitor always is" goes. The allowance for rows of transistors is said of rows with an axis of their own. Its rejected alternative stands: the condition is a statement over both rows, not another row's axis | 1b |
+| [rows.md](../../internal/decisions/rows.md#rows), "A row's axis mirrors the schematic's pairs." | A paired capacitor in a row without an axis is accepted where a top-to-bottom statement of its frame makes its row the image of its pair's row, and the two are mirror images as drawn; "as a row of a capacitor always is" goes. The allowance for rows of transistors is said of rows with an axis of their own. Its rejected alternative stands: the condition is a statement over both rows, not another row's axis | 1b |
 | The same entry | A row of capacitor units with an axis pictures its pairs | 2 |
-| [rows.md](../internal/decisions/rows.md#rows), "A row of capacitor units draws one unit of a capacitor of the schematic at each place of its pattern, ..." | Its pattern takes an axis, the places mirrored across it; "several names in a row of a capacitor's pattern" stays rejected | 2 |
-| [routing.md](../internal/decisions/routing.md#native-rows-and-frames), "A row of a capacitor is drawn as `passives.capacitor` draws one, ..." | Stands, "several capacitors in a row" rejected as before. Adds that two rows of the same side are images top to bottom in their netted shapes | 1b |
-| [routing.md](../internal/decisions/routing.md#stick-diagrams), "Everything in a stick diagram is written out, ...; a symmetry is a statement, ..." | Adds that a top-to-bottom statement's pairs of capacitor rows reach the rows' placement, which holds them | 1b |
-| [layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | Stands; a diagram's statement names passive rows as a script's does | 1a |
-| [routing.md](../internal/decisions/routing.md#procedural-layouts), "A row of capacitor units is a script's word, `capacitor_units`, which no diagram writes yet; ..." | Stands; records the mirrored-row (\` | `) and `images\` fixtures |
-| [routing.md](../internal/decisions/routing.md#procedural-layouts), "A procedural layout states that two capacitor rows are each other's images with `images` on `frame` or single-frame `place_rows`, ..." | New entry: `images` keyword syntax, validation, subcell guard, and per-pair midline scope (leaving row placement, `alike`, wire symmetry and `top_to_bottom()` to the script) | 2 |
+| [rows.md](../../internal/decisions/rows.md#rows), "A row of capacitor units draws one unit of a capacitor of the schematic at each place of its pattern, ..." | Its pattern takes an axis, the places mirrored across it; "several names in a row of a capacitor's pattern" stays rejected | 2 |
+| [routing.md](../../internal/decisions/routing.md#native-rows-and-frames), "A row of a capacitor is drawn as `passives.capacitor` draws one, ..." | Stands, "several capacitors in a row" rejected as before. Adds that two rows of the same side are images top to bottom in their netted shapes | 1b |
+| [routing.md](../../internal/decisions/routing.md#stick-diagrams), "Everything in a stick diagram is written out, ...; a symmetry is a statement, ..." | Adds that a top-to-bottom statement's pairs of capacitor rows reach the rows' placement, which holds them | 1b |
+| [layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | Stands; a diagram's statement names passive rows as a script's does | 1a |
+| [routing.md](../../internal/decisions/routing.md#procedural-layouts), "A row of capacitor units is a script's word, `capacitor_units`, which no diagram writes yet; ..." | Stands; records the mirrored-row (`\|`) and `images` fixtures | 2 |
+| [routing.md](../../internal/decisions/routing.md#procedural-layouts), "A procedural layout states that two capacitor rows are each other's images with `images` on `frame` or single-frame `place_rows`, ..." | New entry: `images` keyword syntax, validation, subcell guard, and per-pair midline scope (leaving row placement, `alike`, wire symmetry and `top_to_bottom()` to the script) | 2 |
 
 ## Risks
 
@@ -623,22 +671,38 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 
 ## Open questions
 
-1. **A script's statement for row images (decided in step 2, following the
-   proposal's leaning, for the user to confirm).** Implemented as
-   `images = [...]` on `frame(name, rows, gaps = ..., images = ...)` and
-   single-frame `place_rows(rows, gaps = ..., align = ..., images = ...)`, with
-   2-tuples `("upper", "lower")` for `"mirror_y"` and 3-tuples
-   `("upper", "lower", kind)` for `"mirror_y"` or `"half_turn"`, writing
-   `DeclaredFrame.images` directly and saying nothing about wires.
-2. **A unit's leg off the axis's grid (decided in step 2, following the
-   proposal's leaning, for the user to confirm).** Implemented as refusing the
-   row naming the unit width and grid (rather than snapping the right half's
-   legs the other way).
-3. **A statement whose `nets` don't map the capacitors' nets.** A bare
-   `mirror_y()` pairs the rows and makes each net its own partner. The rows are
-   images as drawn and the pair is the schematic's, so the placement accepts it;
-   the statement then pairs no join on the capacitors, which the expansion
-   refuses or lists as today. Leaning: no rule of its own.
+1. **A script's statement for row images (settled 2026-12-03, as built in
+   #72).** Implemented as `images = [...]` on
+   `frame(name, rows, gaps = ..., images = ...)` and single-frame
+   `place_rows(rows, gaps = ..., align = ..., images = ...)`, with 2-tuples
+   `("upper", "lower")` for `"mirror_y"` and 3-tuples `("upper", "lower", kind)`
+   for `"mirror_y"` or `"half_turn"`, writing `DeclaredFrame.images` directly
+   and saying nothing about wires; recorded in
+   [routing.md](../../internal/decisions/routing.md#procedural-layouts) ("A
+   procedural layout states that two capacitor rows are each other's images with
+   `images` on `frame` or single-frame `place_rows`, ...").
+2. **A unit's leg off the axis's grid (settled 2026-12-03, as built in #71).**
+   Implemented as refusing the row naming the unit width and grid rather than
+   snapping the right half's legs the other way; recorded in
+   [rows.md](../../internal/decisions/rows.md#rows) ("A row of capacitor units
+   draws one unit of a capacitor of the schematic at each place of its pattern,
+   ...").
+3. **A statement whose `nets` don't map the capacitors' nets (no rule of its own
+   on `main`, matching the leaning).** `Expansion::images`
+   (`ledare/layout/stick/expansion/declarations.rs`) writes
+   `DeclaredFrame.images` from `Judged.lines` whatever `statement.nets` says,
+   and the two rows still have to pass the placement's mirror check, the
+   schematic's pairs check, and the plates' check. For the wiring, nets not
+   named in `nets` are their own partners. The front end lists the ordinary
+   points that it compares and that no statement gives an image, refuses a free
+   end without an image, and refuses a statement that compares points and pairs
+   none (`ledare/layout/stick/frontend/symmetry.rs`). Where the expansion pairs
+   no drawn node of a statement, it refuses the statement unless something else
+   of it shows: no pair in the text, a point that is its own image, a request
+   for the fill to be mirrored across the middle row, or a cell's pin that it
+   lists as unmatched (`ledare/layout/stick/expansion/symmetry.rs`); that list
+   of unmatched pins is for rows of cells alone. No separate decision entry
+   records a rule for it.
 
 ## Not chosen
 
@@ -664,26 +728,59 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 ## Left for later
 
 - **`capacitor_units` as a word of Stick's**, when a diagram's block asks for an
-  array or a pair about a vertical axis.
+  array or a pair about a vertical axis (recorded in
+  [routing.md](../../internal/decisions/routing.md#procedural-layouts), "A row
+  of capacitor units is a script's word, `capacitor_units`, which no diagram
+  writes yet; ...").
 - **Rows of a diode and of resistors under a top-to-bottom statement.** They
-  need a drawing with the tap on the other side, or the tap left out of the
-  comparison. The downstream project has no resistor or diode.
-- **One axis across frames**, as composition.md designs it.
-- **A pair of rows of a capacitor in a subcell.** A subcell's cut carries one
-  axis, across at its x = 0, which its parent's pairs check credits with every
-  pair that the part owns, where a row with a `|` (a mirrored row of capacitor
-  units included, step 2) gives the part one; a pair pictured top to bottom
-  inside it needs the cut to carry each pair's axis, so until then both Stick's
-  front end (`subcell_capacitor_pairs`) and a script's `images` (`images_in`)
-  refuse the statement that would picture one there.
-- **A pair among transistor rows with proximity.** One `exclude_fill` over both
-  would cover the rows between with NDMY, so such a pair stands in a frame of
-  its own, or at least 20 µm apart. The downstream project's first stage has
-  three optional pairs of this kind, all off today.
+  draw their tap's rail on one side, so they need a drawing with the tap on the
+  other side or the tap left out of the comparison; left out of scope here (the
+  downstream project has no resistor or diode).
+- **One axis across frames**, as
+  [composition.md](composition.md#symmetry-within-and-across-frames) (decision
+  6\) and [routing.md](../../internal/decisions/routing.md#stick-diagrams)
+  ("Everything in a stick diagram is written out, ...") leave for a block that
+  needs it.
+- **A pair among transistor rows with the matching's proximity.** GF180MCU's
+  10.8 asks for minimal use of NDMY in active transistor areas, and DE.4 keeps
+  separate exclusions 20 µm apart
+  ([layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
+  "A block states where the foundry's fill is kept out, ..."), so one
+  `exclude_fill` over both capacitors shouldn't cover the active rows between,
+  and such a pair stands in a frame of its own or at least 20 µm apart. The
+  downstream project's first stage has three optional pairs of this kind, all
+  off today.
+- **A pair of capacitor rows pictured by a statement inside a subcell.** A
+  subcell of one frame carries one axis across at its x = 0 only where a row
+  with a `|` or a callee with an axis gives it one, and its parent's pairs check
+  credits that axis with every pair that the part owns; both Stick's front end
+  (`subcell_capacitor_pairs`) and a script's `images` (`images_in`) therefore
+  refuse pairing two different capacitor rows inside a subcell (while allowing a
+  row paired with itself) until a cut carries each pair's axis (recorded in
+  [rows.md](../../internal/decisions/rows.md#rows), "A row's axis mirrors the
+  schematic's pairs.", and
+  [routing.md](../../internal/decisions/routing.md#procedural-layouts), "A
+  procedural layout states that two capacitor rows are each other's images with
+  `images` on `frame` or single-frame `place_rows`, ...").
+- **The 5 nm implant-seam asymmetry in a stack mirrored top to bottom.** Where
+  two rows' implant edges are grid-aligned and an odd number of grid steps
+  apart, `boundary` in `ledare/layout/rows/stacking.rs` snaps each seam 2.5 nm
+  low, leaving mirrored seams 5 nm off each other's reflection; recorded, not
+  fixed, in
+  [framework_feedback.md](../framework_feedback.md#functionality-gaps).
+- **Rows of cells, and a new well, folding a bound beyond a neighbour into one
+  gap.** `faced` (rows of cells in a stack of three rows or more, where
+  `least_apart` keeps every gap as placed) and the stacking's new-well rule
+  (which can stay in the zero-gap least) still fold their bound into one gap, so
+  a widened gap tied to another would pay it twice; recorded in
+  [routing.md](../../internal/decisions/routing.md#the-lowering) ("Where a row
+  of cells keeps the rules from a row beyond its neighbour, each gap's least is
+  the gap as placed.") and
+  [framework_feedback.md](../framework_feedback.md#functionality-gaps).
 
 ## The user's decisions
 
-All of 2026-12-02.
+Of 2026-12-02:
 
 1. **Both forms.** "I'm kind of inclined to just do both while we're at it." The
    pair about a vertical axis is a row of units', not `capacitors("A | B")`.
@@ -692,3 +789,20 @@ All of 2026-12-02.
 3. **Stick's `exclude_fill` for passive rows is part of step 1.**
 4. **A pair in a frame of a layout of several frames is accepted**, with the
    limit stated in the docs.
+
+Of 2026-12-03:
+
+5. **Open question 1 settled as built (#72).** A script states row images with
+   the keyword `images` on `frame` and on a `place_rows` of one frame (chosen by
+   the implementer following the proposal's leaning; confirmed by the user).
+6. **Open question 2 settled as built (#71).** A row of capacitor units whose
+   units can't mirror on the grid is refused, not snapped (likewise).
+7. **Where a passive bound's slack goes (#83).** A bound's slack under the
+   lowering goes beside the passive rows whose bound it is, not between the rows
+   in between.
+8. **`top_to_bottom` narrowed and reported (#82).** `top_to_bottom` keeps its
+   names, its claim is narrowed to a request for mirrored fill with no geometric
+   check, and a sign-off line shows the fill's squares with and without it.
+9. **Implant seam 5 nm asymmetry.** Recorded in
+   [framework_feedback.md](../framework_feedback.md#functionality-gaps), not
+   fixed.

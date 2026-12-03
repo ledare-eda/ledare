@@ -2053,7 +2053,7 @@ fn own_tracks(v: &Variant, band: Id) -> Option<(&[Id], &[Id])> {
 /// parent's pairs' check credits with every pair that the part owns, so
 /// that a pair pictured top to bottom inside it would pass as one mirrored
 /// about that axis, where a row with a `|` gives the part one
-/// (proposals/capacitor_pairs.md, "Left for later"). Each refused at the
+/// (proposals/done/capacitor_pairs.md, "Left for later"). Each refused at the
 /// statement, once for each two rows; a row that a statement pairs with
 /// itself is its capacitor's own image, which a part holds alike.
 pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {

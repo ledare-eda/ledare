@@ -1855,16 +1855,16 @@ says on which layers they differ, as `check_mirrored` holds a row of resistors'
 halves): under `mirror_y` one side, or the other with a half turn, the exact
 image; under a `half_turn` the other side; and rows of capacitor units with
 their legs on opposite sides, their places, sizes and turns alike (the user's
-decision of 2026-12-02, proposals/capacitor_pairs.md, "The placement's mirror
-check", where the exact image, marker and all, was rejected: a pair would write
-the other side and a half turn for no difference in any conductor). The nets are
-the rows' pairs' check's. A quarter turn stands the cuts above or below and the
-marker on a vertical edge, and swaps the width and the length that Magic reads,
-which the cell records and LVS and the extraction answer (layout_library.md, "A
-cell records each MIM capacitor and resistor that it turns a quarter, ...").
-Stick's `capacitors` and a procedural layout's take `turned` as
-`rows/declarations.rs` defines it, which each front end checks with the rows'
-crate (`check_turned_capacitors`): `turned_rc_drawn`
+decision of 2026-12-02, proposals/done/capacitor_pairs.md, "The placement's
+mirror check", where the exact image, marker and all, was rejected: a pair would
+write the other side and a half turn for no difference in any conductor). The
+nets are the rows' pairs' check's. A quarter turn stands the cuts above or below
+and the marker on a vertical edge, and swaps the width and the length that Magic
+reads, which the cell records and LVS and the extraction answer
+(layout_library.md, "A cell records each MIM capacitor and resistor that it
+turns a quarter, ..."). Stick's `capacitors` and a procedural layout's take
+`turned` as `rows/declarations.rs` defines it, which each front end checks with
+the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
 (ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
 by a script, each hold a row turned 90 through DRC, LVS and post-layout
 simulation on both PDKs. The middle of its top plates' span stands at x = 0, on
@@ -2037,12 +2037,12 @@ shapes, a MIM capacitor's top plates off the layers that they must not straddle,
 and each drawing's clearance), so a row that shares no layer and no rule with
 the rows either side of it left them as near each other as its height: a stick
 diagram's frame of two rows of a capacitor about a substrate tie on its axis,
-`c1`, `tie`, `c2`, as proposals/capacitor_pairs.md draws a pair, stood their
-bottom plates 0.38 µm apart on gf180mcuD and 0.32 µm on sky130A, under the 1.2
-µm that MIMTM.1, and sky130A's capm.2a, capm.2b and m3.3cd, ask between bottom
-plates; on gf180mcuD their NDMY stood as near, which `finish` refused (DE.4's 20
-µm) unless one `exclude_fill` named both. Only gaps stated around the tie,
-`least_gap(c1, tie, 500)` and `least_gap(tie, c2, 500)`, drew it, which no
+`c1`, `tie`, `c2`, as proposals/done/capacitor_pairs.md draws a pair, stood
+their bottom plates 0.38 µm apart on gf180mcuD and 0.32 µm on sky130A, under the
+1.2 µm that MIMTM.1, and sky130A's capm.2a, capm.2b and m3.3cd, ask between
+bottom plates; on gf180mcuD their NDMY stood as near, which `finish` refused
+(DE.4's 20 µm) unless one `exclude_fill` named both. Only gaps stated around the
+tie, `least_gap(c1, tie, 500)` and `least_gap(tie, c2, 500)`, drew it, which no
 author should need to know. So a row keeps `passive_gap` from each row below its
 neighbour where it or that row is a passive row and no row of cells stands from
 one to the other (`stacking::beyond_passives`), as a row keeps a row of cells'
@@ -2992,7 +2992,8 @@ meets it today: of the 252 layouts that the repository draws, none states gaps
 alike across a fold but the capacitor fixtures, whose bound is a passive row's
 (a survey of each layout's first placement and its `alike` sets, December 2026;
 subcells' own drawings, an action of their own, not surveyed). It waits for a
-layout that does.
+layout that does (proposals/framework_feedback.md, "Rows of cells, and a new
+well, fold a bound beyond a neighbour into one gap, as passive rows did.").
 
 **A passive row's bound beyond its neighbour is the lowering's, a least between
 the two rows' offsets, each gap between them at least its own least, and the
@@ -3003,7 +3004,7 @@ stacking folds a passive row's bound beyond its neighbour
 each row as low as it can; kept as placed, each gap's least held the fold, and a
 statement that holds two gaps equal held the other at the fold too, so the bound
 was paid twice, the rows drawn further apart than any rule's minimum asked:
-proposals/capacitor_pairs.md's `c1`, `tie`, `c2` under a `mirror_y`, one
+proposals/done/capacitor_pairs.md's `c1`, `tie`, `c2` under a `mirror_y`, one
 `exclude_fill` over both, stood its bottom plates 2.02 µm apart on gf180mcuD
 (0.82 µm either side of the tie) and 2.08 µm on sky130A, where MIMTM.1's minimum
 is 1.2 µm; its one-frame shape, C1 over M1 over a tie over M2 over C2, stood its
@@ -7663,7 +7664,7 @@ its frame, so a pair in a frame among several is its frame's image and no more:
 nothing but the frames' rails' alignment puts its axis at another frame's
 height, the fill is mirrored top to bottom in a layout of one frame alone, and
 the wires between the frames are the symmetry test's to judge (the user's
-decision of 2026-12-02, proposals/capacitor_pairs.md, "Several frames").
+decision of 2026-12-02, proposals/done/capacitor_pairs.md, "Several frames").
 `resolve` refuses a free end without an image, as it has no place of its own,
 and lists the other points that no statement gives one in its `Variant`, which
 `stick_check` prints. It lists as well each free end that the statements pair
@@ -11216,14 +11217,14 @@ of 2-tuples `(a, b)` for `"mirror_y"` (`across = false`) or 3-tuples
 `"half_turn"` (`across = true`; `across = true` is a `half_turn`'s alone), each
 normalized upper-first (`a <= b`) by the rows' places in the frame
 (procedural/frames.rs, `images_in`, and procedural/rows.rs;
-proposals/capacitor_pairs.md, step 2, open question 1). The host checks every
-entry at the call (in both plan and draw modes): `images` on `place_rows` of
-frames is refused (each frame states its own); bad shape, non-string values or
-an unknown kind (`"mirror_x"` included: a row of units uses `|` for a vertical
-axis) is refused; an unknown row name or a row that isn't a row of a capacitor
-or of capacitor units is refused; a duplicate pair or a row paired with two
-different rows is refused; and pairing two different capacitor rows inside a
-subcell (`subcell && upper != lower`) is refused, matching Stick's
+proposals/done/capacitor_pairs.md, step 2, open question 1). The host checks
+every entry at the call (in both plan and draw modes): `images` on `place_rows`
+of frames is refused (each frame states its own); bad shape, non-string values
+or an unknown kind (`"mirror_x"` included: a row of units uses `|` for a
+vertical axis) is refused; an unknown row name or a row that isn't a row of a
+capacitor or of capacitor units is refused; a duplicate pair or a row paired
+with two different rows is refused; and pairing two different capacitor rows
+inside a subcell (`subcell && upper != lower`) is refused, matching Stick's
 `subcell_capacitor_pairs` (rows.md, "A row's axis mirrors the schematic's
 pairs."). Each pair is held as two rows that are images of each other as drawn,
 about their own midline: `images` carries only what the rows' placement and
