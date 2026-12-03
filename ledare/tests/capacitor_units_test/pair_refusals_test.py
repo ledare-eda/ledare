@@ -146,7 +146,8 @@ class PairRefusalsTest(unittest.TestCase):
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 words = _refusal(params, pdk)
-                self.assertIn("its units' plates' middle stands off", words)
+                self.assertIn("its units' drawn width across the row is", words)
+                self.assertIn("isn't a multiple of two of", words)
                 self.assertIn("leg can't stand centred on the grid", words)
 
     def test_self_imaged_capacitor_with_swapped_plates_is_refused(self) -> None:

@@ -192,19 +192,23 @@ pub fn drawn(
     if mirrored {
         if span.rem_euclid(2 * tech.grid()) != 0 {
             return Err(refused(format!(
-                "its places' middle, the axis, stands off {}'s {} nm grid's points, so its \
-                 halves can't reflect onto the grid",
+                "its places' span across the row is {span} nm, which isn't a multiple of two of \
+                 {}'s {} nm grid steps ({} nm), so its places' middle, the axis, falls between \
+                 grid points and its halves can't reflect onto the grid",
                 tech.name(),
-                tech.grid()
+                tech.grid(),
+                2 * tech.grid()
             )));
         }
         if width.rem_euclid(2 * tech.grid()) != 0 {
             return Err(refused(format!(
-                "its units' plates' middle stands off {}'s {} nm grid's points, as a width off \
-                 the grid's step stands it, so a unit's leg can't stand centred on the grid and \
-                 its halves can't be mirror images",
+                "its units' drawn width across the row is {width} nm, which isn't a multiple of \
+                 two of {}'s {} nm grid steps ({} nm), so each unit's plate's middle falls \
+                 between grid points and its leg can't stand centred on the grid for its halves \
+                 to be mirror images",
                 tech.name(),
-                tech.grid()
+                tech.grid(),
+                2 * tech.grid()
             )));
         }
     }
@@ -326,11 +330,12 @@ fn check_mirrored(tech: &Tech, shapes: &[Shape], refused: &dyn Fn(String) -> Err
         .collect();
     Err(refused(format!(
         "on {}'s {} nm grid, its halves aren't mirror images about the axis on {}; a plate's \
-         middle or an array of cuts may stand off the grid's points, as a size off the grid's \
-         step stands it, and reflect off the grid",
+         middle or an array of cuts may fall between grid points when a drawn extent isn't a \
+         multiple of two grid steps ({} nm), so it reflects off the grid",
         tech.name(),
         tech.grid(),
-        differing.into_iter().collect::<Vec<_>>().join(", ")
+        differing.into_iter().collect::<Vec<_>>().join(", "),
+        2 * tech.grid()
     )))
 }
 

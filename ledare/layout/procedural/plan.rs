@@ -77,9 +77,13 @@ struct Cut {
     /// The devices of its rows of transistors, which a statement of the
     /// same metal of its own may name.
     transistors: BTreeSet<String>,
-    /// Whether a row of its own, of transistors, of resistors or of cells,
-    /// has a `|`, an axis at its x = 0, as a script's rows stand in one
-    /// frame.
+    /// Whether the layout places one frame of rows (one unnamed frame of
+    /// rows, or one named frame), rather than frames side by side: a layout
+    /// of frames side by side has no one axis at its x = 0 (Stick's
+    /// `parts::axis`).
+    one_frame: bool,
+    /// Whether a row of its own (of transistors, resistors, capacitor units
+    /// or cells) has a `|`, an axis at its x = 0, in its one frame.
     axis: bool,
 }
 
@@ -663,6 +667,7 @@ fn cut_of(
         };
         return Err(vec![Diagnostic::at(&place, words)]);
     }
+    let one_frame = recorder.frames.iter().filter(|f| f.taken).count() <= 1;
     let mut cut = Cut {
         at,
         devices: Vec::new(),
@@ -673,6 +678,7 @@ fn cut_of(
         among: Vec::new(),
         rails: BTreeSet::new(),
         transistors: BTreeSet::new(),
+        one_frame,
         axis: false,
     };
     for row in recorder.rows.iter().filter(|row| row.taken) {
@@ -731,6 +737,9 @@ fn cut_of(
             Native::Other(_) => {}
         }
     }
+    // A layout of frames side by side has no one axis at its x = 0 (Stick's
+    // `parts::axis`), whatever rows any of its frames holds.
+    cut.axis &= cut.one_frame;
     Ok(cut)
 }
 
@@ -865,16 +874,18 @@ fn parts_of(
                 joined.extend(device.nets.iter().cloned());
             }
         }
-        let mut axis = cut.axis;
+        let mut axis = cut.one_frame && cut.axis;
         for call in &cut.calls {
             let callee = &parts[&call.subcell];
             devices.extend(callee.devices.iter().cloned());
             instances.extend(callee.instances.iter().cloned());
             joined.extend(callee.ports.iter().cloned());
             // A callee with an axis, turned no quarter, stands on its row's,
-            // alone in it: among other cells, the plan refuses it.
+            // alone in it: among other cells, the plan refuses it. A layout of
+            // frames side by side has no one axis, so neither a row of its own
+            // nor a callee gives it one (Stick's `parts::axis`).
             let alone = !cut.among.iter().any(|a| a.subcells.contains(&call.subcell));
-            axis |= callee.axis && call.turn % 180 == 0 && alone;
+            axis |= cut.one_frame && callee.axis && call.turn % 180 == 0 && alone;
         }
         for list in [&mut devices, &mut instances, &mut subcells] {
             list.sort();

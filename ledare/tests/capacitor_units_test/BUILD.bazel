@@ -346,4 +346,34 @@ py_test(
     ],
 )
 
+# Checks that pair_single, pair_double and pair_centroid declare
+# parasitic_symmetry() and pass symmetry with non-zero comparisons of bn/bp on
+# both PDKs (pair_symmetry_test.py). Small: reads built outputs.
+py_test(
+    name = "pair_symmetry_test",
+    size = "small",
+    srcs = ["pair_symmetry_test.py"],
+    args = [
+        "--%s=%s_%s|$(rlocationpath :%s_%s%s)" % (flag, fixture, pdk, fixture, pdk, suffix)
+        for fixture in ("pair_single", "pair_double", "pair_centroid")
+        for pdk in _PAIR_PDKS
+        for flag, suffix in (
+            ("circuit", "_schematic_circuit.binpb"),
+            ("symmetry", "_symmetry_report"),
+        )
+    ],
+    data = [
+        ":%s_%s%s" % (fixture, pdk, suffix)
+        for fixture in ("pair_single", "pair_double", "pair_centroid")
+        for pdk in _PAIR_PDKS
+        for suffix in ("_schematic_circuit.binpb", "_symmetry_report")
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 license_check(name = "license_query")

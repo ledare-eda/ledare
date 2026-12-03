@@ -84,13 +84,15 @@ axis (`CapacitorUnits.right` in `declarations.proto`, Rust/Python readers and
 mirrors, `units.rs` mirror and grid checks, `inputs.rs` unified unit-image,
 evidence-based plates check and axis handling, `procedural/rows.rs`, `plan.rs`,
 `centroids.rs`, and `view/layout/scene/`). Three drawn fixtures (`pair_single`,
-`pair_double`, `pair_centroid`) and `pair_refusals_test` in
-`ledare/tests/capacitor_units_test` pass DRC, LVS, matching (including common
-centroid on `pair_centroid`), and layout goldens on both PDKs; all existing
-layouts remain byte-identical. Open question 2 was decided following the
-proposal's leaning (refuse, for the user to confirm). A script's statement for
-row images (step 2, part B) follows next. What is marked *reported* is that
-project's own run, not repeated here.
+`pair_double`, `pair_centroid`, each declaring `parasitic_symmetry()` with
+symmetric `image`/`correspondence` routing), `pair_symmetry_test`, and
+`pair_refusals_test` in `ledare/tests/capacitor_units_test` pass DRC, LVS,
+matching (including common centroid on `pair_centroid`), symmetry (3, 6, and 18
+comparisons respectively with 0 mismatches on both PDKs, no waivers), and layout
+goldens on both PDKs; all existing layouts remain byte-identical. Open question
+2 was decided following the proposal's leaning (refuse, for the user to
+confirm). A script's statement for row images (step 2, part B) follows next.
+What is marked *reported* is that project's own run, not repeated here.
 
 ## What
 

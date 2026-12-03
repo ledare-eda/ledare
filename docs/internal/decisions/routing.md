@@ -11000,8 +11000,10 @@ the lowering completed that order itself where none or one of the tracks' metal
 alone held it, on those graphs alone, as it completes any object's space, and
 refused one pinned too near. Fixtures: //ledare/tests/capacitor_units_test's two
 bits of an array, its units 5 um by 8 um turned a quarter, and its mirrored-row
-(`|`) pair fixtures (`pair_single`, `pair_double`, `pair_centroid`), through
-DRC, LVS and the matching test on both PDKs, beside the turned rows unalike and
+(`|`) pair fixtures (`pair_single`, `pair_double`, `pair_centroid`, with
+`parasitic_symmetry()` and symmetric routing), through DRC, LVS, matching,
+symmetry (`pair_symmetry_test`: 3, 6 and 18 comparisons on each PDK with zero
+mismatches) and layout goldens on both PDKs, beside the turned rows unalike and
 `pair_refusals_test`'s refusals. *Rejected:* a diagram's word now (no block
 needs a fixed array, and the words are Stick's front end's and expansion's); the
 stub's check in the lowering, its proof holding a pad off its own plate (the

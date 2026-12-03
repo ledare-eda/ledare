@@ -1876,3 +1876,23 @@ fn a_subcell_beside_a_mirrored_tail_checks_its_pair_through_its_part() {
         "{words}"
     );
 }
+
+#[test]
+fn a_paired_capacitor_in_unit_rows_without_an_axis_suggests_giving_its_row_an_axis() {
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let rows = [
+        row("pair", "M1", Some("M2"), "a.stk.star:1"),
+        units_row("caps", "C1 C2", "a.stk.star:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked(&cell, &rows) else {
+        panic!("paired capacitors in a unit row without an axis pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 is in no row with an axis: put C1 and C2 in a \
+             row with an axis (`|`), their units opposite each other"
+        ),
+        "{words}"
+    );
+    assert!(!words.contains("have its frame make"), "{words}");
+}

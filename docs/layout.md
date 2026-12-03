@@ -1027,13 +1027,14 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   images across every row that draws it; a mirrored row of units pictures its
   pairs to `place_rows`, holds their plates to the circuit's symmetry as above,
   and switches on the transistor rows' pair check as a row with an axis of its
-  own. A subcell that draws a capacitor pair in a mirrored row of capacitor
-  units carries that vertical axis at x = 0 (as a subcell with a mirrored row of
-  resistors does), so its parent's pairs check credits the pairs that it owns.
-  The placement checks that the drawn row's netted shapes (conductors and cuts
-  with a net, markers aside) are their own mirror images about x = 0, and
-  refuses a row whose axis or whose units' plates' middles stand off the grid so
-  a leg can't stand centred on the grid.
+  own. A subcell of one frame that draws a capacitor pair in a mirrored row of
+  capacitor units carries that vertical axis at x = 0 (as a subcell with a
+  mirrored row of resistors does; a subcell of frames side by side has no one
+  axis), so its parent's pairs check credits the pairs that it owns. The
+  placement checks that the drawn row's netted shapes (conductors and cuts with
+  a net, markers aside) are their own mirror images about x = 0, and refuses a
+  row whose span or whose units' drawn width across the row isn't a multiple of
+  two grid steps so its axis or a leg's middle falls between grid points.
 - A script leaves each foot by a stub to a via that an order holds beyond the
   row's bound; the host refuses a via on a foot, and a stub that no such order
   holds.

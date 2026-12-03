@@ -511,9 +511,8 @@ pub fn check_pairs_among(
                 )
             } else if matches!(listed[k], Native::CapacitorUnits(_)) {
                 format!(
-                    "{device} is in no row with an axis, and nothing makes its row another's \
-                     image: give its row an axis (`|`), or have its frame make its row the image \
-                     of the row that draws {paired}"
+                    "{device} is in no row with an axis: put {device} and {paired} in a row with \
+                     an axis (`|`), their units opposite each other"
                 )
             } else if matches!(listed[k], Native::Diodes(_)) {
                 "a row of a diode has no axis, so it mirrors no pair".to_string()

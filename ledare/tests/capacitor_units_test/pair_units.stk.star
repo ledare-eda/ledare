@@ -2,97 +2,28 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Symmetric pairs of MIM capacitors drawn from one or two mirrored rows of
-capacitor units (capacitor pairs step 2), over a substrate tie to vss.
-Modeled on units.stk.star, with each row's channel on its `legs` side (above
-when `"up"`, below when `"down"`) and one `exclude_fill` merging the units'
-fill exclusions (gf180mcuD's DE.4)."""
+capacitor units (capacitor pairs step 2), with symmetric wiring (`image` and
+`correspondence`) and a substrate tie to vss, holding parasitic symmetry on
+both PDKs.
+
+- One row (`pair_single`, `pair_double`): `upper` over `tie`. `bn` (left) and
+  `bp` (right) route to opposite sides as exact `mirror_x` images, with
+  symmetric `top` and `vss` columns on both sides.
+- Two rows (`pair_centroid`): `upper` (`legs = "up"`) and `lower`
+  (`legs = "down"`) straddle `tie` at equal distances (`alike`,
+  `top_to_bottom()`), with four symmetric columns (`bn` outer-left and
+  inner-right; `bp` inner-left and outer-right) joined by symmetric pairs of
+  top and bottom bridges (`mirror_x` for the channels and columns, `mirror_y`
+  for the channel heights, and `half_turn` for the bridges).
+"""
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
 above_plate = "m5" if pdk() == "gf180mcuD" else "m4"
 column = "m3"
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3 from the cell's bottom edge to its top."""
-    points = [boundary(net + "_column.bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + "_column.top", layer = column, side = "top"))
-    piece = None
-    for k in range(len(points) - 1):
-        piece = segment(
-            "%s_column.%d" % (net, k),
-            points[k],
-            points[k + 1],
-            layer = column,
-            direction = "up",
-        )
-    export(net, piece, run = True)
-    return piece
-
-def _nets(placed, row):
-    """The nets of `row`'s feet, left to right, each once."""
-    feet = []
-    for name, pin in placed.pins.items():
-        parts = name.split(".")
-        if len(parts) == 4 and parts[0] == row and parts[2] == "b":
-            feet.append(pin)
-    nets = []
-    for pin in sorted(feet, key = lambda pin: pin.rect.cx):
-        if pin.net not in nets:
-            nets.append(pin.net)
-    return nets
-
-def _channel(row, nets, legs, below):
-    """The channel on `row`'s `legs` side, from each foot to its drop via."""
-    direction = "down" if legs == "down" else "up"
-    drops = {}
-    tracks = []
-    for net in nets:
-        points = []
-        for k, foot in enumerate(contacts(row, net)):
-            landing = via(
-                "%s.%s.via%d" % (row, net, k),
-                bottom = plate,
-                top = above_plate,
-            )
-            segment(
-                "%s.%s.stub%d" % (row, net, k),
-                foot,
-                landing,
-                layer = plate,
-                direction = direction,
-            )
-            points.append(landing)
-        drop = via(
-            "%s.%s.drop" % (row, net),
-            bottom = column,
-            top = above_plate,
-        )
-        points.append(drop)
-        for k in range(len(points) - 1):
-            track = segment(
-                "%s.%s.track%d" % (row, net, k),
-                points[k],
-                points[k + 1],
-                layer = above_plate,
-                direction = "right",
-            )
-            if k == 0:
-                tracks.append(track)
-            if legs == "down":
-                above(bound(row), track, name = "%s.%s.held%d" % (row, net, k))
-            else:
-                above(track, bound(row), name = "%s.%s.held%d" % (row, net, k))
-        drops[net] = drop
-    if legs == "down":
-        above(name = row + ".channel", *([bound(row)] + tracks + below))
-    else:
-        above(name = row + ".channel", *(tracks + [bound(row)]))
-    return drops
-
-def _top(row):
-    """`row`'s top plates joined over them, left to a via down to their column."""
+def _join_top(row):
+    """Join `row`'s top plates across the row on `above_plate`."""
     pads = contacts(row, "top")
-    drop = via(row + ".top.drop", bottom = column, top = above_plate)
-    segment(row + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
         segment(
             "%s.top.%d" % (row, k),
@@ -101,10 +32,369 @@ def _top(row):
             layer = above_plate,
             direction = "right",
         )
-    return drop
+    return pads
+
+def _column_segments(prefix, stops):
+    """Vertical segments on `column` from bottom edge through `stops` to top edge."""
+    bot = boundary(prefix + ".bottom", layer = column, side = "bottom")
+    top = boundary(prefix + ".top", layer = column, side = "top")
+    points = [bot] + stops + [top]
+    segs = []
+    for k in range(len(points) - 1):
+        segs.append(
+            segment(
+                "%s.%d" % (prefix, k),
+                points[k],
+                points[k + 1],
+                layer = column,
+                direction = "up",
+            ),
+        )
+    return segs, bot, top
+
+def _route_single():
+    """One mirrored row (`upper`, `legs = "down"`) over `tie`."""
+    top_pads = _join_top("upper")
+    bn_feet = contacts("upper", "bn")
+    bp_feet = contacts("upper", "bp")
+
+    made = []
+    attach = {}
+    for k, foot in enumerate(bn_feet):
+        attach[foot] = bp_feet[len(bp_feet) - 1 - k]
+
+    # Left-side bn channel below `upper` to its left column.
+    landings = []
+    for k, foot in enumerate(bn_feet):
+        landing = via("upper.bn.via%d" % k, bottom = plate, top = above_plate)
+        stub = segment("upper.bn.stub%d" % k, foot, landing, layer = plate, direction = "down")
+        made.extend([landing, stub])
+        landings.append(landing)
+    bn_drop = via("upper.bn.drop", bottom = column, top = above_plate)
+    made.append(bn_drop)
+    track_points = [bn_drop] + landings
+    bn_tracks = []
+    for k in range(len(track_points) - 1):
+        track = segment(
+            "upper.bn.track%d" % k,
+            track_points[k],
+            track_points[k + 1],
+            layer = above_plate,
+            direction = "right",
+        )
+        made.append(track)
+        bn_tracks.append(track)
+    bn_segs, _, _ = _column_segments("bn.col", [bn_drop])
+    made.extend(bn_segs)
+
+    # Left-side top drop and column.
+    top_drop = via("upper.top.drop", bottom = column, top = above_plate)
+    top_run = segment("upper.top.run", top_drop, top_pads[0], layer = above_plate, direction = "right")
+    top_segs, _, _ = _column_segments("top.col", [top_drop])
+    made.extend([top_drop, top_run] + top_segs)
+    attach[top_pads[0]] = top_pads[-1]
+
+    # Left-side vss rail continuation and column.
+    vss_left = terminal("tie.left", source = "tie.rail")
+    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_drop = via("vss.drop", bottom = "m1", top = column)
+    vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
+    vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
+    made.extend([vss_drop, vss_rail] + vss_segs)
+    attach[vss_left] = vss_right
+
+    side = image(
+        "right",
+        made,
+        kind = "mirror_x",
+        attach = attach,
+        about = (top_pads[0], top_pads[-1]),
+    )
+
+    export("bn", bn_segs[-1], run = True)
+    export("bp", side.counterpart(bn_segs[-1]), run = True)
+    export("top", top_segs[-1], run = True)
+    export("top", side.counterpart(top_segs[-1]), run = True)
+    export("vss", vss_segs[-1], run = True)
+    export("vss", side.counterpart(vss_segs[-1]), run = True)
+
+    for k, track in enumerate(bn_tracks):
+        above(bound("upper"), track, bound("tie"), name = "upper.bn.held%d" % k)
+        above(bound("upper"), side.counterpart(track), bound("tie"), name = "upper.bp.held%d" % k)
+
+    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound("upper"), name = "left.upper")
+    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound("tie"), name = "left.tie")
+    left_of(
+        bound("upper"),
+        side.counterpart(bn_segs[0]),
+        side.counterpart(top_segs[0]),
+        side.counterpart(vss_segs[0]),
+        name = "right.upper",
+    )
+    left_of(
+        bound("tie"),
+        side.counterpart(bn_segs[0]),
+        side.counterpart(top_segs[0]),
+        side.counterpart(vss_segs[0]),
+        name = "right.tie",
+    )
+
+def _foot_branch(name, foot, drop, direction):
+    """Stub from `foot` on `plate` to a via, then left to `drop` on `above_plate`."""
+    landing = via(name + ".via", bottom = plate, top = above_plate)
+    stub = segment(name + ".stub", foot, landing, layer = plate, direction = direction)
+    track = segment(name + ".track", drop, landing, layer = above_plate, direction = "right")
+    return landing, stub, track
+
+def _route_centroid():
+    """Two cross-coupled mirrored rows (`upper` legs up, `tie`, `lower` legs down)."""
+    alike(
+        [("upper", "tie"), ("tie", "lower")],
+        why = "the mirrored rows stand at equal distances from the substrate tie",
+    )
+    top_to_bottom()
+
+    upper_top = _join_top("upper")
+    lower_top = _join_top("lower")
+    u_bn = contacts("upper", "bn")
+    u_bp = contacts("upper", "bp")
+    l_bn = contacts("lower", "bn")
+    l_bp = contacts("lower", "bp")
+
+    # Left half of each row:
+    # - upper (`C1 C2 | C1 C2`): outer left is u_bn[0] (mirror: u_bp[-1]),
+    #   inner left is u_bp[0] (mirror: u_bn[-1]).
+    # - lower (`C2 C1 | C2 C1`): outer left is l_bp[0] (mirror: l_bn[-1]),
+    #   inner left is l_bn[0] (mirror: l_bp[-1]).
+    bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
+    bp_u_drop = via("upper.bp.drop", bottom = column, top = above_plate)
+    bp_l_drop = via("lower.bp.drop", bottom = column, top = above_plate)
+    bn_l_drop = via("lower.bn.drop", bottom = column, top = above_plate)
+
+    u_outer_via, u_outer_stub, u_outer_track = _foot_branch("upper.outer", u_bn[0], bn_u_drop, "up")
+    u_inner_via, u_inner_stub, u_inner_track = _foot_branch("upper.inner", u_bp[0], bp_u_drop, "up")
+    l_outer_via, l_outer_stub, l_outer_track = _foot_branch("lower.outer", l_bp[0], bp_l_drop, "down")
+    l_inner_via, l_inner_stub, l_inner_track = _foot_branch("lower.inner", l_bn[0], bn_l_drop, "down")
+
+    # Middle vertical trunks connecting lower and upper channel drops.
+    bn_left_mid = segment("bn.left.mid", bn_l_drop, bn_u_drop, layer = column, direction = "up")
+    bp_left_mid = segment("bp.left.mid", bp_l_drop, bp_u_drop, layer = column, direction = "up")
+
+    # Left-side top drops, runs, and column.
+    top_u_drop = via("upper.top.drop", bottom = column, top = above_plate)
+    top_l_drop = via("lower.top.drop", bottom = column, top = above_plate)
+    top_u_run = segment("upper.top.run", top_u_drop, upper_top[0], layer = above_plate, direction = "right")
+    top_l_run = segment("lower.top.run", top_l_drop, lower_top[0], layer = above_plate, direction = "right")
+    top_segs, _, _ = _column_segments("top.col", [top_l_drop, top_u_drop])
+
+    # Left-side vss rail continuation and column.
+    vss_left = terminal("tie.left", source = "tie.rail")
+    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_drop = via("vss.drop", bottom = "m1", top = column)
+    vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
+    vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
+
+    made = [
+        bn_u_drop,
+        bp_u_drop,
+        bp_l_drop,
+        bn_l_drop,
+        u_outer_via,
+        u_outer_stub,
+        u_outer_track,
+        u_inner_via,
+        u_inner_stub,
+        u_inner_track,
+        l_outer_via,
+        l_outer_stub,
+        l_outer_track,
+        l_inner_via,
+        l_inner_stub,
+        l_inner_track,
+        bn_left_mid,
+        bp_left_mid,
+        top_u_drop,
+        top_l_drop,
+        top_u_run,
+        top_l_run,
+        vss_drop,
+        vss_rail,
+    ] + top_segs + vss_segs
+
+    attach = {
+        u_bn[0]: u_bp[-1],
+        u_bp[0]: u_bn[-1],
+        l_bp[0]: l_bn[-1],
+        l_bn[0]: l_bp[-1],
+        upper_top[0]: upper_top[-1],
+        lower_top[0]: lower_top[-1],
+        vss_left: vss_right,
+    }
+
+    side = image(
+        "right",
+        made,
+        kind = "mirror_x",
+        attach = attach,
+        about = (upper_top[0], upper_top[-1]),
+    )
+
+    # Right-side counterparts of the four channel drops and two trunks:
+    # outer-right is bp_right (image of bn_left), inner-right is bn_right (image of bp_left).
+    bp_u_drop_r = side.counterpart(bn_u_drop)
+    bn_u_drop_r = side.counterpart(bp_u_drop)
+    bn_l_drop_r = side.counterpart(bp_l_drop)
+    bp_l_drop_r = side.counterpart(bn_l_drop)
+    bp_right_mid = side.counterpart(bn_left_mid)
+    bn_right_mid = side.counterpart(bp_left_mid)
+
+    # Top and bottom bridge pairs joining left and right columns of bn and bp.
+    # Above upper: bn inner bridge, bp outer bridge.
+    # Below lower: bp inner bridge, bn outer bridge (half-turn images of top bridges).
+    bn_top_br_l = via("bn.top_bridge.left", bottom = column, top = above_plate)
+    bn_top_br_r = via("bn.top_bridge.right", bottom = column, top = above_plate)
+    bn_top_br = segment("bn.top_bridge", bn_top_br_l, bn_top_br_r, layer = above_plate, direction = "right")
+
+    bp_top_br_l = via("bp.top_bridge.left", bottom = column, top = above_plate)
+    bp_top_br_r = via("bp.top_bridge.right", bottom = column, top = above_plate)
+    bp_top_br = segment("bp.top_bridge", bp_top_br_l, bp_top_br_r, layer = above_plate, direction = "right")
+
+    bp_bot_br_l = via("bp.bot_bridge.left", bottom = column, top = above_plate)
+    bp_bot_br_r = via("bp.bot_bridge.right", bottom = column, top = above_plate)
+    bp_bot_br = segment("bp.bot_bridge", bp_bot_br_l, bp_bot_br_r, layer = above_plate, direction = "right")
+
+    bn_bot_br_l = via("bn.bot_bridge.left", bottom = column, top = above_plate)
+    bn_bot_br_r = via("bn.bot_bridge.right", bottom = column, top = above_plate)
+    bn_bot_br = segment("bn.bot_bridge", bn_bot_br_l, bn_bot_br_r, layer = above_plate, direction = "right")
+
+    # Outer columns extend to bottom and top cell edges (exported pins).
+    bn_bot_edge = boundary("bn.col.bottom", layer = column, side = "bottom")
+    bn_top_edge = boundary("bn.col.top", layer = column, side = "top")
+    bp_bot_edge = boundary("bp.col.bottom", layer = column, side = "bottom")
+    bp_top_edge = boundary("bp.col.top", layer = column, side = "top")
+
+    segment("bn.left.bot0", bn_bot_edge, bn_bot_br_l, layer = column, direction = "up")
+    bn_left_bot1 = segment("bn.left.bot1", bn_bot_br_l, bn_l_drop, layer = column, direction = "up")
+    bn_left_top0 = segment("bn.left.top0", bn_u_drop, bn_top_br_l, layer = column, direction = "up")
+    segment("bn.left.top1", bn_top_br_l, bn_top_edge, layer = column, direction = "up")
+
+    segment("bp.right.bot0", bp_bot_edge, bp_bot_br_r, layer = column, direction = "up")
+    bp_right_bot1 = segment("bp.right.bot1", bp_bot_br_r, bp_l_drop_r, layer = column, direction = "up")
+    bp_right_top0 = segment("bp.right.top0", bp_u_drop_r, bp_top_br_r, layer = column, direction = "up")
+    segment("bp.right.top1", bp_top_br_r, bp_top_edge, layer = column, direction = "up")
+
+    # Inner columns extend to their bridges.
+    bp_left_bot = segment("bp.left.bot", bp_bot_br_l, bp_l_drop, layer = column, direction = "up")
+    bp_left_top = segment("bp.left.top", bp_u_drop, bp_top_br_l, layer = column, direction = "up")
+    bn_right_bot = segment("bn.right.bot", bn_bot_br_r, bn_l_drop_r, layer = column, direction = "up")
+    bn_right_top = segment("bn.right.top", bn_u_drop_r, bn_top_br_r, layer = column, direction = "up")
+
+    # Lock upper and lower channel heights as mirror_y images, and the top and
+    # bottom bridge pairs (and pin boundaries) as half-turn images.
+    correspondence(
+        "channels_y",
+        [
+            (u_outer_via, l_outer_via),
+            (u_inner_via, l_inner_via),
+        ],
+        kind = "mirror_y",
+        about = (upper_top[0], lower_top[0]),
+    )
+    correspondence(
+        "bridges_turn",
+        [
+            (bn_top_br_l, bp_bot_br_r),
+            (bn_top_br_r, bp_bot_br_l),
+            (bp_top_br_l, bn_bot_br_r),
+            (bp_top_br_r, bn_bot_br_l),
+            (bn_top_edge, bp_bot_edge),
+            (bn_bot_edge, bp_top_edge),
+        ],
+        kind = "half_turn",
+        about = (upper_top[0], lower_top[-1]),
+    )
+
+    export("bn", bn_left_mid, run = True)
+    export("bp", bp_right_mid, run = True)
+    export("top", top_segs[-1], run = True)
+    export("top", side.counterpart(top_segs[-1]), run = True)
+    export("vss", vss_segs[-1], run = True)
+    export("vss", side.counterpart(vss_segs[-1]), run = True)
+
+    # Every foot-stub track held directly beyond its row's bound, plus channel order.
+    for tag, track in (
+        ("u.ol", u_outer_track),
+        ("u.il", u_inner_track),
+        ("u.or", side.counterpart(u_outer_track)),
+        ("u.ir", side.counterpart(u_inner_track)),
+    ):
+        above(track, bound("upper"), name = tag + ".held")
+    for tag, track in (
+        ("l.ol", l_outer_track),
+        ("l.il", l_inner_track),
+        ("l.or", side.counterpart(l_outer_track)),
+        ("l.ir", side.counterpart(l_inner_track)),
+    ):
+        above(bound("lower"), track, name = tag + ".held")
+
+    above(
+        bp_top_br,
+        bn_top_br,
+        u_inner_track,
+        u_outer_track,
+        bound("upper"),
+        name = "upper.left.channel",
+    )
+    above(
+        bp_top_br,
+        bn_top_br,
+        side.counterpart(u_inner_track),
+        side.counterpart(u_outer_track),
+        bound("upper"),
+        name = "upper.right.channel",
+    )
+    above(
+        bound("lower"),
+        l_outer_track,
+        l_inner_track,
+        bp_bot_br,
+        bn_bot_br,
+        name = "lower.left.channel",
+    )
+    above(
+        bound("lower"),
+        side.counterpart(l_outer_track),
+        side.counterpart(l_inner_track),
+        bp_bot_br,
+        bn_bot_br,
+        name = "lower.right.channel",
+    )
+
+    # Horizontal column ordering on both sides of the rows.
+    for row_name in ("upper", "tie", "lower"):
+        left_of(
+            vss_segs[0],
+            top_segs[0],
+            bn_left_mid,
+            bp_left_mid,
+            bound(row_name),
+            name = "left." + row_name,
+        )
+        left_of(
+            bound(row_name),
+            bn_right_mid,
+            bp_right_mid,
+            side.counterpart(top_segs[0]),
+            side.counterpart(vss_segs[0]),
+            name = "right." + row_name,
+        )
+    left_of(bn_left_top0, bp_left_top, name = "left.top.cols")
+    left_of(bn_left_bot1, bp_left_bot, name = "left.bot.cols")
+    left_of(bn_right_top, bp_right_top0, name = "right.top.cols")
+    left_of(bn_right_bot, bp_right_bot1, name = "right.bot.cols")
 
 def layout():
-    """One or two rows of capacitor units, their channels, columns and tie."""
+    """One or two mirrored rows of capacitor units, their tie, and symmetric routes."""
     upper_legs = p().upper_legs or "down"
     lower_legs = p().lower_legs or "down"
     upper = capacitor_units("upper", p().upper, legs = upper_legs)
@@ -116,7 +406,7 @@ def layout():
             "lower",
             why = "the paired rows' units' fill exclusions, merged over both rows (DE.4)",
         )
-        rows = [upper, lower, rail("tie", "vss")]
+        rows = [upper, rail("tie", "vss"), lower]
     else:
         exclude_fill(
             "upper",
@@ -124,33 +414,9 @@ def layout():
         )
         rows = [upper, rail("tie", "vss")]
 
-    placed = place_rows(rows)
+    place_rows(rows)
 
-    upper_nets = _nets(placed, "upper")
-    upper_below = [bound("lower")] if has_lower else [bound("tie")]
-    upper_drops = _channel("upper", upper_nets, upper_legs, upper_below)
-    lower_nets = _nets(placed, "lower") if has_lower else []
-    lower_drops = _channel("lower", lower_nets, lower_legs, [bound("tie")]) if has_lower else {}
-
-    top_stops = ([_top("lower")] if has_lower else []) + [_top("upper")]
-    top_column = _column("top", top_stops)
-    left_of(top_column, bound("upper"), name = "top.upper")
     if has_lower:
-        left_of(top_column, bound("lower"), name = "top.lower")
-
-    nets = upper_nets + [net for net in lower_nets if net not in upper_nets]
-    columns = []
-    for net in nets:
-        stops = []
-        if net in lower_drops:
-            stops.append(lower_drops[net])
-        if net in upper_drops:
-            stops.append(upper_drops[net])
-        columns.append(_column(net, stops))
-    rail_end = terminal("tie.end", source = "tie.rail")
-    vss_drop = via("vss.drop", bottom = "m1", top = column)
-    segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
-    columns.append(_column("vss", [vss_drop]))
-    left_of(name = "columns.upper", *([bound("upper")] + columns))
-    if has_lower:
-        left_of(bound("lower"), columns[0], name = "columns.lower")
+        _route_centroid()
+    else:
+        _route_single()

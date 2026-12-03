@@ -587,7 +587,8 @@ def layout():
   block's layout and its subcells draw each device and place each instance once
   between them, and one that none draws is refused at `def layout():`; no pair
   of the schematic's is split between two layouts; a subcell that draws a pair,
-  itself or through those that it places, has a real axis at its x = 0, a row
+  itself or through those that it places, has a real axis at its x = 0, in its
+  one frame (a subcell of frames side by side has no one axis), through a row
   whose pattern has a `|` (a row of capacitor units' included, whose vertical
   axis the cut carries and whose pairs its parent's check credits, as of a
   mirrored row of resistors) or a row of cells that places a subcell with one,

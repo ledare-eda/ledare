@@ -1128,7 +1128,8 @@ fn a_mirrored_row_of_units_refuses_a_plate_whose_middle_is_off_the_grid() {
             panic!("{pdk}: off-grid plate middle passed");
         };
         assert!(
-            words.contains("its units' plates' middle stands off")
+            words.contains("its units' drawn width across the row is")
+                && words.contains("isn't a multiple of two of")
                 && words.contains("leg can't stand centred on the grid"),
             "{pdk}: {words}"
         );

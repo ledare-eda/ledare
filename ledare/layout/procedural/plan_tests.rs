@@ -504,3 +504,152 @@ fn a_mirrored_row_of_capacitor_units_gives_its_subcell_an_axis() {
         "1 cap: devices [\"C0\"], instances [], subcells [], ports [\"bias\", \"vss\"], axis true\n"
     );
 }
+
+/// The fixtures' inputs with two paired capacitors C1 and C2 added beside C0,
+/// declared symmetric, to test a subcell that owns a capacitor pair.
+fn capacitor_pair_inputs(text: &str) -> crate::Inputs {
+    use circuit_rust_proto::ledare::{Device, Intent, PdkCapacitor, SymmetryPair, device, module};
+    let mut package = crate::testing::package();
+    let top = package.top.clone();
+    let block = (package.modules.iter_mut())
+        .find(|m| m.name == top)
+        .expect("the block's module");
+    let Some(module::Body::Netlist(netlist)) = &mut block.body else {
+        panic!("the block's netlist");
+    };
+    let template = netlist
+        .devices
+        .iter()
+        .find_map(|d| match &d.kind {
+            Some(device::Kind::PdkCapacitor(c)) if d.name == "C0" => Some(c.as_ref().clone()),
+            _ => None,
+        })
+        .expect("C0");
+    for (name, b) in [("C1", "outn"), ("C2", "outp")] {
+        netlist.devices.push(Device {
+            name: name.to_string(),
+            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                a: "vss".to_string(),
+                b: b.to_string(),
+                ..template.clone()
+            }))),
+            ..Default::default()
+        });
+    }
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+            a: "C1".to_string(),
+            b: "C2".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    crate::Inputs::new(
+        NAME,
+        text.to_string(),
+        crate::testing::parameters(),
+        package,
+        crate::testing::pdk(),
+    )
+    .expect("the inputs")
+}
+
+#[test]
+fn a_subcell_of_several_frames_has_no_axis_even_with_a_mirrored_row_or_callee() {
+    // Unpaired devices in a two-frame subcell whose second frame holds a
+    // mirrored row of capacitor units: the plan succeeds and advertises no
+    // axis (unlike the single-frame `cap()` above), because frames side by
+    // side have no one axis at x = 0.
+    let two_frames_unpaired = r#"def sub():
+    """Two frames, C0 mirrored in the second."""
+    left = frame("left", [resistors("bias", "R0 R1 R2")])
+    right = frame("right", [capacitor_units("caps", "C0 | C0", legs = "down")])
+    place_rows([left, right], align = "bottom")
+
+def layout():
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), cells("sub", sub)])
+"#;
+    assert_eq!(
+        shown(two_frames_unpaired, 1),
+        "1 sub: devices [\"C0\", \"R0\", \"R1\", \"R2\"], instances [], subcells [], ports \
+         [\"bias\", \"vdd\", \"vss\"], axis false\n"
+    );
+
+    // Same for a mirrored row of transistors (M1 | M2) in a second frame:
+    // the subcell owns the declared pair (M1, M2), gets axis = false, and
+    // the plan refuses it.
+    let two_frames_mos = r#"def core():
+    """M0 in frame 1, M1 | M2 in frame 2."""
+    left = frame("left", [row("tail", "M0", sd = "up")])
+    right = frame("right", [row("pair", "M1 | M2", sd = "up")])
+    place_rows([left, right], align = "bottom")
+
+def layout():
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), cells("sub", core), resistors("bias", "R0 R1 R2"), capacitors("cap", "C0", contacts = "left")])
+"#;
+    let refused = shown(two_frames_mos, 1);
+    assert!(
+        refused.contains("the subcell `core` draws the pair \"M1\" and \"M2\", but has no axis")
+            && refused.contains("in its one frame"),
+        "{refused}"
+    );
+
+    // A multi-frame subcell with C0 in frame 1 and C1 | C2 in frame 2 (the
+    // paired capacitors) gets axis = false and is refused by the plan, while
+    // the same C1 | C2 in one frame gets axis = true and passes the plan.
+    let cap_sub = |body: &str| {
+        format!(
+            "def caps():\n    \"\"\"Capacitors.\"\"\"\n{body}\n\n\
+             def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", \
+             sd = \"down\"), row(\"pair\", \"M1 | M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \
+             \"up\"), resistors(\"bias\", \"R0 R1 R2\"), cells(\"sub\", caps)])\n"
+        )
+    };
+    let one_frame_caps = cap_sub(
+        r#"    place_rows([capacitor_units("c0", "C0", legs = "down"), capacitor_units("pair", "C1 | C2", legs = "down")])"#,
+    );
+    let planned = plan(&capacitor_pair_inputs(&one_frame_caps).with_depth(1)).expect("one frame");
+    assert!(planned.subcells[0].1.axis);
+
+    let two_frame_caps = cap_sub(
+        r#"    left = frame("left", [capacitor_units("c0", "C0", legs = "down")])
+    right = frame("right", [capacitor_units("pair", "C1 | C2", legs = "down")])
+    place_rows([left, right], align = "bottom")"#,
+    );
+    let refused = plan(&capacitor_pair_inputs(&two_frame_caps).with_depth(1))
+        .expect_err("two frames refused");
+    let rendered: String = refused
+        .iter()
+        .map(|d| d.render(NAME, &two_frame_caps))
+        .collect();
+    assert!(
+        rendered.contains("the subcell `caps` draws the pair \"C1\" and \"C2\", but has no axis")
+            && rendered.contains("in its one frame"),
+        "{rendered}"
+    );
+
+    // A multi-frame subcell placing a single-frame subcell with an axis in
+    // its second frame also inherits no axis of its own, so the plan refuses
+    // it for owning the callee's pair.
+    let nested_two_frames = r#"def inner():
+    """One frame, M1 | M2."""
+    place_rows([row("pair", "M1 | M2", sd = "up")])
+
+def outer():
+    """Two frames, inner in the second."""
+    left = frame("left", [row("tail", "M0", sd = "up")])
+    right = frame("right", [cells("inner", inner)])
+    place_rows([left, right], align = "bottom")
+
+def layout():
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), cells("sub", outer), resistors("bias", "R0 R1 R2"), capacitors("cap", "C0", contacts = "left")])
+"#;
+    let refused = shown(nested_two_frames, 2);
+    assert!(
+        refused.contains(
+            "the subcell `outer` draws the pair \"M1\" and \"M2\", which the subcell `inner` \
+             draws, but has no axis"
+        ) && refused.contains("in its one frame"),
+        "{refused}"
+    );
+}

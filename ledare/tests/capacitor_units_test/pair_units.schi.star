@@ -3,11 +3,12 @@
 
 """A symmetric pair of MIM capacitors, C1 and C2, drawn from rows of capacitor
 units by pair_units.stk.star: their top plates on `top` and their bottom plates
-on `bn` and `bp`, with `vss` for the substrate tie (`no_connect`). Each
-capacitor's multiplier is the count of places naming it across `p().upper` and
-`p().lower`. Where two distinct rows each hold both capacitors, the pair also
-declares `common_centroid(["C1", "C2"])` so the matching test verifies their
-common centroid."""
+on `bn` and `bp`, with `vss` for the substrate tie (`no_connect`), declaring
+`symmetric("C1", "C2")` and `parasitic_symmetry()`. Each capacitor's multiplier
+is the count of places naming it across `p().upper` and `p().lower`. Where two
+distinct rows each hold both capacitors, the pair also declares
+`common_centroid(["C1", "C2"])` so the matching test verifies their common
+centroid."""
 
 def _count(pattern, name):
     return len([w for w in pattern.split() if w == name])
@@ -63,7 +64,7 @@ if ms > 0:
         multiplier = ms,
     )
 
-paired = [symmetric("C1", "C2")]
+paired = [symmetric("C1", "C2"), parasitic_symmetry()]
 if (
     lower and
     upper != lower and
