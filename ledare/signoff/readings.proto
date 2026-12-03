@@ -42,8 +42,10 @@ message PoolReadings {
   bool read = 5;
 
   // Each DC state's currents and each activity's at each condition, in the
-  // order of the pool's entries (signoff/measure/pool_readings.rs), of a
-  // check that reads the currents.
+  // order of the pool's logical entries, one for each condition, those of a
+  // group naming the reading that holds their values (`Reading.same_as`)
+  // (signoff/measure/pool_readings.rs), of a check that reads the
+  // currents.
   repeated Reading currents = 6;
 
   // Each DC state's terminals' voltages and each activity's over its period
@@ -148,6 +150,15 @@ message PoolReadings {
       Held held = 3;
       // An activity's period: `Waveforms` or `VoltageWaveforms`.
       Cycled cycled = 4;
+      // Of a reading that shares an earlier one's values, as the logical
+      // entries of a pool's group share their stored entry's simulation
+      // (signoff/measure/layout_pool.rs's `Pooled`): the position of that
+      // reading in this same repeated field of the file as it is written,
+      // which holds the values itself. Always an earlier position, as a
+      // group's first logical entry is its stored entry's own. This
+      // reading keeps its own state and condition. The decoders give it
+      // that reading's values (signoff/readings.rs's `holding`).
+      uint32 same_as = 5;
     }
   }
 

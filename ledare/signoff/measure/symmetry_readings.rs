@@ -272,7 +272,7 @@ pub fn written(
     // program reduced it before it measured the netlist. Its measurement's
     // sessions are read first, as binding its bench read them.
     if let Some(invocation) = found.get(BENCH) {
-        data_of(invocation, results, cells)?;
+        data_of(invocation, results, cells, &invocation.id)?;
         let state = calibration_state(&invocation.state.as_option().cloned().unwrap_or_default())?;
         let batch = state.batch.as_option().cloned().unwrap_or_default();
         let reduced = reduce(

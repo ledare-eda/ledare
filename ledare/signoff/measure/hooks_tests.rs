@@ -429,6 +429,46 @@ fn a_hooks_testbench_is_built_at_its_condition() {
     );
 }
 
+/// What a spec's hooks build at a condition is the same at each of its
+/// passive corners, as no expression of a bench or a spec reads one
+/// (ledare/spec/runner/scope.rs), on which a sign-off pool relies where it
+/// stores one entry for the conditions that differ only in their passive
+/// corner (layout_pool.rs's `pooled`): each DC state's testbench, and each
+/// activity's period, its testbench, its transient and its period's start
+/// and stop, at every MOSFET corner.
+#[test]
+fn a_hooks_bench_is_the_same_at_each_passive_corner() {
+    let found = hooks();
+    for corner in ["tt", "ff", "ss"] {
+        let typical = Condition {
+            corner: corner.to_string(),
+            ..nominal()
+        };
+        let state = found
+            .dc_state("midway", &condition_proto(&typical))
+            .expect("the testbench");
+        let period = found
+            .activity("cycling", &condition_proto(&typical))
+            .expect("the period");
+        for passive_corner in ["ll", "hh", "hl", "lh"] {
+            let at = condition_proto(&Condition {
+                passive_corner: passive_corner.to_string(),
+                ..typical.clone()
+            });
+            assert_eq!(
+                found.dc_state("midway", &at).as_ref(),
+                Ok(&state),
+                "{corner}, {passive_corner}"
+            );
+            assert_eq!(
+                found.activity("cycling", &at).as_ref(),
+                Ok(&period),
+                "{corner}, {passive_corner}"
+            );
+        }
+    }
+}
+
 /// The use's lifetime is found by its type among its requirements' fields;
 /// requirements that don't set it are refused, naming the target and the
 /// PDK, as the RequirementError that use_of records says it.

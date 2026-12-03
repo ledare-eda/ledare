@@ -11,8 +11,11 @@
 //! whose currents and voltages its last stage keeps in its state
 //! (`DcTerminalsState`); and each activity's transient, of a copy of its
 //! testbench with each device's terminals through a 0 V source, in one
-//! (`catalog`, `Electromigration`). Every stage's plan, the last's too, is
-//! bound to the pool's identity (identity.proto's `PoolIdentity`).
+//! (`catalog`, `Electromigration`). The conditions that differ only in a
+//! passive corner that changes nothing share one stored entry, which alone
+//! is planned (`pooled`). Every stage's plan, the last's too, is bound to
+//! the pool's identity (identity.proto's `PoolIdentity`), of its logical
+//! catalog and its groups.
 //!
 //!     plan_rust --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
@@ -35,8 +38,10 @@ use spec_fixtures::compile;
 use tech::Tech;
 
 use crate::layout_pool::{
-    Entry, Given, Measure, Measuring, Planning, entries, main_of, planned, value_error_class,
+    self, Entry, Given, Measure, Measuring, Planning, Pooled, entries, main_of, planned,
+    value_error_class,
 };
+use pdk_rust_proto::ledare::Pdk;
 use signoff_measure::extract::{Analysis, read_currents, read_voltages};
 use signoff_measure::hooks::{HooksSource, condition_proto, conditions_of};
 use signoff_measure::identity::pool_identity::Kind;
@@ -75,7 +80,7 @@ pub fn conditions(
     }
 }
 
-/// The pool's entries: at each of `conditions`, the DC states that
+/// The pool's logical entries: at each of `conditions`, the DC states that
 /// `hooks` declares, as one bench's calls, then its activities, as
 /// another's; none of a block without a spec (simulation.py's `catalog`).
 pub fn catalog(hooks: Option<&dyn HooksSource>, conditions: &[Condition]) -> Vec<Entry> {
@@ -103,6 +108,32 @@ pub fn catalog(hooks: Option<&dyn HooksSource>, conditions: &[Condition]) -> Vec
         }
     }
     entries(benches)
+}
+
+/// The pool's catalog (`Pooled`): its logical entries at `conditions`
+/// (`catalog`), each group's of them one stored entry where the passive
+/// corner changes nothing (`layout_pool::pooled`), as the first stage of
+/// `hooks`' DC state or activity of the block under test `dut` shows
+/// (`start`), each condition of a group held to `pdk`: a group formed only
+/// where every check passes, none where one fails, which grouping never
+/// reports. The planner and the pool's readings both make it so, and the
+/// pool's identity binds it.
+pub fn pooled(
+    hooks: Option<&dyn HooksSource>,
+    dut: &Package,
+    conditions: &[Condition],
+    pdk: &Pdk,
+) -> Pooled {
+    layout_pool::pooled(
+        catalog(hooks, conditions),
+        |entry| {
+            let hooks = hooks.ok_or_else(|| no_spec(entry))?;
+            let (Start::Once(simulations) | Start::Step { simulations, .. }) =
+                start(hooks, dut, entry)?;
+            Ok(simulations)
+        },
+        pdk,
+    )
 }
 
 /// An activity's period at a condition, as the planners simulate it: its
@@ -273,15 +304,51 @@ fn first(data: &[Vec<Analysis>]) -> Result<&Analysis, Fault> {
         .ok_or_else(|| Fault::Raised(Raised::new(Class::IndexError, "tuple index out of range")))
 }
 
+/// What a pool of a block without a spec, which has no entry, says where
+/// its measurement of `entry` reads its hooks.
+pub(crate) fn no_spec(entry: &Entry) -> Fault {
+    value_error(format!("{}: the block has no spec", entry.id))
+}
+
 /// The hooks of a pool's measurements, which a pool of a block without a
 /// spec, which has no entry, never reads.
 pub(crate) fn held<'h>(
     hooks: &'h Option<Box<dyn HooksSource + '_>>,
     entry: &Entry,
 ) -> Result<&'h dyn HooksSource, Fault> {
-    hooks
-        .as_deref()
-        .ok_or_else(|| value_error(format!("{}: the block has no spec", entry.id)))
+    hooks.as_deref().ok_or_else(|| no_spec(entry))
+}
+
+/// The first stage of `entry`, of `hooks`' DC state or activity, whose
+/// block under test is `dut`: a DC state's operating point with the nets
+/// inside the block probed, the first of its two stages; an activity's
+/// transient of its metered testbench (simulation.py's `_DcTerminals` and
+/// `_ActivityTerminals`).
+pub fn start(hooks: &dyn HooksSource, dut: &Package, entry: &Entry) -> Result<Start, Fault> {
+    match &entry.measure {
+        Measure::Terminals(state) => {
+            let bench = hooks.dc_state(state, &condition_proto(&entry.condition))?;
+            let testbench = bench.testbench.as_option().cloned().unwrap_or_default();
+            let probes = current_probes(&testbench, dut)?;
+            Ok(Start::Step {
+                simulations: vec![operating_point(bench, &entry.condition, probes)],
+                state: state_bytes(&DcTerminalsState::default()),
+            })
+        }
+        Measure::Period(name) => {
+            let found = period(hooks, name, &entry.condition)?;
+            Ok(Start::Once(vec![metered_transient(
+                &found,
+                dut,
+                &entry.condition,
+                false,
+            )?]))
+        }
+        Measure::Channels(_) => Err(value_error(format!(
+            "{}: the electromigration check's pool measures no channels",
+            entry.id
+        ))),
+    }
 }
 
 /// The electromigration check's measurements of a block's DC states and
@@ -295,31 +362,7 @@ pub struct Electromigration<'g> {
 
 impl Measuring for Electromigration<'_> {
     fn prepare(&self, entry: &Entry) -> Result<Start, Fault> {
-        let hooks = held(&self.hooks, entry)?;
-        match &entry.measure {
-            Measure::Terminals(state) => {
-                let bench = hooks.dc_state(state, &condition_proto(&entry.condition))?;
-                let testbench = bench.testbench.as_option().cloned().unwrap_or_default();
-                let probes = current_probes(&testbench, self.dut)?;
-                Ok(Start::Step {
-                    simulations: vec![operating_point(bench, &entry.condition, probes)],
-                    state: state_bytes(&DcTerminalsState::default()),
-                })
-            }
-            Measure::Period(name) => {
-                let found = period(hooks, name, &entry.condition)?;
-                Ok(Start::Once(vec![metered_transient(
-                    &found,
-                    self.dut,
-                    &entry.condition,
-                    false,
-                )?]))
-            }
-            Measure::Channels(_) => Err(value_error(format!(
-                "{}: the electromigration check's pool measures no channels",
-                entry.id
-            ))),
-        }
+        start(held(&self.hooks, entry)?, self.dut, entry)
     }
 
     fn advance(
@@ -394,8 +437,13 @@ pub fn main(argv: &[String]) -> std::process::ExitCode {
                     dut: &given.circuit,
                 };
                 let found = conditions(given, measured.hooks.as_deref(), || Ok(tech))?;
-                let entries = catalog(measured.hooks.as_deref(), &found);
-                Ok((Box::new(measured) as Box<dyn Measuring + '_>, entries))
+                let catalog = pooled(
+                    measured.hooks.as_deref(),
+                    &given.circuit,
+                    &found,
+                    &given.pdk,
+                );
+                Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
             },
             EXCEEDED,
         ))

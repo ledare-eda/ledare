@@ -1097,6 +1097,54 @@ fn a_fixtures_own_parameters_reach_its_values() {
     assert_eq!(source.value.as_option().map(|v| v.dc), Some(0.45 / 2.0));
 }
 
+/// What an expression reads of a condition has no passive corner, on which
+/// a sign-off pool relies where the conditions that differ only in their
+/// passive corner share one simulation (signoff/measure/layout_pool.rs's
+/// `pooled`), as a spec's hooks build their benches, transients, periods
+/// and steered inputs of it: the scope refuses `condition().passive_corner`,
+/// and gives each name that it reads of a condition alike at two
+/// conditions that differ only in it.
+#[test]
+fn the_scope_reads_no_passive_corner() {
+    let pool = pool();
+    let messages = messages(&pool);
+    let typical = condition("tt", 1.0);
+    let other = Condition {
+        passive_corner: "ll".to_string(),
+        ..typical.clone()
+    };
+    assert_ne!(typical, other);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let scope = |at| Scope {
+        messages: &messages,
+        condition: at,
+        vdd: 1.8,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    let path = |dotted: &str| -> Vec<String> { dotted.split('.').map(String::from).collect() };
+    for at in [&typical, &other] {
+        assert!(
+            scope(at)
+                .value(&path("condition().passive_corner"))
+                .is_err()
+        );
+    }
+    for name in [
+        "condition().vdd",
+        "condition().temperature",
+        "condition().supply_scale",
+        "condition().sample",
+    ] {
+        let found = scope(&typical).named(&path(name));
+        assert!(found.is_ok(), "{name}");
+        assert_eq!(found, scope(&other).named(&path(name)), "{name}");
+    }
+}
+
 #[test]
 fn a_name_reads_the_blocks_messages_and_an_unset_number_its_default() {
     let pool = pool();

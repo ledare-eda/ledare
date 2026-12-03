@@ -27,6 +27,7 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import PoolPart, Readings, cycled
 from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.shared_readings import holding
 from ledare.sim.rawfile import RawFileError
 
 # What loading the pool of channels, binding it to its results or reading
@@ -151,10 +152,13 @@ class ChannelReadings(Readings):
                 )
             raise failure(found.failure)
         channels: dict[At, Channels] = {}
-        for reading in found.channels:
-            values = _cycled_values(reading.cycled)
+        for index, reading in enumerate(found.channels):
+            # A period that shares an earlier one's values, as a later
+            # logical entry of the pool's group does, is read as that one's.
+            held = holding(found.channels, index)
+            values = _cycled_values(held.cycled)
             channels[At(reading.state, reading.condition)] = Channels(
-                _series(reading.cycled.times),
+                _series(held.cycled.times),
                 {device: terminals["id"] for device, terminals in values.items()},
                 {
                     device: {t: v for t, v in terminals.items() if t != "id"}
