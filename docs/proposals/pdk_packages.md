@@ -49,8 +49,9 @@ sign-off rule finds in one check fails that check's sweep entries alone; step 6
 compares sessions, decks and decoded results, not requests' bytes; status
 entries are no report; the `pdk_names` aspect's scope in each setting; and the
 facts of a base named by its `name_library` or an alias. It records decisions 21
-to 23, which settle the three open questions as they were recommended, and
-leaves one ([Open questions](#open-questions)). A fourth, after the re-check of
+to 23, which settle the three open questions as they were recommended; the one
+it raised, whether the template sets the `pdk_names` flag, the user decided in
+decision 20 ([Open questions](#open-questions)). A fourth, after the re-check of
 `6ea473b00`, states each failure's scope in a sweep, the run as the boundary of
 a check's, and a sweep's reader that depends on no `PdkInfo`. It rewrites
 [How a block names its PDKs](#how-a-block-names-its-pdks),
@@ -489,9 +490,10 @@ ledare_block(
   sets the flag today, and a line that set the flag there would make no
   scanner's action. So the template doesn't carry one, and decision 20's "on by
   default in the project_template if possible" isn't possible with the aspect's
-  scope as it is ([Open questions](#open-questions), 1). The optional flag works
-  across two modules, which the review of this proposal checked, so a project
-  that gives the aspect a scope of its own later can set it.
+  scope as it is ([The user's decisions](#the-users-decisions), 20). The
+  optional flag works across two modules, which the review of this proposal
+  checked, so a project that gives the aspect a scope of its own later can set
+  it.
 - **The test that a program carries no PDK's files** reads the forbidden labels
   from the `PdkInfo` of the target's PDKs (`installed`), from its facts' map, at
   analysis: that the programs of a block's checks carry no PDK's installed tree
@@ -1374,9 +1376,9 @@ Steps 4 to 6 are written on Arrow's results.
    its label flag, makes no action of an empty catalogue, and runs on a
    populated one in this repository's build, which sets the flag;
    `project_template/` carries no line for it, as the aspect scans nothing of a
-   module that uses Ledare ([Open questions](#open-questions), 1). Every program
-   outside tests takes the manifest or its files, and the tests that load a PDK
-   by name take the `testonly` helper
+   module that uses Ledare ([The user's decisions](#the-users-decisions), 20).
+   Every program outside tests takes the manifest or its files, and the tests
+   that load a PDK by name take the `testonly` helper
    ([How a program finds its PDK's files](#how-a-program-finds-its-pdks-files)).
    Gate M's module passes its block
    `pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"}`. Reruns every action that
@@ -1488,11 +1490,10 @@ Steps 4 to 6 are written on Arrow's results.
   another process's `ledare_values` file under a key is refused. The `pdk_names`
   aspect makes no action under the flag's default, and scans Ledare's Python in
   this repository's build. Gate M's module, made from `project_template/`, has a
-  scanner's action exactly where the template means one: none, as recommended
-  ([Open questions](#open-questions), 1), or one over the module's own Python if
-  the user decides that the aspect scans it. A variant whose base is named by
-  its `name_library`, and one whose base is a hand-written alias, find their
-  base's facts.
+  scanner's action exactly where the template means one: none, as decided
+  ([The user's decisions](#the-users-decisions), 20). A variant whose base is
+  named by its `name_library`, and one whose base is a hand-written alias, find
+  their base's facts.
 - **After each of steps 2 to 4 and 6,** the rendered tables are the same but for
   what the step says it changes: step 2 drops the lines of hazards that a PDK
   doesn't list, and the estimates' words change with their owner.
@@ -1648,26 +1649,16 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
 
 ## Open questions
 
-The user's, with a recommendation. Every earlier one is decided: the first
-version's three, how the tests that load a PDK by name change, the PDKs'
-packages' licence and where the toolbox lives
-([The user's decisions](#the-users-decisions), 13 to 15), and this revision's
+None remain. Every one is decided: the first version's three, how the tests that
+load a PDK by name change, the PDKs' packages' licence and where the toolbox
+lives ([The user's decisions](#the-users-decisions), 13 to 15); this revision's
 three, one action for each run of a tool, what `--test_filter` does with a key
-that a PDK doesn't list, and when to fold more of a block's targets (21 to 23).
-The review of decision 20 raised the one that remains.
-
-1. **Does `project_template/` carry the `pdk_names` aspect's flag?** Decision 20
-   has the template turn it on "if possible". The aspect reads only the Python
-   of the main repository's `ledare` packages, so in a module that uses Ledare
-   it would scan nothing
-   ([How a block names its PDKs](#how-a-block-names-its-pdks)): the template's
-   line would make no scanner's action. To make it mean something, the aspect
-   would scan a project's own Python against the project's PDKs' names, a rule
-   of the project's, which flags any library or binary of the project's own that
-   names its PDK, unless it is `testonly`, a test or tagged a block's code.
-   *Recommended:* keep the flag in this repository's `.bazelrc` alone, and leave
-   the template without the line until a project asks for such a rule of its
-   own; the optional flag lets one add it then.
+that a PDK doesn't list, and when to fold more of a block's targets (21 to 23);
+and the one that the review of decision 20 raised, whether `project_template/`
+carries the `pdk_names` aspect's flag, which it doesn't, as the aspect would
+scan nothing of a module that uses Ledare (20). A project that wants its own
+Python held to naming no PDK would need the aspect's scope widened first; the
+optional flag lets it set the flag then.
 
 ## Not chosen
 
@@ -1758,7 +1749,7 @@ The review of decision 20 raised the one that remains.
   Ledare names its PDKs to it: Ledare's module wouldn't load without a line of
   the project's, for an aspect that scans nothing of a module that uses Ledare.
   The user chose an optional flag ([The user's decisions](#the-users-decisions),
-  20); whether the template sets it is [Open questions](#open-questions), 1.
+  20), which only this repository's `.bazelrc` sets.
 
 - **The stress read-back failing the solver action.** The spec report would not
   be written for a session that fails, where today the runner refuses the round
@@ -1940,15 +1931,19 @@ each:
 19. **The results use Ledare's names.** The solve program renames its outputs by
     a table that the compile program writes into the request, at step 6, which
     changes the solve program anyway, as this proposal had it.
-20. **The `pdk_names` aspect's flag is optional, and `project_template/` sets it
-    if that does anything.** Ledare's module loads without it; the template was
-    to gain a filegroup of its PDKs' descriptors and a `.bazelrc` line, not
+20. **The `pdk_names` aspect's flag is optional, and only this repository's
+    `.bazelrc` sets it.** Ledare's module loads without it; the template was to
+    gain a filegroup of its PDKs' descriptors and a `.bazelrc` line, not
     commented out, that points the flag at it. "Ok. I don't like .bazelrc lines
     but I don't see a way to do without this so I'll accept it. Even though it
     is optional I would still have it on by default in the project_template if
     possible." The re-check of `316fba7a7` found that the aspect reads only the
-    main repository's `ledare` packages, so the template's line would scan
-    nothing; whether it stays is [Open questions](#open-questions), 1.
+    main repository's `ledare` packages: it holds Ledare's own Python to naming
+    no PDK, and in a project made from the template, where Ledare is an external
+    repository, it would scan nothing. So the template gets no line, which the
+    user decided on 2026-12-03 ("sgtm" to leaving it out of the template and
+    keeping it in this repository's `.bazelrc`); a project that wants its own
+    Python checked would need the aspect's scope widened first.
 
 Of the three open questions that remained, the user said "The recommendations
 sgtm":
