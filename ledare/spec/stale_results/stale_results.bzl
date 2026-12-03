@@ -25,9 +25,11 @@ runs `remove_stale` (lib.rs), which removes each entry of the directory that
 is no current request's session's directory, but a kernel's own (below).
 It reads the solver target's links to the requests (`solve/requests` and
 `solve/mismatch_requests`), the same artifacts that the solver's template
-reads, rather than the pool's own `requests_<n>` directories directly (so that
-Build without the Bytes doesn't fetch one directory concurrently under two
-names), and not the results, so it waits for no solver action and runs where
+reads, rather than the pool's own `requests_<n>` directories directly, so that
+the two read one declared artifact (a transient remote cache error with Build
+without the Bytes was put down to their two names, unconfirmed:
+docs/internal/decisions/netlists_and_simulation.md says more), and not the
+results, so it waits for no solver action and runs where
 one fails, and it adds no input to any solver action, so no solver action's
 key changes and no simulation of an unchanged request runs again. It is an
 action of the pool's stage's results, `<pool>_results_<n>`, which exposes the

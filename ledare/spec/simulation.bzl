@@ -618,8 +618,8 @@ def _stage_results_impl(ctx):
     results = [solved.results, solved.mismatch_results]
 
     # Read the solver target's links to the round's requests, the same
-    # artifacts that its template reads, so that Build without the Bytes
-    # doesn't fetch one directory concurrently under two names.
+    # artifacts that its template reads, so that the two read one declared
+    # artifact (stale_results.bzl says why).
     stale = stale_results_removed(
         ctx,
         [solved.requests, solved.mismatch_requests],
