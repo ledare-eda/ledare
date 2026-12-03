@@ -1354,17 +1354,55 @@ fn check_images(
         } else {
             "turned top to bottom"
         };
-        let hint = match (a, b) {
-            (Native::Capacitors(_), Native::Capacitors(_)) => {
-                "; under mirror_y the image of a row of a capacitor turned t states the same \
-                 contacts side turned -t, or the other side turned 180 - t (one side unturned, \
-                 or the other turned 180), and under a half_turn the other side turned t, or \
-                 the same side turned t + 180"
+        // Of two rows of a capacitor, whether their sides and turns are
+        // images: a drawing that is its own image top to bottom in its
+        // netted shapes, turned t, has as image under mirror_y the same
+        // side turned -t, or the other side turned 180 - t, and under a
+        // half_turn the other side turned t, or the same side turned
+        // t + 180.
+        let orientation = |row: &Native| match row {
+            Native::Capacitors(c) => Some((
+                c.contacts.str().unwrap_or_default().to_string(),
+                c.turned.first().map_or(0, |(_, t)| t.rem_euclid(360)),
+            )),
+            _ => None,
+        };
+        let flipped = |side: &str| if side == "left" { "right" } else { "left" };
+        let oriented = match (orientation(a), orientation(b)) {
+            (Some((side, turn)), Some(found)) => {
+                let images = if image.across {
+                    [
+                        (flipped(&side).to_string(), turn),
+                        (side.clone(), (turn + 180) % 360),
+                    ]
+                } else {
+                    [
+                        (side.clone(), (360 - turn) % 360),
+                        (flipped(&side).to_string(), (540 - turn) % 360),
+                    ]
+                };
+                Some(images.contains(&found))
             }
-            (Native::CapacitorUnits(_), Native::CapacitorUnits(_)) => {
+            _ => None,
+        };
+        let hint = match (a, b, oriented) {
+            (_, _, Some(true)) => {
+                "; their contacts sides and turns are images, but their drawn shapes aren't: a \
+                 plate's middle or an array of cuts that stands off the grid's points, as a \
+                 size off the grid's step stands it, reflects off the grid"
+            }
+            (_, _, Some(false)) => {
+                "; of rows of a capacitor whose plates' middles and arrays of cuts reflect onto \
+                 the grid, under mirror_y the image of one turned t states the same contacts \
+                 side turned -t, or the other side turned 180 - t (one side unturned, or the \
+                 other turned 180), and under a half_turn the other side turned t, or the same \
+                 side turned t + 180"
+            }
+            (Native::CapacitorUnits(_), Native::CapacitorUnits(_), _) => {
                 "; two rows of capacitor units are images where their legs leave on opposite \
                  sides and their units stand at mirrored places, alike in size, each turned as \
-                 its image's turn mirrored"
+                 its image's turn mirrored, and their plates' middles and arrays of cuts \
+                 reflect onto the grid"
             }
             _ => "",
         };

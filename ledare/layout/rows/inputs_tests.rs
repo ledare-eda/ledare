@@ -733,8 +733,9 @@ fn a_capacitor_that_is_its_own_image_stands_between_nets_that_are_their_own_imag
 fn a_mirrored_pairs_plates_are_held_by_the_mirrored_pairs_nets() {
     // No symmetry of the circuit: M2's gate is vss. C1 and C2 declared
     // mirrored, C2 turned plate for plate: its top plate on vss, its bottom
-    // plate on y. The mirrored pair maps vss to itself, and leaves x
-    // without an image, so the bottom plates refuse it.
+    // plate on y. The mirrored pair maps vss to itself and leaves x without
+    // an image, which faces vss, which has one: a mismatch, as only two
+    // plates' nets that both have none agree so.
     let cell = module(
         &["inp", "x", "y", "vss"],
         vec![
@@ -762,8 +763,8 @@ fn a_mirrored_pairs_plates_are_held_by_the_mirrored_pairs_nets() {
     assert!(
         words.starts_with(
             "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 and C2 are mirror \
-             images, but C1's bottom plate, b, is on vss and C2's on y, which isn't vss's \
-             mirror image, vss"
+             images, but C1's top plate, a, is on x, which has no mirror image, and C2's on \
+             vss, which has one"
         ),
         "{words}"
     );
@@ -811,6 +812,171 @@ fn a_pictured_pair_to_declare_is_refused_for_its_plates_where_declaring_it_would
         words.contains("under the symmetry that declaring them would make"),
         "{words}"
     );
+}
+
+/// The pair's circuit with C2's plates `c2` and equal resistors R1 from
+/// outn to outp and R2 from vss to q, declared mirrored, and C3 from outn
+/// to outp where `middle`, with `intents` besides.
+fn with_mirrored_resistors(c2: (&str, &str), middle: bool, intents: Vec<Intent>) -> Module {
+    let mirrored = stated(
+        circuit_rust_proto::ledare::MirroredPair {
+            a: "R1".to_string(),
+            b: "R2".to_string(),
+            ..Default::default()
+        }
+        .into(),
+    );
+    let mut devices = vec![
+        mos("M1", ["outn", "inp", "tail", "vss"]),
+        mos("M2", ["outp", "inn", "tail", "vss"]),
+        mos("M0", ["tail", "vb", "vss", "vss"]),
+        cap("C1", "outn", "vss"),
+        cap("C2", c2.0, c2.1),
+        res("R1", "outn", "outp"),
+        res("R2", "vss", "q"),
+    ];
+    if middle {
+        devices.push(cap("C3", "outn", "outp"));
+    }
+    module(
+        &["inp", "inn", "outp", "outn", "vb", "q", "vss"],
+        devices,
+        intents.into_iter().chain([mirrored]).collect(),
+    )
+}
+
+#[test]
+fn a_mirrored_pair_beside_hides_no_swapped_plates_of_a_symmetric_pair() {
+    // The review's probe: the mirrored resistors leave the map with the
+    // mirrored pairs without outn's and outp's images, where the symmetric
+    // pairs' map still exchanges them; a pair declared symmetric is held
+    // to that one, every net's image.
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C2", "a.stk:2"),
+    ];
+    let swapped = with_mirrored_resistors(
+        ("vss", "outp"),
+        false,
+        vec![sym("M1", "M2"), sym("C1", "C2")],
+    );
+    let Err(Failure::Rows(words)) = checked_framed(&swapped, &[(&rows, &[(0, 1, false)])]) else {
+        panic!("a swapped pair beside mirrored resistors passes");
+    };
+    assert!(
+        words.starts_with(
+            "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 and C2 are mirror \
+             images, but C1's top plate, a, is on outn and C2's on vss, which isn't outn's \
+             mirror image, outp"
+        ),
+        "{words}"
+    );
+    // Its plates the right way round, it passes beside them.
+    let right = with_mirrored_resistors(
+        ("outp", "vss"),
+        false,
+        vec![sym("M1", "M2"), sym("C1", "C2")],
+    );
+    assert_eq!(checked_framed(&right, &[(&rows, &[(0, 1, false)])]), Ok(()));
+}
+
+#[test]
+fn a_mirrored_pair_beside_hides_no_swapped_plates_of_a_capacitor_on_the_axis() {
+    // C3, from outn to outp, its own image beside the mirrored resistors.
+    let cell = with_mirrored_resistors(
+        ("outp", "vss"),
+        true,
+        vec![sym("M1", "M2"), sym("C1", "C2")],
+    );
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C3", "a.stk:2"),
+        capacitor_row("C2", "a.stk:3"),
+    ];
+    let Err(Failure::Rows(words)) =
+        checked_framed(&cell, &[(&rows, &[(0, 2, false), (1, 1, false)])])
+    else {
+        panic!("a capacitor on the axis with swapped plates passes beside mirrored resistors");
+    };
+    assert!(
+        words.starts_with(
+            "a.stk:2: capacitors('C3', name='c3', contacts='right'): C3 is its own image, but \
+             its top plate, a, is on outn, whose mirror image is outp"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn the_declarations_proposed_are_held_on_every_pictured_capacitor() {
+    // Nothing declared: the rows picture C1 and C2, and C3, from outn to
+    // outp, as its own image. Declaring the pairs that the search finds
+    // would exchange outn and outp, swapping C3's plates, so the check
+    // says so rather than to declare them.
+    let mut cell = capped(("outp", "vss"), vec![]);
+    if let Some(module::Body::Netlist(netlist)) = cell.body.as_mut() {
+        netlist.devices.push(cap("C3", "outn", "outp"));
+    }
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C3", "a.stk:2"),
+        capacitor_row("C2", "a.stk:3"),
+    ];
+    assert_eq!(
+        checked_framed(&cell, &[(&rows, &[(0, 2, false), (1, 1, false)])]),
+        Err(Failure::Rows(
+            "a.stk:2: capacitors('C3', name='c3', contacts='right'): C3 is its own image, but \
+             its top plate, a, is on outn, whose mirror image under the symmetry that \
+             declaring them would make is outp: a capacitor's plates aren't interchangeable, \
+             so a capacitor that is its own image stands between nets that are each their own \
+             mirror image"
+                .to_string()
+        ))
+    );
+}
+
+#[test]
+fn a_pair_to_declare_mirrored_stays_advised_beside_one_refused_for_its_plates() {
+    // No symmetry: M2's gate is vss, and R0 hangs on z alone. C1 and C2
+    // would be mirrored with C2's plates swapped, refused; C3 and C4, the
+    // right way round, stay in the advice to declare mirrored pairs.
+    let cell = module(
+        &["inp", "x", "y", "z", "w", "vss"],
+        vec![
+            mos("M1", ["x", "inp", "vss", "vss"]),
+            mos("M2", ["y", "vss", "vss", "vss"]),
+            cap("C1", "x", "vss"),
+            cap("C2", "vss", "y"),
+            cap("C3", "z", "vss"),
+            cap("C4", "w", "vss"),
+            res("R0", "z", "vss"),
+        ],
+        vec![],
+    );
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C3", "a.stk:2"),
+        capacitor_row("C4", "a.stk:3"),
+        capacitor_row("C2", "a.stk:4"),
+    ];
+    let Err(Failure::Rows(words)) =
+        checked_framed(&cell, &[(&rows, &[(0, 3, false), (1, 2, false)])])
+    else {
+        panic!("the pairs pass undeclared");
+    };
+    assert!(
+        words.contains("C1 and C2 are mirror images, but C1's"),
+        "{words}"
+    );
+    assert!(
+        words.contains("under the mirrored pairs that declaring them would make"),
+        "{words}"
+    );
+    assert!(
+        words.contains("the rows mirror (C3, C4), which the schematic neither pairs nor mirrors"),
+        "{words}"
+    );
+    assert!(!words.contains("(C1, C2), which the schematic"), "{words}");
 }
 
 #[test]

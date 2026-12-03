@@ -31,8 +31,9 @@ static PLACED: AtomicU64 = AtomicU64::new(0);
 
 /// The schematic's capacitors, of `tech`'s MIM class: C1 and C2, 5 by 5
 /// um, two units each, from `top` to `b1` and `b2`; CL, 5 um wide and 8 um
-/// long, two units, from `top` to `bl`; and CS, 5 by 5 um, one unit, from
-/// `top` to `bs`.
+/// long, two units, from `top` to `bl`; CS, 5 by 5 um, one unit, from
+/// `top` to `bs`; and, one unit each, off the grid's step, CW and CX 5.005
+/// um wide and 5 um long, and CY and CZ 5 um wide and 5.005 um long.
 fn capacitors(tech: &Tech) -> BTreeMap<String, Capacitor> {
     let cell = tech.pdk().layout.capacitors[0].cell.clone();
     let capacitor = |b: &str, length: i64, multiplier: i64| Capacitor {
@@ -48,6 +49,22 @@ fn capacitors(tech: &Tech) -> BTreeMap<String, Capacitor> {
         ("C2".to_string(), capacitor("b2", 5000, 2)),
         ("CL".to_string(), capacitor("bl", 8000, 2)),
         ("CS".to_string(), capacitor("bs", 5000, 1)),
+        (
+            "CW".to_string(),
+            Capacitor {
+                width: 5005,
+                ..capacitor("bw", 5000, 1)
+            },
+        ),
+        (
+            "CX".to_string(),
+            Capacitor {
+                width: 5005,
+                ..capacitor("bx", 5000, 1)
+            },
+        ),
+        ("CY".to_string(), capacitor("by", 5005, 1)),
+        ("CZ".to_string(), capacitor("bz", 5005, 1)),
     ])
 }
 
@@ -885,8 +902,8 @@ fn two_rows_of_a_capacitor_are_images_top_to_bottom_in_their_netted_shapes() {
             );
             assert!(
                 words.contains(
-                    "under mirror_y the image of a row of a capacitor turned t states the same \
-                     contacts side turned -t"
+                    "under mirror_y the image of one turned t states the same contacts side \
+                     turned -t"
                 ),
                 "{words}"
             );
@@ -931,6 +948,28 @@ fn two_rows_of_a_capacitor_are_images_top_to_bottom_in_their_netted_shapes() {
         assert!(turned(("right", 90), ("left", 90), true).is_ok(), "{pdk}");
         assert!(turned(("right", 90), ("right", 270), true).is_ok(), "{pdk}");
         assert!(turned(("right", 90), ("right", 90), true).is_err(), "{pdk}");
+        // Sides and turns that are images, of sizes off the grid's step:
+        // under a half turn, unturned rows of the two sides, a plate's
+        // middle off the grid; under mirror_y, unturned rows of one side,
+        // their cuts and pads. The hint says which it is.
+        for (upper, lower, across) in [("CW", "CX", true), ("CY", "CZ", false)] {
+            let side = if across { "left" } else { "right" };
+            let words = refusal(placed_imaged(
+                pdk,
+                &[
+                    whole("upper", upper, "right", None),
+                    tap("tie", "vss"),
+                    whole("lower", lower, side, None),
+                ],
+                &[image(0, 2, across)],
+            ));
+            assert!(
+                words.contains(
+                    "their contacts sides and turns are images, but their drawn shapes aren't"
+                ),
+                "{pdk} {upper}: {words}"
+            );
+        }
         // Two rows with nothing between them, of capacitors of two
         // multipliers.
         let next = [

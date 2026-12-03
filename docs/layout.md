@@ -1318,20 +1318,22 @@ placed = place_rows([first, second, compensation], align = "top")
   of a capacitor among them, is its frame's image and no more: the rows' order
   under that frame's statement is what states the pair, and two capacitors in
   two frames are no pair. Nothing but the frames' alignment puts one frame's
-  axis at the height of another's: align them at the rails on their axes, as a
-  strap between the two rails does, to stand both axes at one height. So a frame
-  of a pair of capacitors beside other frames needs a rail on its axis, a tie
-  between the two rows, to align on: without one, its axis stands where its rows
-  and the alignment at the frames' tops or bottoms put it, as in a fixture of
-  Ledare's 1.76 µm from its transistors' frame's, whose gate and drain wires
-  then coupled 0.176 and 0.205 fF, which the symmetry test refuses. The fill is
-  mirrored top to bottom in a layout of one frame alone, so in frames side by
-  side state one `exclude_fill` over the two rows of a capacitor, which keeps
-  the fill off both alike and, on gf180mcuD, merges their fill exclusions across
-  the tie: without it, the same fixture's outputs coupled to ground 3.757 and
-  3.901 fF on sky130A, and with it it passes the symmetry test on both PDKs. The
-  wires between the frames are judged by the symmetry test alone, so write them
-  as images, each frame's half of a wire under its frame's statement.
+  axis at the height of another's. Aligning them at the rails on their axes, as
+  a strap between the two rails does, stands both axes at one height whatever
+  the frames' heights; aligned at their tops or bottoms, the axes stand at one
+  height only where the frames' heights happen to match. So give a frame of a
+  pair of capacitors beside other frames a rail on its axis, a tie between the
+  two rows, to align on: without one, its axis stands where its rows and the
+  alignment at the frames' tops or bottoms put it, as in a fixture of Ledare's
+  1.76 µm from its transistors' frame's, whose gate and drain wires then coupled
+  0.176 and 0.205 fF, which the symmetry test refuses. The fill is mirrored top
+  to bottom in a layout of one frame alone, so in frames side by side state one
+  `exclude_fill` over the two rows of a capacitor, which keeps the fill off both
+  alike and, on gf180mcuD, merges their fill exclusions across the tie: without
+  it, the same fixture's outputs coupled to ground 3.757 and 3.901 fF on
+  sky130A, and with it it passes the symmetry test on both PDKs. The wires
+  between the frames are judged by the symmetry test alone, so write them as
+  images, each frame's half of a wire under its frame's statement.
 
 ### What the placed rows give
 

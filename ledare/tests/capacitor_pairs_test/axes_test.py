@@ -5,9 +5,10 @@
 draws on: its two frames' axes, the middles of the transistors' tie,
 `ground`, and of the capacitors', `tie`, which the strap between them
 aligns, stand at one height, and each frame's rows stand mirrored about its
-own, `rail_u`'s rail and `rail_l`'s about `ground`'s, and C1's and C2's top
-plates' terminals about `tie`'s: so that two frames that are no images of
-one axis fail here, not in the extraction's symmetry test. And the two top
+own: `rail_u`'s rail and `rail_l`'s, both their edges, and M1's row's
+contacts and M2's, about `ground`'s; C1's and C2's top plates' terminals,
+both their edges, about `tie`'s. So two frames that are no images of one
+axis fail here, not in the extraction's symmetry test. And the two top
 plates stand within 20 um, the lowest matching level's proximity, which
 their one `exclude_fill` lets them: their terminals', over the plates, do.
 
@@ -59,6 +60,20 @@ class AxesTest(unittest.TestCase):
                 self.assertEqual(ground, tie)
                 upper, lower = rail("rail_u"), rail("rail_l")
                 self.assertEqual(upper[0] + lower[1], ground)
+                self.assertEqual(upper[1] + lower[0], ground)
+
+                # M1's row's contacts, each reflected about the axis, are
+                # M2's, by their heights.
+                def heights(row: str) -> list[tuple[int, int]]:
+                    return sorted(
+                        (c.shape.rect.y0, c.shape.rect.y1) for c in rows[row].contacts
+                    )
+
+                m1, m2 = heights("upper"), heights("lower")
+                self.assertTrue(m1)
+                self.assertEqual(
+                    sorted((ground - y1, ground - y0) for y0, y1 in m1), m2
+                )
                 c1, c2 = terminal("c1", "c1.C1.a"), terminal("c2", "c2.C2.a")
                 self.assertEqual(c1[0] + c2[1], tie)
                 self.assertEqual(c1[1] + c2[0], tie)

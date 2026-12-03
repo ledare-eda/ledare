@@ -108,49 +108,60 @@ capacitor pictured as another's image than the schematic's is refused. And their
 plates are held to the circuit's symmetry: a capacitor's `a` is its top plate
 and its `b` its bottom plate as drawn, which no drawing swaps, where the
 circuit's symmetry takes a capacitor's ends either way round, so the mirror
-image of one's `a`'s net is the other's `a`'s net, and of `b`'s its `b`'s
-(`symmetry::partial`, as a mirrored row of resistors' ends are held, "A mirrored
-row of resistors turns each pair by its nets", routing.md), and a pair that the
-symmetry takes the other way round is refused, with no turn to suggest; a
-capacitor that is its own image stands between nets that are each their own
-mirror image, as one between two nets that the schematic's pairs exchange would
-have its plates swapped. A pair that the schematic doesn't declare is held so
-under the symmetry that declaring it would make, so that the check refuses it
-rather than saying to declare a pair that it would then refuse; a mirrored pair
-is held by the nets that its pair maps. A paired capacitor in a row of its own
-that nothing pictures is refused with what to write: a `mirror_y`, or a
-`half_turn` without `about`, of its frame whose band order pairs its row with
-the row that draws its pair. A subcell pictures no such pair: its part carries
-one axis, across at its x = 0, which its parent's check credits with every pair
-that the part owns (as of a part with a row with a `|`), so a pair pictured top
-to bottom inside it would pass as one mirrored about that axis; the front end
-refuses the statement that pictures it in a subcell's layout (symmetry.rs's
-`subcell_capacitor_pairs`), until a cut carries each pair's axis
-(proposals/capacitor_pairs.md, "Left for later"). A row of cells is checked as a
-row of resistors: an instance that the schematic pairs stands in a row with an
-axis, its image the other of its pair, and is refused in one without, whatever
-the other rows; instances that a row mirrors and the schematic doesn't pair are
-to be declared, as transistors are (routing.md, "A mirrored row of cells' halves
-are mirror images about the axis, ..."). *Rejected:* filling in a row's right
-half from the pairs (a row is a drawing of the layout, to be read); allowing
-undeclared mirroring where it is no symmetry, as the first version did (nothing
-was compared for such rows); refusing a device in a passive row only where
-another row has an axis, as the check first did (commit edfb989bf's
-`capacitor_terminals_test` added a mirrored row of transistors to see the
-refusal): the condition for a pair of capacitors is a statement over both rows,
-not another row's axis; accepting two alike rows of a capacitor without a
-statement (they would be images about their own midline, which nothing ties to
-the frame's other pairs' axis); adding the pairs that a statement pictures to
-the rows' pictured pairs and no more (it switches on the check of the rows of
-transistors without an axis, every frame's, and refuses a block mirrored about a
-horizontal axis, "M1 is in no row with an axis"); the same statement picturing
-rows of transistors (it would close the allowance that the 18 parasitics above
-cost, and change what every existing block under a `mirror_y` is held to);
-`capacitors("C1 | C2")`, a row of a capacitor with an axis (it reopens two
-rejections, several capacitors in a row, routing.md, and several names in a row
-of a capacitor's pattern, "A row of capacitor units draws ...", and a
-capacitor's drawing isn't its own image across x, its cuts on one side, so its
-right half would be drawn mirrored, which no row is;
+image of one's `a`'s net is the other's `a`'s net, and of `b`'s its `b`'s (as a
+mirrored row of resistors' ends are held, "A mirrored row of resistors turns
+each pair by its nets", routing.md), and a pair that the symmetry takes the
+other way round is refused, with no turn to suggest; a capacitor that is its own
+image stands between nets that are each their own mirror image, as one between
+two nets that the schematic's pairs exchange would have its plates swapped.
+Which map of the nets holds them: a pair declared symmetric, and a capacitor
+that is its own image, the symmetric pairs' (`symmetry::mirror`), in which every
+net has an image, so that a net without one is a mismatch; a pair declared
+mirrored and no more, and a capacitor that is its own image where there are
+mirrored pairs, the map with the mirrored pairs too (`symmetry::partial`), which
+leaves without an image each net that the pairs don't all map, and which agrees
+with a pair only where its image is the other's plate's net or neither plate's
+net has one. The map with the mirrored pairs alone would let a mirrored pair
+beside hide a swap: equal resistors declared mirrored across outn and outp leave
+the two nets without images there, where the symmetric pairs still exchange them
+(the review of PR #59's probe). A pair that the schematic doesn't declare, and
+every other pictured capacitor with it, its own images among them, is held so
+under the pairs that the check proposes to declare, so that the check refuses
+what following its advice would make it refuse rather than give that advice; a
+proposed mirrored pair that fails leaves the advice, and the others stay in it.
+A paired capacitor in a row of its own that nothing pictures is refused with
+what to write: a `mirror_y`, or a `half_turn` without `about`, of its frame
+whose band order pairs its row with the row that draws its pair. A subcell
+pictures no such pair: its part carries one axis, across at its x = 0, which its
+parent's check credits with every pair that the part owns (as of a part with a
+row with a `|`), so a pair pictured top to bottom inside it would pass as one
+mirrored about that axis; the front end refuses the statement that pictures it
+in a subcell's layout (symmetry.rs's `subcell_capacitor_pairs`), until a cut
+carries each pair's axis (proposals/capacitor_pairs.md, "Left for later"). A row
+of cells is checked as a row of resistors: an instance that the schematic pairs
+stands in a row with an axis, its image the other of its pair, and is refused in
+one without, whatever the other rows; instances that a row mirrors and the
+schematic doesn't pair are to be declared, as transistors are (routing.md, "A
+mirrored row of cells' halves are mirror images about the axis, ...").
+*Rejected:* filling in a row's right half from the pairs (a row is a drawing of
+the layout, to be read); allowing undeclared mirroring where it is no symmetry,
+as the first version did (nothing was compared for such rows); refusing a device
+in a passive row only where another row has an axis, as the check first did
+(commit edfb989bf's `capacitor_terminals_test` added a mirrored row of
+transistors to see the refusal): the condition for a pair of capacitors is a
+statement over both rows, not another row's axis; accepting two alike rows of a
+capacitor without a statement (they would be images about their own midline,
+which nothing ties to the frame's other pairs' axis); adding the pairs that a
+statement pictures to the rows' pictured pairs and no more (it switches on the
+check of the rows of transistors without an axis, every frame's, and refuses a
+block mirrored about a horizontal axis, "M1 is in no row with an axis"); the
+same statement picturing rows of transistors (it would close the allowance that
+the 18 parasitics above cost, and change what every existing block under a
+`mirror_y` is held to); `capacitors("C1 | C2")`, a row of a capacitor with an
+axis (it reopens two rejections, several capacitors in a row, routing.md, and
+several names in a row of a capacitor's pattern, "A row of capacitor units draws
+...", and a capacitor's drawing isn't its own image across x, its cuts on one
+side, so its right half would be drawn mirrored, which no row is;
 proposals/capacitor_pairs.md, "Not chosen").
 
 **The rows' pairs are completed into a symmetry.** The rows draw the

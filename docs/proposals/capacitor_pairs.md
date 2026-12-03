@@ -510,7 +510,13 @@ Step 1, on a fixture of two MOSFETs and two MIM capacitors on their drains,
   `exclude_fill` the stacking stands the two exclusions 20 µm apart; with one
   `exclude_fill` over both rows, with or without the rail, the top plates stand
   within 20 µm, the fill-exclusion rules pass, and a `minimal_match` with its
-  proximity requirement passes.
+  proximity requirement passes. (Built: step 1a's
+  `capacitor_fill_exclusion_test` draws the rows with and without the rail under
+  one `exclude_fill` through DRC and LVS; step 1b's two-frame fixture, with the
+  rail, holds the `minimal_match` and its proximity, and, without the statement,
+  draws its top plates past that proximity. Without the rail, two frames side by
+  side have nothing to align the capacitors' frame's axis on, so no paired
+  fixture holds a `minimal_match` there.)
 - **The mirror check:** under `mirror_y` the placement refuses the other
   `contacts` side and a turn alone, and accepts the other side with a half turn;
   under a `half_turn` about the frame's axis it accepts the other side and

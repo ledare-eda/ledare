@@ -592,49 +592,51 @@ pub fn check_pairs_among(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    // A pair of capacitors that a statement pictures, to be declared, whose
-    // plates the symmetry that declaring it would make takes the other way
-    // round, is refused for its plates rather than said to be declared.
-    let stated_among = |pairs: &[Pair]| -> StatementPairs {
-        stated
-            .iter()
-            .filter(|(a, b, _)| pairs.iter().any(|(x, y)| x == a && y == b))
-            .cloned()
-            .collect()
-    };
-    if let Some((mirrored, others)) = &symmetric {
-        let capacitors = stated_among(mirrored);
-        let declaring: Vec<Pair> = mirrored.iter().chain(others).cloned().collect();
-        if !capacitors.is_empty()
-            && let Some(images) = images_declaring(package, module, &declaring, &[])?
-        {
-            let swapped = plates_under(
-                module,
-                &images,
-                &capacitors,
-                " under the symmetry that declaring them would make",
-                &at,
-            )?;
-            if !swapped.is_empty() {
-                symmetric = None;
-                problems.extend(swapped);
-            }
-        }
-    }
-    let capacitors = stated_among(&unmatched);
-    if !capacitors.is_empty()
-        && let Some(images) = images_declaring(package, module, &[], &unmatched)?
+    // The pairs that the check proposes to declare are checked as declared:
+    // every capacitor that a statement pictures, its own image among them,
+    // is held under the pairs that the schematic would then have
+    // (`maps_declaring`), so that the check refuses what following its
+    // advice would make it refuse, rather than give that advice.
+    if let Some((mirrored, others)) = &symmetric
+        && !stated.is_empty()
     {
+        let declaring: Vec<Pair> = mirrored.iter().chain(others).cloned().collect();
+        let (maps, pairs, mirrors) = maps_declaring(package, module, &declaring, &[])?;
         let swapped = plates_under(
             module,
-            &images,
-            &capacitors,
-            " under the mirrored pairs that declaring them would make",
+            &maps,
+            &stated,
+            &held_by(&stated, &pairs, &mirrors),
+            " under the symmetry that declaring them would make",
             &at,
         )?;
         if !swapped.is_empty() {
-            unmatched.retain(|(a, b)| !capacitors.iter().any(|(x, y, _)| x == a && y == b));
-            problems.extend(swapped);
+            symmetric = None;
+            problems.extend(swapped.into_iter().map(|(_, words)| words));
+        }
+    }
+    let proposed: StatementPairs = stated
+        .iter()
+        .filter(|(a, b, _)| a == b || unmatched.iter().any(|(x, y)| x == a && y == b))
+        .cloned()
+        .collect();
+    if proposed.iter().any(|(a, b, _)| a != b) {
+        let (maps, pairs, mirrors) = maps_declaring(package, module, &[], &unmatched)?;
+        let swapped = plates_under(
+            module,
+            &maps,
+            &proposed,
+            &held_by(&proposed, &pairs, &mirrors),
+            " under the mirrored pairs that declaring them would make",
+            &at,
+        )?;
+        // Only the pairs refused leave the advice; the others stay in it.
+        for (index, words) in swapped {
+            let (a, b, _) = &proposed[index];
+            unmatched.retain(|(x, y)| !(x == a && y == b));
+            if !problems.contains(&words) {
+                problems.push(words);
+            }
         }
     }
     if let Some((mirrored, others)) = &symmetric {
@@ -978,22 +980,91 @@ fn statement_images(
     }
 }
 
+/// The maps of a module's nets' mirror images that hold a pictured
+/// capacitor's plates: the symmetric pairs' (`symmetry::mirror`), in which
+/// every net has an image, and the one with the mirrored pairs too
+/// (`symmetry::partial`), which leaves without one each net that they
+/// don't all map; each None where its pairs aren't a symmetry, which
+/// validation reports.
+struct Maps {
+    symmetric: Option<Map>,
+    partial: Option<Map>,
+}
+
+impl Maps {
+    /// The maps of module `name` among `modules`.
+    fn of(modules: &Modules, name: &str) -> Result<Maps, Failure> {
+        let held = |found: Result<Map, symmetry::Failure>| match found {
+            Ok(images) => Ok(Some(images)),
+            Err(symmetry::Failure::Symmetry(_)) => Ok(None),
+            Err(failure) => Err(Failure::from(failure)),
+        };
+        Ok(Maps {
+            symmetric: held(symmetry::mirror(modules, name))?,
+            partial: held(symmetry::partial(modules, name))?,
+        })
+    }
+}
+
+/// Which of [`Maps`] holds a pictured capacitor's plates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// The symmetric pairs' map, every net's image: of a pair that the
+    /// schematic declares symmetric, and of a capacitor that is its own
+    /// image.
+    Symmetric,
+    /// The map with the mirrored pairs: of a pair that the schematic
+    /// declares mirrored and not symmetric, and of a capacitor that is its
+    /// own image where it has mirrored pairs.
+    Mirrored,
+}
+
+/// The maps that hold the plates of each of `stated` (each a capacitor
+/// that a statement pictures, its image and its row's number, of
+/// [`statement_images`]) where `symmetric` and `mirrored` are the
+/// schematic's pairs, as given: a pair that they declare symmetric, the
+/// symmetric map; mirrored and no more, the map with the mirrored pairs; a
+/// capacitor that is its own image, both, the latter where there are
+/// mirrored pairs; a pair that they don't declare, none, as the undeclared
+/// symmetry's search says what to declare ([`maps_declaring`]).
+fn held_by(
+    stated: &[(String, String, usize)],
+    symmetric: &Map,
+    mirrored: &Map,
+) -> Vec<(usize, Held)> {
+    let mut found = Vec::new();
+    for (k, (a, b, _)) in stated.iter().enumerate() {
+        if a == b {
+            found.push((k, Held::Symmetric));
+            if !mirrored.is_empty() {
+                found.push((k, Held::Mirrored));
+            }
+        } else if a < b {
+            if symmetric.get(a) == Some(b) {
+                found.push((k, Held::Symmetric));
+            } else if mirrored.get(a) == Some(b) {
+                found.push((k, Held::Mirrored));
+            }
+        }
+    }
+    found
+}
+
 /// How the capacitors that a symmetry statement pictures, `stated` (each
 /// with its image and its row's number, of [`statement_images`]), stand
-/// against the symmetry of `module`, among `modules`: a capacitor's `a` is
-/// its top plate and its `b` its bottom plate as drawn, which no drawing
-/// swaps, so of a pair that the schematic declares symmetric or mirrored
-/// the mirror image of one's `a`'s net must be the other's `a`'s net, and
-/// of `b`'s its `b`'s, and of a capacitor that is its own image each
-/// plate's net must be its own mirror image, where they have one
-/// (`symmetry::partial`), as a mirrored row of resistors' ends are held
-/// ([`turned`]); a pair that the symmetry takes the other way round has no
-/// turn to suggest ([`plates_under`]). A pair that the schematic doesn't
-/// declare is to be declared, which the undeclared symmetry's search says,
-/// and whose plates it holds so under the symmetry that it finds
-/// ([`images_declaring`]). None, if the declared pairs aren't a symmetry,
-/// which validation reports. Each problem after its row's source and its
-/// code, of `at`.
+/// against the symmetry of `module`, among `modules`, whose pairs are
+/// `declared` and `mirrored_pairs`: a capacitor's `a` is its top plate and
+/// its `b` its bottom plate as drawn, which no drawing swaps, so of a
+/// pair the mirror image of one's `a`'s net must be the other's `a`'s net,
+/// and of `b`'s its `b`'s, and of a capacitor that is its own image each
+/// plate's net must be its own mirror image, as a mirrored row of
+/// resistors' ends are held ([`turned`]); a pair that the symmetry takes
+/// the other way round has no turn to suggest ([`plates_under`], which
+/// says which map holds which). A pair that the schematic doesn't declare
+/// is to be declared, which the undeclared symmetry's search says, and
+/// whose plates it holds so under the pairs that it proposes
+/// ([`maps_declaring`]). Each problem after its row's source and its code,
+/// of `at`.
 fn plates(
     modules: &Modules,
     module: &Module,
@@ -1002,35 +1073,36 @@ fn plates(
     mirrored_pairs: &Map,
     at: &dyn Fn(usize, &str) -> String,
 ) -> Result<Vec<String>, Failure> {
-    let checked: StatementPairs = stated
-        .iter()
-        .filter(|(a, b, _)| {
-            a == b || (a < b && (declared.get(a) == Some(b) || mirrored_pairs.get(a) == Some(b)))
-        })
-        .cloned()
-        .collect();
+    let checked = held_by(stated, declared, mirrored_pairs);
     if checked.is_empty() {
         return Ok(Vec::new());
     }
-    let images = match symmetry::partial(modules, &module.name) {
-        Ok(images) => images,
-        Err(symmetry::Failure::Symmetry(_)) => return Ok(Vec::new()),
-        Err(failure) => return Err(failure.into()),
-    };
-    plates_under(module, &images, &checked, "", at)
+    let maps = Maps::of(modules, &module.name)?;
+    let found = plates_under(module, &maps, stated, &checked, "", at)?;
+    Ok(found.into_iter().map(|(_, words)| words).collect())
 }
 
-/// What [`plates`] refuses of `checked`, each a capacitor of `module`, its
-/// image and its row's number, the nets' mirror images `images`, which
-/// `under` says the source of in a message where they aren't the
-/// schematic's own ("" where they are).
+/// What [`plates`] refuses of `checked`, each the number of one of
+/// `stated` and the map that holds it, of `maps`, `under` saying where the
+/// maps come from in a message where they aren't the schematic's own (""
+/// where they are): each with the number of the capacitor that it refuses.
+///
+/// Under the symmetric map every net has an image, so a plate's net
+/// without one is no agreement but a mismatch, said as one. Under the map
+/// with the mirrored pairs, a net that they don't all map has none, and a
+/// pair passes there only where its image is the other's plate's net, or
+/// where neither plate's net has one: the two then stand in a part of the
+/// circuit that the pairs leave unmapped, whose parasitics the symmetry
+/// test compares nothing of. A net without an image facing one with an
+/// image is a mismatch.
 fn plates_under(
     module: &Module,
-    images: &Map,
-    checked: &[(String, String, usize)],
+    maps: &Maps,
+    stated: &[(String, String, usize)],
+    checked: &[(usize, Held)],
     under: &str,
     at: &dyn Fn(usize, &str) -> String,
-) -> Result<Vec<String>, Failure> {
+) -> Result<Vec<(usize, String)>, Failure> {
     let capacitors: BTreeMap<&str, &PdkCapacitor> = match &module.body {
         Some(module::Body::Netlist(netlist)) => netlist
             .devices
@@ -1048,52 +1120,76 @@ fn plates_under(
             .copied()
             .ok_or_else(|| Failure::Circuit(symmetry::Failure::Missing(Missing(quoted(name)))))
     };
-    let mut problems = Vec::new();
-    for (a, b, k) in checked {
+    let mut problems: Vec<(usize, String)> = Vec::new();
+    for &(index, held) in checked {
+        let (a, b, k) = &stated[index];
+        let images = match held {
+            Held::Symmetric => maps.symmetric.as_ref(),
+            Held::Mirrored => maps.partial.as_ref(),
+        };
+        let Some(images) = images else {
+            continue;
+        };
         let (here, there) = (capacitor(a)?, capacitor(b)?);
+        let agrees = |net: &str, other: &str| match (images.get(net), held) {
+            (Some(image), _) => image == other,
+            (None, Held::Symmetric) => false,
+            (None, Held::Mirrored) => !images.contains_key(other),
+        };
         let wrong = [
             ("top plate, a,", &here.a, &there.a),
             ("bottom plate, b,", &here.b, &there.b),
         ]
         .into_iter()
-        .find(|(_, net, other)| images.get(*net).is_some_and(|image| image != *other));
+        .find(|(_, net, other)| !agrees(net, other));
         let Some((plate, net, other)) = wrong else {
             continue;
         };
-        let image = &images[net.as_str()];
-        problems.push(at(
-            *k,
-            &if a == b {
-                format!(
-                    "{a} is its own image, but its {plate} is on {net}, whose mirror \
-                     image{under} is {image}: a capacitor's plates aren't interchangeable, so a \
-                     capacitor that is its own image stands between nets that are each their \
-                     own mirror image"
-                )
-            } else {
-                format!(
-                    "{a} and {b} are mirror images, but {a}'s {plate} is on {net} and {b}'s on \
-                     {other}, which isn't {net}'s mirror image{under}, {image}: a capacitor's \
-                     plates aren't interchangeable, so a pair is drawn as mirror images only \
-                     where the circuit's symmetry takes one's top plate for the other's"
-                )
-            },
-        ));
+        let words = match (a == b, images.get(net.as_str())) {
+            (true, Some(image)) => format!(
+                "{a} is its own image, but its {plate} is on {net}, whose mirror \
+                 image{under} is {image}: a capacitor's plates aren't interchangeable, so a \
+                 capacitor that is its own image stands between nets that are each their \
+                 own mirror image"
+            ),
+            (true, None) => format!(
+                "{a} is its own image, but its {plate} is on {net}, which has no mirror \
+                 image{under}: a capacitor's plates aren't interchangeable, so a capacitor \
+                 that is its own image stands between nets that are each their own mirror \
+                 image"
+            ),
+            (false, Some(image)) => format!(
+                "{a} and {b} are mirror images, but {a}'s {plate} is on {net} and {b}'s on \
+                 {other}, which isn't {net}'s mirror image{under}, {image}: a capacitor's \
+                 plates aren't interchangeable, so a pair is drawn as mirror images only \
+                 where the circuit's symmetry takes one's top plate for the other's"
+            ),
+            (false, None) => format!(
+                "{a} and {b} are mirror images, but {a}'s {plate} is on {net}, which has no \
+                 mirror image{under}, and {b}'s on {other}, which has one: a capacitor's \
+                 plates aren't interchangeable, so a pair is drawn as mirror images only \
+                 where the circuit's symmetry takes one's top plate for the other's"
+            ),
+        };
+        let found = at(*k, &words);
+        if !problems.iter().any(|(_, w)| *w == found) {
+            problems.push((index, found));
+        }
     }
     Ok(problems)
 }
 
-/// The mirror image of each net of `module`, of `package`, that has one
-/// with `symmetric` declared as symmetric pairs, in place of any mirrored
-/// pair of the same two, and `mirrored` as mirrored pairs, besides the
-/// schematic's own (`symmetry::partial`), as the undeclared symmetry's
-/// search would have them declared: None where they aren't a symmetry.
-fn images_declaring(
+/// The [`Maps`] of `module`, of `package`, with `symmetric` declared as
+/// symmetric pairs, in place of any mirrored pair of the same two, and
+/// `mirrored` as mirrored pairs, besides the schematic's own, as the
+/// undeclared symmetry's search would have them declared, and those
+/// declarations, the symmetric and the mirrored, all told.
+fn maps_declaring(
     package: &Package,
     module: &Module,
     symmetric: &[Pair],
     mirrored: &[Pair],
-) -> Result<Option<Map>, Failure> {
+) -> Result<(Maps, Map, Map), Failure> {
     let mut changed = module.clone();
     if let Some(module::Body::Netlist(netlist)) = changed.body.as_mut() {
         let declared = |a: &str, b: &str| {
@@ -1130,16 +1226,15 @@ fn images_declaring(
             ));
         }
     }
+    let symmetric_pairs = symmetry::pairs(&changed)?;
+    let mirrored_pairs = symmetry::mirrored(&changed)?;
     let mut package = package.clone();
     match package.modules.iter_mut().find(|m| m.name == module.name) {
         Some(found) => *found = changed,
         None => package.modules.push(changed),
     }
-    match symmetry::partial(&Modules::of(&package), &module.name) {
-        Ok(images) => Ok(Some(images)),
-        Err(symmetry::Failure::Symmetry(_)) => Ok(None),
-        Err(failure) => Err(failure.into()),
-    }
+    let maps = Maps::of(&Modules::of(&package), &module.name)?;
+    Ok((maps, symmetric_pairs, mirrored_pairs))
 }
 
 /// Whether subcell `part` owns the device or instance `name`.

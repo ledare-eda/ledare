@@ -122,8 +122,8 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
                 self.assertIn(
-                    "under mirror_y the image of a row of a capacitor turned t states "
-                    "the same contacts side turned -t",
+                    "under mirror_y the image of one turned t states the same "
+                    "contacts side turned -t",
                     words,
                 )
 
