@@ -10,6 +10,7 @@
 //! of the library and of the program's command line on files.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use buffa::{Message, MessageField};
 use channel_readings_rust_proto::ledare::HotCarriersReadings;
@@ -29,13 +30,14 @@ use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::{Cells, Fault};
 
 use super::{
-    CHANNEL_FAILURES, ChannelPool, Child, FAILURES, Pool, READERS, Reads, Record, Written,
-    children_arguments, children_bytes, children_of, declared_part, once, readings_paths, reads_of,
-    recorded, run, written,
+    CHANNEL_FAILURES, ChannelPool, Child, FAILURES, Pool, READERS, Reads, Record, Sequence, Target,
+    Written, children_arguments, children_bytes, children_of, declared_part, once, readings_paths,
+    reads_of, recorded, run, run_with, write_readings, written,
 };
 use crate::em_plan::{catalog, conditions, workflow};
 use crate::layout_pool::{Entry, Given, Paths};
 use crate::pools_testing::{Fixed, Scratch, given, operating_point, runfile_path, write_result};
+use crate::spool::{self, Spool};
 use crate::testing::{mirror, raw};
 
 /// Replaces readings_test.py's reading of pool_readings.py's `READERS`:
@@ -1551,5 +1553,596 @@ fn the_programs_files_and_what_fails_them() {
         Err("argument --child: \"amplifier=//t:amplifier\" isn't \
              <field>|<target>|<identity>|<path>"
             .to_string())
+    );
+}
+
+/// Every entry name in `directory`, sorted.
+fn entry_names(directory: &Path) -> Vec<String> {
+    let mut found: Vec<String> = std::fs::read_dir(directory)
+        .expect("the directory")
+        .map(|entry| {
+            entry
+                .expect("a directory entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// Writes `written` to files inside `directory` using `Written::write_to`
+/// and reads those files back, exercising the file-to-file streaming path.
+fn streamed_bytes(written: &[Written], directory: &Path) -> Vec<Vec<u8>> {
+    std::fs::create_dir_all(directory).expect("the output directory");
+    written
+        .iter()
+        .enumerate()
+        .map(|(k, file)| {
+            let path = directory.join(format!("check_{k}.binpb"));
+            let mut out = std::io::BufWriter::with_capacity(
+                spool::COPY_BUFFER_BYTES,
+                std::fs::File::create(&path).expect("create output"),
+            );
+            file.write_to(&mut out).expect("stream output");
+            std::io::Write::flush(&mut out).expect("flush output");
+            drop(out);
+            std::fs::read(&path).expect("read output")
+        })
+        .collect()
+}
+
+/// A spooled `Sequence` holds no record bytes in memory after each push,
+/// leaves no named file in the spool directory, streams the exact same
+/// `Reading` bytes as an in-memory sequence across multiple buffers, and
+/// discards its spool on a reading failure.
+#[test]
+fn spooled_sequence_holds_no_record_bytes_in_memory() {
+    let scratch = Scratch::new("spooled_sequence");
+    let spool = Spool::new(scratch.0.clone());
+    let mut spooled = Sequence::of(Some(&spool), "currents");
+    let mut memory = Sequence::default();
+
+    let held_at = ("rest".to_string(), "tt, 125 °C, vdd 3.3 V".to_string());
+    let held_measured = || {
+        Measured::Held(Box::new(Held {
+            devices: vec![HeldDevice {
+                name: "M1".to_string(),
+                terminals: vec!["d".to_string(), "s".to_string()],
+                values: vec![1e-5, -1e-5],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))
+    };
+    spooled
+        .push(&held_at, &Ok(()), 6, |_| held_measured())
+        .expect("push held");
+    memory
+        .push(&held_at, &Ok(()), 6, |_| held_measured())
+        .expect("push held");
+    assert_eq!(spool.created_count(), 1);
+    assert_eq!(spooled.in_memory_bytes(), 0);
+    assert!(memory.in_memory_bytes() > 0);
+    // Anonymous spool leaves no entry on disk even while open.
+    assert!(entry_names(&scratch.0).is_empty());
+
+    // Push a cycled reading larger than `COPY_BUFFER_BYTES` followed by a
+    // second cycled reading.
+    let samples = spool::COPY_BUFFER_BYTES / 8 + 1234;
+    let large_at = ("cycling".to_string(), "tt, 125 °C, vdd 3.3 V".to_string());
+    let large_measured = |offset: f64| {
+        Measured::Cycled(Box::new(Cycled {
+            times: (0..samples).map(|i| i as f64 * 1e-12).collect(),
+            devices: vec![CycledDevice {
+                name: "M1".to_string(),
+                terminals: vec![CycledTerminal {
+                    name: "d".to_string(),
+                    values: (0..samples).map(|i| offset + i as f64 * 1e-9).collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))
+    };
+    for (name, offset) in [("cycling", 0.0), ("second", 1.0)] {
+        let at = (name.to_string(), large_at.1.clone());
+        spooled
+            .push(&at, &Ok(()), 6, |_| large_measured(offset))
+            .expect("push cycled");
+        memory
+            .push(&at, &Ok(()), 6, |_| large_measured(offset))
+            .expect("push cycled");
+        assert_eq!(spooled.in_memory_bytes(), 0);
+        assert!(entry_names(&scratch.0).is_empty());
+    }
+
+    spooled.share();
+    memory.share();
+    assert_eq!(spooled.in_memory_bytes(), 0);
+    let spooled_piece = spooled.read().expect("spooled piece");
+    let memory_piece = memory.read().expect("memory piece");
+    assert!(spooled_piece.is_spooled());
+    assert!(!memory_piece.is_spooled());
+    assert!(spooled_piece.len() > spool::COPY_BUFFER_BYTES as u64);
+    assert_eq!(spooled_piece.len(), memory_piece.len());
+    let mut spooled_bytes = Vec::new();
+    let mut memory_bytes = Vec::new();
+    spooled_piece
+        .copy_to(&mut spooled_bytes)
+        .expect("stream spooled");
+    memory_piece
+        .copy_to(&mut memory_bytes)
+        .expect("stream memory");
+    assert_eq!(spooled_bytes, memory_bytes);
+
+    // A reading failure after an earlier push discards the spool and keeps
+    // zero bytes in memory.
+    let mut failing = Sequence::of(Some(&spool), "cycled_voltages");
+    failing
+        .push(&held_at, &Ok(()), 7, |_| held_measured())
+        .expect("push ok");
+    assert_eq!(failing.in_memory_bytes(), 0);
+    let error = Fault::Raised(Raised::new(Class::ValueError, "missing result"));
+    failing
+        .push(&large_at, &Err(error.clone()), 7, |_: &()| held_measured())
+        .expect("push err");
+    assert_eq!(failing.in_memory_bytes(), 0);
+    failing.share();
+    assert_eq!(failing.read().err(), Some(error));
+}
+
+/// Files written through the spool are byte-identical to the in-memory
+/// encoding across every case: the whole pool (including the hot carrier
+/// check's length-prefixed wrapper), a failed reading in either pool, an
+/// entry twice at one condition in either pool, and an unread pool; no named
+/// spool file ever appears in the spool directory, and unread pools create
+/// zero spools.
+#[test]
+fn spooled_readings_match_in_memory_byte_for_byte() {
+    let owned = given(Some(1));
+    let given = &owned;
+    let tech = given.tech().expect("the limits");
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let children = targets(&[("XB", "//t:b"), ("XA", "//t:a")]);
+
+    // 1. Whole pool with DC state, activity, channels, and children.
+    {
+        let hooks = Fixed::of(&["rest"], &["cycling"]);
+        let scratch = Scratch::new("spool_whole");
+        let results = scratch.0.join("results");
+        let ch_results = scratch.0.join("channel_results");
+        let spool_dir = scratch.0.join("spool");
+        std::fs::create_dir_all(&spool_dir).expect("spool dir");
+        let spool = Spool::new(spool_dir.clone());
+        let expected = readings_with(
+            given,
+            Some(&hooks),
+            &Scratch::new("mem_whole"),
+            true,
+            "channels",
+            &children,
+        )
+        .expect("in-memory readings");
+        let collision_name = spool.probe_name(0, "currents");
+        let spooled = write_readings(
+            Target {
+                given,
+                hooks: Some(&hooks),
+                tech: &tech,
+                checks: &checks,
+                children: &children,
+                spool: Some(&spool),
+            },
+            |entries| Pool {
+                planned: pool_of(&entries, "pool", &results),
+                results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                cells: &given.cells,
+                identity: "pool".to_string(),
+                entries,
+            },
+            |entries| -> ChannelPool<'_> {
+                let planned = pool_of(&entries, "channels", &ch_results);
+                Some(Box::new(move || {
+                    Ok(Pool {
+                        planned,
+                        results: Results::new(vec![ch_results], Vec::new(), &[]),
+                        cells: &given.cells,
+                        identity: "channels".to_string(),
+                        entries,
+                    })
+                }))
+            },
+        )
+        .expect("spooled readings");
+        // Three anonymous spools created (currents, cycled_voltages, channels),
+        // with zero named entries on disk.
+        assert_eq!(spool.created_count(), 3);
+        assert!(entry_names(&spool_dir).is_empty());
+        // Writing an output directly to the exact filename the `currents`
+        // spool briefly occupied does not truncate the live spool, and
+        // dropping `spooled` does not remove the output.
+        let collision_path = spool_dir.join(&collision_name);
+        {
+            let mut out = std::fs::File::create(&collision_path).expect("create colliding");
+            spooled[1]
+                .write_to(&mut out)
+                .expect("stream electromigration to colliding path");
+        }
+        let actual = streamed_bytes(&spooled, &scratch.0.join("out"));
+        assert_eq!(actual, expected);
+        // `Written::encode` also produces identical bytes.
+        assert_eq!(
+            spooled.iter().map(Written::encode).collect::<Vec<_>>(),
+            expected
+        );
+        drop(spooled);
+        assert_eq!(
+            std::fs::read(&collision_path).expect("colliding output survives drop"),
+            expected[1]
+        );
+    }
+
+    // 2. Failed reading in the EM pool (activity fails after DC state already
+    // spooled into `currents`) and missing result on entry 0.
+    for remove in ["s0.binpb", "s1.binpb"] {
+        let hooks = Fixed::of(&["rest"], &["cycling"]);
+        let run_case = |use_spool: bool, label: &str| -> Vec<Vec<u8>> {
+            let scratch = Scratch::new(label);
+            let results = scratch.0.join("results");
+            let spool_dir = scratch.0.join("spool");
+            std::fs::create_dir_all(&spool_dir).expect("spool dir");
+            let spool = Spool::new(spool_dir.clone());
+            let found = write_readings(
+                Target {
+                    given,
+                    hooks: Some(&hooks),
+                    tech: &tech,
+                    checks: &checks,
+                    children: &children,
+                    spool: use_spool.then_some(&spool),
+                },
+                |entries| {
+                    let planned = pool_of(&entries, "pool", &results);
+                    std::fs::remove_file(results.join(remove)).expect("remove result");
+                    Pool {
+                        planned,
+                        results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                        cells: &given.cells,
+                        identity: "pool".to_string(),
+                        entries,
+                    }
+                },
+                |_| None,
+            )
+            .expect("readings");
+            assert!(entry_names(&spool_dir).is_empty());
+            streamed_bytes(&found, &scratch.0.join("out"))
+        };
+        assert_eq!(
+            run_case(true, &format!("spool_fail_{remove}")),
+            run_case(false, &format!("mem_fail_{remove}")),
+            "failed reading removing {remove}"
+        );
+    }
+
+    // 3. Entry twice at one condition: activity twice in EM pool (after
+    // spooling) and activity twice in channels pool.
+    for duplicate_channels in [false, true] {
+        let hooks = Fixed::of(&["rest"], &["cycling"]);
+        let run_case = |use_spool: bool, label: &str| -> Vec<Vec<u8>> {
+            let scratch = Scratch::new(label);
+            let results = scratch.0.join("results");
+            let ch_results = scratch.0.join("channel_results");
+            let spool_dir = scratch.0.join("spool");
+            std::fs::create_dir_all(&spool_dir).expect("spool dir");
+            let spool = Spool::new(spool_dir.clone());
+            let found = write_readings(
+                Target {
+                    given,
+                    hooks: Some(&hooks),
+                    tech: &tech,
+                    checks: &checks,
+                    children: &children,
+                    spool: use_spool.then_some(&spool),
+                },
+                |mut entries| {
+                    if !duplicate_channels {
+                        let extra = Entry {
+                            id: format!("{}_again", entries[1].id),
+                            ..entries[1].clone()
+                        };
+                        entries.push(extra);
+                    }
+                    Pool {
+                        planned: pool_of(&entries, "pool", &results),
+                        results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                        cells: &given.cells,
+                        identity: "pool".to_string(),
+                        entries,
+                    }
+                },
+                |mut entries| -> ChannelPool<'_> {
+                    if duplicate_channels {
+                        let extra = Entry {
+                            id: format!("{}_again", entries[0].id),
+                            ..entries[0].clone()
+                        };
+                        entries.push(extra);
+                    }
+                    let planned = pool_of(&entries, "channels", &ch_results);
+                    Some(Box::new(move || {
+                        Ok(Pool {
+                            planned,
+                            results: Results::new(vec![ch_results], Vec::new(), &[]),
+                            cells: &given.cells,
+                            identity: "channels".to_string(),
+                            entries,
+                        })
+                    }))
+                },
+            )
+            .expect("readings");
+            assert!(entry_names(&spool_dir).is_empty());
+            streamed_bytes(&found, &scratch.0.join("out"))
+        };
+        assert_eq!(
+            run_case(true, &format!("spool_twice_{duplicate_channels}")),
+            run_case(false, &format!("mem_twice_{duplicate_channels}")),
+            "duplicate entry (channels={duplicate_channels})"
+        );
+    }
+
+    // 4. Failed channels pool with a clean EM pool (hot carrier check keeps
+    // its length-prefixed pool part and records the channels failure).
+    {
+        let hooks = Fixed::of(&["rest"], &["cycling"]);
+        let scratch = Scratch::new("spool_ch_fail");
+        let results = scratch.0.join("results");
+        let spool_dir = scratch.0.join("spool");
+        std::fs::create_dir_all(&spool_dir).expect("spool dir");
+        let spool = Spool::new(spool_dir.clone());
+        let expected = readings_with(
+            given,
+            Some(&hooks),
+            &Scratch::new("mem_ch_fail"),
+            false,
+            "channels",
+            &children,
+        )
+        .expect("in-memory readings");
+        let spooled = write_readings(
+            Target {
+                given,
+                hooks: Some(&hooks),
+                tech: &tech,
+                checks: &checks,
+                children: &children,
+                spool: Some(&spool),
+            },
+            |entries| Pool {
+                planned: pool_of(&entries, "pool", &results),
+                results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                cells: &given.cells,
+                identity: "pool".to_string(),
+                entries,
+            },
+            |_| None,
+        )
+        .expect("spooled readings");
+        assert!(entry_names(&spool_dir).is_empty());
+        assert_eq!(streamed_bytes(&spooled, &scratch.0.join("out")), expected);
+    }
+
+    // 5. Unread pool (no spec): creates zero spools and matches in-memory.
+    {
+        let scratch = Scratch::new("spool_no_spec");
+        let spool_dir = scratch.0.join("spool");
+        std::fs::create_dir_all(&spool_dir).expect("spool dir");
+        let spool = Spool::new(spool_dir.clone());
+        let expected =
+            readings_of(given, None, &Scratch::new("mem_no_spec"), true, "channels").expect("mem");
+        let spooled = write_readings(
+            Target {
+                given,
+                hooks: None,
+                tech: &tech,
+                checks: &checks,
+                children: &children,
+                spool: Some(&spool),
+            },
+            |_| panic!("pool not read"),
+            |_| panic!("channels not read"),
+        )
+        .expect("spooled");
+        assert_eq!(spool.created_count(), 0);
+        assert!(entry_names(&spool_dir).is_empty());
+        assert_eq!(streamed_bytes(&spooled, &scratch.0.join("out")), expected);
+    }
+}
+
+/// Goes through `run`'s own path (`run_with` and `run`) to verify that:
+/// - the three waveform sequences (`currents`, `cycled_voltages`, `channels`)
+///   are file-backed (`is_spooled`) while DC-only sequences (`held_currents`,
+///   `held_voltages`) and surrounding pieces stay in memory (failing if `run`
+///   stops spooling);
+/// - anonymous spools leave no named file in the output directory even while
+///   live;
+/// - spools are created lazily only for sequences a requested check reads, so
+///   a missing channel manifest wins over a missing output directory when no
+///   EM sequence needs spooling, while requesting a spooled sequence into a
+///   missing output directory fails when creating the spool file;
+/// - failing mid-EM, mid-channels, or during output writing leaves no spool
+///   files on disk.
+#[test]
+fn run_spools_large_sequences_anonymously() {
+    // 1. Observe every check's `Written` pieces directly through `run`'s path.
+    let observed_prog = Program::new("spool_run_observe");
+    let out_dir = observed_prog.at("out");
+    let mut seen: BTreeMap<String, (Vec<bool>, Option<bool>)> = BTreeMap::new();
+    let ran = run_with(
+        &observed_prog.argv,
+        |_| {
+            Ok(Some(
+                Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
+            ))
+        },
+        |check, written| {
+            // While `written` holds open anonymous spool handles, no named
+            // spool files exist in `out/`.
+            assert!(
+                entry_names(&out_dir)
+                    .iter()
+                    .all(|name| name.ends_with(".binpb")),
+                "unexpected entries in out/ while writing {check}: {:?}",
+                entry_names(&out_dir)
+            );
+            assert!(!written.base.is_spooled(), "{check} base");
+            assert!(!written.children.is_spooled(), "{check} children");
+            assert!(!written.part.tail.is_spooled(), "{check} tail");
+            let head: Vec<bool> = written
+                .part
+                .head
+                .iter()
+                .map(|piece| piece.is_spooled())
+                .collect();
+            let channels = written.channels.as_ref().map(|piece| piece.is_spooled());
+            seen.insert(check.to_string(), (head, channels));
+        },
+    );
+    assert_eq!(ran, Ok(Ok(())));
+    assert_eq!(seen.len(), READERS.len());
+    // `head[0]` is always `read = true` (in memory).
+    for check in [
+        "electromigration",
+        "preferred_resistor_currents",
+        "resistor_currents",
+    ] {
+        // `[read (mem), currents (spooled)]`
+        assert_eq!(seen[check], (vec![false, true], None), "{check}");
+    }
+    for check in ["diode_bias", "high_voltage_wells", "voltages"] {
+        // `[read (mem), held_voltages (mem), cycled_voltages (spooled)]`
+        assert_eq!(seen[check], (vec![false, false, true], None), "{check}");
+    }
+    for check in ["narrow_poly", "poly_currents"] {
+        // `[read (mem), held_currents (mem)]`
+        assert_eq!(seen[check], (vec![false, false], None), "{check}");
+    }
+    // `hot_carriers`: `[read (mem), held_currents (mem), held_voltages (mem)]`
+    // plus spooled `channels`.
+    assert_eq!(
+        seen["hot_carriers"],
+        (vec![false, false, false], Some(true)),
+        "hot_carriers"
+    );
+
+    // 2. Direct `pub fn run` writes only the nine declared outputs.
+    let good = Program::new("spool_run_ok");
+    let _ = good.written();
+    let mut expected_names: Vec<String> = READERS
+        .iter()
+        .map(|(check, _)| format!("{check}.binpb"))
+        .collect();
+    expected_names.sort();
+    assert_eq!(entry_names(&good.at("out")), expected_names);
+
+    // 3. Lazy spool creation & unused sequences: requesting `hot_carriers`
+    // alone with a missing channel manifest and a non-existent output
+    // directory reports the missing channel manifest (never touching disk for
+    // unused EM spools or for channels before the manifest is read).
+    let mut lazy = Program::new("spool_run_lazy_manifest");
+    std::fs::remove_file(lazy.at("channels.binpb")).expect("remove channel manifest");
+    lazy.argv.retain(|arg| !arg.starts_with("--readings="));
+    let missing_out = lazy.at("no_such_out/hot_carriers.binpb");
+    lazy.argv
+        .push(format!("--readings=hot_carriers={}", missing_out.display()));
+    let (ran, _) = lazy.run();
+    let Ok(Err(Fault::Io(words))) = ran else {
+        panic!("expected missing channel manifest Io error, got {ran:?}");
+    };
+    let expected_prefix = format!("{}: ", lazy.at("channels.binpb").display());
+    assert!(words.starts_with(&expected_prefix), "{words}");
+
+    // Conversely, requesting `electromigration` into a non-existent output
+    // directory fails when `pub fn run` tries to create the anonymous currents
+    // spool file (naming `.ledare_spool.`, not `electromigration.binpb`).
+    let mut bad_dir = Program::new("spool_run_bad_dir");
+    bad_dir.argv.retain(|arg| !arg.starts_with("--readings="));
+    let bad_em = bad_dir.at("no_such_out/electromigration.binpb");
+    bad_dir
+        .argv
+        .push(format!("--readings=electromigration={}", bad_em.display()));
+    let (ran, _) = bad_dir.run();
+    let Ok(Err(Fault::Io(words))) = ran else {
+        panic!("expected spool dir Io error, got {ran:?}");
+    };
+    assert!(
+        words.contains(&bad_dir.at("no_such_out").display().to_string()),
+        "{words}"
+    );
+    assert!(words.contains(".ledare_spool."), "{words}");
+
+    // 4. Failure mid-EM-pool after entry 0 already spooled to `currents`:
+    // entry 1 (`cycling`) requires stress readback with no coefficients,
+    // failing the action and leaving `out/` empty.
+    let fail_em = Program::new("spool_run_fail_em");
+    {
+        let path = fail_em.at("manifest.binpb");
+        let mut plan =
+            Preparation::decode_from_slice(&std::fs::read(&path).expect("manifest")).expect("plan");
+        plan.invocations[1].sessions[0].read_back = "show".to_string();
+        std::fs::write(&path, plan.encode_to_vec()).expect("write manifest");
+    }
+    let (ran, files) = fail_em.run();
+    assert!(matches!(ran, Ok(Err(Fault::Io(_)))), "{ran:?}");
+    assert_eq!(files, vec![None; 9]);
+    assert!(entry_names(&fail_em.at("out")).is_empty());
+
+    // 5. Failure mid-channels-pool after EM spools and a first channel entry
+    // have been spooled: `out/` stays empty.
+    let fail_ch = Program::new("spool_run_fail_ch");
+    let two_hooks = Fixed::of(&["rest"], &["cycling", "switching"]);
+    let found_conditions =
+        conditions(&fail_ch.given, Some(&two_hooks), || fail_ch.given.tech()).expect("conditions");
+    let em_manifest = pool_of(
+        &catalog(Some(&two_hooks), &found_conditions),
+        &fail_ch.given.identity(Kind::ELECTROMIGRATION),
+        &fail_ch.at("results"),
+    );
+    std::fs::write(fail_ch.at("manifest.binpb"), em_manifest.encode_to_vec()).expect("em plan");
+    let mut ch_manifest = pool_of(
+        &crate::channels_plan::catalog(Some(&two_hooks), &found_conditions),
+        &fail_ch.given.identity(Kind::CHANNELS),
+        &fail_ch.at("channel_results"),
+    );
+    ch_manifest.invocations[1].sessions[0].read_back = "show".to_string();
+    std::fs::write(fail_ch.at("channels.binpb"), ch_manifest.encode_to_vec()).expect("ch plan");
+    let ran = run(&fail_ch.argv, |_| {
+        Ok(Some(
+            Box::new(Fixed::of(&["rest"], &["cycling", "switching"]))
+                as Box<dyn signoff_measure::hooks::HooksSource>,
+        ))
+    });
+    assert!(matches!(ran, Ok(Err(Fault::Io(_)))), "{ran:?}");
+    assert!(entry_names(&fail_ch.at("out")).is_empty());
+
+    // 6. Failure while writing the second declared output file leaves no
+    // spool files in `out/`.
+    let mut fail_write = Program::new("spool_run_fail_write");
+    let bad_path = fail_write.at("out/no_such_dir/electromigration.binpb");
+    let second = fail_write
+        .argv
+        .iter_mut()
+        .find(|arg| arg.starts_with("--readings=electromigration="))
+        .expect("electromigration flag");
+    *second = format!("--readings=electromigration={}", bad_path.display());
+    let (ran, _) = fail_write.run();
+    assert!(matches!(ran, Ok(Err(Fault::Io(_)))), "{ran:?}");
+    assert_eq!(
+        entry_names(&fail_write.at("out")),
+        vec!["diode_bias.binpb".to_string()]
     );
 }
