@@ -5,7 +5,13 @@ syntax = "proto3";
 
 package ledare.sim;
 
-// What the kernel reads and writes.
+// What the kernel reads and writes: a session's request, and its result,
+// a directory of its own (ledare/sim/solver), which holds a SessionResult,
+// `session.binpb`, of the request's digest and its text outputs, and each
+// plot's Arrow file beside it, its output's name with `.raw` replaced by
+// `.arrow`, which the crate `waveforms_write` writes and `waveforms_read`
+// reads (proposals/arrow_waveforms.md, "Results"). No plot is a message
+// here.
 //
 // To tell the rest of Ledare something about a session that the solver
 // doesn't need, put it in the session's plan, which no solver action reads:
@@ -41,19 +47,23 @@ message Output {
   // Of a binary raw plot: the beginning of its plot's name, in lower case.
   string plot_prefix = 2;
   // A text file, which a command's output sent there writes, which the
-  // kernel returns as it is, where it is UTF-8, as ngspice prints what it
-  // reads back of its instances (ledare/sim/readback.py); its plot_prefix
-  // is "". Otherwise a binary raw plot, which the kernel validates and
-  // normalizes.
+  // kernel keeps in the session's SessionResult as it is, where it is UTF-8,
+  // as ngspice prints what it reads back of its instances
+  // (ledare/sim/readback.py); its plot_prefix is "". Otherwise a binary raw
+  // plot, whose name ends with `.raw`, which the kernel checks and writes as
+  // an Arrow file of the session's directory.
   bool text = 3;
 }
 
+// A text output of a session.
 message Waveform {
   string name = 1;
-  // A raw plot's bytes, normalized, or a text output's, as ngspice wrote it.
+  // Its bytes, as ngspice wrote them.
   bytes raw = 2;
 }
 
+// A session's `session.binpb`: its request's digest, and its text outputs in
+// the request's order, each by its name. Its plots are files beside it.
 message SessionResult {
   string request_digest = 1;
   repeated Waveform waveforms = 2;

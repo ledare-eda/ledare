@@ -6,10 +6,14 @@ runfiles', as an action runs it (`tool_files`). Every solver action runs the
 kernel alone (ledare/spec/simulation.bzl), so a file or repository that
 enters them reruns every simulation of every block. The kernel is a Rust
 binary, which holds what it links (prost, sha2, rules_rust's runfiles
-library, the code generated from session.proto and Rust's standard
-library) in its bytes, not its runfiles: an upgrade of one of them, or of
-rustc, changes the binary and reruns every simulation too, which no list
-here can show."""
+library, the code generated from session.proto, the writer of plots' Arrow
+files, `waveforms_write`, with the 25 crates of `@arrow_crates` that it
+links, and Rust's standard library) in its bytes, not its runfiles: an
+upgrade of one of them, or of rustc, changes the binary and reruns every
+simulation too, which no list of files can show. What it must not link is
+the reader's: `waveforms_read`, the map (`memmap2`) and the decoder, so
+that an edit of the reader reruns no simulation; the kernel's dependencies
+(`kernel_deps`, a query of the build's graph) are held to that."""
 
 from __future__ import annotations
 
@@ -34,12 +38,22 @@ _EXTERNAL = {
 }
 
 
-def _files() -> list[str]:
+# What the kernel never links: the reader of plots' Arrow files and its map,
+# whose edit would rerun every simulation (decisions/netlists_and_simulation.md,
+# "ngspice's raw plots are read by the solver's kernel, ...").
+_UNLINKED = ("//ledare/sim/waveforms:reader", "memmap2")
+
+
+def _runfile(path: str) -> str:
     files = runfiles.Create()
-    path = files.Rlocation("_main/ledare/sim/kernel_closure.txt") if files else None
-    if path is None:
-        raise FileNotFoundError("the kernel's files are not in the runfiles")
-    return Path(path).read_text().split()
+    found = files.Rlocation(path) if files else None
+    if found is None:
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    return Path(found).read_text()
+
+
+def _files() -> list[str]:
+    return _runfile("_main/ledare/sim/kernel_closure.txt").split()
 
 
 class KernelClosureTest(unittest.TestCase):
@@ -59,6 +73,14 @@ class KernelClosureTest(unittest.TestCase):
         )
         self.assertEqual(own, _OWN, message)
         self.assertEqual(external, _EXTERNAL, message)
+
+    def test_the_kernel_links_the_writer_and_no_reader(self) -> None:
+        """The kernel's dependencies hold the writer of plots' Arrow files
+        and none of the reader's: neither the reader nor its map."""
+        deps = _runfile("_main/ledare/sim/kernel_deps").split()
+        self.assertIn("//ledare/sim/waveforms:writer", deps)
+        for unlinked in _UNLINKED:
+            self.assertEqual([d for d in deps if unlinked in d], [], unlinked)
 
 
 if __name__ == "__main__":

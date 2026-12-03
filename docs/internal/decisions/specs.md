@@ -1787,8 +1787,8 @@ Sibling limits from multiple lines of one `each(...)` expectation that share
 identical bounds on one field and axis collapse into one sibling line. The call
 is the protocol's `Show`, beside plan, advance and extract, made by the view's
 rule (`_view_figures`) from the pool's last plan, first round, simulated stages'
-plans (`RunnerPoolInfo.plans`), results (decoded with `raw_plot` as `extract`
-decodes them) and extractions, of a type whose description says that it shows,
+plans (`RunnerPoolInfo.plans`), results (each plot read from its Arrow file
+and decoded as `extract` decodes it) and extractions, of a type whose description says that it shows,
 so that building a check runs nothing more and no simulation reruns; a type
 without `show` describes itself as before. A curve's `kind` (`CurveKind`: line
 by default, `POINTS` for discrete samples) lets a figure draw discrete
@@ -1916,10 +1916,11 @@ runfiles only when `cell_devices` is omitted and
 An advance's or extraction's request holds the last stage's decoded results
 (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`, `output_noise`,
 `input_noise` and required `ground`), which the runner decodes from each
-analysis's raw plot with `raw_plot` given the fixture's nets, ground, voltage
-sources and the stage's planned probes
-(`spec_decode::results::simulation_result`) after taking each analysis's bytes
-from the session's result by the seed and index that the planned session names,
+analysis's plot, its Arrow file in the session's result, given the fixture's
+nets, ground, voltage sources and the stage's planned probes
+(`spec_decode::results::simulation_result`), reading the vectors that it
+decodes alone, the plot named by the seed and index that the planned session
+names,
 and `measurement_type.Result` converts each requested series to a read-only
 NumPy array lazily on read (requiring `ground` with no fallback); the program
 checks the result as a bench's reading is checked: a message of the type's
@@ -5046,9 +5047,10 @@ it read back of each finger's stress is held to the estimate, by the
 coefficients that `ledare/spec/dut` writes, as `preparation.check_read_back`
 holds a call's alone, by the same check (`readback.rs`, which the sign-off
 checks' reading calls too and preparation.py through `ledare.spec._readback`, in
-the words of the Python check that it replaced), and after each analysis's raw
-plot is decoded with `raw_plot` (`spec_decode`: `results.rs` and `lookup.rs`) by
-the fixture's nets, ground, voltage sources and the stage's planned probes
+the words of the Python check that it replaced), and after each analysis's plot,
+its Arrow file of the session's result, is decoded (`spec_decode`: `results.rs`
+and `lookup.rs`, through `waveforms_read`) by the fixture's nets, ground,
+voltage sources and the stage's planned probes
 (`--plans`, from each simulated round's uncompiled `<type>_plans.binpb`, keeping
 the lookup out of every plan and first-round call); a session that fails either
 fails an advance's round, as a sign-off check's pool's planning fails, and
@@ -5058,11 +5060,13 @@ many open files or an I/O error, or anything but a file in its place, fails the
 action wherever it is read, as block.py's `raise_transient` fails dut's, so that
 Bazel caches no refusal of the machine's.** A result missing, of another
 request, that doesn't decode, or that lacks an expected vector, plot prefix or
-resolvable probe is the data's, a refusal (`Unread::Data` of results.rs). A
-type's program reads neither a PDK's coefficients nor ngspice's raw plots ("A
+resolvable probe is the data's, a refusal (`Unread::Data` of results.rs), in
+words that name no path of a plot, so that a report that records it is the same
+wherever it is made; a plot's file that won't open or map is the machine's. A
+type's program reads neither a PDK's coefficients nor a session's plots ("A
 measurement type is a program of its own, ..."), so both checks and decoding are
-the runner's; the spec views' curves (`ledare/view/spec/curves.rs`) still read
-raw plot bytes directly via `results::raw_analyses`. *Rejected:* the read-back
+the runner's; the spec views' curves (`ledare/view/spec/curves.rs`) read each
+analysis's plot directly via `results::analysis_plots`. *Rejected:* the read-back
 held in a Python program of the framework's beside the types' (a Python start
 each round, for arithmetic); held after the extraction (a type would read
 results that its netlist's stress didn't give).
@@ -5245,8 +5249,9 @@ the models that its session takes, holds each session to what ngspice read back
 of Ledare's estimate of each finger's stress, by the PDK's coefficients, as the
 pool holds it before a measurement reads it, through the pool's own check
 (`preparation.check_read_back`), of every seed that the session simulated,
-decodes each simulation's raw plots through `decode.simulation_result` (the
-runner's Rust decoder, given the call's fixture and planned probes), the one way
+decodes each simulation's plots, the session's files that the kernel wrote in a
+directory of the call's own, through `decode.simulation_result` (the runner's
+Rust decoder, given the call's fixture and planned probes), the one way
 that a call is simulated in process, which Ledare's tests share
 (ledare/spec/measurements/framework/sessions.py), and extracts its result with
 another, or gives the error that the type, deck compiler or decoder gives; of a

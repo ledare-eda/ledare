@@ -17,6 +17,7 @@ program's Rust binaries (`placed_rows_testing.stick_placed`)."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
@@ -282,13 +283,15 @@ class ExtractedTest(unittest.TestCase):
             condition,
         )
         ngspice, environment = kernel.ngspice()
-        result = kernel.execute(
-            planned.request,
-            pdk_lib.models_root(self.pdk),
-            ngspice,
-            environment,
-            timeout=300,
-        )
+        with tempfile.TemporaryDirectory() as directory:
+            result = kernel.execute(
+                planned.request,
+                pdk_lib.models_root(self.pdk),
+                ngspice,
+                environment,
+                timeout=300,
+                directory=Path(directory),
+            )
         listing = next(w.raw for w in result.waveforms if w.name == "0_devices.show")
         listed = [
             device

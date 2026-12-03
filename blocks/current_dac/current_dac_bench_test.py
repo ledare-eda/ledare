@@ -11,7 +11,9 @@ measurements/code_transition_test.py)."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -147,17 +149,18 @@ class BenchTest(unittest.TestCase):
             assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
             (compiled_sim,) = compiled_resp.planned.simulations
             ngspice, environment = kernel.ngspice()
-            with self.subTest(pdk=name):
-                raw = kernel.execute(
+            with self.subTest(pdk=name), tempfile.TemporaryDirectory() as directory:
+                kernel.execute(
                     compiled_sim.request,
                     pdk_lib.models_root(dac.pdk),
                     ngspice,
                     environment,
                     timeout=120,
+                    directory=Path(directory),
                 )
                 decoded = simulation_result(
                     compiled_sim.session,
-                    raw,
+                    Path(directory),
                     fixture_msg,
                     planned.compile_inputs.pdk,
                     compiled_sim.probes,

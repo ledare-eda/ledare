@@ -1643,7 +1643,11 @@ read or write the file, and binary, named `.binpb`, where only programs do.**
 Parameters, requirements, sweeps, PDK descriptors and sign-off files, goldens,
 and spec and sweep reports are text; check reports are binary, with text copies
 in the tests' outputs; cells, circuits, drawings, the PDK files that programs
-load, and simulation plans, requests and results are binary. GDS, SPICE
+load, and simulation plans, requests and a session's results but its plots are
+binary; a simulated plot, a series of numbers that a program reads a part of,
+is an Arrow IPC file, `.arrow`, beside its session's protobuf
+(netlists_and_simulation.md, "A simulated series is an Arrow IPC file, ...").
+GDS, SPICE
 netlists, rendered PNGs and markdown tables, which other tools and people read,
 keep their own formats, and so does a block's stick diagram, `<block>.stk`,
 which people and agents read and write and Stick's front end types and checks

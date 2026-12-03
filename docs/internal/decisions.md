@@ -158,7 +158,14 @@ data that calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict
 scope, ..." and "Optimizers live outside generators".
 
 **Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where people
-read or write the file, and binary, named `.binpb`, where only programs do.
+read or write the file, and binary, named `.binpb`, where only programs do. A
+series of numbers that a program reads a part of is an Arrow IPC file, named
+`.arrow`, which a protobuf names: a simulated plot, a file of its session's
+directory beside the session's protobuf, which the request's output names; the
+solver writes it a batch of points at a time and a reader maps it and reads the
+columns that it needs, copying none, where a protobuf is decoded whole, and
+other tools read it, where a format of Ledare's own would be its alone. Nothing
+else of Ledare's is an Arrow file.
 Block parameters and requirements use protobuf editions, so that a field can be
 required or have a default, where proto3 reads an unset number as 0; the
 framework's own protos stay proto3. A PDK's files reach programs compiled to
@@ -172,7 +179,9 @@ file, `<block>.schi`, in Python's syntax, which its front end reads.
 [Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
 protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
-[stick diagrams](decisions/routing.md#stick-diagrams).
+[stick diagrams](decisions/routing.md#stick-diagrams);
+[plots](decisions/netlists_and_simulation.md#the-simulator), "A simulated series
+is an Arrow IPC file, ...".
 
 <a id="third-party-translations"></a>
 

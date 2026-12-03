@@ -51,11 +51,22 @@ tool_files(
     tool = "//ledare/sim/solver:kernel",
 )
 
+# The kernel's dependencies in the build's graph, which hold the writer of
+# plots' Arrow files and none of the reader's (kernel_closure_test).
+genquery(
+    name = "kernel_deps",
+    expression = "deps(//ledare/sim/solver:kernel)",
+    scope = ["//ledare/sim/solver:kernel"],
+)
+
 py_test(
     name = "kernel_closure_test",
     size = "small",
     srcs = ["kernel_closure_test.py"],
-    data = [":kernel_closure"],
+    data = [
+        ":kernel_closure",
+        ":kernel_deps",
+    ],
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
