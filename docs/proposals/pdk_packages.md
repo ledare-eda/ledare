@@ -1291,7 +1291,8 @@ step 3 has write a session's directory where its caller says:
 
 The sweeps proposal kept them in process for now (its decision 3). At step 6
 they run the PDK's two programs, compile and then solve, as processes, through
-one helper in `kernel.execute`'s place.
+`kernel.execute`, which becomes a thin adapter over them
+([In-process callers](#in-process-callers)).
 
 ### Estimates
 
@@ -1487,14 +1488,17 @@ Steps 4 to 6 are written on Arrow's results.
 ## Step 6 in detail
 
 Step 5's design of step 6, on arrow_waveforms.md's results as they landed (#74
-and #79), from the code at main `93c8a1c2b`. Nothing was built or prototyped,
-and each count is `rg`'s over the tracked files at that commit. A format is
-sketched as protobuf messages, numbered for the sketch, which step 6 writes into
-`.proto` files; a field that keeps today's says where it was. Of what shares a
-session, this designs the interface alone: the ngspice simulator's compile
-program groups a stage's simulations as the merge tool groups its requests today
-([The user's decisions](#the-users-decisions), 18), so that step 6 can hold each
-stage's sessions' members, its decks and its decoded results to what they were.
+and #79), from the code at main `93c8a1c2b`, revised after the review of
+`ec64bde75`. Nothing was built or prototyped, and each count is `rg`'s over the
+tracked files at that commit. A format is sketched as protobuf messages,
+numbered for the sketch, which step 6 writes into `.proto` files; a field that
+keeps today's says where it was. Of what shares a session, this designs the
+interface alone: the ngspice simulator's compile program groups a stage's
+simulations as the merge tool groups its requests today, by the same keys and in
+the same order ([The user's decisions](#the-users-decisions), 18), so that step
+6 can hold each stage's sessions' members, its decks and its decoded results to
+what they were. Step 6 is as small as holds its gate: what can come later
+without breaking a format is [left for later](#left-for-later).
 
 ### A stage's actions
 
@@ -1504,76 +1508,165 @@ stage's sessions' members, its decks and its decoded results to what they were.
 | A sign-off check's, and the symmetry calibration's | `LedarePlan`, the planner, which compiles in its own process (`Compiler` in `ledare/signoff/measure/prepared.rs`); `LedareMerge`; `LedareSimulate` | `LedarePlan`, the planner, its plan and simulations; `LedareCompile`; `LedareSimulate` |
 
 `LedareCompile` runs the PDK's compile program, one action a stage, as
-`LedareMerge` is one today, in the round's rule, which takes the program from
-its PDK's `PdkInfo` as it takes the solve program from step 4 on. It takes the
-place of the deck compilation of a spec's types, of a sign-off planner's own,
-and of the merge. A round whose previous plan is complete, which the planning
-tool copies (`ledare/spec/merge/copy.rs`), writes an empty file of simulations
-where it writes an empty directory of requests today, and its compile action
-writes no request.
+`LedareMerge` is one today, in the round's rule, which takes the program and its
+files from its PDK's `PdkInfo` as it takes the solve program from step 4 on. It
+takes the place of the deck compilation of a spec's types, of a sign-off
+planner's own, and of the merge.
+
+- **A round whose previous plan is complete,** which the planning tool copies
+  (`ledare/spec/merge/copy.rs`), writes an empty file of simulations where it
+  writes an empty directory of requests today. Its compile action writes an
+  empty index, no request, and the state that it was given.
+- **The last round,** which reads the pool's last results and plans nothing,
+  runs no compile action, as Bazel declares no solver for it today (`_planned`
+  in `ledare/spec/simulation.bzl`). Its planning refuses it where an invocation
+  isn't complete, as `gather` (`ledare/spec/runner/rounds.rs`) and the sign-off
+  planners' `last_stage` (`ledare/signoff/measure/prepared.rs`) refuse it today.
+  An invocation that plans a step isn't complete, so that rule also holds that
+  the last round writes no simulation, which today's rule checks of its
+  requests.
 
 ### The compile program's batch interface
 
 ```text
 <compile program> <the simulator's own arguments, from PdkInfo>
-    --simulations=<pool>/simulations_<stage>.binpb
-    [--previous=<pool>/compiled_<stage - 1>.binpb]
-    --compiled=<pool>/compiled_<stage>.binpb
-    --requests=<set>=<pool>/<set>_requests_<stage>    (each of the simulator's sets)
-    --plots=<pool>/plots_<stage>
+    --simulations=<pool>/simulations_<n>.binpb
+    --stage=<n>
+    [--state=<pool>/compile_state_<n - 1>.binpb]
+    --compiled=<pool>/compiled_<n>.binpb
+    --next-state=<pool>/compile_state_<n>.binpb
+    --requests=<set>=<pool>/<set>_requests_<n>    (each set, in the simulator's order)
+    --plots=<pool>/plots_<n>
 ```
 
-- **What it reads.** The stage's simulations in Ledare's format
-  ([The simulations' format](#the-simulations-format)); of each stage after the
-  first, the index that the stage before's compile action wrote, `--previous`,
-  whose number of stages is this stage's, 0 without it; and its own
-  configuration, the files and the arguments that `PdkInfo.simulator` names, of
-  the ngspice simulator what the descriptor's `Simulation` holds today, its cell
-  devices and its estimates' coefficients. Nothing else, so that its action's
-  key is those and its program.
+- **What it reads.**
+
+  - The stage's simulations in Ledare's format
+    ([The simulations' format](#the-simulations-format)), and the stage's
+    number, which its index records.
+  - Of each stage after the first, the state that the stage before's compile
+    action wrote, `--state`: its own record, which Ledare reads nothing of
+    ([The index](#the-index)).
+  - Its configuration: the arguments and the files that `PdkInfo.simulator`
+    names for it, each file a `File` that `LedareCompile` declares as an input,
+    so that a remote worker has each file that it reads. It reads no other path,
+    no runfile of a PDK's and no file found by a name. Of the ngspice simulator,
+    the files are:
+    - the PDK's compiled descriptor, of which the deck's generation reads today
+      the MOSFET classes' cells (`class_cells` in
+      `ledare/sim/compile/stress.rs`), the diode, resistor and capacitor
+      classes, each resistor class's thermal noise among them (`pdk_diodes` and
+      `check_noise_resistors` in `ledare/sim/compile/deck.rs`, and
+      `spice_writer.rs`), and the source and drain geometry (`source_drain` in
+      `spice_writer.rs`);
+    - the facts about the PDK's cells and cards, `mosfet_form`, `length_unit_m`,
+      `SpiceGeometry`, `DiodeSpice`, `mosfet_parameters` and
+      `mosfet_parallel_param`, the configuration that it shares with the netgen
+      LVS ([What stays in the descriptor](#what-stays-in-the-descriptor));
+    - its own configuration, the rest of today's `Simulation`, and the cell
+      devices;
+    - its estimates' coefficients, of each mismatch and of the stress;
+    - the simulator's facts
+      ([What planning reads of the simulator](#what-planning-reads-of-the-simulator)),
+      from which it takes the samples of a session, so that planning and
+      compiling read one figure.
+
+  So its action's key is these, the simulations, the state and its program. An
+  edit of any of them reruns the compile actions, and a simulation only where a
+  request's bytes change.
+
 - **What it writes.**
-  - The stage's index, `--compiled` ([The index](#the-index)): of each
-    simulation, in the order of the simulations' file, where its results will
-    be, or why it doesn't compile; and every earlier stage's, carried on from
-    `--previous`.
+
+  - The stage's index, `--compiled` ([The index](#the-index)): the members of
+    the stage's simulations, and of each simulation, in the order of the
+    simulations' file, its member and its outputs' names.
+  - Its state, `--next-state`, which the pool's next compile action reads, and
+    no reader and no solver action.
   - Each session's request, in the directory of the set of models that it
     simulates with, as `<session>.binpb`: the simulator's own protobuf, which
     Ledare doesn't decode, whose name `<session>` is the SHA-256 of its bytes in
     lower-case hex, as the merge names one today (`digest` in
     `ledare/spec/merge/lib.rs`), so that a session and its solver action are
-    named by their request's content.
+    named by their request's content. The name names files and orders nothing
+    (below).
   - Of each session that writes plots, an empty marker of each plot's Arrow
     file, `<plots>/<session>/<file>.arrow`, by which the solver's template
     declares its outputs. Today's marker names the output, `<name>.raw`, which
     the template turns into `<name>.arrow` (`_solve`); step 6's names the file.
   - Each directory that it is given, though it holds nothing.
+
 - **What fails it.** A simulation that doesn't compile, as one that drives a
-  source that its fixture lacks, is recorded in the index as that simulation's
-  error, in the compile program's words, as `compile_protocol.rs` records a
-  call's today (`Response.error`), and the spec runner refuses the call with it
-  and a sign-off planner fails with it, as each does today. A file that isn't
-  what the interface says, or a set that the simulator doesn't have, fails the
-  action, exit 1, with words on stderr.
+  source that its fixture lacks, fails the action, exit 1. The program first
+  prints on stderr the error of every simulation that doesn't compile, in its
+  own words, each naming the simulation's invocation and position. A file that
+  isn't what the interface says, or a set that the simulator doesn't have, fails
+  it alike. Bazel keeps no output of a failed action, so no solver action starts
+  on a stage of which one simulation failed, and no later round, planner or
+  reader meets an index with a simulation missing or an error in it. A call's
+  failure ends where it ends today:
+
+  - a spec check's round fails with every failing call's error, where today the
+    deck compiler gives the call's `Response.error` (`compile_one_response` in
+    `ledare/spec/measurements/framework/compile_protocol.rs`), which `gather`
+    collects and fails the round with;
+  - a sign-off pool's round fails with the compile program's words, where its
+    planner fails with the compiler's today (`plan_stage` in
+    `ledare/signoff/measure/prepared.rs`).
+
+- **Who holds each batch.** The compile action holds each simulation of each
+  stage but the last, all or none. The last round's planning holds that it plans
+  nothing, as above. Each reader of an index holds that each simulation that a
+  plan names is in its stage's index, with its member there, and refuses a lack
+  as the data's error, as it refuses a missing result today. A call that
+  completes plans no simulation, and the stages whose results it read were
+  compiled whole.
+
 - **Bytes.** What it writes is a function of its inputs' bytes, whatever the
-  directories' paths, so that a second build of a stage writes the same requests
-  and the same index.
+  directories' paths, so that a second build of a stage writes the same
+  requests, index and state.
+
 - **One CPU,** as every action that declares no more
   ([decisions.md](../internal/decisions.md#specs-and-simulation), "Every Bazel
   action and test uses one CPU unless it declares more.").
-- **What it decides.** Which simulations share a session, which set each
-  simulates with, and whether a request that an earlier stage simulated is
-  simulated again. The ngspice simulator's compile program decides each as
-  today: the sessions by the merge's comparison of the decks' marked regions
-  (`key`, `sessions` and `combined_request` in `ledare/spec/merge/lib.rs`), the
-  set by the condition's mismatch (`SimulatorConfig.mismatch_models` in
-  `ledare/sim/compile/adapt.rs`), and a request of an earlier stage's as not
-  simulated again but found in that stage's session, which its own record in the
-  index carries ([The index](#the-index)) where `Preparation.seen_requests`,
-  `seen_mismatch_requests` and `combined` carry it today. A simulator of another
-  kind may give each simulation a session of its own and simulate a request
-  again: a solver action of a request that an earlier stage simulated with the
-  same models is a cache hit, keyed by content, so that costs a stage's
-  directory a session and no simulation.
+
+- **What it decides:** which simulations are one member, which members share a
+  session and in what order, which set each simulates with, and whether a member
+  that an earlier stage simulated is simulated again. The ngspice simulator's
+  compile program decides each as today's code does, in today's order:
+
+  - **A member** is a request as the deck compiler lowers a simulation to it
+    today, `SessionRequest`'s deck, `.spiceinit` and outputs, which the program
+    keeps and writes nowhere, with the set that it simulates with. It is keyed
+    by both, the request's SHA-256 and the set, as the merge keys a request by
+    its digest and its models today (`digest`, and `named` in `merge`).
+    Simulations of one key are one member: those of several invocations that are
+    alike, and the Monte Carlo samples of one chunk of seeds, whose requests are
+    one.
+  - **A session** groups the members of a set that the stage doesn't find at an
+    earlier one, as `sessions` groups them today, by `key` of the regions of
+    their decks that the deck compiler marks (`PreparedSession.shared` and
+    `seams` today): its members in the order of their keys, and the stage's
+    sessions in the order of their first members' keys. Its deck is
+    `combined_request`'s, the member of rank k in that order writing its own
+    outputs as `m<k>_<name>`, and the outputs that the shared lines write once,
+    unprefixed.
+  - **The session's request** is built last, from that deck, with the tables of
+    names and the read-back's expectations
+    ([The request's table, and the renaming](#the-requests-table-and-the-renaming)),
+    and its SHA-256 names the session and nothing more. Ordering members by
+    those digests, or by the simulations' order, would change decks and prefixes
+    where the marked regions are the same, so a member's rank stays its key's.
+  - **The set** follows from the condition's mismatch
+    (`SimulatorConfig.mismatch_models` in `ledare/sim/compile/adapt.rs`).
+  - **A member that an earlier stage simulated** with the same set, which the
+    state holds, is located in that stage's session and not simulated again, as
+    `Preparation.seen_requests`, `seen_mismatch_requests` and `combined` have it
+    today.
+
+  A simulator of another kind may give each simulation a member and a session of
+  its own, and simulate a member again: a solver action of a request that an
+  earlier stage simulated with the same models is a cache hit, keyed by content,
+  so that costs a stage's directory a session and no simulation.
 
 `LedareCompile` declares no `supports-path-mapping`: its paths name its pool and
 its stage, and no other pool asks for its outputs.
@@ -1591,7 +1684,7 @@ message StageSimulations {
   // The fixtures that they simulate, each once, by position.
   repeated Fixture fixtures = 1;
   repeated StageSimulation simulations = 2;
-  // What the block takes of the simulator's estimates of a mismatch, by
+  // The block's choices of its simulator's estimates of a mismatch, by
   // their names, in their names' order.
   repeated TakenEstimate estimates = 3;
 }
@@ -1605,6 +1698,9 @@ message StageSimulation {
   uint32 fixture = 3;
   Condition condition = 4;
   Simulation simulation = 5;
+  // The choices of `estimates` that its Monte Carlo sample deals, by their
+  // positions there; none where it deals none.
+  repeated uint32 estimates = 6;
 }
 
 // A block's choice of one of its simulator's estimates.
@@ -1641,23 +1737,36 @@ What step 6 changes of `compile.proto`'s messages
   (`ledare/sim/compile/deck.rs`), and shares no session of it, so that its deck
   is today's.
 
-- **`Condition.estimated` goes,** with `Estimate`'s cell, parameter, parallel
-  and coefficient in the netlist's unit of length, which are the translator's
+- **`Condition.estimated` goes, and each simulation names the choices that apply
+  to it.** `Estimate`'s cell, parameter, parallel and coefficient in the
+  netlist's unit of length are the translator's
   ([The simulator](#the-simulator), "What planning reads of a simulator"): the
-  block's choice is the file's `estimates`, in physical units, where the block
-  under test and the symmetry calibration convert it today by
+  block's choices are the file's `estimates`, in physical units, where the block
+  under test and the symmetry calibration convert them today by
   `Simulation.length_unit_m`, the first by `dealt` in `ledare/pdk/estimates.py`
-  and the second by `estimates::dealt` in `ledare/pdk/estimates.rs`. A block's
+  and the second by `estimates::dealt` in `ledare/pdk/estimates.rs`. Which
+  choices a simulation deals stays the planner's, simulation by simulation, as
+  `Condition.estimated` is condition by condition today:
+
+  - the spec runner gives each simulation every choice of its block, as each
+    condition carries `BlockUnderTest.estimated` today
+    (`ledare/spec/runner/plan.rs`);
+  - the symmetry calibration gives a passive unit's samples every choice and a
+    MOSFET unit's samples none, in one stage (`samples_of` in
+    `ledare/signoff/measure/symmetry_plan.rs`).
+
+  A simulation without a Monte Carlo sample deals none whatever it names, as
+  `simulator_config` drops a nominal condition's `estimated` today. A block's
   choice of the stress estimate stays the scale that an extracted block carries
   (`Annotated.stress_scale`), a figure of no simulator's.
 
 - `Condition.session_seeds` stays: the symmetry calibration's chunks of a
-  session, from the simulator's samples
+  session, of at least 32 seeds where the simulator batches samples
   ([What planning reads of the simulator](#what-planning-reads-of-the-simulator)).
 
 - The PDK's descriptor leaves the spec's compile inputs (`CompileInputs.pdk` in
-  `ledare/spec/measurements/protocol.proto`), as the compile program has it in
-  its configuration; `Planned.simulations` and `PlannedSimulation`, the deck
+  `ledare/spec/measurements/protocol.proto`), as the compile program has it
+  among its files; `Planned.simulations` and `PlannedSimulation`, the deck
   compiler's responses, go.
 
 The runner's `gather` writes the file from each type's plans and its first
@@ -1667,92 +1776,131 @@ simulations are in its invocations' order, and each invocation's in its own.
 
 ### The index
 
-What the compile program made of the pool's stages, in Ledare's format, which
-the pool's later rounds and its readers read:
+What the compile program made of a pool's stage, in Ledare's format, which the
+pool's later rounds and its readers read:
 
 ```proto
-// What a pool's compile program made of its stages so far (`--compiled`).
+// What a pool's compile program made of one stage (`--compiled`).
 message Compiled {
-  // Each stage's, from the first to this one.
-  repeated CompiledStage stages = 1;
-  // The compile program's own record, which it reads again at the next
-  // stage (`--previous`) and Ledare reads nothing of: of the ngspice
-  // simulator, each request that it wrote, by set and digest, and where
-  // its results are.
-  bytes state = 2;
-}
-
-message CompiledStage {
+  uint32 stage = 1;
+  // The members that the stage's simulations are, each once, in the order
+  // of their first simulations.
+  repeated Member members = 2;
   // Each of the stage's simulations, in its simulations' file's order.
-  repeated CompiledSimulation simulations = 1;
+  repeated Located simulations = 3;
 }
 
-message CompiledSimulation {
-  oneof compiled {
-    Located located = 1;
-    // Why it doesn't compile, in the compile program's words.
-    string error = 2;
-  }
+// What the simulator simulates as one, which several simulations may be.
+message Member {
+  // The compile program's key of it, which with its set names it across
+  // the pool's stages: of the ngspice simulator, the SHA-256 of its request
+  // as the deck compiler writes one today. Ledare compares keys and reads
+  // nothing of them.
+  string key = 1;
+  string set = 2;
+  // The stage whose results directory holds its session, this stage or an
+  // earlier one, and the session's name.
+  uint32 stage = 3;
+  string session = 4;
+  // Every seed that its session simulates of it, in order: 0 alone where
+  // it deals none, and of a Monte Carlo sample its chunk's seeds, those
+  // that no simulation names among them.
+  repeated uint32 seeds = 5;
+  // What the compile program wrote of its netlist that its read-backs are
+  // held to (`StressedSession` today); unset where its netlist holds none
+  // of it.
+  Record netlisted = 6;
+  // The records of its read-backs in its session's result.
+  repeated Covered records = 7;
+  // The simulator's estimates that its results rest on, by name, and the
+  // cells whose mismatch the models add from the PDK's documented matching
+  // (`PreparedSession.estimates` and `added` today).
+  repeated string estimates = 8;
+  repeated string added = 9;
+}
+
+message Covered {
+  // Its name in the session's result (`Record.name`), and the seed whose
+  // read-backs it holds.
+  string record = 1;
+  uint32 seed = 2;
+  // Whether the session's other members rest on it too: written in the
+  // lines that they share, not in this member's own.
+  bool shared = 3;
 }
 
 message Located {
-  // The set of models that it simulates with, the stage whose results
-  // directory holds its session, and the session's name.
-  string set = 1;
-  uint32 stage = 2;
-  string session = 3;
-  // Its results' names in the session's directory and its result.
-  Outputs outputs = 4;
-  // Its Monte Carlo sample, from 1; 0 of none.
-  uint32 seed = 5;
-  // The simulator's estimates that its results rest on, by name: a
-  // mismatch that its sample deals, a stress that its fingers take; and
-  // the cells whose mismatch the simulator's models add from the PDK's
-  // documented matching (`PreparedSession.estimates` and `added` today).
-  repeated string estimates = 6;
-  repeated string added = 7;
-  // What the compile program found of its netlist that a session's records
-  // are held to (`StressedSession` today; The read-back's record).
-  Record netlisted = 8;
+  // Its member, by its position in `members`.
+  uint32 member = 1;
+  // Its Monte Carlo sample, from 1, one of its member's seeds; 0 of none.
+  uint32 seed = 2;
+  // Its results' names in its member's session's directory and result.
+  Outputs outputs = 3;
 }
 
 message Outputs {
-  // Each analysis's plot's file, in the order of the simulation's analyses.
+  // Each analysis's plot's file, in the order of the simulation's
+  // analyses, and of each, by position, its noise totals' plot's file, ""
+  // of one that is no noise analysis.
   repeated string analyses = 1;
+  repeated string noise_totals = 2;
   // The operating point captured after them: its plot's file and its
-  // devices' name in the session's result; and of each analysis, by
-  // position, its noise totals' plot's file, "" of one that is no noise
-  // analysis. Empty where the simulator captures none.
-  string operating_point = 2;
-  string devices = 3;
-  repeated string noise_totals = 4;
-  // The records that its session's result holds of it, by name.
-  repeated string records = 5;
+  // listing's name in the session's result. Empty where the simulator
+  // captures none.
+  string capture = 3;
+  string devices = 4;
 }
 ```
 
-**How a member's results are found in a session's.** By the names that its
-`Outputs` give, which the compile program chose: Ledare joins no prefix and
-builds no name of a seed and an analysis. The ngspice compile program keeps
-today's names of its plots' files, `<seed>_<k>.arrow`, `<seed>_op.arrow` and
-`<seed>_<k>_noise.arrow`, and names a listing `<seed>_devices` where its text
-output is `<seed>_devices.show` today, a member's of a session of several each
-prefixed `m<position>_`; and it names a seed's read-back's record
-`read_back_<seed>`, where its text output is `stress_<seed>.show` today, which a
-session's members share unprefixed, as `CombinedSession.shared_outputs` names it
-today. So `SessionFiles::member` and its prefixes
-(`ledare/spec/runner/results.rs`) go, with `Preparation.combined`, and a reader
-opens the file that the index names.
+**A stage's own entries.** Each stage's index holds its own simulations and the
+members that they are, among them a member that an earlier stage simulated,
+located there, and nothing else of an earlier stage's. A reader is given every
+stage's index, in order, as it is given every stage's results. So an index grows
+with its stage's simulations, not with the pool's, and a change to an early
+stage's entries is in no later stage's index. A member that two stages use is in
+both indexes, under one key, which a reader that counts members counts once
+([The read-back's record](#the-read-backs-record)).
 
-**How a later round finds an earlier round's sessions.** Each stage's index
-carries every earlier stage's, so that a pool's last index is the whole pool's.
-A plan names an invocation's simulations by the stage that planned them and
-their positions there (below), so that a planner or a reader finds each in the
-index, and its session in the results directory of its set and its stage,
-`Located.stage`, where `Results::session` searches a set's stages in order
-today. A simulation whose request an earlier stage simulated is located there:
-the ngspice compile program finds the request in its record, `state`, which
-holds each request that it wrote with where its results are.
+**The compile program's state** is what carries on from stage to stage, opaque
+to Ledare: of the ngspice simulator, each member that it has located so far, by
+its set and key, with its stage, its session, its rank there and the outputs
+that the session's members share, as the plan's `seen_requests`,
+`seen_mismatch_requests` and `combined` carry them today. It holds no
+simulation's outputs, no record and no estimate. Each stage's state copies the
+stage before's and adds the stage's members, so a pool's states together hold
+about its stages times its members' entries, as its plans' `seen_*` and
+`combined` do today, each a digest, a set and a place. It is the next compile
+action's input alone. A changed member of an early stage changes every later
+state, so it reruns every later compile action, as a changed plan reruns every
+later merge today, and no solver action whose request keeps its bytes.
+
+**Neither is a solver's input.** A solver action's inputs are its request and
+its set's models, and its arguments the paths of those and of the outputs that
+the template declares, which path mapping maps; the template reads the solver
+target's link to the round's requests and the markers
+([The solver's contract](#the-solvers-contract)). So a later solve is a cache
+hit wherever its request, its declared outputs, its set's models, the solve
+program's closure, its environment and its mapped arguments all keep theirs,
+whatever an index or a state holds.
+
+**How a member's results are found in a session's.** By the names that its
+simulation's `Outputs` and its member's `records` give, which the compile
+program chose: Ledare joins no prefix and builds no name of a seed and an
+analysis. The ngspice compile program keeps today's names of its plots' files,
+`<seed>_<k>.arrow`, `<seed>_op.arrow` and `<seed>_<k>_noise.arrow`, and names a
+listing `<seed>_devices`, where its text output is `<seed>_devices.show` today,
+and a seed's read-backs' record `read_back_<seed>`, where its text outputs are
+`stress_<seed>.show` and the negated circuit's beside it today; a member's own
+of a session of several are prefixed `m<k>_` by its rank. So
+`SessionFiles::member` and its prefixes (`ledare/spec/runner/results.rs`) go,
+with `Preparation.combined`, and a reader opens the file that the index names.
+
+**How a later round finds an earlier round's sessions.** A plan names an
+invocation's simulations by the stage that planned them and their positions
+there (below), so that a planner or a reader finds each in that stage's index,
+its member there, and the member's session in the results directory of the
+member's set and stage, `Member.stage`, where `Results::session` searches a
+set's stages in order today.
 
 What changes of the plan, `ledare/spec/preparation.proto`:
 
@@ -1762,21 +1910,24 @@ What changes of the plan, `ledare/spec/preparation.proto`:
   simulations, in order, both of which an invocation that advances replaces, as
   it replaces its sessions today.
 - `Preparation.seen_requests`, `seen_mismatch_requests` and `combined`, and
-  `CombinedSession`, go to the compile program's record.
-- `PreparedSession`'s fields go where step 6 gives them: the digest,
-  `mismatch_models` and `seed` to `Located`; `commands` and `plot_prefixes`, by
-  which the runner's decoder checks a plot today (`analysis_outputs`,
-  `decode_analysis`), to the analysis's name that a plot holds
+  `CombinedSession`, go to the compile program's state.
+- `PreparedSession`'s fields go where step 6 gives them: the digest to
+  `Member.key`, the key of the request that the deck compiler writes today;
+  `mismatch_models` to `Member.set`; `seed` to `Located.seed`; `commands` and
+  `plot_prefixes`, by which the runner's decoder checks a plot today
+  (`analysis_outputs`, `decode_analysis`), to the plot's role
   ([Ledare's names](#ledares-names)); `shared` and `seams` to the ngspice
-  compile program alone; `estimates` and `added` to `Located`; `read_back`,
+  compile program alone; `estimates` and `added` to `Member`; `read_back`,
   `mosfets` and `fingers` to the request's read-back
-  ([The read-back's record](#the-read-backs-record)).
+  ([The read-back's record](#the-read-backs-record)). `StressedSession` goes to
+  `Member.netlisted`.
 
 The merge no longer writes the plan again, so a pool's later round reads its
-round before's plan and index, `stage_<n>_plan.binpb` and `compiled_<n>.binpb`,
-where it reads the merged plan today, and `SimulationsInfo` gives a pool's
-readers the last of each. A reader that decodes a simulation's analyses reads
-them where it reads them today, of the runner's types' plans or a sign-off
+round before's plan and that stage's index, `stage_<n>_plan.binpb` and
+`compiled_<n>.binpb`, where it reads the merged plan today, and its compile
+action reads the state. `SimulationsInfo` gives a pool's readers its last plan
+and every stage's index, in order. A reader that decodes a simulation's analyses
+reads them where it reads them today, of the runner's types' plans or a sign-off
 planner's catalog, or of the stage's simulations, which `SimulationsInfo` gives
 too.
 
@@ -1784,34 +1935,56 @@ too.
 
 #### Ledare's names
 
-A column is named by what it is in the fixture, which Ledare computes of the
-fixture and the plan without the simulator:
+A column is identified by what it is in the fixture, which Ledare computes of
+the fixture and the plan without the simulator: its plot's role, its quantity
+and its path.
 
-| Column | Ledare's name | Kind | ngspice's, today |
-| -- | -- | -- | -- |
-| A transient's time | `time` | `time` | `time` |
-| An AC or noise analysis's frequency | `frequency` | `frequency` | `frequency` |
-| A DC sweep's source's value | `sweep` | `voltage` | its sweep's vector |
-| A net's voltage | `v(<path>)`: `v(out)`, `v(DUT.X1.mid)` | `voltage` | `v(out)`, `v(xdut.xx1.mid)` |
-| A testbench's voltage source's current | `i(<source>)`: `i(VDD)` | `current` | `i(vvdd)` |
-| A device's quantity in a plot | `<path>[<quantity>]`: `metered3[channel_current]` | its quantity's | `i(@m.xmetered3.<its cell's device>[id])` |
-| A noise analysis's spectra | `noise(output)`, `noise(input)` | `voltage_density` | `onoise_spectrum`, `inoise_spectrum` |
-| A noise analysis's totals | `noise_total(output)`, `noise_total(input)`; a device's `<path>[noise_total]`, and of a MOSFET's channel `<path>[thermal_noise_total]` and `<path>[flicker_noise_total]` | `voltage` | `v(onoise_total)`, `v(inoise_total)`; `v(onoise_total.<device>)` with `.id` and `.1overf`, `v(onoise_total_<device>)` |
-| The capture of a solve that failed | `no_operating_point` | `none` | `no_operating_point` |
+- **The plot's role** is an analysis's, `op`, `dc`, `ac`, `tran` or `noise`, of
+  its spectra; the operating point captured after the analyses, `capture`; or a
+  noise analysis's totals, `noise_totals`. It is the plot's name in its file,
+  where ngspice's is today.
+- **The quantity** is what the column measures, of the table below.
+- **The path** is a list of components, never one joined string: the instances
+  from the testbench that hold the net, the source or the device, outermost
+  first, each by the circuit's name, and then its own name in the innermost
+  module as that module spells it, which of a net may hold `.`, `[` and `]`
+  (`is_net_name` in `ledare/circuit/names.rs`). Of the testbench's own, it is
+  the name alone. Inside an extracted block's text, an instance and a node are
+  named as the text names them, and a net that the capture keeps by its
+  schematic's path is named by that path (`Annotated.schematic`). A device that
+  a PDK's cell builds inside an instance is the circuit's device where the cell
+  builds one, and the circuit's device and then the cell's device's name where
+  it builds several (`<pdk>_cell_devices.txtpb`). A quantity of a whole
+  analysis, as `time`, has none.
 
-A `<path>` is a net's or a device's from the testbench: the instances that hold
-it and then its name, joined by `.`, in the circuit's own spelling, as a probe
-names a net, and of the testbench's own its name alone. A probed net is named by
-the path that the probe walk resolves it to (`probed`,
-`ledare/sim/compile/probed.rs`, a crate of its own that the runner links), so
-that two probes of one net, or a probe of a testbench's net, name one column; a
-net inside an extracted block, by its schematic's path, as the capture keeps it
-today (`Annotated.schematic`). A device that a PDK's cell builds inside an
-instance is named by the circuit's device, where the cell builds one, and by the
-circuit's device, `/` and the cell's device's name, where it builds several
-(`<pdk>_cell_devices.txtpb`). A plot's name is its analysis's, `op`, `dc`, `ac`,
-`tran` or `noise`, the capture's `op` and the totals' `noise_totals`, where it
-is ngspice's today. A kind has one unit, of the registry's (`ledare/quantity`):
+So two columns can't be taken for one:
+
+- The testbench's own net `DUT.mid` has the path `[DUT.mid]`, and the net `mid`
+  inside the instance `DUT` has `[DUT, mid]`, as ngspice tells `v(dut.mid)` from
+  `v(xdut.mid)`.
+- A fixture's net `onoise_total` is the quantity `voltage` of the path
+  `[onoise_total]` in the analyses' and the capture's plots, and the total
+  output noise is `output_noise_total` in the plot of the totals, though ngspice
+  names both `v(onoise_total)`: the table of names is a role's
+  ([The request's table, and the renaming](#the-requests-table-and-the-renaming)).
+
+| Column | Quantity | Path | Label | Kind | ngspice's, today |
+| -- | -- | -- | -- | -- | -- |
+| A transient's time | `time` | none | `time` | `time` | `time` |
+| An AC or noise analysis's frequency | `frequency` | none | `frequency` | `frequency` | `frequency` |
+| A DC sweep's source's value | `sweep` | none | `sweep` | `voltage` | its sweep's vector |
+| A net's voltage | `voltage` | the net's: `[DUT, X1, mid]` | `v(DUT.X1.mid)` | `voltage` | `v(xdut.xx1.mid)` |
+| A testbench's voltage source's current | `current` | the source's: `[VDD]` | `i(VDD)` | `current` | `i(vvdd)` |
+| A device's quantity in a plot | its name: `channel_current` | the device's: `[metered3]` | `metered3[channel_current]` | its quantity's | `i(@m.xmetered3.<its cell's device>[id])` |
+| A noise analysis's spectra | `output_noise_spectrum`, `input_noise_spectrum` | none | `noise(output)`, `noise(input)` | `voltage_density` | `onoise_spectrum`, `inoise_spectrum` |
+| A noise analysis's totals | `output_noise_total`, `input_noise_total` | none | `noise_total(output)`, `noise_total(input)` | `voltage` | `v(onoise_total)`, `v(inoise_total)` |
+| A device's share of them | `noise_total`, and of a MOSFET's channel `thermal_noise_total` and `flicker_noise_total` | the device's: `[DUT, M1]` | `DUT.M1[noise_total]` | `voltage` | `v(onoise_total.<device>)` with `.id` and `.1overf`, `v(onoise_total_<device>)` |
+| The capture of a solve that failed | `no_operating_point` | none | `no_operating_point` | `none` | `no_operating_point` |
+
+The label is what a column's field shows under either option of
+[the open question](#open-questions) on how the identity is carried: SPICE's
+notation over the path, its components joined by `.`. A kind has one unit, of
+the registry's (`ledare/quantity`):
 
 | Kind | Unit |
 | -- | -- |
@@ -1822,25 +1995,32 @@ is ngspice's today. A kind has one unit, of the registry's (`ledare/quantity`):
 | `voltage_density` | `V/Hz^(1/2)` |
 | `none` | `1` |
 
-The names follow from the fixture, the plan and the circuit's paths, so the
-runner's `Lookup` (`ledare/spec/runner/lookup.rs`) gives each net, source and
-probe Ledare's name where it gives ngspice's vector today; sign-off's `Analysis`
-and `Columns` (`ledare/signoff/measure/extract.rs`) find `v(n<k>_<terminal>)`
-and `metered<k>[channel_current]` where they find ngspice's names; and the spec
-view and the operating point's reader (`ledare/view/spec/op.rs`,
-`ledare/sim/op_point.rs`) find a schematic's net by its path, where they parse
-ngspice's `x` prefixes today. Each reader still takes a name's first or last
-column as it does today
-([Results, as landed](done/arrow_waveforms.md#results-as-landed)), and the
-curves take their columns by position. Whether the names keep SPICE's notation
-is [an open question](#open-questions).
+**Probes.** A probed net's path is the one that the probe walk resolves it to
+(`probed`, `ledare/sim/compile/probed.rs`, a crate of its own that the runner
+links), so that two probes of one net name one column. The walk refuses a probe
+of a net that the testbench owns, as the testbench's own nets are always saved
+("is not inside an instance"), and step 6 keeps that refusal: no probe is
+another name of a testbench's net.
+
+**Readers.** The identities follow from the fixture, the plan and the circuit's
+paths, so the runner's `Lookup` (`ledare/spec/runner/lookup.rs`) gives each net,
+source and probe its identity where it gives ngspice's vector today; sign-off's
+`Analysis` and `Columns` (`ledare/signoff/measure/extract.rs`) find the voltage
+of `[n<k>_<terminal>]` and the `channel_current` of `[metered<k>]` where they
+find ngspice's names; and the spec view and the operating point's reader
+(`ledare/view/spec/op.rs`, `ledare/sim/op_point.rs`) find a schematic's net by
+its path, where they parse ngspice's `x` prefixes today. Each reader still takes
+the first or the last column of an identity, as it takes them of a name today
+([Results, as landed](done/arrow_waveforms.md#results-as-landed)): as no table
+gives two vectors one identity, only ngspice's writing one vector twice in a
+plot makes two. The curves take their columns by position.
 
 #### The request's table, and the renaming
 
 The ngspice simulator's request is a message of its own, in
 `ledare/toolbox/ngspice`, from `session.proto`'s `SessionRequest` and `Output`,
 which leave Ledare's format at step 6, with what its solve program reads to name
-its outputs and to hold its read-back:
+its outputs and to hold its read-backs:
 
 ```proto
 // The ngspice simulator's request (ledare/toolbox/ngspice).
@@ -1848,75 +2028,97 @@ message SessionRequest {
   string deck = 1;
   repeated string spiceinit = 2;
   repeated Output outputs = 3;
-  // Ledare's name and kind of each vector that the deck saves, alike in
-  // each of its plots, by ngspice's name of it.
-  repeated Named vectors = 4;
-  // Ledare's name of each device that the capture's listing shows, and of
-  // each quantity that it lists, with its unit.
-  repeated Named devices = 5;
-  repeated Named quantities = 6;
-  // What each seed's read-back is held to; unset where the deck reads
-  // nothing back.
-  ReadBack read_back = 7;
+  // The tables of names, one of each plot role that the deck writes.
+  repeated Table tables = 4;
+  // The devices that the capture's listings show, alike in each.
+  repeated ListedDevice devices = 5;
+  // What each read-back is held to; unset where the deck reads nothing
+  // back.
+  ReadBack read_back = 6;
 }
 
 message Output {
-  // The file that the deck writes, as it writes it today: `3_0.raw`,
-  // `3_devices.show`, `stress_3.show`.
+  // The file that the deck writes, as it writes it: `3_0.raw`,
+  // `m1_3_devices.show`, `stress_3.show`.
   string name = 1;
-  // What ngspice writes it as: a binary raw plot, whose name begins with
-  // `plot_prefix`, which the solve program checks, and which it names
-  // `plot`, Ledare's; the capture's listing; or a read-back.
+  // What ngspice writes it as: a binary raw plot, the capture's listing,
+  // or a read-back.
   Kind kind = 2;
+  // Of a plot: the prefix of its name, which the solve program checks; its
+  // role (Ledare's names), its file's plot name; and its role's table, by
+  // its position in `tables`.
   string plot_prefix = 3;
-  string plot = 4;
-  // What the solve program writes of it: its file in the session's
-  // directory, or its name in the session's result, as the index gives it:
-  // `3_0.arrow`, `3_devices`, `read_back_3`.
-  string result = 5;
+  string role = 4;
+  uint32 table = 5;
+  // Of a read-back: its seed, and whether it reads the seed's circuit with
+  // every dealt value negated.
+  uint32 seed = 6;
+  bool negated = 7;
+  // What the solve program writes of it, as the index gives it: a plot's
+  // file in the session's directory, `3_0.arrow`; a listing's name in the
+  // session's result, `m1_3_devices`; or the name of the record of its
+  // seed's read-backs, both of a seed's alike, `read_back_3`.
+  string result = 8;
+}
+
+message Table {
+  // Each vector that a plot of its role holds: ngspice's name of it, in
+  // lower case as ngspice writes it, and Ledare's identity of it, with its
+  // kind and its unit (`ledare.sim.Column`).
+  repeated Named vectors = 1;
 }
 
 message Named {
-  // As ngspice writes it, in lower case.
   string ngspice = 1;
-  string ledare = 2;
-  // Of a vector, its kind; of a quantity, its unit.
-  string kind = 3;
+  ledare.sim.Column column = 2;
+}
+
+message ListedDevice {
+  // As ngspice names it in a listing, in lower case.
+  string ngspice = 1;
+  // Its path and its schematic parent's (The session's result).
+  repeated string path = 2;
+  repeated string parent = 3;
 }
 
 message ReadBack {
-  // The seeds whose read-backs the deck writes, and whether each reads a
-  // sample's circuit with every dealt value negated too.
-  repeated uint32 seeds = 1;
-  bool negated = 2;
-  // The scales of the stress estimate that the netlist carries, the
-  // block's choice of it, each cell's BSIM4 coefficients, and the
-  // netlist's MOSFET instances and fingers that the estimate applies to.
-  repeated double scales = 3;
-  double chosen = 4;
-  repeated Coefficients cells = 5;
-  uint32 mosfets = 6;
-  uint32 fingers = 7;
+  // The scales of the stress estimate that the netlist carries, each
+  // cell's BSIM4 coefficients, and the netlist's MOSFET instances and the
+  // fingers that the estimate applies to, which each read-back is held to.
+  repeated double scales = 1;
+  repeated Coefficients cells = 2;
+  uint32 mosfets = 3;
+  uint32 fingers = 4;
 }
 ```
 
-A session of several requests has its members' tables, which share a structure,
-and the compile program refuses two names of one vector. Its `ReadBack` is its
-members', which share their read-back as they share it today.
+`ledare.sim.Column` is Ledare's, beside the Arrow crates: a column's quantity,
+its path, a list of components, its kind and its unit.
+
+- **A table is a role's.** Each plot names its role's table, so that one name of
+  ngspice's is one column in the plots of one role, and may be another column in
+  another role's. A session of several members has one table of each role, which
+  they share, as members differ only in their sources' values.
+- **No name of ngspice's is two columns.** The compile program refuses a table
+  that gives one identity two of ngspice's names, or one name two identities,
+  and fails the action naming the simulation. ngspice folds case and spells a
+  subcircuit's node with its instances' `x`, so two identities of one name of
+  ngspice's would be one node of ngspice's, which no deck that simulates its
+  circuit as drawn makes.
 
 **The solve program renames by it,** and reads nothing else of what it converts
 ([The user's decisions](#the-users-decisions), 19). Each column of a plot keeps
-its place, its values and its part, and takes the name and the kind that the
-table gives its vector, as `ledare.waveforms.name` and `ledare.waveforms.kind`,
-and the plot takes the name that its output gives, as `ledare.waveforms.plot`. A
-column whose vector the table doesn't name fails the session, exit 1, naming the
-vector, as the kernel fails a plot whose header it refuses today; so no plot
-keeps a name of ngspice's, and no column moves: a reading that names a column by
-its position names the same column after step 6 as before. The Arrow format's
-version becomes 2, as what its metadata means changes; the writer
-(`ledare/sim/waveforms`, `waveforms_write`) writes 2 and the reader
-(`waveforms_read`) reads 2 alone, as no file of version 1 is left once every
-session is simulated again. `pinned_bytes_test`'s two files are written again.
+its place, its values and its part, and takes the identity, the kind and the
+unit that its plot's role's table gives its vector, in its field's metadata as
+[the open question](#open-questions) decides, with its label as its field's
+name; the plot takes its role as its name, `ledare.waveforms.plot`. A column
+whose vector its role's table doesn't name fails the session, exit 1, naming the
+vector and the plot, as the kernel fails a plot whose header it refuses today;
+so no plot keeps a name of ngspice's, and no column moves: a reading that names
+a column by its position names the same column after step 6 as before. The Arrow
+format's version becomes 2, as what its metadata means changes; whether Ledare's
+reader still reads 1 is [an open question](#open-questions).
+`pinned_bytes_test`'s two files are written again.
 
 #### The session's result
 
@@ -1944,26 +2146,44 @@ message Devices {
 }
 
 message Device {
-  // Ledare's name.
-  string name = 1;
+  // The device that the simulator built, by its path (Ledare's names): a
+  // card of an extracted block's text, or a device that a PDK's cell
+  // builds.
+  repeated string path = 1;
+  // The schematic's device that it is a piece of, by its path, where the
+  // compile program knows it; empty where it doesn't.
+  repeated string parent = 2;
   // The simulator's words for its kind and its model, which a view shows
   // and nothing reads: `BSIM4v5`, `sky130_fd_pr__nfet_01v8`.
-  string kind = 2;
-  string model = 3;
-  // Its quantities in the listing's order, each by Ledare's name, its
-  // value unset where its kind has none (ngspice's `?????????`).
-  repeated DeviceValue values = 4;
+  string kind = 3;
+  string model = 4;
+  // Its quantities in the listing's order, each by the listing's word for
+  // it, its value unset where its kind has none (ngspice's `?????????`).
+  repeated DeviceValue values = 5;
 }
 
 message DeviceValue {
   string quantity = 1;
-  ledare.Quantity value = 2 [(ledare.dimension) = "any"];
+  optional double value = 2;
 }
 ```
 
-The ngspice solve program converts the listing of `show` by the request's table,
-where `devices` in `ledare/sim/op_point.rs` parses it for its readers today, so
-the parsing of ngspice's listings, this one's and the read-back's (`shown` in
+The listing keeps the devices that the simulator built, not the schematic's.
+Several cards of an extracted block may be pieces of one schematic device, and
+each is a device here with that parent, which the spec view sums by parent as
+its `Join` sums them today (`ledare/view/spec/op.rs`); a device inside the block
+under test that has no parent is one that the view lists as unjoined, as today.
+The compile program writes each listed device's path and parent into the
+request, from the fixture's circuit and an extracted block's places and units,
+as the view's `Join` finds them today, and the solve program names each device
+of the listing by it: one that the request doesn't name fails the session, as a
+vector does. The quantities keep the listing's words, `id`, `vgs`, `gm`, as
+numbers; a vocabulary of Ledare's own for them, with their units, and the
+models' metadata are [left for later](#left-for-later).
+
+The ngspice solve program converts the listing of `show`, where `devices` in
+`ledare/sim/op_point.rs` parses it for its readers today, so the parsing of
+ngspice's listings, this one's and the read-back's (`shown` in
 `ledare/spec/runner/readback.rs`), moves into the solve program's closure, and
 no format of Ledare's holds ngspice's text.
 
@@ -1973,7 +2193,7 @@ no format of Ledare's holds ngspice's text.
 // What a simulator found of what it was asked to hold, which Ledare shows
 // and doesn't interpret.
 message Record {
-  // Its name, as the index gives it (`Outputs.records`).
+  // Its name, as the index gives it (`Covered.record`).
   string name = 1;
   // Each problem, in words that name the instance and what the simulator
   // had.
@@ -1994,51 +2214,86 @@ message Values {
 }
 ```
 
-- **The solve program's,** one for each seed's read-back. The ngspice solve
-  program holds a seed's read-back to the request's `ReadBack`, as `check` in
-  `ledare/spec/runner/readback.rs` holds it today: its counts are `instances`
-  and `fingers`, its values `scale`, each distinct scale once, and its problems
-  those of `check`, with the two that the spec test words today
-  (`estimate_problems` in `ledare/spec/words.rs`), a scale that ngspice showed
-  other than the block's choice gives, and extracted fingers of which ngspice
-  shifted none. `check` moves into the solve program, so that an edit of it
-  reruns every simulation of the PDK, which [The simulator](#the-simulator)
-  accepts. It fails no session ([Not chosen](#not-chosen)).
-- **The compile program's,** `Located.netlisted`. The ngspice compile program's
+- **The solve program's,** one of each seed's read-backs that the deck writes,
+  both of them where the deck reads the seed's circuit with every dealt value
+  negated too, named as the request's outputs say. The ngspice solve program
+  holds them to the request's `ReadBack`, as `check` in
+  `ledare/spec/runner/readback.rs` holds a seed's today: its counts are
+  `instances` and `fingers`, its values `scale`, each distinct scale once, and
+  its problems those of `check`. `check` moves into the solve program, so that
+  an edit of it reruns every simulation of the PDK, which
+  [The simulator](#the-simulator) accepts. It fails no session
+  ([Not chosen](#not-chosen)).
+- **A member's own, or shared, as the deck writes it.** A read-back that the
+  deck writes in a member's own lines is that member's record, and one that it
+  writes in the lines that a session's members share is a record that each of
+  them names, `Covered.shared`. A merged session of operating points and AC
+  analyses has no Monte Carlo seams, and its read-back of seed 0 follows each
+  member's analyses (`deck.rs`), so each member has its own, `m<k>_read_back_0`,
+  as the merge prefixes `stress_0.show` today. A Monte Carlo session reads each
+  seed back in the lines between its seeds' own, which its members share, so its
+  records are `read_back_<seed>`, unprefixed, as
+  `CombinedSession.shared_outputs` names them today.
+- **The compile program's,** `Member.netlisted`. The ngspice compile program's
   counts are its netlist's MOSFET instances and those of them that carry a scale
-  of the stress estimate, `instances` and `scaled`, its values `scale`, as
-  `StressedSession` holds them today, and its problems the two that the spec
-  test words today, a scale other than the block's choice gives, and instances
-  that carry none.
-- **Who holds a session to them.** The runner, before it advances or extracts,
-  and a sign-off planner and the readings action, before they read a session
-  (`data_of` in `ledare/signoff/measure/prepared.rs`), refuse a session whose
-  result lacks a record that the index names or holds one with a problem, as
-  they refuse a read-back that fails today (`problems` in `readback.rs`).
-- **The spec report keeps them.** `ChosenStress`'s fields 11 to 19
-  (`ledare/spec/spec_report.proto`), the netlisted and the read-back counts,
-  scales and problems, become `sessions`, how many distinct members rest on the
-  estimate, and two `Record`s of those members', the netlisted and the read
-  back, each count summed and each value gathered by name, as
+  of the stress estimate, `instances` and `scaled`, and its values `scale`, as
+  `StressedSession`'s modules hold them today. It holds no problem: a compile
+  program that can't write a netlist as asked fails the simulation. Ledare's
+  rules on what it counts, a scale other than the block's choice and instances
+  that carry none, stay the spec test's (`estimate_problems` in
+  `ledare/spec/words.rs`).
+- **The check of each sample, which can stop an advance.** The runner before it
+  advances or extracts (`stage_results` in `ledare/spec/runner/rounds.rs`), and
+  a sign-off planner and the readings action before they read a session
+  (`data_of` and `check_read_back` in `ledare/signoff/measure/prepared.rs`),
+  hold each simulation to its member's record of the simulation's own seed, as
+  they hold a session's own seed today. They refuse the session where its result
+  lacks that record or the record has a problem, naming the invocation and the
+  session, in the words of `problems` in `readback.rs`. A member whose deck
+  reads nothing back names no record, and passes.
+- **The report's aggregate, which stops nothing.** The spec report counts the
+  pool's distinct members, by set and key, across every stage's index, as
   `record_netlisted_stress` and `record_read_back`
-  (`ledare/spec/runner/report.rs`) sum today's fields. The spec test's
-  `estimate_problems` keeps Ledare's own rules, of an estimate that the block
-  declines or overrides and that nothing rests on, or whose own figure is the
-  estimate's, and fails on each record's problem, in its simulator's words.
+  (`ledare/spec/runner/report.rs`) count distinct requests by digest and models
+  today, never a simulation, so that one member's simulations count once. Of
+  each member that names records it reads every one, of each of its seeds,
+  `Member.seeds`, those that no simulation of the plan names among them, as
+  `seeds` reads every seed of a result's outputs today. A record that a
+  session's members share counts once for each of them, as each request counts
+  its session's shared read-back today (`read_back_sessions` in
+  `ledare/spec/spec_report.proto`). A record that the index names and the result
+  lacks fails the report's action, as a missing `stress_<tag>.show` does today.
+  A member with a netlisted record and none of a read-back is counted, so the
+  spec test's words for sessions that read nothing back stay.
+- **The spec report's fields.** Step 6 fills `ChosenStress`'s fields 11 to 19
+  from those, by their counts' and values' names: `sessions`, the members with a
+  netlisted record; `instances`, `scaled` and `scales`, their netlisted records'
+  counts summed and scales gathered; `read_back_sessions`, those of them that
+  name records; `read_back_instances`, `read_back_fingers` and
+  `read_back_scales`, the records' counts summed and scales gathered; and
+  `read_back_problems`, their first problems, each naming its session, and how
+  many more, as `READ_BACK_PROBLEMS` keeps them today. So `estimate_problems`
+  reads the fields that it reads today. A report's schema of records, in place
+  of those fields, is [left for later](#left-for-later).
 
 #### Seeds, estimates and plots
 
-- **Seeds.** A simulation's sample is `Located.seed`. A Monte Carlo session
-  simulates several samples' seeds, each sample a simulation located in it,
-  whose `Outputs` name its seed's plots, as each sample's `PreparedSession.seed`
-  names them today.
-- **Estimates.** `Located.estimates` and `added` say which of the simulator's
-  estimates, and which cells' documented matching, a simulation's results rest
-  on, from which the runner's `record_chosen` says which tests rest on each, as
-  it says it of `PreparedSession`'s today.
-- **Plots.** The compile program's markers, `plots_<stage>`, name each session's
+- **Seeds.** A simulation's sample is `Located.seed`, one of its member's
+  `seeds`, which are every seed that its session simulates of it, in order: a
+  Monte Carlo session simulates its chunk's seeds, some of which no simulation
+  of the plan may name.
+- **Estimates.** `Member.estimates` and `added` say which of the simulator's
+  estimates, and which cells' documented matching, a member's results rest on,
+  from which the runner's `record_chosen` says which tests rest on each, of each
+  invocation's last stage's simulations, as it says it of `PreparedSession`'s
+  today. The coefficient that the report quotes of a cell whose mismatch the
+  models add is `SimulatorFacts.added`'s
+  ([What planning reads of the simulator](#what-planning-reads-of-the-simulator)),
+  where `record_chosen` reads `Pdk.simulation.mismatch_cells` today.
+- **Plots.** The compile program's markers, `plots_<n>`, name each session's
   plots' files, and the template declares them with `session.binpb`, as it
-  declares them of the merge's markers today.
+  declares them of the merge's markers today
+  ([The solver's contract](#the-solvers-contract)).
 
 ### The map of model sets
 
@@ -2053,24 +2308,34 @@ of models; the ngspice simulator's are `ordinary` and `mismatch`, in that order.
 | The merge's command line (`ledare/spec/merge/main.rs`) | `--requests-output`, `--mismatch-requests-output` | the compile program's `--requests=<set>=<directory>`, a set's each |
 | A round's requests (`_merged_stage`) | `<pool>/requests_<n>`, `<pool>/mismatch_requests_<n>` | `<pool>/<set>_requests_<n>` |
 | `_SessionsInfo` | `models`, `mismatch_models`, `requests`, `mismatch_requests` | `sets`, a list of `struct(name, models, requests)` |
-| The solver target (`_sessions_solve_impl`) | `requests`, `results`, `mismatch_requests`, `mismatch_results` | `<set>_requests` and `<set>_results`, a pair a set |
-| `_SolvedInfo`, `_StageResultsInfo` | `results`, `mismatch_results` | `results`, a list of `struct(set, directory)` |
-| The stale results' stamps (`_stage_results_impl`) | `<pool>/results_<n>.stale_removed`, `<pool>/mismatch_results_<n>.stale_removed` | `<pool>/<set>_results_<n>.stale_removed` |
-| `_RoundInfo`, `SimulationsInfo` | `request_dirs`, `mismatch_request_dirs`, `results`, `mismatch_results` | `request_dirs` and `results`, each by set and stage |
+| The solver target (`_sessions_solve_impl`) | its links `requests` and `mismatch_requests`, and `results` and `mismatch_results` | `<set>_requests`, a link, and `<set>_results`, a pair a set |
+| `_SolvedInfo` (with #89) | `requests` and `mismatch_requests`, the solver target's links, `results` and `mismatch_results` | `sets`, a list of `struct(set, requests, results)` |
+| `_StageResultsInfo` | `results`, `mismatch_results` | `results`, a list of `struct(set, directory)` |
+| The removal of stale results (`_stage_results_impl`), with #89 | reads `solve/requests` and `solve/mismatch_requests`; stamps `<pool>/results_<n>.stale_removed` and `<pool>/mismatch_results_<n>.stale_removed` | reads `solve/<set>_requests`; stamps `<pool>/<set>_results_<n>.stale_removed` |
+| `_RoundInfo`, `SimulationsInfo` | `request_dirs`, `mismatch_request_dirs`, `results`, `mismatch_results` | `request_dirs` and `results`, each by set and stage, and every stage's index |
 | `LedareReadingsInfo.results` (`ledare/ledare.bzl`) | `pool`, `mismatch`, `channels` | `pool` and `channels`, each by set and stage |
-| A reader's arguments | `--results`, `--mismatch-results`; `--simulation-results`, `--simulation-mismatch-results`; `--<kind>-results`, `--<kind>-mismatch-results` (`_read_args`, `pool_reading_files`) | `--results=<set>=<directory>`, `--simulation-results=<set>=<directory>`, `--<kind>-results=<set>=<directory>` |
-| `Results` (`ledare/spec/runner/results.rs`) | `directories`, `mismatch` | each set's directories by stage, and the index |
+| A reader's arguments | `--results`, `--mismatch-results`; `--simulation-results`, `--simulation-mismatch-results`; `--<kind>-results`, `--<kind>-mismatch-results` (`_read_args`, `pool_reading_files`) | `--results=<set>=<directory>`, `--simulation-results=<set>=<directory>`, `--<kind>-results=<set>=<directory>`, and `--compiled=<index>` of each stage |
+| `Results` (`ledare/spec/runner/results.rs`) | `directories`, `mismatch` | each set's directories by stage, and the indexes |
 
 **The order.** A reader's list of a pool's results directories is the sets' in
 the simulator's order, each set's in its stages' order: today's order, every
 stage's with the PDK's models and then every stage's with the models that deal
-mismatch, where the ngspice simulator lists `ordinary` first. So a `Stored`
-reading names by its position (`signoff/readings.proto`) the directory that it
-names today. A set that a simulator adds later is added after its others, which
-keeps every position; a simulator that reorders its sets changes what readings
-mean, as `ledare_pdk`'s documentation says. Every reader is given every set's
-directories, among them the hot carrier report, which is given its pool of
-channels' with the PDK's models alone today
+mismatch, where the ngspice simulator lists `ordinary` first. The hot carrier
+check's channels are a list of their own (`--channel-results`), counted apart,
+as today. A reader parses its repeated flags into one list in the order that
+they are given, and refuses a set whose directories aren't given together, so
+that its list is in the order of its command line, which `_read_args` and
+`pool_reading_files` write. So a `Stored` reading's position
+(`ledare/signoff/readings.proto`) names the directory that it names today. Every
+`Stored` is still written again, as it holds its session's name, its plot's
+file, `m<k>_` of a member's, and the SHA-256 of its plot's footer, whose
+metadata changes; the gate compares each `Stored`'s directory and its columns'
+positions directly, as equal resolved readings could survive a reorder of both
+([Step 6's gate](#step-6s-gate)). A set that a simulator adds later is added
+after its others, which keeps every position; a simulator that reorders its sets
+changes what readings mean, as `ledare_pdk`'s documentation says. Every reader
+is given every set's directories, among them the hot carrier report, which is
+given its pool of channels' with the PDK's models alone today
 (`pool_reading_files(..., mismatch = False)` in `ledare/spec/simulation.bzl`): a
 set's after the first leave the first's positions as they are.
 
@@ -2078,38 +2343,98 @@ set's after the first leave the first's positions as they are.
 as every stage has `mismatch_requests_<n>` today; a `map_directory` of no
 request makes no action.
 
-**Path mapping.** The solver target still names no pool and no stage, and a
-set's name is in its paths, so a request of one set has one key for every pool
-and stage that asks for it, as today. A solve program is given its set's models,
-`--model-root`, as the kernel is. The stale results' removal spares an entry
-named as the kernel's staging directory, `.<pid>-<n>.writing` (`is_staging` in
-`ledare/spec/stale_results`), so a solve program that writes a session's
-directory beside it, as the kernel does, names it so.
+### The solver's contract
+
+Step 6 keeps what the solver's wiring guarantees today, and states it of any
+PDK's solve program:
+
+- **One artifact of a round's requests.** The solver target links each set's
+  directory of a round's requests under its own path, `solve/<set>_requests`,
+  and its template and the removal of stale results both read that link, as #89
+  makes them read `solve/requests` and `solve/mismatch_requests`. Where they
+  read two artifacts of the same files, Build without the Bytes fetched them
+  concurrently under two names, and one fetch failed with `Permission denied`.
+  Neither reads the compile action's own directory, `<pool>/<set>_requests_<n>`,
+  which would bring that race back.
+- **The removal stays local.** It runs outside the sandbox, locally and uncached
+  (`no-sandbox`, `no-remote`, `no-cache`), in the execution group of this
+  machine's platform (`ledare/spec/stale_results/stale_results.bzl`), as it
+  writes a directory that it doesn't own, and it spares an entry named as a
+  solve program's staging directory, `.<pid>-<n>.writing` (`is_staging`).
+- **Ledare checks the markers.** The template fails its expansion, naming the
+  round and the marker, where a marker isn't directly in a session's directory
+  of the markers, where its name isn't `<name>.arrow` with `<name>` one
+  component of a path, or where two of a session's differ only in the case of
+  ASCII letters, before any solve program runs: the names come from a PDK's
+  compile program, and a session's files must be one level of its directory.
+- **What a solve program guarantees,** as the kernel does today (`Files`,
+  `Session::publish` and `opened` in `ledare/sim/solver/lib.rs`), which
+  [Conformance](#conformance) holds of every PDK's: it writes exactly the files
+  that it was given, `session.binpb` and each `--plot`, each once and no other,
+  and refuses a command line otherwise before it simulates; it creates each file
+  exclusively; it publishes the session's directory whole, by one rename of a
+  directory beside it named `.<pid>-<n>.writing` into a destination that is
+  absent or empty; and as its last act it opens each file at the path that it
+  was given. The toolbox's ngspice solve program is the kernel, and keeps them.
+- **Path mapping.** The solver target still names no pool and no stage, and a
+  set's name is in its paths, so a request of one set has one key for every pool
+  and stage that asks for it, as today. A solve program is given its set's
+  models, `--model-root`, as the kernel is, each `File` argument mapped.
+- **Remote execution.** A compile action's inputs are every file that it reads
+  ([The compile program's batch interface](#the-compile-programs-batch-interface)),
+  and a solver action's are its request and its set's models, so either runs on
+  a remote worker. The gate builds pools in a fresh output base against a
+  populated remote cache, and shows a cache hit specific to one set
+  ([Step 6's gate](#step-6s-gate)).
 
 ### What planning reads of the simulator
 
 Step 4 leaves three of Ledare's planners reading the ngspice package's
-configuration or linking its compiler. Step 6 gives each what it reads in
-Ledare's format:
+configuration or linking its compiler, and the spec report reads the documented
+matching of `Pdk.simulation.mismatch_cells` (`record_chosen` in
+`ledare/spec/runner/report.rs`). Step 6 gives each what it reads in Ledare's
+format:
 
-- **A session's samples, and the simulator's corners.** `ledare_pdk` writes,
-  from its simulator's attributes, a small file of what planning reads of it:
+- **A session's samples, the simulator's corners and the matching that its
+  models add.** `ledare_pdk` writes, from its simulator's attributes, a small
+  file of what Ledare reads of the simulator:
 
   ```proto
   message SimulatorFacts {
-    // How many Monte Carlo samples a session takes; 1 where one.
+    // How many Monte Carlo samples the simulator simulates in a session, its
+    // batches' base size; 1 where it batches none.
     uint32 samples = 1;
     // Its MOSFETs' corners, each with its passive corners, by name.
     repeated CornerNames corners = 2;
+    // The cells whose mismatch its models add from the PDK's documented
+    // matching, each with the coefficient that they deal.
+    repeated AddedMismatch added = 3;
+  }
+
+  message AddedMismatch {
+    string cell = 1;
+    // A unit's relative standard deviation times the square root of its
+    // area.
+    ledare.Quantity coefficient = 2 [(ledare.dimension) = "%*um"];
   }
   ```
 
-  The symmetry calibration's planner and readings (`session_size` in
-  `ledare/signoff/measure/symmetry_plan.rs`, and `symmetry_readings.rs`) read
-  `samples` where they read `Simulation.monte_carlo_session` today, and
-  `ledare/spec/conditions.py` reads it from the manifest. The layout pools'
-  planner (`ledare/signoff/measure/layout_pool.rs`) holds a condition to
-  `corners` where it calls `deck::corner_sections`.
+  - `samples` is the base size of a batch, which each reader takes as it takes
+    `Simulation.monte_carlo_session` today. A spec check's conditions put a
+    sample in the session of `samples` seeds that holds it
+    (`Condition::monte_carlo_session` in `ledare/sim/compile/adapt.rs`, and
+    `ledare/spec/conditions.py`). The symmetry calibration raises it to at least
+    `CHUNK`, 32, where it is above 1, and keeps 1 where it is 1 (`session_size`
+    in `ledare/signoff/measure/symmetry_plan.rs`), and its reducer holds each
+    sample to the batch that owns its session by the same rule (`reduce` in
+    `ledare/signoff/measure/symmetry_readings.rs`). The ngspice compile program
+    reads it too, among its files.
+  - `corners`: the layout pools' planner
+    (`ledare/signoff/measure/layout_pool.rs`) holds a condition to them where it
+    calls `deck::corner_sections`.
+  - `added`: the spec report quotes each coefficient where it reads the
+    descriptor's `MismatchCell.added` today. The cell's class stays the
+    descriptor's (`device_class` in `report.rs`).
 
 - **A block's choice of an estimate** is in physical units
   ([The simulations' format](#the-simulations-format)), so no planner converts
@@ -2126,20 +2451,37 @@ So the test that the framework doesn't depend on the toolbox has no exception.
 
 ### In-process callers
 
-A Rust program of Ledare's, `//ledare/sim:simulate`, runs a simulator's two
-programs as a pool does: given a stage's simulations, the simulator's programs
-and sets, from the manifest of the PDK, and a directory, it runs the compile
-program and then the solve program on each session, a process each, and writes
-the index and each session's directory, `<set>/<session>/`. `kernel.execute`
-(`ledare/sim/kernel.py`) becomes its call; its callers give it simulations where
-they give the kernel a request today (`ledare/spec/data_run.py`,
-`ledare/spec/measurements/framework/measured.py` and `sessions.py`,
-`ledare/spec/measurements/testing/testing.py`, `ledare/sim/session_testing.py`);
-and `decode.py`, `session_cache.py` and the runner's extension read a result
-through the index. A deadline stays the in-process callers': the solve program
-takes `--timeout-s` from `simulate`, never from a solver action, as the kernel
-does today. The deck compiler's extension (`_compile`, `compile_extension.rs`)
-goes, and no production Python is added.
+Tests and tools that simulate in their own process keep `kernel.execute`
+(`ledare/sim/kernel.py`), which becomes a thin adapter over the PDK's two
+programs, made by editing the Python modules that exist; no production Python
+module is added.
+
+- **`kernel.execute`** is given a stage's simulations, the PDK's manifest (its
+  compile program and files, its sets' models and its solve program) and a
+  directory. It runs the compile program once and then the solve program on each
+  request, each a process, and leaves the index and each session's directory,
+  `<set>/<session>/`, in the directory. Its callers give it simulations where
+  they give it a request today (`ledare/spec/data_run.py`,
+  `ledare/spec/measurements/framework/measured.py` and `sessions.py`,
+  `ledare/spec/measurements/testing/testing.py`), and `decode.py` and the
+  runner's extension read a result through the index. The deck compiler's
+  extension (`_compile`, `compile_extension.rs`) goes.
+- **Its failures keep their classes:** `SimulationError` of a simulation that
+  fails, one that doesn't compile among them; `SimulationTimeout` of one that
+  runs past its deadline; `ValueError` of its caller's mistake, refused before a
+  program runs; and `OSError` of the machine's, as it maps the kernel's exits
+  today. A deadline stays the in-process callers': the solve program takes
+  `--timeout-s` from the adapter, never from a solver action, as the kernel does
+  today.
+- **`session_cache.py`** keeps the cache of sessions that a test's simulations
+  share in its process, each under its request's bytes and its set's models
+  (`key`), which the adapter asks of each request once it is compiled.
+- **`session_testing.py`** keeps its replay of ngspice: `ran` runs ngspice on
+  the ngspice request's deck, and `replayed` runs the solve program with the
+  stand-in for ngspice, as it runs the kernel today.
+
+A Rust driver of the two programs in the adapter's place is
+[left for later](#left-for-later); it changes no format.
 
 ### Which code changes
 
@@ -2149,19 +2491,19 @@ two roles of models (`mismatch_results`, `mismatch_requests` or
 
 | Area | Where | What changes |
 | -- | -- | -- |
-| The formats | `ledare/sim/session.proto`, `ledare/sim/compile/compile.proto`, `ledare/spec/preparation.proto`, `ledare/spec/measurements/protocol.proto`, and the interface's new messages in `ledare/sim` | As above: the stage's simulations, the index, the session's result, the record; the request leaves Ledare's format |
-| The Arrow format | `ledare/sim/waveforms` | Version 2, Ledare's names and kinds |
-| The pool rules | `ledare/spec/simulation.bzl`, `ledare/sim/sessions` and its `sharing_test`, `ledare/spec/stale_results` | `LedareCompile` in place of `_compiled` and `_merged_stage`; the providers by set; markers that name files |
-| `PdkInfo` | `ledare/pdk.bzl` | `simulator.sets`, `SimulatorFacts` |
-| The ngspice simulator | Its compile program, from the deck compiler, the measurement framework's compile tool (`compile_main.rs`, `compile_protocol.rs`, `prepared_session.rs`) and the merge (`ledare/spec/merge/lib.rs`), wherever step 4 puts them; its solve program, from the kernel | The batch interface and the record of what it wrote; the table and the read-back's expectations; the renaming, the listing and the read-back's record |
-| The runner | `ledare/spec/runner` (`results.rs`, `lookup.rs`, `readback.rs`, `report.rs`, `rounds.rs`, `main.rs`), `ledare/spec/runner_extension.rs` | `Results` by set and index; Ledare's names; the records |
-| Sign-off | `ledare/signoff/measure` (`prepared.rs`, `extract.rs`, `layout_pool.rs`, `pool_readings.rs`, `channels_plan.rs`, `symmetry_plan.rs`, `symmetry_readings.rs`), `ledare/signoff` (`plots.rs`, `pool_program.rs`, `resolved_readings.rs`), the reports that read a pool's results, `ledare/signoff/symmetry` (`plan_rust.rs`, `read_rust.rs`, `calibration_files.rs`) | Simulations, not requests; Ledare's names; results by set |
-| Readers and views | `ledare/sim/op_point.rs`, `ledare/view/spec` (`curves.rs`, `figure_requests.rs`, `op.rs`) | Ledare's names; `Devices` |
-| The rules that pass results | `ledare/ledare.bzl`, `ledare/signoff/heavy.bzl`, `ledare/spec/report.bzl`, `ledare/spec_check_test.bzl` | By set |
-| The spec report and its test | `ledare/spec/spec_report.proto`, `ledare/spec/words.rs`, `ledare/spec/reading.py` | The records |
-| Python | `ledare/sim` (`kernel.py`, `session_cache.py`, `readback.py`, `session_testing.py`), `ledare/spec` (`preparation.py`, `data_run.py`, `conditions.py`, `dut`), `ledare/pdk/estimates.py`, `ledare/spec/measurements` (`framework/sessions.py`, `framework/decode.py`, `framework/measured.py`, `testing/testing.py`) | `simulate` and the index; the estimate's choice unconverted |
-| The pool gate | `ledare/spec/gate` | Lists the plans, the indices and the requests; step 6's comparison ([The gate](#step-6s-gate)) |
-| Documentation | `docs/simulations.md` ("What every simulation keeps of its operating point"), `docs/internal/simulations.md` | The outputs by Ledare's names; the pool gate |
+| The formats | `ledare/sim/session.proto`, `ledare/sim/compile/compile.proto`, `ledare/spec/preparation.proto`, `ledare/spec/measurements/protocol.proto`, and the interface's new messages in `ledare/sim` | As above: the stage's simulations, the index, the session's result, the record, `Column`; the request leaves Ledare's format |
+| The Arrow format | `ledare/sim/waveforms` | Version 2, Ledare's identities, kinds and units |
+| The pool rules | `ledare/spec/simulation.bzl`, `ledare/sim/sessions` and its `sharing_test`, `ledare/spec/stale_results` | `LedareCompile` in place of `_compiled` and `_merged_stage`; the providers by set; the template's checks of markers that name files; the removal by set, of the solver target's links |
+| `PdkInfo` | `ledare/pdk.bzl` | `simulator.sets`, the compile program's files, `SimulatorFacts` |
+| The ngspice simulator | Its compile program, from the deck compiler, the measurement framework's compile tool (`compile_main.rs`, `compile_protocol.rs`, `prepared_session.rs`) and the merge (`ledare/spec/merge/lib.rs`), wherever step 4 puts them; its solve program, from the kernel | The batch interface, the members, the state; the tables, the listed devices and the read-back's expectations; the renaming, the listing and the records |
+| The runner | `ledare/spec/runner` (`results.rs`, `lookup.rs`, `readback.rs`, `report.rs`, `rounds.rs`, `plan.rs`, `main.rs`), `ledare/spec/runner_extension.rs` | `Results` by set and index; Ledare's identities; the check of each sample; the report's members and `SimulatorFacts.added` |
+| Sign-off | `ledare/signoff/measure` (`prepared.rs`, `extract.rs`, `layout_pool.rs`, `pool_readings.rs`, `channels_plan.rs`, `symmetry_plan.rs`, `symmetry_readings.rs`), `ledare/signoff` (`plots.rs`, `pool_program.rs`, `resolved_readings.rs`), the reports that read a pool's results, `ledare/signoff/symmetry` (`plan_rust.rs`, `read_rust.rs`, `calibration_files.rs`) | Simulations, not requests, with the choices of estimates by simulation; Ledare's identities; results by set |
+| Readers and views | `ledare/sim/op_point.rs`, `ledare/view/spec` (`curves.rs`, `figure_requests.rs`, `op.rs`) | Ledare's identities; `Devices`, joined by parent |
+| The rules that pass results | `ledare/ledare.bzl`, `ledare/signoff/heavy.bzl`, `ledare/spec/report.bzl`, `ledare/spec_check_test.bzl` | By set, and every stage's index |
+| The spec report and its test | `ledare/spec/runner/report.rs`; `ledare/spec/spec_report.proto`, `ledare/spec/words.rs` and `ledare/spec/reading.py` unchanged | `ChosenStress`'s fields from the members' records |
+| Python | `ledare/sim` (`kernel.py`, `session_cache.py`, `readback.py`, `session_testing.py`), `ledare/spec` (`preparation.py`, `data_run.py`, `conditions.py`, `dut`), `ledare/pdk/estimates.py`, `ledare/spec/measurements` (`framework/sessions.py`, `framework/decode.py`, `framework/measured.py`, `testing/testing.py`) | The adapter over the two programs and the index; the estimate's choice unconverted |
+| The pool gate | `ledare/spec/gate` | Lists the plans, the indexes and the requests, with a resolver of its own of the old names; step 6's comparison ([The gate](#step-6s-gate)) |
+| Documentation | `docs/simulations.md` ("What every simulation keeps of its operating point"), `docs/internal/simulations.md` | The outputs by Ledare's identities; the pool gate |
 
 Besides the decisions that
 [What it changes of the decisions](#what-it-changes-of-the-decisions) lists of
@@ -2169,13 +2511,14 @@ step 6, it rewrites these of
 [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md):
 "Every simulation keeps an operating point once a request and seed, ..." (its
 listing is `Devices`, its names Ledare's); "ngspice's raw plots are read by the
-solver's kernel, ..." (the readers find a column by Ledare's name, and a
+solver's kernel, ..." (the readers find a column by Ledare's identity, and a
 member's results by the index); "Bench measurements declare solver work before
 checks run.", "The deck compiler is the crate `sim_compile` ...", "Merging is a
 Rust program, ..." and "A spec check's simulations and reports are rules ..."
 (the PDK's compile program, `LedareCompile`); "A planning round whose previous
 plan has every invocation complete is copied ..." (an empty file of
-simulations); and "Stale results are removed ..." (a pair of directories a set).
+simulations); and "Stale results are removed ..." (a pair of directories a set,
+the removal reading each set's link).
 
 ### What reruns, and what is held equal
 
@@ -2195,17 +2538,23 @@ copies, which keep their sets' files.
 **Held equal:** what the format leaves alone ([Risks](#risks), "The compile
 program's batch interface"):
 
-- **Each stage's sessions' members:** of every pool, stage and set, which
-  simulations share each session, in what order, and which earlier stage's
-  session holds a simulation that its stage didn't simulate again.
+- **Each stage's members and sessions:** of every pool, stage and set, each
+  member by its key and the simulations that are it; which members share each
+  session, in what order; and which earlier stage's session holds a member that
+  its stage didn't simulate again.
 - **Each session's deck:** its `deck` and its `spiceinit`, the same text, and
   its outputs, the files that the deck writes, the same in the same order.
+- **Seeds and bindings:** each simulation's seed, each member's seeds in order,
+  and the files and records that each simulation's outputs name, by its member's
+  rank, its seed and its analysis.
 - **Each result's decoded values:** each plot's columns in the same order, each
-  column's values the same bits, by Ledare's name where it had ngspice's; each
-  listing's devices' values; and each read-back's counts, scales and problems.
+  column's values the same bits, its identity, kind, unit and part those that
+  the gate finds of its name before; each listing's devices' values; and each
+  read-back's counts, scales and problems.
 
-Not the requests' bytes, their digests, the sessions' directories' names, or the
-plots' files' bytes, whose metadata changes.
+Not the requests' bytes, their digests, the sessions' directories' names, the
+plots' files' bytes, whose metadata changes, or the readings' `Stored` entries,
+which name sessions and footers.
 
 ### Step 6's gate
 
@@ -2213,29 +2562,67 @@ plots' files' bytes, whose metadata changes.
   ([Comparing pools across commits](../internal/simulations.md#comparing-pools-across-commits))
   gains a listing of what is held equal, which it writes at the commit before
   step 6 from the merged plans and the requests, and at step 6 from the plans,
-  the indices and the ngspice simulator's requests: of every pool that `list`
-  finds, every stage and set, each session as its members, each an invocation's
-  id and its simulation's position, with its deck's and its `spiceinit`'s
-  SHA-256 and its outputs' names; and of every simulation, each plot's columns,
-  in order, each by its name and the SHA-256 of its values, the names before
-  mapped to Ledare's by the table of step 6's request of that simulation, and
-  each listing's devices and each read-back's record. Its `compare` holds the
-  two equal, every pool, stage, session, deck and column. It runs as `list` does
-  today, in one output base with the results downloaded, as the comparison of
-  values reads them.
-- **The bytes of step 6's own requests:** a second build, in a fresh output
-  base, writes every request and every index byte for byte.
-- **The reports and the tables:** every sign-off check's report and every
-  sign-off table's data are the same bytes; each readings file resolves
-  (`//ledare/signoff:resolved_readings`) to the bytes that it resolved to
-  before; every spec report is the same but its stress records' form, whose
-  counts, values and problems are today's fields'; and every block's rendered
-  sign-off and qualification tables are the same.
-- **The cases of [Acceptance](#acceptance)'s step 6:** an adaptive check that
-  reaches a late round; a Monte Carlo session that its samples share; a session
-  that two pools share at two stages, a cache hit (`sharing_test`, by set); a
-  sweep's variant whose simulation fails; a spec view's capture; and the
-  conformance suite's cases, each through the two programs.
+  the indexes and the ngspice simulator's requests. Its `compare` holds the two
+  equal. It runs as `list` does today, in one output base with the results
+  downloaded, as the comparison of values reads them. Of every pool that `list`
+  finds, every stage and set, it lists:
+  - **Members apart from their simulations.** Each session's members in order,
+    each by its key, the digest of the request that the deck compiler writes,
+    which the plans name today (`PreparedSession.digest`,
+    `CombinedSession.members`) and `Member.key` names at step 6; each member's
+    simulations, each an invocation's id, its stage and its position; and each
+    session's deck's and `spiceinit`'s SHA-256 and its outputs' names. Grouping
+    that drifts changes a session's members or its deck's hash, whatever its
+    simulations.
+  - **Seeds and bindings.** Each simulation's seed; each member's seeds, in
+    order; and each plot, listing and record that each simulation reads, by its
+    member's rank or as shared, its seed and its analysis.
+  - **Columns named independently.** Of every simulation's plots, each column by
+    its plot's role, its identity, its kind, its unit, its position in its file
+    and its part, with the SHA-256 of its values. Of the commit before, the
+    identity is a resolver's of the gate's own: it computes it of ngspice's name
+    from the simulation's fixture, which step 6's simulations files hold under
+    the member's key, its probes as the old plan resolved them and ngspice's
+    spelling, and it takes the kind and the unit from the quantity. It shares no
+    code with the compile program's tables, so a label that a table swaps
+    differs from it. Its tests hold it to columns of each kind, among them the
+    testbench's net `DUT.mid` beside the net `mid` of `DUT`, and a fixture's net
+    `onoise_total` in a noise analysis's plots.
+  - **Listings and records:** each device's values by its path, and each
+    record's counts, values and problems.
+  - **Words that name sessions,** where it lets digests change: before it
+    compares the reports' and the runner's words, it replaces each session's
+    name in them with its members' keys, on each side.
+- **The bytes of step 6's own outputs:** two builds, each in a fresh output base
+  with `--modify_execution_info=^LedareCompile$=+no-cache`, so that each runs
+  every compile action rather than fetch the first's outputs from a disk or
+  remote cache, write every request, index, state and marker byte for byte.
+- **The reports, the readings and the tables:** every sign-off check's report
+  and every sign-off table's data are the same bytes; every spec report is the
+  same bytes, once each session's name in its words is replaced as above; each
+  readings file resolves (`//ledare/signoff:resolved_readings`) to the bytes
+  that it resolved to before, and each of its `Stored` entries names the
+  directory and the columns, by their positions, that it named before; and every
+  block's rendered sign-off and qualification tables are the same.
+- **The cases of [Acceptance](#acceptance)'s step 6,** each through the two
+  programs:
+  - an adaptive check that reaches a late round;
+  - a Monte Carlo session that its samples share, whose chunk holds seeds that
+    no simulation names, each of whose read-backs the report reads;
+  - a merged session of operating points whose members each read back their own;
+  - a session that two pools share at two stages, a cache hit (`sharing_test`,
+    by set), and an edit of one set's models, which reruns that set's sessions
+    alone;
+  - a sweep's variant whose simulation fails to solve, and one whose simulation
+    fails to compile, each failing the entries that read its pool in the failing
+    program's words;
+  - a spec view's capture of an extracted block, with several devices of one
+    schematic device and one of none;
+  - a symmetry calibration that samples a passive unit and a MOSFET unit in one
+    stage, the first dealing the block's estimates and the second none;
+  - pools built in a fresh output base with Build without the Bytes against a
+    populated remote cache, every solve a cache hit and no remote cache error;
+  - the conformance suite's cases.
 - **The tests:** `bazel test //...` and `bazel test //framework_tests/...`;
   `kernel_closure_test`, of the solve program's files; gate M's downstream run
   (`framework_tests/downstream_sweep/check.sh`); and the test that the framework
@@ -2245,13 +2632,20 @@ plots' files' bytes, whose metadata changes.
 
 ### Risks of the design
 
-- **A vector that the table doesn't name fails its session.** The ngspice
-  compile program must name every vector that its deck makes ngspice save, those
-  that `.options savecurrents_bsim4` adds of every BSIM4 instance among them,
-  and the listing's every device. Step 6's rerun of every pool shows one that it
-  misses, as the session fails.
-- **The names are Ledare's for good.** Readings' and reports' words come to hold
-  them, so that changing them later reruns every reader, as step 6 does once.
+- **A vector or a device that the request doesn't name fails its session.** The
+  ngspice compile program must name every vector that its deck makes ngspice
+  save, those that `.options savecurrents_bsim4` adds of every BSIM4 instance
+  among them, and every device of the listing. Step 6's rerun of every pool
+  shows one that it misses, as the session fails.
+- **The identities are Ledare's for good.** Readings' and reports' words come to
+  hold them, so that changing them later reruns every reader, as step 6 does
+  once.
+- **The gate's resolver is a second implementation of the names.** Where it and
+  the compile program's tables agree on a wrong rule, as both misreading one of
+  ngspice's spellings, the gate passes; its tests on columns of each kind are
+  what hold it.
+- **One simulation that doesn't compile fails its stage,** as it fails the round
+  today; the words name every simulation that failed.
 - **A simulator that reorders its sets** changes what readings mean, which no
   check of Ledare's sees.
 
@@ -2322,14 +2716,20 @@ plots' files' bytes, whose metadata changes.
   proposal.
 - **After step 6,** `pdk.proto` names no tool, and no format of Ledare's holds
   SPICE text. Every request's bytes change with its format, which carries the
-  table of names, so the step compares, before and after, each stage's sessions'
-  members, each session's deck and each result's decoded values, not the
-  requests' bytes; a second build of its own requests is the same bytes. Beside
-  the tables, the step shows the same results for: an adaptive check that
-  reaches a late round; a Monte Carlo session that its samples share; a session
-  shared by two pools at two stages, a cache hit; a sweep's variant whose
-  simulation fails; a spec view's capture; and the conformance suite's cases,
-  each through the two programs.
+  table of names, so the step compares, before and after, each stage's members
+  and sessions, each session's deck, each simulation's seed and outputs, and
+  each result's decoded values, its columns named by a resolver of the gate's
+  own, not the requests' bytes; two builds of its own outputs, each running
+  every compile action, are the same bytes. Beside the tables, the step shows
+  the same results for: an adaptive check that reaches a late round; a Monte
+  Carlo session that its samples share, with seeds that no simulation names; a
+  merged session of operating points whose members each read back their own; a
+  session shared by two pools at two stages, a cache hit, by set; a sweep's
+  variant whose simulation fails to solve, and one whose simulation fails to
+  compile; a spec view's capture of an extracted block; a symmetry calibration
+  that samples passive and MOSFET units in one stage; pools built in a fresh
+  output base against a populated remote cache; and the conformance suite's
+  cases, each through the two programs ([Step 6's gate](#step-6s-gate)).
 
 ## What it changes of the decisions
 
@@ -2427,30 +2827,78 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
 
 ## Open questions
 
-One, of step 5's section:
+Two, of step 5's section. Each changes what a person or an agent sees on opening
+a plot's Arrow file (arrow_waveforms.md's
+[Decision 1](done/arrow_waveforms.md#decisions-for-the-lead)), and each is
+decided before step 6, which writes every result once; deciding either later
+reruns every reader again.
 
-1. **Ledare's names: SPICE's notation over the circuit's paths, or a notation of
-   Ledare's own?** Step 6 names every column of every plot
-   ([Ledare's names](#ledares-names)), and the names are seen where a person or
-   an agent opens a plot's Arrow file (arrow_waveforms.md's
-   [Decision 1](done/arrow_waveforms.md#decisions-for-the-lead)), in the spec
-   view, and in a reader's words of a vector that a plot lacks.
+1. **How is a column identified, apart from how it is shown?** A column's
+   identity is its plot's role, its quantity and its path, a list of components
+   ([Ledare's names](#ledares-names)). It goes into the Arrow file's metadata, a
+   map of strings, so that a reader finds a column without parsing a label and
+   no two columns share one identity: neither the testbench's own net `DUT.mid`
+   and the net `mid` inside the instance `DUT`, nor a fixture's net
+   `onoise_total` and the total output noise. Under each option a column's field
+   is named by a label in SPICE's notation over the path, `v(DUT.X1.mid)`,
+   `i(VDD)`, `metered3[channel_current]`, which is what pyarrow, polars or
+   DuckDB show as the column's name.
 
-   - *SPICE's notation over the circuit's own paths,* `v(DUT.X1.mid)`, `i(VDD)`,
-     `metered3[channel_current]`, `time`: known to anyone who has read a SPICE
-     plot, and each reader's lookup keeps its shape, `v(<net>)` where it builds
-     `v(<net>)` today; but the names look like ngspice's while they differ from
-     them, `v(xdut.xx1.mid)`, which a person who reads both may confuse.
-   - *A notation of Ledare's own,* `voltage DUT.X1.mid`, `current VDD`,
-     `channel_current metered3`: no confusion with a simulator's names, but new
-     to every reader, and every reader's words of a missing vector change.
-   - *The name as metadata of several keys,* the quantity and the path apart
-     (`ledare.waveforms.quantity`, `ledare.waveforms.of`): the most structured,
-     but a larger change to the Arrow format's fields and to every reader.
+   - *(a) An escaped canonical string.* One key, `ledare.waveforms.name`, holds
+     the label itself, made unambiguous by escaping: in each component of the
+     path, a `\`, `.`, `(`, `)`, `[` or `]` takes a `\` before it. The net `mid`
+     inside `DUT` is `v(DUT.mid)`, and the testbench's net `DUT.mid` is
+     `v(DUT\.mid)`. The field's name is the same string, so what a person sees
+     is what a reader matches, and two columns of different identities never
+     show one name. A reader makes an identity's string by one function of
+     Ledare's, which the compile program uses too, and compares it whole; it
+     never parses one. The cost: a rule of escaping that every writer and reader
+     shares, and a `\` that a person sees in the rare name that holds one of
+     those characters, as a net's with a dot or a bracket.
+   - *(b) Structured metadata.* The identity is keys of its own: the quantity,
+     `ledare.waveforms.quantity`, `voltage`, and a key for each component of the
+     path, `ledare.waveforms.path.0`, `DUT`, and `ledare.waveforms.path.1`,
+     `mid`; the field's name is the label unescaped, `v(DUT.mid)`. A reader
+     matches the quantity and the components, and never reads the label. No
+     escaping, and every label reads as SPICE's; but two columns of different
+     identities may show one label, the two nets above both `v(DUT.mid)`, so
+     that a tool that takes columns by name may take the wrong one or refuse the
+     file. Readers compare several keys, a larger change of the reader's
+     interface (`waveforms_read`), and each column carries a key more for each
+     component of its path.
 
-   Either reruns what step 6 reruns, as every name changes there; changing it
-   later reruns every reader again. *Recommended:* SPICE's notation over the
-   circuit's own paths.
+   *Recommended:* (a). What a person sees is then the identity itself, one name
+   for one column but where ngspice writes one vector twice, and a tool that
+   takes columns by name takes the right one.
+
+2. **Arrow's format version 2: a cutover, or a reader of both?** Step 6 gives a
+   column's metadata a new meaning, Ledare's identities where ngspice's names
+   were, so the format's version becomes 2
+   ([The request's table, and the renaming](#the-requests-table-and-the-renaming)).
+   The public guide says that a session's result is an Arrow file that tools
+   such as pyarrow open (docs/simulations.md, "What every simulation keeps of
+   its operating point"); pyarrow opens a file of either version, as the version
+   decides only what Ledare's reader (`waveforms_read`) takes.
+
+   - *(a) Version 2 alone, a cutover.* The writer writes 2 and the reader
+     refuses 1. Step 6 rebuilds every result in Bazel's outputs, so no build of
+     Ledare's meets a file of 1. One outlives it only where someone keeps it
+     outside Bazel's outputs: a person or an agent who copied a session's
+     directory out of `bazel-bin`, as the guide invites; a downstream module's
+     own tool that reads results from its own `bazel-bin`, which its build makes
+     again once it takes Ledare's step 6; and the disk and remote caches, under
+     keys that no action of step 6 asks for. `pinned_bytes_test`'s two files
+     step 6 writes again; in-process callers write into directories of their own
+     that they remove, and `session_cache.py`'s is a test's. Such a file is made
+     again by building the commit before step 6, and pyarrow still opens it.
+   - *(b) A reader of both.* The reader keeps reading 1, whose names are
+     ngspice's: every reader that finds a column would need ngspice's spelling
+     beside Ledare's identities, which step 6 takes out of Ledare's readers, or
+     would read a file of 1 by positions alone. It costs two vocabularies in
+     every reader, tested for as long as they are kept, and gains that Ledare's
+     reader opens a copy kept from before.
+
+   *Recommended:* (a), a cutover.
 
 The others are decided: the first version's three, how the tests that load a PDK
 by name change, the PDKs' packages' licence and where the toolbox lives
@@ -2590,6 +3038,43 @@ flag lets it set the flag then.
   rerun that an architectural change forces is acceptable; a design that reruns
   on every edit is not.
 
+- **Of step 6's interface,** as step 5 first sketched it
+  ([Step 6 in detail](#step-6-in-detail)):
+
+  - *Sessions ordered and named by the final request's digest.* Grouping is
+    today's by the key of today's request, and a session's members are in that
+    key's order; ordering by the digest of a request that carries the tables, or
+    by the simulations' order, would change decks and prefixes where the marked
+    regions are the same.
+  - *A cumulative index,* each stage's carrying every earlier stage's entries.
+    With stages of like size its bytes over a pool grow as the square of its
+    stages, and an early entry that changes is in every later index and every
+    later compile action's input, though the later requests keep their bytes.
+    Each stage's index is its own, and only the compile program's state, of
+    digests and places, carries on.
+  - *A simulation's compile error recorded in the index beside the others'
+    requests.* Solves would start on a stage of which a simulation failed, and a
+    later planner or reader could skip the error or meet a missing result in
+    place of the compile program's words.
+  - *One table of names for a whole request.* A fixture's net `onoise_total` and
+    the noise totals' total output noise are both `v(onoise_total)` to ngspice,
+    in two roles' plots; a table of the request's could only refuse the net or
+    name one of the columns wrong.
+  - *The paths joined by `.` as identities,* without escaping or components: the
+    testbench's net `DUT.mid` and the net `mid` inside `DUT` would be one name,
+    and a reader that takes the first or the last of a name would take either.
+  - *The block's choice of its estimates stage by stage.* The symmetry
+    calibration deals the estimates in its passive units' samples and not in its
+    MOSFETs', in one stage.
+  - *One shared read-back record a seed, whatever wrote it.* A merged session of
+    operating points reads seed 0 back in each member's own lines, which a
+    shared record would merge into one; and counting the records of simulations,
+    not of members, would count one member's simulations twice and miss the
+    seeds that no simulation names.
+  - *A Rust helper, `//ledare/sim:simulate`, in `kernel.execute`'s place.* The
+    adapter in the Python that exists keeps the in-process callers' failure
+    classes, cache and replay with no new module; the driver is left for later.
+
 ## Left for later
 
 - A PDK of a downstream module's own, with files, models and decks of its own,
@@ -2609,6 +3094,15 @@ flag lets it set the flag then.
   ([The user's decisions](#the-users-decisions), 9). One whose models are shaped
   unlike the two here would test the simulator's interface hardest; IHP's SG13G2
   is a candidate, of which nothing was checked.
+- Of step 6's results, what can come after it without breaking its formats:
+  - a driver of the two programs in Rust, in place of the adapter in `kernel.py`
+    that in-process callers use ([In-process callers](#in-process-callers));
+  - the spec report's stress records as `Record`s, in place of `ChosenStress`'s
+    fields 11 to 19, which step 6 fills from them
+    ([The read-back's record](#the-read-backs-record));
+  - a vocabulary of Ledare's own for a listing's quantities, with their units,
+    and the models' metadata, where step 6 keeps the listing's words
+    ([The session's result](#the-sessions-result)).
 
 ## The user's decisions
 
