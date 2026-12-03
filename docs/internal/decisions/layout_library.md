@@ -3179,37 +3179,50 @@ asymmetry by 7.2× and 1.8×). Where a flagged drawing is neither top-to-bottom
 nor half-turn symmetric, mirroring still cannot put fill on metal — the
 generator sees real shapes, their images and `hidden_rings` together — but
 phantom keep-outs and the midline band can drop squares (from 18 metal squares
-to 0 on `ota` on `sky130A` in the 2026-12-03 experiment), and an uneven measured
-boundary across the middle row fails fill (`mirrored.rs`'s `unsure`, whose
-middle-row refusal names `mirror_y` without `within` and `top_to_bottom()`). To
-expose lost fill without ever risking the filled GDS, a separate action
-`LedareFillMirrored` (`fill_mirrored_program`, ledare/layout/layout.bzl) writes
+to 0 on `ota` on `sky130A` in the 2026-12-03 experiment), and a connected group
+of shapes on a measured boundary layer (`FillLayer.boundaries`) reaching across
+the middle row fails fill when any drawn shape in the group isn't a rectangle or
+ends at or below the middle row (`mirrored.rs`'s `unsure`, whose middle-row
+refusal names `mirror_y` without `within` and `top_to_bottom()`; a single
+rectangle crossing the middle row, even unevenly, or overlapping rectangles that
+each extend above it, are allowed). To expose lost fill without ever risking the
+filled GDS or any downstream check, a separate action `LedareFillMirrored`
+(`fill_mirrored_program`, ledare/layout/layout.bzl) writes
 `<layout>_fill_mirrored.binpb` (fill_mirrored.proto, `fill_mirrored` output
 group, consumed only by `LedareSignoff`), leaving `LedareFill` identical to its
 inputs, command line and outputs without it. Because `Cell.top_to_bottom` lives
 in runtime `cells.binpb` (not analysis attributes), the action is declared for
-every layout; for unflagged top cells it checks `plans()` first and writes a
-0-byte `FillMirrored` without reading either GDS or spawning a generator
-(costing one short Rust process only when sign-off runs). For flagged top cells,
-it reads the top cell's own fill counts directly from `<top>_fill` in the filled
-GDS (excluding placed children's fill) and runs one axis-only generator pass for
-the top cell (filling placed child blocks bottom up first only when the flagged
-top cell places children). A counting failure fails `LedareFillMirrored` and
-thus that layout's sign-off report with the generator's log, never blocking the
-filled GDS, extraction, DRC, LVS or simulations. *Rejected:* running the
-axis-only pass inside `LedareFill` (a measurement failure could prevent writing
-a valid GDS and block extraction, DRC and LVS); a geometric check refusing a
-flagged cell whose drawing isn't its own `mirror_y` reflection (would refuse the
-mirror bank — 62/44 unreflected crossing shapes and 4/6 unreflected pins — plus
-`py_test` fixtures, `mim_l_mk` markers and 5 nm implant seams); deriving the
-flag from drawn geometry (neither exact `mirror_y` nor global half turn holds of
-the mirror bank's crossing shapes, where 0/62 `gf180mcuD` and 18/44 `sky130A`
-match global half turn); renaming `Cell.top_to_bottom` or `top_to_bottom()`
-(churns every proto, test and user once the docs, `.stkexp` text and sign-off
-line state what the flag does); catching generator errors in
-`LedareFillMirrored` to show a "couldn't be counted" note (a broken generator or
-fill bug would silently pass sign-off instead of failing loudly, whereas
-splitting the action already isolates the filled GDS and checks).
+every layout and staged with both GDS files and the shared tool runfiles (~2,471
+input entries, ~95 MiB, mostly shared KLayout/Magic tools), which cannot be
+shrunk at analysis time; for unflagged top cells it reads only the descriptor,
+`cells.binpb` and `circuit.binpb` via `plans()` and writes a 0-byte
+`FillMirrored` without reading either GDS or spawning a generator (costing one
+short Rust process only when sign-off runs). For flagged top cells, it reads the
+top cell's own fill counts directly from `<top>_fill` in the filled GDS
+(excluding placed children's fill) and runs one axis-only generator pass for the
+top cell (filling placed child blocks bottom up first only when the flagged top
+cell places children). Because `<block>_<pdk>_drc` reads `SignoffReport` in its
+runfiles, a fatal failure in `LedareFillMirrored` would still block DRC; so when
+the axis-only comparison run fails, `LedareFillMirrored` still exits 0 and
+records the top cell's actual counts beside `FillMirrored.comparison_error`
+(rendered in the sign-off table's `Note` line), never blocking the filled GDS,
+extraction, DRC, LVS, sign-off or simulations, while input and record faults
+(unreadable GDS or protos, missing `<top>_fill`, bad records) stay fatal errors.
+*Rejected:* running the axis-only pass inside `LedareFill` (a measurement
+failure could prevent writing a valid GDS and block extraction, DRC and LVS);
+making comparison-run failures fatal in `LedareFillMirrored` (blocks
+`LedareSignoff` and therefore `<block>_<pdk>_drc`, violating the rule that a
+measurement must never block a check); splitting DRC off `SignoffReport` into a
+second sign-off report without `fill_mirrored` (duplicates wiring and alters
+DRC's inputs when making the comparison run non-blocking protects every
+consumer); a geometric check refusing a flagged cell whose drawing isn't its own
+`mirror_y` reflection (would refuse the mirror bank — 62/44 unreflected crossing
+shapes and 4/6 unreflected pins — plus `py_test` fixtures, `mim_l_mk` markers
+and 5 nm implant seams); deriving the flag from drawn geometry (neither exact
+`mirror_y` nor global half turn holds of the mirror bank's crossing shapes,
+where 0/62 `gf180mcuD` and 18/44 `sky130A` match global half turn); renaming
+`Cell.top_to_bottom` or `top_to_bottom()` (churns every proto, test and user
+once the docs, `.stkexp` text and sign-off line state what the flag does).
 
 ## GDS and rendering
 

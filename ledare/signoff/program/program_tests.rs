@@ -348,6 +348,29 @@ fn mirrored_fill_is_reported_only_when_across_middle_is_true() {
         .map(|l| (l.layer.as_str(), l.across_middle, l.across_axis))
         .collect();
     assert_eq!(layers, [("m4", 44, 46), ("m5", 28, 32)]);
+    assert!(counted.mirrored_fill[0].comparison_error.is_empty());
+
+    // Comparison failure still carries actual top-cell counts beside the error.
+    let mut degraded = SignoffReport::default();
+    let failed_count = FillMirrored {
+        across_middle: true,
+        layers: vec![MirroredLayer {
+            layer: "m4".into(),
+            across_middle: 44,
+            across_axis: 0,
+            ..Default::default()
+        }],
+        comparison_error: "generator exited 1".into(),
+        ..Default::default()
+    };
+    with_mirrored_fill(&mut degraded, &failed_count.encode_to_vec()).expect("reads degraded");
+    assert_eq!(degraded.mirrored_fill.len(), 1);
+    assert_eq!(degraded.mirrored_fill[0].layers.len(), 1);
+    assert_eq!(degraded.mirrored_fill[0].layers[0].across_middle, 44);
+    assert_eq!(
+        degraded.mirrored_fill[0].comparison_error,
+        "generator exited 1"
+    );
 
     let refused = with_mirrored_fill(&mut counted, b"\xff").expect_err("refused");
     assert_eq!(refused.class, "google.protobuf.message.DecodeError");

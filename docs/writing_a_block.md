@@ -2925,7 +2925,8 @@ listed: "Fill under the parent's metal" lists each placed child whose fill gave
 way under its placers' metal (rated OK), and "Fill mirrored across the middle"
 lists the top cell's own fill polygon counts (excluding placed children's fill)
 by layer against mirroring across the axis alone when the top cell mirrors fill
-across its drawn box's middle row ([layout.md, Fill](layout.md#fill)); it is
+across its drawn box's middle row ([layout.md, Fill](layout.md#fill)), or notes
+why the axis-only count couldn't be made if that comparison run failed; it is
 marked `Note` (an ungraded observation, left out of the Rules heading's counts)
 because the count judges no rule. A heading counts the lines against Ledare's
 estimates within OK, Not OK and Not followed, and those with transients against

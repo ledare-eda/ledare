@@ -1148,10 +1148,12 @@ states itself,** as it states its images:
   drawing against it. Where the drawing is neither, mirroring across the middle
   can drop fill squares (shown for the top cell's own fill in the sign-off
   table's ungraded `Note` line "Fill mirrored across the middle") and fails the
-  fill action if a boundary that a fill rule measures crosses the middle
-  unevenly, though it cannot put fill on metal (see
-  [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
-  is refused.
+  fill action if a connected group of shapes on a measured boundary layer (such
+  as a well or thick-oxide layer) crosses the middle row with a drawn shape that
+  isn't a rectangle or ends at or below the middle row (a single rectangle
+  crossing the middle row, even unevenly, is allowed), though it cannot put fill
+  on metal (see [layout.md, Fill](layout.md#fill)). Stated twice, or of frames
+  side by side, is refused.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
   `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`

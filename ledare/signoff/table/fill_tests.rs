@@ -169,7 +169,7 @@ fn mirrored_fill_lists_each_layer_as_ungraded_note_outside_the_pass_tally() {
 
     // Heading summary must not count the ungraded Note line in the pass tally.
     let ok_line = single("DRC", "", note("No violations"), Rating::OK);
-    let (summary_words, counts) = crate::heading::summary(&[ok_line, line.clone()]);
+    let (summary_words, counts) = crate::heading::summary(&[ok_line.clone(), line.clone()]);
     assert_eq!(summary_words, "1 OK");
     assert_eq!(counts.len(), 1);
     assert_eq!(counts[0].rating.as_known(), Some(Rating::OK));
@@ -198,4 +198,51 @@ fn mirrored_fill_lists_each_layer_as_ungraded_note_outside_the_pass_tally() {
         single_line.items[0].detail,
         "1 square of the top cell's own fill across the middle, against 2 across the axis alone"
     );
+
+    // Failed axis-only comparison run: still rated Note and left out of the
+    // Rules heading's counts, reporting the top cell's own fill count beside
+    // why the comparison count couldn't be made.
+    let degraded_report = SignoffReport {
+        mirrored_fill: vec![MirroredFill {
+            layers: vec![layer("m4", 44, 0), layer("m5", 28, 0)],
+            comparison_error: "gf180mcuD's fill of mirror_bank failed: klayout exited 1".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let degraded_line = fill_mirrored_line(&degraded_report);
+    assert_eq!(degraded_line.rating.as_known(), Some(Rating::NOTE));
+    assert_eq!(
+        degraded_line.result,
+        "the top cell's own fill mirrored across the middle: 72 squares; the count with the fill \
+         mirrored across its axis alone couldn't be made: gf180mcuD's fill of mirror_bank failed: \
+         klayout exited 1"
+    );
+    assert_eq!(degraded_line.items.len(), 2);
+    assert_eq!(
+        degraded_line.items[0].detail,
+        "44 squares of the top cell's own fill across the middle (the count across the axis alone \
+         couldn't be made)"
+    );
+    let (degraded_summary, degraded_counts) =
+        crate::heading::summary(&[ok_line.clone(), degraded_line]);
+    assert_eq!(degraded_summary, "1 OK");
+    assert_eq!(degraded_counts.len(), 1);
+
+    let degraded_zero_report = SignoffReport {
+        mirrored_fill: vec![MirroredFill {
+            layers: Vec::new(),
+            comparison_error: "magic exited 1".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let degraded_zero = fill_mirrored_line(&degraded_zero_report);
+    assert_eq!(degraded_zero.rating.as_known(), Some(Rating::NOTE));
+    assert_eq!(
+        degraded_zero.result,
+        "the top cell's own fill mirrored across the middle: 0 squares; the count with the fill \
+         mirrored across its axis alone couldn't be made: magic exited 1"
+    );
+    assert!(degraded_zero.items.is_empty());
 }

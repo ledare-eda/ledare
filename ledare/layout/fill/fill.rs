@@ -510,6 +510,124 @@ pub fn fill(
     })
 }
 
+/// Brief single-line summary of a comparison-run failure recorded in
+/// `FillMirrored.comparison_error` so a broken generator pass never blocks
+/// downstream checks (DRC, sign-off) while staying readable in a Markdown
+/// sign-off table cell.
+fn brief_failure(failure: &Failure) -> String {
+    const LIMIT: usize = 240;
+    let raw = match failure {
+        Failure::Fill(FillError(words)) => words.clone(),
+        Failure::Raised(raised) => format!("{}: {}", raised.class, raised.words),
+    };
+    let collapsed: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return "comparison generator failed".to_string();
+    }
+    if collapsed.chars().count() <= LIMIT {
+        return collapsed;
+    }
+    let truncated: String = collapsed.chars().take(LIMIT - 3).collect();
+    format!("{truncated}...")
+}
+
+/// Runs the axis-only comparison fill pass for `top` (filling placed child
+/// blocks bottom up first without pruning when `order.len() > 1` so `top` sees
+/// the same child fill and marks as [`fill`] gave it).
+#[allow(clippy::too_many_arguments)]
+fn axis_comparison(
+    library: &mut Library,
+    order: &[String],
+    top: &str,
+    top_box: Option<BoxNm>,
+    top_plan: &Plan,
+    pdk: &Pdk,
+    spec: &Fill,
+    tools: &Tools,
+    planned: &BTreeMap<String, Plan>,
+    places: &Places,
+) -> Result<BTreeSet<Key>, Failure> {
+    let Some(found) = top_box else {
+        return Ok(BTreeSet::new());
+    };
+    let tech = if let Some(style) = magic(spec) {
+        magic_tech(&places.pdk_root, style, &places.workdir)?
+    } else {
+        PathBuf::new()
+    };
+    // Fill any placed child blocks bottom up (without pruning) so the top cell
+    // sees the same child fill and marks as `fill` gave it. Leaf layouts have
+    // `order.len() == 1`, so this loop runs zero times for them.
+    for (k, cell) in order[..order.len() - 1].iter().enumerate() {
+        let plan = planned.get(cell).cloned().unwrap_or_default();
+        let mut child_holder = Structure {
+            name: format!("{cell}{SUFFIX}"),
+            dates: DATES,
+            class: None,
+            elements: Vec::new(),
+        };
+        if let Some(child_box) = bounding_box(library, cell)? {
+            let run = Run {
+                cell,
+                box_nm: child_box,
+                plan: &plan,
+                pdk,
+                spec,
+                tools,
+                places,
+                tech: &tech,
+                over: &[],
+            };
+            let generated = run.filled(library, &places.workdir.join(k.to_string()))?;
+            for key in &generated {
+                child_holder.elements.push(boundary(key)?);
+            }
+            let (x0, y0, x1, y1) = child_box;
+            for mark in &spec.marks {
+                let rect = rectangle(x0, y0, x1, y1);
+                child_holder.elements.push(boundary(&(
+                    gds_layer(mark.gds.layer)?,
+                    gds_layer(mark.gds.datatype)?,
+                    rect,
+                ))?);
+            }
+        }
+        let placed = library
+            .structures
+            .iter_mut()
+            .find(|s| s.name == *cell)
+            .expect("a cell that the order found");
+        placed.elements.push(Element {
+            kind: ElementKind::Reference(Reference {
+                structure: child_holder.name.clone(),
+                transform: None,
+                origin: Point { x: 0, y: 0 },
+                array: None,
+            }),
+            flags: None,
+            plex: None,
+            properties: Vec::new(),
+        });
+        library.structures.push(child_holder);
+    }
+    let axis_plan = Plan {
+        mirrored: top_plan.mirrored,
+        across_middle: false,
+    };
+    let axis_run = Run {
+        cell: top,
+        box_nm: found,
+        plan: &axis_plan,
+        pdk,
+        spec,
+        tools,
+        places,
+        tech: &tech,
+        over: &[],
+    };
+    axis_run.filled(library, &places.workdir.join("axis"))
+}
+
 /// Counts the top cell's own fill polygons (excluding placed children's fill)
 /// when its fill is mirrored across its drawn box's middle row as well as
 /// across its axis, against mirroring across its axis alone
@@ -522,6 +640,13 @@ pub fn fill(
 /// cell sees the same child fill and marks as [`fill`] did). Returns an empty
 /// `FillMirrored` without running any generator when the top cell's plan does
 /// not set `across_middle`.
+///
+/// Input faults (unreadable or invalid GDS, missing `<top>_fill`, missing fill
+/// generator in the descriptor, cyclic hierarchy) return `Err`. If the
+/// axis-only comparison run itself fails, returns `Ok` with `across_middle`
+/// true, the top cell's actual counts from `filled_gds` in `layers`, and a
+/// brief reason in `comparison_error` so downstream checks (DRC, sign-off) are
+/// never blocked.
 #[allow(clippy::too_many_arguments)]
 pub fn count_mirrored(
     drawn: &[u8],
@@ -562,114 +687,78 @@ pub fn count_mirrored(
             *middle_counts.entry((b.layer, b.datatype)).or_insert(0) += 1;
         }
     }
+    let fill_layers: Vec<(&str, (u16, u16))> = spec
+        .layers
+        .iter()
+        .map(|layer| {
+            Ok((
+                layer.layer.as_str(),
+                (gds_layer(layer.gds.layer)?, gds_layer(layer.gds.datatype)?),
+            ))
+        })
+        .collect::<Result<_, FillError>>()?;
     std::fs::create_dir_all(&places.workdir)
         .map_err(|error| failed(format!("{}: {error}", places.workdir.display())))?;
-    let tech = if let Some(style) = magic(spec) {
-        magic_tech(&places.pdk_root, style, &places.workdir)?
-    } else {
-        PathBuf::new()
-    };
     let blocks: BTreeSet<&str> = (planned.keys())
         .map(String::as_str)
         .filter(|cell| *cell != top)
         .collect();
     let order = bottom_up(&library, &top, &blocks, drawn_name)?;
-    // Fill any placed child blocks bottom up (without pruning) so the top cell
-    // sees the same child fill and marks as `fill` gave it. Leaf layouts have
-    // `order.len() == 1`, so this loop runs zero times for them.
-    for (k, cell) in order[..order.len() - 1].iter().enumerate() {
-        let plan = planned.get(cell).cloned().unwrap_or_default();
-        let mut child_holder = Structure {
-            name: format!("{cell}{SUFFIX}"),
-            dates: DATES,
-            class: None,
-            elements: Vec::new(),
-        };
-        if let Some(found) = bounding_box(&library, cell)? {
-            let run = Run {
-                cell,
-                box_nm: found,
-                plan: &plan,
-                pdk,
-                spec,
-                tools,
-                places,
-                tech: &tech,
-                over: &[],
-            };
-            let generated = run.filled(&library, &places.workdir.join(k.to_string()))?;
-            for key in &generated {
-                child_holder.elements.push(boundary(key)?);
-            }
-            let (x0, y0, x1, y1) = found;
-            for mark in &spec.marks {
-                let rect = rectangle(x0, y0, x1, y1);
-                child_holder.elements.push(boundary(&(
-                    gds_layer(mark.gds.layer)?,
-                    gds_layer(mark.gds.datatype)?,
-                    rect,
-                ))?);
-            }
-        }
-        let placed = library
-            .structures
-            .iter_mut()
-            .find(|s| s.name == *cell)
-            .expect("a cell that the order found");
-        placed.elements.push(Element {
-            kind: ElementKind::Reference(Reference {
-                structure: child_holder.name.clone(),
-                transform: None,
-                origin: Point { x: 0, y: 0 },
-                array: None,
-            }),
-            flags: None,
-            plex: None,
-            properties: Vec::new(),
-        });
-        library.structures.push(child_holder);
-    }
-    let axis_filled = if let Some(found) = bounding_box(&library, &top)? {
-        let axis_plan = Plan {
-            mirrored: top_plan.mirrored,
-            across_middle: false,
-        };
-        let axis_run = Run {
-            cell: &top,
-            box_nm: found,
-            plan: &axis_plan,
-            pdk,
-            spec,
-            tools,
-            places,
-            tech: &tech,
-            over: &[],
-        };
-        axis_run.filled(&library, &places.workdir.join("axis"))?
-    } else {
-        BTreeSet::new()
-    };
-    let mut mirrored = FillMirrored {
-        across_middle: true,
-        ..Default::default()
-    };
-    for layer in &spec.layers {
-        let on = (gds_layer(layer.gds.layer)?, gds_layer(layer.gds.datatype)?);
-        let across_middle = middle_counts.get(&on).copied().unwrap_or(0);
-        let across_axis = axis_filled
-            .iter()
-            .filter(|(l, d, _)| (*l, *d) == on)
-            .count() as u64;
-        if across_middle > 0 || across_axis > 0 {
-            mirrored.layers.push(MirroredLayer {
-                layer: layer.layer.clone(),
-                across_middle,
-                across_axis,
+    let top_box = bounding_box(&library, &top)?;
+    match axis_comparison(
+        &mut library,
+        &order,
+        &top,
+        top_box,
+        &top_plan,
+        pdk,
+        spec,
+        tools,
+        planned,
+        places,
+    ) {
+        Ok(axis_filled) => {
+            let mut mirrored = FillMirrored {
+                across_middle: true,
                 ..Default::default()
-            });
+            };
+            for (name, on) in fill_layers {
+                let across_middle = middle_counts.get(&on).copied().unwrap_or(0);
+                let across_axis = axis_filled
+                    .iter()
+                    .filter(|(l, d, _)| (*l, *d) == on)
+                    .count() as u64;
+                if across_middle > 0 || across_axis > 0 {
+                    mirrored.layers.push(MirroredLayer {
+                        layer: name.to_string(),
+                        across_middle,
+                        across_axis,
+                        ..Default::default()
+                    });
+                }
+            }
+            Ok(mirrored)
+        }
+        Err(failure) => {
+            let mut mirrored = FillMirrored {
+                across_middle: true,
+                comparison_error: brief_failure(&failure),
+                ..Default::default()
+            };
+            for (name, on) in fill_layers {
+                let across_middle = middle_counts.get(&on).copied().unwrap_or(0);
+                if across_middle > 0 {
+                    mirrored.layers.push(MirroredLayer {
+                        layer: name.to_string(),
+                        across_middle,
+                        across_axis: 0,
+                        ..Default::default()
+                    });
+                }
+            }
+            Ok(mirrored)
         }
     }
-    Ok(mirrored)
 }
 
 /// The most vertices that gdstk writes of a polygon as one, which it cuts

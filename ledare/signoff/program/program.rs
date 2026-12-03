@@ -148,6 +148,7 @@ pub fn with_mirrored_fill(report: &mut SignoffReport, mirrored: &[u8]) -> Result
                 ..Default::default()
             })
             .collect(),
+        comparison_error: found.comparison_error,
         ..Default::default()
     });
     Ok(())

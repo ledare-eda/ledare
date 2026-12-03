@@ -5,8 +5,10 @@
 //! drawn box's middle row as well as across its axis, against mirroring across
 //! its axis alone (fill.rs's `count_mirrored`, fill_mirrored.proto): a separate
 //! build action (`LedareFillMirrored`, ledare/layout/layout.bzl) consumed only
-//! by the sign-off report, so a failure here can never block writing the filled
-//! GDS or running extraction, DRC or LVS.
+//! by the sign-off report. If the axis-only comparison run fails, the program
+//! still exits 0 and writes a record with the top cell's actual counts beside
+//! `comparison_error`, so a measurement failure can never block the filled GDS,
+//! extraction, DRC, LVS or sign-off; input and record faults stay errors.
 //!
 //!     fill_mirrored_program --drawn=<path> --filled=<path> --cells=<path>
 //!         --circuit=<path> (--pdk=gf180mcuD | --descriptor=<path>)

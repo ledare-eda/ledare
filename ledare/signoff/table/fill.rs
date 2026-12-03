@@ -150,6 +150,34 @@ pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
         return keyed(single(MIRRORED_TITLE, "", note(""), UNLISTED));
     };
     let total_middle: u64 = mirrored.layers.iter().map(|l| l.across_middle).sum();
+    if !mirrored.comparison_error.is_empty() {
+        let items: Vec<Item> = mirrored
+            .layers
+            .iter()
+            .map(|l| Item {
+                item: l.layer.clone(),
+                quantity: "squares".to_string(),
+                value: l.across_middle as f64,
+                unit: "squares".to_string(),
+                detail: format!(
+                    "{} of the top cell's own fill across the middle (the count across the axis \
+                     alone couldn't be made)",
+                    squares(l.across_middle)
+                ),
+                ..Item::default()
+            })
+            .collect();
+        let words = format!(
+            "the top cell's own fill mirrored across the middle: {}; the count with the fill \
+             mirrored across its axis alone couldn't be made: {}",
+            squares(total_middle),
+            mirrored.comparison_error
+        );
+        return keyed(Line {
+            items,
+            ..line(MIRRORED_TITLE, MIRRORED_BY, vec![note(words)], Rating::NOTE)
+        });
+    }
     let total_axis: u64 = mirrored.layers.iter().map(|l| l.across_axis).sum();
     let items: Vec<Item> = mirrored
         .layers

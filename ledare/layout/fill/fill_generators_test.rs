@@ -442,6 +442,95 @@ fn a_compound_boundary() {
 }
 
 #[test]
+fn middle_row_boundary_crossings_allowed_and_refused() {
+    // Across BOUNDARY_BOX's middle row (y = 70 um) on a measured boundary
+    // layer (`FillLayer.boundaries`), with `across_middle = true`:
+    // 1) A single rectangle crossing the middle row unevenly (-5 to +20 um
+    //    about y = 70 um) is allowed;
+    // 2) An L-shaped polygon staying entirely below the middle row is allowed;
+    // 3) An L-shaped polygon reaching across the middle row is refused;
+    // 4) Two joined rectangles reaching across the middle row where the lower
+    //    one ends below the middle row are refused.
+    let pdk = descriptor();
+    let spec = &pdk.verification.fill;
+    let Some(boundary) = spec.layers.iter().flat_map(|f| &f.boundaries).next() else {
+        assert!(!spec.mirrored);
+        return;
+    };
+    let on = (boundary.gds.layer as u16, boundary.gds.datatype as u16);
+    let plan = Plan {
+        mirrored: true,
+        across_middle: true,
+    };
+
+    // 1) Single uneven rectangle: y = 65..90 um across middle row y = 70 um.
+    let uneven = boundary_fill(&pdk, boundary, &[(-20.0, 65.0, 20.0, 90.0)], &plan)
+        .expect("single uneven rectangle across the middle row is allowed");
+    assert!(
+        uneven.values().any(|s| !s.is_empty()),
+        "uneven crossing rectangle still gets fill"
+    );
+
+    // 2) Non-rectangular L-shape strictly right of x = 0 and below y = 70 um:
+    //    allowed (neither crosses the axis nor the middle row).
+    let mut below_l = block(&pdk, "blk", BOUNDARY_BOX);
+    below_l.polygons.push((
+        on,
+        vec![
+            (5_000, 40_000),
+            (25_000, 40_000),
+            (25_000, 60_000),
+            (15_000, 60_000),
+            (15_000, 65_000),
+            (5_000, 65_000),
+        ],
+    ));
+    let below_ok = filled_alone(below_l, plan.clone())
+        .expect("non-rectangular boundary staying below the middle row is allowed");
+    assert!(!squares(&pdk, &below_ok).is_empty());
+
+    // 3) Non-rectangular L-shape strictly right of x = 0 reaching across
+    //    y = 70 um: refused across the middle row.
+    let mut crossing_l = block(&pdk, "blk", BOUNDARY_BOX);
+    crossing_l.polygons.push((
+        on,
+        vec![
+            (5_000, 60_000),
+            (25_000, 60_000),
+            (25_000, 75_000),
+            (15_000, 75_000),
+            (15_000, 90_000),
+            (5_000, 90_000),
+        ],
+    ));
+    let l_err = filled_alone(crossing_l, plan.clone())
+        .expect_err("non-rectangular polygon crossing the middle row is refused");
+    assert!(
+        l_err.contains("which isn't a rectangle, joined to shapes across the middle row"),
+        "unexpected refusal: {l_err:?}"
+    );
+    assert!(l_err.contains("`mirror_y` without `within`") && l_err.contains("`top_to_bottom()`"));
+
+    // 4) Lower rectangle ending below y = 70 um overlapping an upper crossing
+    //    rectangle (both strictly right of x = 0): refused across the middle row.
+    let lower_err = boundary_fill(
+        &pdk,
+        boundary,
+        &[(5.0, 50.0, 20.0, 68.0), (10.0, 65.0, 25.0, 90.0)],
+        &plan,
+    )
+    .expect_err("crossing group with a rectangle ending below the middle row is refused");
+    assert!(
+        lower_err.contains("which ends at or below the middle row, joined to shapes across it"),
+        "unexpected refusal: {lower_err:?}"
+    );
+    assert!(
+        lower_err.contains("`mirror_y` without `within`")
+            && lower_err.contains("`top_to_bottom()`")
+    );
+}
+
+#[test]
 fn a_parent() {
     // A parent's own fill keeps out of the blocks that it places, on every
     // layer that they mark, and their stripped marks are gone, the parent's
@@ -1113,10 +1202,13 @@ fn a_boundary_wound_both_ways_cancels_no_other_shapes_metal() {
 
 #[test]
 fn counting_failure_does_not_block_the_filled_gds() {
-    // A broken generator path in the separate counting action fails only the
-    // mirrored-fill count for a flagged layout while `fill_program` still
-    // writes the valid filled GDS; for an unflagged layout, the counting
-    // action doesn't invoke any generator and writes an empty record cleanly.
+    // A broken generator path in the separate counting action does not fail
+    // the build: `fill_program` still writes the valid filled GDS, and
+    // `fill_mirrored_program` still exits 0 and writes a `FillMirrored` record
+    // carrying the top cell's actual counts from the filled GDS beside
+    // `comparison_error` so downstream checks (sign-off, DRC) are never
+    // blocked. For an unflagged layout, the counting action doesn't invoke any
+    // generator and writes an empty record cleanly.
     let pdk = descriptor();
     let mut flagged = BTreeMap::new();
     flagged.insert(
@@ -1131,8 +1223,15 @@ fn counting_failure_does_not_block_the_filled_gds() {
             .expect("fill_program still writes the GDS when counting fails");
     let found = squares(&pdk, &polygons(holder(&library, "blk")));
     assert!(!found.is_empty());
-    let err = mirrored.expect_err("counting action fails on broken generator tools");
-    assert!(!err.is_empty());
+    let degraded = mirrored.expect("counting action degrades cleanly on broken comparison tools");
+    assert!(degraded.across_middle);
+    assert!(
+        !degraded.comparison_error.is_empty(),
+        "comparison_error records why the axis-only run couldn't be made"
+    );
+    let recorded_total: u64 = degraded.layers.iter().map(|l| l.across_middle).sum();
+    assert_eq!(recorded_total, found.len() as u64);
+    assert!(degraded.layers.iter().all(|l| l.across_axis == 0));
 
     let mut unflagged = BTreeMap::new();
     unflagged.insert(
@@ -1147,7 +1246,9 @@ fn counting_failure_does_not_block_the_filled_gds() {
             .expect("fill_program writes the GDS");
     assert!(!squares(&pdk, &polygons(holder(&library_unflagged, "blk"))).is_empty());
     let record = mirrored_unflagged.expect("unflagged count runs no generator");
-    assert!(!record.across_middle && record.layers.is_empty());
+    assert!(
+        !record.across_middle && record.layers.is_empty() && record.comparison_error.is_empty()
+    );
 }
 
 #[test]

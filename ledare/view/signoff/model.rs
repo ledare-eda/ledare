@@ -551,7 +551,9 @@ pub struct PageModel {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_own_transients: bool,
     /// Whether any line on the page is an ungraded observation (`Rating::NOTE`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    /// Read in Rust by `html.rs` to render the Note legend item conditionally so
+    /// pages without notes stay byte-identical to pages before `Rating::NOTE`.
+    #[serde(skip)]
     pub has_notes: bool,
     /// Strip legend entries drawn by the shared strip widget inside the live
     /// legend disclosure panel.

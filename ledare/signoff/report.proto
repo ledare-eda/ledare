@@ -121,9 +121,15 @@ message SignoffReport {
 // as across its axis (`SignoffReport.mirrored_fill`).
 message MirroredFill {
   // Every fill layer of the PDK's descriptor on which either run placed at
-  // least one polygon in the top cell's own fill, in the descriptor's order;
-  // empty where both runs placed none.
+  // least one polygon in the top cell's own fill (or, when `comparison_error`
+  // is non-empty, on which the filled GDS placed at least one polygon, with
+  // `across_axis` unused), in the descriptor's order; empty where none were
+  // placed.
   repeated MirroredFillLayer layers = 1;
+  // Empty when the axis-only comparison run succeeded. When it failed, a brief
+  // one-line reason why the count with the top cell's fill mirrored across its
+  // axis alone couldn't be made.
+  string comparison_error = 2;
 }
 
 message MirroredFillLayer {

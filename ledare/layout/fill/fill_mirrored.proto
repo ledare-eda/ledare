@@ -7,9 +7,12 @@
 // (excluding placed children's fill), and what it would hold with the top
 // cell's fill mirrored across its axis alone. Written by the layout's
 // mirrored-fill count action (`LedareFillMirrored`, `<layout>_fill_mirrored.binpb`),
-// separate from the fill action so a failure cannot block the filled GDS, and
-// left empty (`across_middle` false, no `layers`) where the top cell's fill
-// wasn't mirrored across the middle.
+// separate from the fill action so a failure cannot block the filled GDS; if
+// the axis-only comparison run itself fails, the action still succeeds and
+// records the top cell's actual counts beside `comparison_error` so downstream
+// checks (such as DRC and sign-off) are never blocked. Left empty
+// (`across_middle` false, no `layers`, empty `comparison_error`) where the top
+// cell's fill wasn't mirrored across the middle.
 
 syntax = "proto3";
 
@@ -23,9 +26,16 @@ message FillMirrored {
   // (`Plan::across_middle`).
   bool across_middle = 1;
   // Every fill layer of the PDK's descriptor on which either run placed at
-  // least one polygon in the top cell's own fill, in the descriptor's order;
-  // empty where `across_middle` is false, or where both runs placed none.
+  // least one polygon in the top cell's own fill (or, when `comparison_error`
+  // is non-empty, on which the filled GDS placed at least one polygon, with
+  // `across_axis` unused), in the descriptor's order; empty where
+  // `across_middle` is false, or where no counted run placed any square.
   repeated MirroredLayer layers = 2;
+  // Empty when the axis-only comparison run succeeded or `across_middle` is
+  // false. When the comparison run failed, a brief one-line reason why the
+  // count with the top cell's fill mirrored across its axis alone couldn't be
+  // made.
+  string comparison_error = 3;
 }
 
 // Counts of the top cell's own fill polygons on one fill layer, mirrored

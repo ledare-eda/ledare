@@ -1292,9 +1292,11 @@ def _fill_mirrored(ctx, pdk, drawn, fill_mirrored):
     """Counts the top cell's own fill when mirrored across the middle.
 
     Runs in its own action (`LedareFillMirrored`), separate from `_fill` and
-    consumed only by sign-off (and the `fill_mirrored` output group), so a
-    failure here cannot block writing the filled GDS or running extraction,
-    DRC or LVS. For layouts whose top cell doesn't mirror fill across the
+    consumed only by sign-off (and the `fill_mirrored` output group). If the
+    axis-only comparison run fails, the program still succeeds and writes the
+    top cell's actual counts beside `comparison_error`, so a measurement
+    failure can never block the filled GDS or any downstream check (DRC, LVS,
+    sign-off). For layouts whose top cell doesn't mirror fill across the
     middle, writes an empty record without running any generator.
     """
     klayout = ctx.attr._klayout[DefaultInfo].files_to_run
