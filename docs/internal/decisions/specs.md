@@ -1703,9 +1703,9 @@ one thing of one kind of fixture).
 given what `extract` was and the result that it gave (figure.proto,
 measurement_type.py's `Shows`): its curves, its result's fields as markers and
 as places on its axes, its reference lines, and one sentence of how the result
-is read; a spec view's own actions call it, and the view draws a spec line's
-limit on a figure only where the line's expectation judges a placed field bare,
-by one constant member of a collection, or across a placed collection with
+is read; a verification view's own actions call it, and the view draws a spec
+line's limit on a figure only where the line's expectation judges a placed field
+bare, by one constant member of a collection, or across a placed collection with
 `each(...)` or `every(...)`.** A type knows how its value is read off its
 simulations, which neither the view nor the spec does, so it states it, sharing
 its computation with `extract` so that what it shows is what was judged; the
@@ -2195,9 +2195,9 @@ step 3), so `Requests.views` carries that narrow `FixtureView` for the type's
 program (freeing every type's closure from `Block`, `schematic`, `circuit`,
 `pdk` and `simulator`), while `CompileInputs.fixtures` (written in a separate
 `CompileInputs` file that no type's program receives) keeps the full `Fixture`
-for the framework's deck compiler, decoder and spec view. What a type needs of a
-fixture's values it reads through a role: AmplifierSwing sweeps about its
-source's DC value, the common mode that the fixture gave it. A module's
+for the framework's deck compiler, decoder and verification view. What a type
+needs of a fixture's values it reads through a role: AmplifierSwing sweeps about
+its source's DC value, the common mode that the fixture gave it. A module's
 annotations are those of every block of it, which `fixture_proto` refuses
 otherwise, as a netlist has one subcircuit of a module, and a testbench through
 the message compiles to the same request
@@ -4421,15 +4421,15 @@ test's and the measurement's (a second account of what the plan did, beside its
 record); a card guessed as `x<part>` and `<part>` (a native diode, `dD1`, went
 unjoined); the nets inside the block of no dot (a net `M1.d` was dropped).
 
-**A spec view's drawings descend into the block under test and its children, as
-the schematic view's do: a fixture's block under test opens the block's own
-drawing, and the block's drawing, in "How it is measured" and under "Schematic",
-its drawn children's; the page holds each distinct drawn module once, and keeps
-where each drawing was left per line; each level shows what the page can
-truthfully say of it.** The owner's request of 2026-11-27: a bench often has
-little in it, and its block under test is what a reader opens next. The levels
-are the schematic view's of a scene alone (schematics.md, "A view of a scene
-alone opens the levels that its host holds once, ..."): the page's
+**A verification view's drawings descend into the block under test and its
+children, as the schematic view's do: a fixture's block under test opens the
+block's own drawing, and the block's drawing, in "How it is measured" and under
+"Schematic", its drawn children's; the page holds each distinct drawn module
+once, and keeps where each drawing was left per line; each level shows what the
+page can truthfully say of it.** The owner's request of 2026-11-27: a bench
+often has little in it, and its block under test is what a reader opens next.
+The levels are the schematic view's of a scene alone (schematics.md, "A view of
+a scene alone opens the levels that its host holds once, ..."): the page's
 `.schematic-views` holds the block's drawing and each distinct drawn module
 below it once (`BenchView.block_levels`), each fixture's view opens the first
 from its block under test, and the block's view under "Schematic" is that level
@@ -4500,9 +4500,9 @@ the block's devices').
 
 **The page's interaction is an Alpine component of the selection's state alone,
 its data plain objects outside it, a line's detail opening in a row under its
-own, one at a time, and the page a shadow host.** The spec view's fragment, as
-every view's, assumes that its host provides Alpine and never holds it; a page
-is the views' shared frame, `view_common::html::page_with_alpine`
+own, one at a time, and the page a shadow host.** The verification view's
+fragment, as every view's, assumes that its host provides Alpine and never holds
+it; a page is the views' shared frame, `view_common::html::page_with_alpine`
 (ledare/view/common), which provides it once after the fragments, so that the
 layout's view under "Layout" has its sidebar and inspector. The view's
 interaction is an Alpine component (component.mjs, `component`), its markup
@@ -4640,22 +4640,22 @@ document's observer alone sees nothing inside an outer shadow root (context.mjs,
 the browser's own focus between, its `aria-expanded` its detail's state, so that
 assistive technology follows.
 
-**The bench and spec views are shadow hosts, as the layout's and the schematic's
-views are (`view_common::html`): the host, `div.ledare-view.bench-view` of
-`--id`, holds an open declarative shadow root of the views' shared chrome, the
-view's stylesheet (bench_view.css) and its markup in `.shell`, and in its light
-DOM its data, the fixtures' and the layout's views and its script, bound to its
-host.** Its style scoped by its root's id kept the view's rules from reaching
-out, but nothing from reaching in: a host page's `table td` or `code` restyled
-its table and its code. The shadow root does both, so that one stylesheet, with
-no id in it, serves every view, and a page's views take one mechanism. Its
-script finds its host as theirs do (`findMountHost`, the host's binding where a
-host runs it inside a shadow root of its own) and works in the shadow root: its
-queries, its hover text, its keys, `scrollIntoView` and the copies of the
-fixtures' views, placed in its slots as before, each a shadow host of its own,
-whose `ledare:select` it reads by their ids in its shadow root; the hash stays
-the document's, and the whole-pixel padding is the host's. The host carries the
-height, where `--height` gives one, and a natural height is
+**The bench and verification views are shadow hosts, as the layout's and the
+schematic's views are (`view_common::html`): the host,
+`div.ledare-view.bench-view` of `--id`, holds an open declarative shadow root of
+the views' shared chrome, the view's stylesheet (bench_view.css) and its markup
+in `.shell`, and in its light DOM its data, the fixtures' and the layout's views
+and its script, bound to its host.** Its style scoped by its root's id kept the
+view's rules from reaching out, but nothing from reaching in: a host page's
+`table td` or `code` restyled its table and its code. The shadow root does both,
+so that one stylesheet, with no id in it, serves every view, and a page's views
+take one mechanism. Its script finds its host as theirs do (`findMountHost`, the
+host's binding where a host runs it inside a shadow root of its own) and works
+in the shadow root: its queries, its hover text, its keys, `scrollIntoView` and
+the copies of the fixtures' views, placed in its slots as before, each a shadow
+host of its own, whose `ledare:select` it reads by their ids in its shadow root;
+the hash stays the document's, and the whole-pixel padding is the host's. The
+host carries the height, where `--height` gives one, and a natural height is
 `:host([data-natural="1"])`; the shared chrome's `:host` tokens are the shadow
 root's. Without the script or Alpine, the server's lines show in the shadow root
 as written, as the declarative shadow root needs no script. _Rejected:_ the id
@@ -4664,9 +4664,9 @@ scoping (a host's rules reach in); a shadow root that the script alone attaches
 layout's in the shadow root as written (their scripts find their hosts from
 where they stand, which inside a shadow root no script can).
 
-**The spec view looks as the layout's and the schematic's views do, by their
-rules: its frame, panels, secondary tabs, chips, legend row and tokens are the
-views' shared chrome's (view_common's chrome.css), its plots the figure
+**The verification view looks as the layout's and the schematic's views do, by
+their rules: its frame, panels, secondary tabs, chips, legend row and tokens are
+the views' shared chrome's (view_common's chrome.css), its plots the figure
 renderer's (figure.css), its strips the strip widget's (strip.css), and a look
 that only another view had moves into the chrome, never copied.** Its table
 stands in the views' frame (`.frame`) flush with both inside edges. Its legend
@@ -4749,29 +4749,30 @@ never by swapping the host's children, as a view that morphed them in place kept
 an earlier condition's description to be drawn again. Its rules (figure.css,
 with the figures' inks) are under the host's class, `.lv-figure`, so they reach
 nothing else, and a view that draws figures adds them to its shadow root after
-the shared chrome (`view_figure::FIGURE_CSS`), as the spec view does; they ride
-in no chrome, so a view without figures carries none of them. The renderer
-builds on the views' shared modules (ledare/view/common: the element builder and
-the writing of numbers), which know nothing of it. What is a view's own stays in
-the code that fills in the description: of the spec view, a line's limit and its
-sibling's, the chosen condition highlighted, the others faint, the other stage
-dashed, which conditions keep curves, and whether "how this is read" first
-opens. The spec view's plots became descriptions without a pixel of change,
-measured on four blocks' pages at 728 px, dark and light. _Rejected:_ a plotting
-library (a dependency in every page for what a few hundred lines draw, in a look
-that isn't the chrome's, and zoom on its terms); each view its own plot code
-(the next view would copy the spec view's, and zoom would be written once per
-copy); a description that holds callbacks (a Rust writer could not emit it, and
-the renderer could not draw it again at another range without calling back into
-the view); a shared x axis as a flag over each panel's own (their units and
-frames could differ); a left margin from the tick labels (the spec view's tabs
-align figures whose labels differ, and the page would change); one stroke colour
-for all curves on a panel (multi-curve panels such as differential outputs and
-gate drives could not be told apart); whole-viewport hover pinned to the first
-curve (left every other curve on a multi-curve panel inaccessible and showed a
-reading in empty space); placing the dot at the pointer's x and judging
-proximity by vertical distance alone (leaves steep edges unreachable unless the
-pointer sits directly on the edge).
+the shared chrome (`view_figure::FIGURE_CSS`), as the verification view does;
+they ride in no chrome, so a view without figures carries none of them. The
+renderer builds on the views' shared modules (ledare/view/common: the element
+builder and the writing of numbers), which know nothing of it. What is a view's
+own stays in the code that fills in the description: of the verification view, a
+line's limit and its sibling's, the chosen condition highlighted, the others
+faint, the other stage dashed, which conditions keep curves, and whether "how
+this is read" first opens. The verification view's plots became descriptions
+without a pixel of change, measured on four blocks' pages at 728 px, dark and
+light. _Rejected:_ a plotting library (a dependency in every page for what a few
+hundred lines draw, in a look that isn't the chrome's, and zoom on its terms);
+each view its own plot code (the next view would copy the verification view's,
+and zoom would be written once per copy); a description that holds callbacks (a
+Rust writer could not emit it, and the renderer could not draw it again at
+another range without calling back into the view); a shared x axis as a flag
+over each panel's own (their units and frames could differ); a left margin from
+the tick labels (the verification view's tabs align figures whose labels differ,
+and the page would change); one stroke colour for all curves on a panel
+(multi-curve panels such as differential outputs and gate drives could not be
+told apart); whole-viewport hover pinned to the first curve (left every other
+curve on a multi-curve panel inaccessible and showed a reading in empty space);
+placing the dot at the pointer's x and judging proximity by vertical distance
+alone (leaves steep edges unreachable unless the pointer sits directly on the
+edge).
 
 **Every figure zooms and pans in the figure renderer, as the schematic and
 layout views do: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about the
@@ -4848,24 +4849,24 @@ intent: following the new condition's opening range while still opened, staying
 on the whole range after "show all", or keeping a manual zoom cut to the new
 domains and their limits (and a `redraw` at the current range preserves each
 axis's intent). A touch zooms nothing: it does on a figure what it does anywhere
-on the page, scrolling it or pinching it, as the spec view's own rule is, since
-a figure that took two fingers swallowed a two-finger scroll of the page.
-_Rejected:_ a touchscreen's pinch (the owner never asked for it, and it took the
-page's scroll); always zooming both axes on a drag (a time or frequency axis and
-a voltage or gain axis rarely want the same zoom); a modifier key for one-axis
-drag (not discoverable, and an extra chord to learn); a pure angle threshold
-alone (fickle on short drags and too wide on long drags over low stacked
-panels); a pure pixel band alone (too tight on long trackpad swipes across wide
-panels, and misclassifies short diagonal drags); vertical guide stems above and
-below the dragged panel's rectangle on a shared x axis (panel titles already
-break the vertical lines between panels, and protruding stems blur the
-distinction between a two-axis box and an x-only band); panning by dragging (the
-drag is zoom's, and a scroller pans with the platform's own inertia and hand-off
-to the page); the plot scaled as a picture (its lines, labels and ticks would
-grow with it, and nothing past the domains' samples could be drawn again); a
-modifier to pan (a gesture to learn, where scrolling already pans everything
-else on the page); a slight zoom snapped back to the domains (a slow pinch's
-small steps were each dropped).
+on the page, scrolling it or pinching it, as the verification view's own rule
+is, since a figure that took two fingers swallowed a two-finger scroll of the
+page. _Rejected:_ a touchscreen's pinch (the owner never asked for it, and it
+took the page's scroll); always zooming both axes on a drag (a time or frequency
+axis and a voltage or gain axis rarely want the same zoom); a modifier key for
+one-axis drag (not discoverable, and an extra chord to learn); a pure angle
+threshold alone (fickle on short drags and too wide on long drags over low
+stacked panels); a pure pixel band alone (too tight on long trackpad swipes
+across wide panels, and misclassifies short diagonal drags); vertical guide
+stems above and below the dragged panel's rectangle on a shared x axis (panel
+titles already break the vertical lines between panels, and protruding stems
+blur the distinction between a two-axis box and an x-only band); panning by
+dragging (the drag is zoom's, and a scroller pans with the platform's own
+inertia and hand-off to the page); the plot scaled as a picture (its lines,
+labels and ticks would grow with it, and nothing past the domains' samples could
+be drawn again); a modifier to pan (a gesture to learn, where scrolling already
+pans everything else on the page); a slight zoom snapped back to the domains (a
+slow pinch's small steps were each dropped).
 
 **In-cell strips of every view are drawn by the shared widget from a plain-data
 description.** A view says what a table row's horizontal strip shows, and the
@@ -4916,62 +4917,63 @@ dot is clicked, checks `isPickClick(event)` to skip its own row click without
 inspecting strip DOM while letting the raw click keep propagating to page-level
 handlers, and lets its chrome display the widget's `data-tip` hover texts
 unchanged. The widget builds on `ledare/view/common`, which knows nothing of it,
-nor does `figure`. What stays in the spec view (`ledare/view/spec/js/strip.mjs`)
-is filling a description from a spec row (value, margin or holds mode, stage
-comparison, Monte Carlo estimate stretch, hover words) and driving `setPick`
-from the selection; its strip rules live in `strip.css` rather than
-`bench_view.css`. A view may ask for the strip by keyboard (`keyboard: true` in
-the description, off unless asked, so that a strip that is only drawn, as a
-legend's example, has the DOM that it had): the strip is then one control, not
-one for each of its dots, of which a row may have hundreds; a tab stop of its
-own, or, where the view says so (`tabStop: false`), one that the view alone
-gives the focus. Inside it Left, Right, Home and End move over its dots and
-tipped marks in the order of their places on the scale, which is also the order
-that it tells assistive technology (`aria-posinset`), the current one named
-through `aria-activedescendant` while the focus stays on the strip, so that
-redrawing its dots never drops the focus; it is entered at its picked dot where
-it has one; Enter or Space picks a pickable dot with the event and detail of a
-click, and does nothing on a mark; Up and Down are left to the view; Left at the
-first stop and Escape tell the view that the reader leaves it
-(`ledare:strip-exit`); and the current stop's tip is sent to the view as an
+nor does `figure`. What stays in the verification view
+(`ledare/view/spec/js/strip.mjs`) is filling a description from a spec row
+(value, margin or holds mode, stage comparison, Monte Carlo estimate stretch,
+hover words) and driving `setPick` from the selection; its strip rules live in
+`strip.css` rather than `bench_view.css`. A view may ask for the strip by
+keyboard (`keyboard: true` in the description, off unless asked, so that a strip
+that is only drawn, as a legend's example, has the DOM that it had): the strip
+is then one control, not one for each of its dots, of which a row may have
+hundreds; a tab stop of its own, or, where the view says so (`tabStop: false`),
+one that the view alone gives the focus. Inside it Left, Right, Home and End
+move over its dots and tipped marks in the order of their places on the scale,
+which is also the order that it tells assistive technology (`aria-posinset`),
+the current one named through `aria-activedescendant` while the focus stays on
+the strip, so that redrawing its dots never drops the focus; it is entered at
+its picked dot where it has one; Enter or Space picks a pickable dot with the
+event and detail of a click, and does nothing on a mark; Up and Down are left to
+the view; Left at the first stop and Escape tell the view that the reader leaves
+it (`ledare:strip-exit`); and the current stop's tip is sent to the view as an
 event (`ledare:strip-tip`), as the tip's layer is the view's and the widget
 knows no view, a strip that is scrolled out of view coming back into view first.
 A pointer is as it was: a press of any button on a dot neither enters the
 strip's keys nor leaves a keyboard's focus ring anywhere. Both views' tables are
-one tab stop, a row's disclosure (the sign-off view's as it was; the spec view's
-from the page's load now, where no row was a stop until one had the focus, and
-with Home and End between its rows, as the sign-off view has): Right on it
-enters the row's strip, Left at the strip's first stop and Escape come back to
-it, Up and Down go to the rows beside it from inside the strip too, and Tab
-leaves the table from a strip as from its row; the disclosure of a row with such
-a strip says so to assistive technology (the user's decision of 2026-11-28, that
-a mark's and a dot's tip be readable without a pointer). _Rejected:_ a tab stop
-for each dot (hundreds a row); a tab stop for each row's strip (forty stops
-across a table, for rows that the reader never moved to: built first, and found
-heavy in review); the focus moved onto the dots (a redraw would drop it, and
-Escape would have to move it back); the widget showing its own tip (a second tip
-layer beside each view's); a strip implementation per view (the sign-off view
-would copy the spec view's scale, hatching and dot styles and the two would
-drift); the strip as a kind of figure in `ledare/view/common/figure` (an in-cell
-strip is a 22 px HTML bar positioned by CSS `calc()` across a fluid table cell
-with no SVG axes, ticks, legend or crosshair, whereas figures are multi-panel
-SVGs, so merging them would couple unrelated renderers and stylesheets); a
-custom element with a shadow root per strip (the global `customElements`
-registry is shared across the document and collides when several bundled view
-fragments coexist on one page, tooltips via `data-tip` and pick marking would
-have to cross a nested shadow boundary, and because every view is already a
-shadow host, a nested shadow root per table cell would only shield a strip from
-its own view's stylesheet, whereas `.lv-strip` scoping already keeps the strip's
-rules out of the view and each view's stylesheet is authored in this repository
-to stay clear of `.lv-strip`); stopping raw click propagation inside the widget
-(hides dot clicks from outside-click handlers on the host page); views querying
-`.dot` elements or view-specific `data-*` attributes inside a strip (couples
-callers to internal DOM and breaks opaque ids for other views).
+one tab stop, a row's disclosure (the sign-off view's as it was; the
+verification view's from the page's load now, where no row was a stop until one
+had the focus, and with Home and End between its rows, as the sign-off view
+has): Right on it enters the row's strip, Left at the strip's first stop and
+Escape come back to it, Up and Down go to the rows beside it from inside the
+strip too, and Tab leaves the table from a strip as from its row; the disclosure
+of a row with such a strip says so to assistive technology (the user's decision
+of 2026-11-28, that a mark's and a dot's tip be readable without a pointer).
+_Rejected:_ a tab stop for each dot (hundreds a row); a tab stop for each row's
+strip (forty stops across a table, for rows that the reader never moved to:
+built first, and found heavy in review); the focus moved onto the dots (a redraw
+would drop it, and Escape would have to move it back); the widget showing its
+own tip (a second tip layer beside each view's); a strip implementation per view
+(the sign-off view would copy the verification view's scale, hatching and dot
+styles and the two would drift); the strip as a kind of figure in
+`ledare/view/common/figure` (an in-cell strip is a 22 px HTML bar positioned by
+CSS `calc()` across a fluid table cell with no SVG axes, ticks, legend or
+crosshair, whereas figures are multi-panel SVGs, so merging them would couple
+unrelated renderers and stylesheets); a custom element with a shadow root per
+strip (the global `customElements` registry is shared across the document and
+collides when several bundled view fragments coexist on one page, tooltips via
+`data-tip` and pick marking would have to cross a nested shadow boundary, and
+because every view is already a shadow host, a nested shadow root per table cell
+would only shield a strip from its own view's stylesheet, whereas `.lv-strip`
+scoping already keeps the strip's rules out of the view and each view's
+stylesheet is authored in this repository to stay clear of `.lv-strip`);
+stopping raw click propagation inside the widget (hides dot clicks from
+outside-click handlers on the host page); views querying `.dot` elements or
+view-specific `data-*` attributes inside a strip (couples callers to internal
+DOM and breaks opaque ids for other views).
 
-**What the spec view defers: a bench shown on its own, all of a block's fixtures
-without going through a line, which the owner deferred.** A bench shown on its
-own, all of a block's fixtures without going through a line, is not there: the
-owner deferred it.
+**What the verification view defers: a bench shown on its own, all of a block's
+fixtures without going through a line, which the owner deferred.** A bench shown
+on its own, all of a block's fixtures without going through a line, is not
+there: the owner deferred it.
 
 **The runner's pool is the Python pool's rounds, on the Python pool's merge,
 round copy and solver actions: each round, the runner writes each type's calls,
@@ -5067,8 +5069,8 @@ a plot, so that a report that records it is the same wherever it is made; a
 plot's file that won't open or map is the machine's. A type's program reads
 neither a PDK's coefficients nor a session's plots ("A measurement type is a
 program of its own, ..."), so both checks and decoding are the runner's; the
-spec views' curves (`ledare/view/spec/curves.rs`) read each analysis's plot
-directly via `results::analysis_plots`. *Rejected:* the read-back held in a
+verification views' curves (`ledare/view/spec/curves.rs`) read each analysis's
+plot directly via `results::analysis_plots`. *Rejected:* the read-back held in a
 Python program of the framework's beside the types' (a Python start each round,
 for arithmetic); held after the extraction (a type would read results that its
 netlist's stress didn't give).

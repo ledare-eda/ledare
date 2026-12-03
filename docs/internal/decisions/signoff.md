@@ -218,36 +218,37 @@ on `inverter`, whose reports `framework_tests` already builds via
 `inverter_signoff_table`), the sign-off view of the framework's
 `folded_cascode_cut` (`signoff_view_blocks_test`, for its layout list's folds;
 its reports are built via `folded_cascode_cut_signoff_table`), and the bench-
-and spec-view actions of five blocks and one variant (`framework_tests`). None
-of those view actions adds a simulation or drawing action beyond the reports
-that those suites already build. `no_judging_test` takes `exempt`, refusing any
-target that is tagged `judges` or isn't executable, dropping any judge reachable
-only through an exempt program, and failing if an exempt program contains no
-judge or is reached by no target of `actions`, so that an exemption cannot go
-stale. `//ledare/signoff:judging_imports_found_test` holds that every listed
-library carries the tag. The aspect doesn't follow a rule's resolved toolchains
-(the Python interpreter, the compilers, protobuf's), which hold none of Ledare's
-code, nor find a copy of a judging source made under another name; a judge in
-either would pass unseen. A tag enters no action, so tagging a library reruns
-nothing. *Rejected:* a test program per check (five programs for one way of
-reading a report); the judges in the actions' programs behind commands of their
-own, as they were (an edit of a judge reran every action of its check); the
-tests' programs on what measures, as signoff/reading.py was on
-signoff/symmetry/mirror.py, the simulator and the electromigration check, and
-signoff/answers_reading.py on eda.py (each test loaded numpy and scipy, or
-gdstk, and held them in its runfiles, to read a report); a cquery that a merge
-request's author ran by hand, as it was (commit 912a971ca broke the rule without
-a failure); a list of the actions' programs in the test (each check's new tool
-would need its edit, which nothing reminds its author of); the inventory alone,
-without the tag (a judging library's tag sits beside its comment, and the scan
-finds a tagged library that the inventory misses); moving the table's composing
-out of the judging crates (would duplicate every check's verdict and listing
-logic, or require every judge to expose a structured CLI mode across a
-subprocess boundary); a sign-off view composed by a `bazel run` binary as the
-table is (would need no action and no exemption, but the views are pages that a
-build writes); a sign-off view that parses the rendered markdown table (its
-regular expressions read a reason's words as structure, and the user decided on
-2026-11-26 that the view reads protobuf data with no major logic).
+and verification-view actions of five blocks and one variant
+(`framework_tests`). None of those view actions adds a simulation or drawing
+action beyond the reports that those suites already build. `no_judging_test`
+takes `exempt`, refusing any target that is tagged `judges` or isn't executable,
+dropping any judge reachable only through an exempt program, and failing if an
+exempt program contains no judge or is reached by no target of `actions`, so
+that an exemption cannot go stale. `//ledare/signoff:judging_imports_found_test`
+holds that every listed library carries the tag. The aspect doesn't follow a
+rule's resolved toolchains (the Python interpreter, the compilers, protobuf's),
+which hold none of Ledare's code, nor find a copy of a judging source made under
+another name; a judge in either would pass unseen. A tag enters no action, so
+tagging a library reruns nothing. *Rejected:* a test program per check (five
+programs for one way of reading a report); the judges in the actions' programs
+behind commands of their own, as they were (an edit of a judge reran every
+action of its check); the tests' programs on what measures, as
+signoff/reading.py was on signoff/symmetry/mirror.py, the simulator and the
+electromigration check, and signoff/answers_reading.py on eda.py (each test
+loaded numpy and scipy, or gdstk, and held them in its runfiles, to read a
+report); a cquery that a merge request's author ran by hand, as it was (commit
+912a971ca broke the rule without a failure); a list of the actions' programs in
+the test (each check's new tool would need its edit, which nothing reminds its
+author of); the inventory alone, without the tag (a judging library's tag sits
+beside its comment, and the scan finds a tagged library that the inventory
+misses); moving the table's composing out of the judging crates (would duplicate
+every check's verdict and listing logic, or require every judge to expose a
+structured CLI mode across a subprocess boundary); a sign-off view composed by a
+`bazel run` binary as the table is (would need no action and no exemption, but
+the views are pages that a build writes); a sign-off view that parses the
+rendered markdown table (its regular expressions read a reason's words as
+structure, and the user decided on 2026-11-26 that the view reads protobuf data
+with no major logic).
 
 **A sign-off check's tests read fixtures that a test-only generator of its
 package writes as a build's action: its Rust tests read the fixtures' cells as
@@ -6087,11 +6088,11 @@ The user's decisions of 2026-11-26:
 - "On the layout" is the layout view, in Mask, on the left and the page's own
   list on the right, side by side at 728 px; picking an entry highlights it "by
   coordinate, net, device or group";
-- "Table order | Attention first", as the spec view's "Spec order | Tightest
-  first";
+- "Table order | Attention first", as the verification view's "Spec order |
+  Tightest first";
 - a list of what the checks that pass left out, so that a passing line's
   omissions aren't hidden;
-- no link to the spec view;
+- no link to the verification view;
 - the page waits for every report, the spec's too, and is built for a block that
   fails its checks ("The checks should be able to run even with bad blocks");
 - its data is protobuf, with "no major complex logic in the view program; the
@@ -6103,21 +6104,21 @@ The user's decisions of 2026-11-27, on its first builds:
 
 - no widget of another view's is drawn again: the share column is the shared
   strip's (specs.md, "In-cell strips of every view are drawn by the shared
-  widget ..."), and what opens and closes does so as in the spec view, from
-  settings that the two share ("I also miss animations ... share the animation
-  settings CSS (timing and whatnot) between the spec page so they are
+  widget ..."), and what opens and closes does so as in the verification view,
+  from settings that the two share ("I also miss animations ... share the
+  animation settings CSS (timing and whatnot) between the spec page so they are
   consistent");
 - the table's introduction isn't on the page ("too much of a wall of text"): the
   page has a short legend of its own, opened by a button in the bar beside the
   order toggle ("to save screen real estate. It is precious given this will live
   in a chat GUI"), and what isn't listed is said with what the passing checks
   left out, in one closed panel below the table ("more topically coherent");
-- its rows are the spec view's: the margin around the chevron, the group rows'
-  text centred, an opened row's detail on the page's background, and the bar at
-  a row's left edge on an open row always and on a closed one only while it has
-  the focus; the bar runs unbroken from an open row into its detail, the rule
-  between them starting right of it; the spec view's table took this table's
-  column headings, group bands and rules in turn;
+- its rows are the verification view's: the margin around the chevron, the group
+  rows' text centred, an opened row's detail on the page's background, and the
+  bar at a row's left edge on an open row always and on a closed one only while
+  it has the focus; the bar runs unbroken from an open row into its detail, the
+  rule between them starting right of it; the verification view's table took
+  this table's column headings, group bands and rules in turn;
 - the Worst column shows the worst item's share on every line, also where the
   figure is a least ("The view is technically correct, I don't find it confusing
   myself");
@@ -6157,7 +6158,7 @@ the tab and agreed ("basically all of these sound worth doing"):
 The page's own rules:
 
 - **The folds:** a fold's code is ledare/view/common/js/fold.mjs and its timing
-  and rules ledare/view/common/fold, which the spec view uses too.
+  and rules ledare/view/common/fold, which the verification view uses too.
 - **The layout tab embeds and asks:** the layout view's fragment is in the page
   as its own target built it, hidden, and moves into the tab when the tab first
   shows. The page reaches it through its focus method, its `configure` method

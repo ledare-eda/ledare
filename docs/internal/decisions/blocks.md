@@ -507,9 +507,9 @@ device validation), and drawn `.schi` schematics (parsed by
 `schematic_format::read_shape` for MOSFET polarity, part names, and dummy-switch
 `Ratio` parts) and renders a Declarative Shadow DOM standalone page plus a
 composable `fragment` output group (for `//ledare/view/tabs:tab_view`) with
-inline fold drawers matching `spec_view` and `signoff_view`, a `Diff` tab for
-variants, and a `.txtpb` tab of the canonical merged textprotos. Neither program
-links any library tagged `judges`, which every block's
+inline fold drawers matching `verification_view` and `signoff_view`, a `Diff`
+tab for variants, and a `.txtpb` tab of the canonical merged textprotos. Neither
+program links any library tagged `judges`, which every block's
 `name_judging_imports_test` and
 `//ledare/tests/turned_passives_test:views_judging_imports_test` enforce with no
 exemption. *Rejected:* a uniform flat field table (hides Ledare's built-in
@@ -521,8 +521,8 @@ inputs on `LedareBlockInfo` (comment edits or view metadata would invalidate
 simulation, layout, or check actions); static AST analysis of procedural
 `.schi.star` scripts (brittle against arbitrary Starlark control flow when the
 elaborated `ledare.Package` already gives authoritative ports and devices); a
-bottom-docked inspector or floating popover (diverges from `spec_view` and
-`signoff_view`'s inline fold drawers); parsing free-form `.txtpb` comments
+bottom-docked inspector or floating popover (diverges from `verification_view`
+and `signoff_view`'s inline fold drawers); parsing free-form `.txtpb` comments
 (fragile until needed).
 
 A file that `ledare_values` wrote is from that target's own file and its dict, a

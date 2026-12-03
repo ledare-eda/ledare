@@ -1028,10 +1028,10 @@ outputs without their prefix and the shared ones, copying nothing: the runner's
 decoder (`decode_analysis`, which reads the vectors that it decodes alone, a
 name that a plot repeats its last vector's) for advances, extractions and `Show`
 calls, and through the extension `_decode` for the Python that simulates in
-process; the spec views' curves (ledare/view/spec/curves.rs, the vectors by
-their positions, the x axis the first vector of the first's name); the operating
-point's reader (ledare/sim/op_point.rs, a name's first vector); and sign-off's
-measurements (ledare/signoff/measure/extract.rs, a plot read whole,
+process; the verification views' curves (ledare/view/spec/curves.rs, the vectors
+by their positions, the x axis the first vector of the first's name); the
+operating point's reader (ledare/sim/op_point.rs, a name's first vector); and
+sign-off's measurements (ledare/signoff/measure/extract.rs, a plot read whole,
 `raw_plot_of`, until step 4 of proposals/arrow_waveforms.md reads it in place).
 What a plot's file says wrong is the data's, in words that name the plot and its
 request and no path, so that a report or a reading that records them is the same
@@ -1099,13 +1099,13 @@ reader did until step 8 of proposals/done/measurement_api.md,
 `real + 1j * imag`, and `decode_test` holds that conversion of signed zeros,
 infinities and NaNs to the bits that rawfile.py gave on main before step 8.
 _Rejected:_ the kernel's reader made public (it validates and converts, and its
-crate is the kernel's); a reader in the spec view's crate (a second reader of
-the format for the next tool to copy); the plots read in Python (the view is
-Rust); the kernel's raw plots kept, in a protobuf, as before (each reader copied
-a whole plot twice, and the kernel held each twice); an action after the
-kernel's that converts a result's plots (every result on disk twice: the
-proposal's Decision 6); a path in a plot's error (a report's bytes would depend
-on where its action ran).
+crate is the kernel's); a reader in the verification view's crate (a second
+reader of the format for the next tool to copy); the plots read in Python (the
+view is Rust); the kernel's raw plots kept, in a protobuf, as before (each
+reader copied a whole plot twice, and the kernel held each twice); an action
+after the kernel's that converts a result's plots (every result on disk twice:
+the proposal's Decision 6); a path in a plot's error (a report's bytes would
+depend on where its action ran).
 
 **A simulated series is an Arrow IPC file, which the crates `waveforms_write`
 and `waveforms_read` of ledare/sim/waveforms write and read, and which no other
