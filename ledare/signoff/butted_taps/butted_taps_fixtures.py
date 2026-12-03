@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from ledare.layout.cell import Cell
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import (
     Block,
@@ -92,7 +93,7 @@ def _drawn(pdk: pdk_lib.Pdk, butted: bool, up: bool) -> tuple[Block, Cell]:
 
 def _rows(butted: bool, up: bool) -> fixture_files.Case:
     def drawn(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _drawn(pdk, butted, up)
         return Fixture(cell.library(pdk.name), block.package, pdk)
 
@@ -101,7 +102,7 @@ def _rows(butted: bool, up: bool) -> fixture_files.Case:
 
 def _placed(name: str) -> Fixture:
     """A parent that places the rows' block, unbutted and turned up, as X1."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child, cell = _drawn(pdk, butted=False, up=True)
     netlist = Netlist()
     netlist.add("X1", child, **{p: p for p in _PORTS}, vdd="vdd", vss="vss")

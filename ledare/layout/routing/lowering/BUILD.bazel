@@ -344,6 +344,7 @@ py_test(
         "//ledare/layout:gds",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_physical_verification",
+        "//ledare/pdk:testing",
         "//ledare/signoff/drc:drc_check",
     ],
 )

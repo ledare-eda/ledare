@@ -57,6 +57,7 @@ from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
@@ -417,7 +418,7 @@ def _draw_text(
     Block,
     diagram_drawer.DrawnLayout,
 ]:
-    pdk = pdks.load(PDK)
+    pdk = pdk_testing.load(PDK)
     parameters = CaseParameters()
     block = schematic(parameters, pdk)
     programs = fixture_goldens.programs()
@@ -650,7 +651,7 @@ class CapacitorFillExclusionTest(unittest.TestCase):
         # Spaced control without `exclude_fill` on a PDK with no intrinsic
         # bottom-plate fill exclusion (sky130A): passes DRC and LVS with no
         # waffle drops drawn.
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         if pdk.descriptor.layout.fill_exclusion:
             self.skipTest(
                 f"{PDK} carries {pdk.descriptor.layout.fill_exclusion} on MIM bottom plates"
@@ -735,7 +736,7 @@ class CapacitorFillExclusionTest(unittest.TestCase):
         # bottom plate's NDMY and `finish` refuses it; naming both `cc` and `rz`
         # together merges their exclusion into one box and passes DRC and LVS
         # on both PDKs.
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         rules = pdk.descriptor.layout
         if rules.fill_exclusion:
             with self.assertRaises(diagram_drawer.DrawingRefused) as raised:

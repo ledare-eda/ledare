@@ -23,7 +23,7 @@ from python.runfiles import runfiles
 
 from ledare.layout import references
 from ledare.layout.errors import LayoutError
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.tests.known_failure_test.unfinished_pb2 import UnfinishedParameters
 
 ARGUMENTS = ""
@@ -48,7 +48,7 @@ class UnfinishedDrawingTest(unittest.TestCase):
             if line.startswith("--layout=")
         ]
         layout = references.resolve(reference, _runfile)
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         for draw in (layout, layout.draw):
             with self.assertRaises(LayoutError) as refused:
                 draw(UnfinishedParameters(), pdk)

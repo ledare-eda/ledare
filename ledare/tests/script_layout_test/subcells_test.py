@@ -58,6 +58,7 @@ from ledare.layout.procedural import script_layout
 from ledare.layout.statements import SameMetal, mosfets
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Generator
@@ -175,7 +176,7 @@ class SubcellsTest(unittest.TestCase):
     def test_a_subcell_is_drawn_apart_and_placed_mirrored(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 leaf = _layout("drawn").draw(_parameters(name), pdk)
                 cut = _layout("drawn_cut").draw(_parameters(name), pdk)
                 self.assertEqual(
@@ -192,7 +193,7 @@ class SubcellsTest(unittest.TestCase):
     ) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 cut = _layout("drawn_cut").draw(_parameters(name), pdk)
                 nested = _layout("drawn_nested", 2, matched).drawn(
                     _parameters(name), pdk
@@ -209,7 +210,7 @@ class SubcellsTest(unittest.TestCase):
     def test_a_subcell_deeper_than_the_blocks_depth_is_refused(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:
             _layout("drawn_nested").draw(
-                _parameters("gf180mcuD"), pdk_lib.load("gf180mcuD")
+                _parameters("gf180mcuD"), pdk_testing.load("gf180mcuD")
             )
         self.assertIn(
             "the subcell `pair` is placed by the subcell `outer`, at level 2 of the "
@@ -269,7 +270,7 @@ class SplitGroupTest(unittest.TestCase):
             for depth in (1, 2):
                 with self.subTest(pdk=name, depth=depth):
                     layout = _split("none", True, depth).drawn(
-                        _parameters(name), pdk_lib.load(name)
+                        _parameters(name), pdk_testing.load(name)
                     )
                     self.assertTrue(_columns(layout))
                     self.assertTrue(_gates(layout, "M1") and _gates(layout, "M2"))
@@ -294,14 +295,14 @@ class SplitGroupTest(unittest.TestCase):
         # What the statements hold: without them, the solve stands the
         # second column of a subcell over its member's gate on gf180mcuD.
         layout = _split("", False, 1).drawn(
-            _parameters("gf180mcuD"), pdk_lib.load("gf180mcuD")
+            _parameters("gf180mcuD"), pdk_testing.load("gf180mcuD")
         )
         self.assertTrue(_crossed(layout))
 
     def test_a_subcells_part_at_equal_is_refused(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:
             _split("equal", True, 1).draw(
-                _parameters("gf180mcuD"), pdk_lib.load("gf180mcuD")
+                _parameters("gf180mcuD"), pdk_testing.load("gf180mcuD")
             )
         # Refused at the statement, in the run of the subcell drawn first.
         self.assertIn(
@@ -315,7 +316,7 @@ class SplitGroupTest(unittest.TestCase):
             with self.subTest(depth=depth):
                 with self.assertRaises(LayoutError) as raised:
                     _split("none", False, depth).draw(
-                        _parameters("gf180mcuD"), pdk_lib.load("gf180mcuD")
+                        _parameters("gf180mcuD"), pdk_testing.load("gf180mcuD")
                     )
                 for subcell in (path, "lower"):
                     self.assertIn(
@@ -347,7 +348,7 @@ class SingleCutsTest(unittest.TestCase):
     on its ground column by `vss_landing`."""
 
     def _drawn(self, *at: str) -> diagram_drawer.DrawnLayout:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         return _layout("cut_across", schematic=cut_across).drawn(_across(pdk, *at), pdk)
 
     @staticmethod

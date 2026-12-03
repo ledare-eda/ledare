@@ -78,13 +78,14 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 from ledare.signoff import fixture_files, measuring, placed_rows
 from ledare.signoff.fixture_files import Fixture
 from ledare.signoff.placed_rows import PlacedRows
 
 # The tests' rule: gf180mcuD's answer, by 14.3.4 item 3.
-ITEM_3 = signoff_lib.load(pdk_lib.load("gf180mcuD")).source_tap_distance
+ITEM_3 = signoff_lib.load(pdk_testing.load("gf180mcuD")).source_tap_distance
 
 
 def _rules(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
@@ -728,7 +729,7 @@ def _single(beside: bool) -> fixture_files.Case:
     placed 50 um to its left."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         core = pdk.device_class("core")
         netlist = Netlist()
         netlist.add(
@@ -794,7 +795,7 @@ Made = Callable[[pdk_lib.Pdk], tuple[Block, Cell]]
 
 def _case(made: Made) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = made(pdk)
         return _of(cell, block, pdk)
 
@@ -809,7 +810,7 @@ def _headed_case(
     width: int = 1000,
 ) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell, _ = _headed(pdk, gap, reach, least_poly, contact_rows, width)
         return _of(cell, block, pdk)
 
@@ -817,13 +818,13 @@ def _headed_case(
 
 
 def _gates_unrecorded(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _gates(pdk, "MA MB | MB MA", 2)
     return _of(_copy(cell, tap_rows=cell.tap_rows), block, pdk)
 
 
 def _rail_taller(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell, _ = _headed(pdk, 20)
     (record,) = cell.tap_rows
     taller = [dataclasses.replace(record, rail_height=record.rail_height + 2000)]
@@ -835,7 +836,7 @@ def _trimmed(which: str) -> fixture_files.Case:
     on m1, each shape of m1 over its contacts, 10 nm short at its top."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell, head = _headed(pdk, 20)
         diff = [s.rect for s in cell.shapes if s.layer == "diff"]
         cuts = [
@@ -867,7 +868,7 @@ def _trimmed(which: str) -> fixture_files.Case:
 
 
 def _framed_bare(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _framed(pdk, 20)
     return _of(_copy(cell, tap_rows=cell.tap_rows), block, pdk)
 
@@ -875,7 +876,7 @@ def _framed_bare(name: str) -> Fixture:
 def _grown(name: str) -> Fixture:
     """`headed_20` with diffusion on its drain's net drawn against its
     drain, 300 nm towards the tap, joined to the row along an edge alone."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell, _ = _headed(pdk, 20)
     (finger,) = fingers_lib.fingers(cell, block.package)
     run = finger.diffusion
@@ -890,7 +891,7 @@ def _grown(name: str) -> Fixture:
 def _butted_off(name: str) -> Fixture:
     """`butted` with MS's butted tap, MH's source's nearest, drawn 20 nm off
     the row, past where its row draws it."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _butted(pdk)
     (record,) = cell.transistor_rows
     (finger,) = [
@@ -917,7 +918,7 @@ def _butted_off(name: str) -> Fixture:
 
 def _placed_case(gap: int, butted: bool) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _placed(pdk, gap, butted)
         return _of(cell, block, pdk)
 
@@ -929,7 +930,7 @@ def _drawn_changed(change: str) -> fixture_files.Case:
     recorded plan flipped over, `flipped`."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, drawn = _drawn(pdk)
         (record,) = [r for r in drawn.transistor_rows if r.groups[0].device == "MN"]
         if change == "cut":
@@ -957,7 +958,7 @@ def _drawn_changed(change: str) -> fixture_files.Case:
 
 def _flat(turn: str, gap: int) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _drawn(pdk, gap=gap)
         return _of(_flattened(block, cell, _TURNS[turn]), block, pdk)
 
@@ -967,7 +968,7 @@ def _flat(turn: str, gap: int) -> fixture_files.Case:
 def _scoped_diff(name: str) -> Fixture:
     """`flat180` with diffusion of z of the cell's own touching MN's row, as
     the subcell drew it, 600 nm long beyond its right end."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _drawn(pdk)
     cell.subcell = True
     turn = _TURNS["flat180"]
@@ -989,7 +990,7 @@ def _own_end(side: str) -> fixture_files.Case:
     source's where MN's end finger's source faces it, else the drain's."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _drawn(pdk)
         mn = sorted(
             (f for f in fingers_lib.fingers(cell, block.package) if f.device == "MN"),
@@ -1018,7 +1019,7 @@ def _own_end(side: str) -> fixture_files.Case:
 
 
 def _own_alone(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = _apart_block(pdk)
     drawing = _own(pdk, block)
     drawing.cell.freeze()
@@ -1027,7 +1028,7 @@ def _own_alone(name: str) -> Fixture:
 
 def _lost_case(turn: str) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, top = _lost(pdk, turn)
         return _of(top, block, pdk)
 
@@ -1035,7 +1036,7 @@ def _lost_case(turn: str) -> fixture_files.Case:
 
 
 def _twice(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     placements = [Transform(1000, 0, 0, False), Transform(-1000, 4000, 180, False)]
     block, top = _placed_twice(pdk, placements)
     return _of(top, block, pdk)
@@ -1043,7 +1044,7 @@ def _twice(name: str) -> Fixture:
 
 def _drawn_gap(name: str) -> Fixture:
     """`drawn_gap`, its report by the PDK's own answer."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _drawn(pdk, gap=2000)
     return Fixture(cell.library(pdk.name), block.package, pdk)
 
@@ -1051,7 +1052,7 @@ def _drawn_gap(name: str) -> Fixture:
 def _deep(name: str) -> Fixture:
     """`drawn_gap` placing a chain of 1,100 cells, each the next, each
     module the next's, an m2 shape on z at its bottom."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, drawn = _drawn(pdk, gap=2000)
     library = drawn.library(pdk.name)
     package = circuit_pb2.Package()

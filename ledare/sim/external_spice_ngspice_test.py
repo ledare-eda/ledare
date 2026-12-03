@@ -50,6 +50,7 @@ from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import number
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import section_files
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
@@ -371,7 +372,7 @@ class NumbersTest(unittest.TestCase):
 
 class VocabularyTest(unittest.TestCase):
     def test_gf180mcuds_cells_and_parameters(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         mosfet = {
             "w": "1u",
             "l": "2.8e-07",
@@ -411,7 +412,7 @@ class VocabularyTest(unittest.TestCase):
         )
 
     def test_sky130as_cells_and_parameters(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         mosfet = {
             "w": "1",
             "l": "0.15",
@@ -576,7 +577,7 @@ class RefusedTest(unittest.TestCase):
         from the netlister's scale, which an instance's parameter of the
         name would override: the threshold and the mobility then as
         without it. The grammar refuses each."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         finger = "X0 b a b b nfet_03v3 w=1u l=2.8e-07 sa=3e-07 sb=3e-07"
         overrides = ("", "ledare_stress_on=0", "ledare_stress_dvth0=0")
         lines = [".subckt dut a b"]
@@ -608,7 +609,7 @@ class RefusedTest(unittest.TestCase):
         which a module's node named `x0.11` would join: the resistor's body
         then in parallel with what the node holds. The grammar refuses it,
         as any node whose first name is an instance's."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         resistor = "X0 a b b ppolyf_u_1k r_width=1u r_length=10u"
         output = _ngspice(
             f"* a node inside an instance\n{_models(pdk)}"
@@ -697,7 +698,7 @@ class DiodeTest(unittest.TestCase):
     def test_a_gf180mcud_diode_as_magic_extracts_it(self) -> None:
         """Magic's D card of a GF180MCU diode, a model of the PDK's, reads
         and simulates, its area and its perimeter as written."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         card = "D0 b a diode_nd2ps_03v3 pj=4u area=1p"
         output = _ngspice(
             _deck(

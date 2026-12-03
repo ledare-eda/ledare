@@ -29,6 +29,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
 
@@ -120,7 +121,7 @@ class ExtractionFingersTest(unittest.TestCase):
         for pdk_name in placed_rows_testing.PDKS:
             butted = 0
             for at_15 in (False, True):
-                pdk = fixture_pdk(pdk_name) if at_15 else pdk_lib.load(pdk_name)
+                pdk = fixture_pdk(pdk_name) if at_15 else pdk_testing.load(pdk_name)
                 for name, rows in _cases(pdk).items():
                     if (name in rows_check_test.AT_15_UM) != at_15:
                         continue

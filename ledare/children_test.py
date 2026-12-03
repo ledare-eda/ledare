@@ -22,7 +22,7 @@ from ledare.child import Child, Other
 from ledare.children import benches, cooler, misplaced
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import MosfetSize, NoRequirements
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.requirements_test_pb2 import Use
 from ledare.schematic.schematic import (
@@ -38,7 +38,7 @@ from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec, activity, operating_point
 from ledare.units_pb2 import Length
 
-_PDK = pdk_lib.load("sky130A")
+_PDK = pdk_testing.load("sky130A")
 
 # The module of a block whose declared generator makes `_STAGE`, and the
 # parent's.
@@ -575,7 +575,7 @@ class MainTest(unittest.TestCase):
                 [
                     "--block=//blocks/parent",
                     f"--generator={__name__}:_PARENT_GENERATOR",
-                    "--pdk=sky130A",
+                    f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
                     f"--parameters-file={parent}",
                     *given,
                     f"--child=first|//blocks/stage|{__name__}:_STAGE|{child}",
@@ -629,7 +629,7 @@ class MainTest(unittest.TestCase):
         base_args = [
             "--block=//blocks/parent",
             f"--generator={__name__}:_PARENT_GENERATOR",
-            "--pdk=sky130A",
+            f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
             f"--parameters-file={parent}",
             f"--spec={__name__}:_LifetimeSpec",
             f"--requirements-file={parent_req}",

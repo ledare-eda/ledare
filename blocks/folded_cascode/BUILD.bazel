@@ -157,6 +157,7 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )

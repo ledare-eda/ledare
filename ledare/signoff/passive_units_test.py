@@ -17,7 +17,7 @@ from ledare.layout.cell import Cell, TurnedDeviceRecord
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.schematic.testing import fragment
@@ -114,7 +114,7 @@ class DrawnTest(unittest.TestCase):
         given."""
         for name in PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 block = _resistors(pdk, ("R1", "a", "m", 2), ("R2", "m", "b", 2))
                 tech = Tech(pdk)
                 devices = {d.name: d.pdk_resistor for d in block.module.netlist.devices}
@@ -146,7 +146,7 @@ class DrawnTest(unittest.TestCase):
         conductors above their top plates."""
         for name in PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 block = _capacitors(pdk, ("C1", "t", "b1", 3), ("C2", "t", "b2", 2))
                 tech = Tech(pdk)
                 devices = {
@@ -183,7 +183,7 @@ class ShapesTest(unittest.TestCase):
     """Strips and plates drawn with shapes."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_a_strip_along_x_in_an_n_well(self) -> None:
         """Heads left and right of a body make its current run along x;
@@ -421,7 +421,7 @@ class NamesTest(unittest.TestCase):
     def test_names_that_arent_utf8_are_refused(self) -> None:
         """An instance path, placed child name, or top cell name with a lone
         surrogate is refused plainly as not UTF-8 where it crosses to Rust."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         block = _resistors(pdk, ("R1", "a", "b", 1))
         # Non-UTF-8 placement path with a valid child name.
         valid_child = Cell("child")

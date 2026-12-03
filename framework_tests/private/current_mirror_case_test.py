@@ -18,7 +18,7 @@ import unittest
 
 from framework_tests.private import current_mirror_case
 from framework_tests.private.current_mirror_case import Files
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 PDKS = current_mirror_case.PROCESSES
 
@@ -29,7 +29,7 @@ def build(pdk: str, layer: str) -> current_mirror_case.Case:
     assert layer in current_mirror_case.LAYERS
     return current_mirror_case.build(
         _FILES[0],
-        pdks.load(pdk),
+        pdk_testing.load(pdk),
         current_mirror_case.params(pdk),
         layer="m2" if layer == "m2" else "m3",
     )

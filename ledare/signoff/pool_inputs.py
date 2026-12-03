@@ -27,6 +27,7 @@ from typing import Any
 
 from ledare import taken_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.spec import data_spec, data_spec_pb2
 from ledare.spec.spec import Spec
 
@@ -116,7 +117,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error("--extracted and --taken-estimates go together")
     written(
         pools[known.case],
-        pdk_lib.load(known.pdk),
+        pdk_testing.load(known.pdk),
         known.spec_file,
         outputs,
         known.magic,

@@ -29,6 +29,7 @@ from ledare.layout.drawers.diagram_drawer import DiagramLayout
 from ledare.layout.errors import LayoutError
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
@@ -164,7 +165,7 @@ def _given(um: float, pdk: pdk_lib.Pdk) -> ChildCell:
 
 class ChildCellsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_a_parent_places_the_cells_given_byte_for_byte(self) -> None:
         """The chain's cells, its stages' given as data, by their module
@@ -200,7 +201,7 @@ class ChildCellsTest(unittest.TestCase):
     def test_what_placing_refuses(self) -> None:
         block = chain(_chain(1, 2, self.pdk), self.pdk)
         x2 = block.instance("X2")
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         cases = {
             "drawn on sky130A, not on gf180mcuD": ChildCells(
                 [

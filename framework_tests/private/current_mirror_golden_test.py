@@ -18,13 +18,13 @@ from collections.abc import Iterator
 
 from framework_tests.private import current_mirror_case
 from ledare.layout import block_golden
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 
 def entries(files: current_mirror_case.Files) -> Iterator[block_golden.Entry]:
     for name in current_mirror_case.PROCESSES:
         p = current_mirror_case.params(name)
-        case = current_mirror_case.build(files, pdks.load(name), p, layer="m3")
+        case = current_mirror_case.build(files, pdk_testing.load(name), p, layer="m3")
         yield block_golden.drawn(f"{name} m3", case.drawing)
 
 

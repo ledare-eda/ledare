@@ -14,6 +14,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import extracted, extracted_marks
 from ledare.layout.extracted import ExtractedError, UnverifiedError
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import reports_pb2
@@ -31,7 +32,7 @@ def _schematic(pdk: pdk_lib.Pdk) -> Block:
 
 class ExtractedTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("sky130A")
+        self.pdk = pdk_testing.load("sky130A")
         self.schematic = _schematic(self.pdk)
         self.spice = f"""\
 * ledare: extracted from the GDS with sha256 5c1e

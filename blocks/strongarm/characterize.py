@@ -39,7 +39,7 @@ from ledare import parameters
 from ledare.circuit import external_spice
 from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted, names, parasitics
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
@@ -212,7 +212,7 @@ def characterize(
             raise ValueError(f"no variant {case.variant!r} in the sweep")
         if variant.error:
             raise ValueError(variant.error)
-        pdk = pdk_lib.load(sweep.pdk)
+        pdk = pdk_testing.load(sweep.pdk)
         params, schematic, dut = verified(variant, directory, files, pdk)
         # The block's choice of Ledare's estimate of the stress, as the
         # sweep's post-layout spec simulated it, which the interventions'

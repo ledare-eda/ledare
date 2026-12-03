@@ -55,6 +55,7 @@ py_binary(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:fixture_files",

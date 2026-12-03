@@ -33,6 +33,7 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import Lifetime, NoParameters
 from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.procedural.testing import schematic_script
@@ -43,7 +44,7 @@ from ledare.signoff.fixture_specs import fixture_specs
 from ledare.spec.spec import Spec
 
 # The tests' PDK.
-GF180 = pdk_lib.load("gf180mcuD")
+GF180 = pdk_testing.load("gf180mcuD")
 
 
 @schematic_script(parameters=units_pb2.Length)

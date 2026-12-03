@@ -271,6 +271,7 @@ py_library(
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff:flat_devices",
         "//ledare/spec",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -362,6 +363,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff:flat_devices",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",

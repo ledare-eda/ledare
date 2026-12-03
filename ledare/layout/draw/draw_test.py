@@ -74,6 +74,7 @@ from ledare.layout.tech import TechError
 from ledare.literals import quoted
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
@@ -1817,7 +1818,7 @@ class LoweringTest(_Expected):
         variant's files, the front end's declarations and statements, the
         rows that `place_rows` placed and the expansion."""
         work = self.work
-        pdk = pdk_lib.load(pdk_name)
+        pdk = pdk_testing.load(pdk_name)
         if schematic_at is None:
             schematic, drawn_p = drawn, _drawn_parameters(pdk)
             block = drawn(drawn_p, pdk)
@@ -1889,7 +1890,7 @@ class LoweringTest(_Expected):
         (`diagram_drawer.drawn_by_program`); and the directory of the level-1
         subcells' cells that it reads, for a test to seed."""
         work = self.work
-        pdk = pdk_lib.load(pdk_name)
+        pdk = pdk_testing.load(pdk_name)
         drawn_p = _drawn_parameters(pdk)
         block = drawn(drawn_p, pdk)
         descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
@@ -2248,7 +2249,7 @@ class LoweringTest(_Expected):
             )
             library.pdk = "gf180mcuD"
             libraries.append(library)
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         drawn_p = _drawn_parameters(pdk)
         descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
         programs = diagram.Programs(
@@ -4550,7 +4551,7 @@ class SubcellDrawingTest(_Expected):
         pins to the part's ports, as the build expands a subcell's
         (`--part`); and the block."""
         work = self.work
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         block = schematic(parameters, pdk)
         drawer = _stated_drawer(fixture, schematic)
         variant = diagram.variant_files(block, pdk, parameters, work, schematic.name)
@@ -4613,7 +4614,7 @@ class SubcellDrawingTest(_Expected):
         # fields, and whose pin its drawing refuses, at a place off the grid,
         # draw the subcell whose part owns the transistor alike, and as the
         # block draws without pins stated.
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         twice = layout_test_pb2.TwicePinned(
             first=[parameters_pb2.EdgePin(port="d", at=nm(560))],
             second=[parameters_pb2.EdgePin(port="d", at=nm(560))],
@@ -4649,7 +4650,7 @@ class SubcellDrawingTest(_Expected):
         # the nets that cross its cut, not the block's: fixtures/cut.stk pins
         # mid, a net inside the block, which the block's own drawing refuses
         # to export, and the subcell that owns M1 draws.
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
             _stated_drawer("cut", cut).draw(layout_test_pb2.Stated(), pdk)
         argv, _ = self.part_line(

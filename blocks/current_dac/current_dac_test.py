@@ -42,7 +42,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.fingers import Finger, fingers
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import SchematicError
 from ledare.spec import data_spec
@@ -107,7 +107,7 @@ class SourceArrayTest(unittest.TestCase):
         """
         for name in _PDKS:
             with self.subTest(name=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 params = _params(name)
                 block = current_dac(params, pdk)
                 cell, package = _drawn(name)
@@ -221,7 +221,7 @@ class LayoutTest(unittest.TestCase):
         for name in _PDKS:
             with self.subTest(pdk=name):
                 cell, package = _drawn(name)
-                block = current_dac(_params(name), pdk_lib.load(name))
+                block = current_dac(_params(name), pdk_testing.load(name))
                 sources = {
                     device.name
                     for device in block.module.netlist.devices
@@ -246,7 +246,7 @@ class LayoutTest(unittest.TestCase):
         # give with one finger a place: its `require`s, which its front end
         # checks in the variant before it declares any row.
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for size, field, value, refusal in (
                 ("unit", "fingers", 4, "four reference fingers"),
                 ("unit", "multiplier", 2, "four reference fingers"),
@@ -265,7 +265,7 @@ class LayoutTest(unittest.TestCase):
         # rows are written for three, which its `require` holds, naming the
         # field.
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for bits in (2, 5):
                 with self.subTest(pdk=name, bits=bits):
                     p = _params(name)
@@ -285,7 +285,7 @@ class BitsTest(unittest.TestCase):
         # `bits` to its field's range, 1 to 8, naming it: 0 isn't drawn as
         # no bits, nor 9 as the letters' eight.
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for bits, refusal in (
                 (0, "bits is 0, but must be at least 1"),
                 (9, "bits is 9, but must be at most 8"),
@@ -306,7 +306,9 @@ class BitsTest(unittest.TestCase):
                 p.bits = 5
                 devices = {
                     d.name: d.mosfet
-                    for d in current_dac(p, pdk_lib.load(name)).module.netlist.devices
+                    for d in current_dac(
+                        p, pdk_testing.load(name)
+                    ).module.netlist.devices
                 }
                 units = p.reference_units
                 drains = {"M0": "ibias", "M1": "xa", "M2": "xb", "M3": "xc"}
@@ -342,7 +344,7 @@ class DcStatesTest(unittest.TestCase):
         codes = {"midcode": 4, "full_scale_outp": 7, "full_scale_outn": 0}
         self.assertEqual(set(states), set(codes))
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             params = _params(name)
             spec = spec_class(
                 current_dac(params, pdk),

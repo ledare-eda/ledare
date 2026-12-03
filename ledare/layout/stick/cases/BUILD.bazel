@@ -215,6 +215,7 @@ py_library(
 # finished drawings through the shared golden format.
 py_library(
     name = "fixture_goldens",
+    testonly = True,
     srcs = ["fixture_goldens.py"],
     deps = [
         ":capacitors",
@@ -241,6 +242,7 @@ py_library(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//third_party/python:shard",
         "@rules_python//python/runfiles",
@@ -445,6 +447,7 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -469,6 +472,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -510,6 +514,7 @@ py_test(
             "//ledare/layout:gds",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_physical_verification",
+            "//ledare/pdk:testing",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
             "@pypi//gdstk",
@@ -697,6 +702,7 @@ py_test(
             "//ledare/layout/stick:diagram",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_physical_verification",
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
@@ -1110,6 +1116,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//third_party/python:sharded_unittest",
     ],
 )
@@ -1198,6 +1205,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -1234,9 +1242,12 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
         "//ledare/signoff:measuring",
@@ -1376,6 +1387,7 @@ py_test(
             "//ledare/layout/rows:placed_py_pb2",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_physical_verification",
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/schematic/procedural:testing",
             "//ledare/signoff/drc:drc_check",

@@ -62,7 +62,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick.drawer_fixtures import BLOCK, DRAWN
 from ledare.layout.stick.expansion.expansion_pb2 import Expanded
 from ledare.parameters_pb2 import SingleCuts
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 
 drawn = block_lib.load("//ledare/tests/stick_block_test:drawn").generator
@@ -97,7 +97,7 @@ def _diagram(name: str) -> diagram.Diagram:
 
 
 def _gf180() -> Pdk:
-    return pdk_lib.load("gf180mcuD")
+    return pdk_testing.load("gf180mcuD")
 
 
 def _expanded(name: str) -> tuple[diagram.Diagram, Expanded]:

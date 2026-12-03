@@ -9,6 +9,7 @@ and a placed block's group under its parent's wire."""
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 from collections.abc import Collection, Sequence
 
@@ -20,7 +21,7 @@ from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import inputs as rows_inputs
 from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, pdk_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
@@ -156,7 +157,7 @@ class ResistorsTest(unittest.TestCase):
     """Each rule on strips drawn with shapes."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _cell(self, block: Block, order: str, flipped: Collection[str] = ()) -> Cell:
         cell = Cell(block.name)
@@ -478,7 +479,7 @@ class ResistorsTest(unittest.TestCase):
             rule.detail,
             "the W of R1 and R2, 1 um, 1.00 times the least, 1 um: below 2 times",
         )
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         block = _resistors(sky130, multiplier=1)
         cell = Cell(block.name)
         strip(cell, 0, "p", "n1", width=350)
@@ -538,7 +539,11 @@ class ResistorsTest(unittest.TestCase):
                 cell.add("diff", Rect(x, -1000, x + WIDTH, 0), b)
                 cell.add("diff", Rect(x, LENGTH, x + WIDTH, LENGTH + 1000), "p")
             cell.freeze()
-            report = matching_program.report(cell, block.package, Pdk(descriptor))
+            report = matching_program.report(
+                cell,
+                block.package,
+                dataclasses.replace(self.pdk, descriptor=descriptor),
+            )
             (group,) = report.groups
             with self.subTest(checked=checked):
                 if checked:
@@ -616,7 +621,7 @@ class CapacitorsTest(unittest.TestCase):
     """Each rule on plates drawn with shapes."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_a_ring_of_dummies(self) -> None:
         """C1 and C2 cross-coupled in a ring of dummies meet precise, and
@@ -957,7 +962,7 @@ class JoinedTest(unittest.TestCase):
         passive gives the same verdict, the members' wiring unlike, where a
         b left out as a MOSFET's bulk is would leave nothing but the
         members on the net."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         for kind in ("resistor", "capacitor"):
             for reversed_ in (False, True):
                 with self.subTest(kind=kind, reversed=reversed_):
@@ -1029,7 +1034,7 @@ class HeadsTest(unittest.TestCase):
     group the same wiring compares; the poly beyond it is."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_a_resistor_on_a_transistor_groups_net(self) -> None:
         """A resistor whose b is the node of a pair's gates, on a net without
@@ -1068,7 +1073,7 @@ class PlacedTest(unittest.TestCase):
         """A parent's wire over one member's strip falls short of the same
         metal in the parent, its own; what the block falls short of by
         itself, as its own test checks it, is the block's."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         child = _resistors(pdk, multiplier=1)
         inner = Cell(child.name)
         row(inner, "AB")

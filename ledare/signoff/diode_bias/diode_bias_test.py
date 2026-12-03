@@ -39,8 +39,8 @@ from python.runfiles import runfiles
 from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files, check_estimates, pdk_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import fixture_files, pool, programs
 from ledare.signoff.diode_bias import (
@@ -56,7 +56,7 @@ from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import Condition
 
-GF180 = pdk_lib.load("gf180mcuD")
+GF180 = pdk_testing.load("gf180mcuD")
 TARGET = "//t:protected"
 
 

@@ -27,7 +27,7 @@ from ledare import block, units
 from ledare.layout.drawers import script_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.tests.capacitor_units_test.units_pb2 import UnitsParameters
 
 turned = block.load("//ledare/tests/capacitor_units_test:turned").generator
@@ -73,7 +73,7 @@ class TurnedTwinTest(unittest.TestCase):
                     lower_turn=0,
                 )
                 with self.assertRaises(LayoutError) as raised:
-                    layout.draw(twin, pdk_lib.load(pdk))
+                    layout.draw(twin, pdk_testing.load(pdk))
                 self.assertIn(
                     "place_rows: CA isn't square, but row 'upper' turns its units a "
                     "quarter and row 'lower' doesn't; turn them alike, as LVS compares "

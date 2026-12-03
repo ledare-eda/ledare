@@ -40,7 +40,7 @@ from ledare.layout.drawers import script_drawer
 from ledare.layout.routing.graph_pb2 import Graph
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 
@@ -116,7 +116,7 @@ def runfile(name: str) -> Path:
 
 class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
     def test_variants_pass_drc_and_lvs(self) -> None:
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         layout = script_drawer.ScriptLayout(
             double_tail,
             diagram.Diagram(

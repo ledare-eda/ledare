@@ -41,7 +41,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 BUFFER = block.load("//blocks/buffer:buffer")
 buffer = BUFFER.generator
@@ -112,7 +112,7 @@ def _draw(p: BufferParameters, pdk: str) -> child_cells.Drawing:
     """The buffer drawn from its diagram at `p` on `pdk`, its stages' cells
     drawn first, in this process, from the inverter's diagram, as a sweep
     draws them."""
-    return child_cells.draw(_Files.buffer, p, pdk_lib.load(pdk), [_Files.inverter])
+    return child_cells.draw(_Files.buffer, p, pdk_testing.load(pdk), [_Files.inverter])
 
 
 def _at(reference: gdstk.Reference) -> tuple[int, int, float, bool]:
@@ -211,7 +211,7 @@ class JoinTest(unittest.TestCase):
                 (holder,) = [c for c in library.cells if c.name == top.name + SUFFIX]
                 assert isinstance(holder, gdstk.Cell)
                 self.assertEqual(len(holder.references), 2)
-                fill = pdk_lib.load(pdk).descriptor.verification.fill
+                fill = pdk_testing.load(pdk).descriptor.verification.fill
                 marks = [m for m in fill.marks if {"m3", "m4"} & set(m.keeps)]
                 self.assertEqual(len(marks), 2, [m.name for m in marks])
                 for placement in holder.references:

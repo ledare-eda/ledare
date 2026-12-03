@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ledare.pdk import mismatch_estimates
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.spec import preparation_pb2
 from ledare.spec.dut import dut, dut_pb2
 
@@ -49,7 +49,7 @@ def main(argv: Sequence[str]) -> int:
     (directory,) = argv
     out = Path(directory)
     out.mkdir(parents=True, exist_ok=True)
-    pdk = pdk_lib.load("gf180mcuD")
+    pdk = pdk_testing.load("gf180mcuD")
     estimated = mismatch_estimates.load(pdk)
     names = [estimate.name for estimate in estimated]
     dealt = [("mismatch", names, [_ADDED]), ("matching", names, [])]

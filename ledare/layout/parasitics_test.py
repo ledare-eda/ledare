@@ -10,13 +10,13 @@ import unittest
 from ledare.circuit import external_spice
 from ledare.circuit.external_spice import Spice
 from ledare.layout import parasitics
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 def _parsed(cards: str) -> Spice:
     """`cards`, an extracted netlist's, as gf180mcuD's grammar parses them."""
     text = f".subckt t a\n{cards}.ends\n"
-    pdk = pdk_lib.load("gf180mcuD")
+    pdk = pdk_testing.load("gf180mcuD")
     return external_spice.parse("t", text, external_spice.vocabulary(pdk.descriptor))
 
 

@@ -27,12 +27,12 @@ from blocks.current_dac.characterize import (
 from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ledare.circuit import circuit_pb2
 from ledare.layout import extracted
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block
 from ledare.signoff import reports_pb2
 from ledare.sweep import sweep_pb2
 
-_PDK = pdk_lib.load("gf180mcuD")
+_PDK = pdk_testing.load("gf180mcuD")
 
 _FINGERPRINT = "a" * 64
 _SPICE = f"""* ledare: extracted from the GDS with sha256 {_FINGERPRINT}

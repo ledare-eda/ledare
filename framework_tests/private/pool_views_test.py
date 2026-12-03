@@ -35,8 +35,8 @@ from python.runfiles import runfiles
 
 from blocks.strongarm.measurements import decision_threshold_pb2
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.sim.compile import compile_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.decode import Probed, probed
@@ -427,7 +427,7 @@ class PoolViewsTest(unittest.TestCase):
             schematic = circuit_pb2.Package.FromString(
                 _located(os.environ[f"{prefix}_SCHEMATIC"]).read_bytes()
             )
-            pdk = pdk_lib.load(pdk_name).descriptor
+            pdk = pdk_testing.load(pdk_name).descriptor
             for wrapped in (False, True):
                 fixture = _dac_comparator(spice, schematic, wrapped=wrapped)
                 at = "XWRAP.DUT" if wrapped else "DUT"

@@ -17,6 +17,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Netlist, inout
 from ledare.sim.compile import _subcircuits
@@ -144,7 +145,7 @@ class SubcircuitsTest(unittest.TestCase):
     def test_every_kind_of_device_and_a_child_placed_twice(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 self.assertEqual(
                     subcircuits(cell(pdk), pdk.descriptor),
                     _golden(f"subcircuits_{name}"),
@@ -156,7 +157,7 @@ class SubcircuitsTest(unittest.TestCase):
         parent's connections, with dotted and bracketed nets, as
         spice_writer.py wrote them (testdata/<case>_<pdk>.spice)."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for case, package in (
                 ("empty_package", circuit_pb2.Package()),
                 ("empty_module", empty_module()),
@@ -173,7 +174,7 @@ class SubcircuitsTest(unittest.TestCase):
         """A MOSFET of -1 fingers, which circuit validation
         (ledare/circuit/validate.py) rules out of every circuit that Ledare
         builds, and which spice_writer.py wrote as `m=-1`, is refused."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         package = cell(pdk)
         (top,) = [m for m in package.modules if m.name == package.top]
         (mosfet,) = [d for d in top.netlist.devices if d.name == "MN"]
@@ -183,7 +184,7 @@ class SubcircuitsTest(unittest.TestCase):
         self.assertEqual(str(raised.exception), _REFUSED_FINGERS)
 
     def test_a_module_that_cant_be_manufactured_is_refused(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         package = cell(pdk)
         package.modules[0].kind = circuit_pb2.Module.TESTBENCH
         with self.assertRaises(ValueError) as raised:
@@ -193,10 +194,10 @@ class SubcircuitsTest(unittest.TestCase):
         )
 
     def test_messages_that_dont_decode_are_refused(self) -> None:
-        descriptor = pdk_lib.load("gf180mcuD").descriptor.SerializeToString()
+        descriptor = pdk_testing.load("gf180mcuD").descriptor.SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
             _subcircuits.subcircuits(b"\x0a", descriptor)
-        package = cell(pdk_lib.load("gf180mcuD")).SerializeToString()
+        package = cell(pdk_testing.load("gf180mcuD")).SerializeToString()
         with self.assertRaisesRegex(
             ValueError, "^the PDK's descriptor doesn't decode: "
         ):

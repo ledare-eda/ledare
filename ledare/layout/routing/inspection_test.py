@@ -16,7 +16,7 @@ from ledare.layout.routing import inspection_pb2
 from ledare.layout.routing.inspection import Frame, difference, inspect
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.results import Drawn
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
@@ -24,7 +24,9 @@ from ledare.schematic.schematic import Block, Netlist, ground, inout
 def block() -> Block:
     n = Netlist()
     resistor = (
-        pdks.load("gf180mcuD").resistor_class("poly_high").resistor(l=units.um(6))
+        pdk_testing.load("gf180mcuD")
+        .resistor_class("poly_high")
+        .resistor(l=units.um(6))
     )
     for name, net in (("R1", "a"), ("R2", "b")):
         n.add(name, resistor, a=net, b="vss", body="vss")

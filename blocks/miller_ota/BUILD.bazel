@@ -189,6 +189,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -251,6 +252,7 @@ py_test(
         "//ledare/layout:extracted_marks",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -278,6 +280,7 @@ py_test(
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/spec:preparation_py_pb2",
         "@rules_python//python/runfiles",

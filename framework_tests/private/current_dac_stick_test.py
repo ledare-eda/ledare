@@ -51,7 +51,7 @@ from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 CURRENT_DAC = block_lib.load("//blocks/current_dac:current_dac")
 current_dac = CURRENT_DAC.generator
@@ -111,7 +111,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
-    return _layout().draw(params(name), pdks.load(name))
+    return _layout().draw(params(name), pdk_testing.load(name))
 
 
 def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
@@ -195,7 +195,7 @@ class DacTechniquesTest(unittest.TestCase):
             _VDD + _GROUND_LEFT + _LEFT_END, _GROUND_LEFT + _LEFT_END + _VDD
         )
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout(moved).draw(params("gf180mcuD"), pdks.load("gf180mcuD"))
+            _layout(moved).draw(params("gf180mcuD"), pdk_testing.load("gf180mcuD"))
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertEqual(
             str(raised.exception),
@@ -261,7 +261,7 @@ class DacNamesTest(unittest.TestCase):
         self.assertNotEqual(relabelled, _text())
         for name in CURRENT_DAC.processes:
             with self.subTest(pdk=name):
-                layout = _layout(relabelled).draw(params(name), pdks.load(name))
+                layout = _layout(relabelled).draw(params(name), pdk_testing.load(name))
                 self.assertEqual(
                     layout.cell.fingerprint(), _drawn(name).cell.fingerprint()
                 )

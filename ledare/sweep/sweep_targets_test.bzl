@@ -32,6 +32,7 @@ _OUTPUT_ATTRIBUTES = {
     "_block_proto_binary": ["out"],
     "_block_requirements": ["out"],
     "_info_view": ["html"],
+    "_layout_render": ["out"],
     "_schematic_circuit": ["circuit", "images"],
     "_signoff_data": ["data"],
     "_signoff_view": ["html"],
@@ -43,6 +44,7 @@ _INPUT_ATTRIBUTES = {
     "genrule": ["srcs"],
     "py_test": ["data"],
     "spec_simulations": ["extracted", "lvs"],
+    "_layout_render": ["gds"],
     "_spec_round": ["extracted", "lvs"],
 }
 

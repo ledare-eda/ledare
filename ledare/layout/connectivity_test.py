@@ -18,7 +18,7 @@ from ledare.layout.cell import Pin, Shape
 from ledare.layout.connectivity import check, narrow, unspaced
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 def _m1(net: str, x0: int, y0: int, x1: int, y1: int) -> Shape:
@@ -31,7 +31,7 @@ class ExactTypesTest(unittest.TestCase):
     and names that are valid Unicode text."""
 
     def test_check_refuses_each_value_of_another_type(self) -> None:
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         wire = _m1("n", 0, 0, 500, 100)
         pin = Pin("n", "m1", Rect(0, 0, 100, 100))
         refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
@@ -63,7 +63,7 @@ class ExactTypesTest(unittest.TestCase):
         """`narrow` and `unspaced` take a list or a tuple of `Shape`s,
         `metal` read first, and refuse as the Python did, in its words,
         past the 64 bits of a `Rect`."""
-        sky = Tech(pdk_lib.load("sky130A"))
+        sky = Tech(pdk_testing.load("sky130A"))
         wire = _m1("a", 0, 0, 500, 300)
         pin = Pin("a", "m1", Rect(0, 0, 100, 100))
         sliver = _m1("a", -(2**63), 0, -(2**63) + 100, 800)
@@ -115,7 +115,7 @@ class ExactTypesTest(unittest.TestCase):
         touch on a layer with a relaxed space, before its distance is
         measured; an error of it is raised as it is. It is given equal
         strs, not the shapes' own."""
-        gf = Tech(pdk_lib.load("gf180mcuD"))
+        gf = Tech(pdk_testing.load("gf180mcuD"))
         a = Shape("m2", Rect(0, 0, 1000, 280), "a")
         near = Shape("m2", Rect(0, 580, 1000, 860), "b")
         questions: list[tuple[str, str, str]] = []
@@ -156,7 +156,7 @@ class ExactTypesTest(unittest.TestCase):
     def test_unspaced_tells_shapes_apart_by_their_objects(self) -> None:
         """A pair once by its first shape, of one object: the same object
         twice in `shapes` once, two equal objects each."""
-        gf = Tech(pdk_lib.load("gf180mcuD"))
+        gf = Tech(pdk_testing.load("gf180mcuD"))
         a = Shape("m2", Rect(0, 0, 1000, 280), "a")
         again = Shape("m2", Rect(0, 0, 1000, 280), "a")
         near = Shape("m2", Rect(0, 580, 1000, 860), "b")
@@ -171,7 +171,7 @@ class ProblemsTest(unittest.TestCase):
 
     def test_check_finds_a_short(self) -> None:
         # The old CheckTest.test_short (connectivity_tests.rs's `a_short`).
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         found = check([_m1("a", 0, 0, 100, 100), _m1("b", 100, 20, 200, 80)], tech)
         self.assertEqual(
             [(p.kind, p.message) for p in found],
@@ -187,7 +187,7 @@ class ProblemsTest(unittest.TestCase):
     def test_narrow_finds_a_sliver(self) -> None:
         # The old NarrowTest.test_a_sliver_of_its_net_is_narrow's strip alone
         # (connectivity_tests.rs's `a_sliver_of_its_net_is_narrow`).
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         stub = _m1("a", 300, 0, 400, 800)
         self.assertEqual(
             [(p.kind, p.message) for p in narrow([stub], [stub], tech)],
@@ -204,7 +204,7 @@ class ProblemsTest(unittest.TestCase):
     def test_unspaced_finds_two_nets_too_near(self) -> None:
         # The old UnspacedTest.test_two_nets_keep_the_drawn_space
         # (connectivity_tests.rs's `two_nets_keep_the_drawn_space`).
-        gf = Tech(pdk_lib.load("gf180mcuD"))
+        gf = Tech(pdk_testing.load("gf180mcuD"))
         a = Shape("m2", Rect(0, 0, 1000, 280), "a")
         near = Shape("m2", Rect(0, 580, 1000, 860), "b")
         self.assertEqual(

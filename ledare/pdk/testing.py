@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Test-only helper for loading a real PDK by name from its `ledare_pdk`
+manifest (`//ledare/pdk:testing`).
+
+Production code takes a PDK manifest from its Bazel rule (`pdk.from_manifest`).
+Tests that exercise real PDKs load one by short name through this module, which
+reads the test catalog (`//ledare/pdk:test_catalog`) generated from the PDK
+packages' `PdkInfo`.
+"""
+
+from __future__ import annotations
+
+import functools
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ledare import runfiles as ledare_runfiles
+from ledare.pdk import manifest_pb2
+from ledare.pdk import pdk as pdk_lib
+
+_CATALOG_RLOCATION = "ledare/pdk/test_catalog.binpb"
+
+
+@functools.cache
+def _catalog() -> manifest_pb2.PdkCatalog:
+    files = runfiles.Create()
+    path = ledare_runfiles.own_path(_CATALOG_RLOCATION)
+    located = files.Rlocation(path) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{path} is not in the runfiles; depend on //ledare/pdk:testing"
+        )
+    return manifest_pb2.PdkCatalog.FromString(Path(located).read_bytes())
+
+
+@functools.cache
+def manifest_path(name: str) -> Path:
+    """Path to the `RLOCATION_PATH` manifest `.binpb` of PDK `name`."""
+    catalog = _catalog()
+    if name not in catalog.manifests:
+        known = ", ".join(sorted(catalog.manifests))
+        raise FileNotFoundError(f"unknown test PDK {name!r} (known: {known})")
+    rloc = catalog.manifests[name]
+    files = runfiles.Create()
+    located = files.Rlocation(rloc) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{rloc} is not in the runfiles; depend on //ledare/pdk:testing"
+        )
+    return Path(located)
+
+
+@functools.cache
+def load(name: str) -> pdk_lib.Pdk:
+    """Loads real PDK variant `name` (e.g. "sky130A", "gf180mcuD") from its
+    `ledare_pdk` manifest."""
+    return pdk_lib.from_manifest(manifest_path(name))

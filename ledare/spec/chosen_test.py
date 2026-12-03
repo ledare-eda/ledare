@@ -16,7 +16,7 @@ import unittest
 from collections.abc import Sequence
 
 from ledare.pdk import mismatch_estimates
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.spec import reading, spec_report_pb2
 from ledare.spec.dut import dut
 
@@ -25,7 +25,7 @@ _NAME = "estimated_resistor_mismatch"
 
 class ChosenTest(unittest.TestCase):
     def setUp(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         (self.estimate,) = [
             estimate
             for estimate in mismatch_estimates.load(pdk)

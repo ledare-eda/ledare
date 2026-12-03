@@ -19,7 +19,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
 _PDK = "gf180mcuD"
@@ -43,7 +43,9 @@ def _variables() -> dict[str, str]:
 
 def _wire(gds: Path) -> None:
     """Two metal 1 wires, each with a pin, the top cell `wire`."""
-    m1 = next(l for l in pdk_lib.load(_PDK).descriptor.layout.layers if l.name == "m1")
+    m1 = next(
+        l for l in pdk_testing.load(_PDK).descriptor.layout.layers if l.name == "m1"
+    )
     library = gdstk.Library("wire", unit=1e-6, precision=1e-9)
     cell = library.new_cell("wire")
     for name, y in (("a", 0), ("b", 5)):
@@ -71,6 +73,7 @@ def _wire(gds: Path) -> None:
 class RelativeWorkdirTest(unittest.TestCase):
     def test_a_relative_workdir_is_where_magic_reads_its_files(self) -> None:
         magic = Path(_runfile(sys.argv[1])).absolute()
+        manifest = Path(_runfile(sys.argv[2])).absolute()
         with tempfile.TemporaryDirectory() as root:
             here = Path(root)
             _wire(here / "wire.gds")
@@ -87,7 +90,7 @@ class RelativeWorkdirTest(unittest.TestCase):
                     "--gds=wire.gds",
                     "--cells=cells.binpb",
                     "--circuit=circuit.binpb",
-                    f"--pdk={_PDK}",
+                    f"--pdk-manifest={manifest}",
                     f"--magic={magic}",
                     "--out=out.spice",
                     "--workdir=relative",

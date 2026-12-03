@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ledare.layout import plate_end_pad_case
 from ledare.layout.geometry import Rect
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 
 CHECK = False
@@ -32,7 +32,7 @@ def _apart(a: Rect, foot: int) -> int:
 
 class PlateEndPadTest(unittest.TestCase):
     def test_no_end_pad_stands_within_the_grown_plates_space(self) -> None:
-        pdk = pdks.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         case = plate_end_pad_case.build(pdk)
         space = next(
             c.space_nm
@@ -64,7 +64,7 @@ class PlateEndPadTest(unittest.TestCase):
     def test_the_finished_cell_passes_drc(self) -> None:
         if not CHECK:
             self.skipTest("the check test's alone")
-        pdk = pdks.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         directory = Path(
             os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
         )

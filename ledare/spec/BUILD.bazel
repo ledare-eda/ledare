@@ -265,6 +265,7 @@ py_test(
         "//ledare/layout:places",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
@@ -290,6 +291,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
     ],
 )
@@ -317,6 +319,7 @@ py_test(
         "//ledare:parameters_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
     ],
 )
@@ -335,6 +338,7 @@ parallel_py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
@@ -413,6 +417,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
         "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:testing",
         "//ledare/spec/dut",
     ],
 )
@@ -1028,6 +1033,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
@@ -1081,6 +1087,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
         "//ledare/pdk:stress_estimates",
+        "//ledare/pdk:testing",
         "//ledare/sim:readback",
         "//ledare/sim:stress",
     ],
@@ -1191,6 +1198,7 @@ py_library(
 # (data_run.py).
 py_library(
     name = "data_run",
+    testonly = True,
     srcs = ["data_run.py"],
     data = ["//ledare/pdk:cell_devices"],
     deps = [
@@ -1241,6 +1249,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:stress_estimates",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:testing",
@@ -1298,6 +1307,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",

@@ -12,6 +12,7 @@ import unittest
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, QuantityError, value_in
 from ledare.spec import measurement_pb2, reading
 from ledare.spec.conditions import (
@@ -29,11 +30,11 @@ from ledare.spec.conditions import (
 
 
 def _sky130() -> pdk_lib.Pdk:
-    return pdk_lib.load("sky130A")
+    return pdk_testing.load("sky130A")
 
 
 def _gf180() -> pdk_lib.Pdk:
-    return pdk_lib.load("gf180mcuD")
+    return pdk_testing.load("gf180mcuD")
 
 
 def _unchecked(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:

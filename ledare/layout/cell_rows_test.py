@@ -13,7 +13,7 @@ import unittest
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.tests.chain_fixture import testing
 
 
@@ -24,7 +24,7 @@ class CellRowsTest(unittest.TestCase):
         checks the placed instances."""
         for name in testing.PDKS:
             with self.subTest(pdk=name):
-                cell = testing.draw(pdk_lib.load(name)).cell
+                cell = testing.draw(pdk_testing.load(name)).cell
                 self.assertEqual(
                     sorted(
                         (i.name, i.transform.rotation, i.transform.mirror)
@@ -57,7 +57,7 @@ class CellRowsTest(unittest.TestCase):
                 # Beyond the overlap, each pin runs to its own edge alone.
                 self.assertGreater(output.y1, high)
                 self.assertLess(into.y0, low)
-                cut = Tech(pdk_lib.load(name)).cut_between("m3", "m4").name
+                cut = Tech(pdk_testing.load(name)).cut_between("m3", "m4").name
                 track = [
                     s.rect for s in cell.shapes if s.net == "mid" and s.layer == "m4"
                 ]

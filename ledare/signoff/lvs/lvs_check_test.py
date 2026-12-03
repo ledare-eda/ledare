@@ -12,6 +12,7 @@ printed as Python read them."""
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import subprocess
 import sys
@@ -19,7 +20,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import programs
 from ledare.signoff.lvs import lvs_check
 
@@ -33,7 +34,7 @@ def _netlist(width: int) -> bytes:
 class LvsCheckTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
-        self.pdk = pdk_lib.load("sky130A")
+        self.pdk = pdk_testing.load("sky130A")
         self.gds = self.root / "cell.gds"
         self.gds.write_bytes(b"gds bits")
         self.spice = self.root / "reference.spice"
@@ -95,7 +96,7 @@ class LvsCheckTest(unittest.TestCase):
         altered = lvs_check.lvs_report(
             magic,
             self.netgen,
-            pdk_lib.Pdk(descriptor),
+            dataclasses.replace(self.pdk, descriptor=descriptor),
             self.gds,
             self.spice,
             self.root / "altered",
@@ -179,7 +180,7 @@ class LvsCheckTest(unittest.TestCase):
                 "report",
                 f"--gds={self.gds}",
                 f"--spice={self.spice}",
-                "--pdk=sky130A",
+                f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
                 f"--magic={self._magic(_netlist(1))}",
                 f"--netgen={netgen}",
                 f"--report={self.root / 'report.binpb'}",
@@ -190,9 +191,9 @@ class LvsCheckTest(unittest.TestCase):
             umask=0o022,
         )
 
-    def test_an_empty_pdk_is_refused_as_the_command_line_is_read(self) -> None:
-        """`--pdk=` names no PDK: refused in the parser's two lines, exit 2,
-        rather than found to name no descriptor's file later."""
+    def test_an_empty_pdk_manifest_is_refused_as_the_command_line_is_read(self) -> None:
+        """`--pdk-manifest=` names no manifest: refused in the parser's two lines,
+        exit 2, rather than found to name no file later."""
         done = subprocess.run(
             [
                 programs.located(lvs_check.PROGRAM),
@@ -200,7 +201,7 @@ class LvsCheckTest(unittest.TestCase):
                 "--gds=g",
                 "--magic=m",
                 "--workdir=w",
-                "--pdk=",
+                "--pdk-manifest=",
             ],
             capture_output=True,
             check=False,
@@ -208,9 +209,11 @@ class LvsCheckTest(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (2, b""))
         self.assertEqual(
             done.stderr.decode(),
-            "usage: lvs_program extract --gds=GDS (--pdk=PDK | "
-            "--descriptor=DESCRIPTOR) --magic=MAGIC --workdir=WORKDIR\n"
-            "lvs_program extract: error: --pdk is empty: give --pdk=<value>\n",
+            "usage: lvs_program extract --gds=GDS (--pdk-manifest=PDK_MANIFEST | "
+            "--descriptor=DESCRIPTOR) [--pdk-root=PDK_ROOT] --magic=MAGIC "
+            "--workdir=WORKDIR\n"
+            "lvs_program extract: error: --pdk-manifest is empty: give "
+            "--pdk-manifest=<value>\n",
         )
 
     def test_the_actions_directory_is_the_owners_alone(self) -> None:

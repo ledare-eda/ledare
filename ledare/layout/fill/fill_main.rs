@@ -6,24 +6,21 @@
 //! layout's fill action (ledare/layout/layout.bzl), of its arguments:
 //!
 //!     fill_program --drawn=<path> --cells=<path> --circuit=<path>
-//!         (--pdk=gf180mcuD | --descriptor=<path>) --klayout=<strmrun>
-//!         --magic=<path> --gds=<out.gds> [--removed=<out.binpb>]
-//!         [--workdir=<path>]
+//!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
+//!         --klayout=<strmrun> --magic=<path> --gds=<out.gds>
+//!         [--removed=<out.binpb>] [--workdir=<path>]
 //!
 //! `--removed` is where it writes what each placement of a block's fill left
 //! out (fill_removed.proto), in binary, as the action gives it; a sweep,
 //! which reads none, gives none.
 //!
-//! The PDK's descriptor is the file `--descriptor`, as a sweep gives the
-//! one that it holds, or `--pdk`'s in the runfiles,
-//! `ledare/pdk/<pdk>.binpb`, as the action gives it; the PDK's files are in
-//! the runfiles, found as a Python program finds its own (`eda::Runfiles`),
-//! its root the directory of `<family>/PDK_ROOT`. The generators run in
-//! `--workdir`, which is kept, each generator's log there, as a sweep gives
-//! it; else, as the action runs it, in a temporary directory of the owner's
-//! alone (`eda::temporary_directory`), removed after, whose logs are
-//! printed where the fill fails, each after its path.
-//! Then, where the fill fails, its words; where Python raised, its class
+//! The PDK's descriptor and root are resolved from `--pdk-manifest` (a binary
+//! `ledare.PdkManifest`), or given directly by `--descriptor` and
+//! `--pdk-root`. The generators run in `--workdir`, which is kept, each
+//! generator's log there, as a sweep gives it; else, as the action runs it, in
+//! a temporary directory of the owner's alone (`eda::temporary_directory`),
+//! removed after, whose logs are printed where the fill fails, each after its
+//! path. Then, where the fill fails, its words; where Python raised, its class
 //! and words; and the status is 1.
 
 use std::collections::BTreeMap;
@@ -36,6 +33,7 @@ use buffa::Message;
 use cell_rust_proto::ledare::Library as Cells;
 use circuit_rust_proto::ledare::Package;
 use fill::{Failure, FillError, Places, Tools};
+use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use pdk_rust_proto::ledare::Pdk;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
@@ -44,13 +42,19 @@ const OWN: &str = "ledare/layout/fill/fill_program";
 
 /// The arguments of `given`, the program's but its own path, by name, each
 /// given once as `--name=value`, each value as the system gave it: the PDK
-/// by its name or its descriptor's file, one of them, and a working
-/// directory and the file of what the fill removed where they are given.
+/// by its manifest or its descriptor and root, and a working directory and the
+/// file of what the fill removed where they are given.
 fn arguments(
     given: impl IntoIterator<Item = OsString>,
 ) -> Result<BTreeMap<String, OsString>, String> {
     let names = ["drawn", "cells", "circuit", "klayout", "magic", "gds"];
-    let optional = ["pdk", "descriptor", "workdir", "removed"];
+    let optional = [
+        "pdk-manifest",
+        "descriptor",
+        "pdk-root",
+        "workdir",
+        "removed",
+    ];
     let mut found = BTreeMap::new();
     for argument in given {
         let bytes = argument.as_bytes();
@@ -76,12 +80,25 @@ fn arguments(
             return Err(format!("the following argument is required: --{name}"));
         }
     }
-    if found.contains_key("pdk") == found.contains_key("descriptor") {
-        return Err(
-            "one of the arguments --pdk and --descriptor is required, not both".to_string(),
-        );
+    match (
+        found.contains_key("pdk-manifest"),
+        found.contains_key("descriptor"),
+        found.contains_key("pdk-root"),
+    ) {
+        (true, false, false) | (false, true, true) => Ok(found),
+        (true, _, _) => {
+            Err("--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string())
+        }
+        (false, false, false) => {
+            Err("one of --pdk-manifest and (--descriptor, --pdk-root) is required".to_string())
+        }
+        (false, true, false) => {
+            Err("the following argument is required with --descriptor: --pdk-root".to_string())
+        }
+        (false, false, true) => {
+            Err("the following argument is required with --pdk-root: --descriptor".to_string())
+        }
     }
-    Ok(found)
 }
 
 /// Why the program stopped: the fill's own words, what Python raised, or
@@ -98,15 +115,14 @@ impl From<String> for Stop {
     }
 }
 
-/// The file of the runfiles at `path`, a path under their root, where one
-/// is there; else the FileNotFoundError that pdk.py raised.
-fn runfile(files: &eda::Runfiles, path: &str) -> Result<PathBuf, Stop> {
-    match files.rlocation(path) {
-        Some(found) if found.exists() => Ok(found),
-        _ => Err(Stop::Raised(eda::Raised {
+fn manifest_stop(error: ManifestError) -> Stop {
+    match error {
+        ManifestError::Io(path, io_err) => Stop::Raised(eda::os_raised(&io_err, &path)),
+        ManifestError::NotFound(words) => Stop::Raised(eda::Raised {
             class: "FileNotFoundError",
-            words: format!("{path} is not in the runfiles; is the PDK a dependency?"),
-        })),
+            words,
+        }),
+        other => Stop::Other(other.to_string()),
     }
 }
 
@@ -136,25 +152,21 @@ fn logs(workdir: &Path) -> Vec<PathBuf> {
 
 fn run() -> Result<(), Stop> {
     let given = arguments(std::env::args_os().skip(1))?;
-    let files = eda::Runfiles::of_program(OWN)?;
-    let pdk = match (given.get("pdk"), given.get("descriptor")) {
-        (Some(name), _) => {
-            let name = name.to_string_lossy().into_owned();
-            let path = ledare_runfiles::own_path(&format!("ledare/pdk/{name}.binpb"));
-            let descriptor = runfile(&files, &path)?;
-            Pdk::decode_from_slice(&read(descriptor.as_os_str())?)
-                .map_err(|error| format!("the descriptor of {name}: {error}"))?
-        }
-        (None, Some(file)) => Pdk::decode_from_slice(&read(file)?)
-            .map_err(|error| format!("{}: {error}", Path::new(file).display()))?,
-        (None, None) => unreachable!("`arguments` gives one"),
+    let (descriptor_path, pdk_root) = if let Some(manifest_path) = given.get("pdk-manifest") {
+        let manifest = LoadedManifest::load(Path::new(manifest_path)).map_err(manifest_stop)?;
+        (
+            manifest.descriptor_path().map_err(manifest_stop)?,
+            manifest.root_dir().map_err(manifest_stop)?,
+        )
+    } else {
+        (
+            PathBuf::from(&given["descriptor"]),
+            PathBuf::from(&given["pdk-root"]),
+        )
     };
-    // As pdk.py's `root` gives it, the directory of a file of the
-    // runfiles, under their tree where they are a directory.
-    let pdk_root = runfile(&files, &format!("{}/PDK_ROOT", pdk.family))?
-        .parent()
-        .ok_or("the PDK's root has no directory".to_string())?
-        .to_path_buf();
+    let pdk = Pdk::decode_from_slice(&read(descriptor_path.as_os_str())?)
+        .map_err(|error| format!("{}: {error}", descriptor_path.display()))?;
+    let pdk_root = eda::absolute(&pdk_root);
     let cells = Cells::decode_from_slice(&read(&given["cells"])?)
         .map_err(|error| format!("{}: {error}", Path::new(&given["cells"]).display()))?;
     let package = Package::decode_from_slice(&read(&given["circuit"])?)
@@ -179,10 +191,13 @@ fn run() -> Result<(), Stop> {
             false,
         ),
     };
+    let runfiles = eda::Runfiles::of_program(OWN)
+        .map(|files| files.variables().to_vec())
+        .unwrap_or_default();
     let places = Places {
         workdir: workdir.clone(),
         pdk_root,
-        runfiles: files.variables().to_vec(),
+        runfiles,
     };
     let filled = fill::fill(
         &drawn,
@@ -241,11 +256,18 @@ mod tests {
     fn an_argument_is_read_as_the_system_gave_it() {
         let given =
             |words: &[&[u8]]| arguments(words.iter().map(|w| OsString::from_vec(w.to_vec())));
-        let all: Vec<Vec<u8>> = ["cells", "circuit", "pdk", "klayout", "magic", "gds"]
-            .iter()
-            .map(|name| format!("--{name}=x").into_bytes())
-            .chain([b"--drawn=bad-\xff.gds".to_vec()])
-            .collect();
+        let all: Vec<Vec<u8>> = [
+            "cells",
+            "circuit",
+            "pdk-manifest",
+            "klayout",
+            "magic",
+            "gds",
+        ]
+        .iter()
+        .map(|name| format!("--{name}=x").into_bytes())
+        .chain([b"--drawn=bad-\xff.gds".to_vec()])
+        .collect();
         let refs: Vec<&[u8]> = all.iter().map(Vec::as_slice).collect();
         let found = given(&refs).expect("read");
         assert_eq!(found["drawn"].as_bytes(), b"bad-\xff.gds");
@@ -257,23 +279,37 @@ mod tests {
             given(&[b"--other=1"]),
             Err("unrecognized argument: --other".to_string())
         );
-        // The PDK by its descriptor's file instead, with a working directory;
-        // by both, or neither, refused.
+        assert_eq!(
+            given(&[b"--pdk=gf180mcuD"]),
+            Err("unrecognized argument: --pdk".to_string())
+        );
+        // The PDK by its descriptor and root instead, with a working directory;
+        // missing one, neither, or combined with manifest, refused.
         let mut by_file: Vec<&[u8]> = refs
             .iter()
-            .filter(|r| !r.starts_with(b"--pdk"))
+            .filter(|r| !r.starts_with(b"--pdk-manifest"))
             .copied()
             .collect();
-        by_file.extend([b"--descriptor=d.binpb".as_slice(), b"--workdir=w"]);
+        assert_eq!(
+            given(&by_file),
+            Err("one of --pdk-manifest and (--descriptor, --pdk-root) is required".to_string())
+        );
+        by_file.push(b"--descriptor=d.binpb");
+        assert_eq!(
+            given(&by_file),
+            Err("the following argument is required with --descriptor: --pdk-root".to_string())
+        );
+        by_file.extend([b"--pdk-root=r".as_slice(), b"--workdir=w"]);
         let found = given(&by_file).expect("read");
         assert_eq!(found["descriptor"].as_bytes(), b"d.binpb");
+        assert_eq!(found["pdk-root"].as_bytes(), b"r");
         assert_eq!(found["workdir"].as_bytes(), b"w");
-        let refused =
-            Err("one of the arguments --pdk and --descriptor is required, not both".to_string());
-        assert_eq!(given(&by_file[..by_file.len() - 2]), refused);
         let mut both = refs.clone();
         both.push(b"--descriptor=d.binpb");
-        assert_eq!(given(&both), refused);
+        assert_eq!(
+            given(&both),
+            Err("--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string())
+        );
         // Where the action writes what the fill removed, as given.
         let mut removed = refs.clone();
         removed.push(b"--removed=r.binpb");

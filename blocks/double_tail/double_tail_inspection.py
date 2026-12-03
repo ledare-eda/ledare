@@ -25,7 +25,7 @@ from ledare.layout import gds
 from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.routing.inspection import Frame, describe, inspect
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
 DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
@@ -91,7 +91,7 @@ def main() -> None:
             DoubleTailParameters,
             str(args.parameters_file),
         )
-    pdk = pdks.load(args.pdk)
+    pdk = pdk_testing.load(args.pdk)
     draw = _runfile(args.draw)
     drawn: diagram_drawer.DrawnLayout
     if args.layout == "diagram":

@@ -15,6 +15,7 @@ from unittest import mock
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_cache
@@ -72,7 +73,7 @@ def _current(condition: Condition, execute: Execute = kernel.execute) -> float:
 
 class MonteCarloTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         (self.nominal,) = nominal.resolve(self.pdk)
 
     def test_conditions(self) -> None:
@@ -96,7 +97,7 @@ class MonteCarloTest(unittest.TestCase):
         self.assertEqual(
             (planned.session.seed, _seeds(planned)), (2, tuple(range(1, 9)))
         )
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         tenth = _compiled(list(monte_carlo(10).resolve(sky130))[9])
         self.assertEqual((tenth.session.seed, _seeds(tenth)), (10, tuple(range(9, 17))))
         # A descriptor that sets no session simulates one sample per session.
@@ -116,7 +117,7 @@ class MonteCarloTest(unittest.TestCase):
         seeds 1 to 8 and samples 9 to 12 in one of seeds 9 to 16, whole, as
         the PDK takes sessions of eight; three requests in all, the
         nominal's of no seed."""
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         (nominal_sky130,) = nominal.resolve(sky130)
         samples = _monte_carlo_conditions(nominal_sky130, 12)
         alike, *planned = [_compiled(c) for c in (nominal_sky130, *samples)]
@@ -155,7 +156,7 @@ class MonteCarloTest(unittest.TestCase):
         their values of one simulation of their session, shared as a run
         shares it (ledare/sim/session_cache.py); and a sample whose session
         is simulated again, alone, gets the same random values."""
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         (nominal_sky130,) = nominal.resolve(sky130)
         samples = _monte_carlo_conditions(nominal_sky130, 3)
         with (

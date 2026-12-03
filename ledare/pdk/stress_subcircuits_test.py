@@ -48,6 +48,7 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.pdk import model_cards, pdk_pb2, section_files, stress_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import session_cache, stress
@@ -242,7 +243,7 @@ def _without_subcircuits(
     for cell in cells:
         added = descriptor.device_classes.add(name=cell)
         added.nmos.cell = added.pmos.cell = cell
-    return pdk_lib.Pdk(descriptor)
+    return dataclasses.replace(pdk, descriptor=descriptor)
 
 
 def _statistical(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
@@ -253,7 +254,7 @@ def _statistical(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
     (typical,) = [c for c in descriptor.simulation.corners if c.name == "tt"]
     (library,) = typical.libs
     library.section = "statistical"
-    return pdk_lib.Pdk(descriptor)
+    return dataclasses.replace(pdk, descriptor=descriptor)
 
 
 def setUpModule() -> None:
@@ -269,7 +270,7 @@ def setUpModule() -> None:
 class StressSubcircuitsTest(unittest.TestCase):
     def test_every_deck_loads_the_subcircuits_with_the_estimate(self) -> None:
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             simulation = pdk.descriptor.simulation
             stated = simulation.stress_subcircuits
             for root in (pdk_lib.models_root(pdk), pdk_lib.mismatch_root(pdk)):
@@ -309,7 +310,7 @@ class StressSubcircuitsTest(unittest.TestCase):
                             self.assertEqual(scale.value, "0")
 
     def test_a_finger_moves_by_the_estimate_at_its_scale(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         (estimate,) = stress_estimates.load(pdk)
         cells = stress_estimates.cells(pdk, {estimate.name: estimate.stress})
         (condition,) = nominal.resolve(pdk)
@@ -406,7 +407,7 @@ class StressSubcircuitsTest(unittest.TestCase):
                     _currents(condition, {cell: finger})
 
     def test_a_finger_with_the_estimate_keeps_its_mismatch(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         (estimate,) = stress_estimates.load(pdk)
         cells = stress_estimates.cells(pdk, {estimate.name: estimate.stress})
         (condition,) = nominal.resolve(pdk)

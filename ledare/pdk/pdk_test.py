@@ -13,6 +13,7 @@ from google.protobuf.descriptor import FieldDescriptor
 
 from ledare import units
 from ledare.pdk import pdk, pdk_pb2, section_files, signoff, signoff_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.mismatch_models import Restored
 from ledare.quantity.quantity import value_in
 from ledare.spec import conditions
@@ -27,7 +28,7 @@ _OTHER_MODELS = "libs.tech/xyce"
 class DescriptorTest(unittest.TestCase):
     def test_lists_are_sorted(self) -> None:
         for name in _PDKS:
-            descriptor = pdk.load(name).descriptor
+            descriptor = pdk_testing.load(name).descriptor
             for field in (
                 [c.name for c in descriptor.device_classes],
                 [c.name for c in descriptor.resistor_classes],
@@ -46,7 +47,7 @@ class DescriptorTest(unittest.TestCase):
         names, and with each of them the passive corners that
         `conditions.passive_corners()` names."""
         for name in _PDKS:
-            loaded = pdk.load(name)
+            loaded = pdk_testing.load(name)
             corners = loaded.descriptor.simulation.corners
             self.assertEqual([c.name for c in corners], sorted(conditions.ALL_CORNERS))
             for corner in corners:
@@ -59,7 +60,7 @@ class DescriptorTest(unittest.TestCase):
 
     def test_library_sections_are_files_of_the_copies(self) -> None:
         for name in _PDKS:
-            loaded = pdk.load(name)
+            loaded = pdk_testing.load(name)
             simulation = loaded.descriptor.simulation
             libraries: list[pdk_pb2.LibSection] = list(simulation.always)
             for corner in simulation.corners:
@@ -76,7 +77,7 @@ class DescriptorTest(unittest.TestCase):
 
     def test_cells_exist_in_the_models(self) -> None:
         for name in _PDKS:
-            loaded = pdk.load(name)
+            loaded = pdk_testing.load(name)
             root = pdk.root(loaded)
             descriptor = loaded.descriptor
             model_text = "\n".join(
@@ -112,7 +113,7 @@ class DescriptorTest(unittest.TestCase):
         .subckt line, so that a release that changes the figure or the form
         there fails here, while its ngspice models keep their 0."""
         for name in _PDKS:
-            loaded = pdk.load(name)
+            loaded = pdk_testing.load(name)
             simulation = loaded.descriptor.simulation
             for cell in simulation.mismatch_cells:
                 if not cell.HasField("restored"):
@@ -181,7 +182,7 @@ class DescriptorTest(unittest.TestCase):
         whose rules ask for no such row, names no marker. The drawing
         program's `finish` holds a cell to the row where the descriptor names
         a marker, and to nothing else."""
-        rows = pdk.load("gf180mcuD").descriptor.layout.intervening_rows
+        rows = pdk_testing.load("gf180mcuD").descriptor.layout.intervening_rows
         self.assertEqual(
             [(m.layer, m.rule) for m in rows.markers],
             [("res_mk", "DCF.8b"), ("ndmy", "DCF.11b")],
@@ -189,12 +190,12 @@ class DescriptorTest(unittest.TestCase):
         self.assertEqual(
             (rows.marker_side_nm, rows.reach_nm, rows.gap_nm), (80000, 20000, 3000)
         )
-        sky = pdk.load("sky130A").descriptor.layout.intervening_rows
+        sky = pdk_testing.load("sky130A").descriptor.layout.intervening_rows
         self.assertEqual(list(sky.markers), [])
 
     def test_verification_files_exist(self) -> None:
         for name in _PDKS:
-            loaded = pdk.load(name)
+            loaded = pdk_testing.load(name)
             root = pdk.root(loaded)
             verification = loaded.descriptor.verification
             self.assertTrue((root / verification.magicrc).is_file())
@@ -202,7 +203,7 @@ class DescriptorTest(unittest.TestCase):
 
     def test_every_resistor_class_states_its_thermal_noise_with_source(self) -> None:
         for name in _PDKS:
-            descriptor = pdk.load(name).descriptor
+            descriptor = pdk_testing.load(name).descriptor
             self.assertTrue(descriptor.resistor_classes, name)
             for resistor in descriptor.resistor_classes:
                 with self.subTest(pdk=name, resistor_class=resistor.name):
@@ -232,10 +233,10 @@ def _value(values: dict[str, str], word: str, kept: set[str]) -> str:
 class LookupTest(unittest.TestCase):
     def test_unknown_class_lists_alternatives(self) -> None:
         with self.assertRaisesRegex(pdk.PdkError, "has: core, thick_oxide"):
-            pdk.load("sky130A").device_class("lvt")
+            pdk_testing.load("sky130A").device_class("lvt")
 
     def test_mosfet_from_device_class(self) -> None:
-        core = pdk.load("sky130A").device_class("core")
+        core = pdk_testing.load("sky130A").device_class("core")
         mosfet = core.nmos(w=units.um(2.0), l=150, fingers=2)
         self.assertEqual(mosfet.cell, "sky130_fd_pr__nfet_01v8")
         self.assertEqual(mosfet.finger_width_nm, 1000)
@@ -243,7 +244,7 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(core.nominal_supply, 1.8)
 
     def test_mosfet_rules(self) -> None:
-        core = pdk.load("gf180mcuD").device_class("core")
+        core = pdk_testing.load("gf180mcuD").device_class("core")
         with self.assertRaisesRegex(pdk.PdkError, "below the minimum 280 nm"):
             core.pmos(w=1000, l=150)
         with self.assertRaisesRegex(pdk.PdkError, "not on the 5 nm grid"):
@@ -252,14 +253,14 @@ class LookupTest(unittest.TestCase):
             core.pmos(w=1000, l=280, fingers=3)
 
     def test_passives(self) -> None:
-        sky130 = pdk.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         resistor = sky130.resistor_class("poly_high").resistor(l=units.um(10))
         self.assertEqual(resistor.width_nm, 350)
         capacitor = sky130.capacitor_class("mim").capacitor(w=5000, l=5000)
         self.assertEqual(capacitor.cell, "sky130_fd_pr__cap_mim_m3_1")
 
     def test_mim_aspect_ratio(self) -> None:
-        sky = pdk.load("sky130A").capacitor_class("mim")
+        sky = pdk_testing.load("sky130A").capacitor_class("mim")
         self.assertEqual(sky.descriptor.max_aspect_ratio, 20)
         sky.capacitor(w=2000, l=40000)
         sky.capacitor(w=40000, l=2000)
@@ -268,12 +269,14 @@ class LookupTest(unittest.TestCase):
         with self.assertRaisesRegex(pdk.PdkError, "aspect ratio at most 20"):
             sky.capacitor(w=40005, l=2000)
         self.assertEqual(
-            pdk.load("gf180mcuD").capacitor_class("mim").descriptor.max_aspect_ratio,
+            pdk_testing.load("gf180mcuD")
+            .capacitor_class("mim")
+            .descriptor.max_aspect_ratio,
             0,
         )
 
     def test_grid(self) -> None:
-        sky130 = pdk.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         sky130.check_on_grid("width", 420)
         with self.assertRaises(pdk.PdkError):
             sky130.check_on_grid("width", 421)
@@ -284,7 +287,7 @@ class SignoffTest(unittest.TestCase):
     sign-off file's (`signoff.load`, `signoff.whole`)."""
 
     def test_the_catalogue_is_both_files(self) -> None:
-        sky130 = pdk.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         answers = signoff.load(sky130)
         self.assertEqual(answers.tap_distance, sky130.descriptor.signoff.tap_distance)
         self.assertTrue(answers.HasField("antenna"))

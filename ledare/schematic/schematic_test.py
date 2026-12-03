@@ -16,6 +16,7 @@ from ledare.circuit import canonical, circuit_pb2, devices, symmetry
 from ledare.circuit import intents as circuit_intents
 from ledare.circuit.validate import CircuitError
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
 from ledare.schematic.intents import (
@@ -96,7 +97,7 @@ class SchematicTest(unittest.TestCase):
             ("gf180mcuD", "nfet_03v3", 280),
         ):
             with self.subTest(pdk=name):
-                block = inverter(units.nm(length), pdk_lib.load(name))
+                block = inverter(units.nm(length), pdk_testing.load(name))
                 module = block.module
                 self.assertEqual(block.pins, ("a", "y", "vdd", "vss"))
                 self.assertTrue(block.name.startswith("inverter_"))
@@ -112,7 +113,7 @@ class SchematicTest(unittest.TestCase):
         """A diode's pins are a, its anode, and c, its cathode; on each
         PDK, the class's cell at its width and length."""
         for name in ("sky130A", "gf180mcuD"):
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             diode = pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(1))
             netlist = Netlist()
             netlist.add("D1", diode, a="vss", c="g")
@@ -129,12 +130,12 @@ class SchematicTest(unittest.TestCase):
                     (2000, 1000),
                 )
         with self.assertRaisesRegex(pdk_lib.PdkError, "at least 450 by 450 nm"):
-            pdk_lib.load("sky130A").diode_class("ndiode").diode(w=400, l=450)
+            pdk_testing.load("sky130A").diode_class("ndiode").diode(w=400, l=450)
 
     def test_a_netlist_lists_its_nets(self) -> None:
         """The nets that its parts are on and that `net` declares, sorted,
         each once."""
-        core = pdk_lib.load("sky130A").device_class("core")
+        core = pdk_testing.load("sky130A").device_class("core")
         netlist = Netlist()
         self.assertEqual(netlist.nets, [])
         netlist.add("MN", core.nmos(w=420, l=150), d="y", g="a", s="vss", b="vss")
@@ -143,14 +144,14 @@ class SchematicTest(unittest.TestCase):
         self.assertEqual(netlist.nets, ["a", "spare", "vss", "y"])
 
     def test_different_parameters_give_different_modules(self) -> None:
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         short = inverter(units.nm(150), sky130)
         long = inverter(units.nm(300), sky130)
         self.assertNotEqual(short.name, long.name)
         self.assertIs(inverter(units.nm(150), sky130), short)
 
     def test_hierarchy(self) -> None:
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         stage = inverter(units.nm(150), sky130)
 
         def _buffer(p: units_pb2.Length, pdk: Pdk) -> Block:
@@ -183,7 +184,7 @@ class SchematicTest(unittest.TestCase):
         placed twice: each instance's block is its module's closure, equal
         to the block that the generator placed, one for each module, with no
         origin; the top's package is the one given, unchanged."""
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         stage = inverter(units.nm(150), sky130)
         ports = [inp("a"), out("y"), supply("vdd"), ground("vss")]
         inner = Netlist()
@@ -213,7 +214,7 @@ class SchematicTest(unittest.TestCase):
 
     def test_blocks_know_how_they_were_made(self) -> None:
         params = units.nm(150)
-        block = inverter(params, pdk_lib.load("sky130A"))
+        block = inverter(params, pdk_testing.load("sky130A"))
         assert block.origin is not None
         self.assertIs(block.origin.generator, inverter)
         self.assertEqual(block.origin.parameters, params)
@@ -236,7 +237,7 @@ class SchematicTest(unittest.TestCase):
         mosfet = Generator("mosfet", parameters_pb2.MosfetSize, _mosfet)
         size = parameters_pb2.MosfetSize(w=units.um(1))
         with self.assertRaisesRegex(SchematicError, "required parameters.*: l"):
-            mosfet(size, pdk_lib.load("sky130A"))
+            mosfet(size, pdk_testing.load("sky130A"))
 
     def test_parameters_outside_their_ranges(self) -> None:
         # Parameters that code passes a generator directly are held to the
@@ -250,7 +251,7 @@ class SchematicTest(unittest.TestCase):
             return Netlist().build("counted", [ground("s", no_connect=True)])
 
         counted = Generator("counted", parameters_test_pb2.Count, _counted)
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         for n, refusal in (
             (0, "counted: n is 0, but must be at least 1"),
             (9, "counted: n is 9, but must be at most 8"),
@@ -268,7 +269,7 @@ class SchematicTest(unittest.TestCase):
         """An edge is part of the port, and so of the circuit and its name;
         a port without one, which promises a parent none, leaves the
         circuit as it was."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         mosfets = {
             "MP": pdk.device_class("core").pmos(w=2000, l=150),
             "MN": pdk.device_class("core").nmos(w=1000, l=150),
@@ -336,7 +337,7 @@ _FOLLOWER_PORTS = [inp("in"), out("out"), supply("vdd"), ground("vss")]
 
 def _follower(source: str = "out", bulk: str = "vss") -> Netlist:
     """A source follower, its source on `source` and its bulk on `bulk`."""
-    core = pdk_lib.load("sky130A").device_class("core")
+    core = pdk_testing.load("sky130A").device_class("core")
     netlist = Netlist()
     netlist.add("M1", core.nmos(w=420, l=150), d="vdd", g="in", s=source, b=bulk)
     netlist.add("M2", core.nmos(w=420, l=150), d="out", g="vdd", s="vss", b="vss")
@@ -345,7 +346,7 @@ def _follower(source: str = "out", bulk: str = "vss") -> Netlist:
 
 def _leaf() -> Block:
     """A child to place: a transistor, its drain the child's output."""
-    core = pdk_lib.load("sky130A").device_class("core")
+    core = pdk_testing.load("sky130A").device_class("core")
     netlist = Netlist()
     netlist.add("M1", core.nmos(w=420, l=150), d="d", g="g", s="vss", b="vss")
     return netlist.build("leaf", [out("d"), inp("g"), ground("vss")])
@@ -411,7 +412,7 @@ class NetsTest(unittest.TestCase):
     def test_a_pin_left_open(self) -> None:
         """`no_connect()` puts the pin on a net of its own, named by the
         pin, and `no_connect(name)` on one of that name."""
-        core = pdk_lib.load("sky130A").device_class("core")
+        core = pdk_testing.load("sky130A").device_class("core")
         netlist = _follower()
         netlist.add(
             "M3", core.nmos(w=420, l=150), d=no_connect(), g="in", s="vss", b="vss"
@@ -437,7 +438,7 @@ class NetsTest(unittest.TestCase):
         )
 
     def test_a_pin_left_open_is_on_a_net_of_its_own(self) -> None:
-        core = pdk_lib.load("sky130A").device_class("core")
+        core = pdk_testing.load("sky130A").device_class("core")
         nmos = core.nmos(w=420, l=150)
         netlist = _follower()
         netlist.add("M3", nmos, d=no_connect("spare"), g="in", s="vss", b="vss")
@@ -513,7 +514,7 @@ class NetsTest(unittest.TestCase):
     def test_a_gate_left_open_floats(self) -> None:
         """A gate left open passes the nets' rule, and fails validation's
         check of floating gates."""
-        core = pdk_lib.load("sky130A").device_class("core")
+        core = pdk_testing.load("sky130A").device_class("core")
         netlist = Netlist()
         netlist.add(
             "M1", core.nmos(w=420, l=150), d="out", g=no_connect(), s="vss", b="vss"
@@ -559,7 +560,7 @@ def _open(ports: Sequence[PortSpec], *names: str) -> list[PortSpec]:
 
 class SymmetryTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _mirror(
         self, netlist: Netlist, name: str = "pair", ports: list[PortSpec] = _PAIR_PORTS
@@ -794,7 +795,7 @@ class MirroredTest(unittest.TestCase):
     symmetric, and the mirror images they give the nets that have one."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _partial(self, block: Block) -> dict[str, str]:
         modules = {module.name: module for module in block.package.modules}
@@ -1033,7 +1034,7 @@ class MatchingTest(unittest.TestCase):
     """Matched groups: parts that must match, at a level."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _mirrors(self, *intents: Intent, two: bool = False) -> Block:
         """Three PMOS mirrors on a, MA its diode, MB onto y and MC onto z,
@@ -1113,7 +1114,7 @@ class MatchingTest(unittest.TestCase):
 
 class IntentsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def build(self, *intents: Intent) -> Block:
         netlist = _diff_pair(self.pdk)

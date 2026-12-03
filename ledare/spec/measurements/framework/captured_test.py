@@ -33,6 +33,7 @@ from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -372,7 +373,7 @@ class CaptureTest(unittest.TestCase):
             ("samples", (Op(), Ac(1e3, 1e9, 5)), (), True),
         )
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for case, analyses, drives, samples in cases:
                 bench = _bench(pdk, pulsed_from=0.8 if "other" in case else None)
                 with self.subTest(pdk=name, case=case):
@@ -426,7 +427,7 @@ class CaptureTest(unittest.TestCase):
         capture, its operating point the marker of none, on both PDKs."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 vdd = pdk.device_class("core").nominal_supply
                 bench = _bench(pdk, vin_fraction=1e300 / vdd)
                 request = _compiled(
@@ -449,7 +450,7 @@ class CaptureTest(unittest.TestCase):
         not the transient's start."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 vdd = pdk.device_class("core").nominal_supply
                 bench = _bench(pdk, pulsed_from=0.8)
                 outputs = _run(
@@ -481,7 +482,7 @@ class CaptureTest(unittest.TestCase):
         netlist.add("DUT", chain.build("chain", [inp("a"), out("y")]), a="in", y="out")
         netlist.add("RL", parts.resistor(1e3), a="out", b="gnd")
         bench = netlist.build("bench", [ground("gnd")])
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         request = _compiled(bench, [Op()], Condition(pdk)).request
         self.assertEqual(len(f"v(xDUT.{longest})"), 500)
         self.assertIn(f"save v(xDUT.{longest})\n", request.deck)
@@ -504,7 +505,7 @@ class CaptureTest(unittest.TestCase):
         positive, as every device's here."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 core = pdk.device_class("core")
                 vdd = core.nominal_supply
                 size = {"w": 4 * core.min_width_nm, "l": core.min_length_nm}
@@ -556,7 +557,7 @@ class CaptureTest(unittest.TestCase):
         operating point that a probe of them reads."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 bench = _bench(pdk)
                 outputs = _run(
                     _compiled(bench, [Ac(1e3, 1e6, 2)], Condition(pdk)).request, pdk
@@ -589,7 +590,7 @@ class CaptureTest(unittest.TestCase):
         and every voltage source with its current."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 outputs = _run(
                     _compiled(_bench(pdk), [Op()], Condition(pdk)).request, pdk
                 )
@@ -614,7 +615,7 @@ class CaptureTest(unittest.TestCase):
         the total."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 request = _compiled(
                     _bench(pdk), [Noise("out", "VIN", 1e3, 1e9, 5)], Condition(pdk)
                 ).request
@@ -671,7 +672,7 @@ class CaptureTest(unittest.TestCase):
         threshold is the sample's."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 planned = _compiled(
                     _bench(pdk),
                     [Op()],
@@ -724,7 +725,7 @@ class CaptureTest(unittest.TestCase):
         netlist.add("DUT", extracted, a="in", y="out")
         netlist.add("RL", parts.resistor(1e3), a="out", b="gnd")
         bench = netlist.build("bench", [ground("gnd")])
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         request = _compiled(
             bench, [Noise("out", "VIN", 1.0, 1e3, 2)], Condition(pdk)
         ).request
@@ -755,7 +756,7 @@ class CaptureTest(unittest.TestCase):
         assert files is not None
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 path = files.Rlocation(
                     own_path(f"ledare/pdk/{name}_cell_devices.binpb")
                 )

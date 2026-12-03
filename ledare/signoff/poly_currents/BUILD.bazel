@@ -315,6 +315,7 @@ py_test(
         "//ledare/pdk:sky130A_estimated_narrow_poly_drop",
         "//ledare/pdk:sky130A_estimated_poly_currents",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",

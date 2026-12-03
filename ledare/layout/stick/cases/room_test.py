@@ -64,6 +64,7 @@ from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.signoff import measuring
 from third_party.python import sharded_unittest
@@ -384,7 +385,7 @@ class RoomTest(unittest.TestCase):
         # Each gap a grid step narrower than the least: the error asks for
         # the step back, between those two rows alone.
         for pdk, least in _LEAST.items():
-            grid = pdks.load(pdk).descriptor.grid_nm
+            grid = pdk_testing.load(pdk).descriptor.grid_nm
             for i, pair in enumerate((("upper", "tail"), ("tail", "taps"))):
                 with self.subTest(pdk=pdk, between=pair):
                     gaps = list(least)
@@ -488,7 +489,7 @@ class RoomTest(unittest.TestCase):
         # the sign-off check measures it, and by how much further apart the
         # gaps move the two rows, which a point's distance grows by no more
         # than, less the measure's tolerance.
-        pdk = pdks.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         fixture = fixture_goldens.case("landings", "track")
         near = fixture.placed(pdk.name, _at(0, 0))
         least = fixture.placed(pdk.name, _at(*_LEAST[pdk.name]))
@@ -590,7 +591,7 @@ class TwoTapRowsTest(unittest.TestCase):
         )
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdks.load(name)
+                pdk = pdk_testing.load(name)
                 grid = pdk.descriptor.grid_nm
                 placed = _TALL.placed(name, _at(0, 0, 0))
                 top, _, _, taps = placed.rows.rows
@@ -821,7 +822,7 @@ class StepTest(unittest.TestCase):
         # stands far enough: the drawn rows stand quad1 beyond the first
         # step's reach and within the second's, and its n-diffusion at
         # least the step's 1 um from the well.
-        native = self.drawn(_stepped(pdks.load("gf180mcuD"), 7000, 12_000, 1000))
+        native = self.drawn(_stepped(pdk_testing.load("gf180mcuD"), 7000, 12_000, 1000))
         (stepped,) = [s for s in native.rows.stepped if s.row == "quad1"]
         low, high = stepped.steps
         self.assertEqual((low.limit, high.limit), (7000, 12_000))
@@ -835,7 +836,7 @@ class StepTest(unittest.TestCase):
         # 12 um from 4 um: the solve stands the loads further above quad1
         # than the routing needs, so that quad1's n-diffusion stands 4 um
         # from their n-well.
-        base = pdks.load("gf180mcuD")
+        base = pdk_testing.load("gf180mcuD")
         near = _gaps(self.drawn(_stepped(base, 7000, 12_000, 1000)).rows)
         native = self.drawn(_stepped(base, 7000, 12_000, 4000))
         self.assertGreaterEqual(self.space(native), 4000)
@@ -847,7 +848,7 @@ class StepTest(unittest.TestCase):
         # placed, where its n-diffusion stands 4 um and more from their
         # n-well: the one step left is an option of its own, which needs
         # its space, as a choice's does.
-        pdk = _stepped(pdks.load("gf180mcuD"), 5000, 12_000, 4000)
+        pdk = _stepped(pdk_testing.load("gf180mcuD"), 5000, 12_000, 4000)
         native = self.drawn(pdk, _free(5, {1: 5000}))
         (stepped,) = [s for s in native.rows.stepped if s.row == "quad1"]
         (step,) = stepped.steps
@@ -866,7 +867,7 @@ class StepTest(unittest.TestCase):
         # under 4 um from their n-well: at 7 um alone, or with 12 um only
         # from 4 um, nothing holds quad1 where the routing needs it, and the
         # reach refuses it, or the choice of its step.
-        base = pdks.load("gf180mcuD")
+        base = pdk_testing.load("gf180mcuD")
         drawn_at = _gaps(self.drawn(_stepped(base, 7000, 12_000, 1000)).rows)[1]
 
         def pinned(declared: Declarations) -> None:

@@ -28,9 +28,9 @@ from ledare.layout.cell import Cell
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff import fixture_files
@@ -72,7 +72,7 @@ def _over(
     shapes: Sequence[tuple[str, str]], shorted: bool = False
 ) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block = _resistor(pdk, shorted)
         tech = Tech(pdk)
         (device,) = block.module.netlist.devices

@@ -33,6 +33,7 @@ from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
 from ledare.signoff import finish_placed, measuring, placed_rows, report_pb2
@@ -179,7 +180,7 @@ def held_pair_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:
 
 class GapsAlikeTest(unittest.TestCase):
     def test_the_report_reads_each_cells_statement_by_its_path(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         drawn = held_pair_cell(units.um(1), pdk)
         library = drawn.cell.library(pdk.name)
         package = drawn.schematic.package
@@ -217,7 +218,7 @@ class SubcellTest(unittest.TestCase):
         one wholly within the subcell's box among them; and a line that
         both drew, which the cell's statements don't explain, is no stated
         line, by the subcell's reason or another."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         tech = Tech(pdk)
         drawn = held_cell(units.um(1), pdk)
         cell = drawn.cell
@@ -290,7 +291,7 @@ class EachDrawingTest(unittest.TestCase):
         the crate guidelines's test
         (`a_dfm2_marker_s_waiver_by_each_drawing_s_records`), which writes
         them as they are here, gf180mcuD's m1 230 nm wide."""
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         w = tech.width("m1")
         self.assertEqual(w, 230)
         theirs = Rect(0, 0, w, 3000)
@@ -347,7 +348,7 @@ class EachDrawingTest(unittest.TestCase):
         marker along the wire that the two make, which the deck reads as
         one, isn't waived, and one on the cell's line alone is (the crate
         guidelines's `a_dfm2_marker_s_waiver_by_each_drawing_s_records`)."""
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         w = tech.width("m1")
         self.assertEqual(w, 230)
         block = Cell("block")

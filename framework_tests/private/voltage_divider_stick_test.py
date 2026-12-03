@@ -54,7 +54,7 @@ from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 VOLTAGE_DIVIDER = block_lib.load("//blocks/voltage_divider:voltage_divider")
 VOLTAGE_DIVIDER_UNITS2_2 = block_lib.load(
@@ -120,7 +120,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(target: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram at `target`'s parameters on `pdk`."""
-    return _layout().draw(params(target, pdk), pdks.load(pdk))
+    return _layout().draw(params(target, pdk), pdk_testing.load(pdk))
 
 
 def _variants() -> list[tuple[str, str]]:
@@ -201,7 +201,7 @@ class NamesTest(unittest.TestCase):
         layout = _layout(relabelled)
         for target, pdk in _variants():
             with self.subTest(target=target, pdk=pdk):
-                drawn = layout.draw(params(target, pdk), pdks.load(pdk))
+                drawn = layout.draw(params(target, pdk), pdk_testing.load(pdk))
                 self.assertEqual(
                     drawn.cell.fingerprint(), _drawn(target, pdk).cell.fingerprint()
                 )

@@ -58,7 +58,7 @@ from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 FOLDED_CASCODE = block_lib.load("//blocks/folded_cascode:folded_cascode")
 folded_cascode = FOLDED_CASCODE.generator
@@ -112,7 +112,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn() -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram."""
-    return _layout().draw(params(), pdks.load(_PDK))
+    return _layout().draw(params(), pdk_testing.load(_PDK))
 
 
 def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
@@ -206,7 +206,7 @@ class FoldedCascodeCrossingsTest(unittest.TestCase):
         # other than f2's step, and the capacitances between f1 and ibias
         # and between f2 and ibias stood 86 % of the symmetry test's
         # tolerance apart (the block's README, "The stick diagram").
-        tech = Tech(pdks.load(_PDK))
+        tech = Tech(pdk_testing.load(_PDK))
         shapes = _drawn().cell.shapes
         found = {}
         for a, b in (("p1", "p2"), ("f1", "f2"), ("inn", "inp")):
@@ -274,7 +274,7 @@ class FoldedCascodeNamesTest(unittest.TestCase):
         # relabelled and its objects' names reversed did.
         relabelled = _relabelled(_text())
         self.assertNotEqual(relabelled, _text())
-        drawn = _layout(relabelled).draw(params(), pdks.load(_PDK))
+        drawn = _layout(relabelled).draw(params(), pdk_testing.load(_PDK))
         self.assertEqual(drawn.cell.fingerprint(), _drawn().cell.fingerprint())
 
 

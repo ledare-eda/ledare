@@ -28,6 +28,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import _compile, compile_rust
@@ -179,6 +180,7 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
                             plans_bytes,
                             read_back="show",
                             cell_devices=None,
+                            pdk=pdk_testing.load(expected_pdk),
                             subset=False,
                         )
                         self.assertEqual(_digest(lazy_bytes), cli_summary)

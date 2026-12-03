@@ -17,7 +17,7 @@ from python.runfiles import runfiles
 
 from ledare.descriptor_set import descriptor_set
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.procedural import _script_testing, procedural_test_pb2
@@ -85,7 +85,7 @@ def _parameters() -> procedural_test_pb2.ProceduralTestParameters:
 
 class TestingHelperTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.parameters = _parameters()
 
     def test_parity_with_script_generator(self) -> None:

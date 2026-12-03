@@ -24,8 +24,8 @@ import math
 import unittest
 from collections.abc import Mapping, Sequence
 
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
+from ledare.pdk import testing as pdk_testing
 from ledare.sim import readback, stress
 from ledare.spec import preparation
 
@@ -792,7 +792,7 @@ def _cases() -> dict[str, _Case]:
 
 
 def _cells() -> dict[str, stress.Coefficients]:
-    pdk = pdk_lib.load("gf180mcuD")
+    pdk = pdk_testing.load("gf180mcuD")
     return {
         cell: c
         for cell, (_, c) in stress_estimates.cells(

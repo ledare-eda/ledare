@@ -39,7 +39,7 @@ from ledare.layout import gds
 from ledare.layout.drawers import script_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 from ledare.tests.capacitor_units_test.units_pb2 import UnitsParameters
 
@@ -67,7 +67,7 @@ def _runfile(rlocation: str) -> Path:
 
 class TurnedTwoXCheckTest(unittest.TestCase):
     def test_two_cuts_across_at_the_channels_vias_pass_drc(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         layout = script_drawer.ScriptLayout(
             turned,
             diagram.Diagram(

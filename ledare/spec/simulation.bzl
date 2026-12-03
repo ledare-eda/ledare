@@ -22,7 +22,7 @@ request, ...").
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
-load("//ledare:listing.bzl", "pdk_estimates_of")
+load("//ledare:listing.bzl", "ESTIMATES", "pdk_estimates_of")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 load("//ledare/sim/sessions:sessions.bzl", "sessions_reset", "to_round")
@@ -1121,13 +1121,26 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     # take: its extraction's files of them, the names and the figures alone,
     # which every block has, empty where it takes none.
     taken = [info.estimates[pdk][kind] for kind in ("mismatch", "stress")]
+    pdk_info = info.pdks[pdk]
+    pdk_inputs = (
+        [pdk_info.manifest, pdk_info.descriptor] +
+        [
+            file
+            for est_name, file in sorted(pdk_info.estimate_read_files.items())
+            if ESTIMATES[est_name].fills in ("mismatch", "stress")
+        ] +
+        [
+            file
+            for _, file in sorted(pdk_info.stress_coefficients.items())
+        ]
+    )
     block = ctx.actions.declare_file(name + "/block_under_test.binpb")
     single_cpu_action(
         ctx,
         runner = ctx.attr.dut[DefaultInfo].files_to_run,
         args = [
             "--generator=" + info.generator.path,
-            "--pdk=" + pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--block=" + info.block,
             "--parameters-file=" + parameters_file.path,
             "--requirements-file=" + requirements_file.path,
@@ -1137,7 +1150,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             "--taken-estimates=" + found.path
             for found in taken
         ] + (["--process=" + of_data.process] if of_data.process else []) + ["--out=" + block.path],
-        inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + [file for _, file in files] + taken,
+        inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + pdk_inputs + [file for _, file in files] + taken,
         outputs = [block],
         mnemonic = "LedareBlockUnderTest",
         progress_message = "Building the block under test of %{label}",

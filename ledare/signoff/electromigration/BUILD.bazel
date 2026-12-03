@@ -136,6 +136,7 @@ rust_test(
 # cells' networks: `bazel run` it into the file.
 rust_binary(
     name = "record_network_goldens",
+    testonly = True,
     srcs = [
         "network_cells.rs",
         "network_golden_cells.rs",
@@ -635,6 +636,7 @@ py_library(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
@@ -878,6 +880,7 @@ py_library(
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/fixture_specs",
         "//ledare/spec",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -1095,6 +1098,7 @@ py_test(
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
         "//ledare/pdk:sky130A_estimated_licon_electromigration",
         "//ledare/pdk:stress_estimates",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/signoff:programs",
         "//ledare/signoff:reports_py_pb2",

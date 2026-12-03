@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 from ledare.layout import notch_fill_case
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 
 PDK = ""
@@ -24,7 +24,7 @@ class NotchFillCheckTest(unittest.TestCase):
         """Both pads are drawn, with two fills, one between them and one
         beside the second, and the deck finds no rule's violation and no
         end landing without its pad."""
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         directory = Path(
             os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
         )

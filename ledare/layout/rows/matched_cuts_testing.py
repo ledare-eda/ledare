@@ -11,6 +11,8 @@ and the layout's tests draw by it, one transform for them all."""
 
 from __future__ import annotations
 
+import dataclasses
+
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 
@@ -26,4 +28,4 @@ def unheld(pdk: Pdk) -> Pdk:
     descriptor.CopyFrom(pdk.descriptor)
     descriptor.signoff.matched_cuts.Clear()
     descriptor.signoff.matched_cuts.unchecked.reason = REASON
-    return Pdk(descriptor)
+    return dataclasses.replace(pdk, descriptor=descriptor)

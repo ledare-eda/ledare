@@ -89,12 +89,13 @@ def main(argv: Sequence[str]) -> int:
     failures = 0
     for pdk, path in args.circuit:
         parameters = described.parameters(pdk, generator.parameters_type)
-        if pdk in descriptors:
-            loaded_pdk = pdk_lib.Pdk(
-                pdk_pb2.Pdk.FromString(_located(descriptors[pdk]).read_bytes())
+        if pdk not in descriptors:
+            parser.error(
+                f"missing --pdk-descriptor={pdk}=<rlocation> for --circuit={pdk}={path}"
             )
-        else:
-            loaded_pdk = pdk_lib.load(pdk)
+        loaded_pdk = pdk_lib.Pdk(
+            pdk_pb2.Pdk.FromString(_located(descriptors[pdk]).read_bytes())
+        )
         block = generator(parameters, loaded_pdk)
         built = block.package.SerializeToString(deterministic=True)
         written = _located(path).read_bytes()

@@ -29,8 +29,8 @@ from ledare.pdk import (
     planned_estimates,
     signoff_answers,
 )
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.electromigration_estimates_listing import (
     ESTIMATES as ELECTROMIGRATION,
 )
@@ -112,7 +112,7 @@ class AnswersTest(unittest.TestCase):
         columns first, as no block takes one; and its fills in their order,
         holding nothing."""
         for pdk_name in _PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for name, (catalogue, listing, plans) in _SETS.items():
                 with self.subTest(pdk=pdk_name, answers=name):
                     listed = estimates.listed({**listing, **PLANNED})
@@ -151,7 +151,7 @@ class AnswersTest(unittest.TestCase):
         keeps; a fill read back has the words of the one made, held or
         not, and is the same as another read back, but not as the one made,
         which holds its estimate's figures too (check_estimates.Fill)."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         found = signoff_answers.read(_file("sky130A", "signoff"))
         self.assertEqual(
             [fill.name for fill in found.fills],
@@ -189,7 +189,7 @@ class AnswersTest(unittest.TestCase):
         derates it, Ledare's derating kept: the descriptor's answers that
         the action writes of the block's arguments are those that its
         planning filled, read back the same."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         (column,) = _names("sky130A", PLANNED)
         part = estimate_part_pb2.EstimatePart
         planned = estimates.load(pdk, [column], estimates.listed(PLANNED), part)

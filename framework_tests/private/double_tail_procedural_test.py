@@ -31,6 +31,7 @@ from ledare.layout.drawers import script_drawer
 from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
 double_tail = block_lib.load("//blocks/double_tail:double_tail").generator
@@ -67,7 +68,7 @@ class DoubleTailProceduralTest(unittest.TestCase):
         # routing objects are called (ledare/layout/routing/renaming.py), with
         # the dummy switches' routes and without them.
         for pdk_name in DOUBLE_TAIL_PROCEDURAL.processes:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for dummy_switches in (True, False):
                 p = params(pdk_name, dummy_switches)
                 with self.subTest(pdk=pdk_name, dummy_switches=dummy_switches):

@@ -46,6 +46,7 @@ from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
@@ -72,8 +73,8 @@ from ledare.spec.measurements.measurement_type import (
 )
 from ledare.spec.measurements.protocol import results_of, simulation_proto
 
-_GF = pdk_lib.load("gf180mcuD")
-_SKY = pdk_lib.load("sky130A")
+_GF = pdk_testing.load("gf180mcuD")
+_SKY = pdk_testing.load("sky130A")
 _NOMINAL = Condition(_GF)
 _R = 1e3
 _C = 1e-6
@@ -674,7 +675,7 @@ class NoiseTest(unittest.TestCase):
         squared = type(_GF.descriptor)()
         squared.CopyFrom(_GF.descriptor)
         squared.simulation.spiceinit.append("set sqrnoise")
-        for pdk in (_GF, Pdk(squared)):
+        for pdk in (_GF, replace(_GF, descriptor=squared)):
             with self.subTest(
                 sqrnoise="set sqrnoise" in pdk.descriptor.simulation.spiceinit
             ):

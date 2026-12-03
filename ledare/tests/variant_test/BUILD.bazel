@@ -347,7 +347,6 @@ spec_runner_simulations_test(
         "--lvs",
     ],
     arguments = [
-        "--pdk=gf180mcuD",
         "--block=//ledare/tests/variant_test:required_high",
         "--requirements-type=ledare.tests.requirements_files_test.Required",
     ],
@@ -360,6 +359,7 @@ spec_runner_simulations_test(
     files = {
         "--generator": "ledare/tests/requirements_files_test/required_generator.binpb",
         "--parameters-file": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb",
+        "--pdk-manifest": "pdks/gf180mcuD/gf180mcuD_manifest.binpb",
         "--requirements-file": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb",
     },
     measures = True,

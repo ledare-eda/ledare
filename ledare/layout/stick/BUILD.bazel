@@ -248,6 +248,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/tests/stick_block_test:drawn",
         "//ledare/tests/stick_block_test:drawn_description",

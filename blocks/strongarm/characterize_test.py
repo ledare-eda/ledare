@@ -20,12 +20,12 @@ from blocks.strongarm.characterize import VariantFiles, equal_coupling, verified
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import extracted, parasitics
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block
 from ledare.signoff import reports_pb2
 from ledare.sweep import sweep_pb2
 
-_PDK = pdk_lib.load("gf180mcuD")
+_PDK = pdk_testing.load("gf180mcuD")
 
 
 def _parsed(spice: str) -> external_spice.Spice:

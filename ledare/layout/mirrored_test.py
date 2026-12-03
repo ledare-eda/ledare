@@ -67,7 +67,7 @@ from ledare.layout.statements import (
     widened,
 )
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from third_party.python import sharded_unittest
 
 # The methods of the marked types that make a value of its data alone,
@@ -211,7 +211,7 @@ def _strap_widths() -> Iterator[tuple[Dimensions, str]]:
     without a strap, and a layer that it hasn't, whose KeyError's words
     the copy gives."""
     for name in ("gf180mcuD", "sky130A"):
-        tech = Tech(pdk_lib.load(name))
+        tech = Tech(pdk_testing.load(name))
         dimensions = mos.dimensions(tech, 500)
         for layer in (*tech.conductors, "poly", "nowhere"):
             yield dimensions, layer

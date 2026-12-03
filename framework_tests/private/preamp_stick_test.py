@@ -57,7 +57,7 @@ from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 PREAMP = block_lib.load("//blocks/preamp:preamp")
 preamp = PREAMP.generator
@@ -118,7 +118,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn() -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram."""
-    return _layout().draw(params(), pdks.load(_PDK))
+    return _layout().draw(params(), pdk_testing.load(_PDK))
 
 
 def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
@@ -215,7 +215,7 @@ class PreampGapsTest(unittest.TestCase):
                 # lowering's conflict and the room that its words say, each
                 # apart (draw_failure.proto).
                 with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
-                    _layout(pinned).drawn(params(), pdks.load(_PDK))
+                    _layout(pinned).drawn(params(), pdk_testing.load(_PDK))
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
                 self.assertEqual(
@@ -280,7 +280,7 @@ class PreampGapsTest(unittest.TestCase):
         # The drawing program's refusal, with the room that its record
         # holds, as above.
         with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
-            _layout(pinned).drawn(params(), pdks.load(_PDK))
+            _layout(pinned).drawn(params(), pdk_testing.load(_PDK))
         room = caught.exception.room
         assert room is not None and room.gaps is not None
         gaps = {(g.upper, g.lower): g for g in room.gaps}
@@ -338,7 +338,7 @@ class PreampNamesTest(unittest.TestCase):
         # cell, as the picture's columns and lines relabelled did.
         relabelled = _relabelled(_text())
         self.assertNotEqual(relabelled, _text())
-        drawn = _layout(relabelled).draw(params(), pdks.load(_PDK))
+        drawn = _layout(relabelled).draw(params(), pdk_testing.load(_PDK))
         self.assertEqual(drawn.cell.fingerprint(), _drawn().cell.fingerprint())
 
 

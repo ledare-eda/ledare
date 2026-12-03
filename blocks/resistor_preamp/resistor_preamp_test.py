@@ -11,7 +11,7 @@ import unittest
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ledare import block as block_lib
 from ledare import units
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 RESISTOR_PREAMP = block_lib.load("//blocks/resistor_preamp:resistor_preamp")
 resistor_preamp = RESISTOR_PREAMP.generator
@@ -24,7 +24,7 @@ def _params() -> ResistorPreampParameters:
 
 class ResistorPreampTest(unittest.TestCase):
     def test_replica_preserves_unit_geometry_and_mirror_ratio(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         for ratio, fingers in ((2, 8), (3, 12), (4, 8)):
             with self.subTest(ratio=ratio):
                 p = _params()
@@ -58,7 +58,7 @@ class ResistorPreampTest(unittest.TestCase):
         p.tail_ratio = 3
         p.input.fingers = 8
         with self.assertRaisesRegex(ValueError, "fingers divisible"):
-            resistor_preamp(p, pdk_lib.load("sky130A"))
+            resistor_preamp(p, pdk_testing.load("sky130A"))
 
     def test_a_zero_ratio_is_refused_by_its_require_alone(self) -> None:
         # The `require` guards the replica's `//` and the tail's `copies`, so
@@ -66,7 +66,7 @@ class ResistorPreampTest(unittest.TestCase):
         p = _params()
         p.tail_ratio = 0
         with self.assertRaises(ValueError) as refused:
-            resistor_preamp(p, pdk_lib.load("sky130A"))
+            resistor_preamp(p, pdk_testing.load("sky130A"))
         error = str(refused.exception)
         self.assertEqual(error.count("resistor_preamp.schi:"), 1, error)
         self.assertIn("this `require` fails, where p().tail_ratio = 0", error)

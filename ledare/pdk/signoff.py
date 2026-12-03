@@ -15,12 +15,6 @@ only its readers load, ...").
 
 from __future__ import annotations
 
-import functools
-from pathlib import Path
-
-from python.runfiles import runfiles
-
-from ledare import runfiles as ledare_runfiles
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 
@@ -47,25 +41,12 @@ def whole(descriptor: pdk_pb2.Pdk, answers: signoff_pb2.Signoff) -> signoff_pb2.
     return found
 
 
-@functools.cache
-def _file(name: str) -> signoff_pb2.Signoff:
-    files = runfiles.Create()
-    path = ledare_runfiles.own_path(f"ledare/pdk/{name}_signoff.binpb")
-    located = files.Rlocation(path) if files is not None else None
-    if located is None or not Path(located).exists():
-        raise FileNotFoundError(
-            f"{path}, compiled from ledare/pdk/{name}_signoff.txtpb, is "
-            f"not in the runfiles; {name}'s sign-off file is "
-            f"//ledare/pdk:{name}_signoff's"
-        )
-    return signoff_pb2.Signoff.FromString(Path(located).read_bytes())
-
-
 def file_of(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
-    """`pdk`'s sign-off file alone, as a program that reads it whole is
-    given it (the diode bias's, signoff/pool_program.py), which `load`
-    merges with the descriptor's answers."""
-    return _file(pdk.name)
+    """`pdk`'s sign-off file alone, resolved from `pdk`'s manifest, which
+    `load` merges with the descriptor's answers."""
+    manifest = pdk_lib.manifest_of(pdk)
+    path = pdk_lib.resolve(pdk, manifest.signoff, "signoff")
+    return signoff_pb2.Signoff.FromString(path.read_bytes())
 
 
 def load(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
@@ -74,4 +55,4 @@ def load(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     that depends on `//ledare/pdk:<name>_signoff` has (`whole`). For the
     checks and tests that read them: a program that draws or simulates
     reads only the descriptor's, `pdk.descriptor.signoff`."""
-    return whole(pdk.descriptor, _file(pdk.name))
+    return whole(pdk.descriptor, file_of(pdk))

@@ -63,6 +63,7 @@ py_binary(
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:fixture_files",

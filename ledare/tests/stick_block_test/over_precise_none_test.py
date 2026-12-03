@@ -28,7 +28,7 @@ from python.runfiles import runfiles
 
 from ledare import parameters
 from ledare.layout import child_cells, references
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 ARGUMENTS = ""
 
@@ -67,7 +67,7 @@ class InheritedCoverageTest(unittest.TestCase):
             _values("--child-layout"), references.resolver(_runfile)
         )
         with self.assertRaises(Exception) as refused:
-            child_cells.draw(generator, params, pdk_lib.load("gf180mcuD"), children)
+            child_cells.draw(generator, params, pdk_testing.load("gf180mcuD"), children)
         error = f"{type(refused.exception).__name__}: {refused.exception}"
         # A conflict of one row of no terms, which no solve can hold, at the
         # statement and the row of cells that places X1, each at its line of

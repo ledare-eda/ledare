@@ -29,6 +29,7 @@ from pathlib import Path
 
 from ledare.circuit import external_spice
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 _PDKS = ("gf180mcuD", "sky130A")
 # The names that a card assigns, `name=value`, outside its quoted and
@@ -130,7 +131,7 @@ def _models(root: Path, names: Collection[str]) -> dict[str, list[str]]:
 class VocabularyTest(unittest.TestCase):
     def test_each_cells_parameters_are_its_interfaces_in_both_copies(self) -> None:
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             vocabulary = external_spice.vocabulary(pdk.descriptor)
             for copy, root in (
                 ("models", pdk_lib.models_root(pdk)),
@@ -165,7 +166,7 @@ class VocabularyTest(unittest.TestCase):
         """A parameter that a subcircuit computes, as gf180mcuD's copies'
         MOSFET subcircuits compute their estimate of the stress, isn't of
         its interface, which a parameter of the vocabulary would be."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         cell = pdk.descriptor.device_classes[0].nmos.cell
         definitions = _definitions(pdk_lib.models_root(pdk), [cell])[cell]
         # The definitions that the copy writes the estimate into.

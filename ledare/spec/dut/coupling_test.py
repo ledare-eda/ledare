@@ -12,7 +12,7 @@ import unittest
 from dataclasses import replace
 
 from ledare.layout import extracted
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import Aggressor, Sensitive, Symmetric
 from ledare.schematic.schematic import Block, Netlist, bias, clock, ground, inp, out
 from ledare.signoff import reports_pb2
@@ -33,13 +33,13 @@ def _extracted(source: Block, capacitors: str) -> Block:
             netlists_match=True,
             properties_match=True,
         ),
-        pdk_lib.load("gf180mcuD"),
+        pdk_testing.load("gf180mcuD"),
     )
 
 
 class CouplingTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def single(self) -> Block:
         """Ports and no devices, which the extractions stand in for:

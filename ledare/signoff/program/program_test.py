@@ -30,8 +30,8 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
+from ledare.pdk import manifest_pb2, pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import hazard_fixtures
 
@@ -141,15 +141,38 @@ class ProgramTest(unittest.TestCase):
     def setUp(self) -> None:
         self.where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         self.addCleanup(shutil.rmtree, self.where)
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.fixture = hazard_fixtures.FIXTURES["tap_distance"](self.pdk)
+
+    def _manifest(
+        self,
+        *,
+        name: str = "gf180mcuD",
+        descriptor: str | None = None,
+        model_bins: str | None = None,
+        path_kind: manifest_pb2.PdkManifest.PathKind = manifest_pb2.PdkManifest.RLOCATION_PATH,
+        filename: str = "manifest.binpb",
+    ) -> Path:
+        manifest = manifest_pb2.PdkManifest(
+            name=name,
+            path_kind=path_kind,
+            descriptor=descriptor
+            if descriptor is not None
+            else own_path(f"ledare/pdk/{name}.binpb"),
+            model_bins=model_bins
+            if model_bins is not None
+            else own_path(f"ledare/pdk/{name}_model_bins.binpb"),
+        )
+        out = self.where / filename
+        out.write_bytes(manifest.SerializeToString())
+        return out
 
     def _argv(
         self,
         cells: bytes | None = None,
         circuit: bytes | None = None,
         answers: bytes | None = None,
-        pdk: str = "gf180mcuD",
+        pdk_manifest: Path | str | None = None,
         paths: dict[str, str | bytes] | None = None,
     ) -> list[str | bytes]:
         """The command line of a report, of these files' bytes or the
@@ -175,7 +198,12 @@ class ProgramTest(unittest.TestCase):
             argv.append(given if isinstance(given, bytes) else f"--{name}={given}")
         report = paths.get("report", str(self.where / "report"))
         argv.append(report if isinstance(report, bytes) else f"--report={report}")
-        argv.insert(3, f"--pdk={pdk}")
+        manifest = (
+            pdk_manifest
+            if pdk_manifest is not None
+            else pdk_testing.manifest_path("gf180mcuD")
+        )
+        argv.insert(3, f"--pdk-manifest={manifest}")
         return argv
 
     def _given(self, argv: Sequence[str | bytes], report: Path | None = None) -> Given:
@@ -229,9 +257,12 @@ class ProgramTest(unittest.TestCase):
             ),
             (
                 "descriptor, answers",
-                lambda: self._argv(pdk="missing", answers=b"\x0a"),
-                f"FileNotFoundError: {own_path('ledare/pdk/missing.binpb')} is not in the "
-                "runfiles; is the PDK a dependency?",
+                lambda: self._argv(
+                    pdk_manifest=self._manifest(name="missing"), answers=b"\x0a"
+                ),
+                f"FileNotFoundError: {own_path('ledare/pdk/missing.binpb')} "
+                "(descriptor of 'missing') is not in the runfiles; is the PDK "
+                "file a dependency?",
             ),
             (
                 "answers, tops",
@@ -260,7 +291,7 @@ class ProgramTest(unittest.TestCase):
         spaced = [
             part for name, given in value.items() for part in (f"--{name}", given)
         ]
-        no_pdk = [a for a in full if not a.startswith("--pdk=")]
+        no_pdk = [a for a in full if not a.startswith("--pdk-manifest=")]
 
         def absent(path: str) -> tuple[int, str]:
             return _error(
@@ -286,12 +317,12 @@ class ProgramTest(unittest.TestCase):
             "an argument": (["report", *full, "extra"], refused),
             "required": (["report", *full[1:]], refused),
             "no value": (["report", *full[1:], "--cells"], refused),
-            "neither --pdk nor --descriptor": (["report", *no_pdk], refused),
-            "both --pdk and --descriptor": (
+            "neither --pdk-manifest nor --descriptor": (["report", *no_pdk], refused),
+            "both --pdk-manifest and --descriptor": (
                 ["report", *full, f"--descriptor={missing}"],
                 refused,
             ),
-            "a name that isn't UTF-8": (["report", *no_pdk, b"--pdk=\xff"], refused),
+            "legacy --pdk": (["report", *no_pdk, "--pdk=gf180mcuD"], refused),
             "an empty value": (["report", "--cells=", *full[1:]], absent("")),
             "a value after an =": (["report", "--cells=a=b", *full[1:]], absent("a=b")),
             "a value of a dash": (["report", "--cells=-5", *full[1:]], absent("-5")),
@@ -318,7 +349,7 @@ class ProgramTest(unittest.TestCase):
 
     def test_the_help_is_each_command_s_usage(self) -> None:
         report = (
-            "--circuit=<path> (--pdk=<name> | --descriptor=<path>) "
+            "--circuit=<path> (--pdk-manifest=<path> | --descriptor=<path>) "
             "--answers=<path> --report=<path> [--bins=<path>]"
         )
         everything = (
@@ -346,7 +377,7 @@ class ProgramTest(unittest.TestCase):
         """Its usage, the command's where it names one, and why, two lines."""
         report = (
             "usage: signoff report [-h] --cells=<path> --circuit=<path> "
-            "(--pdk=<name> | --descriptor=<path>) --answers=<path> "
+            "(--pdk-manifest=<path> | --descriptor=<path>) --answers=<path> "
             "--report=<path> [--bins=<path>] [--fill_removed=<path>] "
             "[--fill_mirrored=<path>]\n"
         )
@@ -372,7 +403,7 @@ class ProgramTest(unittest.TestCase):
             ),
             (
                 ["report", "--cells=a", "--circuit=b", "--answers=c", "--report=d"],
-                f"{report}signoff report: error: missing --pdk or --descriptor\n",
+                f"{report}signoff report: error: missing --pdk-manifest or --descriptor\n",
             ),
             (
                 [
@@ -381,10 +412,10 @@ class ProgramTest(unittest.TestCase):
                     "--circuit=b",
                     "--answers=c",
                     "--report=d",
-                    "--pdk=p",
+                    "--pdk-manifest=p",
                     "--descriptor=e",
                 ],
-                f"{report}signoff report: error: give one of --pdk and --descriptor, "
+                f"{report}signoff report: error: give one of --pdk-manifest and --descriptor, "
                 "not both\n",
             ),
             (
@@ -398,9 +429,9 @@ class ProgramTest(unittest.TestCase):
                     "--circuit=b",
                     "--answers=c",
                     "--report=d",
-                    "--pdk=",
+                    "--pdk-manifest=",
                 ],
-                f"{report}signoff report: error: --pdk is empty: give --pdk=<value>\n",
+                f"{report}signoff report: error: --pdk-manifest is empty: give --pdk-manifest=<value>\n",
             ),
         ):
             with self.subTest(argv):
@@ -544,40 +575,36 @@ class ProgramTest(unittest.TestCase):
         with _runfiles_of({"gf180mcuD": twice}):
             self.assertEqual(self._given(line()), expected)
 
-    def test_a_pdk_is_found_as_rlocation_finds_it(self) -> None:
-        """A name with `..` or a doubled slash is refused; `..` forming
-        `...binpb` is a missing normal filename; and the models' bins are
-        located by the PDK name in the descriptor, whatever its file's name."""
+    def test_a_pdk_is_found_through_its_manifest(self) -> None:
+        """A manifest resolves its descriptor and model_bins from runfiles (or
+        exec paths), reports missing files clearly, and propagates directory
+        read errors."""
         plain = self._plain()
         descriptor = self.pdk.descriptor.SerializeToString()
-        unnormalized = "ValueError: path is not normalized: "
         with _runfiles_of({"alias": descriptor}) as pdks:
-            (pdks / "subdir").mkdir()
-            for name in ("subdir/../gf180mcuD", "subdir//missing"):
-                expected = '"' + own_path(f"ledare/pdk/{name}.binpb") + '"'
-                with self.subTest(name):
-                    self.assertEqual(
-                        self._given(self._argv(pdk=name)),
-                        _error(unnormalized + expected),
-                    )
-            with self.subTest(".."):
+            alias_manifest = self._manifest(
+                name="gf180mcuD",
+                descriptor=own_path("ledare/pdk/alias.binpb"),
+                filename="alias_manifest.binpb",
+            )
+            with self.subTest("alias"):
                 self.assertEqual(
-                    self._given(self._argv(pdk="..")),
-                    _error(
-                        f"FileNotFoundError: {own_path('ledare/pdk/...binpb')} is "
-                        "not in the runfiles; is the PDK a dependency?"
-                    ),
+                    self._given(self._argv(pdk_manifest=alias_manifest)), plain
                 )
+            missing_manifest = self._manifest(
+                name="gf180mcuD",
+                descriptor=own_path("ledare/pdk/subdir/missing.binpb"),
+                filename="missing_manifest.binpb",
+            )
             with self.subTest("subdir/missing"):
                 self.assertEqual(
-                    self._given(self._argv(pdk="subdir/missing")),
+                    self._given(self._argv(pdk_manifest=missing_manifest)),
                     _error(
-                        f"FileNotFoundError: {own_path('ledare/pdk/subdir/missing.binpb')} is "
-                        "not in the runfiles; is the PDK a dependency?"
+                        f"FileNotFoundError: {own_path('ledare/pdk/subdir/missing.binpb')} "
+                        "(descriptor of 'gf180mcuD') is not in the runfiles; is "
+                        "the PDK file a dependency?"
                     ),
                 )
-            with self.subTest("alias"):
-                self.assertEqual(self._given(self._argv(pdk="alias")), plain)
             bins = pdks / "gf180mcuD_model_bins.binpb"
             bins.unlink()
             bins.mkdir()
@@ -592,8 +619,8 @@ class ProgramTest(unittest.TestCase):
                     self._given(self._argv()),
                     _error(
                         f"FileNotFoundError: {own_path('ledare/pdk/gf180mcuD_model_bins.binpb')} "
-                        "is not in the runfiles; is the PDK a dependency? gf180mcuD's "
-                        "model bins are //ledare/pdk:gf180mcuD_model_bins'"
+                        "(model_bins of 'gf180mcuD') is not in the runfiles; is "
+                        "the PDK file a dependency?"
                     ),
                 )
 
@@ -623,8 +650,9 @@ class ProgramTest(unittest.TestCase):
                     "malformed line only",
                     b"alone\n",
                     _error(
-                        f"FileNotFoundError: {own_path('ledare/pdk/gf180mcuD.binpb')} is "
-                        "not in the runfiles; is the PDK a dependency?"
+                        f"FileNotFoundError: {own_path('ledare/pdk/gf180mcuD.binpb')} "
+                        "(descriptor of 'gf180mcuD') is not in the runfiles; is "
+                        "the PDK file a dependency?"
                     ),
                 ),
             ):
@@ -648,18 +676,23 @@ class ProgramTest(unittest.TestCase):
 
     def test_a_runfile_that_the_system_refuses_is_python_s_error(self) -> None:
         """A descriptor under a directory that may not be searched:
-        `Path.exists()` raised the PermissionError, which isn't missing."""
+        `try_exists()` raised the PermissionError, which isn't missing."""
         with _runfiles_of({}) as pdks:
             locked = pdks / "locked"
             locked.mkdir()
             (locked / "gf180mcuD.binpb").write_bytes(
                 self.pdk.descriptor.SerializeToString()
             )
+            locked_manifest = self._manifest(
+                name="gf180mcuD",
+                descriptor=own_path("ledare/pdk/locked/gf180mcuD.binpb"),
+                filename="locked_manifest.binpb",
+            )
             locked.chmod(0)
             try:
                 if os.access(locked / "gf180mcuD.binpb", os.F_OK):
                     self.skipTest("this user may search every directory")
-                found = self._given(self._argv(pdk="locked/gf180mcuD"))
+                found = self._given(self._argv(pdk_manifest=locked_manifest))
             finally:
                 locked.chmod(0o700)
         self.assertEqual(

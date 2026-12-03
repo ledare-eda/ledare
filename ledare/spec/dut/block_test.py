@@ -23,6 +23,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Generator
@@ -170,7 +171,7 @@ class RunCasesTest(unittest.TestCase):
 
 class LayoutTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("sky130A")
+        self.pdk = pdk_testing.load("sky130A")
 
     def test_the_layout_is_drawn_when_asked_for_and_once(self) -> None:
         gate = _Contended(9)

@@ -25,7 +25,7 @@ from blocks.miller_ota import sky130_overlap_sensitivity as tool
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ledare import block as block_lib
 from ledare.layout import extracted
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import preparation_pb2
@@ -52,7 +52,7 @@ def _runfile(path: str) -> Path:
 
 class OverlapPlanTest(unittest.TestCase):
     def test_the_sensitivity_circuit_is_derived(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         params = MILLER_OTA.parameters(pdk.name, MillerOtaParameters)
         schematic = miller_ota(params, pdk)
         lvs = lvs_report_pb2.LvsReport.FromString(_runfile(_LVS).read_bytes())

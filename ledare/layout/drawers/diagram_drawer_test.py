@@ -50,7 +50,7 @@ from ledare.layout.routing.lowering.failures import Limit
 from ledare.layout.routing.lowering.metric import WorkLimit
 from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Generator
@@ -101,7 +101,7 @@ def _layout(
 
 
 def _gf180() -> Pdk:
-    return pdk_lib.load("gf180mcuD")
+    return pdk_testing.load("gf180mcuD")
 
 
 def _stand_in(library: cell_pb2.Library, directory: Path) -> Path:

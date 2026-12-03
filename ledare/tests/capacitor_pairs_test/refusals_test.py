@@ -32,7 +32,7 @@ from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.tests.capacitor_pairs_test.pairs_pb2 import PairsParameters
 
 _BLOCK = "//ledare/tests/capacitor_pairs_test:beside"
@@ -73,7 +73,7 @@ def _refusal(path: Path, pdk: str) -> str:
         _Files.programs,
     )
     try:
-        layout.draw(PairsParameters(), pdks.load(pdk))
+        layout.draw(PairsParameters(), pdk_testing.load(pdk))
     except LayoutError as error:
         return str(error)
     raise AssertionError(f"{path.name} draws on {pdk}")

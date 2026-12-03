@@ -59,6 +59,7 @@ from ledare.circuit import external_spice
 from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
@@ -623,7 +624,7 @@ def main() -> None:
         files = VariantFiles(*(root / path for path in given))
     report_path = root / args.report
     report = text_format.Parse(report_path.read_text(), sweep_pb2.SweepReport())
-    pdk = pdk_lib.load(report.pdk)
+    pdk = pdk_testing.load(report.pdk)
     found = data_spec.found_of(args.spec)
     base = _variant(report, report_path.parent, args.variant, pdk, files)
     label = report.pdk + ":" + base.name

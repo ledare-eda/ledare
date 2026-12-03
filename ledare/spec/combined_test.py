@@ -22,6 +22,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -233,7 +234,7 @@ def _sessions(
 
 class CombineTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.ideal = _nominal(pdk_lib.load(_IDEAL))
+        self.ideal = _nominal(pdk_testing.load(_IDEAL))
 
     def test_requests_of_one_structure_share_a_session(self) -> None:
         analyses = Simulation(analyses=(Op(), Ac(1, 10)))
@@ -423,7 +424,7 @@ class CombineTest(unittest.TestCase):
     def test_a_corners_supplies_on_each_pdk(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 self._check_alike(
                     replace(_nominal(pdk), corner="ss", temperature_c=125.0),
                     [
@@ -443,7 +444,7 @@ class CombineTest(unittest.TestCase):
         each request's results, its read-back's too, its own alone."""
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 seeds = (1, 2, 3)
                 (sample,) = _monte_carlo_conditions(_nominal(pdk), 1)
                 uses: list[tuple[Block, Simulation]] = [

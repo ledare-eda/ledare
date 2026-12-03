@@ -9,24 +9,22 @@ that no other program carries them."""
 
 from __future__ import annotations
 
-import functools
+from pathlib import Path
 
 from ledare.pdk import model_bins_pb2
 from ledare.pdk import pdk as pdk_lib
 
 
-@functools.cache
-def load(name: str) -> model_bins_pb2.ModelBins:
-    """The bins of PDK `name`'s MOSFET cells' models,
-    `<name>_model_bins.binpb`. Raises FileNotFoundError, naming the library
-    that has them, where it isn't in the runfiles."""
-    try:
-        path = pdk_lib._runfile(f"ledare/pdk/{name}_model_bins.binpb", own=True)
-    except FileNotFoundError as error:
-        raise FileNotFoundError(
-            f"{error} {name}'s model bins are //ledare/pdk:{name}_model_bins'"
-        ) from error
-    return model_bins_pb2.ModelBins.FromString(path.read_bytes())
+def path(pdk: pdk_lib.Pdk) -> Path:
+    """Path to `pdk`'s compiled `ModelBins` binary protobuf, resolved from
+    `pdk`'s manifest."""
+    manifest = pdk_lib.manifest_of(pdk)
+    return pdk_lib.resolve(pdk, manifest.model_bins, "model_bins")
+
+
+def load(pdk: pdk_lib.Pdk) -> model_bins_pb2.ModelBins:
+    """The bins of `pdk`'s MOSFET cells' models."""
+    return model_bins_pb2.ModelBins.FromString(path(pdk).read_bytes())
 
 
 def holds(bins: model_bins_pb2.CellBins, width_nm: int, length_nm: int) -> bool:

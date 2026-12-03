@@ -31,6 +31,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.rows.taps.tap_distance_testing import at_tap_distance
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
 from ledare.signoff import fixture_files, placed_rows
@@ -55,7 +56,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
 
 
 def _drawn(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _inverter(pdk)
     return Fixture(cell.library(pdk.name), block.package, pdk)
 
@@ -72,7 +73,9 @@ def _unchecked(name: str) -> Fixture:
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(drawn.pdk.descriptor)
     descriptor.signoff.tap_distance.unchecked.reason = "a test's"
-    return dataclasses.replace(drawn, pdk=pdk_lib.Pdk(descriptor))
+    return dataclasses.replace(
+        drawn, pdk=dataclasses.replace(drawn.pdk, descriptor=descriptor)
+    )
 
 
 def _unrecognised(name: str) -> Fixture:

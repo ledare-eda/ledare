@@ -194,11 +194,12 @@ ledare_sweep(
     spec_runner_simulations_test(
         name = "deep_%s_spec_simulations_test" % variant,
         arguments = [
-            "--pdk=gf180mcuD",
             "--block=//ledare/tests/script_block_test:deep_" + variant,
         ],
         data = {},
-        files = {},
+        files = {
+            "--pdk-manifest": "pdks/gf180mcuD/gf180mcuD_manifest.binpb",
+        },
         measures = True,
         stages = stages,
         target_under_test = ":deep_%s_gf180mcuD_simulations" % variant,
@@ -342,14 +343,17 @@ py_test(
     args = ["--description=$(rlocationpath :scripted_long_description_file)"] + [
         "--circuit=%s=$(rlocationpath :scripted_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
         for pdk in _PDKS
+    ] + [
+        "--pdk-descriptor=%s=$(rlocationpath //pdks/%s)" % (pdk, pdk)
+        for pdk in _PDKS
     ],
-    data = [":scripted_long_description_file"] + [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
+    data = [":scripted_long_description_file"] + [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS] + ["//pdks/%s" % pdk for pdk in _PDKS],
     main_module = "ledare.schematic.procedural.generator_circuits",
     python_version = PYTHON_VERSION,
     deps = [
         ":scripted_long_description",
         "//ledare/schematic/procedural:generator_circuits",
-    ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+    ],
 )
 
 # A script states no drawing, so a `.schi.star` block's and its variant's

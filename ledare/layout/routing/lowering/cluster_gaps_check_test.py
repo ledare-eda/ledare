@@ -23,13 +23,13 @@ from ledare.layout.geometry import Rect
 from ledare.layout.routing.lowering.array_conformance import read_arrays
 from ledare.layout.routing.lowering.cluster_cases import CASES, MISSES
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 
 
 class ClusterGapsCheckTest(unittest.TestCase):
     def test_the_lowering_reads_arrays_as_the_decks_do(self) -> None:
-        pdk = pdks.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         tech = Tech(pdk)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for name, (cuts, array) in CASES.items():

@@ -87,6 +87,7 @@ from ledare.layout.statements import LeastSpaces
 from ledare.layout.stick.diagram import DiagramError
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from third_party.python.shard import Shard
 
 # The solve's preferences perturbed: each choice's tie takes the relations
@@ -98,13 +99,16 @@ def layouts(
     generator: Drawer,
     params: dict[str, Message],
     changes: Sequence[str],
+    pdks: dict[str, pdk_lib.Pdk] | None = None,
 ) -> Iterator[tuple[str, Callable[[], Message], pdk_lib.Pdk]]:
     """The layouts that the test draws, by name, each with what makes its
     parameters and its PDK: the block's on each PDK, named after the PDK,
     and each size variant that ``changes`` make of them, named as the size
     variants' golden test names it (`block_golden.variants`)."""
     for pdk_name, p in params.items():
-        pdk = pdk_lib.load(pdk_name)
+        pdk = (
+            pdks[pdk_name] if pdks and pdk_name in pdks else pdk_testing.load(pdk_name)
+        )
         yield pdk.name, functools.partial(copy.deepcopy, p), pdk
         for variant, make in block_golden.variants(p, pdk.grid_nm, changes):
             yield f"{pdk.name} {variant}", make, pdk
@@ -438,6 +442,13 @@ def main(argv: Sequence[str]) -> int:
         help="pdk=rlocation",
     )
     p.add_argument(
+        "--pdk-manifest",
+        action="append",
+        default=[],
+        dest="pdk_manifests",
+        help="pdk=rlocation",
+    )
+    p.add_argument(
         "--changes",
         action="append",
         default=[],
@@ -457,11 +468,17 @@ def main(argv: Sequence[str]) -> int:
             generator.schematic.parameters_type,
             rlocation,
         )
+    loaded_pdks: dict[str, pdk_lib.Pdk] = {}
+    for arg in args.pdk_manifests:
+        name, _, rlocation = arg.partition("=")
+        loaded_pdks[name] = pdk_lib.from_manifest(_runfile(rlocation))
     shard = Shard.from_env()
     failed: list[str] = []
     outcomes: list[tuple[str, _Outcome]] = []
     intercepted = 0
-    for name, make, pdk in shard.select(layouts(generator, params, args.changes)):
+    for name, make, pdk in shard.select(
+        layouts(generator, params, args.changes, loaded_pdks)
+    ):
         why, outcome = unsound(generator, make, pdk)
         outcomes.append((name, outcome))
         intercepted += outcome.intercepted

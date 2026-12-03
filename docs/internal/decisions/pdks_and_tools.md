@@ -101,6 +101,37 @@ analysis. *Rejected:* keying dicts by Bazel labels (breaks target naming and
 `ledare_values` keys); passing a Starlark struct dict to `ledare_block`
 (impossible on symbolic macros, whose attributes are typed).
 
+**Programs receive a PDK's files through a compiled `ledare.PdkManifest`
+(`ledare/pdk/manifest.proto`) written from `PdkInfo`, never by looking up a PDK
+by name in runfiles; tests load real PDKs through the `testonly` helper
+`//ledare/pdk:testing` (proposals/pdk_packages.md, step 1 part 2).**
+`ledare_pdk` compiles two binary manifests from `PdkInfo`: `PdkInfo.manifest`
+(`EXEC_PATH`, holding Bazel exec paths) for build actions
+(`LedareBlockUnderTest`, `LedareMatchingOrigins`, `LedareLayoutRender`,
+`LedareFill`, `LedareFillMirrored`, `LedareSignoff`, `LedareCircuitSignoff`,
+`LedareLvs`, `LedareExtract`) and `PdkInfo.runfiles_manifest` (`RLOCATION_PATH`,
+holding Bazel rlocation paths) for tests and `bazel run` programs
+(`children_test`, `layout_golden_test`, `answers_reading`). Each manifest
+records file paths alone—never file contents—so editing one PDK file neither
+rewrites the manifest nor invalidates actions that do not declare that file as
+an input; every rule declares only the `PdkInfo` files its action reads.
+`pdk.load(name)` and by-name path construction are removed from production
+Python and Rust (`pdk.py`, `signoff.py`, `estimates.py`, `stress_estimates.py`,
+`model_bins.py`, `compile_rust.py`, `answers_reading`, `fill_program`,
+`fill_mirrored_program`, `extract_program`, `lvs_program`, `signoff`), and
+`_spec_check_report`'s `block_under_test` no longer calls `estimates_of` at
+loading time—it reads mismatch and stress estimates from `PdkInfo` at analysis.
+Tests that exercise real PDKs call `ledare.pdk.testing.load(name)`
+(`//ledare/pdk:testing`, `testonly = True`), which resolves the PDK's
+`runfiles_manifest` through a generated `PdkCatalog` built from `PdkInfo`; each
+`pdks/<pdk>:test_library` stays minimal (descriptor and `runfiles_manifest`
+only) so lightweight tests do not pull in models or installed trees. *Rejected:*
+embedding file contents in the manifest (would invalidate unrelated actions on
+any PDK edit); keeping `pdk.load(name)` in production code (couples `ledare/` to
+`ledare/pdk/<name>.*` paths); bundling every PDK file into `test_library`
+(bloats lightweight unit tests and breaks minimal-sandbox tests like
+`compile_extension_no_cell_devices_test`).
+
 **Ledare's Python names no PDK: what differs between PDKs is in their files, so
 that a new PDK is added by data alone, and the build fails on a PDK's name, or
 its family's, in a string of a Python file of Ledare's but its tests' (approved

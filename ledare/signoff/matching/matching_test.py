@@ -39,8 +39,8 @@ from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech, TechError
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.intents import (
@@ -162,7 +162,7 @@ def _measured(
 ) -> dict[str, reports_pb2.MatchingRule]:
     """The rules of `block`'s one group, measured in `cell`, as the check's
     program reports them: of no verdict, which the test's would add."""
-    report = matching_program.report(cell, block.package, pdk_lib.load(pdk))
+    report = matching_program.report(cell, block.package, pdk_testing.load(pdk))
     (group,) = report.groups
     return {rule.rule: rule for rule in group.rules}
 
@@ -221,7 +221,7 @@ class RowsTest(unittest.TestCase):
         nothing being beside its rows' ends. A plain pair, side by side,
         has its centroids more than half the group's extent apart."""
         for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name, picture="quad"):
                 at_15 = fixture_pdk(pdk_name)
                 block = _pair(at_15, 4)
@@ -248,7 +248,7 @@ class RowsTest(unittest.TestCase):
         ABAB, a finger a place, is interdigitated (its centroids within 0.4
         of the extent), side by side isn't."""
         for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name, picture="ABBA"):
                 block = _pair(pdk, 2)
                 cell = _drawn(block, pdk, *_one_row("M1 M2 M2 M1"))
@@ -291,7 +291,7 @@ class RowsTest(unittest.TestCase):
         that it shares with its neighbour, which no turning that shares as
         often changes."""
         for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name, fingers="three a place"):
                 block = _pair(pdk, 6, "moderate")
                 rules = _measured(block, _drawn(block, pdk, *MIRRORED), pdk_name)
@@ -325,7 +325,7 @@ class RowsTest(unittest.TestCase):
         """A dummy at each end of the row puts a gate beside every finger;
         without, the end fingers have none on one side."""
         for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name, dummies=True):
                 block = _pair(pdk, 4, "moderate", dummies=2)
                 cell = _drawn(block, pdk, *_one_row("MD M1 M2 M2 M1 MD"))
@@ -351,7 +351,7 @@ class RowsTest(unittest.TestCase):
         at a row's ends don't reach them. Compactness lets the reported
         dummies into the quad's array, as it does the schematic's."""
         for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             block = _pair(pdk, 4, "moderate")
             with self.subTest(pdk=pdk_name, picture="ABBA"):
                 plain = _measured(
@@ -396,7 +396,7 @@ class RowsTest(unittest.TestCase):
         (about 67 % apart, which SKY130's models turn into -5.8 % of the
         ratio; see proposals/done/matching.md)."""
         for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             block = _mirror(pdk)
             mirror = 'mirror := row("M2 M1 M2", sd = "up")'
             cell = _drawn(block, pdk, mirror, _TAP)
@@ -768,7 +768,7 @@ class WaiverTest(unittest.TestCase):
         with the group, by its reason, which the sign-off table shows; one
         of other members, or none, names nothing."""
         why = "the column of x stands where its contact does"
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         block = _pair(pdk, 4)
         for waived, allowed in (
             (("M2", "M1"), [("", why)]),
@@ -818,7 +818,7 @@ class MembersTest(unittest.TestCase):
         devices declared as M10, M9 and M2, "M2", "M9" and "M10", by their
         names' letters and numbers, as "M2/M9/M10" orders them. A placed
         block's are named by its path (`test_wire_over_a_block`)."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         pair = _pair(pdk, 2)
         cell = _drawn(pair, pdk, *_one_row("M1 M2 M2 M1"))
         (group,) = matching_program.report(cell, pair.package, pdk).groups
@@ -836,7 +836,7 @@ class ShapesTest(unittest.TestCase):
     on transistors drawn with shapes."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_custom_geometry_checks_only_declared_properties(self) -> None:
         block = _shapes_pair(self.pdk)
@@ -1206,7 +1206,7 @@ class ShapesTest(unittest.TestCase):
         self.assertTrue(meets.passed)
         self.assertIn("the nearest, MA's L 0.5 um, 1.79 times 0.28 um", meets.detail)
         self.assertEqual(rule(None), [])
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         self.assertNotEqual(
             signoff_lib.load(sky130).matching.sizes.WhichOneof("answer"),
             "least_multiple",
@@ -1220,7 +1220,7 @@ class ShapesTest(unittest.TestCase):
         it."""
         for name in PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 block = _shapes_pair(pdk, level="moderate")
                 cell = _two(block)
                 cell.freeze()
@@ -1407,7 +1407,7 @@ class ShapesTest(unittest.TestCase):
         where the members' means would be half of it apart. A group
         without `SAME_CONTACT_POSITIONS` isn't held to it."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             c, corner, off = _contact_places(pdk)
             block = _narrow_pair(pdk, 1)
             with self.subTest(pdk=name):
@@ -1461,7 +1461,7 @@ class ShapesTest(unittest.TestCase):
         case, so the pair falls short; with both drains off centre alike,
         it doesn't."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             c, _, _ = _contact_places(pdk)
             block = _narrow_pair(pdk, 1)
             with self.subTest(pdk=name):
@@ -1484,7 +1484,7 @@ class ShapesTest(unittest.TestCase):
         out; three columns each meet it. No other rule holds a matched
         transistor group's contacts' number (G17's is a tap row's)."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             cut = _diffusion_cut(pdk)
             c, _, _ = _contact_places(pdk)
             pitch = cut.size_nm + cut.space_nm
@@ -1520,7 +1520,7 @@ class ShapesTest(unittest.TestCase):
         short. MA's two against four fingers, half of each off centre,
         meets it."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             c, _, _ = _contact_places(pdk)
             with self.subTest(pdk=name):
                 ma = [("MA", c, c), ("MA", c, c + 40)]
@@ -1670,7 +1670,9 @@ def _report(
     and the shortfalls; an AssertionError where the test exits other than
     `status`, which every caller states, 0 where the case passes and 1
     where it fails."""
-    report = matching_program.report(cell, package, pdk_lib.load(pdk), tested, foreign)
+    report = matching_program.report(
+        cell, package, pdk_testing.load(pdk), tested, foreign
+    )
     return judged_testing.judged(report, known, status=status)
 
 
@@ -1723,7 +1725,7 @@ class PlacedTest(unittest.TestCase):
     placed as cells that their own tests don't draw."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.child = _shapes_pair(self.pdk)
         self.cell = _two(self.child)
         self.cell.freeze()
@@ -2253,7 +2255,7 @@ class PlacedTest(unittest.TestCase):
         parent's track over a row of cells can't say it: a diagram doesn't
         hold a track at a height over a child's gates, as this wire must
         stand."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         tech = Tech(pdk)
         block = biased(NoParameters(), pdk)
         cell = Cell(block.name)
@@ -2456,7 +2458,7 @@ class ForeignModulesTest(unittest.TestCase):
         """Another block's declared generator and those of its sources make
         modules of its code, in the parent and in the parent's own modules;
         the parent's generators, a helper's and none make the parent's."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         schematic = _PLACING(NoParameters(), pdk)
         others = [
             Other(
@@ -2497,7 +2499,7 @@ class MainTest(unittest.TestCase):
         parameter file and <routed> that of the cells of the routed pair,
         as its layout action would have drawn them, by what `known`
         lists."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         drawn = cells or holder_layout(
             NoParameters(), pdk, children=[routed_layout(NoParameters(), pdk)]
         )
@@ -2530,7 +2532,7 @@ class MainTest(unittest.TestCase):
                     "origins",
                     f"--generator={__name__}:holder",
                     f"--parameters-file={empty}",
-                    f"--pdk={pdk.name}",
+                    f"--pdk-manifest={pdk_testing.manifest_path(pdk.name)}",
                     *(a for a in given if a.startswith("--other=")),
                     f"--origins={origins}",
                 ]
@@ -2635,7 +2637,7 @@ class MainTest(unittest.TestCase):
         place the pair drawn as a quad, which the layout generator doesn't
         draw, as they are; and cells of another module than the circuit's
         top are an error."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         other = f"--other=//ledare/layout:routed|{__name__}:routed|"
         tested = "--tested=<routed>"
         # The test measures them, a cell that no test of its own checks.
@@ -2658,7 +2660,7 @@ class MainTest(unittest.TestCase):
         routed pair's, which its own test checks, so that its shortfalls
         are its own; those of a block that it doesn't place are left out,
         and cells drawn on another PDK are an error."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         tested = "--tested=<routed>"
         self.assertEqual(self._run(tested)[0], 0)
         cell = holder_layout(
@@ -2691,7 +2693,7 @@ class MainTest(unittest.TestCase):
 
 class ReportTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.block = _shapes_pair(self.pdk, "moderate")
         self.cell = _two(self.block)
         self.cell.add("m3", Rect(700, -1000, 1000, 2000), "x")
@@ -3120,7 +3122,7 @@ def _waiving(name: str, *stated: tuple[str, tuple[str, ...], str]) -> Cell:
 
 class AllowedTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _waivers(
         self, top: Cell, modules: dict[str, circuit_pb2.Module]
@@ -3222,7 +3224,7 @@ class AllowedTest(unittest.TestCase):
         X1's 20 % of MB's, and each waiver is at its own drawing; X1's
         crossing is no waiver's, as a parent's waiver covers its own
         routing over a placed block, never the block's own."""
-        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        block = _shapes_pair(pdk_testing.load("gf180mcuD"))
         x1 = _two(block)
         # MA's channel is from x = 0.6 to 1.1 um, MB's from 3.3 to 3.8.
         x1.add("m3", Rect(3400, -1000, 3500, 2000), "y")
@@ -3267,7 +3269,7 @@ class AllowedTest(unittest.TestCase):
         allowance covers not: the report gives the crossing the cell's own
         drawing, which waives nothing, and the waiver the subcell's; the
         subcell's drawing alone meets the rule."""
-        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        block = _shapes_pair(pdk_testing.load("gf180mcuD"))
         for crossed in (False, True):
             with self.subTest(crossed=crossed):
                 sub = _two(block)
@@ -3304,7 +3306,7 @@ class AllowedTest(unittest.TestCase):
         share, the cell's 60 % of MA's gate and the subcell's 20 % of MB's,
         and each waiver at its own drawing, the cell's for its straps and
         the subcell's for its columns, neither for the other's."""
-        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        block = _shapes_pair(pdk_testing.load("gf180mcuD"))
         sub = _two(block)
         # MB's channel is from x = 3.3 to 3.8 um.
         sub.add("m3", Rect(3400, -1000, 3500, 2000), "y")
@@ -3343,7 +3345,7 @@ class AllowedTest(unittest.TestCase):
         nothing. Each crossing is measured at its drawing's path in the
         parent, the copy at inner's with inner's own m3, and each waiver at
         its own; first's crossing and the parent's are no waiver's."""
-        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        block = _shapes_pair(pdk_testing.load("gf180mcuD"))
         turn = Transform(0, 0, 90, False)
         inner = _two(block)
         # MA's channel is from x = 0.6 to 1.1 um, MB's from 3.3 to 3.8, as

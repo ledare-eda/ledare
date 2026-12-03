@@ -33,8 +33,8 @@ from blocks.strongarm import bench_calls
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
 from ledare import block as block_lib
 from ledare.layout import extracted
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
@@ -113,7 +113,7 @@ class HistoryTest(unittest.TestCase):
     def check_case(self, variant: str, steps: int, gear: bool) -> None:
         output = Path(os.environ["TEST_UNDECLARED_OUTPUTS_DIR"]) / self._testMethodName
         output.mkdir(parents=True)
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         dut, lvs, required = _load(variant, pdk, output / "inputs")
         described = {
             "strongarm": STRONGARM,

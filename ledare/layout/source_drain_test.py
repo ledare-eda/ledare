@@ -11,13 +11,13 @@ import unittest
 
 from ledare.layout.devices import mos
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 class SourceDrainTest(unittest.TestCase):
     def test_descriptors_have_the_rows_lengths(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             geometry = pdk.descriptor.source_drain
             core = pdk.device_class("core").descriptor
             shortest = min(core.nmos.min_length_nm, core.pmos.min_length_nm)

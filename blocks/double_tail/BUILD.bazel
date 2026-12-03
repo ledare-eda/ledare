@@ -185,6 +185,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -385,6 +386,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -434,6 +436,7 @@ parallel_py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -518,6 +521,7 @@ py_binary(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],

@@ -52,6 +52,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Netlist, inp
 from ledare.schematic.testing import fragment
@@ -90,7 +91,7 @@ def _of(fixture: hazard_fixtures.Fixture, pdk: pdk_lib.Pdk) -> Fixture:
 
 def _hazard(hazard: str) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         return _of(hazard_fixtures.FIXTURES[hazard](pdk), pdk)
 
     return case
@@ -102,7 +103,7 @@ def _redundant(stated: bool) -> fixture_files.Case:
     one."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         fixture = hazard_fixtures.redundant_cuts(pdk)
         library = fixture.cell.library(pdk.name)
         (top,) = [c for c in library.cells if c.name == library.top]
@@ -119,13 +120,13 @@ def _redundant(stated: bool) -> fixture_files.Case:
 
 
 def _unmatched(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     return _of(hazard_fixtures.matched_cuts(pdk, matched=False), pdk)
 
 
 def _repaired(in_child: bool) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         return _of(hazard_fixtures.repaired_antenna(pdk, in_child), pdk)
 
     return case
@@ -156,7 +157,7 @@ def _resistors(hazard: str) -> fixture_files.Case:
     it."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         answer = getattr(signoff_lib.load(pdk), hazard)
         netlist = Netlist()
         for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
@@ -222,7 +223,7 @@ def _high_voltage_well(name: str) -> PoolFixture:
     drawn, a cell of one well, which the check counts before it reads the
     answer, and a DC state of no device, so that the check's report says
     how the PDK answers it."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     answer = signoff_lib.load(pdk).high_voltage_wells
     limits = answer.WhichOneof("answer") == "limits"
     condition = Condition(
@@ -368,7 +369,7 @@ def _voltage(name: str) -> PoolFixture:
     whose descriptor answers the hazard by them, and Ledare's check finds
     each of them exceeded; and no copy of the check's figures in Python
     finds them."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = _voltage_block(pdk)
     devices = {flat: device for flat, _, device in flat_devices(block)}
     rest = {flat: _beyond(device, "V_GS", 0.0) for flat, device in devices.items()}
@@ -427,7 +428,7 @@ def _poly(name: str) -> PoolFixture:
     and a pin of its own; and a DC state, `on`, of `_THROUGH_POLY_A` into
     its drain and out of its source, at its use's one condition, typical at
     `_CELSIUS`, so that the run carries it, as it did."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     tech = Tech(pdk)
     width = tech.layer("poly").min_width_nm
     # The drain, left of the run, and the finger's width, of which the

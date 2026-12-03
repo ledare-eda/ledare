@@ -30,7 +30,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import (
     fixture_pools,
@@ -45,7 +45,7 @@ from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.symmetry.symmetry_readings_pb2 import SymmetryReadings
 
 TARGET = "//t:inverter"
-GF180 = pdk_lib.load("gf180mcuD")
+GF180 = pdk_testing.load("gf180mcuD")
 
 # The package of the pools' targets.
 _PACKAGE = "ledare/signoff"

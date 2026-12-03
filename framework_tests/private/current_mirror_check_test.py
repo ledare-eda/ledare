@@ -24,7 +24,7 @@ from python.runfiles import runfiles
 from framework_tests.private import current_mirror_case as cases
 from ledare.layout import dummies, gds, verified
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 
@@ -42,7 +42,7 @@ def runfile(name: str) -> Path:
 
 class MirrorCheckTest(unittest.TestCase):
     def test_the_m3_variant(self) -> None:
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         case = cases.build(_FILES[0], pdk, cases.params(PDK), layer="m3")
         directory = root / "m3"
@@ -72,7 +72,7 @@ class MirrorCheckTest(unittest.TestCase):
         and the cells left out: LVS compares them, and the extraction's
         names check takes them as the layout's dummies, as the Python
         extraction took the dummies that it was given (commit edb42b9aa)."""
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         # The unity-ratio mirror with a dummy at each end of its row, as the
         # block's ratio1 variant draws it on sky130A.

@@ -1160,9 +1160,9 @@ def _block_layout_impl(ctx):
     # against across the axis alone (fill_mirrored.proto), consumed only by
     # sign-off so a failure there never blocks the filled GDS.
     fill_removed = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_removed.binpb")
-    _fill(ctx, pdk, drawn, fill_removed)
+    _fill(ctx, pdk_info, drawn, fill_removed)
     fill_mirrored = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_mirrored.binpb")
-    _fill_mirrored(ctx, pdk, drawn, fill_mirrored)
+    _fill_mirrored(ctx, pdk_info, drawn, fill_mirrored)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
@@ -1264,7 +1264,7 @@ def _reference_netlist(ctx, descriptor, drawn_circuit):
         progress_message = "Writing the netlist that LVS compares the layout of %{label} with",
     )
 
-def _fill(ctx, pdk, drawn, fill_removed):
+def _fill(ctx, pdk_info, drawn, fill_removed):
     """The action that fills the drawn layout with the PDK's fill.
 
     It writes the filled GDS and, beside it, `fill_removed`: what the fill
@@ -1273,6 +1273,9 @@ def _fill(ctx, pdk, drawn, fill_removed):
     """
     klayout = ctx.attr._klayout[DefaultInfo].files_to_run
     magic = ctx.attr._magic[DefaultInfo].files_to_run
+    direct_inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor]
+    if pdk_info.root != None:
+        direct_inputs.append(pdk_info.root)
     ctx.actions.run(
         executable = ctx.attr._fill[DefaultInfo].files_to_run,
         tools = [klayout, magic],
@@ -1280,20 +1283,20 @@ def _fill(ctx, pdk, drawn, fill_removed):
             "--drawn=" + drawn.path,
             "--cells=" + ctx.outputs.cells.path,
             "--circuit=" + ctx.outputs.circuit.path,
-            "--pdk=" + pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--klayout=" + klayout.executable.path,
             "--magic=" + magic.executable.path,
             "--gds=" + ctx.outputs.gds.path,
             "--removed=" + fill_removed.path,
         ],
-        inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit],
+        inputs = depset(direct_inputs, transitive = [pdk_info.fill_files]),
         outputs = [ctx.outputs.gds, fill_removed],
         use_default_shell_env = True,
         mnemonic = "LedareFill",
         progress_message = "Filling the layout of %{label} with its PDK's fill",
     )
 
-def _fill_mirrored(ctx, pdk, drawn, fill_mirrored):
+def _fill_mirrored(ctx, pdk_info, drawn, fill_mirrored):
     """Counts the top cell's own fill when mirrored across the middle.
 
     Runs in its own action (`LedareFillMirrored`), separate from `_fill` and
@@ -1306,6 +1309,9 @@ def _fill_mirrored(ctx, pdk, drawn, fill_mirrored):
     """
     klayout = ctx.attr._klayout[DefaultInfo].files_to_run
     magic = ctx.attr._magic[DefaultInfo].files_to_run
+    direct_inputs = [drawn, ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor]
+    if pdk_info.root != None:
+        direct_inputs.append(pdk_info.root)
     ctx.actions.run(
         executable = ctx.attr._fill_mirrored[DefaultInfo].files_to_run,
         tools = [klayout, magic],
@@ -1314,12 +1320,12 @@ def _fill_mirrored(ctx, pdk, drawn, fill_mirrored):
             "--filled=" + ctx.outputs.gds.path,
             "--cells=" + ctx.outputs.cells.path,
             "--circuit=" + ctx.outputs.circuit.path,
-            "--pdk=" + pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--klayout=" + klayout.executable.path,
             "--magic=" + magic.executable.path,
             "--mirrored=" + fill_mirrored.path,
         ],
-        inputs = [drawn, ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.circuit],
+        inputs = depset(direct_inputs, transitive = [pdk_info.fill_files]),
         outputs = [fill_mirrored],
         use_default_shell_env = True,
         mnemonic = "LedareFillMirrored",
@@ -1461,7 +1467,8 @@ layout_drc = rule(
 
 def _layout_signoff_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
-    answers = layout.pdk_info.answers["signoff"]
+    pdk_info = layout.pdk_info
+    answers = pdk_info.answers["signoff"]
     report = ctx.outputs.report
 
     # What the fill left out of the blocks' fill, and the counts where the
@@ -1470,6 +1477,7 @@ def _layout_signoff_impl(ctx):
     removed = [fill_removed] if fill_removed else []
     fill_mirrored = getattr(layout, "fill_mirrored", None)
     mirrored = [fill_mirrored] if fill_mirrored else []
+    bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
     single_cpu_action(
         ctx,
         runner = ctx.attr._signoff[DefaultInfo].files_to_run,
@@ -1477,11 +1485,11 @@ def _layout_signoff_impl(ctx):
             "report",
             "--cells=" + layout.cells.path,
             "--circuit=" + layout.circuit.path,
-            "--pdk=" + layout.pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--answers=" + answers.path,
             "--report=" + report.path,
         ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
-        inputs = [layout.cells, layout.circuit, answers] + removed + mirrored,
+        inputs = [layout.cells, layout.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored,
         outputs = [report],
         mnemonic = "LedareSignoff",
         progress_message = "Checking the cells of %{label} for what sign-off checks",
@@ -1495,10 +1503,8 @@ def _layout_signoff_impl(ctx):
 # SignoffReport whether or not the layout passes, without what the block
 # lists, which the test, `name_<pdk>_signoff`, reads; and the placements whose
 # fill gave way under their placers' metal, of the fill's record beside the
-# GDS, which the sign-off table lists. Its program carries
-# every PDK's descriptor, as DRC's carries every PDK's decks, and reads the
-# catalogue filled from Ledare's estimates of the checks' figures from the
-# layout's `PdkInfo.answers["signoff"]`.
+# GDS, which the sign-off table lists. The action passes the PDK's manifest,
+# descriptor, model bins and answers file (`PdkInfo.answers["signoff"]`).
 layout_signoff = rule(
     implementation = _layout_signoff_impl,
     attrs = {
@@ -1511,19 +1517,21 @@ layout_signoff = rule(
 
 def _circuit_signoff_impl(ctx):
     circuit = ctx.attr.circuit[LedareCircuitInfo]
-    answers = circuit.pdk_info.answers["signoff"]
+    pdk_info = circuit.pdk_info
+    answers = pdk_info.answers["signoff"]
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
     single_cpu_action(
         ctx,
         runner = ctx.attr._signoff[DefaultInfo].files_to_run,
         args = [
             "circuit",
             "--circuit=" + circuit.circuit.path,
-            "--pdk=" + circuit.pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--answers=" + answers.path,
             "--report=" + report.path,
         ],
-        inputs = [circuit.circuit, answers],
+        inputs = [circuit.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins,
         outputs = [report],
         mnemonic = "LedareCircuitSignoff",
         progress_message = "Checking the circuit of %{label} for what sign-off checks without a layout",
@@ -1549,10 +1557,14 @@ circuit_signoff = rule(
 
 def _layout_lvs_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk_info = layout.pdk_info
     magic = ctx.attr._magic[DefaultInfo].files_to_run
     netgen = ctx.attr._netgen[DefaultInfo].files_to_run
     report = ctx.outputs.report
     netgen_report = ctx.outputs.netgen_report
+    direct_inputs = [layout.gds, layout.spice, pdk_info.manifest, pdk_info.descriptor]
+    if pdk_info.root != None:
+        direct_inputs.append(pdk_info.root)
     ctx.actions.run(
         executable = ctx.attr._lvs[DefaultInfo].files_to_run,
         tools = [magic, netgen],
@@ -1560,13 +1572,13 @@ def _layout_lvs_impl(ctx):
             "report",
             "--gds=" + layout.gds.path,
             "--spice=" + layout.spice.path,
-            "--pdk=" + layout.pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--magic=" + magic.executable.path,
             "--netgen=" + netgen.executable.path,
             "--report=" + report.path,
             "--netgen_report=" + netgen_report.path,
         ],
-        inputs = [layout.gds, layout.spice],
+        inputs = depset(direct_inputs, transitive = [pdk_info.physical_verification]),
         outputs = [report, netgen_report],
         use_default_shell_env = True,
         mnemonic = "LedareLvs",
@@ -1582,9 +1594,8 @@ def _layout_lvs_impl(ctx):
 
 # LVS of a layout against its schematic, `name_<pdk>_lvs_report` (LVS's
 # program, ledare/signoff/lvs/lvs_main.rs): a build action rather than a
-# test, so that the spec check after layout can depend on its report. Its
-# program carries the files of the PDKs that its tools read, every PDK's, so
-# it needs none of its process's.
+# test, so that the spec check after layout can depend on its report. The
+# action passes the PDK's manifest, descriptor and physical-verification files.
 layout_lvs = rule(
     implementation = _layout_lvs_impl,
     attrs = {
@@ -1600,8 +1611,12 @@ layout_lvs = rule(
 
 def _layout_extraction_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk_info = layout.pdk_info
     magic = ctx.attr._magic[DefaultInfo].files_to_run
     extracted = ctx.outputs.extracted
+    direct_inputs = [layout.gds, layout.cells, layout.circuit, pdk_info.manifest, pdk_info.descriptor]
+    if pdk_info.root != None:
+        direct_inputs.append(pdk_info.root)
     ctx.actions.run(
         executable = ctx.attr._extract[DefaultInfo].files_to_run,
         tools = [magic],
@@ -1609,11 +1624,11 @@ def _layout_extraction_impl(ctx):
             "--gds=" + layout.gds.path,
             "--cells=" + layout.cells.path,
             "--circuit=" + layout.circuit.path,
-            "--pdk=" + layout.pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--magic=" + magic.executable.path,
             "--out=" + extracted.path,
         ],
-        inputs = [layout.gds, layout.cells, layout.circuit],
+        inputs = depset(direct_inputs, transitive = [pdk_info.physical_verification]),
         outputs = [extracted],
         use_default_shell_env = True,
         mnemonic = "LedareExtract",

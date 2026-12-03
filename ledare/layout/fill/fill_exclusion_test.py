@@ -46,13 +46,13 @@ from ledare.layout.stick.cases import capacitors
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
-GF = pdk_lib.load("gf180mcuD")
+GF = pdk_testing.load("gf180mcuD")
 NDMY = GF.descriptor.layout.fill_exclusion
 (PMNDMY,) = GF.descriptor.layout.stated_fill_exclusions
 WHY = "its parasitics would change"
@@ -329,7 +329,7 @@ def _place_script(
 def _drawn_cached(
     pdk_name: str, transistor: bool, rotation: int
 ) -> tuple[_PlacedCase, tuple[Rect, Rect, Rect]]:
-    pdk = pdk_lib.load(pdk_name)
+    pdk = pdk_testing.load(pdk_name)
     block = _parts(pdk, transistor=transistor)
     turned = f', turned = {{"C1": {rotation}}}' if rotation else ""
     case, areas = _place_script(
@@ -715,7 +715,7 @@ class DrawnTest(unittest.TestCase):
         """On a PDK whose exclusions cover the stated areas alone, as
         SKY130's waffle drops, each covers a statement's area, and nothing
         covers a capacitor that no statement names."""
-        sky = pdk_lib.load("sky130A")
+        sky = pdk_testing.load("sky130A")
         rules = sky.descriptor.layout
         self.assertEqual(rules.fill_exclusion, "")
         self.assertEqual(len(rules.stated_fill_exclusions), 7)

@@ -98,22 +98,17 @@ rust_test(
 )
 
 # The layout's fill action (ledare/layout/layout.bzl): the PDK's fill of a
-# drawn layout. It carries every PDK's fill generator and descriptor's file,
-# as LVS's program carries every PDK's Magic files, but no Python.
+# drawn layout. Its action passes the PDK's manifest and fill files as inputs.
 rust_binary(
     name = "fill_program",
     srcs = ["fill_main.rs"],
-    data = [
-        "//ledare/pdk:gf180mcuD_fill_files",
-        "//ledare/pdk:sky130A_fill_files",
-    ],
     edition = RUST_EDITION,
     deps = [
         ":fill_rust",
-        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
+        "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
@@ -134,18 +129,14 @@ rust_test(
 rust_binary(
     name = "fill_mirrored_program",
     srcs = ["fill_mirrored_main.rs"],
-    data = [
-        "//ledare/pdk:gf180mcuD_fill_files",
-        "//ledare/pdk:sky130A_fill_files",
-    ],
     edition = RUST_EDITION,
     deps = [
         ":fill_mirrored_rust_proto",
         ":fill_rust",
-        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
+        "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
@@ -208,7 +199,11 @@ _FILL_TEST_DATA = [
         # One thread, as every test uses one CPU unless it declares more
         # (decisions/netlists_and_simulation.md).
         args = ["--test-threads=1"],
-        data = _FILL_TEST_DATA + ["//ledare/pdk:%s_descriptor_binpb" % pdk],
+        data = _FILL_TEST_DATA + [
+            "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            "//ledare/pdk:%s_fill_files" % pdk,
+            "//pdks/%s:runfiles_manifest" % pdk,
+        ],
         edition = RUST_EDITION,
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
@@ -217,6 +212,7 @@ _FILL_TEST_DATA = [
             "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
             "MAGIC": "$(rlocationpath //third_party/magic)",
             "PDK": pdk,
+            "PDK_MANIFEST": "$(rlocationpath //pdks/%s:runfiles_manifest)" % pdk,
         },
         deps = [
             ":fill_testing_rust",
@@ -256,6 +252,8 @@ _PDK_FILL_FILES = {
         args = ["--test-threads=1"],
         data = _FILL_TEST_DATA + _PDK_FILL_FILES[pdk] + [
             "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            "//ledare/pdk:%s_fill_files" % pdk,
+            "//pdks/%s:runfiles_manifest" % pdk,
             _PDK_ROOTS[pdk],
         ],
         edition = RUST_EDITION,
@@ -265,6 +263,7 @@ _PDK_FILL_FILES = {
             "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
             "MAGIC": "$(rlocationpath //third_party/magic)",
             "PDK": pdk,
+            "PDK_MANIFEST": "$(rlocationpath //pdks/%s:runfiles_manifest)" % pdk,
             "PDK_ROOT": "$(rlocationpath %s)" % _PDK_ROOTS[pdk],
         },
         # The spaces' tests run on gf180mcuD alone: SkyWater states no
@@ -314,6 +313,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//third_party/python:protobuf",

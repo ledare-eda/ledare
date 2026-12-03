@@ -22,7 +22,7 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import (
 )
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
 from ledare import block as block_lib
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
@@ -43,7 +43,7 @@ class ClkbTest(unittest.TestCase):
     def test_clkb_s_edges_are_as_late_as_the_requirements_say(self) -> None:
         found = data_spec.found_of(bench_calls.SPEC)
         for name in STRONGARM.processes:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             params = STRONGARM.parameters(name, StrongArmParameters)
             required = STRONGARM.requirements(name, StrongArmRequirements)
             block = bench_calls.under_test(params, pdk, strongarm(params, pdk))
@@ -97,7 +97,7 @@ class ThresholdStepTest(unittest.TestCase):
         clock's period by the trapezoidal rule, as the spec measures it, and
         at a 1600th by Gear's integration, as the characterization may."""
         found = data_spec.found_of(bench_calls.SPEC)
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         params = STRONGARM.parameters(pdk.name, StrongArmParameters)
         period = value_in(
             STRONGARM.requirements(pdk.name, StrongArmRequirements).clock_period, "s"

@@ -19,6 +19,7 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Netlist, ground
 from ledare.sim import kernel, readback, session_pb2
@@ -34,7 +35,7 @@ from ledare.spec.measurements.protocol import simulation_proto
 class SessionsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.pdk = pdk_lib.load("gf180mcuD")
+        cls.pdk = pdk_testing.load("gf180mcuD")
         (condition,) = nominal.resolve(cls.pdk)
         (sample,) = _monte_carlo_conditions(condition, 1)
         core = cls.pdk.device_class("core")

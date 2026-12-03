@@ -49,6 +49,7 @@ from ledare import block as block_lib
 from ledare.layout import cell_pb2, places
 from ledare.layout.cell import from_library
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.sim.gradient import Place
 from ledare.spec import spec_report_pb2
 
@@ -137,7 +138,7 @@ def _centroids(pdk_name: str) -> dict[str, tuple[float, float]]:
     """The centroids of the low-offset cell's pair's and load's members, M1
     to M4, by name, from the cell's centre, in nm."""
     found: dict[str, list[Place]] = {name: [] for name in _MEMBERS}
-    for place in _drawn(pdk_lib.load(pdk_name)):
+    for place in _drawn(pdk_testing.load(pdk_name)):
         if place.device in found:
             found[place.device].append(place)
     return {

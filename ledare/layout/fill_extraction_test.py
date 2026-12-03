@@ -27,9 +27,9 @@ from python.runfiles import runfiles
 
 from ledare.layout import extracted_marks, extraction_check
 from ledare.layout import gds as gds_lib
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
-PDK = pdk_lib.load(sys.argv[1])
+PDK = pdk_testing.load(sys.argv[1])
 _files = runfiles.Create()
 assert _files is not None
 _magic = _files.Rlocation(sys.argv[2])

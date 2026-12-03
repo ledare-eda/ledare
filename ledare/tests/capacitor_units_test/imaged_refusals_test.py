@@ -31,7 +31,7 @@ from ledare import block, units
 from ledare.layout.drawers import script_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.tests.capacitor_units_test.units_pb2 import UnitsParameters
 
 _BLOCK = "//ledare/tests/capacitor_units_test:pair_imaged_single"
@@ -66,7 +66,7 @@ def _refusal(params: UnitsParameters, pdk: str, script: Path | None = None) -> s
         draw_program=_Files.draw,
     )
     try:
-        layout.draw(params, pdk_lib.load(pdk))
+        layout.draw(params, pdk_testing.load(pdk))
     except LayoutError as error:
         return str(error)
     raise AssertionError(f"expected refusal on {pdk} for {params}")

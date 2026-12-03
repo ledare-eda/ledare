@@ -34,6 +34,7 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
 )
 from ledare import block as block_lib
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim import kernel
 from ledare.spec import data_run, data_spec
@@ -55,7 +56,7 @@ class _Dac:
     instances, with the devices' mismatch where `sampled`."""
 
     def __init__(self, name: str, *, sampled: bool = False) -> None:
-        self.pdk = pdk_lib.load(name)
+        self.pdk = pdk_testing.load(name)
         params = CURRENT_DAC.parameters(name, CurrentDacParameters)
         self.reference = value_in(params.reference_current, "A")
         self.block: dut_pb2.BlockUnderTest = bench_calls.under_test(

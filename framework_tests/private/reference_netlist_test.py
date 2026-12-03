@@ -19,7 +19,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, dummies, turned
 from ledare.layout.cell import from_library
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
 
@@ -54,7 +54,7 @@ class ReferenceNetlistTest(unittest.TestCase):
                     dummies.netlist(
                         package,
                         by_module,
-                        pdk_lib.load(pdk_name).descriptor,
+                        pdk_testing.load(pdk_name).descriptor,
                         turned.by_module(library),
                     ),
                 )

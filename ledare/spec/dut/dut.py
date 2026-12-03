@@ -367,7 +367,7 @@ def block_under_test(
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--generator", required=True)
-    parser.add_argument("--pdk", required=True)
+    parser.add_argument("--pdk-manifest", required=True)
     parser.add_argument("--block", required=True)
     parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--requirements-file", required=True)
@@ -383,7 +383,7 @@ def main(argv: Sequence[str]) -> int:
     if bool(args.extracted) != bool(args.lvs):
         parser.error("--extracted and --lvs go together")
 
-    pdk = pdk_lib.load(args.pdk)
+    pdk = pdk_lib.from_manifest(Path(args.pdk_manifest))
     estimated = mismatch_estimates.load(pdk)
     stressed = stress_estimates.load(pdk)
     try:

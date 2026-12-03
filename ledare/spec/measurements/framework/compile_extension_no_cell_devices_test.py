@@ -22,7 +22,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -49,7 +49,7 @@ from ledare.spec.measurements.measurement_type import (
 from ledare.spec.measurements.protocol import pack
 from ledare.spec.measurements.roles_pb2 import Net
 
-_GF = pdk_lib.load("gf180mcuD")
+_GF = pdk_testing.load("gf180mcuD")
 
 
 def _bench() -> Block:
@@ -147,12 +147,14 @@ class CompileExtensionNoCellDevicesTest(unittest.TestCase):
                     ],
                 )
                 plans = program.respond(_FixedPlan(sims), requests)
-                compiled = compile_rust.compile_responses(compile_inputs, plans)
+                compiled = compile_rust.compile_responses(
+                    compile_inputs, plans, pdk=_GF
+                )
                 self.assertEqual(len(compiled.responses), 1)
                 self.assertEqual(compiled.responses[0].WhichOneof("outcome"), "planned")
                 self.assertEqual(len(compiled.responses[0].planned.simulations), 1)
 
-        # Noise with cell_devices=None fails loudly pointing to //ledare/pdk:cell_devices.
+        # Noise with cell_devices=None fails loudly when cell_devices is missing.
         ci_noise = protocol_pb2.CompileInputs(
             pdk=_GF.descriptor,
             fixtures={"bench": fixture_msg},
@@ -166,9 +168,9 @@ class CompileExtensionNoCellDevicesTest(unittest.TestCase):
             _FixedPlan((Simulation((Noise("out", "VIN", 10.0, 1e6, 10),)),)), requests
         )
         with self.assertRaisesRegex(
-            FileNotFoundError, r"gf180mcuD.*//ledare/pdk:cell_devices"
+            FileNotFoundError, r"gf180mcuD.*not in the runfiles"
         ):
-            compile_rust.compile_responses(ci_noise, plans_noise)
+            compile_rust.compile_responses(ci_noise, plans_noise, pdk=_GF)
 
         # Noise with explicit cell_devices succeeds without any runfile.
         core = _GF.device_class("core")

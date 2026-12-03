@@ -27,7 +27,7 @@ from ledare.pdk import (
     pdk_pb2,
     stress_estimates,
 )
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.signoff import programs, reports_pb2
@@ -89,7 +89,7 @@ class _Files:
         self.circuit.write_bytes(package.SerializeToString())
         self.descriptor = directory / "gf180mcuD.binpb"
         self.descriptor.write_bytes(
-            pdk_lib.load("gf180mcuD").descriptor.SerializeToString()
+            pdk_testing.load("gf180mcuD").descriptor.SerializeToString()
         )
         self.parameters = directory / "parameters.binpb"
         self.parameters.write_bytes(units.um(2).SerializeToString(deterministic=True))
@@ -112,7 +112,9 @@ class _Files:
             f"--requirements-file={self.requirements}",
             *(
                 f"--stress-coefficients={path}"
-                for path in stress_estimates.coefficient_files("gf180mcuD")
+                for path in stress_estimates.coefficient_files(
+                    pdk_testing.load("gf180mcuD")
+                )
             ),
         ]
 
@@ -187,7 +189,7 @@ class CommandTest(unittest.TestCase):
                 "cells": self.files.cells,
                 "circuit": self.files.circuit,
                 "descriptor": descriptor
-                or pdk_lib.load("gf180mcuD").descriptor.SerializeToString(),
+                or pdk_testing.load("gf180mcuD").descriptor.SerializeToString(),
                 "answers": Path(answers_files.path("gf180mcuD", "electromigration")),
                 "readings": read,
             },
@@ -281,7 +283,7 @@ class CommandTest(unittest.TestCase):
         with tech.py's TechError in the rules' words, as main.py's `Tech`
         raised it."""
         descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
+        descriptor.CopyFrom(pdk_testing.load("gf180mcuD").descriptor)
         descriptor.ClearField("layout")
         with self.assertRaisesRegex(
             TechError, "^gf180mcuD's descriptor has no layout rules$"
@@ -384,7 +386,7 @@ class PlannedLimitsTest(unittest.TestCase):
         return out
 
     def test_the_column_as_the_block_takes_it(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         directory = Path(tempfile.mkdtemp())
         for overridden, share in (
             ({}, 0.374),

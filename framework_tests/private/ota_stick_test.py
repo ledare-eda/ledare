@@ -54,7 +54,7 @@ from blocks.ota.ota_pb2 import OtaParameters
 from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 OTA = block_lib.load("//blocks/ota:ota")
 ota = OTA.generator
@@ -125,7 +125,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(variant: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """The block's `variant` drawn from its diagram on `pdk`."""
-    return _layout().draw(params(variant, pdk), pdks.load(pdk))
+    return _layout().draw(params(variant, pdk), pdk_testing.load(pdk))
 
 
 class OtaRowsTest(unittest.TestCase):
@@ -175,7 +175,7 @@ class OtaSymmetryTest(unittest.TestCase):
             with self.subTest(kept=kept):
                 with self.assertRaises(diagram.DiagramError) as raised:
                     _layout(_changed(removed, "")).draw(
-                        params("ota", "gf180mcuD"), pdks.load("gf180mcuD")
+                        params("ota", "gf180mcuD"), pdk_testing.load("gf180mcuD")
                     )
                 self.assertEqual(raised.exception.stage, "declarations")
                 self.assertIn(
@@ -206,7 +206,9 @@ class OtaTechniquesTest(unittest.TestCase):
             + '                vss_col := column("vss", to = ["top", "bottom"]),\n',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout(moved).draw(params("ota", "gf180mcuD"), pdks.load("gf180mcuD"))
+            _layout(moved).draw(
+                params("ota", "gf180mcuD"), pdk_testing.load("gf180mcuD")
+            )
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertIn(
             '`vss_col` on "vss" stands within the rows\' ends over the bands '
@@ -248,7 +250,7 @@ class OtaNamesTest(unittest.TestCase):
         layout = _layout(relabelled)
         for variant, pdk in _cases():
             with self.subTest(variant=variant, pdk=pdk):
-                drawn = layout.draw(params(variant, pdk), pdks.load(pdk))
+                drawn = layout.draw(params(variant, pdk), pdk_testing.load(pdk))
                 self.assertEqual(
                     drawn.cell.fingerprint(), _drawn(variant, pdk).cell.fingerprint()
                 )

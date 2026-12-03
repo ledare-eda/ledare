@@ -26,6 +26,7 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.sim.compile.subcircuits import subcircuits
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -175,7 +176,7 @@ def _written(descriptor: pdk_pb2.Pdk) -> dict[str, set[str]]:
 class InstanceParametersTest(unittest.TestCase):
     def test_each_written_parameter_is_declared(self) -> None:
         for name in _PDKS:
-            loaded = pdk_lib.load(name)
+            loaded = pdk_testing.load(name)
             descriptor = loaded.descriptor
             self.assertEqual(
                 descriptor.simulation.mosfet_form, descriptor.simulation.SUBCIRCUIT
@@ -197,11 +198,11 @@ class InstanceParametersTest(unittest.TestCase):
         # A descriptor that names the capacitor's parallel count as one that
         # its subcircuit doesn't declare: ngspice would ignore it.
         descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(pdk_lib.load("sky130A").descriptor)
+        descriptor.CopyFrom(pdk_testing.load("sky130A").descriptor)
         descriptor.capacitor_classes[0].spice.parallel = "multiplier"
         cell = descriptor.capacitor_classes[0].cell.lower()
         self.assertIn("multiplier", _written(descriptor)[cell])
-        declared = _declared(pdk_lib.root(pdk_lib.load("sky130A")), "sky130A")
+        declared = _declared(pdk_lib.root(pdk_testing.load("sky130A")), "sky130A")
         self.assertNotIn("multiplier", declared[cell])
 
 

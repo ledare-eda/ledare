@@ -37,6 +37,7 @@ from python.runfiles import runfiles
 from ledare.layout import extraction_check
 from ledare.layout.fill import fill_removed_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import report_pb2
 from ledare.signoff.drc import drc_check
 
@@ -432,7 +433,7 @@ def _fill_layer(pdk: pdk_lib.Pdk) -> tuple[int, int]:
 
 class CrossedTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(_Files.pdk)
+        self.pdk = pdk_testing.load(_Files.pdk)
         self.removed = fill_removed_pb2.FillRemoved.FromString(
             _Files.fill_removed.read_bytes()
         )

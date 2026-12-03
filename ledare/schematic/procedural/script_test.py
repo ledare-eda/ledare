@@ -15,7 +15,7 @@ from typing import Any, cast
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.procedural import procedural_test_pb2
 from ledare.schematic.procedural.script import ScriptError, ScriptGenerator
@@ -87,7 +87,7 @@ def _script(
 
 class ScriptGeneratorTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.parameters = _parameters()
 
     def test_the_children_are_built_at_their_fields(self) -> None:

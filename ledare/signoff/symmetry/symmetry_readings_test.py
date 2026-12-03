@@ -27,7 +27,7 @@ from typing import Any
 from ledare.circuit import circuit_pb2
 from ledare.circuit.external_spice import SpiceError, parse, vocabulary
 from ledare.circuit.symmetry import SymmetryError
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import fresh_processes
 from ledare.signoff.symmetry import mirror, symmetry_program
 from ledare.signoff.symmetry.symmetry_readings import (
@@ -45,7 +45,7 @@ from ledare.signoff.symmetry.symmetry_readings_pb2 import (
 from ledare.spec import spec as spec_lib
 from ledare.spec.spec import Spec
 
-GF180 = pdk_lib.load("gf180mcuD")
+GF180 = pdk_testing.load("gf180mcuD")
 
 # As Magic extracts a block on gf180mcuD: comments before the subcircuit, a
 # `.subckt` card on two lines, cards with end comments and a comment between

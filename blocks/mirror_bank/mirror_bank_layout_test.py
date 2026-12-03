@@ -37,7 +37,7 @@ from ledare.layout import cell_pb2, fingers
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 MIRROR_BANK = block_lib.load("//blocks/mirror_bank:mirror_bank")
 mirror_bank = MIRROR_BANK.generator
@@ -161,7 +161,7 @@ class BankLayoutTest(unittest.TestCase):
                 p = params(name)
                 p.unit.fingers = 4
                 with self.assertRaises(diagram.DiagramError) as raised:
-                    _Files.layout.draw(p, pdks.load(name))
+                    _Files.layout.draw(p, pdk_testing.load(name))
                 self.assertEqual(raised.exception.stage, "declarations")
                 self.assertRegex(
                     str(raised.exception),

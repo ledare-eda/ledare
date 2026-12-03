@@ -74,7 +74,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick import drawer_fixtures as diagrams
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
@@ -172,7 +172,7 @@ def _script(
 
 
 def _gf180() -> Pdk:
-    return pdk_lib.load("gf180mcuD")
+    return pdk_testing.load("gf180mcuD")
 
 
 class DiagramDrawerTest(unittest.TestCase):
@@ -844,7 +844,7 @@ class DrawerRowsTest(unittest.TestCase):
             _diagram("nested_dropped", pdks=both), subcell_depth=2
         )
         for name in both:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             with (
                 self.subTest(pdk=name),
                 rows_parity.held(self, _Files.place_rows) as held,
@@ -876,7 +876,7 @@ class DrawerRowsTest(unittest.TestCase):
         # the refusal's kind, never its words.
         both = ("gf180mcuD", "sky130A")
         for name in both:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             with (
                 self.subTest(pdk=name),
                 rows_parity.held(self, _Files.place_rows) as held,
@@ -1239,7 +1239,7 @@ def _fixture_drawn(
     """The expansion's fixture `name`.stk drawn by the drawing program as a
     drawer draws it in a tool's process (`drawn_by_program`), its block
     `block` on `pdk_name`, given the cells `children`, and finished."""
-    pdk = pdk_lib.load(pdk_name)
+    pdk = pdk_testing.load(pdk_name)
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         parameters = diagram.parameters_of(
@@ -1276,7 +1276,7 @@ class FixturesDrawnTest(unittest.TestCase):
         # rail, whose piece between two columns is the pin.
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                block = _strap_pins(pdk_lib.load(name))
+                block = _strap_pins(pdk_testing.load(name))
                 cell = _fixture_drawn("strap_pins_drawn", block, name).cell
                 pinned = {pin.net for pin in cell.pins}
                 self.assertEqual(pinned, {"outp", "cb", "mid", "x", "vss"})
@@ -1291,7 +1291,7 @@ class FixturesDrawnTest(unittest.TestCase):
         # pin from edge to edge.
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                block = _pass_through(pdk_lib.load(name))
+                block = _pass_through(pdk_testing.load(name))
                 cell = _fixture_drawn("pass_through_drawn", block, name).cell
                 self.assertEqual({pin.net for pin in cell.pins}, {"x", "thru", "vss"})
                 # The pass-through's pin runs from the cell's top edge to its
@@ -1322,7 +1322,7 @@ class FixturesDrawnTest(unittest.TestCase):
                 ),
             ):
                 _fixture_drawn(
-                    "pass_through_unpinned", _pass_through(pdk_lib.load(name)), name
+                    "pass_through_unpinned", _pass_through(pdk_testing.load(name)), name
                 )
 
 
@@ -1402,7 +1402,7 @@ def _expansion_drawn(
     stick = diagram.Diagram(
         path, _Files.expansion_descriptors, ("gf180mcuD", "sky130A"), label
     )
-    pdk = pdk_lib.load(pdk_name)
+    pdk = pdk_testing.load(pdk_name)
     if edits is None:
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
@@ -1571,7 +1571,7 @@ class CellsDrawnTest(unittest.TestCase):
                 area.rect.y1 = max(r.y1 for r in rects)
         text = _with(_DAC, 'exclude_fill(arrays, why = "the arrays keep the fill out")')
         cell = _dac_drawn(text, libraries, block).cell
-        rules = pdk_lib.load("gf180mcuD").descriptor.layout
+        rules = pdk_testing.load("gf180mcuD").descriptor.layout
         # Each array's stated area, its first stated fill exclusion's shapes,
         # where the parent places it.
         areas = [
@@ -1794,7 +1794,7 @@ class StrapsDrawnTest(unittest.TestCase):
         # width, 280 nm from the wide strap and 140 nm from the other, and
         # the wide strap 140 nm further, the wide space's excess over the
         # least.
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         least, wide = tech.space("m2"), tech.wide_space("m2", 3000)
         self.assertEqual((least, wide, tech.wide_space("m2", 2990)), (140, 280, 0))
         gaps: dict[int, int] = {}
@@ -1803,7 +1803,7 @@ class StrapsDrawnTest(unittest.TestCase):
                 found, before = _before_finish(
                     lambda: _fixture_drawn(
                         f"strap_wide_{width}",
-                        _strap_wide(pdk_lib.load("sky130A")),
+                        _strap_wide(pdk_testing.load("sky130A")),
                         "sky130A",
                     )
                 )
@@ -1836,7 +1836,7 @@ class StrapsDrawnTest(unittest.TestCase):
         expansion_e1_tests.rs, `check_span_case`)."""
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 block = case.block(pdk)
                 inner, before = _before_finish(
                     lambda: _fixture_drawn(case.child, block, name)

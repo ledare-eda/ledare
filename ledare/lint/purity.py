@@ -121,6 +121,10 @@ FORBIDDEN_IMPORTS = {
     ("ledare.pdk.pdk", "root"): "reading PDK files",
     ("ledare.pdk.pdk", "models_root"): "reading PDK files",
     ("ledare.pdk.pdk", "mismatch_root"): "reading PDK files",
+    ("ledare.pdk.pdk", "cell_devices_path"): "reading PDK files",
+    ("ledare.pdk.pdk", "from_manifest"): "loading PDKs (the framework passes one in)",
+    ("ledare.pdk.pdk", "manifest_of"): "reading PDK files",
+    ("ledare.pdk.pdk", "resolve"): "reading PDK files",
     ("ledare.pdk.pdk", "load"): "loading PDKs (the framework passes one in)",
 }
 
@@ -336,6 +340,10 @@ FORBIDDEN_MODULE_ATTRIBUTES = {
     "numpy": {"load": "file I/O", "save": "file I/O"},
     "ledare.pdk.pdk": {
         "load": "loading PDKs (the framework passes one in)",
+        "from_manifest": "loading PDKs (the framework passes one in)",
+        "manifest_of": "reading PDK files",
+        "resolve": "reading PDK files",
+        "cell_devices_path": "reading PDK files",
         "root": "reading PDK files",
         "models_root": "reading PDK files",
         "mismatch_root": "reading PDK files",

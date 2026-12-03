@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import SpeedCritical
 from ledare.schematic.parts import Mosfet
 from ledare.schematic.schematic import Block, Netlist, clock, ground, no_connect, out
@@ -64,7 +65,7 @@ def _circuit(package: circuit_pb2.Package, pdk: pdk_lib.Pdk) -> Fixture:
 
 def _counted(count: int, stated: bool = True, **part: int) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block = _gates(pdk, count, stated=stated, part=_nmos(pdk, **part))
         return _circuit(block.package, pdk)
 
@@ -76,7 +77,7 @@ def _loads(name: str) -> Fixture:
     capacitor on it, a MOSFET whose gate and drain are both on it, and the
     gates that the resistor, R1, or a conducting channel, M4's, carry it on
     to, M2's and M5's."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     netlist = Netlist()
     netlist.add("M1", _nmos(pdk), d="o1", g="clk", s="vss", b="vss")
     netlist.add("M2", _nmos(pdk), d="clk", g="o1", s="vss", b="vss")
@@ -111,14 +112,14 @@ def _middle(pdk: pdk_lib.Pdk) -> Block:
 
 
 def _middle_case(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     return _circuit(_middle(pdk).package, pdk)
 
 
 def _parent(name: str) -> Fixture:
     """`middle` placed in a block that states the net that it joins to its
     clock, through a block that states nothing itself."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     top = Netlist()
     top.add("X3", _middle(pdk), clk="ck", vss="vss")
     top.add_intents(SpeedCritical("ck"))
@@ -128,7 +129,7 @@ def _parent(name: str) -> Fixture:
 def _own_statement(name: str) -> Fixture:
     """A child that states its clock, of 4 gates, placed in a parent whose
     net drives a gate of its own too."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child = _gates(pdk, 4, name="child")
     netlist = Netlist()
     outputs = {f"o{k}": no_connect(f"o{k}") for k in range(1, 5)}
@@ -139,7 +140,7 @@ def _own_statement(name: str) -> Fixture:
 
 def _spice(name: str) -> Fixture:
     """A parent whose stated net drives a child of SPICE text."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child = _gates(pdk, 2, stated=False, name="child")
     netlist = Netlist()
     netlist.add(

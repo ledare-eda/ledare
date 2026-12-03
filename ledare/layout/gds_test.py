@@ -37,7 +37,7 @@ from ledare.layout import _core, cell_pb2, gds, names
 from ledare.layout.cell import Cell, Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 # A GDS rectangle: layer, datatype and corners in nm.
 _Box = tuple[int, int, int, int, int, int]
@@ -293,7 +293,7 @@ def _bytes(top: Cell, tech: Tech) -> bytes:
 
 class WriteTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.tech = Tech(pdk_lib.load("sky130A"))
+        self.tech = Tech(pdk_testing.load("sky130A"))
         self.child = _child()
         self.top = _top(self.child)
         self.path = Path(tempfile.mkdtemp()) / "top.gds"
@@ -717,7 +717,7 @@ class RelaxedStripTest(unittest.TestCase):
         return cell
 
     def test_a_nets_strips_and_lines_are_written_as_their_union(self) -> None:
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         cell = self.relaxed()
         path = Path(tempfile.mkdtemp()) / "relaxed.gds"
         gds.write(cell, tech, path)
@@ -753,7 +753,7 @@ class RelaxedStripTest(unittest.TestCase):
 
 class ExternalTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.tech = Tech(pdk_lib.load("sky130A"))
+        self.tech = Tech(pdk_testing.load("sky130A"))
 
     @staticmethod
     def top(*cells: Cell) -> Cell:
@@ -1346,8 +1346,8 @@ class GdstkTest(unittest.TestCase):
             self.assertEqual(at, [len(cell.polygons), len(theirs.polygons)], name)
 
     def test_the_cells_here(self) -> None:
-        sky = Tech(pdk_lib.load("sky130A"))
-        gf = Tech(pdk_lib.load("gf180mcuD"))
+        sky = Tech(pdk_testing.load("sky130A"))
+        gf = Tech(pdk_testing.load("gf180mcuD"))
         top = _top(_child())
         plain = self.ours(top, sky)
         relaxed = RelaxedStripTest.relaxed()
@@ -1360,7 +1360,7 @@ class GdstkTest(unittest.TestCase):
 
     def test_random_cells(self) -> None:
         for pdk in ("sky130A", "gf180mcuD"):
-            tech = Tech(pdk_lib.load(pdk))
+            tech = Tech(pdk_testing.load(pdk))
             for seed in range(60):
                 with self.subTest(pdk=pdk, seed=seed):
                     top = _random_cells(random.Random(seed), tech, relaxed=False)
@@ -1374,7 +1374,7 @@ class GdstkTest(unittest.TestCase):
         self.assert_written()
 
     def test_cells_drawn_elsewhere(self) -> None:
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         pin = Pin("p", "m1", Rect(0, 0, 500, 500))
         external = Cell.from_gds("ext", _external_gds("ext", "ext_sub"), [pin])
         top = ExternalTest.top(external, _child())
@@ -1390,7 +1390,7 @@ class GdstkTest(unittest.TestCase):
         1 nm, which gdstk kept, and at other units, which it scaled and
         rounded: 0.1 nm, 10 nm, 5 nm, 0.25 nm, 1 um, and units of 56 bits
         of fraction at random, near 1 nm and 0.1 nm."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         rng = random.Random(23)
         units = [_real(m) for m in (1e-9, 1e-10, 1e-8, 5e-9, 2.5e-10, 1e-6)]
         cases = [(unit, seed) for unit in units for seed in range(30)]
@@ -1411,7 +1411,7 @@ class GdstkTest(unittest.TestCase):
         """An array along its axes, its end points gdstk's `origin + count *
         pitch`, rounded, which differ from each end scaled alone by a nm in
         these, at 0.1 nm and 0.25 nm."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         cases = {
             1e-10: [
                 (2, -38111, -15885, -1589),
@@ -1456,7 +1456,7 @@ class GdstkTest(unittest.TestCase):
         extensions, and of a step of one database unit, which its tolerance
         dropped; and an array at gdstk's cutoff of `|abs(dot) - 1| <
         1e-12`, which it kept, beside one past it."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
 
         def path(kind: int, *spine: tuple[int, int]) -> bytes:
             records = (
@@ -1501,7 +1501,7 @@ class GdstkTest(unittest.TestCase):
         the origin: the format's vectors, ((100 - 10)/2, (0 - 20)/2) and
         ((0 - 10)/2, (100 - 20)/2), its last placement at (50, 50), where
         gdstk took them along the axes and put it at (55, 60)."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         array = (
             _record(0x0B, 0)
             + _string(0x12, b"sub")
@@ -1529,7 +1529,7 @@ class GdstkTest(unittest.TestCase):
     def test_a_name_is_its_last_structures(self) -> None:
         """Two structures of one name in a file: the last is the cell's, as
         gdstk took it."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         data = _gds_file(
             _real(1e-9),
             [
@@ -1550,7 +1550,7 @@ class GdstkTest(unittest.TestCase):
         in other bytes, gdstk's of the crate's file, and finds a moved
         point, a property, a label's angle, a placement of an array and two
         shapes' properties exchanged."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         label = (
             _record(0x0C, 0)
             + _record(0x0D, 2, struct.pack(">h", 5))
@@ -1625,7 +1625,7 @@ class GdstkTest(unittest.TestCase):
         """A comb's union, of some 400 vertices: one polygon in `library`,
         as gdstk held it, and pieces of 199 vertices at most in the file, as
         gdstk cut it, covering what gdstk's covered."""
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         comb = Cell("comb")
         comb.add("m1", Rect(0, 0, 20_000, 280), "a")
         for k in range(100):
@@ -1669,7 +1669,7 @@ class GdstkTest(unittest.TestCase):
         library.write_gds(str(path))
         data = path.read_bytes()
         self.assertIn(b"AB\0\0", data)
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         top = ExternalTest.top(Cell.from_gds("ext", data, []))
         written = self.ours(top, tech)
         if X86:
@@ -1682,7 +1682,7 @@ class GdstkTest(unittest.TestCase):
         """A GDS at 1 nm holds coordinates of 32 bits: past them, a cell
         is refused, in `write` and in `library`, where gdstk wrote the low
         32 bits, elsewhere, and its library held them."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         words = (
             "far: a shape on m1 at 2147483648 nm, past the 32 bits that a GDS "
             "coordinate holds"
@@ -1706,7 +1706,7 @@ class GdstkTest(unittest.TestCase):
         """A rectangle of another net, under a union on its layer: a file
         without it covers the same region on that layer, and is still
         found to differ, as each record is held in its order."""
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
 
         def cell(under: bool) -> Cell:
             drawn = Cell("under")
@@ -1729,7 +1729,7 @@ class GdstkTest(unittest.TestCase):
         that cover it, its every other record as written, is found to
         differ by that rectangle: each ordinary shape is one polygon, held
         to its box, where an oracle of regions alone took the halves."""
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         whole = Cell("split")
         whole.add("m1", Rect(0, 0, 2000, 2000), "a", relaxed_strip=True)
         whole.add("m2", Rect(0, 0, 1000, 1000), "b")
@@ -1767,7 +1767,7 @@ class GdstkTest(unittest.TestCase):
         """20,000 cells, each placing the next, written by `_core.gds_file`
         on a thread of a 128 KiB stack: the crate walks the hierarchy with
         a stack of its own, not a call for each level."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         depth = 20_000
         library = cell_pb2.Library(top="c0", pdk="sky130A")
         for k in range(depth):
@@ -1796,7 +1796,7 @@ class GdstkTest(unittest.TestCase):
     def test_refusals(self) -> None:
         """What `_core.gds_file` refuses before reading anything: values
         of other types than gds.py gives it."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         cells = _child().library("sky130A")
         bad = cast(Any, bytearray(cells.SerializeToString()))
         with self.assertRaisesRegex(TypeError, "library must be bytes, not bytearray"):

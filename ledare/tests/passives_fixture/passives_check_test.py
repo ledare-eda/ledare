@@ -15,6 +15,7 @@ Usage: passives_check_test.py --pdk=<pdk> --magic=<rlocation>
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import re
 import sys
@@ -43,6 +44,7 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
@@ -111,7 +113,7 @@ def _sizes(line: str) -> dict[str, float]:
 
 class PassivesCheckTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(_Files.pdk)
+        self.pdk = pdk_testing.load(_Files.pdk)
         self.magic = _Files.magic
         self.netgen = _Files.netgen
         outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
@@ -829,7 +831,7 @@ class PassivesCheckTest(unittest.TestCase):
         descriptor.CopyFrom(self.pdk.descriptor)
         for c in descriptor.resistor_classes:
             c.heads_in_model = False
-        return pdk_lib.Pdk(descriptor)
+        return dataclasses.replace(self.pdk, descriptor=descriptor)
 
     def _head_ohms(self, resistor_class: str = "poly_high") -> float:
         """A head's share of the model's end resistance, which is both
@@ -891,7 +893,9 @@ class PassivesCheckTest(unittest.TestCase):
             added.CopyFrom(c)
             added.name, added.cell = f"{c.name}_other", other
             c.heads_in_model = False
-        spice = self._extract_resistor(pdk_lib.Pdk(descriptor), "other_device", False)
+        spice = self._extract_resistor(
+            dataclasses.replace(self.pdk, descriptor=descriptor), "other_device", False
+        )
         for end, ohms in self._end_networks(spice).items():
             self.assertGreater(ohms, self._head_bound(), end)
 

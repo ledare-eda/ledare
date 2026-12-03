@@ -15,6 +15,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 
 # Round numbers: cuts 60 nm with 70 nm between them (a pitch of 130),
 # enclosed by "m1" by 10 on the sides and 30 at the ends.
@@ -143,7 +144,7 @@ class ViaTest(unittest.TestCase):
     """Via stacks on the real PDKs."""
 
     def setUp(self) -> None:
-        self.techs = [Tech(pdk_lib.load(name)) for name in ("gf180mcuD", "sky130A")]
+        self.techs = [Tech(pdk_testing.load(name)) for name in ("gf180mcuD", "sky130A")]
 
     def _check_stack(self, tech: Tech, shapes: list[Shape], x: int, y: int) -> None:
         """Every cut is centred on (x, y), and every pad encloses the cuts
@@ -229,7 +230,7 @@ class ViaTest(unittest.TestCase):
                 self.assertEqual(turned["m2"], pads["m2"])
 
     def test_landed_pads_skip_the_minimum_area(self) -> None:
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         landed = primitives.via(tech, "m1", "m2", 0, 0, "n", landed=("m1",))
         pads = {s.layer: s.rect for s in landed if not tech.is_cut(s.layer)}
         # GF180MCU's "m1" around a via is 260 x 380 nm, under M1.3's area.
@@ -265,7 +266,7 @@ class MatchedViaTest(unittest.TestCase):
     """A first via above a matched device's metal, whose pads enclose its
     cuts by gf180mcuD's figure, 0.12 um by m1 and by m2 (`around`)."""
 
-    tech = Tech(pdk_lib.load("gf180mcuD"))
+    tech = Tech(pdk_testing.load("gf180mcuD"))
     around = {"via1": {"m1": 120, "m2": 120}}
 
     def test_each_pad_encloses_the_cut_by_the_figure(self) -> None:
@@ -311,7 +312,7 @@ class PdkArraysTest(unittest.TestCase):
     def test_a_via_fills_a_region_with_cuts(self) -> None:
         for pdk, count, pitch in (("gf180mcuD", 16, 620), ("sky130A", 36, 400)):
             with self.subTest(pdk=pdk):
-                tech = Tech(pdk_lib.load(pdk))
+                tech = Tech(pdk_testing.load(pdk))
                 region = Rect(-1200, -1200, 1200, 1200)
                 shapes = primitives.via(
                     tech, "m2", "m3", 0, 0, "n", regions={"via2": region}
@@ -326,7 +327,7 @@ class PdkArraysTest(unittest.TestCase):
                 self.assertEqual(len([s for s in single if s.layer == "via2"]), 1)
 
     def test_a_small_array_keeps_the_least_space(self) -> None:
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         cuts = primitives.cuts(tech, "via2", Rect(0, 0, 1300, 1300), "n")
         # 3 x 3 at V2.2a's 0.26 um: no array of 4 x 4 or more.
         self.assertEqual(len(cuts), 9)

@@ -297,6 +297,7 @@ py_library(
         "//ledare/signoff:flat_devices",
         "//ledare/spec",
         "@pypi//numpy",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -430,6 +431,7 @@ py_test(
         "//ledare/pdk:sky130A_estimated_hot_carriers",
         "//ledare/pdk:sky130A_estimated_hot_carriers_current",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:channel_values",
@@ -547,6 +549,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/signoff:channel_values",
         "//ledare/signoff:channels_py_pb2",
         "//ledare/signoff:fixture_pools",
