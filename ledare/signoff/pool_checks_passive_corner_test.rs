@@ -12,14 +12,19 @@
 //! chosen by the temperature, the voltage check's by the supply, the
 //! high-voltage well check's conditions by the supply's scale.
 //!
-//! Held of the Rust sources of every check's package and of what they share
-//! in ledare/signoff (`CHECK_SOURCES`, each source's path in the runfiles,
-//! which BUILD.bazel gives), but their tests': a source that names a
-//! passive corner, `passive_corner` or `PASSIVE_CORNER`, is the readings'
-//! (readings.rs), which records a condition's and describes it for people,
-//! as many times as `NAMED` says. A check that came to read one fails here,
-//! so that whoever makes it says there how a pool's groups still hold, or
-//! stops them.
+//! Each check's behavior is held so first: its program, on a fixture at one
+//! condition relabelled to each passive corner, writes one report
+//! (passive_corner_testing.rs; pool_checks_passive_corners_test.rs and the
+//! electromigration, diode bias and hot carrier checks' packages'
+//! `passive_corners_test`). This is a second line, of their text: of the
+//! Rust sources of every check's package and of what they share in
+//! ledare/signoff (`CHECK_SOURCES`, each source's path in the runfiles,
+//! which BUILD.bazel gives), but their tests' and what the tests share
+//! (`_testing.rs`), a source that names a passive corner, `passive_corner`
+//! or `PASSIVE_CORNER`, is the readings' (readings.rs), which records a
+//! condition's and describes it for people, as many times as `NAMED` says.
+//! A check that came to read one fails here, so that whoever makes it says
+//! there how a pool's groups still hold, or stops them.
 
 use std::collections::BTreeMap;
 
@@ -39,7 +44,10 @@ fn no_pool_check_reads_a_passive_corner() {
     let mut read = 0;
     let mut found = BTreeMap::new();
     for location in given.split_whitespace() {
-        if location.ends_with("_tests.rs") || location.ends_with("_test.rs") {
+        if ["_tests.rs", "_test.rs", "_testing.rs"]
+            .iter()
+            .any(|test| location.ends_with(test))
+        {
             continue;
         }
         let path = runfiles

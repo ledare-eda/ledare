@@ -10,12 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::{MessageField, MessageName};
 use circuit_rust_proto::ledare::{Device, Package, PdkResistor, device, module};
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
+use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_measure::identity::PoolIdentity;
 use signoff_measure::identity::pool_identity::Kind;
-use signoff_prepared::{Cells, Fault, Measurement, Next, Simulation, Start, plan_stage};
+use signoff_prepared::{Cells, Fault, Measurement, Next, Simulation, Stage, Start, plan_stage};
 use signoff_readings::{Class, Condition, Raised};
 use spec_decode::results::Results;
 use spec_fixtures::compile;
@@ -26,7 +27,7 @@ use super::{
 };
 use crate::channels_plan;
 use crate::em_plan::{self, Electromigration, conditions};
-use crate::pools_testing::{Fixed, gf180, given, lifetime};
+use crate::pools_testing::{Fixed, gf180, gf180_without, given, lifetime};
 use crate::testing::{fed, mirror};
 use signoff_measure::transform::held_devices;
 use sim_compile::deck;
@@ -295,7 +296,7 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let at = use_of(&hooks);
     assert_eq!(at.len(), 25);
-    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180()).expect("the catalog");
+    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
     assert_eq!(pooled.logical, em_plan::catalog(Some(&hooks), &at));
     assert_eq!((pooled.logical.len(), pooled.stored.len()), (50, 10));
     assert_eq!(pooled.ids(), (0..10).map(stored_id).collect::<Vec<_>>());
@@ -319,8 +320,7 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
             assert_eq!(kept(&entry.condition), kept(&own.condition));
         }
     }
-    let channels =
-        channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180()).expect("the channels'");
+    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
     assert_eq!(channels.logical, channels_plan::catalog(Some(&hooks), &at));
     assert_eq!((channels.logical.len(), channels.stored.len()), (25, 5));
     let owns: Vec<String> = (0..5).map(|k| channels.own(k).id.clone()).collect();
@@ -338,10 +338,9 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
 fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     let hooks = with_resistor(Fixed::of(&["rest"], &["cycling"]));
     let at = use_of(&hooks);
-    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180()).expect("the catalog");
+    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
     assert_eq!(pooled, Pooled::apart(em_plan::catalog(Some(&hooks), &at)));
-    let channels =
-        channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180()).expect("the channels'");
+    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
     assert_eq!(
         channels,
         Pooled::apart(channels_plan::catalog(Some(&hooks), &at))
@@ -350,7 +349,7 @@ fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     // metered testbench's.
     for (states, activities) in [(&["rest"][..], &[][..]), (&[], &["cycling"])] {
         let hooks = with_resistor(Fixed::of(states, activities));
-        let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180()).expect("the catalog");
+        let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
         assert_eq!(pooled.stored.len(), 25, "{states:?} {activities:?}");
     }
 }
@@ -367,7 +366,7 @@ fn conditions_of_other_supplies_store_an_entry_each() {
     let at = use_of(&hooks);
     assert_eq!(at.len(), 75);
     let dut = mirror();
-    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &gf180()).expect("the catalog");
+    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &gf180());
     assert_eq!((pooled.logical.len(), pooled.stored.len()), (150, 30));
     for members in &pooled.stored {
         let supplies: BTreeSet<u64> = members
@@ -407,40 +406,73 @@ fn conditions_of_other_supplies_store_an_entry_each() {
     assert_eq!(digests[0], digests[1]);
 }
 
-/// Every logical entry of a group is held to the PDK as the deck compiler
-/// holds a condition that it compiles: a passive corner that the PDK lacks
-/// is refused, in the words in which compiling it alone refuses it.
-#[test]
-fn a_passive_corner_that_the_pdk_lacks_is_refused() {
-    let hooks = Fixed::of(&["rest"], &[]);
-    let mut at = use_of(&hooks);
-    at[1].passive_corner = "xx".to_string();
+/// The first stage of `catalog`, of the mirror's spec `hooks`, on `pdk`.
+fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Pdk) -> Result<Stage, Fault> {
     let dut = mirror();
-    let pdk = gf180();
-    let found = em_plan::pooled(Some(&hooks), &dut, &at, &pdk);
-    let lone = Pooled::apart(vec![Entry {
-        id: "bench/1".to_string(),
-        condition: at[1].clone(),
-        measure: Measure::Terminals("rest".to_string()),
-    }]);
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
         dut: &dut,
     };
-    let compiled = plan_stage(
-        &Catalog::new(&lone, &measured, DcTerminalsState::FULL_NAME),
+    plan_stage(
+        &Catalog::new(catalog, &measured, DcTerminalsState::FULL_NAME),
         "pool",
-        &pdk,
+        pdk,
         None,
         &mut Results::new(Vec::new(), Vec::new(), &[]),
         &Cells(None),
         2,
+    )
+}
+
+/// Grouping reports nothing: where the PDK lacks a passive corner of a
+/// group's conditions, gf180mcuD without "ll", or without "tt" and "ll",
+/// beside its MOSFET corner "tt", that corner's logical entries form no
+/// group, each its own stored entry, as each was, and the planner fails
+/// where it failed before, at the first entry in the logical order whose
+/// condition the PDK lacks, in the deck compiler's words: "ll" at the
+/// second condition, "tt" at the first. The other corners' entries group.
+#[test]
+fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
+    let hooks = || Fixed::of(&["rest"], &["cycling"]);
+    let at = use_of(&hooks());
+    let dut = mirror();
+    for (missing, first) in [(&["ll"][..], "ll"), (&["tt", "ll"], "tt")] {
+        let pdk = gf180_without(missing);
+        let grouped = em_plan::pooled(Some(&hooks()), &dut, &at, &pdk);
+        let typical: Vec<usize> = (0..10).collect();
+        let apart: Vec<Vec<usize>> = typical.iter().map(|&index| vec![index]).collect();
+        assert_eq!(&grouped.stored[..10], &apart[..], "{missing:?}");
+        assert_eq!(grouped.stored.len(), 10 + 4 * 2, "{missing:?}");
+        let found = first_stage(&grouped, hooks(), &pdk).err();
+        let before = first_stage(&Pooled::apart(grouped.logical.clone()), hooks(), &pdk).err();
+        assert_eq!(found, before, "{missing:?}");
+        let Some(Fault::Simulation(words)) = &found else {
+            panic!("the compiler's refusal: {found:?}");
+        };
+        assert!(
+            words.starts_with(&format!(
+                "gf180mcuD has no passive corner '{first}' with its corner tt; it has "
+            )),
+            "{words}"
+        );
+    }
+    // A condition of a passive corner that no PDK has forms no group of its
+    // corner either, and the planner refuses it in the same words as
+    // before.
+    let mut odd = at.clone();
+    odd[1].passive_corner = "xx".to_string();
+    let pdk = gf180();
+    let grouped = em_plan::pooled(Some(&hooks()), &dut, &odd, &pdk);
+    assert_eq!(grouped.stored.len(), 10 + 4 * 2);
+    let found = first_stage(&grouped, hooks(), &pdk).err();
+    assert_eq!(
+        found,
+        first_stage(&Pooled::apart(grouped.logical.clone()), hooks(), &pdk).err()
     );
-    let Err(Fault::Simulation(words)) = &found else {
-        panic!("a passive corner refused: {found:?}");
-    };
-    assert!(words.contains("no passive corner 'xx'"), "{words}");
-    assert_eq!(found.err(), compiled.err());
+    assert!(
+        matches!(&found, Some(Fault::Simulation(words)) if words.contains("no passive corner 'xx'")),
+        "{found:?}"
+    );
 }
 
 /// A pool's measurement that submits the package `bench` at its entry's
@@ -524,7 +556,7 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
     let at = use_of(&hooks);
     let dut = mirror();
     let pdk = gf180();
-    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &pdk).expect("the catalog");
+    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &pdk);
     let apart = Pooled::apart(pooled.logical.clone());
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
@@ -577,7 +609,7 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
     let at = use_of(&hooks);
     let dut = mirror();
     let given = given(None);
-    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &given.pdk).expect("the catalog");
+    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &given.pdk);
     let mut other = pooled.clone();
     other.logical[1].condition.passive_corner = "lh".to_string();
     assert_eq!(other.ids(), pooled.ids());

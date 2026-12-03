@@ -114,14 +114,16 @@ pub fn catalog(hooks: Option<&dyn HooksSource>, conditions: &[Condition]) -> Vec
 /// (`catalog`), each group's of them one stored entry where the passive
 /// corner changes nothing (`layout_pool::pooled`), as the first stage of
 /// `hooks`' DC state or activity of the block under test `dut` shows
-/// (`start`), each condition of a group held to `pdk`. The planner and the
-/// pool's readings both make it so, and the pool's identity binds it.
+/// (`start`), each condition of a group held to `pdk`: a group formed only
+/// where every check passes, none where one fails, which grouping never
+/// reports. The planner and the pool's readings both make it so, and the
+/// pool's identity binds it.
 pub fn pooled(
     hooks: Option<&dyn HooksSource>,
     dut: &Package,
     conditions: &[Condition],
     pdk: &Pdk,
-) -> Result<Pooled, Fault> {
+) -> Pooled {
     layout_pool::pooled(
         catalog(hooks, conditions),
         |entry| {
@@ -440,7 +442,7 @@ pub fn main(argv: &[String]) -> std::process::ExitCode {
                     &given.circuit,
                     &found,
                     &given.pdk,
-                )?;
+                );
                 Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
             },
             EXCEEDED,

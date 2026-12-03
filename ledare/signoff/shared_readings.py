@@ -23,7 +23,7 @@ from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
 
 # A check's readings: a pool check's, or the hot carrier check's.
-M = TypeVar("M", PoolReadings, HotCarriersReadings)
+M = TypeVar("M", bound=PoolReadings | HotCarriersReadings)
 
 
 def holding(

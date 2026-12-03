@@ -534,3 +534,32 @@ filegroup(
     srcs = glob(["*.rs"]),
     visibility = ["//ledare/signoff:__pkg__"],
 )
+
+# The check treats the conditions that differ only in their passive corner
+# alike, its program run on a fixture at one condition at each passive
+# corner (passive_corners_test.rs, //ledare/signoff:passive_corner_reports).
+rust_test(
+    name = "passive_corners_test",
+    size = "small",
+    srcs = ["passive_corners_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":fixtures",
+        ":hot_carriers_report_program",
+        "//ledare/pdk:gf180mcuD_hot_carriers_answers",
+        "//ledare/pdk:gf180mcuD_pool_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "FIXTURES": "$(rlocationpaths :fixtures)",
+        "GF180MCUD_HOT_CARRIERS_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_hot_carriers_answers)",
+        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_pool_answers)",
+        "HOT_CARRIERS_PROGRAM": "$(rlocationpath :hot_carriers_report_program)",
+    },
+    deps = [
+        ":hot_carriers_report_rust_proto",
+        "//ledare/signoff:passive_corner_reports",
+    ],
+)

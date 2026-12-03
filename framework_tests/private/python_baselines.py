@@ -15,6 +15,7 @@ is of (`differences`)."""
 from __future__ import annotations
 
 import hashlib
+import mmap
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +29,6 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import descriptor_answers_pb2, mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import local_pool
-from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec import data_spec_pb2
 from ledare.sweep.pool_checks_listing import POOL_CHECKS
 
@@ -256,55 +256,69 @@ def _unchecked_fields(data: memoryview) -> Iterator[tuple[int, memoryview, memor
         yield number, data[start:at], data[value:at]
 
 
-def _delimited(
-    number: int, pieces: Sequence[bytes | memoryview]
-) -> list[bytes | memoryview]:
-    """`pieces`, the contents of the length-delimited field `number`, behind
-    its tag and their length."""
-    length = sum(len(piece) for piece in pieces)
-    return [_varint(number << 3 | 2) + _varint(length), *pieces]
+# A piece of a message's bytes: a slice of its file, or a tag and a length.
+Piece = bytes | memoryview
 
 
-def _readings_pieces(
-    data: memoryview, readings: Collection[int], resolved: dict[int, bool]
-) -> list[bytes | memoryview]:
-    """The message `data`'s bytes, in pieces, each `Reading` of a repeated
-    field whose number is among `readings` that shares an earlier one's
-    values given them in its place, its own state and condition kept, as
-    the decoders give it (shared_readings.py's `holding`), and every other
-    field as it is; `resolved` records each field that one resolved."""
-    pieces: list[bytes | memoryview] = []
-    # Of each field, its readings' contents, as the file holds them, which
-    # a later reading's position names.
+def _same_as(reading: memoryview) -> int | None:
+    """The position of the reading whose values the `Reading` `reading`
+    shares, its field 5 (readings.proto's `same_as`), found without decoding
+    the rest; None where it holds its own."""
+    for number, _, value in _fields(reading):
+        if number == 5:
+            position, shift = 0, 0
+            for byte in value:
+                position |= (byte & 0x7F) << shift
+                shift += 7
+            return position
+    return None
+
+
+def _pieces(
+    data: memoryview, readings: Collection[int], nested: Mapping[int, Collection[int]]
+) -> Iterator[Piece]:
+    """The message `data`'s bytes, whole, in pieces, as they are produced:
+    each `Reading` of a repeated field whose number is among `readings` that
+    shares an earlier one's values with its own state and condition, fields
+    1 and 2, and that one's values, field 3 or 4, as the decoders give it
+    (shared_readings.py's `holding`) and the readings were written before a
+    pool's groups shared values; the message of a field whose number
+    `nested` names, so, of the repeated fields that it maps it to, behind
+    its tag and its length, which a first pass over its pieces counts; and
+    every other field as it is. Each piece is a slice of `data` or a tag and
+    a length, so that no reading is copied or held beyond the slices of the
+    file that its holder's own are."""
+    # Of each field of readings, each reading's contents, as `data` holds
+    # them, which a later reading's position names.
     held: dict[int, list[memoryview]] = {}
     for number, whole_field, value in _fields(data):
+        if number in nested:
+            inner = nested[number]
+            length = sum(len(piece) for piece in _pieces(value, inner, {}))
+            yield _varint(number << 3 | 2) + _varint(length)
+            yield from _pieces(value, inner, {})
+            continue
         if number not in readings:
-            pieces.append(whole_field)
+            yield whole_field
             continue
         found = held.setdefault(number, [])
         found.append(value)
-        # `same_as`, field 5 of a `Reading`, found without decoding the rest.
-        if all(inner != 5 for inner, _, _ in _fields(value)):
-            pieces.append(whole_field)
+        position = _same_as(value)
+        if position is None:
+            yield whole_field
             continue
-        reading = PoolReadings.Reading.FromString(bytes(value))
-        index, position = len(found) - 1, reading.same_as
-        holder = (
-            PoolReadings.Reading.FromString(bytes(found[position]))
-            if position < index
-            else None
-        )
-        if holder is None or holder.WhichOneof("measured") == "same_as":
+        index = len(found) - 1
+        if position >= index or _same_as(found[position]) is not None:
             raise ValueError(
                 f"reading {index} of the readings is the same as reading "
                 f"{position}, which isn't an earlier reading of values"
             )
-        whole = PoolReadings.Reading()
-        whole.CopyFrom(holder)
-        whole.state, whole.condition = reading.state, reading.condition
-        pieces += _delimited(number, [whole.SerializeToString(deterministic=True)])
-        resolved[number] = True
-    return pieces
+        contents = [part for inner, part, _ in _fields(value) if inner in (1, 2)]
+        contents += [
+            part for inner, part, _ in _fields(found[position]) if inner in (3, 4)
+        ]
+        yield _varint(number << 3 | 2) + _varint(sum(len(part) for part in contents))
+        yield from contents
 
 
 def _whole(of: str, path: Path) -> tuple[str, int]:
@@ -312,37 +326,42 @@ def _whole(of: str, path: Path) -> tuple[str, int]:
     whole: where a reading shares an earlier one's values, as the logical
     entries of a pool's group do, of the readings with those values in its
     place (shared_readings.py's `resolved`), as the decoders give them and
-    the Python wrote them; else of the file's bytes as they are. Streamed:
-    the file's own bytes, of a pool's stored entries, are held, and each
-    whole reading in turn, not the whole readings."""
-    if of == SYMMETRY:
+    the Python wrote them; else of the file's bytes as they are, which the
+    same pieces give. Streamed: the file is mapped, not read, and each
+    piece hashed as it is produced (`_pieces`), so that what is held is a
+    record's slices whatever the readings that share it; of the hot carrier
+    check's, its pool's part, field 1, of the pool's currents and voltages,
+    and its channels, field 2. Bytes of no message, which hold no shared
+    reading, are hashed as they are."""
+    if of == SYMMETRY or path.stat().st_size == 0:
         return _hashed(path)
-    data = memoryview(path.read_bytes())
+    readings, nested = ((2,), {1: (6, 7)}) if of == "hot_carriers" else ((6, 7), {})
+    with (
+        path.open("rb") as file,
+        mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
+        memoryview(mapped) as data,
+    ):
+        found = _hashed_pieces(data, readings, nested)
+    return found if found is not None else _hashed(path)
+
+
+def _hashed_pieces(
+    data: memoryview, readings: Collection[int], nested: Mapping[int, Collection[int]]
+) -> tuple[str, int] | None:
+    """The SHA-256 and the size of the message `data` whole (`_pieces`), each
+    piece hashed as it is produced and none kept; None of bytes of no
+    message. Every slice of `data` is this call's, released as it returns,
+    so that the file's map can close."""
     try:
-        # Bytes of no message, which hold no shared reading, by their bytes.
         for _ in _fields(data):
             pass
     except _NotAMessage:
-        return _hashed(path)
-    resolved: dict[int, bool] = {}
-    if of == "hot_carriers":
-        # Its pool's part, field 1, of the pool's currents and voltages; its
-        # channels, field 2.
-        pieces: list[bytes | memoryview] = []
-        for number, whole_field, value in _fields(data):
-            if number == 1:
-                pieces += _delimited(1, _readings_pieces(value, (6, 7), resolved))
-            else:
-                pieces.append(whole_field)
-        whole = _readings_pieces(memoryview(b"".join(pieces)), (2,), resolved)
-    else:
-        whole = _readings_pieces(data, (6, 7), resolved)
-    if not resolved:
-        return _hashed(path)
-    digest = hashlib.sha256()
-    for piece in whole:
+        return None
+    digest, size = hashlib.sha256(), 0
+    for piece in _pieces(data, readings, nested):
         digest.update(piece)
-    return digest.hexdigest(), sum(len(piece) for piece in whole)
+        size += len(piece)
+    return digest.hexdigest(), size
 
 
 def differences(pool: python_baselines_pb2.Pool, found: Sequence[Found]) -> list[str]:

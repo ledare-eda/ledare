@@ -405,18 +405,18 @@ pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
     })
 }
 
-/// Holds `condition` to `pdk` as the deck compiler holds a condition that
-/// it compiles, in its words, a `SimulationError`: its MOSFET corner and
-/// its passive corner among the PDK's (`deck::corner_sections`), which it
-/// looks up before it takes the typical passive corner's sections for a
-/// package without a PDK passive, so that a group's every condition is
-/// refused where the PDK lacks it, as it was where each was compiled.
-pub fn held_to_pdk(condition: &Condition, pdk: &Pdk) -> Result<(), Fault> {
-    let found = adapt::condition_of(&condition_proto(condition)).map_err(Fault::Simulation)?;
-    let config = found.simulator_config(pdk).map_err(Fault::Simulation)?;
-    deck::corner_sections(pdk, &config.corner, &config.passive_corner)
-        .map_err(Fault::Simulation)?;
-    Ok(())
+/// Whether the deck compiler holds `condition` to `pdk` as a condition that
+/// it compiles: its MOSFET corner and its passive corner among the PDK's
+/// (`deck::corner_sections`), which it looks up before it takes the typical
+/// passive corner's sections for a package without a PDK passive.
+pub fn held_to_pdk(condition: &Condition, pdk: &Pdk) -> bool {
+    let Ok(found) = adapt::condition_of(&condition_proto(condition)) else {
+        return false;
+    };
+    let Ok(config) = found.simulator_config(pdk) else {
+        return false;
+    };
+    deck::corner_sections(pdk, &config.corner, &config.passive_corner).is_ok()
 }
 
 /// `logical`, a pool's logical entries in their order, grouped
@@ -429,10 +429,18 @@ pub fn held_to_pdk(condition: &Condition, pdk: &Pdk) -> Result<(), Fault> {
 /// first logical entry (`place_no_pdk_passive`); a DC state's second
 /// stage's package holds copies of the first's devices and ideal sources
 /// alone (transform.rs's `held_devices`), and the stages' catalog refuses
-/// a group's stage that would place one (`Catalog`). Each logical entry of
-/// a group but the first is held to `pdk` as the compiler would hold its
-/// condition (`held_to_pdk`). A logical entry that no other shares a group
-/// with is a stored entry of its own, and its first stage isn't built here.
+/// a group's stage that would place one (`Catalog`). And every logical
+/// entry of a group is held to `pdk` as the compiler would hold its
+/// condition (`held_to_pdk`), so that a passive corner that the PDK lacks
+/// is refused as before.
+///
+/// Grouping reports nothing: where any of these checks fails, the first
+/// stage not built, a package that places a PDK passive or a condition
+/// that the PDK doesn't hold, the entries form no group, each its own
+/// stored entry, as every logical entry was, so that the pool's planning
+/// and binding meet what failed in their own order and words. A logical
+/// entry that no other shares a group with is a stored entry of its own,
+/// and its first stage isn't built here.
 ///
 /// What else makes the passive corner change nothing, each held by a test:
 /// what a spec's hooks read of a condition has no passive corner
@@ -445,20 +453,20 @@ pub fn pooled(
     logical: Vec<Entry>,
     mut first: impl FnMut(&Entry) -> Result<Vec<Simulation>, Fault>,
     pdk: &Pdk,
-) -> Result<Pooled, Fault> {
+) -> Pooled {
     let keys: Vec<Grouped> = logical.iter().map(grouped_by).collect();
-    let mut members: HashMap<&Grouped, usize> = HashMap::new();
-    for key in &keys {
-        *members.entry(key).or_default() += 1;
+    let mut members: HashMap<&Grouped, Vec<usize>> = HashMap::new();
+    for (index, key) in keys.iter().enumerate() {
+        members.entry(key).or_default().push(index);
     }
-    // Of each key seen, the stored entry that its later logical entries
-    // share, none where they are each their own.
+    // Of each key seen, in the logical entries' order, the stored entry
+    // that its later logical entries share, none where they are each their
+    // own.
     let mut open: HashMap<&Grouped, Option<usize>> = HashMap::new();
     let mut of = Vec::with_capacity(logical.len());
     let mut stored: Vec<Vec<usize>> = Vec::new();
     for (index, key) in keys.iter().enumerate() {
         if let Some(&Some(group)) = open.get(key) {
-            held_to_pdk(&logical[index].condition, pdk)?;
             stored[group].push(index);
             of.push(group);
             continue;
@@ -467,15 +475,21 @@ pub fn pooled(
         stored.push(vec![index]);
         of.push(own);
         if !open.contains_key(key) {
-            let shared = members[key] > 1 && place_no_pdk_passive(&first(&logical[index])?);
+            let found = &members[key];
+            let shared = found.len() > 1
+                && found
+                    .iter()
+                    .all(|&member| held_to_pdk(&logical[member].condition, pdk))
+                && first(&logical[index])
+                    .is_ok_and(|simulations| place_no_pdk_passive(&simulations));
             open.insert(key, shared.then_some(own));
         }
     }
-    Ok(Pooled {
+    Pooled {
         logical,
         of,
         stored,
-    })
+    }
 }
 
 /// A pool's measurements of its entries, each a measurement of the

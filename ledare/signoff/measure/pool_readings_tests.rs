@@ -37,7 +37,9 @@ use super::{
 };
 use crate::em_plan::{catalog, conditions, workflow};
 use crate::layout_pool::{Entry, Given, Paths, Pooled};
-use crate::pools_testing::{Fixed, Scratch, given, operating_point, runfile_path, write_result};
+use crate::pools_testing::{
+    Fixed, Scratch, gf180_without, given, operating_point, runfile_path, write_result,
+};
 use crate::spool::{self, Spool};
 use crate::testing::{mirror, raw};
 
@@ -1177,6 +1179,75 @@ fn a_groups_logical_entries_share_their_stored_entrys_readings() {
         ),
         ("cycling", "tt, passives ll, 125 °C, vdd 3.3 V")
     );
+}
+
+/// Grouping reports nothing in the readings action either: of a pool whose
+/// plan is another pool's and a PDK that lacks a passive corner of its use,
+/// gf180mcuD without "ll", or without "tt" and "ll", beside its MOSFET
+/// corner "tt", every check's file is what it was when every logical entry
+/// was stored apart, the plan's failure to bind, in its words.
+#[test]
+fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let words = "prepared measurements belong to another circuit or population";
+    for missing in [&["ll"][..], &["tt", "ll"]] {
+        let mut given = given(None);
+        given.pdk = gf180_without(missing);
+        let tech = given.tech().expect("the limits");
+        let scratch = Scratch::new("unbound");
+        let directory = scratch.0.join("results");
+        let read = |apart: bool| -> Vec<Vec<u8>> {
+            let found = written(
+                &given,
+                Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
+                &tech,
+                &checks,
+                |catalog| {
+                    let catalog = if apart {
+                        Pooled::apart(catalog.logical)
+                    } else {
+                        catalog
+                    };
+                    Pool {
+                        planned: pool_of(&catalog, "another", &directory),
+                        results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                        cells: &given.cells,
+                        identity: "pool".to_string(),
+                        catalog,
+                    }
+                },
+                |_| None,
+                &BTreeMap::new(),
+            )
+            .expect("the readings");
+            found.iter().map(Written::encode).collect()
+        };
+        let found = read(false);
+        assert_eq!(found, read(true), "{missing:?}");
+        for (k, (check, reads)) in READERS.iter().enumerate() {
+            let pool = if *check == "hot_carriers" {
+                HotCarriersReadings::decode_from_slice(&found[k])
+                    .expect("the hot carriers'")
+                    .pool
+                    .as_option()
+                    .cloned()
+                    .expect("its pool's part")
+            } else {
+                PoolReadings::decode_from_slice(&found[k]).expect("the readings")
+            };
+            assert_eq!(
+                pool,
+                PoolReadings {
+                    read: true,
+                    failure_type: "ValueError".to_string(),
+                    failure: words.to_string(),
+                    ..base_of(&given, &hooks, reads.steering, reads.dut)
+                },
+                "{check}, {missing:?}"
+            );
+        }
+    }
 }
 
 /// Where a failure's words name an entry, they name the logical one: a

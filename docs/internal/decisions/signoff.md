@@ -899,15 +899,22 @@ test that fails if it stops being true:
   `held_devices`), so it places a PDK passive only where its first stage's
   testbench does; and the stages' catalog refuses a group's stage that would
   submit one (`Catalog`), so that a change that broke it fails the planner
-  rather than reading one simulation for conditions that differ. Every condition
-  of a group is still held to the PDK as the compiler holds a condition that it
-  compiles (`held_to_pdk`: its corner and its passive corner among the PDK's,
-  `corner_sections`, in its words), so a passive corner that the PDK lacks is
-  refused as before. Its tests: layout_pool_tests.rs's
+  rather than reading one simulation for conditions that differ. And every
+  condition of a group is one that the compiler holds to the PDK (`held_to_pdk`:
+  its corner and its passive corner among the PDK's, `corner_sections`).
+  Grouping reports nothing: where any of these checks fails, a first stage that
+  doesn't build among them, the entries form no group, each stored apart as
+  every logical entry was, so that the pool's planning and binding meet what
+  failed in their own order and words, as before: a passive corner that the PDK
+  lacks is refused by the planner at the first entry of it in the logical order,
+  and a plan of another pool is refused where it is bound, before anything is
+  read. Its tests: layout_pool_tests.rs's
   `a_bench_with_a_pdk_passive_stores_an_entry_each`,
   `a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does`,
   `a_groups_stage_that_places_a_pdk_passive_is_refused` and
-  `a_passive_corner_that_the_pdk_lacks_is_refused`.
+  `grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner`, and
+  pool_readings_tests.rs's
+  `grouping_reports_nothing_where_the_pool_fails_to_bind`.
 - **The hooks.** What a spec's hooks read of a condition has no passive corner:
   an expression reads its supply, its temperature, its supply's scale, its
   sample and the block's own axes (ledare/spec/runner/scope.rs), so that a
@@ -918,11 +925,19 @@ test that fails if it stops being true:
 - **The checks.** None of the nine checks that read the pools has a limit, a
   supply or a choice of conditions of the passive corner: the current limits are
   chosen by the temperature, the voltage check's by the supply, the high-voltage
-  well check's conditions by the supply's scale. Their sources name a passive
-  corner only where the readings record a condition and describe it for people
-  (readings.rs), which `//ledare/signoff:pool_checks_passive_corner_test` holds
-  of every check's package and what they share, so that a check that came to
-  read one says there how the groups still hold, or stops them.
+  well check's conditions by the supply's scale. Each check's program, run on a
+  fixture of it at one condition relabelled to each passive corner, the same
+  readings at each, writes one report, the condition's words aside, so that its
+  selection, its limits and its verdict are the same at each
+  (signoff/passive_corner_testing.rs: `pool_checks_passive_corners_test` of the
+  conformance suite's fixtures, of the voltage, resistor current, high-voltage
+  wells and poly checks and the guidelines; and `passive_corners_test` of the
+  electromigration, diode bias and hot carrier checks' packages). And, a second
+  line, their sources name a passive corner only where the readings record a
+  condition and describe it for people (readings.rs), which
+  `//ledare/signoff:pool_checks_passive_corner_test` holds of every check's
+  package and what they share, so that a check that came to read one says there
+  how the groups still hold, or stops them.
 - **The reading.** The devices' placement in a bench and what a session reads
   back of the stress are its package's, which a group shares: its logical
   entries, planned apart, compile to its stored entry's sessions, request,
@@ -939,8 +954,8 @@ groups of the same stored entries' names, is another pool's, refused where it is
 bound, at every stage and at the last (prepared.rs's `validate`;
 `a_plan_of_another_catalog_is_refused_at_every_stage`, and pool_readings_tests'
 program test). The planner and the readings action both make the catalog, of the
-same files, so a readings action of another grouping fails to bind; what fails
-to make it is each reading check's, as what fails to bind the pool.
+same files, so a readings action of another grouping fails to bind; making it
+fails nothing, as grouping reports nothing.
 
 The readings action walks the logical entries in their order (pool_readings.rs's
 `bind`). It reads a stored entry's result once, where the walk first reaches one
@@ -968,10 +983,12 @@ channel_readings.py call); one that names no earlier reading of values is a
 ValueError where the check reads it, which no readings action writes. Where
 fresh readings are recorded or held to what was recorded, the fixtures'
 recordings (recordings.py), the compressed fixture goldens
-(fixture_pools_test.py) and the framework tests' baselines
-(python_baselines.py), they are given whole first (shared_readings.py's
-`resolved`), so that what was recorded tests the readings as the decoders give
-them; the fixtures' generators write readings whole.
+(fixture_pools_test.py) and the framework tests' baselines (python_baselines.py,
+which hashes each whole reading as it is made, of the mapped file, so that it
+holds no more than a record however many readings share it), they are given
+whole first (shared_readings.py's `resolved`), so that what was recorded tests
+the readings as the decoders give them; the fixtures' generators write readings
+whole.
 
 *Why every logical entry, not one reading for a group:* no report's code
 changes, so each report's order, its ties, its counts and the error that it

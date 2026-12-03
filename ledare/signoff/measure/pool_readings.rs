@@ -1222,15 +1222,14 @@ fn write_readings<'p>(
             .iter()
             .any(|(reads, _)| reads.voltages && reads.periods),
     };
-    // The pool's catalog as its planner made it, which its identity binds;
-    // what fails to make it, each check's that reads the pool, as what
-    // fails to bind it.
+    // The pool's catalog as its planner made it, which its identity binds,
+    // and whose grouping reports nothing: what fails is met where the pool
+    // is bound and read, as before.
     let dut = &target.given.circuit;
     let pdk = &target.given.pdk;
-    let read = crate::em_plan::pooled(Some(hooks), dut, &conditions, pdk).and_then(|catalog| {
-        let mut pool = pool(catalog);
-        Read::of(&mut pool, hooks, dut, target.spool, needed)
-    });
+    let mut pool = pool(crate::em_plan::pooled(Some(hooks), dut, &conditions, pdk));
+    let read = Read::of(&mut pool, hooks, dut, target.spool, needed);
+    drop(pool);
     let mut parts: HashMap<Reads, Part> = HashMap::new();
     for (reads, written) in &mut found {
         let of = Reads {
@@ -1260,17 +1259,20 @@ fn write_readings<'p>(
         let Some(load) = channel_pool.take() else {
             continue;
         };
-        let read = crate::channels_plan::pooled(Some(hooks), dut, &conditions, pdk)
-            .and_then(|catalog| {
-                load(catalog).ok_or_else(|| {
-                    value_error(
-                        "the hot carrier check reads the channels of its own pool, which isn't \
-                         given (--channel-manifest)",
-                    )
-                })
-            })
-            .and_then(|load| load())
-            .and_then(|pool| channels_piece(pool, hooks, dut, target.spool));
+        let read = load(crate::channels_plan::pooled(
+            Some(hooks),
+            dut,
+            &conditions,
+            pdk,
+        ))
+        .ok_or_else(|| {
+            value_error(
+                "the hot carrier check reads the channels of its own pool, which isn't given \
+                 (--channel-manifest)",
+            )
+        })
+        .and_then(|load| load())
+        .and_then(|pool| channels_piece(pool, hooks, dut, target.spool));
         written.channels = Some(match read {
             Ok(records) => records,
             Err(fault) => match recorded(fault, &CHANNEL_FAILURES, false)? {

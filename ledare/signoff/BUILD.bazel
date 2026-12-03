@@ -1437,6 +1437,75 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Of the tests that hold each check that reads the electromigration
+# check's pool to treat the conditions that differ only in their passive
+# corner alike: its program run on a fixture at one condition relabelled to
+# each passive corner (passive_corner_testing.rs).
+rust_library(
+    name = "passive_corner_reports",
+    testonly = True,
+    srcs = ["passive_corner_testing.rs"],
+    crate_name = "passive_corner_reports",
+    edition = RUST_EDITION,
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        ":readings_rust",
+        ":readings_rust_proto",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The conformance suite's pool checks, the voltage check, the resistor
+# current check and its guideline, the high-voltage wells' and the poly
+# checks, each on its fixture at one condition at each passive corner
+# (pool_checks_passive_corners_test.rs).
+rust_test(
+    name = "pool_checks_passive_corners_test",
+    size = "small",
+    srcs = ["pool_checks_passive_corners_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":conformance_fixture_files",
+        "//ledare/pdk:gf180mcuD_narrow_poly_answers",
+        "//ledare/pdk:gf180mcuD_poly_currents_answers",
+        "//ledare/pdk:gf180mcuD_pool_answers",
+        "//ledare/pdk:gf180mcuD_voltages_answers",
+        "//ledare/pdk:sky130A_pool_answers",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_program",
+        "//ledare/signoff/poly_currents:narrow_poly_report_program",
+        "//ledare/signoff/poly_currents:poly_currents_report_program",
+        "//ledare/signoff/resistor_currents:preferred_resistor_currents_report_program",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_program",
+        "//ledare/signoff/voltages:voltages_report_program",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "CONFORMANCE_FIXTURES": "$(rlocationpaths :conformance_fixture_files)",
+        "GF180MCUD_NARROW_POLY_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_narrow_poly_answers)",
+        "GF180MCUD_POLY_CURRENTS_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_poly_currents_answers)",
+        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_pool_answers)",
+        "GF180MCUD_VOLTAGES_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
+        "HIGH_VOLTAGE_WELLS_PROGRAM": "$(rlocationpath //ledare/signoff/high_voltage_wells:high_voltage_wells_report_program)",
+        "NARROW_POLY_PROGRAM": "$(rlocationpath //ledare/signoff/poly_currents:narrow_poly_report_program)",
+        "POLY_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/poly_currents:poly_currents_report_program)",
+        "PREFERRED_RESISTOR_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/resistor_currents:preferred_resistor_currents_report_program)",
+        "RESISTOR_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/resistor_currents:resistor_currents_report_program)",
+        "SKY130A_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_pool_answers)",
+        "VOLTAGES_PROGRAM": "$(rlocationpath //ledare/signoff/voltages:voltages_report_program)",
+    },
+    deps = [
+        ":passive_corner_reports",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+    ],
+)
+
 # The package's Rust sources, of what the pool checks share among them.
 filegroup(
     name = "rust_sources",
