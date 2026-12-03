@@ -10,15 +10,13 @@ merged by the pool's merge tool into `stage_<k>.binpb`, `requests_<k>` and
 whose plan completes every invocation, each of its sessions simulated with
 the PDK's models, or with the copy that deals mismatch, into `results_<k>`
 or `mismatch_results_<k>`, under its request's name, as `LedareSimulate`
-simulates it. It is the one loop of a pool's stages in process: a sweep's
-spec check runs it with the runner's steps (data_run.py), and a sweep's
-sign-off pools, the fixtures' generators and the tests with sign-off's
-planners (ledare/signoff/local_pool.py).
+simulates it. It is the one loop of a pool's stages in process, which the
+tests of sign-off's planners run (ledare/signoff/local_pool.py), and the
+recorded plans' tests replay (recorded_plans.py).
 
-Its sessions are simulated through the run's session cache
-(`session_cache.execute`), so that a sweep's variants share their results,
-in an order of this process's (`session_cache.spread`), as many at once as
-LEDARE_WORKERS allows (`map_conditions`), each at most `timeout` seconds.
+Its sessions are simulated through the session cache
+(`session_cache.execute`), as many at once as LEDARE_WORKERS allows
+(`map_conditions`), each at most `timeout` seconds.
 Where a session of several requests fails, the failure names every
 invocation of each of them, once, as it fails each of them; a session that
 runs past its deadline is that timeout as the solver raised it
@@ -194,4 +192,4 @@ def _simulated(
             ) from error
         (out[dealt] / name).write_bytes(result.SerializeToString(deterministic=True))
 
-    map_conditions(simulate, session_cache.spread(work))
+    map_conditions(simulate, work)

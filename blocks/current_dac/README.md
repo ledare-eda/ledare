@@ -674,31 +674,31 @@ symmetry statement leaves without an image
 units' and the switches' lengths, which it draws, and at other finger counts,
 which it refuses (`current_dac_size_variants_golden`).
 
-The layout runs through DRC, LVS, extraction, matching and the selected spec
-tests in a sweep of the parameter files' design, whose report the
-characterization tool reads:
-
-```sh
-bazel run //blocks/current_dac:current_dac_sweep -- blocks/current_dac/sweeps/gf180mcuD_layout.txtpb --jobs=2 --workers=4
-bazel run //blocks/current_dac:current_dac_sweep -- blocks/current_dac/sweeps/sky130A_layout.txtpb --jobs=2 --workers=4
-```
-
-These sweeps select area and gradient measurements; the rows engine's
-alternatives that they compared have no parameters now (Layout). Run the entire
-selected design's electrical and physical acceptance with
-`bazel test //blocks/current_dac/...`. Build the manual
-`current_dac_<pdk>_render` targets to inspect the layouts, and
+The layout ran through DRC, LVS, extraction, matching and the selected spec
+tests in an in-process sweep of the parameter files' design, whose report the
+characterization tool reads, of the sweep files `sweeps/gf180mcuD_layout.txtpb`
+and `sweeps/sky130A_layout.txtpb`, which selected area and gradient
+measurements; the rows engine's alternatives that they compared have no
+parameters now (Layout). The sweep files and the sweep went at
+proposals/bazel_sweeps.md's step 3; git keeps them, and the figures here are of
+their runs. A `ledare_sweep` of the same variants checks them again
+([Sweeps](../../docs/sweeps.md)). Run the entire selected design's electrical
+and physical acceptance with `bazel test //blocks/current_dac/...`. Build the
+manual `current_dac_<pdk>_render` targets to inspect the layouts, and
 `current_dac_<pdk>_stick` to read the diagram's declarations and expansion on
 each PDK. Experimental netlist perturbations are diagnostic circuit copies; the
 untouched extracted netlists are the physical acceptance.
 
 The retained characterization tool reads a physical sweep's report and its
-sibling variant directories. It checks the actual GDS fingerprint against
-passing LVS and the extraction's origin before running the nominal measurements,
-the bench's instances as the spec's tests call them at the nominal condition.
-Diagnostic copies get new module names and lose that origin; helper tests ensure
-that the selected interventions preserve all other circuit elements and cannot
-be reused as verified extraction.
+sibling variant directories, as the in-process sweep wrote them, its report
+`report.txtpb` and each variant's `layout.gds` and `extracted.spice` beside it,
+which no sweep of Bazel targets writes: it runs on a directory that a revision
+before that step wrote, until it reads a `ledare_sweep`'s outputs. It checks the
+actual GDS fingerprint against passing LVS and the extraction's origin before
+running the nominal measurements, the bench's instances as the spec's tests call
+them at the nominal condition. Diagnostic copies get new module names and lose
+that origin; helper tests ensure that the selected interventions preserve all
+other circuit elements and cannot be reused as verified extraction.
 
 ```sh
 timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_gf180mcuD_layout/report.txtpb --phase diagnostics --updates 4:3

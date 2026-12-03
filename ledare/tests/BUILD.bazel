@@ -37,6 +37,19 @@ py_proto_library(
     deps = [":pdk_parameters_proto"],
 )
 
+# What the tests of Ledare's fixtures' sweeps read of a sweep's `_all`, its
+# record and its table (sweep_record.py).
+py_library(
+    name = "sweep_record",
+    srcs = ["sweep_record.py"],
+    visibility = ["//ledare/tests:__subpackages__"],
+    deps = [
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_library(
     name = "pdk_parameters",
     srcs = ["pdk_parameters.py"],

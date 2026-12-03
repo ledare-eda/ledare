@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The table of a sweep of Bazel targets (`ledare_sweep`): a `SweepReport`
-//! assembled of its variants' reports (`record`), rendered as sweep.py's
-//! `table` renders a sweep's (`render`), with the same columns, legends and
-//! lists, to the byte, as sweep_table.py wrote them before this crate
-//! (proposals/bazel_sweeps.md, step 3).
+//! assembled of its variants' reports (`record`), rendered as the in-process
+//! sweep's `table` rendered a sweep's (`render`), with the same columns,
+//! legends and lists, to the byte, as sweep_table.py wrote them before this
+//! crate (proposals/bazel_sweeps.md, step 3).
 //!
 //! Two programs run it. `<name>_all`'s action gives it each entry's report
 //! (`--report`), where every report built. The reader, `<name>_table`,
@@ -34,6 +34,10 @@ mod events_tests;
 #[cfg(test)]
 #[path = "sweep_table_tests.rs"]
 mod sweep_table_tests;
+
+#[cfg(test)]
+#[path = "in_process_tests.rs"]
+mod in_process_tests;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -476,7 +480,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     )?;
     report.estimates_error = estimates_error;
     // The tests' programs, by their paths in the runfiles, or as named
-    // where they aren't, which a count then can't run, as sweep.py's
+    // where they aren't, which a count then can't run, as the in-process sweep's
     // `counted` says.
     let counting = Counting {
         reading: own_runfile(READING).unwrap_or_else(|| PathBuf::from(READING)),

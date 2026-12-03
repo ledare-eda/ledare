@@ -181,26 +181,37 @@ py_test(
     ],
 )
 
-# Its sweep, and its layout drawn in a test's process, refuse it, naming
-# its layout's targets, as each would draw the diagram without the edit,
-# another layout (unfinished_sweep_test.py).
+# Its layout drawn in a test's process refuses it, naming its layout's
+# targets, as it would draw the diagram without the edit, another layout,
+# of the reference that the arguments of a golden test of the block's sizes
+# give (unfinished_drawing_test.py).
+rules_for_tests.golden_arguments(
+    name = "unfinished_drawer_arguments",
+    testonly = True,
+    block = ":unfinished_library",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    source = "ledare/tests/known_failure_test/unfinished_drawing_test.py",
+    tags = ["manual"],
+    target = "//ledare/tests/known_failure_test:unfinished_drawing_test",
+)
+
 py_test(
-    name = "unfinished_sweep_test",
+    name = "unfinished_drawing_test",
     size = "small",
-    srcs = ["unfinished_sweep_test.py"],
-    data = [":unfinished_sweep"],
+    srcs = ["unfinished_drawing_test.py"],
+    args = ["$(rlocationpath :unfinished_drawer_arguments)"],
+    data = [":unfinished_drawer_arguments"],
     python_version = PYTHON_VERSION,
     deps = [
         ":unfinished_library",
         ":unfinished_py_pb2",
-        "//ledare:runfiles",
         "//ledare/layout:errors",
         "//ledare/layout:references",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -2519,56 +2530,6 @@ check_arguments_test(
     target_under_test = ":unfinished_layout_golden_arguments",
 )
 
-check_arguments_test(
-    name = "unfinished_sweep_arguments_test",
-    arguments = [
-        "--block=//ledare/tests/known_failure_test:unfinished",
-        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_library_generator.binpb"),
-        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_verification_data_spec.binpb"),
-        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.binpb"),
-        ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_parameters.binpb"),
-        ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_requirements.binpb"),
-        ("--requirements-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_requirements.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/mismatch_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/planned_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/stress_estimates.binpb"),
-        ("--taken-estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/mismatch_estimates.binpb"),
-        ("--taken-estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/planned_estimates.binpb"),
-        ("--taken-estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/stress_estimates.binpb"),
-        ("--transient-figures=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/transient_figures.binpb"),
-        ("--transient-figures=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/transient_figures.binpb"),
-        ("--layout=stick:generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_library_generator.binpb;block=//ledare/tests/known_failure_test:unfinished;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1;edited=true"),
-        "--magic=+http_archive+magic/magic",
-        "--netgen=+http_archive+netgen/netgen",
-        ("--klayout=" + LEDARE_REPOSITORY + "/third_party/klayout/strmrun"),
-        # Each check that reads the electromigration check's pool beside it
-        # (`_POOL_CHECKS` in ledare/ledare.bzl), which the sweep runs as
-        # its action does and counts in its `volts` column: its key, its
-        # program's main module, the function that gives its report's
-        # shortfalls as known_violations keys them, and whether it reads the
-        # cells. A check that joins `_POOL_CHECKS` adds its line here, and
-        # in mismatched_parent_sweep_arguments_test.
-        "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|",
-        "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|cells",
-        "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_program|",
-        "--pool-check=narrow_poly|ledare.signoff.poly_currents.narrow_poly_program|cells",
-        "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_program|cells",
-        "--pool-check=preferred_resistor_currents|ledare.signoff.resistor_currents.preferred_resistor_currents_program|",
-        "--pool-check=resistor_currents|ledare.signoff.resistor_currents.resistor_currents_program|",
-        "--pool-check=voltages|ledare.signoff.voltages.voltages_program|",
-    ],
-    files = [
-        "--klayout",
-        "--magic",
-        "--netgen",
-        "--parameters-file",
-        "--requirements-file",
-        "--taken-estimates",
-        "--transient-figures",
-    ],
-    target_under_test = ":unfinished_sweep_arguments",
-)
-
 # A symmetry test's simulations of another block's layout fail to build,
 # naming both blocks.
 symmetry_pool(
@@ -2805,54 +2766,6 @@ check_arguments_test(
         "--requirements-file",
     ],
     target_under_test = ":mismatched_parent_gf180mcuD_children_arguments",
-)
-
-# The parent's sweep gets its children on each process, after `<pdk>=`, and
-# the other blocks, as its children test does, from which it reports the
-# cells that a variant places that no target declares; and the layouts of
-# its children's targets, by their fields, with which it draws those cells
-# first, in its process.
-check_arguments_test(
-    name = "mismatched_parent_sweep_arguments_test",
-    arguments = [
-        "--block=//ledare/tests/known_failure_test:mismatched_parent",
-        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_generator.binpb"),
-        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_verification_data_spec.binpb"),
-        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.binpb"),
-        ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/mismatch_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/planned_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/stress_estimates.binpb"),
-        ("--transient-figures=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/transient_figures.binpb"),
-        ("--child=gf180mcuD=mismatched|//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb"),
-        ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|"),
-        ("--child-layout=mismatched|stick:generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb;block=//ledare/tests/known_failure_test:mismatched;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
-        ("--layout=stick:generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_generator.binpb;block=//ledare/tests/known_failure_test:mismatched_parent;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
-        "--magic=+http_archive+magic/magic",
-        "--netgen=+http_archive+netgen/netgen",
-        ("--klayout=" + LEDARE_REPOSITORY + "/third_party/klayout/strmrun"),
-        # The checks that read the electromigration check's pool beside it, as
-        # every block with a layout has them (unfinished_sweep_arguments_test).
-        "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|",
-        "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|cells",
-        "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_program|",
-        "--pool-check=narrow_poly|ledare.signoff.poly_currents.narrow_poly_program|cells",
-        "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_program|cells",
-        "--pool-check=preferred_resistor_currents|ledare.signoff.resistor_currents.preferred_resistor_currents_program|",
-        "--pool-check=resistor_currents|ledare.signoff.resistor_currents.resistor_currents_program|",
-        "--pool-check=voltages|ledare.signoff.voltages.voltages_program|",
-    ],
-    files = [
-        "--child",
-        "--klayout",
-        "--magic",
-        "--netgen",
-        "--parameters-file",
-        "--requirements-file",
-        "--taken-estimates",
-        "--transient-figures",
-    ],
-    target_under_test = ":mismatched_parent_sweep_arguments",
 )
 
 # A variant of a parent, which keeps its parameters: its children are its

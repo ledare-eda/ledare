@@ -1949,9 +1949,9 @@ after layout on a PDK, it lists each expectation that falls short under
 `BUILD.bazel` (above): its `:<block>_<pdk>_postlayout` test passes when exactly
 those fall short, so its other requirements stay checked, and it isn't tagged
 manual; but the block is unfinished, so `:<block>_<pdk>_gds` and `:<block>` fail
-to build, naming its exceptions file. Every block also gets `:inverter_sweep`,
-for exploring its parameters, and can be swept by Bazel targets in a package of
-your own, `ledare_sweep` (see [sweeps.md](sweeps.md)).
+to build, naming its exceptions file. Every block can be swept, for exploring
+its parameters, by Bazel targets in a package of your own, `ledare_sweep` (see
+[sweeps.md](sweeps.md)).
 
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with a parent's children
@@ -2704,9 +2704,10 @@ declaration protocol under their explicit worker limits. Generic framework
 calculations use `map_conditions` and `parallel_py_test(workers=N)` with a
 shared nested budget.
 
-To explore changes to the parameters, sweep them: `:inverter_sweep` checks many
-variants at once, through layout and post-layout simulation, and prints a table
-of every expectation before and after layout. See [sweeps.md](sweeps.md).
+To explore changes to the parameters, sweep them: a `ledare_sweep` of the
+inverter checks many variants at once, through layout and post-layout
+simulation, and writes a table of every expectation before and after layout. See
+[sweeps.md](sweeps.md).
 
 ## Qualification tables
 

@@ -12,11 +12,10 @@ each call's figures and writes its report
 ([simulations.md](simulations.md#a-specs-simulations)); the checks that read a
 spec's DC states and activities read a spec of data's through a spec's class
 that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests for each
-variant as its check does
-([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
-through its verification, a `ledare_verification` that its `verification` names
-(below). Every block's bench and spec are data. The OTA's are the example, with
-the divider's
+variant by the variant's own checks ([sweeps.md](sweeps.md)). A block names its
+files through its verification, a `ledare_verification` that its `verification`
+names (below). Every block's bench and spec are data. The OTA's are the example,
+with the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
 [voltage_divider.spec](../blocks/voltage_divider/voltage_divider.spec)), which
 reads the PDK's descriptor and holds a guideline, the current mirror's

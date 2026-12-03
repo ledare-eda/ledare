@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Sign-off's pools run in process, without Bazel, by the Rust programs that
-their actions run (ledare/spec/simulation.bzl, ledare/ledare.bzl), for a
-sweep's variant, a fixtures' generator and a test
-(proposals/done/measurement_api.md, step 7):
+their actions run (ledare/spec/simulation.bzl, ledare/ledare.bzl), for the
+tests of the programs that plan and read them
+(proposals/done/measurement_api.md, step 7; until proposals/bazel_sweeps.md's
+step 4 deletes them):
 
 - `readings`, and of a fixture's spec `readings_of`: the electromigration
   check's pool, planned by its planner
@@ -21,8 +22,7 @@ Each stage is planned by the planning tool that a pool's planning action
 runs (//ledare/spec/merge:preparation_plan), which copies a stage whose
 previous plan completes every invocation and runs the planner otherwise,
 and merged and simulated by the loop of a pool's stages in process
-(ledare/spec/stages.py), which a sweep's spec check runs too, so that a
-sweep's variants share their sessions. What a pool is planned of is
+(ledare/spec/stages.py). What a pool is planned of is
 written into its directory, as an action is given its files (`Block`): the
 PDK's descriptor, the circuit, the block's spec of data, its parameters
 and requirements, the pool's answers of the PDK's electromigration limits
@@ -36,8 +36,8 @@ kernel.SimulationError.
 Its contract with its callers is a block alone, of no hierarchy: it gives
 the programs no child's declarations (`--child`), as a parent's action is
 given them, so that a parent's electromigration readings map no instance
-to a child's target, their map of children empty, as a sweep's were before
-the programs were Rust's. And it gives them the block's whole spec of data
+to a child's target, their map of children empty. And it gives them the
+block's whole spec of data
 (`DataSpec`), where an action is given its spec's hooks' bundle, so that a
 pool's identity, the hash of what it is planned of
 (`Preparation.identity`), may be another than the action's of the same
@@ -129,26 +129,14 @@ class Block:
         )
 
 
-def pool_answers(
-    pdk: pdk_lib.Pdk,
-    declined: Collection[str] = (),
-    overrides: Mapping[str, float] = {},
-) -> descriptor_answers_pb2.DescriptorAnswers:
+def pool_answers(pdk: pdk_lib.Pdk) -> descriptor_answers_pb2.DescriptorAnswers:
     """`pdk`'s answers of the pool's programs, its electromigration limits
-    filled from Ledare's estimates that the pool's planning reads, as a
-    block takes them, of those of `declined` and `overrides` that are such
-    estimates, as the pool's answers action fills them (ledare/pdk/
-    answers.bzl's `pool`, answers.py)."""
+    filled from Ledare's estimates that the pool's planning reads, as the
+    pool's answers action fills them of a block that takes them all
+    (ledare/pdk/answers.bzl's `pool`, answers.py)."""
     planned = check_estimates.load(pdk, PLANNED, estimate_part_pb2.EstimatePart)
-    names = {estimate.name for estimate in planned}
     return descriptor_answers.record(
-        planned_estimates.take(
-            pdk.descriptor,
-            planned,
-            (),
-            sorted(name for name in declined if name in names),
-            {name: value for name, value in overrides.items() if name in names},
-        )
+        planned_estimates.take(pdk.descriptor, planned, (), [], {})
     )
 
 
@@ -249,24 +237,6 @@ def _results(flag: str, pool: stages.Pool) -> list[str]:
     return [f"--{flag}-results={path}" for path in pool.results]
 
 
-@dataclass(frozen=True)
-class Written:
-    """Every file that the readings' program wrote in its directory of
-    them, each by its name less `.binpb`, a check's readings by the check
-    (`paths`, `files`), so that a file that it wrote beyond those asked of
-    it is seen; and what kept the hot carrier check's own pool of channels
-    from being planned or simulated, where it failed, which no other check
-    reads (`channels_failure`), so that its readings alone are missing, as
-    a sweep simulated the channels for that check alone."""
-
-    paths: dict[str, Path]
-    channels_failure: BaseException | None = None
-
-    def files(self) -> dict[str, bytes]:
-        """Each file's bytes, by its name (`paths`)."""
-        return {name: path.read_bytes() for name, path in self.paths.items()}
-
-
 def wrote(program: str, directory: Path, asked: Collection[str]) -> dict[str, Path]:
     """Every file in `directory`, which `program` wrote, by its name less
     `.binpb`, in their names' order: each of `asked`, the names of the
@@ -310,34 +280,7 @@ def readings(
     `max_conditions` of the use's conditions alone, where given, as a
     fixture's recording simulates them. Each session takes at most
     `timeout` seconds. Every file that the program wrote is given, by its
-    name (`Written`). Raises what failed, the channels' pool's too
-    (`written`)."""
-    found = written(
-        block,
-        checks,
-        directory,
-        answers=answers,
-        max_conditions=max_conditions,
-        timeout=timeout,
-    )
-    if found.channels_failure is not None:
-        raise found.channels_failure
-    return found.files()
-
-
-def written(
-    block: Block,
-    checks: Sequence[str],
-    directory: Path,
-    *,
-    answers: descriptor_answers_pb2.DescriptorAnswers,
-    max_conditions: int | None = None,
-    timeout: int = 3600,
-) -> Written:
-    """`readings`, but what keeps the hot carrier check's own pool of
-    channels from being planned or simulated is that check's alone: every
-    other check's readings are written without it, and the failure is kept
-    (`Written.channels_failure`), as a sweep's check reads it."""
+    name (`wrote`). Raises what failed, the channels' pool's too."""
     arguments = _files(block, directory / "inputs")
     answered = str(
         _written(
@@ -363,30 +306,26 @@ def written(
         *_results("simulation", pool),
         *(f"--simulation-mismatch-results={path}" for path in pool.mismatch_results),
     ]
-    failure: BaseException | None = None
     if _CHANNELS_READER in checks:
-        try:
-            channels = _pool(
-                directory / "channels",
-                CHANNELS,
-                [*arguments, f"--pool-answers={answered}"],
-                CHANNEL_STAGES,
-                block.pdk,
-                timeout,
-            )
-        except Exception as error:  # noqa: BLE001 - the hot carrier check's.
-            failure = error
-        else:
-            reading += [
-                f"--channel-manifest={channels.manifest}",
-                *_results("channel", channels),
-            ]
-    read = [c for c in checks if not (c == _CHANNELS_READER and failure is not None)]
+        channels = _pool(
+            directory / "channels",
+            CHANNELS,
+            [*arguments, f"--pool-answers={answered}"],
+            CHANNEL_STAGES,
+            block.pdk,
+            timeout,
+        )
+        reading += [
+            f"--channel-manifest={channels.manifest}",
+            *_results("channel", channels),
+        ]
     out = directory / "readings"
     out.mkdir()
-    reading += [f"--readings={check}={out / check}.binpb" for check in read]
+    reading += [f"--readings={check}={out / check}.binpb" for check in checks]
     programs.ran(READINGS, reading)
-    return Written(wrote(READINGS, out, read), failure)
+    return {
+        name: path.read_bytes() for name, path in wrote(READINGS, out, checks).items()
+    }
 
 
 def readings_of(
@@ -430,31 +369,8 @@ def symmetry(
     Ledare's estimates of a mismatch on its PDK, but those of `declined`,
     and of `overrides`' figures in place of theirs, those of either that
     are of `estimated`, as the block's pool's action is given them. Each
-    session takes at most `timeout` seconds."""
-    return symmetry_written(
-        block,
-        extracted,
-        directory,
-        estimated=estimated,
-        declined=declined,
-        overrides=overrides,
-        timeout=timeout,
-    )[SYMMETRY].read_bytes()
-
-
-def symmetry_written(
-    block: Block,
-    extracted: str,
-    directory: Path,
-    *,
-    estimated: Sequence[estimate_part_pb2.EstimatePart],
-    declined: Collection[str] = (),
-    overrides: Mapping[str, float] = {},
-    timeout: int = 3600,
-) -> dict[str, Path]:
-    """`symmetry`, but every file that the readings' program wrote in its
-    directory of them, each by its name less `.binpb`, its readings by
-    `SYMMETRY`, so that a file that it wrote beyond them is seen."""
+    session takes at most `timeout` seconds. Raises a FileNotFoundError
+    where the readings' program wrote no readings (`wrote`)."""
     inputs = directory / "inputs"
     arguments = _files(block, inputs)
     arguments.append(
@@ -502,4 +418,4 @@ def symmetry_written(
             f"--readings={out / SYMMETRY}.binpb",
         ],
     )
-    return wrote(SYMMETRY_READINGS, out, [SYMMETRY])
+    return wrote(SYMMETRY_READINGS, out, [SYMMETRY])[SYMMETRY].read_bytes()

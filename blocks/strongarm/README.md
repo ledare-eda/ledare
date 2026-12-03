@@ -1045,23 +1045,27 @@ The experiment is retained as a tool, with the same threshold measurement that
 the spec uses, on the default layout, the picture:
 
 ```sh
-bazel run //blocks/strongarm:strongarm_sweep -- \
-  blocks/strongarm/experiments/picture_gf180mcuD.txtpb
 bazel run //blocks/strongarm:strongarm_characterize -- \
   blocks/strongarm/experiments/characterize_gf180mcuD.txtpb \
   --out=scratch/strongarm_characterization_gf180mcuD.txtpb
 ```
 
-The sweep draws, checks and extracts the picture; the configuration names its
-completed report and artifact directory. There is a SKY130 configuration too.
-The tool checks the actual GDS bytes against passing LVS and the extraction
-fingerprint before simulating any baseline. Each capacitor intervention uses a
-renamed, explicitly **unverified diagnostic** circuit, with all extraction
-provenance and device positions removed. It preserves the selected groups' total
-capacitance and their distribution over RC nodes, changes no other elements and
-cannot establish physical acceptance. DAC and StrongARM share these provenance
-helpers and the wiring-capacitance query; only the circuit-specific
-interventions live in the blocks.
+An in-process sweep of the picture, of the sweep files
+`experiments/picture_<pdk>.txtpb`, drew, checked and extracted it; the
+configuration names its completed report and artifact directory, the report
+`report.txtpb` and each variant's `layout.gds` and `extracted.spice` beside it,
+as that sweep wrote them. The sweep files and the sweep went at
+proposals/bazel_sweeps.md's step 3 (git keeps them), and no sweep of Bazel
+targets writes such a directory: the tool runs on one that a revision before
+that step wrote, until it reads a `ledare_sweep`'s outputs. There is a SKY130
+configuration too. The tool checks the actual GDS bytes against passing LVS and
+the extraction fingerprint before simulating any baseline. Each capacitor
+intervention uses a renamed, explicitly **unverified diagnostic** circuit, with
+all extraction provenance and device positions removed. It preserves the
+selected groups' total capacitance and their distribution over RC nodes, changes
+no other elements and cannot establish physical acceptance. DAC and StrongARM
+share these provenance helpers and the wiring-capacitance query; only the
+circuit-specific interventions live in the blocks.
 
 These results use ideal input and clock voltage sources, a clock edge of 2 % of
 the period, 5 fF on each output, nominal supply, and common modes of 0.5 and 0.8

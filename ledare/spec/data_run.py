@@ -1,27 +1,21 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A spec of data's tests, run in process on a block under test, as a spec
-check's actions run them (ledare/spec/simulation.bzl), for a sweep's
-variant (ledare/sweep/sweep.py; decisions/specs.md, "A sweep runs a spec
-of data's tests through the runner's crate in process, ..."): the runner's
-steps through its crate's extension, `ledare.spec._runner`, each the
-function that a command of `spec_runner` calls; each type's calls answered
-by `program.respond`, which its program's `serve` calls, a fresh instance of
-its class for each round's calls, as its program answers each file of calls
-with an instance of its own (decisions/specs.md, "A measurement type holds no
-state between calls, ..."), and each planning or advance round's plans
-compiled through the Rust deck compiler's `compile_bytes`; and each round's
-plan merged and its sessions simulated by the loop of a pool's stages in
-process (stages.py), which a sweep's sign-off pools run too, through the
-run's session cache (`session_cache.execute`), so that a sweep's variants
-share their results. So a variant's report is the report that the spec
-check of its block, parameters and layout writes.
-
-A round whose previous plan has every invocation complete is copied, as the
-pool's planning tool copies it, without the runner's gathering; and a
-round's results are its merged sessions', each simulated, as the pool's
-solver actions simulate them, under its request's name.
+"""A spec of data's tests' calls, made and answered in process on a block
+under test, for the blocks' bench tests and characterization scripts,
+which the lead keeps in process (proposals/bazel_sweeps.md, the lead's
+decision 3): the runner's first round through its crate's extension,
+`ledare.spec._runner`, the function that `spec_runner plan` calls, which
+makes each type's calls of the tests that a test or a script names
+(`calls`), or of one test at one condition (`call`); and a call answered
+alone (`answered_alone`, `measured`), its plan and each advance by a fresh
+instance of its type's class, as its program answers each file of calls
+with an instance of its own (decisions/specs.md, "A measurement type holds
+no state between calls, ..."), compiled through the Rust deck compiler's
+`compile_bytes`, and each simulation simulated alone through
+`session_cache.execute`. A spec check's report is its pool's targets'
+(ledare/spec/simulation.bzl), which a sweep's variant's are too
+(`ledare_sweep`).
 """
 
 from __future__ import annotations
@@ -29,7 +23,6 @@ from __future__ import annotations
 import importlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, TypeVar
 
 from google.protobuf.message import Message
@@ -38,7 +31,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
 from ledare.sim import session_cache
 from ledare.sim.compile import compile_pb2
-from ledare.spec import _runner, data_spec_pb2, spec_report_pb2, stages
+from ledare.spec import _runner, data_spec_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
@@ -67,7 +60,7 @@ def measurement_types(found: data_spec_pb2.DataSpec) -> dict[str, Made]:
         if not kind.module:
             raise ValueError(
                 f"{found.spec_path}: the spec of data names no module of its type "
-                f"{kind.name}, which a sweep answers its calls through: its "
+                f"{kind.name}, which its calls are answered through: its "
                 "spec_data's types give each one"
             )
         described = description_pb2.Description.FromString(kind.description)
@@ -111,9 +104,8 @@ class LayoutReads:
 
 def layout_reads(found: data_spec_pb2.DataSpec, tests: Sequence[str]) -> LayoutReads:
     """What the tests of the spec of data `found` that `tests` names,
-    `test_<name>`, or all, read of the block's layout, so that a sweep draws
-    a variant's layout for its block under test only where they read it,
-    as a Python spec's run draws it only where a test asks."""
+    `test_<name>`, or all, read of the block's layout, so that a caller
+    draws a layout for its block under test only where they read it."""
     return LayoutReads(*_runner.layout_reads(found.spec_path, found.spec, list(tests)))
 
 
@@ -121,20 +113,6 @@ def test_names(found: data_spec_pb2.DataSpec) -> list[str]:
     """The tests of the spec of data `found`, as its report names them,
     `test_<name>`, in their order."""
     return _runner.test_names(found.spec_path, found.spec)
-
-
-def answered(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[bytes]:
-    """Each type's responses to its calls of `calls`, as bytes, in the
-    types' names' order, each type's by a fresh instance of its class, as
-    its program answers a file of calls: none of a type that has none,
-    which a pool's answering tool answers without starting its program."""
-    return [
-        program.respond(
-            types[name](), protocol_pb2.Requests.FromString(calls[name])
-        ).SerializeToString(deterministic=True)
-        for name in sorted(calls)
-        if calls[name]
-    ]
 
 
 @dataclass(frozen=True)
@@ -145,47 +123,6 @@ class PlannedCalls:
 
     requests: protocol_pb2.Requests
     compile_inputs: protocol_pb2.CompileInputs
-
-
-def _plan_and_compile(
-    types: Mapping[str, Made],
-    calls: Mapping[str, bytes],
-    compile_inputs: Mapping[str, bytes],
-    *,
-    subset: bool = False,
-) -> tuple[list[bytes], list[bytes]]:
-    """Each type's plan responses (`program.respond`) and compiled responses
-    (`compile_bytes`) to its planning or advance calls, in the types' names'
-    order; none of a type that has no calls."""
-    plans_out: list[bytes] = []
-    compiled_out: list[bytes] = []
-    for name in sorted(calls):
-        if not calls[name]:
-            continue
-        requests_bytes = calls[name]
-        plans_bytes = program.respond(
-            types[name](), protocol_pb2.Requests.FromString(requests_bytes)
-        ).SerializeToString(deterministic=True)
-        plans_out.append(plans_bytes)
-        compiled_out.append(
-            compile_bytes(compile_inputs[name], plans_bytes, subset=subset)
-        )
-    return plans_out, compiled_out
-
-
-def compiled(
-    types: Mapping[str, Made],
-    calls: Mapping[str, bytes],
-    compile_inputs: Mapping[str, bytes],
-    *,
-    subset: bool = False,
-) -> list[bytes]:
-    """Each type's compiled responses to its planning or advance calls of
-    `calls`, as bytes, in the types' names' order: answered by a fresh
-    instance of its class (`program.respond`) and compiled by the deck
-    compiler (`compile_bytes`); none of a type that has no calls."""
-    _, compiled_out = _plan_and_compile(types, calls, compile_inputs, subset=subset)
-    return compiled_out
 
 
 def _runner_of(
@@ -221,7 +158,8 @@ def calls(
     conditions, its parameters resolved there, and the fixtures and conditions
     in its `CompileInputs`. A script or a test picks one by its condition,
     changes its parameters if it will, and runs it (`answered_alone`). Raises
-    ValueError as `run` does."""
+    ValueError where the files don't check against the block, or a test of
+    `tests` isn't the spec's, naming its tests."""
     raw_calls, raw_inputs = _runner_of(found, block, tests).plan()
     planned: dict[str, PlannedCalls] = {}
     for name, given in raw_calls.items():
@@ -248,7 +186,7 @@ def answered_alone(
     planned by an advance of the stage before, from its results and its
     state, by a fresh instance too, at the plan's condition, until an
     advance ends it, as the runner advances it; each simulation simulated
-    alone, unmerged, through the run's session cache with the models that
+    alone, unmerged, through the session cache with the models that
     its session takes (`PreparedSession.mismatch_models`), and held, as the
     pool holds it, to what ngspice read back of Ledare's estimate of each
     finger's stress, by the PDK's coefficients of it, of every seed that its
@@ -284,7 +222,7 @@ def answered_alone(
         response: protocol_pb2.Response,
     ) -> list[protocol_pb2.SimulationResult]:
         """The decoded results of `response`'s planned simulations, in their
-        order, each simulated alone through the run's session cache."""
+        order, each simulated alone through the session cache."""
         return sessions.simulated(
             response.planned.simulations,
             compile_inputs.fixtures[request.fixture],
@@ -484,68 +422,3 @@ def measured(
     if response.WhichOneof("outcome") != "result":
         raise ValueError(f"{response.id}: {response.error}")
     return unpack(response.result, kind)
-
-
-def run(
-    found: data_spec_pb2.DataSpec,
-    types: Mapping[str, Made],
-    block: dut_pb2.BlockUnderTest,
-    pdk: pdk_lib.Pdk,
-    tests: Sequence[str],
-    directory: Path,
-    *,
-    timeout: int = 3600,
-) -> spec_report_pb2.SpecReport:
-    """The report of the spec of data `found`'s tests that `tests` names,
-    `test_<name>`, or all, on `block`, the block under test on `pdk` (the
-    `BlockUnderTest` that `dut.block_under_test` builds), its types
-    `types`, by their names (`measurement_types`), its rounds' files
-    written in `directory`, which exists; each session at most `timeout`
-    seconds. Raises ValueError where the files don't check against the
-    block, a call can't be made or a round can't be gathered, as a check's
-    actions fail; and kernel.SimulationError where a session fails."""
-    runner = _runner_of(found, block, tests)
-    first, first_inputs = runner.plan()
-    stage_plans: list[tuple[int, bytes]] = []
-
-    def planning(stage: stages.Stage) -> None:
-        # The first stage's calls, then a search's advances of its last
-        # stage.
-        previous = stage.previous.read_bytes() if stage.previous else None
-        calls: Mapping[str, bytes] = first
-        if previous is not None:
-            calls = runner.advance(
-                previous,
-                first,
-                first_inputs,
-                [str(path) for path in stage.results],
-                [str(path) for path in stage.mismatch_results],
-                [(s, b) for s, b in stage_plans if s == stage.number],
-            )
-        round_plans, round_compiled = _plan_and_compile(
-            types, calls, first_inputs, subset=stage.number > 0
-        )
-        if not stage.last:
-            stage_plans.extend((stage.number + 1, b) for b in round_plans)
-        plan, requests = runner.gather(
-            first, first_inputs, round_compiled, previous, stage.last
-        )
-        stage.plan.write_bytes(plan)
-        for digest, request in requests.items():
-            (stage.requests / f"{digest}.binpb").write_bytes(request)
-
-    pool = stages.run(directory, runner.stages(), planning, pdk, timeout=timeout)
-    previous = pool.manifest.read_bytes()
-    results = [str(path) for path in pool.results]
-    mismatch_results = [str(path) for path in pool.mismatch_results]
-    extractions, refused = runner.extract(
-        previous, first, first_inputs, results, mismatch_results, stage_plans
-    )
-    return spec_report_pb2.SpecReport.FromString(
-        runner.report(
-            previous,
-            results,
-            mismatch_results,
-            [*answered(types, extractions), refused],
-        )
-    )

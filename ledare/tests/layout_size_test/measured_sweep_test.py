@@ -1,43 +1,30 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A sweep of //ledare/tests/layout_size_test:measured, whose spec measures
-nothing but its layout's size: the sweep runs the spec's tests in its
-process as its checks run them, planning no simulation, before layout and
-after it, and each report holds the area of the variant's cell.
+"""A sweep of //ledare/tests/layout_size_test:measured (`ledare_sweep`,
+`:measured_as_is`), whose spec measures nothing but its layout's size: each
+variant's spec checks run its tests as the block's run them, planning no
+simulation, before layout and after it, and each report holds the area of
+the variant's cell.
 
-Usage: measured_sweep_test.py <the rlocation of measured_sweep_arguments>
+Usage: measured_sweep_test.py <the rlocations of measured_as_is_all>...
 """
 
 from __future__ import annotations
 
 import sys
-import tempfile
 import unittest
-from pathlib import Path
 
-from google.protobuf import text_format
+from ledare.tests import sweep_record
 
-from ledare.sweep import sweep, sweep_pb2
-
-ARGUMENTS = ""
+ARGUMENTS: list[str] = []
 
 
 class MeasuredSweepTest(unittest.TestCase):
     def test_sweep(self) -> None:
-        directory = Path(tempfile.mkdtemp())
-        plan = directory / "as_is.txtpb"
-        plan.write_text('pdk: "gf180mcuD"\nvariants { name: "as_is" }\n')
-        output = directory / "out"
-        status = sweep.main(
-            [f"@{ARGUMENTS}", str(plan), f"--out={output}", "--jobs=1", "--workers=1"]
-        )
-        report = text_format.Parse(
-            (output / "report.txtpb").read_text(), sweep_pb2.SweepReport()
-        )
-        self.assertEqual(status, 0, report)
-        (variant,) = report.variants
-        self.assertEqual(variant.error, "")
+        (variant,) = sweep_record.record(ARGUMENTS).variants
+        self.assertEqual((variant.name, variant.error), ("as_is", ""))
+        self.assertEqual(dict(variant.check_errors), {})
         # The spec measured the variant's cell, before layout and after,
         # and nothing else.
         for spec_report in (variant.schematic, variant.extracted):
@@ -51,5 +38,6 @@ class MeasuredSweepTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    ARGUMENTS = sys.argv.pop(1)
+    ARGUMENTS = sys.argv[1:]
+    del sys.argv[1:]
     unittest.main()

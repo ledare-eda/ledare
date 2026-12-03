@@ -45,9 +45,9 @@ guides that apply to your task:
   exact layout sizes.
 - **Keep parameters, requirements, and exceptions separate and explicit.**
   Parameters describe a design; requirements judge it and stay fixed during a
-  sweep. Use the block's sweep binary (`:<block>_sweep`) to explore parameters
-  against fixed requirements. Use `ledare_variant` for another size or use of an
-  existing block.
+  sweep. Use a sweep, `ledare_sweep`, in a package of your own, to explore
+  parameters against fixed requirements ([sweeps.md](sweeps.md)). Use
+  `ledare_variant` for another size or use of an existing block.
 - **Do not weaken intent to hide layout shortfalls.** The schematic declares
   symmetry and matching intent at the level the design requires; the layout
   chooses techniques to meet it. Passing simulation cannot waive a declared

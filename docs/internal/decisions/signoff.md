@@ -63,22 +63,16 @@ and for whatever else reads its report: the sign-off table ("Ledare renders
 every block's and variant's sign-off table, ..."), a parent's test that reads
 its children's (framework_feedback.md). A test judges as the check in a test
 did, so making a check an action changes no verdict. As of a spec check,
-`bazel build` of a test runs its check. A sweep, whose variants have no targets,
-calls the functions that the actions call, `drc_check.drc_report`,
-`verified.extract_verified` (LVS and the extraction), the symmetry check's
-program (symmetry_program.py's `symmetry_report`, given the spec's class),
-`matching.report`, the electromigration check's `measure_target`, its Rust
-program run as a process on the variant's readings built in process (check.py),
-and the sign-off checks' program (signoff/program, which the sweep runs on the
-variant's files through measuring.py), and the `measure` of each program of the
-checks that read the electromigration check's pool beside it, which its `main`
-calls, given the variant's pool, without what the block lists, as before
-(specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* the checks in
-their tests, writing to the undeclared outputs (no other target can read a
-test's outputs, so the table could be checked only by hand, from
-`bazel-testlogs`, which keeps the last report that passed); a test that measures
-again what the action measured (each check twice); textproto reports (LVS's are
-binary, as programs read them; people read the test's).
+`bazel build` of a test runs its check. A sweep's variants are checked by their
+own targets, the block's actions of each check, whose reports its table reads
+(specs.md, "Sweeps run the block's own spec, ..."); the in-process sweep, whose
+variants had no targets, called the functions that the actions call, and went at
+proposals/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
+writing to the undeclared outputs (no other target can read a test's outputs, so
+the table could be checked only by hand, from `bazel-testlogs`, which keeps the
+last report that passed); a test that measures again what the action measured
+(each check twice); textproto reports (LVS's are binary, as programs read them;
+people read the test's).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
@@ -468,7 +462,7 @@ gf180mcuD, commit 1ac7d29a4). *Rejected:* a deadline in the check's code (a
 loaded machine exceeds one that a quiet one meets, failing a build for the load,
 as "... have no deadline of their own" found of simulations); the programs
 capping their own threads (the environment caps every action alike; of the
-programs run outside Bazel, the sweep's caps its own,
+programs run outside Bazel, the in-process sweep's capped its own,
 netlists_and_simulation.md, "Every Bazel action and test uses one CPU unless it
 declares more", and a check's run by hand is framework_feedback.md's proposal).
 
@@ -574,11 +568,11 @@ the high-voltage wells'
 signoff/high_voltage_wells/high_voltage_wells_report.proto, the poly checks'
 signoff/poly_currents/poly_currents_report.proto, and the hot carrier check's
 signoff/hot_carriers/hot_carriers_report.proto. signoff/reports.proto imports
-them all publicly, so that Python that reads every check's report, the sweep
-among it, finds each as before, `reports_pb2.SymmetryReport`. A spec check's
-report is spec_report.proto's, which only the spec checks' programs and the
-readers of reports import; each measurement at its condition against its limit
-is measurement.proto's, which spec_report.proto imports, so that a field of the
+them all publicly, so that Python that reads every check's report finds each as
+before, `reports_pb2.SymmetryReport`. A spec check's report is
+spec_report.proto's, which only the spec checks' programs and the readers of
+reports import; each measurement at its condition against its limit is
+measurement.proto's, which spec_report.proto imports, so that a field of the
 report, as `ChosenMismatch`'s, reruns no layout and no check of one (commit
 9b1205e30), and block code carries neither, as it carries no spec library. Each
 check's program loads its own report alone and holds no other check's code:
@@ -595,9 +589,9 @@ poly current check's and narrow poly's
 signoff/poly_currents/poly_currents_report.rs, each of its hazard, and the hot
 carrier check's signoff/hot_carriers/hot_carriers_report.rs, and each imports
 its own report's module; their Python wrappers, which run them as processes for
-a sweep and the tests, share signoff/pool.py, which holds what they measure from
-(`Given`), and no check's code. The voltage check reads the electromigration
-check's pool through its readings, which the pool's readings action writes of it
+the tests, share signoff/pool.py, which holds what they measure from (`Given`),
+and no check's code. The voltage check reads the electromigration check's pool
+through its readings, which the pool's readings action writes of it
 (`_pool_readings`), apart from the rest of that check, whose report it doesn't
 load ("The voltage check reads the electromigration check's simulations, ...").
 So an edit of a check's report or its code reruns its own check's actions and
@@ -688,19 +682,19 @@ measuring crates, `reports_read_no_rust_benches_test`; the limits that the
 reports hold are signoff/electromigration/limits.py, apart) and reads its file
 in place of the spec and the pools, so that Bazel keys the report on the file's
 bytes, and an edit of the block's code, its spec or the pools' benches that
-leaves a check's file the same reruns nothing of that check. A sweep writes the
-same readings in process by the same programs, the pools planned, simulated and
-read by the Rust programs that the actions run (signoff/local_pool.py); a test's
-fixture's are its pools' targets' ("A sign-off check's test fixture's pools are
-the pool rules' targets, ..."); and a fixture's made-up readings are built by
-the Python's functions (`of_spec`). The seven that read the pool beside the
-electromigration check each define `measure`, their function of what they
+leaves a check's file the same reruns nothing of that check. A sweep's variant's
+are its pools' targets', as a block's are, and a test of the planners and
+readers writes them in process by the same programs (signoff/local_pool.py); a
+test's fixture's are its pools' targets' ("A sign-off check's test fixture's
+pools are the pool rules' targets, ..."); and a fixture's made-up readings are
+built by the Python's functions (`of_spec`). The seven that read the pool beside
+the electromigration check each define `measure`, their function of what they
 measure from (signoff/pool.py's `Given`), which runs their Rust program, the
 action's, as a process on the files that the action reads
-(signoff/pool_program.py), with a sweep's variant's, and share
-signoff/pool_measuring.py's steps of measuring and signoff/holding.rs's rule of
-tolerance; the eight tests share signoff/pool_reading.rs's verdict on an
-opt-out, which names the check by its key, as the diode bias test does.
+(signoff/pool_program.py), and share signoff/pool_measuring.py's steps of
+measuring and signoff/holding.rs's rule of tolerance; the eight tests share
+signoff/pool_reading.rs's verdict on an opt-out, which names the check by its
+key, as the diode bias test does.
 
 The opt-out is the electromigration check's entry alone (the user's decision of
 2026-11-23): the pool simulates nothing where nothing declares a DC state or an
@@ -792,11 +786,11 @@ but the electromigration check without naming one, has its report's shortfalls
 as `known_violations` keys them counted by the tests' program's mode of its key
 (`reading counts`, signoff/reading_tests/counts.rs), and gives its report a
 field of the sweep's record by its key (VariantReport in
-ledare/sweep/sweep.proto), and the sweep calls its `measure` (specs.md, "A sweep
-has two sign-off columns, ..."). *Rejected:* each check its own copy, as 6c left
-the voltage check's (four copies of the opt-out's verdict, two of the program
-and two pairs of rules, which differed only in their names); the
-electromigration check's program on signoff/pool.py (it reads what no other
+ledare/sweep/sweep.proto), whose report the table reads of its variant's target
+(specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* each check its
+own copy, as 6c left the voltage check's (four copies of the opt-out's verdict,
+two of the program and two pairs of rules, which differed only in their names);
+the electromigration check's program on signoff/pool.py (it reads what no other
 reader does, its own set of answers, and, until step 16b of
 proposals/done/layout_in_rust.md, it planned the pool too, so that an edit of
 how a reader reads the pool would have rerun every block's planning); one
@@ -1277,12 +1271,12 @@ databases keep the package's names, `klayout_drc.lyrdb`; the adapter writes
 Ledare's DrcReport, as drc_check.py's `adapt` did
 (proposals/done/layout_in_rust.md, step 15i), and publishes the databases in
 Ledare's names, `drc.lyrdb`, which the DRC test and the table read. An edit of
-the adapter reruns it alone, never the decks. A sweep and the tests run the
-decks in process and the adapter as a process (drc_check.py's `drc_report`).
-*Rejected:* one action, which reran every block's decks on any edit of Ledare's
-reading of their report; a run program of Ledare's calling the package's runner,
-which kept Ledare's Python in the build's path; the layout's top written to a
-file for the package's rule to read, glue for nothing.
+the adapter reruns it alone, never the decks. The tests run the decks in process
+and the adapter as a process (drc_check.py's `drc_report`), as the in-process
+sweep did. *Rejected:* one action, which reran every block's decks on any edit
+of Ledare's reading of their report; a run program of Ledare's calling the
+package's runner, which kept Ledare's Python in the build's path; the layout's
+top written to a file for the package's rule to read, glue for nothing.
 
 **KLayout DRC leaves out the density rules, and counts the report's items.**
 GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
@@ -1585,7 +1579,7 @@ of another GDS: the report and the netlist each record the SHA-256 of the GDS
 they were made from (the netlist in a comment on its first line), which catches
 a stale passing report from before a layout change, when the cell name, made
 from the schematic, stays the same. `verified.extract_verified` runs LVS and
-then extraction, on one CPU, and makes the block, for sweeps and scratch code. A
+then extraction, on one CPU, and makes the block, for scratch code. A
 post-layout `SpecReport` holds the LVS report, and datasheets mark one without a
 passing report **UNVERIFIED**. In Bazel, LVS is a build action,
 `name_<pdk>_lvs_report`, which writes its report whether or not the netlists
@@ -1610,11 +1604,11 @@ should catch, and is closed there, not a failure of the block's design. So it
 fails the post-layout spec check's planning and report actions, and so the check
 and the block's qualification table fail to build, beside the LVS test, which
 fails; that it is obnoxious is the point. The datasheet still marks a
-post-layout report without a passing LVS report UNVERIFIED, for the sweeps' and
-scratch code's, which make their reports in process. *Rejected:* recording the
-LVS failure in the post-layout report, its column marked UNVERIFIED, so that the
-check's test fails rather than its build (it would file a framework error among
-the block's spec failures, in its test and its table).
+post-layout report without a passing LVS report UNVERIFIED, for scratch code's,
+which makes its reports in process, as the in-process sweep did. *Rejected:*
+recording the LVS failure in the post-layout report, its column marked
+UNVERIFIED, so that the check's test fails rather than its build (it would file
+a framework error among the block's spec failures, in its test and its table).
 
 **A post-layout shortfall is listed by expectation, and the test passes when
 exactly the listed ones fall short: it is never tagged manual.** When a block
@@ -1782,8 +1776,8 @@ through eda.py (callers would still load the tool runners).
 
 **LVS's program runs Magic and netgen alone, and the extraction's what extracts
 with parasitics: LVS's program runs the tools, the extraction's extracts and
-names the nets, and verified.py runs LVS and the extraction together, for a
-sweep and tests.** LVS's program (signoff/lvs/lvs_main.rs, of the crate
+names the nets, and verified.py runs LVS and the extraction together, for tests
+and scratch code.** LVS's program (signoff/lvs/lvs_main.rs, of the crate
 signoff/lvs/lvs.rs) runs batch Magic, Magic's extraction for LVS and netgen
 (eda.rs) and compares the MIM capacitors' sizes; the extraction's program
 (layout/extraction/extract_main.rs, of the crate layout/extraction) flattens the
@@ -3144,19 +3138,19 @@ sample order, 1 to the number of samples, from the complete sessions that hold
 them (symmetry_readings.rs's `reduce`, in ledare/signoff/measure), each sample's
 difference recorded by its own index, so that each sigma, a floating-point
 reduction, has the same bits whoever simulated the sessions and in whatever
-order: the pool's solver actions, or, in a sweep, a fixtures' generator or a
-test, the loop of a pool's stages in process, which simulates a calibration's
-stage as it does any stage, each session once (netlists_and_simulation.md, "A
-pool's stages run in process through one loop, ..."). The Python's in-process
-calibration, which started a population's sessions before its siblings only when
-parallel and the population fit the simulator's cache, went at step 8 of
+order: the pool's solver actions, or, in a test of the planners and readers, the
+loop of a pool's stages in process, which simulates a calibration's stage as it
+does any stage, each session once (netlists_and_simulation.md, "A pool's stages
+run in process through one loop, ..."). The Python's in-process calibration,
+which started a population's sessions before its siblings only when parallel and
+the population fit the simulator's cache, went at step 8 of
 proposals/done/measurement_api.md, as nothing ran it once the pool's planner and
-a sweep's calibration were the Rust programs. *Rejected:* reducing in submission
-order (changes floating-point reductions); a scheduling of the calibration's own
-in process beside the loop of a pool's stages (two schedulers of one pool's
-sessions, one of which a sweep would leave, which a cache's eviction made sample
-by sample: on one worker, 520 samples simulated 520 times instead of 65 in the
-64-entry cache unless it kept the process's order).
+the in-process sweep's calibration were the Rust programs. *Rejected:* reducing
+in submission order (changes floating-point reductions); a scheduling of the
+calibration's own in process beside the loop of a pool's stages (two schedulers
+of one pool's sessions, one of which a sweep would leave, which a cache's
+eviction made sample by sample: on one worker, 520 samples simulated 520 times
+instead of 65 in the 64-entry cache unless it kept the process's order).
 
 **Symmetry calibration uses fixed chunks of at least 32 seeds where the PDK
 batches Monte Carlo, preserving unbatched simulation and larger PDK chunks.**

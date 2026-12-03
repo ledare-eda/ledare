@@ -9,10 +9,11 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//LICENSES:lint.bzl", "license_check")
@@ -1076,27 +1077,28 @@ py_test(
     ],
 )
 
-# A sweep of the block (ledare/sweep), its diagram drawn at widths that no
-# target declares, through layout, DRC, LVS and post-layout simulation of
-# its spec (drawn_sweep_test.py). Medium: two variants, each through
-# extraction.
+# A sweep of the block (`ledare_sweep`), its diagram drawn at widths that no
+# target declares, by each variant's layout action, through layout, DRC, LVS
+# and post-layout simulation of its spec (drawn_sweep_test.py; the
+# in-process sweep's case, ported). Small: it reads the build's outputs.
+ledare_sweep(
+    name = "drawn_widths",
+    block = ":drawn",
+    pdk = "gf180mcuD",
+    variants = {
+        "narrow": json.encode({"w": {"nm": 440}}),
+        "wide": json.encode({"w": {"nm": 1200}}),
+    },
+)
+
 py_test(
     name = "drawn_sweep_test",
-    size = "medium",
+    size = "small",
     srcs = ["drawn_sweep_test.py"],
-    args = ["$(rlocationpath :drawn_sweep_arguments)"],
-    data = [
-        ":drawn_sweep",
-        ":drawn_sweep_arguments",
-    ],
+    args = ["$(rlocationpaths :drawn_widths_all)"],
+    data = [":drawn_widths_all"],
     python_version = PYTHON_VERSION,
-    deps = [
-        ":drawn_py_pb2",
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
+    deps = ["//ledare/tests:sweep_record"],
 )
 
 # The block's `drawn_stick_edit` (ledare/layout/stick/edit.py), its main run
@@ -2058,22 +2060,38 @@ py_test(
 # over `precise`, whose own m1 of d1 stands over the end of M1's gate: the
 # lowering refuses it by the child's own coverage, a conflict at the
 # statement's line and the line of the row of cells that places the child,
-# which a sweep of the block reports as the variant's error
-# (over_precise_none_test.py). Small: the sweep stops at the drawing.
+# which a drawing in a test's process gives as its error, of the layout and
+# the children's layouts that the arguments of a golden test of the block's
+# sizes name (over_precise_none_test.py). Small: it stops at the drawing.
+rules_for_tests.golden_arguments(
+    name = "over_precise_drawer_arguments",
+    testonly = True,
+    block = ":over_precise",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    source = "ledare/tests/stick_block_test/over_precise_none_test.py",
+    tags = ["manual"],
+    target = "//ledare/tests/stick_block_test:over_precise_none_test",
+)
+
 py_test(
     name = "over_precise_none_test",
     size = "small",
     srcs = ["over_precise_none_test.py"],
-    args = ["$(rlocationpath :over_precise_sweep_arguments)"],
-    data = [
-        ":over_precise_sweep",
-        ":over_precise_sweep_arguments",
-    ],
+    args = ["$(rlocationpath :over_precise_drawer_arguments)"],
+    data = [":over_precise_drawer_arguments"],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
+        ":over_precise",
+        ":over_precise_py_pb2",
+        "//ledare:parameters",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:references",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 

@@ -220,8 +220,9 @@ extraction.
   core's rows and the compensation's box), where `inn`–`out` was 0.5131 fF
   against `inp`–`out` at 0.5216 fF, 0.56 of the symmetry limit, in the
   single-row layout with CC in one 14.615 × 26 µm unit (see [Layout](#layout)
-  and the [spacing sweep](sweeps/sky130A_spacing.txtpb)); in the quads' layout
-  with CC in two units, 0.5417 against 0.5420 fF, 0.02 of the limit (see
+  and the spacing sweep, `sweeps/sky130A_spacing.txtpb`, which went with the
+  in-process sweep; git keeps it); in the quads' layout with CC in two units,
+  0.5417 against 0.5420 fF, 0.02 of the limit (see
   [The common-centroid quads](#the-common-centroid-quads)). Earlier layouts had
   needed 5 µm — the pre-dummy picture failed at 0 and 3 µm, and the rows
   engine's layout added 5 µm to its lane's room (`compensation_extra_gap`) when
@@ -317,13 +318,13 @@ against 90.75 V/µs, 4.5 % margin), and the longest extracted settling times
 
 The paragraphs and table below record the earlier passive-corner progression on
 `sky130A` before the spec itself named the passive corners (measured with
-`sky130_passive_sweep`, `sweeps/sky130A_passives.txtpb`, across `ll`, `lh`, `hl`
-and `hh`, 180 PVT conditions, 5,048 measurements): the rows engine's layout with
-the pair and the mirror kept clear on 2026-10-19 (at up to 1.98 V, above the
-1.95 V up to which SKY130's models are valid); the pre-dummy picture's layout
-before diffusion stress on 2026-10-30 (at up to 1.95 V,
-[proposals/done/signoff.md](../../docs/proposals/done/signoff.md), step 6b-2,
-and [finding 8](#8-dummies) /
+`sky130_passive_sweep` and `sweeps/sky130A_passives.txtpb`, which went with the
+in-process sweep, across `ll`, `lh`, `hl` and `hh`, 180 PVT conditions, 5,048
+measurements): the rows engine's layout with the pair and the mirror kept clear
+on 2026-10-19 (at up to 1.98 V, above the 1.95 V up to which SKY130's models are
+valid); the pre-dummy picture's layout before diffusion stress on 2026-10-30 (at
+up to 1.95 V, [proposals/done/signoff.md](../../docs/proposals/done/signoff.md),
+step 6b-2, and [finding 8](#8-dummies) /
 [The well tap between the tail and the pair](#the-well-tap-between-the-tail-and-the-pair));
 and the single-row stick diagram's layout (CC 14.615 × 26 µm, RZ laid across,
 `compensation_gap = 0`, with dummies, fill and stress) on 2026-11-26 (at up to
@@ -405,62 +406,55 @@ below describe.
 
 ### Reproducing the re-sizing
 
-The checked-in [candidate sweep](sweeps/sky130A_1pf.txtpb) retains the original
-sizing, its RZ-only control, the short-strip and two-strip controls, the
-selected point with CC in one unit, and the adopted point,
-`adopted_two_unit_cc`, with CC in two units as the parameters draw it. It runs
-the block's gain, operating-point, transient and area tests through layout. Run
-the block's full tests — including all five passive corners on
-`frequency_response`, `output_swing` and `slewing`, and nominal-passive mismatch
-— with `bazel test //blocks/miller_ota:all`. The legacy
-[passive sweep](sweeps/sky130A_passives.txtpb) and `sky130_passive_sweep` tool
-were used before the spec named passive corners directly (and remain until the
-in-process sweep is removed). Don't use them for the passive corners now: with
-`--passives` other than `typical`, the tool puts the chosen corner's models in
-place of the typical ones, while the spec still measures at `ll`, `lh`, `hl` and
-`hh` too, so its record holds the chosen corner twice, once labelled `tt`, and
-no typical passives. The block's own reports above are correctly labelled. For
-example, a sweep of sizes:
+The candidate sweep, `sweeps/sky130A_1pf.txtpb`, retained the original sizing,
+its RZ-only control, the short-strip and two-strip controls, the selected point
+with CC in one unit, and the adopted point, `adopted_two_unit_cc`, with CC in
+two units as the parameters draw it, and ran the block's gain, operating-point,
+transient and area tests through layout. It, the sensitivity grid
+(`sweeps/sky130A_sensitivity.txtpb`), the spacing sweep and the passive sweep,
+with its `sky130_passive_sweep` tool, went with the in-process sweep
+(proposals/bazel_sweeps.md, step 3); git keeps them, and the figures here are of
+their runs, on the dates given. To sweep sizes again, write a `ledare_sweep` of
+the same variants (see [Sweeps](../../docs/sweeps.md)), with
+`tests = ["test_frequency_response", "test_operating_point", "test_output_swing", "test_slewing", "test_area"]`
+for the candidate sweep's tests. Run the block's full tests — including all five
+passive corners on `frequency_response`, `output_swing` and `slewing`, and
+nominal-passive mismatch — with `bazel test //blocks/miller_ota:all`. The
+block's own reports are correctly labelled; the passive sweep put a chosen
+corner's models in place of the typical ones, so that its record held that
+corner twice, once labelled `tt`, and no typical passives.
+
+The conservative overlap check is a spec check of the block's own extraction on
+sky130A, the adopted point's, of its gain and phase-margin tests, whose block
+under test is the sensitivity circuit (sky130_overlap_sensitivity.py):
 
 ```sh
-bazel run //blocks/miller_ota:miller_ota_sweep -- blocks/miller_ota/sweeps/sky130A_1pf.txtpb --jobs=1 --workers=8
+bazel build //blocks/miller_ota:sky130_overlap_sensitivity_sky130A_report
 ```
 
-Limit jobs and workers to the available CPU and memory; sweeps run outside
-Bazel's scheduler.
+Its report is
+`bazel-bin/blocks/miller_ota/sky130_overlap_sensitivity_sky130A_report_0.txtpb`.
+The check reads the block's extraction and its LVS report, as the block's own
+check after layout does, holds the extracted netlist to the LVS report's GDS,
+and removes only parasitic capacitors between `n` and `out`, including their
+resistor-network nodes. It retains CC's explicit MIM model and all other
+parasitics. Removing all coupling between these nets also removes real fringe
+capacitance, so this is a conservative circuit perturbation, not a correction of
+the physical extraction. The derived circuit has a distinct name and no LVS
+claim. Its report checks the same gain, phase-margin and midpoint-bandwidth
+limits over all five passive corners, 45 PVT conditions and three output levels
+(675 AC analyses in one run), which `:sky130_overlap_sensitivity_plan_test`
+holds as planned. The ordinary extracted tests remain the physical acceptance.
+Until 2026-12-03 the check was a tool that read a completed in-process sweep's
+report and its named variant's layout and extraction, which it saved beside its
+report.
 
-The conservative overlap check takes a completed physical sweep report and its
-named variant. For example, after the candidate sweep:
-
-```sh
-bazel run //blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.txtpb --variant=adopted_two_unit_cc --out=scratch/miller_overlap --workers=8
-```
-
-Use the report path printed by the sweep if its output directory differs. The
-output directory must be new. A report that a sweep wrote before the block's
-figures were quantities (`bias_current { amperes: ... }`) doesn't parse: sweep
-again with the current revision. The tool checks the source GDS against its LVS
-report and the extracted netlist's origin, saves all three along with the
-parameters and exact model descriptor, and removes only parasitic capacitors
-between `n` and `out`, including their resistor-network nodes. It retains CC's
-explicit MIM model and all other parasitics. Removing all coupling between these
-nets also removes real fringe capacitance, so this is a conservative circuit
-perturbation, not a correction of the physical extraction. The derived circuit
-has a distinct name and no LVS claim. Its report (`report.txtpb`) checks the
-same gain, phase-margin and midpoint-bandwidth limits over all five passive
-corners, 45 PVT conditions and three output levels (675 AC analyses in one run).
-The ordinary extracted tests remain the physical acceptance.
-
-The [sensitivity grid](sweeps/sky130A_sensitivity.txtpb) separately varies RZ's
-resistance and CC's area by approximately −20, −10, 0, +10 and +20 % at nominal
-passive models, over all MOS PVT. It is a schematic sensitivity study using
-geometry proxies, including the resistor heads; it does not represent a process
-distribution. Some enlarged proxies exceed the placement's height, so the
-fixed-layout model corners above are the physical validation.
-
-```sh
-bazel run //blocks/miller_ota:miller_ota_sweep -- blocks/miller_ota/sweeps/sky130A_sensitivity.txtpb --jobs=2 --workers=4
-```
+The sensitivity grid separately varied RZ's resistance and CC's area by
+approximately −20, −10, 0, +10 and +20 % at nominal passive models, over all MOS
+PVT. It is a schematic sensitivity study using geometry proxies, including the
+resistor heads; it does not represent a process distribution. Some enlarged
+proxies exceed the placement's height, so the fixed-layout model corners above
+are the physical validation.
 
 Each entry below is the minimum midpoint phase margin in degrees / minimum
 unity-gain frequency in MHz over the 45 ordinary MOS PVT conditions. Those two
@@ -945,9 +939,10 @@ What they draw, and why:
 
 - **sky130A's compensation closes `compensation_gap` to 0** (auto; routing set
   1.66 µm between the core's rows and the compensation's box in the single-row
-  layout; the [spacing sweep](sweeps/sky130A_spacing.txtpb), measured on that
-  layout, adopted on 2026-11-26, CC in one 14.615 × 26 µm unit; the symmetry
-  test's limit is 0.01 fF and 1 % of the larger):
+  layout; the spacing sweep, `sweeps/sky130A_spacing.txtpb`, which went with the
+  in-process sweep, measured on that layout, adopted on 2026-11-26, CC in one
+  14.615 × 26 µm unit; the symmetry test's limit is 0.01 fF and 1 % of the
+  larger):
 
   | `compensation_gap` | Cell | `inn` to `out` | `inp` to `out` | Apart, of the limit |
   | -- | -- | -- | -- | -- |
@@ -1050,22 +1045,23 @@ The framework tests' size variants (`framework_tests`,
 `miller_ota_size_variants_golden`) say which sizes they draw: the input pair's
 fingers or length doubled, and the bias's length doubled, on both PDKs; every
 change of the driver's on gf180mcuD; and on sky130A every one of the 1 pF
-sweep's variants (`sweeps/sky130A_1pf.txtpb`), their compensations CC 19.5 or 20
-µm square, or the selected variant's 14.615 × 26 µm, over one RZ strip 0.69 to 1
-µm long, two of 2.2 µm or three of 3.9 or 4.3 µm. A mirror with twice the
-fingers or twice as long, and on sky130A a driver, reaches as wide as the tap
-rows, leaving no room for the supplies' straps that the picture stands beside
-it, which `draw` refuses as a claim that the contacts contradict; M8's fingers
-doubled leave its gates' access too near its diode's bus for the proof
-(proposals/framework_feedback.md, "`draw` can't order an access's escape"), on
-gf180mcuD since its frames align at their bottom rails: at their tops the core's
-gap between its tail and its pair stood 1.11 µm wide to meet the second stage's
-bias's gates, which kept the access apart. With that gap stated `at_least(825)`
-it draws, 2612 µm², and the cell at the parameter files' sizes is 2047 µm², 26
-more (800 fails), which the block doesn't state: a number that holds one size's
-proof ([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "On
-gf180mcuD the Miller OTA's frames align at their bottom rails, ..."). An odd
-finger count where a mirrored row splits a device is placement's to refuse.
+sweep's variants (`sweeps/sky130A_1pf.txtpb`, which git keeps), their
+compensations CC 19.5 or 20 µm square, or the selected variant's 14.615 × 26 µm,
+over one RZ strip 0.69 to 1 µm long, two of 2.2 µm or three of 3.9 or 4.3 µm. A
+mirror with twice the fingers or twice as long, and on sky130A a driver, reaches
+as wide as the tap rows, leaving no room for the supplies' straps that the
+picture stands beside it, which `draw` refuses as a claim that the contacts
+contradict; M8's fingers doubled leave its gates' access too near its diode's
+bus for the proof (proposals/framework_feedback.md, "`draw` can't order an
+access's escape"), on gf180mcuD since its frames align at their bottom rails: at
+their tops the core's gap between its tail and its pair stood 1.11 µm wide to
+meet the second stage's bias's gates, which kept the access apart. With that gap
+stated `at_least(825)` it draws, 2612 µm², and the cell at the parameter files'
+sizes is 2047 µm², 26 more (800 fails), which the block doesn't state: a number
+that holds one size's proof
+([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "On gf180mcuD
+the Miller OTA's frames align at their bottom rails, ..."). An odd finger count
+where a mirrored row splits a device is placement's to refuse.
 
 ### Before and after
 

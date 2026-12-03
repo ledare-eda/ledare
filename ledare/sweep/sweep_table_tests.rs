@@ -714,7 +714,7 @@ fn each_checks_holder_is_its_descriptors() {
 }
 
 /// The quantity of a cell, to three significant digits, with the prefix
-/// that the library chooses, as sweep.py's `quantity`.
+/// that the library chooses, as the in-process sweep's `quantity`.
 #[test]
 fn quantities() {
     assert_eq!(render::quantity(1.34e-9, "s", true), "1.34ns");

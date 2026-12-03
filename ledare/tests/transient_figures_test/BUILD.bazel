@@ -9,6 +9,7 @@ load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_te
 load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
@@ -143,70 +144,38 @@ check_arguments_test(
     target_under_test = ":kicked_sky130A_voltages_arguments",
 )
 
-# Its sweep gets the figure as its voltage test does, by which its `volts`
-# column counts the voltages as the test holds them (decided by the user
-# on commit ca077a802).
-check_arguments_test(
-    name = "kicked_sweep_arguments_test",
-    arguments = [
-        "--block=//ledare/tests/transient_figures_test:kicked",
-        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_generator.binpb"),
-        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_verification_data_spec.binpb"),
-        ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_parameters.binpb"),
-        ("--requirements-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_requirements.binpb"),
-        ("--taken-estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/mismatch_estimates.binpb"),
-        ("--taken-estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/planned_estimates.binpb"),
-        ("--taken-estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/stress_estimates.binpb"),
-        ("--transient-figures=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/transient_figures.binpb"),
-        ("--layout=stick:generator=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_generator.binpb;block=//ledare/tests/transient_figures_test:kicked;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
-        "--magic=+http_archive+magic/magic",
-        "--netgen=+http_archive+netgen/netgen",
-        ("--klayout=" + LEDARE_REPOSITORY + "/third_party/klayout/strmrun"),
-        "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|",
-        "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|cells",
-        "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_program|",
-        "--pool-check=narrow_poly|ledare.signoff.poly_currents.narrow_poly_program|cells",
-        "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_program|cells",
-        "--pool-check=preferred_resistor_currents|ledare.signoff.resistor_currents.preferred_resistor_currents_program|",
-        "--pool-check=resistor_currents|ledare.signoff.resistor_currents.resistor_currents_program|",
-        "--pool-check=voltages|ledare.signoff.voltages.voltages_program|",
-    ],
-    files = [
-        "--generator",
-        "--klayout",
-        "--magic",
-        "--netgen",
-        "--parameters-file",
-        "--requirements-file",
-        "--taken-estimates",
-        "--transient-figures",
-    ],
-    target_under_test = ":kicked_sweep_arguments",
+# Its sweep without layout (`ledare_sweep`'s `layout = False`), of its one
+# variant at its own parameters, whose circuit-only sign-off simulates its
+# activity's pool, which the block's own pool from the same circuit
+# simulated: its table counts `volts` against the block's own figure
+# (kicked_sweep_test.py; the in-process sweep's case, ported). Small: it
+# reads the build's outputs and counts one report.
+ledare_sweep(
+    name = "kicked_circuit",
+    block = ":kicked",
+    layout = False,
+    pdk = "sky130A",
+    tests = ["test_area"],
+    variants = {"base": json.encode({})},
 )
 
-# Its sweep, from the file of arguments that its target writes: a
-# schematic_only sweep of its one variant, which simulates its activity's
-# pool, counts `volts` against the block's own figure (kicked_sweep_test.py).
-# Large: it took 95.0 s in a run of 4,224 tests at 16 jobs, other builds
-# alongside (2026-11-22).
 py_test(
     name = "kicked_sweep_test",
-    size = "large",
+    size = "small",
     srcs = ["kicked_sweep_test.py"],
-    data = [":kicked_sweep"],
+    args = [
+        "$(rlocationpath //ledare/signoff/reading_tests:reading)",
+        "$(rlocationpaths :kicked_circuit_all)",
+    ],
+    data = [
+        ":kicked_circuit_all",
+        "//ledare/signoff/reading_tests:reading",
+    ],
     python_version = PYTHON_VERSION,
     deps = [
-        ":kicked",
-        "//ledare:runfiles",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
-        "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
-        "//ledare/signoff/resistor_currents:resistor_currents_program",
-        "//ledare/signoff/voltages:voltages_program",
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
+        "//ledare/signoff/reading_tests:shortfalls_py_pb2",
+        "//ledare/tests:sweep_record",
+        "@rules_python//python/runfiles",
     ],
 )
 

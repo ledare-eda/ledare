@@ -250,8 +250,8 @@ py_test(
     ],
 )
 
-# Solver sessions' results that a sweep's variants share. Not the
-# kernel's, so editing it reruns no solver action.
+# Solver sessions' results that a test's simulations share in its process.
+# Not the kernel's, so editing it reruns no solver action.
 py_library(
     name = "session_cache",
     srcs = ["session_cache.py"],
@@ -270,7 +270,6 @@ py_test(
         ":kernel_lib",
         ":session_cache",
         ":session_py_pb2",
-        "//ledare:parallel",
     ],
 )
 

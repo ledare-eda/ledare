@@ -387,30 +387,19 @@ py_test(
 )
 
 # Keep the focused extracted-coupling regression alongside the full spec:
-# the spec of data's coupling test, run in process on the extracted block.
+# the spec of data's coupling test, as the block's spec check after layout
+# measures it on sky130A. Small: it reads the check's reports.
 py_test(
     name = "double_tail_sky130A_coupling_test",
     size = "small",
     srcs = ["double_tail_coupling_test.py"],
-    data = [
-        "double_tail_sky130A.gds",
-        "double_tail_sky130A_extracted.spice",
-        "double_tail_sky130A_lvs_report.binpb",
-    ],
+    args = ["$(rlocationpaths :double_tail_sky130A_postlayout_report)"],
+    data = [":double_tail_sky130A_postlayout_report"],
     main = "double_tail_coupling_test.py",
     python_version = PYTHON_VERSION,
     deps = [
-        ":bench_calls",
-        ":double_tail",
-        ":double_tail_description",
-        ":double_tail_measurement_types",
-        "//ledare:runfiles",
-        "//ledare/layout:extracted",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A",
-        "//ledare/signoff:reports_py_pb2",
-        "//ledare/spec:data_run",
-        "//ledare/spec:data_spec",
+        "//ledare/spec:spec_report_py_pb2",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
