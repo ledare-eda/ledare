@@ -650,8 +650,8 @@ class KernelTest(unittest.TestCase):
     ) -> None:
         """Where the kernel's own I/O fails, rather than ngspice, it exits
         with status 4, which `kernel.execute` raises as OSError, as the
-        Python kernel raised, and which a sweep's shared results don't
-        keep."""
+        Python kernel raised, and which session_cache, through which
+        Ledare's tests share sessions, doesn't keep."""
         ngspice = self.stand_in(_NGSPICE)
         request = _request(_CASES["operating point"])
         environment = self.prepare("operating point", _CASES["operating point"])

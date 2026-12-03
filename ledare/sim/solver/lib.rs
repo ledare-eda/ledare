@@ -99,8 +99,8 @@ pub enum Error {
     Timeout(String),
     /// The kernel's own I/O failed, not the session: it couldn't make the
     /// session's directory or write its files, start ngspice or read what
-    /// it wrote (`OSError`, as the Python kernel raised, which a sweep's
-    /// shared results don't keep).
+    /// it wrote (`OSError`, as the Python kernel raised, which no cache keeps:
+    /// neither session_cache, which Ledare's tests share, nor Bazel's).
     Io(String),
     /// The files that its caller gave it to write aren't the request's: a
     /// plot file of no plot output, or a plot output without its file, or a
@@ -798,9 +798,9 @@ enum PlotError {
 /// one run's whole outputs, its plots' Arrow files and its protobuf. A run
 /// stopped before its rename leaves the directory that it wrote beside the
 /// session's, which no solver's template declares: a solver action, whose
-/// paths are mapped, runs in a sandbox, which Bazel discards; outside one,
-/// the removal of stale results (ledare/spec/stale_results) removes it as
-/// an entry of no current request.
+/// paths are mapped, runs in a sandbox, which Bazel discards; where path
+/// mapping is off, it stays until the output tree is cleaned, as the
+/// removal of stale results (ledare/spec/stale_results) spares it.
 struct Session {
     /// The session's directory.
     target: PathBuf,
