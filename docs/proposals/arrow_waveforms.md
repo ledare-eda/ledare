@@ -32,11 +32,13 @@ step. Each figure says what it is:
   and repeated on a sample by its review.
 
 A separate change, which landed on 2026-12-03, makes the readings action write
-its readings through spool files (`ledare/signoff/measure/spool.rs`) so that its
-memory no longer grows with the pool's activities: 261 MB to 13 MB at its peak
-on the largest pool of this repository (*landed*). It keeps every file format.
-This proposal is about the formats, and about what a pool plans. The lead
-decided its seven decisions on 2026-12-02 and 2026-12-03
+its readings through spool files (`ledare/signoff/measure/spool.rs`), so that
+the encoded records of the three sequences that carry waveforms no longer gather
+in its memory; what it keeps of each entry, the plans and the sequences of the
+DC states alone still grow with the pool. Its peak resident memory on the
+largest pool of this repository went from 261 MB to 13 MB (*landed*). It keeps
+every file format. This proposal is about the formats, and about what a pool
+plans. The lead decided its seven decisions on 2026-12-02 and 2026-12-03
 ([Decisions for the lead](#decisions-for-the-lead)), and Sol reviewed it on
 2026-12-03, after which the pool's entries, the results' layout and what a
 reading names were restated.
@@ -258,12 +260,13 @@ by a test:
   testbench, with the hot carrier pool's saves; a DC state's testbench, and its
   second stage's package of the block's devices. Every condition of the group is
   still held to the PDK as the compiler holds it, so a passive corner that the
-  PDK lacks is refused as today. As landed, DC states are grouped too: a group's
-  first stage is built and tested as the group is formed; its second stage
-  places the devices that the first stage's bench places, at voltages held by
-  ideal sources, so it places a PDK passive only where the first does; and a
-  stage that would submit a package with a PDK passive for a grouped entry is
-  refused as it is planned.
+  PDK lacks is refused as today. As landed, DC states are grouped too. The first
+  stage's package is tested as the group is formed. The second stage's package
+  is the block under test's devices alone, copied from the first stage's bench,
+  their terminals held by ideal voltage sources; the bench may place other
+  devices beside the block, which the second stage doesn't, so a second stage
+  places a PDK passive only where its first does. And a stage that would submit
+  a package with a PDK passive for a grouped entry is refused as it is planned.
 - **The hooks.** What a spec's hooks read of a condition has no passive corner
   (`ledare/spec/runner/scope.rs`), so a bench, its transient, its period's start
   and stop and its steered inputs are the same across a group.
@@ -277,9 +280,10 @@ by a test:
 How the two kinds of entry are kept apart:
 
 - **Grouping reports nothing.** A group forms only of two or more conditions,
-  each held to the PDK, whose first stage builds and places no PDK passive.
-  Where any of that fails, the entries stay apart, and the planner and the
-  binding meet the fault in their own order and words, as before.
+  each first held to the PDK, where the first stage of the first of them in the
+  use's order then builds and places no PDK passive. Where any of that fails,
+  the entries stay apart, and the planner and the binding meet the fault in
+  their own order and words, as before.
 
 - **The planners plan the stored entries.** A group's stored entry is that of
   its first condition in the use's order. Stored entries are named by their
@@ -407,40 +411,48 @@ that the part of Arrow that Ledare depends on is small:
   Step 2's test holds the bytes of two small files, a transient's and an AC
   plot's.
 
-- **The reader requires what the writer writes, but for the rows of a batch.**
-  As it opens a file, and before it returns, it refuses, in words that say what
-  is wrong:
+- **The reader holds a file to the format's structure, not to the writer's
+  bytes.** The list of what it refuses is the decision's
+  ([netlists and simulation](../internal/decisions/netlists_and_simulation.md),
+  "A simulated series is an Arrow IPC file, ...") and
+  `ledare/sim/waveforms/read.rs`'s, and this is its outline. As it opens a file,
+  and before it returns, it checks, with words that say what is wrong:
 
-  - a file whose first bytes aren't Arrow's magic padded with zeros to 64 bytes,
-    or whose schema message isn't at byte 64, has a body, or differs from the
-    footer's schema; one that isn't little-endian; another version of the format
-    or of Arrow's metadata; a dictionary;
-  - a field that isn't float64, that may be null, that lacks its metadata, or
-    whose own name isn't what its metadata gives;
-  - batches that aren't one after another from the schema message's end, in the
-    footer's order, with nothing after them but Arrow's 8-byte end marker, which
-    may be absent, and the footer; a batch off a multiple of 64 bytes; one whose
-    message doesn't end where the footer says its body begins, or whose body's
-    length differs between its message and the footer;
-  - a batch that is compressed, has nulls, or has counts of variadic buffers; a
-    column without its two buffers, validity and values, or whose buffers aren't
-    in their columns' order, each at or after the end of the one before and at a
-    multiple of 64 bytes; a values buffer shorter than the batch's rows times 8
-    bytes; counts of rows that are negative or whose sum doesn't fit.
+  - **the file's frame:** Arrow's magic at both ends, the first padded with
+    zeros to 64 bytes, and the footer's length; the schema message at byte 64,
+    framed as a message of its kind, with no body, and agreeing with the
+    footer's schema; little-endian; the format's version and Arrow's metadata
+    version; no dictionary; the plot's name in the schema's metadata;
+  - **the schema:** a column at least; every field float64, never null, with its
+    metadata, and its own name what its metadata gives; a complex vector's two
+    parts next to each other, of one name and kind;
+  - **the batches' layout:** one after another from the schema message's end, in
+    the footer's order, and then nothing but Arrow's 8-byte end marker, or none,
+    and the footer; each message and each body at a multiple of 64 bytes and
+    within the file; each message ending where the footer says its body begins,
+    and its body's length the same in the message and the footer;
+  - **each batch:** uncompressed; no null counted and no count of variadic
+    buffers given; a node for each column, of the batch's rows; each column's
+    two buffers, validity and values, in the columns' order, each at or after
+    the end of the one before, at a multiple of 64 bytes and within the body; a
+    values buffer of the rows times 8 bytes at least; rows that aren't negative,
+    with their products and their sum checked.
 
-  Each flatbuffer is verified within limits set by its own length, a quarter of
-  its bytes in tables and four times its bytes of apparent size, so that the
+  What it accepts beyond what the writer writes: batches of any numbers of rows;
+  a file without the end marker; room between a batch's buffers; a values buffer
+  longer than its rows need. Each flatbuffer is verified within limits set by
+  its own length, a quarter of its bytes and one in tables and four times its
+  bytes of apparent size, with the library's limit of depth, so that the
   verifier's work is in proportion to the file. The format has no greatest
   number of columns: FlatBuffers' own limit of 2 GiB on a buffer bounds a plot's
-  width, which the writer can't pass. A batch's rows are not held to the
-  writer's rule: each batch may have rows of its own number.
+  width, which the writer can't pass.
 
 - **A file that opens reads.** Having checked that, the reader decodes every
   batch once, every column, with arrow-rs's decoder, dropping each before the
-  next: about 0.05 s and 1 MiB for the prototype's plot (*landed*). So any
-  vector of a file that it has opened reads, in any projection, without an error
-  of the file's contents, as far as the checks go that the pinned decoder makes
-  of a whole batch and of a projection alike.
+  next: about 0.05 s and 1 MiB allocated for the prototype's plot (*landed*). So
+  any vector of a file that it has opened reads, in any projection, without an
+  error of the file's contents, as far as the checks go that the pinned decoder
+  makes of a whole batch and of a projection alike.
 
 - **Opening a file is `unsafe`.** `open` and `open_file` map the file, so the
   caller answers for it: the file isn't modified or truncated from the call
@@ -929,17 +941,20 @@ left to a step, the step's brief carries
    ([The file](#the-file)); the tests hold both crates to `raw_testing.py`'s
    oracle bit for bit on ngspice's own plots, and the bytes of two small files,
    a transient's and an AC plot's, so that an upgrade that moves them is seen.
-   The writer holds two batches and about 1.4 KiB a column. Nothing uses the
-   crates yet, and the kernel's binary is the same bytes as before.
-3. **Results. Being built.** The kernel writes a session's protobuf and plots;
-   every reader of [Its readers](#its-readers) reads them, in the same change,
-   the readings action among them, which still writes each period into its
+   Writing a plot of 1,024 columns from its points, the writer held two batches
+   of values and about 1.4 KiB a column (its test allows 2 KiB), and 24 bytes a
+   batch for the footer. Nothing uses the crates yet, and the kernel's binary is
+   the same bytes as before.
+3. **Results. Being built.** The kernel writes a session's protobuf and plots,
+   and every reader of a result that is still there reads them, in the same
+   change: those of [Its readers](#its-readers) but what the sweeps proposal's
+   step 3b deletes with the in-process sweep, and of `stages.py` and
+   `session_cache.py` the parts that stay until that proposal's later cleanup.
+   The readings action is among them, and still writes each period into its
    readings. It reruns every simulation of every block, once
    ([Decision 6](#decisions-for-the-lead)). It is written on the sweeps
    proposal's step 2, which landed on 2026-12-03 and gave the solver's wiring
-   the form that this step changes; and it lands after that proposal's step 3b,
-   which deletes the in-process sweep, so that it ports of the Python only what
-   stays.
+   the form that this step changes, and it lands after that proposal's step 3b.
 4. **Readings name a result's rows.** `Stored`; the reports take the results and
    read through the map. Reruns every pool's readings and the reports of the
    checks that read activities; reruns no simulation.
@@ -1074,9 +1089,10 @@ what a pool or a file gives:
   slice copy the column. Decoding every column of every batch takes about 140
   bytes a column a batch, 24 MiB for that plot, by its anonymous memory, so a
   reader decodes the columns that it reads alone (*prototyped*).
-- **A mapped file that is cut short faults the process.** Bazel's outputs don't
-  change once written; the reader checks the footer and the file's length before
-  it reads a batch.
+- **A file that is cut short while it is mapped can fault the process.** Bazel's
+  outputs don't change once written, which is what opening a file requires of
+  its caller ([The file](#the-file)). A file that is already cut short as it is
+  opened is refused.
 
 ## Decisions for the lead
 
