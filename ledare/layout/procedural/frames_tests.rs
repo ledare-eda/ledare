@@ -370,6 +370,15 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
     };
     for (extra, expected) in [
         (
+            "f1 = frame(\"f1\", [capacitor_units(\"u2\", \"CU CU\", legs = \"up\")])\n\
+             f2 = frame(\"f2\", [capacitor_units(\"l2\", \"CV CV\", legs = \"down\")])\n\
+             place_rows([f1, f2], align = \"bottom\")",
+            "CU and CV stand in different frames: put CU and CV in one row with an axis (`|`), \
+             their units opposite each other, or put their rows in one frame of the block's own \
+             layout (not a subcell's) and pair those two different rows with `images` on `frame` \
+             or single-frame `place_rows`",
+        ),
+        (
             "place_rows([u, l], images = 1)",
             "`images` is an int: a list of pairs of rows of a capacitor or of capacitor units",
         ),

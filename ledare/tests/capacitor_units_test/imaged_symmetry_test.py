@@ -3,8 +3,9 @@
 
 """Checks that PR #72's row-image capacitor unit fixtures (`pair_imaged_single`,
 `pair_imaged`, `pair_half_turn`) declare `parasitic_symmetry()` and produce
-genuine passing symmetry reports on both PDKs, with comparisons above zero,
-`bn` and `bp` compared against each other, and no mismatches.
+genuine passing symmetry reports on both PDKs, with the exact expected
+comparison counts (3, 6, 6), `bn`/`bp` coupling to `top` and `vss`, `C1`/`C2`
+terminal resistances, and no mismatches.
 """
 
 from __future__ import annotations
@@ -21,6 +22,12 @@ from ledare.signoff.symmetry import symmetry_report_pb2
 
 ARGUMENTS = argparse.Namespace()
 
+_EXPECTED_COUNTS = {
+    "pair_imaged_single": 3,
+    "pair_imaged": 6,
+    "pair_half_turn": 6,
+}
+
 
 def _file(rlocation: str) -> Path:
     files = runfiles.Create()
@@ -35,6 +42,7 @@ class ImagedSymmetryTest(unittest.TestCase):
         self,
     ) -> None:
         for key in ARGUMENTS.keys:
+            fixture = key.rsplit("_", 1)[0]
             with self.subTest(fixture=key):
                 package = circuit_pb2.Package.FromString(
                     _file(ARGUMENTS.circuits[key]).read_bytes()
@@ -62,24 +70,42 @@ class ImagedSymmetryTest(unittest.TestCase):
                     _file(ARGUMENTS.reports[key]).read_bytes()
                 )
                 self.assertTrue(report.symmetric, f"{key}: report not symmetric")
-                self.assertGreater(report.compared, 0, f"{key}: compared 0")
+                self.assertEqual(
+                    report.compared,
+                    _EXPECTED_COUNTS[fixture],
+                    f"{key}: expected {_EXPECTED_COUNTS[fixture]} comparisons, got {report.compared}",
+                )
                 self.assertEqual(
                     len(report.mismatches),
                     0,
                     f"{key}: mismatches {list(report.mismatches)}",
                 )
                 self.assertEqual(list(report.unmirrored), [], f"{key}: unmirrored")
-                pairs = [
-                    (tuple(c.nets), tuple(c.mirror_nets)) for c in report.comparisons
-                ]
-                has_bn_bp = any(
-                    ("bn" in nets and "bp" in mirror_nets)
-                    or ("bp" in nets and "bn" in mirror_nets)
-                    for nets, mirror_nets in pairs
+
+                cap_pairs = {
+                    frozenset((frozenset(c.nets), frozenset(c.mirror_nets)))
+                    for c in report.comparisons
+                    if c.unit == "fF"
+                }
+                self.assertIn(
+                    frozenset((frozenset(("bn", "top")), frozenset(("bp", "top")))),
+                    cap_pairs,
+                    f"{key}: missing bn/bp-to-top capacitance comparison: {cap_pairs}",
                 )
-                self.assertTrue(
-                    has_bn_bp,
-                    f"{key}: bn/bp not among comparisons: {pairs}",
+                self.assertIn(
+                    frozenset((frozenset(("bn", "vss")), frozenset(("bp", "vss")))),
+                    cap_pairs,
+                    f"{key}: missing bn/bp-to-vss capacitance comparison: {cap_pairs}",
+                )
+                res_devices = [
+                    frozenset((frozenset(c.devices), frozenset(c.mirror_devices)))
+                    for c in report.comparisons
+                    if c.unit == "ohm"
+                ]
+                self.assertIn(
+                    frozenset((frozenset(("C1",)), frozenset(("C2",)))),
+                    res_devices,
+                    f"{key}: missing C1/C2 terminal resistance comparison: {res_devices}",
                 )
 
 

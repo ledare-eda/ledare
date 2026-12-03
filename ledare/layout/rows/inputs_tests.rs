@@ -434,12 +434,15 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
              C2, but nothing makes their rows each other's images: a row of a capacitor has no \
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
-             order pairs the two rows; in a script, `images` on `frame` or `place_rows`); \
+             order pairs the two rows; in a script, `images` on `frame` or single-frame \
+             `place_rows` for two different rows in one frame of the block's own layout, not a \
+             subcell's); \
              capacitors('C2', name='c2', contacts='left'): the schematic pairs C2 with C1, but \
              nothing makes their rows each other's images: a row of a capacitor has no axis, so \
              its frame must make its row the image of the row that draws C1 (in a stick diagram, \
              a mirror_y, or a half_turn without about, of the frame whose band order pairs the \
-             two rows; in a script, `images` on `frame` or `place_rows`)"
+             two rows; in a script, `images` on `frame` or single-frame `place_rows` for two \
+             different rows in one frame of the block's own layout, not a subcell's)"
                 .to_string()
         ))
     );
@@ -604,7 +607,9 @@ fn an_order_that_pairs_a_capacitors_row_with_another_row_pictures_nothing() {
              C2, but nothing makes their rows each other's images: a row of a capacitor has no \
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
-             order pairs the two rows; in a script, `images` on `frame` or `place_rows`)"
+             order pairs the two rows; in a script, `images` on `frame` or single-frame \
+             `place_rows` for two different rows in one frame of the block's own layout, not a \
+             subcell's)"
         ),
         "{words}"
     );
@@ -1891,8 +1896,108 @@ fn a_paired_capacitor_in_unit_rows_without_an_axis_suggests_giving_its_row_an_ax
     assert!(
         words.contains(
             "the schematic pairs C1 with C2, but C1 is in no row with an axis, and nothing makes \
-             its row another's image: give its row an axis (`|`), or have its frame make its row \
-             the image of the row that draws C2 (`images` on `frame` or `place_rows`)"
+             its row another's image: put C1 and C2 in one row with an axis (`|`), their units \
+             opposite each other, or draw them in two different rows in one frame of the block's \
+             own layout (not a subcell's) and pair those rows with `images` on `frame` or \
+             single-frame `place_rows`"
+        ),
+        "{words}"
+    );
+
+    // Two different rows in the same frame of the block's own layout.
+    let two_rows = [
+        units_row("upper", "C1", "a.stk.star:1"),
+        units_row("lower", "C2", "a.stk.star:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked(&cell, &two_rows) else {
+        panic!("paired capacitors in two unlinked unit rows pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 is in no row with an axis, and nothing makes \
+             its row another's image: put C1 and C2 in one row with an axis (`|`), their units \
+             opposite each other, or have their frame make those two different rows in one frame \
+             of the block's own layout (not a subcell's) each other's images (`images` on `frame` \
+             or single-frame `place_rows`)"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn missing_pair_hints_qualify_split_frames_and_subcells() {
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+
+    // Split across two frames (units): don't suggest `images` without moving into one frame.
+    let f1_u = [units_row("upper", "C1", "a.stk.star:1")];
+    let f2_u = [units_row("lower", "C2", "a.stk.star:2")];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&f1_u, &[]), (&f2_u, &[])]) else {
+        panic!("split-frame capacitor units pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 and C2 stand in different frames: put C1 and \
+             C2 in one row with an axis (`|`), their units opposite each other, or put their rows \
+             in one frame of the block's own layout (not a subcell's) and pair those two \
+             different rows with `images` on `frame` or single-frame `place_rows`"
+        ),
+        "{words}"
+    );
+
+    // Split across two frames (`capacitors`): require one frame of the block's own layout.
+    let f1_c = [capacitor_row("C1", "a.stk:1")];
+    let f2_c = [capacitor_row("C2", "a.stk:2")];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&f1_c, &[]), (&f2_c, &[])]) else {
+        panic!("split-frame capacitors pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 and C2 stand in different frames: a row of a \
+             capacitor has no axis, and row images pair two different rows within one frame of \
+             the block's own layout (not a subcell's)"
+        ),
+        "{words}"
+    );
+
+    // Inside a subcell (units): offer only one row with `|`, never `images` in the subcell.
+    let sub_rows = [
+        row("pair", "M1", Some("M2"), "a.stk.star:1"),
+        units_row("upper", "C1", "a.stk.star:2"),
+        units_row("lower", "C2", "a.stk.star:3"),
+    ];
+    let Err(Failure::Rows(words)) =
+        check_pairs_for(&package(&cell), &cell, &declarations(&sub_rows), &[], true)
+    else {
+        panic!("unpaired capacitor units in a subcell pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 is in no row with an axis, and a subcell \
+             can't pair two different capacitor rows with `images`: put C1 and C2 in one row with \
+             an axis (`|`), their units opposite each other"
+        ),
+        "{words}"
+    );
+    assert!(
+        !words.contains("`images` on `frame`"),
+        "subcell message must not offer `images` in the subcell: {words}"
+    );
+
+    // Inside a subcell (`capacitors`): state a subcell can't picture two capacitor rows top to bottom.
+    let sub_caps = [
+        row("pair", "M1", Some("M2"), "a.stk:1"),
+        capacitor_row("C1", "a.stk:2"),
+        capacitor_row("C2", "a.stk:3"),
+    ];
+    let Err(Failure::Rows(words)) =
+        check_pairs_for(&package(&cell), &cell, &declarations(&sub_caps), &[], true)
+    else {
+        panic!("unpaired capacitors in a subcell pass");
+    };
+    assert!(
+        words.contains(
+            "a subcell can't picture two capacitor rows top to bottom: draw C1 and C2 in one \
+             frame of the block's own layout"
         ),
         "{words}"
     );

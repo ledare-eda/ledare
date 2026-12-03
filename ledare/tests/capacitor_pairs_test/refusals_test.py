@@ -93,7 +93,8 @@ class RefusalsTest(unittest.TestCase):
                     "row the image of the row that draws C2 (in a stick diagram, a "
                     "mirror_y, or a half_turn without about, of the frame whose band "
                     "order pairs the two rows; in a script, `images` on `frame` or "
-                    "`place_rows`)",
+                    "single-frame `place_rows` for two different rows in one frame of "
+                    "the block's own layout, not a subcell's)",
                     words,
                 )
                 # The rows of transistors without an axis aren't refused.

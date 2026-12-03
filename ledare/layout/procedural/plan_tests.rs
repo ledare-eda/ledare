@@ -701,4 +701,45 @@ fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
         shown(self_imaged, 1),
         "1 cap: devices [\"C0\"], instances [], subcells [], ports [\"bias\", \"vss\"], axis false\n"
     );
+
+    // Inside a one-frame subcell whose unrelated mirrored row supplies an axis,
+    // an unpaired capacitor pair's refusal must not suggest `images` there.
+    let subcell_unpaired = r#"def core():
+    place_rows([
+        row("pair", "M1 | M2", sd = "up"),
+        rail("ground", "vss"),
+        capacitor_units("upper", "C1", legs = "up"),
+        capacitor_units("lower", "C2", legs = "down"),
+    ])
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+        cells("sub", core),
+    ])
+"#;
+    let base = capacitor_pair_inputs(subcell_unpaired).with_depth(1);
+    let planned = plan(&base).unwrap_or_else(|e| panic!("plan failed: {e:?}"));
+    let (_, part) = planned
+        .subcells
+        .iter()
+        .find(|(_, part)| part.name == "core")
+        .expect("core subcell");
+    let errors = crate::run(&base.of_subcell(part.clone())).expect_err("unpaired pair refused");
+    let message = &errors[0].message;
+    assert!(
+        message.contains(
+            "a subcell can't pair two different capacitor rows with `images`: put C1 and C2 in \
+             one row with an axis (`|`), their units opposite each other"
+        ),
+        "{message}"
+    );
+    assert!(
+        !message.contains("`images` on `frame`"),
+        "subcell refusal must not offer `images`: {message}"
+    );
 }

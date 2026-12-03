@@ -3,20 +3,24 @@
 
 """Symmetric pairs of MIM capacitors drawn from two rows of capacitor units
 paired by `place_rows(..., images = ...)` (capacitor pairs step 2), straddling
-a substrate tie to vss at equal distances (`alike`, `top_to_bottom()`), with
-symmetric wiring (`image` and `correspondence`) holding parasitic symmetry on
-both PDKs.
+a substrate tie to vss at equal distances (`alike`), with symmetric wiring
+(`image` and `correspondence`) holding parasitic symmetry on both PDKs.
 
 - `pair_imaged_single` (`C1` over `C2`, `"mirror_y"`): pure `mirror_y` routing
   with `bn` to the top edge, `bp` to the bottom edge, `top` on the left, and
-  `vss` continuing the tie rail right along the midline.
+  `vss` continuing the tie rail right along the midline; declares
+  `top_to_bottom()` because the drawing is its own top-to-bottom reflection.
 - `pair_imaged` (`C1 C2` over `C2 C1`, `"mirror_y"`): four symmetric columns
   (`bn` outer-left and inner-right; `bp` inner-left and outer-right) joined by
   half-turn symmetric top and bottom bridge pairs (`mirror_x` channels/columns,
-  `mirror_y` channel heights, `half_turn` bridges).
+  `mirror_y` channel heights, `half_turn` bridges); does not declare
+  `top_to_bottom()` because the bridges are half-turn images rather than
+  top-to-bottom reflections.
 - `pair_half_turn` (`C1 C2` over `C1 C2`, `"half_turn"`): `bn` on the left and
   `bp` on the right in both rows, right side made as the exact `half_turn`
-  image of the left side with symmetric `top` and `vss` columns on both sides.
+  image of the left side with symmetric `top` and `vss` columns on both sides;
+  declares `top_to_bottom()` because the drawing is also its own top-to-bottom
+  reflection.
 """
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
@@ -392,11 +396,12 @@ def layout():
         [("upper", "tie"), ("tie", "lower")],
         why = "the image rows stand at equal distances from the substrate tie",
     )
-    top_to_bottom()
 
     if p().images == "half_turn":
+        top_to_bottom()
         _route_half_turn()
     elif len(p().upper.split()) == 1:
+        top_to_bottom()
         _route_imaged_single()
     else:
         _route_imaged_quad()

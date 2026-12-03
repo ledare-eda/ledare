@@ -258,11 +258,12 @@ fn pairs_refusal(layout: &Layout, declarations: &Declarations) -> Option<String>
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
     let inputs = layout.inputs;
-    let checked = rows_inputs::check_pairs_among(
+    let checked = rows_inputs::check_pairs_for(
         inputs.package(),
         inputs.module(),
         declarations,
         inputs.subcells(),
+        layout.subcell,
     );
     match checked {
         Ok(()) => None,
