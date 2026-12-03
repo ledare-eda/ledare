@@ -26,9 +26,9 @@ Revised again on 2026-12-03, as three pieces of work have landed since:
   (`framework_tests/downstream_sweep/check.sh`).
 - [arrow_waveforms.md](done/arrow_waveforms.md) makes a session's results a
   directory of a `session.binpb` and an Arrow file for each plot, which the
-  kernel writes. Its steps 1 to 3 landed, step 3 (#74) the results' directory,
-  and step 4, readings that name a result's rows, follows. Its format is much of
-  the container of Ledare's that [The simulator](#the-simulator) asked for.
+  kernel writes. Its steps 1 to 4 landed, step 3 (#74) the results' directory
+  and step 4 (#79) readings that name a result's rows. Its format is much of the
+  container of Ledare's that [The simulator](#the-simulator) asked for.
 
 The revision records the user's decisions 11 to 23, of 2026-12-03: blocks stay
 multi-PDK; the design is rule-oriented, a block's targets by stage, so that

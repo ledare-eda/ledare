@@ -781,38 +781,45 @@ of `Stored` are what to rely on; this is their outline.
   uses a period of it. A `Stored` holds the plot's shape (`StoredShape`): its
   file's length, its points, its columns and the SHA-256 of its footer, which is
   the file's schema and its batches' places. The report compares the shape and
-  finds the period's first row again, once for a plot and a start, and of each
-  series that it reads it computes the value at the start again and compares it
-  with the first point that the readings hold: the same bits, or both NaN. What
-  that gives is this and no more. Bazel gives a report the very results that its
-  readings were read of. The check refuses a plot whose shape, whose first row
-  after the start, or whose values at the start of a series that the report
-  reads differ from what the readings action saw, and one whose times no longer
-  qualify at that start; a plot that agrees in all of those and differs
-  elsewhere isn't detected, as at a later sample. A digest of the plot's values
-  wasn't chosen, as a report would then read every plot whole.
+  finds the period's first row again, once for a plot, a time column and a
+  start, and of each series that it reads it computes the value at the start
+  again and compares it with the first point that the readings hold: the same
+  bits, or both NaN. What that gives is this and no more. Bazel gives a report
+  the very results that its readings were read of. The check refuses a plot
+  whose shape, whose first row after the start, or whose values at the start of
+  a series that the report reads differ from what the readings action saw, and
+  one whose times no longer qualify at that start; a plot that agrees in all of
+  those and differs elsewhere isn't detected, as at a later sample. A digest of
+  the plot's values wasn't chosen, as a report would then read every plot whole.
 - **The hot carrier report takes its pool of channels' results alone.** Its
   readings of the electromigration check's pool hold DC states alone, so that
   pool's directories would only add to its key.
 - **Python reads readings that a Rust program resolved,** in place of a recorder
   that is given the results. `//ledare/signoff:resolved_readings`, run as an
   action, writes a readings file with each `Stored` replaced by the `Cycled`
-  that it names and every other byte as it is, and holds each plot to its
-  readings as a report does. The fixtures' tests and recordings and the
-  framework tests' baselines read those files, which are the bytes that the
-  readings action wrote before this step; `shared_readings.holding` refuses a
+  that it names: it encodes that reading and the lengths around it again, passes
+  every other reading through as its bytes, and holds each plot to its readings
+  as a report does. The fixtures' tests and recordings and the framework tests'
+  baselines read those files. On every readings file of this repository they are
+  the bytes that the readings action wrote before this step (below); a first
+  point that is a NaN that arithmetic made could differ from them in its bits,
+  and this repository's readings hold none. `shared_readings.holding` refuses a
   `Stored` that wasn't resolved.
 - **The reports and the resolver decode readings by one policy,**
   `signoff_readings::decode_options()`, which sets no budget of the elements'
   memory, as protobuf's Python had none.
-- **What the two checks that held most hold now.** The electromigration check
-  reads a period's rows where it measures the period, and keeps what it reduces
-  the period to; while it reduces one that names its rows it holds series of
-  that period's length and none of another period's, a terminal's whole series
-  and what enters each region that it measures among them, and no more for more
-  periods. The hot carrier check reads a channel's rows a record batch at a time
-  and keeps its frontier's candidates. The readings action copies a period's
-  waveforms where it falls back to a `Cycled`, and nowhere else.
+- **What the two checks that held most hold now, of a `Stored`.** The
+  electromigration check reads such a period's rows where it measures the
+  period, and keeps what it reduces the period to; while it reduces one it holds
+  series of that period's length and none of another such period's, a terminal's
+  whole series and what enters each region that it measures among them, and no
+  more for more periods. The hot carrier check reads such a channel's rows a
+  record batch at a time and keeps its frontier's candidates. Of a `Cycled` both
+  are as they were: the electromigration check keeps the periods held whole and
+  integrates them together, in a report that reads periods of both kinds too,
+  and the hot carrier check holds a channel's whole series. The readings action
+  copies no waveform of a `Stored`; where it falls back to a `Cycled` it reads
+  the plot whole and copies the period, as before.
 - **`Plots` keeps every plot that it opens mapped,** with its metadata, its
   shape and the first row of each start, and opens only the paths that the
   readings name; it lists no directory.
@@ -832,8 +839,9 @@ What it measured (*landed*):
   nothing, built from the shared cache, none of 13,029 solver actions and 3,606
   merges ran.
 
-- **What each allocates of waveforms,** counted by an allocator in a test of
-  each, as its peak beyond what it held before:
+- **What each allocates of waveforms, of periods that are `Stored`,** counted by
+  an allocator in a test of each: the peak of what it has allocated on the heap,
+  beyond what it held before it began:
 
   | Measured | One period or condition | Many | Held whole |
   | -- | -- | -- | -- |
@@ -1165,10 +1173,11 @@ left to a step, the step's brief carries
    in-process sweep, `stages.py` and `local_pool.py`.
 4. **Readings name a result's rows. Landed on 2026-12-03** (#79). `Stored`; the
    reports take the results and read through the map
-   ([Readings, as landed](#readings-as-landed)). It reran every pool's readings,
-   the reports of every block's pools and, as their programs link what changed,
-   every sign-off plan, which wrote the same plans and requests; it reran no
-   simulation and no merge.
+   ([Readings, as landed](#readings-as-landed)). What it changed is in the keys
+   of every pool's readings, the reports of every block's pools, the runner's
+   spec checks and, as their programs link what changed, every sign-off plan,
+   which wrote the same plans and requests; it is in the key of no simulation
+   and no merge.
 
 ## What the steps' briefs carry
 
@@ -1234,8 +1243,10 @@ what a pool or a file gives:
   request's account doesn't say apart. The comment on `StoredEntering::regions`
   calls every buffer of the integration the period's length, where the steps'
   have an entry for each interval. The boundary test's header doesn't say that a
-  NaN agrees with any NaN, and no test holds that a report accepts both of the
-  time columns that `readings.proto` names as ones that it can't tell apart.
+  NaN agrees with any NaN, and no test holds that a report accepts either of the
+  two time columns that `readings.proto` names, where the plots' shapes and the
+  first points of the series that it reads agree: their times alone don't make
+  the first points agree, as the two interpolate between different rows.
 
 ## Acceptance
 
@@ -1424,12 +1435,16 @@ what a pool or a file gives:
   Whether it can write a plot as it simulates, within a session that a script
   drives, is not looked into.
 - **The memory that Bazel is told.** The solver and the readings actions state
-  512 MB whatever they read. The kernel and the readings action are bounded by a
-  batch now and not by a plot, so the readings action's figure can be a measured
-  one: it peaked at 12 MB over this repository's pools
-  ([Readings, as landed](#readings-as-landed)). The solver's action runs ngspice
-  too, whose memory is the item above. The electromigration report states less
-  than it takes ([What the steps' briefs carry](#what-the-steps-briefs-carry)).
+  512 MB whatever they read. What each holds of waveforms no longer grows with a
+  plot where it did: the kernel converts a plot's values a batch at a time, and
+  the readings action copies no waveform of a `Stored`. The readings action
+  still reads a plot whole where it falls back to a `Cycled`, and keeps the DC
+  states' sequences and what it notes of each entry. It peaked at 12 MB over
+  this repository's 282 pools, none of which wrote a `Cycled`
+  ([Readings, as landed](#readings-as-landed)), so its stated figure can be a
+  measured one for pools as these. The solver's action runs ngspice too, whose
+  memory is the item above. The electromigration report states less than it
+  takes ([What the steps' briefs carry](#what-the-steps-briefs-carry)).
 - **Wider groups.** Conditions that differ in more than a passive corner, where
   the hooks' output, the period, the placement, the read-back and every check's
   limits are shown to be the same.
