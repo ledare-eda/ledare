@@ -1317,19 +1317,27 @@ impl<'a> Builder<'a> {
                     )?;
                     for item in built {
                         let mut map_end =
-                            |nodes: &mut Sets, end: Vec<(usize, f64)>| -> Vec<(i64, f64)> {
+                            |nodes: &mut Sets,
+                             end: Vec<(usize, f64)>,
+                             budget: &mut DiagonalBudget|
+                             -> Result<Vec<(i64, f64)>, Raised> {
+                                budget.take_steps(end.len())?;
                                 let mut mapped: Vec<(i64, f64)> = end
                                     .into_iter()
                                     .map(|(root, w)| (number(nodes, root), w))
                                     .collect();
-                                mapped.sort_unstable_by_key(|&(n, _)| n);
-                                mapped
+                                mesh::sort_budgeted_by(
+                                    &mut mapped,
+                                    |a, b| a.0.cmp(&b.0),
+                                    || budget.take_step(),
+                                )?;
+                                Ok(mapped)
                             };
                         let ends = if item.low_end.is_empty() && item.high_end.is_empty() {
                             None
                         } else {
-                            let low = map_end(&mut self.nodes, item.low_end);
-                            let high = map_end(&mut self.nodes, item.high_end);
+                            let low = map_end(&mut self.nodes, item.low_end, diagonal_budget)?;
+                            let high = map_end(&mut self.nodes, item.high_end, diagonal_budget)?;
                             Some((low, high))
                         };
                         found.push(BuiltSection {
@@ -1346,8 +1354,36 @@ impl<'a> Builder<'a> {
                 }
             }
             if with_layer_sections {
-                found.sort_by(|x, y| x.span.cmp_key(y.span));
+                // Orthogonal sections always precede diagonal sections under
+                // `Span::cmp_key`; keep orthogonal sorting untouched while
+                // budgeting all diagonal section ordering across pieces.
+                let mut ortho = Vec::new();
+                let mut diags = Vec::new();
                 for item in found {
+                    if matches!(item.span, Span::Diagonal { .. }) {
+                        diags.push(item);
+                    } else {
+                        ortho.push(item);
+                    }
+                }
+                ortho.sort_by(|x, y| x.span.cmp_key(y.span));
+                let mut diag_order: Vec<usize> = (0..diags.len()).collect();
+                if diag_order.len() > 1 {
+                    diagonal_budget.take_steps(diag_order.len())?;
+                    mesh::sort_budgeted_by(
+                        &mut diag_order,
+                        |&a, &b| diags[a].span.cmp_key(diags[b].span),
+                        || diagonal_budget.take_step(),
+                    )?;
+                }
+                let mut diag_slots: Vec<Option<BuiltSection>> =
+                    diags.into_iter().map(Some).collect();
+                let ordered = ortho.into_iter().chain(
+                    diag_order
+                        .into_iter()
+                        .map(|i| diag_slots[i].take().expect("unique diagonal index")),
+                );
+                for item in ordered {
                     let section = sections.len();
                     rows.extend(std::iter::repeat_n(section as i64, item.faces.len()));
                     columns.extend(item.faces.iter().map(|&(f, _)| f as i64));

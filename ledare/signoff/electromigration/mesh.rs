@@ -25,6 +25,7 @@ use std::ops::Range;
 
 use geometry::Rect;
 
+use crate::measuring::{S384, U384};
 use crate::{Raised, Sets};
 
 /// The most grid lines along an axis of a mesh.
@@ -677,13 +678,43 @@ pub(crate) fn meshed_raw(
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, Raised> {
     let with_sections = sections.has_sections();
+    // When multiple shapes include coordinates past 2^53 nm that round in f64,
+    // canonicalize their exact integer union into maximal horizontal strips
+    // before building the mesh grid so redundant interior seams (split
+    // rectangles) and buried shapes cannot create spurious zero-width f64
+    // blocks or alter the grid. Single-rectangle pieces stay untouched to
+    // preserve exact mesh.py error behavior on degenerate 1-rect inputs.
+    let has_inexact_rect = rects.len() >= 2
+        && size != 0.0
+        && !size.is_nan()
+        && rects.iter().any(|r| {
+            !is_exact_f64(r.x0) || !is_exact_f64(r.x1) || !is_exact_f64(r.y0) || !is_exact_f64(r.y1)
+        });
+    let (exact_union, canonical_rects) = if has_inexact_rect {
+        let mut local_budget = DiagonalBudget::default();
+        let active_budget: &mut DiagonalBudget = if with_sections {
+            &mut *budget
+        } else {
+            &mut local_budget
+        };
+        let exact = build_exact_union(rects, active_budget)?;
+        let strips = exact.maximal_strips(active_budget)?;
+        if strips.is_empty() {
+            (Some(exact), None)
+        } else {
+            (Some(exact), Some(strips))
+        }
+    } else {
+        (None, None)
+    };
+    let mesh_rects: &[Rect] = canonical_rects.as_deref().unwrap_or(rects);
     let spans = |along_x: bool, of: &[Rect]| -> Vec<(i64, i64)> {
         of.iter()
             .map(|r| if along_x { (r.x0, r.x1) } else { (r.y0, r.y1) })
             .collect()
     };
-    let x_edges = edges(&spans(true, rects), &spans(true, cuts));
-    let y_edges = edges(&spans(false, rects), &spans(false, cuts));
+    let x_edges = edges(&spans(true, mesh_rects), &spans(true, cuts));
+    let y_edges = edges(&spans(false, mesh_rects), &spans(false, cuts));
     let (x_parts, y_parts) = (parts(&x_edges, size)?, parts(&y_edges, size)?);
     let columns: i128 = x_parts.iter().sum();
     let rows: i128 = y_parts.iter().sum();
@@ -707,7 +738,7 @@ pub(crate) fn meshed_raw(
     }
     let (columns, rows) = (xs.len() - 1, ys.len() - 1);
     let mut inside = vec![false; columns * rows];
-    for r in rects {
+    for r in mesh_rects {
         let (i0, i1) = (
             searchsorted(&xs, r.x0 as f64, false),
             searchsorted(&xs, r.x1 as f64, false),
@@ -747,7 +778,8 @@ pub(crate) fn meshed_raw(
     }
     let (diagonals, split_grid) = if with_sections {
         find_diagonals(
-            rects,
+            mesh_rects,
+            exact_union.as_ref(),
             &x_edges,
             &y_edges,
             &xs,
@@ -1960,24 +1992,60 @@ impl RawMesh {
                     }
                 }
             }
+            sort_budgeted_by(&mut faces, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
         } else {
             // Start from the initial 1D geometric cut C_0, then apply exact
             // coboundary flips `c[f] += delta(b) - delta(a)` for every flipped
-            // cell of every touching special node.
-            let mut cut_map: HashMap<usize, i8> = HashMap::new();
-            let mut add_cut = |face: usize, change: i8, faces_left: usize| -> Result<(), Raised> {
+            // cell of every touching special node. Accumulate in deterministic
+            // traversal order and fold with `sort_budgeted_by` so step counts
+            // never depend on HashMap seeds and stay O(1) per face touch.
+            let mut cut_entries: Vec<(usize, i8)> = Vec::new();
+            let compact_cut = |entries: &mut Vec<(usize, i8)>,
+                               budget: &mut DiagonalBudget|
+             -> Result<(), Raised> {
+                if entries.is_empty() {
+                    return Ok(());
+                }
+                sort_budgeted_by(entries, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
+                budget.take_steps(entries.len())?;
+                let mut write = 0usize;
+                let mut i = 0usize;
+                while i < entries.len() {
+                    let face = entries[i].0;
+                    let mut sum = 0i32;
+                    while i < entries.len() && entries[i].0 == face {
+                        sum += i32::from(entries[i].1);
+                        i += 1;
+                    }
+                    if sum != 0 {
+                        entries[write] = (face, sum.clamp(-128, 127) as i8);
+                        write += 1;
+                    }
+                }
+                entries.truncate(write);
+                Ok(())
+            };
+            let compact_limit = budget.faces_left.saturating_mul(4);
+            let mut add_cut = |face: usize,
+                               change: i8,
+                               budget: &mut DiagonalBudget|
+             -> Result<(), Raised> {
                 if change == 0 {
                     return Ok(());
                 }
-                if !cut_map.contains_key(&face) && cut_map.len() >= faces_left {
+                if budget.faces_left == 0 {
                     return Err(Raised::Memory(format!(
                         "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
                     )));
                 }
-                let entry = cut_map.entry(face).or_insert(0);
-                *entry += change;
-                if *entry == 0 {
-                    cut_map.remove(&face);
+                cut_entries.push((face, change));
+                if cut_entries.len() > compact_limit {
+                    compact_cut(&mut cut_entries, budget)?;
+                    if cut_entries.len() > budget.faces_left {
+                        return Err(Raised::Memory(format!(
+                            "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
+                        )));
+                    }
                 }
                 Ok(())
             };
@@ -1990,7 +2058,7 @@ impl RawMesh {
                         for face in internal.clone() {
                             let s = (geom_high(mesh.b[face], i, j) as i8)
                                 - (geom_high(mesh.a[face], i, j) as i8);
-                            add_cut(face, s, budget.faces_left)?;
+                            add_cut(face, s, budget)?;
                         }
                     }
                     if i > 0
@@ -2000,7 +2068,7 @@ impl RawMesh {
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i, j) as i8)
                                 - (geom_high(mesh.a[face], i - 1, j) as i8);
-                            add_cut(face, s, budget.faces_left)?;
+                            add_cut(face, s, budget)?;
                         }
                     }
                     if j > 0
@@ -2010,7 +2078,7 @@ impl RawMesh {
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i, j) as i8)
                                 - (geom_high(mesh.a[face], i, j - 1) as i8);
-                            add_cut(face, s, budget.faces_left)?;
+                            add_cut(face, s, budget)?;
                         }
                     }
                     if !in_strip(i + 1, j)
@@ -2020,7 +2088,7 @@ impl RawMesh {
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i + 1, j) as i8)
                                 - (geom_high(mesh.a[face], i, j) as i8);
-                            add_cut(face, s, budget.faces_left)?;
+                            add_cut(face, s, budget)?;
                         }
                     }
                     if !in_strip(i, j + 1)
@@ -2030,7 +2098,7 @@ impl RawMesh {
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i, j + 1) as i8)
                                 - (geom_high(mesh.a[face], i, j) as i8);
-                            add_cut(face, s, budget.faces_left)?;
+                            add_cut(face, s, budget)?;
                         }
                     }
                 }
@@ -2053,22 +2121,22 @@ impl RawMesh {
                     if s + 1 < p {
                         let f = pos(s, t);
                         debug_assert_eq!(mesh.a[f], k);
-                        add_cut(f, -delta, budget.faces_left)?;
+                        add_cut(f, -delta, budget)?;
                     }
                     if t + 1 < q {
                         let f = pos(s, t) + usize::from(s + 1 < p);
                         debug_assert_eq!(mesh.a[f], k);
-                        add_cut(f, -delta, budget.faces_left)?;
+                        add_cut(f, -delta, budget)?;
                     }
                     if s > 0 {
                         let f = pos(s - 1, t);
                         debug_assert_eq!(mesh.b[f], k);
-                        add_cut(f, delta, budget.faces_left)?;
+                        add_cut(f, delta, budget)?;
                     }
                     if t > 0 {
                         let f = pos(s, t - 1) + usize::from(s + 1 < p);
                         debug_assert_eq!(mesh.b[f], k);
-                        add_cut(f, delta, budget.faces_left)?;
+                        add_cut(f, delta, budget)?;
                     }
                 }
                 if s == 0
@@ -2078,7 +2146,7 @@ impl RawMesh {
                     budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.b[f] == k {
-                            add_cut(f, delta, budget.faces_left)?;
+                            add_cut(f, delta, budget)?;
                         }
                     }
                 }
@@ -2088,7 +2156,7 @@ impl RawMesh {
                     budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.a[f] == k {
-                            add_cut(f, -delta, budget.faces_left)?;
+                            add_cut(f, -delta, budget)?;
                         }
                     }
                 }
@@ -2099,7 +2167,7 @@ impl RawMesh {
                     budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.b[f] == k {
-                            add_cut(f, delta, budget.faces_left)?;
+                            add_cut(f, delta, budget)?;
                         }
                     }
                 }
@@ -2109,16 +2177,16 @@ impl RawMesh {
                     budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.a[f] == k {
-                            add_cut(f, -delta, budget.faces_left)?;
+                            add_cut(f, -delta, budget)?;
                         }
                     }
                 }
             }
-            budget.take_faces(cut_map.len())?;
-            faces.extend(cut_map);
+            compact_cut(&mut cut_entries, budget)?;
+            budget.take_faces(cut_entries.len())?;
+            faces = cut_entries;
         }
 
-        sort_budgeted_by(&mut faces, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
         if faces.is_empty() {
             return Err(Raised::Electromigration(format!(
                 "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm has no \
@@ -2143,17 +2211,41 @@ impl RawMesh {
         // layers (used by the poly DC voltage-drop check), using length-weighted
         // linear interpolation onto the box's exterior lines.
         let (low_end, high_end) = if layer == "poly" {
-            let mut low_weights: HashMap<usize, f64> = HashMap::new();
-            let mut high_weights: HashMap<usize, f64> = HashMap::new();
+            let mut low_weights: Vec<(usize, f64)> = Vec::new();
+            let mut high_weights: Vec<(usize, f64)> = Vec::new();
             let mut low_total = 0.0;
             let mut high_total = 0.0;
+            let compact_weights = |entries: &mut Vec<(usize, f64)>,
+                                   budget: &mut DiagonalBudget|
+             -> Result<(), Raised> {
+                if entries.is_empty() {
+                    return Ok(());
+                }
+                sort_budgeted_by(entries, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
+                budget.take_steps(entries.len())?;
+                let mut write = 0usize;
+                let mut i = 0usize;
+                while i < entries.len() {
+                    let root = entries[i].0;
+                    let mut sum = 0.0;
+                    while i < entries.len() && entries[i].0 == root {
+                        sum += entries[i].1;
+                        i += 1;
+                    }
+                    entries[write] = (root, sum);
+                    write += 1;
+                }
+                entries.truncate(write);
+                Ok(())
+            };
+            let compact_weight_limit = budget.faces_left.saturating_mul(4);
             let mut add_edge = |fs: &[usize],
                                 vertical: bool,
                                 is_high_end: bool,
                                 budget: &mut DiagonalBudget|
              -> Result<(), Raised> {
                 budget.take_steps(fs.len())?;
-                let (map, total) = if is_high_end {
+                let (entries, total) = if is_high_end {
                     (&mut high_weights, &mut high_total)
                 } else {
                     (&mut low_weights, &mut low_total)
@@ -2173,21 +2265,25 @@ impl RawMesh {
                     if len <= 0.0 {
                         continue;
                     }
+                    if budget.faces_left == 0 {
+                        return Err(Raised::Memory(format!(
+                            "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
+                        )));
+                    }
                     let span = da + db;
                     let (wa, wb) = if span > 0.0 {
                         (db / span, da / span)
                     } else {
                         (0.5, 0.5)
                     };
-                    for (root, weight) in [
-                        (root_of(first + mesh.a[face]), len * wa),
-                        (root_of(first + mesh.b[face]), len * wb),
-                    ] {
-                        if let Some(entry) = map.get_mut(&root) {
-                            *entry += weight;
-                        } else {
-                            budget.take_faces(1)?;
-                            map.insert(root, weight);
+                    entries.push((root_of(first + mesh.a[face]), len * wa));
+                    entries.push((root_of(first + mesh.b[face]), len * wb));
+                    if entries.len() > compact_weight_limit {
+                        compact_weights(entries, budget)?;
+                        if entries.len() > budget.faces_left {
+                            return Err(Raised::Memory(format!(
+                                "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
+                            )));
                         }
                     }
                     *total += len;
@@ -2211,18 +2307,20 @@ impl RawMesh {
                     add_edge(fs, false, !diag.rising, budget)?;
                 }
             }
-            let finalize_end = |weights: HashMap<usize, f64>,
+            let finalize_end = |mut weights: Vec<(usize, f64)>,
                                 total: f64,
                                 budget: &mut DiagonalBudget|
              -> Result<Vec<(usize, f64)>, Raised> {
-                budget.take_steps(weights.len())?;
-                let mut entries: Vec<(usize, f64)> = if total > 0.0 {
-                    weights.into_iter().map(|(r, w)| (r, w / total)).collect()
+                compact_weights(&mut weights, budget)?;
+                budget.take_faces(weights.len())?;
+                if total > 0.0 {
+                    for (_, w) in &mut weights {
+                        *w /= total;
+                    }
+                    Ok(weights)
                 } else {
-                    Vec::new()
-                };
-                sort_budgeted_by(&mut entries, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
-                Ok(entries)
+                    Ok(Vec::new())
+                }
             };
             let low_end = finalize_end(low_weights, low_total, budget)?;
             let high_end = finalize_end(high_weights, high_total, budget)?;
@@ -2308,7 +2406,7 @@ struct RectTreeNode {
 /// Exact worst-case comparison count for `slice::partition_point` /
 /// `slice::binary_search_by` on a slice of length `len`: `ceil(log2(len)) + 1`
 /// (0 for an empty slice).
-fn binary_search_steps(len: usize) -> usize {
+pub(crate) fn binary_search_steps(len: usize) -> usize {
     if len == 0 {
         0
     } else {
@@ -3515,6 +3613,191 @@ fn build_portal_hull(rows: &[CorridorRow]) -> PortalHull {
     }
 }
 
+/// Exact comparison of two signed/unsigned products `a * b` vs `c * d` where
+/// `|a|, |c|, b, d <= 2^64`, with zero overflow.
+fn cmp_signed_prod(a: i128, b: u128, c: i128, d: u128) -> Ordering {
+    match (a < 0, c < 0) {
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        (false, false) => mul_u65_u65(a.unsigned_abs(), b).cmp(&mul_u65_u65(c.unsigned_abs(), d)),
+        (true, true) => mul_u65_u65(c.unsigned_abs(), d).cmp(&mul_u65_u65(a.unsigned_abs(), b)),
+    }
+}
+
+/// Exact linear lower bound `L(D) = (c_num - dx * D) / dt` (`dt > 0`) on source
+/// coordinate `x_p` (or `-x_p` for right targets) as a function of positive
+/// distance `D = |y_ref - y_p| > 0` before a corridor subtree's reference row.
+/// A target clears all earlier corridor walls in its scope iff `x_p > L(D)`.
+#[derive(Clone, Copy)]
+struct ShadowLine {
+    dx: i128,
+    dt: u128,
+    c_num: S384,
+}
+
+fn cmp_shadow_line_at(a: &ShadowLine, b: &ShadowLine, d: u128) -> Ordering {
+    let val_a = a
+        .c_num
+        .sub(S384::from_i128(a.dx).mul_u384(U384::from_u128(d)));
+    let val_b = b
+        .c_num
+        .sub(S384::from_i128(b.dx).mul_u384(U384::from_u128(d)));
+    val_a
+        .mul_u384(U384::from_u128(b.dt))
+        .cmp(&val_b.mul_u384(U384::from_u128(a.dt)))
+}
+
+/// Exact lower envelope of `ShadowLine`s over `D > 0` (`y_ref.abs_diff(y_p)`).
+/// Tests in `O(log |lines|)` exact steps whether any covered target clears every
+/// earlier portal wall in the envelope's scope.
+struct ShadowEnvelope {
+    y_ref: i128,
+    lines: Vec<ShadowLine>,
+}
+
+impl ShadowEnvelope {
+    fn empty(y_ref: i128) -> Self {
+        Self {
+            y_ref,
+            lines: Vec::new(),
+        }
+    }
+
+    fn build(
+        y_ref: i128,
+        mut lines: Vec<ShadowLine>,
+        budget: &mut DiagonalBudget,
+    ) -> Result<Self, Raised> {
+        if lines.is_empty() {
+            return Ok(Self::empty(y_ref));
+        }
+        sort_budgeted_by(
+            &mut lines,
+            |a, b| {
+                cmp_signed_prod(a.dx, b.dt, b.dx, a.dt).then_with(|| {
+                    a.c_num
+                        .mul_u384(U384::from_u128(b.dt))
+                        .cmp(&b.c_num.mul_u384(U384::from_u128(a.dt)))
+                })
+            },
+            || budget.take_step(),
+        )?;
+        budget.take_steps(lines.len().saturating_mul(2))?;
+        let mut env: Vec<ShadowLine> = Vec::with_capacity(lines.len());
+        for line in lines {
+            if let Some(&last) = env.last()
+                && cmp_signed_prod(last.dx, line.dt, line.dx, last.dt) == Ordering::Equal
+            {
+                continue;
+            }
+            loop {
+                let n = env.len();
+                if n == 0 {
+                    break;
+                }
+                let b = env[n - 1];
+                let num_bl = line
+                    .c_num
+                    .mul_u384(U384::from_u128(b.dt))
+                    .sub(b.c_num.mul_u384(U384::from_u128(line.dt)));
+                if num_bl <= S384::ZERO {
+                    env.pop();
+                    continue;
+                }
+                if n < 2 {
+                    break;
+                }
+                let a = env[n - 2];
+                let num_ab = b
+                    .c_num
+                    .mul_u384(U384::from_u128(a.dt))
+                    .sub(a.c_num.mul_u384(U384::from_u128(b.dt)));
+                let den_ab = S384::from_i128(b.dx)
+                    .mul_u384(U384::from_u128(a.dt))
+                    .sub(S384::from_i128(a.dx).mul_u384(U384::from_u128(b.dt)));
+                let den_bl = S384::from_i128(line.dx)
+                    .mul_u384(U384::from_u128(b.dt))
+                    .sub(S384::from_i128(b.dx).mul_u384(U384::from_u128(line.dt)));
+                if num_bl.mul(den_ab) <= num_ab.mul(den_bl) {
+                    env.pop();
+                } else {
+                    break;
+                }
+            }
+            env.push(line);
+        }
+        Ok(Self { y_ref, lines: env })
+    }
+
+    fn any_clears(
+        &self,
+        x_p: i128,
+        y_p: i128,
+        budget: &mut DiagonalBudget,
+    ) -> Result<bool, Raised> {
+        if self.lines.is_empty() {
+            return Ok(false);
+        }
+        let d = self.y_ref.abs_diff(y_p);
+        budget.take_steps(binary_search_steps(self.lines.len()))?;
+        let mut lo = 0usize;
+        let mut hi = self.lines.len() - 1;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if cmp_shadow_line_at(&self.lines[mid + 1], &self.lines[mid], d) == Ordering::Less {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let best = self.lines[lo];
+        let lhs = S384::from_i128(x_p).mul_u384(U384::from_u128(best.dt));
+        let rhs = best
+            .c_num
+            .sub(S384::from_i128(best.dx).mul_u384(U384::from_u128(d)));
+        Ok(lhs > rhs)
+    }
+}
+
+/// Appends `(t, w)` (strictly increasing `t`) to the upper convex hull of
+/// earlier portal walls (strictly decreasing edge slopes).
+fn push_upper_hull(hull: &mut Vec<(u128, i128)>, t: u128, w: i128) {
+    while hull.len() >= 2 {
+        let (t1, w1) = hull[hull.len() - 2];
+        let (t2, w2) = hull[hull.len() - 1];
+        if cmp_signed_prod(w2 - w1, t - t2, w - w2, t2 - t1) != Ordering::Greater {
+            hull.pop();
+        } else {
+            break;
+        }
+    }
+    hull.push((t, w));
+}
+
+/// Finds `(t_j, w_j)` on the non-empty upper convex hull `hull` (`t_j < t`)
+/// minimizing the slope `(x - w_j) / (t - t_j)` in `O(log |hull|)` steps.
+fn min_tangent_on_upper_hull(
+    hull: &[(u128, i128)],
+    t: u128,
+    x: i128,
+    budget: &mut DiagonalBudget,
+) -> Result<(u128, i128), Raised> {
+    budget.take_steps(binary_search_steps(hull.len()))?;
+    let mut lo = 0usize;
+    let mut hi = hull.len() - 1;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let (t0, w0) = hull[mid];
+        let (t1, w1) = hull[mid + 1];
+        if cmp_signed_prod(x - w1, t - t0, x - w0, t - t1) == Ordering::Less {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    Ok(hull[lo])
+}
+
 struct CorridorRow {
     tid: usize,
     l: i128,
@@ -3532,14 +3815,27 @@ struct CorridorNode {
     right: usize,
     hull: PortalHull,
     max_target_a: usize,
+    first_left: Option<(i128, i128)>,
+    first_right: Option<(i128, i128)>,
     left_target_hull: Vec<(i128, i128)>,
     right_target_hull: Vec<(i128, i128)>,
+    /// Lower envelope of shadow bounds for rows `[start + 1 .. end)` against
+    /// portals in `[start .. k)`, used when `offset` starts inside `node`'s
+    /// left sibling (or `node` is a left child / root).
+    own_left_shadow: ShadowEnvelope,
+    own_right_shadow: ShadowEnvelope,
+    /// Lower envelope of shadow bounds for right-child rows `[start .. end)`
+    /// against portals in `[parent.start .. k)`, used whenever traversal passed
+    /// through all of `parent.left` (`from_left_sibling == true`).
+    parent_left_shadow: ShadowEnvelope,
+    parent_right_shadow: ShadowEnvelope,
 }
 
-/// Segment tree of portal and target convex hulls over a heavy path of
-/// out-degree-1 trapezoids, letting any interior source at `offset` jump
-/// across suffix `[offset .. len)` to `dest` in `O((1 + emitted) log^2 len)`
-/// steps even when interior trapezoids carry targets or sources.
+/// Segment tree of portal, target, and exact shadow-tangent envelopes over a
+/// heavy path of out-degree-1 trapezoids. Because every right child also carries
+/// its shadow envelope against its full parent prefix, an internal node with
+/// zero visible targets can descend into at most one child, keeping traversal
+/// polylogarithmic in `len` per source even under arbitrary shadowed blockers.
 struct CorridorTree {
     dest: usize,
     chain_nodes: Vec<usize>,
@@ -3555,7 +3851,15 @@ impl CorridorTree {
         budget.take_steps(bvh_build_steps(rows.len()).saturating_mul(8))?;
         let chain_nodes = rows.iter().map(|r| r.tid).collect();
         let mut nodes = Vec::with_capacity(rows.len().saturating_mul(2));
-        Self::build_node(rows, 0, rows.len(), &mut nodes);
+        Self::build_node(
+            rows,
+            0,
+            rows.len(),
+            &mut nodes,
+            ShadowEnvelope::empty(rows[0].y),
+            ShadowEnvelope::empty(rows[0].y),
+            budget,
+        )?;
         Ok(Self {
             dest,
             chain_nodes,
@@ -3568,13 +3872,91 @@ impl CorridorTree {
         start: usize,
         end: usize,
         nodes: &mut Vec<CorridorNode>,
-    ) -> usize {
+        parent_left_shadow: ShadowEnvelope,
+        parent_right_shadow: ShadowEnvelope,
+        budget: &mut DiagonalBudget,
+    ) -> Result<usize, Raised> {
         let idx = nodes.len();
         let slice = &rows[start..end];
         let hull = build_portal_hull(slice);
         let max_target_a = slice.iter().map(|r| r.max_target_a).max().unwrap_or(0);
         let left_target_hull = build_left_hull(slice.iter().filter_map(|r| r.left_target));
         let right_target_hull = build_right_hull(slice.iter().rev().filter_map(|r| r.right_target));
+        let y_ref = slice[0].y;
+        let rel_mid = (end - start) / 2;
+
+        let any_later_left = slice.len() > 1 && slice[1..].iter().any(|r| r.left_target.is_some());
+        let any_later_right =
+            slice.len() > 1 && slice[1..].iter().any(|r| r.right_target.is_some());
+        let mut own_left_lines: Vec<ShadowLine> = Vec::new();
+        let mut own_right_lines: Vec<ShadowLine> = Vec::new();
+        let mut right_parent_left_lines: Vec<ShadowLine> = Vec::new();
+        let mut right_parent_right_lines: Vec<ShadowLine> = Vec::new();
+
+        if any_later_left || any_later_right {
+            budget.take_steps(slice.len().saturating_mul(4))?;
+            let mut left_wall_hull: Vec<(u128, i128)> = Vec::new();
+            let mut right_wall_hull: Vec<(u128, i128)> = Vec::new();
+            for (k, row) in slice.iter().enumerate() {
+                let t_k = row.y.abs_diff(y_ref);
+                if k > 0 {
+                    if any_later_left && let Some((x_t, _)) = row.left_target {
+                        let (t_j, l_j) =
+                            min_tangent_on_upper_hull(&left_wall_hull, t_k, x_t, budget)?;
+                        let dx = x_t - l_j;
+                        // Left targets require `x_p < x_t`; if `l_j >= x_t` then
+                        // `ray(l_j) > ray(x_t)` for every `x_p < x_t`, permanently
+                        // shadowing this target for all sources at or before `start`.
+                        if dx > 0 {
+                            let dt = t_k - t_j;
+                            let c_num = S384::from_i128(l_j)
+                                .mul_u384(U384::from_u128(t_k))
+                                .sub(S384::from_i128(x_t).mul_u384(U384::from_u128(t_j)));
+                            let line = ShadowLine { dx, dt, c_num };
+                            own_left_lines.push(line);
+                            if k >= rel_mid {
+                                right_parent_left_lines.push(line);
+                            }
+                        }
+                    }
+                    if any_later_right && let Some((x_t, _)) = row.right_target {
+                        let nx_t = -x_t;
+                        let (t_j, nr_j) =
+                            min_tangent_on_upper_hull(&right_wall_hull, t_k, nx_t, budget)?;
+                        let dx = nx_t - nr_j;
+                        let dt = t_k - t_j;
+                        let c_num = S384::from_i128(nr_j)
+                            .mul_u384(U384::from_u128(t_k))
+                            .sub(S384::from_i128(nx_t).mul_u384(U384::from_u128(t_j)));
+                        let line = ShadowLine { dx, dt, c_num };
+                        own_right_lines.push(line);
+                        if k >= rel_mid {
+                            right_parent_right_lines.push(line);
+                        }
+                    }
+                }
+                if any_later_left {
+                    push_upper_hull(&mut left_wall_hull, t_k, row.l);
+                }
+                if any_later_right {
+                    push_upper_hull(&mut right_wall_hull, t_k, -row.r);
+                }
+            }
+        }
+
+        let own_left_shadow = ShadowEnvelope::build(y_ref, own_left_lines, budget)?;
+        let own_right_shadow = ShadowEnvelope::build(y_ref, own_right_lines, budget)?;
+        let right_parent_left_shadow = if end - start > 1 {
+            ShadowEnvelope::build(y_ref, right_parent_left_lines, budget)?
+        } else {
+            ShadowEnvelope::empty(y_ref)
+        };
+        let right_parent_right_shadow = if end - start > 1 {
+            ShadowEnvelope::build(y_ref, right_parent_right_lines, budget)?
+        } else {
+            ShadowEnvelope::empty(y_ref)
+        };
+
         nodes.push(CorridorNode {
             start,
             end,
@@ -3582,17 +3964,39 @@ impl CorridorTree {
             right: usize::MAX,
             hull,
             max_target_a,
+            first_left: slice[0].left_target,
+            first_right: slice[0].right_target,
             left_target_hull,
             right_target_hull,
+            own_left_shadow,
+            own_right_shadow,
+            parent_left_shadow,
+            parent_right_shadow,
         });
         if end - start > 1 {
-            let mid = start + (end - start) / 2;
-            let left = Self::build_node(rows, start, mid, nodes);
-            let right = Self::build_node(rows, mid, end, nodes);
+            let mid = start + rel_mid;
+            let left = Self::build_node(
+                rows,
+                start,
+                mid,
+                nodes,
+                ShadowEnvelope::empty(y_ref),
+                ShadowEnvelope::empty(y_ref),
+                budget,
+            )?;
+            let right = Self::build_node(
+                rows,
+                mid,
+                end,
+                nodes,
+                right_parent_left_shadow,
+                right_parent_right_shadow,
+                budget,
+            )?;
             nodes[idx].left = left;
             nodes[idx].right = right;
         }
-        idx
+        Ok(idx)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3605,6 +4009,7 @@ impl CorridorTree {
         y_p: i128,
         min_ray: Ray,
         max_ray: Option<Ray>,
+        from_left_sibling: bool,
         targets: &[Vec<(usize, usize)>],
         active_out: &[Vec<DirPortal>],
         gx: &[(usize, i128)],
@@ -3616,26 +4021,58 @@ impl CorridorTree {
         let node = &self.nodes[node_idx];
         if offset <= node.start {
             let maybe_target = if pa < node.max_target_a {
-                let hit_left = if let Some(cand) =
+                let hit_left_hull = if let Some(cand) =
                     left_hull_max_ray(&node.left_target_hull, x_p, y_p, budget)?
                 {
                     cmp_ray(cand, min_ray) == Ordering::Greater
                 } else {
                     false
                 };
+                let hit_left = if !hit_left_hull {
+                    false
+                } else if from_left_sibling {
+                    node.parent_left_shadow.any_clears(x_p, y_p, budget)?
+                } else {
+                    let first_ok = node.first_left.is_some_and(|(x_t, y_t)| {
+                        x_t > x_p
+                            && cmp_ray((x_t.abs_diff(x_p), y_t.abs_diff(y_p)), min_ray)
+                                == Ordering::Greater
+                    });
+                    first_ok || node.own_left_shadow.any_clears(x_p, y_p, budget)?
+                };
                 if hit_left {
                     true
-                } else if node.right_target_hull.is_empty() {
-                    false
-                } else if let Some(mr) = max_ray {
-                    if node.right_target_hull[0].0 <= x_p {
-                        true
-                    } else {
-                        let cand = right_hull_min_ray(&node.right_target_hull, x_p, y_p, budget)?;
-                        cmp_ray(cand, mr) == Ordering::Less
-                    }
                 } else {
-                    true
+                    let hit_right_hull = if node.right_target_hull.is_empty() {
+                        false
+                    } else if let Some(mr) = max_ray {
+                        if node.right_target_hull[0].0 <= x_p {
+                            true
+                        } else {
+                            let cand =
+                                right_hull_min_ray(&node.right_target_hull, x_p, y_p, budget)?;
+                            cmp_ray(cand, mr) == Ordering::Less
+                        }
+                    } else {
+                        true
+                    };
+                    if !hit_right_hull {
+                        false
+                    } else if from_left_sibling {
+                        node.parent_right_shadow.any_clears(-x_p, y_p, budget)?
+                    } else {
+                        let first_ok = node.first_right.is_some_and(|(x_t, y_t)| {
+                            x_t <= x_p
+                                || match max_ray {
+                                    None => true,
+                                    Some(mr) => {
+                                        cmp_ray((x_t.abs_diff(x_p), y_t.abs_diff(y_p)), mr)
+                                            == Ordering::Less
+                                    }
+                                }
+                        });
+                        first_ok || node.own_right_shadow.any_clears(-x_p, y_p, budget)?
+                    }
                 }
             } else {
                 false
@@ -3669,6 +4106,7 @@ impl CorridorTree {
                 y_p,
                 min_ray,
                 max_ray,
+                false,
                 targets,
                 active_out,
                 gx,
@@ -3687,6 +4125,7 @@ impl CorridorTree {
                 y_p,
                 lmin,
                 lmax,
+                true,
                 targets,
                 active_out,
                 gx,
@@ -3705,6 +4144,7 @@ impl CorridorTree {
                 y_p,
                 min_ray,
                 max_ray,
+                false,
                 targets,
                 active_out,
                 gx,
@@ -3721,6 +4161,7 @@ impl CorridorTree {
             y_p,
             min_ray,
             max_ray,
+            false,
             targets,
             active_out,
             gx,
@@ -3739,6 +4180,7 @@ impl CorridorTree {
             y_p,
             lmin,
             lmax,
+            false,
             targets,
             active_out,
             gx,
@@ -4102,6 +4544,7 @@ impl TrapezoidMap {
                         y_p,
                         min_ray,
                         max_ray,
+                        false,
                         &index.targets,
                         &index.active_out,
                         gx,
@@ -4461,6 +4904,7 @@ fn walk_right(
 #[allow(clippy::too_many_arguments)]
 fn find_diagonals(
     rects: &[Rect],
+    exact_union: Option<&ExactUnion>,
     x_edges: &[i64],
     y_edges: &[i64],
     xs: &[f64],
@@ -4482,6 +4926,7 @@ fn find_diagonals(
     if !all_exact_x || !all_exact_y {
         return find_diagonals_exact_i64(
             rects,
+            exact_union,
             xs,
             ys,
             inside,
@@ -4639,26 +5084,52 @@ fn find_diagonals(
     Ok((found, split_grid))
 }
 
-/// Exact `i64` union discovery used when any input coordinate exceeds `2^53` nm
-/// and rounds in `f64`. Discovers concave corners and strict-interior visibility
-/// on the exact integer union of `rects` (so buried shapes, split rectangles,
-/// colliding cuts, and `f64` rounding never alter endpoints or visibility), then
-/// maps each visible diagonal onto the solved mesh grid for sound KCL pruning.
-#[allow(clippy::too_many_arguments)]
-fn find_diagonals_exact_i64(
-    rects: &[Rect],
-    xs: &[f64],
-    ys: &[f64],
-    inside: &[bool],
-    columns: usize,
-    rows: usize,
-    gx: Vec<(usize, i128)>,
-    gy: Vec<(usize, i128)>,
-    cuts: &[Rect],
-    extra_obstacles: &mut LazyRectTree<'_>,
-    sections: LayerSections,
-    budget: &mut DiagonalBudget,
-) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
+enum ExactGrid {
+    Dense { ny: usize, inside: Vec<bool> },
+    Sparse(std::collections::HashSet<(usize, usize)>),
+}
+
+/// Exact `i64` coordinate-compressed union of rectangles and its canonical
+/// horizontal trapezoidal decomposition. Used past `2^53` nm both to strip
+/// redundant interior seams / buried shapes before float meshing and to run
+/// exact concave-corner visibility discovery.
+struct ExactUnion {
+    ex: Vec<i64>,
+    ey: Vec<i64>,
+    egx: Vec<(usize, i128)>,
+    egy: Vec<(usize, i128)>,
+    exact_grid: ExactGrid,
+    exact_blocks: Vec<(usize, usize, usize, usize)>,
+    traps: Option<TrapezoidMap>,
+}
+
+impl ExactUnion {
+    fn cell(&self, a: usize, b: usize) -> bool {
+        match &self.exact_grid {
+            ExactGrid::Dense { ny, inside } => inside[a * *ny + b],
+            ExactGrid::Sparse(set) => set.contains(&(a, b)),
+        }
+    }
+
+    fn maximal_strips(&self, budget: &mut DiagonalBudget) -> Result<Vec<Rect>, Raised> {
+        let Some(traps) = &self.traps else {
+            return Ok(Vec::new());
+        };
+        budget.take_steps(traps.traps.len())?;
+        Ok(traps
+            .traps
+            .iter()
+            .map(|t| Rect {
+                x0: self.ex[t.a0],
+                y0: self.ey[t.b0],
+                x1: self.ex[t.a1],
+                y1: self.ey[t.b1],
+            })
+            .collect())
+    }
+}
+
+fn build_exact_union(rects: &[Rect], budget: &mut DiagonalBudget) -> Result<ExactUnion, Raised> {
     budget.take_steps(rects.len().saturating_mul(2))?;
     let mut ex: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
     let mut ey: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
@@ -4674,15 +5145,22 @@ fn find_diagonals_exact_i64(
     ex.dedup();
     sort_budgeted_by(&mut ey, Ord::cmp, || budget.take_step())?;
     ey.dedup();
-    if ex.len() < 3 || ey.len() < 3 {
-        return Ok((Vec::new(), None));
+    if ex.len() < 2 || ey.len() < 2 {
+        return Ok(ExactUnion {
+            ex,
+            ey,
+            egx: Vec::new(),
+            egy: Vec::new(),
+            exact_grid: ExactGrid::Dense {
+                ny: 0,
+                inside: Vec::new(),
+            },
+            exact_blocks: Vec::new(),
+            traps: None,
+        });
     }
     let (enx, eny) = (ex.len() - 1, ey.len() - 1);
     let grid_cells = enx.saturating_mul(eny);
-    enum ExactGrid {
-        Dense { ny: usize, inside: Vec<bool> },
-        Sparse(std::collections::HashSet<(usize, usize)>),
-    }
     let mut exact_grid = if grid_cells <= MOST_PREFIX_ENTRIES {
         budget.take_steps(grid_cells)?;
         ExactGrid::Dense {
@@ -4743,19 +5221,79 @@ fn find_diagonals_exact_i64(
         .enumerate()
         .map(|(b, &y)| (b, i128::from(y)))
         .collect();
-    let exact_cell = |a: usize, b: usize| -> bool {
-        match &exact_grid {
-            ExactGrid::Dense { ny, inside } => inside[a * *ny + b],
-            ExactGrid::Sparse(set) => set.contains(&(a, b)),
+    let traps = if exact_blocks.is_empty() {
+        None
+    } else {
+        let cell = |a: usize, b: usize| -> bool {
+            match &exact_grid {
+                ExactGrid::Dense { ny, inside } => inside[a * *ny + b],
+                ExactGrid::Sparse(set) => set.contains(&(a, b)),
+            }
+        };
+        Some(TrapezoidMap::build(
+            &egx,
+            &egy,
+            &exact_blocks,
+            &cell,
+            budget,
+        )?)
+    };
+    Ok(ExactUnion {
+        ex,
+        ey,
+        egx,
+        egy,
+        exact_grid,
+        exact_blocks,
+        traps,
+    })
+}
+
+/// Exact `i64` union discovery used when any input coordinate exceeds `2^53` nm
+/// and rounds in `f64`. Discovers concave corners and strict-interior visibility
+/// on the exact integer union of `rects` (so buried shapes, split rectangles,
+/// colliding cuts, and `f64` rounding never alter endpoints or visibility), then
+/// maps each visible diagonal onto the solved mesh grid for sound KCL pruning.
+#[allow(clippy::too_many_arguments)]
+fn find_diagonals_exact_i64(
+    rects: &[Rect],
+    precomputed: Option<&ExactUnion>,
+    xs: &[f64],
+    ys: &[f64],
+    inside: &[bool],
+    columns: usize,
+    rows: usize,
+    gx: Vec<(usize, i128)>,
+    gy: Vec<(usize, i128)>,
+    cuts: &[Rect],
+    extra_obstacles: &mut LazyRectTree<'_>,
+    sections: LayerSections,
+    budget: &mut DiagonalBudget,
+) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
+    let owned;
+    let exact = match precomputed {
+        Some(u) => u,
+        None => {
+            owned = build_exact_union(rects, budget)?;
+            &owned
         }
     };
+    if exact.ex.len() < 3 || exact.ey.len() < 3 {
+        return Ok((Vec::new(), None));
+    }
+    let Some(traps) = &exact.traps else {
+        return Ok((Vec::new(), None));
+    };
+    let egx = &exact.egx;
+    let egy = &exact.egy;
+    let exact_cell = |a: usize, b: usize| -> bool { exact.cell(a, b) };
 
     let ConcaveCorners {
         nw_out,
         se_out,
         sw_out,
         ne_out,
-    } = collect_concave_corners(&egx, &egy, &exact_blocks, &exact_cell, budget)?;
+    } = collect_concave_corners(egx, egy, &exact.exact_blocks, &exact_cell, budget)?;
 
     let has_falling = has_staggered_pair(&nw_out, &se_out, false, budget)?;
     let has_rising = has_staggered_pair(&sw_out, &ne_out, true, budget)?;
@@ -4763,7 +5301,6 @@ fn find_diagonals_exact_i64(
         return Ok((Vec::new(), None));
     }
 
-    let traps = TrapezoidMap::build(&egx, &egy, &exact_blocks, &exact_cell, budget)?;
     let mut found = Vec::new();
     let mesh_grid_ready = gx.len() >= 3 && gy.len() >= 3;
     let mesh_cell = |a: usize, b: usize| -> bool { inside[gx[a].0 * rows + gy[b].0] };
@@ -4771,6 +5308,12 @@ fn find_diagonals_exact_i64(
         + 2 * binary_search_steps(ys.len())
         + 2 * binary_search_steps(gx.len())
         + 2 * binary_search_steps(gy.len());
+    let endpoints_collapsed = |ip: usize, jp: usize, iq: usize, jq: usize, rising: bool| {
+        ip >= iq
+            || xs[ip] >= xs[iq]
+            || (rising && (jp >= jq || ys[jp] >= ys[jq]))
+            || (!rising && (jp <= jq || ys[jp] <= ys[jq]))
+    };
 
     let split_grid = match sections {
         LayerSections::None => None,
@@ -4779,14 +5322,21 @@ fn find_diagonals_exact_i64(
                 if (rising && !has_rising) || (!rising && !has_falling) {
                     continue;
                 }
-                let index = traps.index_direction(left, right, rising, &egx, &egy, budget)?;
-                traps.visit_visible(&index, &egx, &egy, rising, budget, |li, ri, budget| {
+                let index = traps.index_direction(left, right, rising, egx, egy, budget)?;
+                traps.visit_visible(&index, egx, egy, rising, budget, |li, ri, budget| {
                     let (p, q) = (left[li], right[ri]);
                     budget.take_steps(mesh_lookup_cost)?;
                     let ip = searchsorted(xs, p.x as f64, false).min(columns);
                     let jp = searchsorted(ys, p.y as f64, false).min(rows);
                     let iq = searchsorted(xs, q.x as f64, false).min(columns);
                     let jq = searchsorted(ys, q.y as f64, false).min(rows);
+                    if endpoints_collapsed(ip, jp, iq, jq, rising) {
+                        return Err(Raised::Overflow(
+                            "a mesh's diagonal endpoints round to one float, its coordinates \
+                             past what a float holds to the nanometre"
+                                .to_string(),
+                        ));
+                    }
                     budget.take_raw_diagonal()?;
                     found.push(DiagonalCut {
                         ap: 0,
@@ -4820,14 +5370,21 @@ fn find_diagonals_exact_i64(
                 if (rising && !has_rising) || (!rising && !has_falling) {
                     continue;
                 }
-                let index = traps.index_direction(left, right, rising, &egx, &egy, budget)?;
-                traps.visit_visible(&index, &egx, &egy, rising, budget, |li, ri, budget| {
+                let index = traps.index_direction(left, right, rising, egx, egy, budget)?;
+                traps.visit_visible(&index, egx, egy, rising, budget, |li, ri, budget| {
                     let (p, q) = (left[li], right[ri]);
                     budget.take_steps(mesh_lookup_cost)?;
                     let ip = searchsorted(xs, p.x as f64, false).min(columns);
                     let jp = searchsorted(ys, p.y as f64, false).min(rows);
                     let iq = searchsorted(xs, q.x as f64, false).min(columns);
                     let jq = searchsorted(ys, q.y as f64, false).min(rows);
+                    if endpoints_collapsed(ip, jp, iq, jq, rising) {
+                        return Err(Raised::Overflow(
+                            "a mesh's diagonal endpoints round to one float, its coordinates \
+                             past what a float holds to the nanometre"
+                                .to_string(),
+                        ));
+                    }
 
                     let mesh_pair = if mesh_grid_ready {
                         let (mnx, mny) = (gx.len() - 1, gy.len() - 1);

@@ -38,7 +38,7 @@ use signoff_numpy::sum;
 use tech::{Resistances, Reversing, Tech};
 
 use crate::figures::{FIGURES, Period, over_periods, period_carried};
-use crate::mesh::{Axis, Span, sort_budgeted_by};
+use crate::mesh::{Axis, Span, binary_search_steps, sort_budgeted_by};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
@@ -2065,7 +2065,7 @@ fn take_group_step(steps_left: &mut usize) -> Result<(), Raised> {
 /// exact rational point comparisons on arbitrary `i64` segment coordinates
 /// (`|num| < 2^194`, `den < 2^129`, cross-product `< 2^323 < 2^384`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct U384([u64; 6]);
+pub(crate) struct U384([u64; 6]);
 
 impl U384 {
     const ZERO: Self = Self([0; 6]);
@@ -2075,7 +2075,7 @@ impl U384 {
         Self([v, 0, 0, 0, 0, 0])
     }
 
-    fn from_u128(v: u128) -> Self {
+    pub(crate) fn from_u128(v: u128) -> Self {
         Self([v as u64, (v >> 64) as u64, 0, 0, 0, 0])
     }
 
@@ -2157,13 +2157,13 @@ impl PartialOrd for U384 {
 
 /// Sign-magnitude exact 384-bit integer with canonical non-negative zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct S384 {
+pub(crate) struct S384 {
     neg: bool,
     mag: U384,
 }
 
 impl S384 {
-    const ZERO: Self = Self {
+    pub(crate) const ZERO: Self = Self {
         neg: false,
         mag: U384::ZERO,
     };
@@ -2182,7 +2182,7 @@ impl S384 {
         }
     }
 
-    fn from_i128(v: i128) -> Self {
+    pub(crate) fn from_i128(v: i128) -> Self {
         Self {
             neg: v < 0,
             mag: U384::from_u128(v.unsigned_abs()),
@@ -2226,11 +2226,11 @@ impl S384 {
         }
     }
 
-    fn sub(self, other: Self) -> Self {
+    pub(crate) fn sub(self, other: Self) -> Self {
         self.add(other.negate())
     }
 
-    fn mul(self, other: Self) -> Self {
+    pub(crate) fn mul(self, other: Self) -> Self {
         let mag = self.mag.mul(other.mag);
         Self {
             neg: !mag.is_zero() && (self.neg != other.neg),
@@ -2238,7 +2238,7 @@ impl S384 {
         }
     }
 
-    fn mul_u384(self, other: U384) -> Self {
+    pub(crate) fn mul_u384(self, other: U384) -> Self {
         let mag = self.mag.mul(other);
         Self {
             neg: !mag.is_zero() && self.neg,
@@ -2584,7 +2584,8 @@ fn sweep_slab(
     }
     let mut events: BTreeMap<ExactPoint, SweepEvent> = BTreeMap::new();
     for (id, seg) in slab.iter().enumerate() {
-        take_group_step(steps_left)?;
+        let insert_cost = binary_search_steps(events.len().max(1)).max(1);
+        take_group_steps(steps_left, insert_cost.saturating_mul(2))?;
         let p0 = ExactPoint::from_int(seg.x0, seg.y0);
         let p1 = ExactPoint::from_int(seg.x1, seg.y1);
         if seg.x0 == seg.x1 {
@@ -2612,8 +2613,11 @@ fn sweep_slab(
         }
     };
 
-    while let Some((p, ev)) = events.pop_first() {
-        take_group_step(steps_left)?;
+    while !events.is_empty() {
+        take_group_steps(steps_left, binary_search_steps(events.len()).max(1))?;
+        let Some((p, ev)) = events.pop_first() else {
+            break;
+        };
         if *slab_components <= 1 {
             break;
         }
@@ -2713,6 +2717,7 @@ fn sweep_slab(
             if let (Some(a), Some(b)) = (pred, succ) {
                 take_group_step(steps_left)?;
                 if let Some(q) = future_crossing(&slab[a], &slab[b], &p) {
+                    take_group_steps(steps_left, binary_search_steps(events.len().max(1)).max(1))?;
                     events.entry(q).or_default();
                 }
             }
@@ -2730,12 +2735,14 @@ fn sweep_slab(
             if let Some(a) = pred {
                 take_group_step(steps_left)?;
                 if let Some(q) = future_crossing(&slab[a], &slab[lowest], &p) {
+                    take_group_steps(steps_left, binary_search_steps(events.len().max(1)).max(1))?;
                     events.entry(q).or_default();
                 }
             }
             if let Some(b) = succ {
                 take_group_step(steps_left)?;
                 if let Some(q) = future_crossing(&slab[highest], &slab[b], &p) {
+                    take_group_steps(steps_left, binary_search_steps(events.len().max(1)).max(1))?;
                     events.entry(q).or_default();
                 }
             }

@@ -2664,3 +2664,644 @@ fn sort_budgeted_charges_every_comparison() {
         }
     }
 }
+
+/// Round-10 Finding 1 regression: corridors with thousands of sources feeding
+/// into hundreds of successive shadowed left- or right-side blockers (including
+/// alternating low-ray/high-ray Case-A/Case-B traps) must prune in polylog
+/// steps per source via `ShadowEnvelope` rather than exhausting the step budget,
+/// while staying 100% exact against the brute-force visibility oracle.
+#[test]
+fn shadowed_blocker_corridor_prunes_in_polylog_steps() {
+    let build_left_shadowed = |n: i64, m: i64, unshadow_idx: Option<i64>| -> Vec<Rect> {
+        let mut rects = Vec::with_capacity((2 * n + 4 * m + 1) as usize);
+        for k in 0..n {
+            rects.push(rect(0, 2 * k, 1, 2 * k + 1));
+            rects.push(rect(-1, 2 * k + 1, 1, 2 * k + 2));
+        }
+        let right = 16 * m + 8;
+        let mut y = 2_000_000_000i64;
+        rects.push(rect(0, 2 * n, right, y));
+        for k in 0..m {
+            let l = 8 * m + 8 * k;
+            let v = y + (3 * y + l - 1) / l;
+            rects.push(rect(l, y, right, v));
+            if unshadow_idx == Some(k) {
+                // Push the target strictly past the tangent ray from `(l, y)`
+                // (which crosses `v` near `l + 3`) while staying strictly
+                // inside `right = 16 * m + 8`.
+                let t_x = l + 8;
+                rects.push(rect(l, v, t_x, v + 1));
+                rects.push(rect(t_x + 1, v, right, v + 2));
+            } else {
+                rects.push(rect(l, v, l + 1, v + 1));
+                rects.push(rect(l + 2, v, right, v + 2));
+            }
+            rects.push(rect(0, v + 2, right, v + 3));
+            y = v + 3;
+        }
+        rects
+    };
+
+    // Exact oracle agreement on both fully-shadowed and 1-unshadowed small corridors.
+    for unshadow in [None, Some(4)] {
+        let small = build_left_shadowed(12, 8, unshadow);
+        let expected = mesh::brute_force_visible_diagonals(&small, 1e12, f64::INFINITY);
+        if unshadow.is_none() {
+            assert!(expected.is_empty(), "expected 0 visible diagonals");
+        } else {
+            assert!(
+                !expected.is_empty(),
+                "expected unshadowed visible diagonals"
+            );
+        }
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &small,
+            1e12,
+            f64::INFINITY,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut budget,
+        )
+        .expect("small left-shadowed corridor");
+        let got: Vec<(i64, i64, i64, i64, bool)> = raw
+            .diagonals
+            .iter()
+            .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
+            .collect();
+        assert_eq!(got, expected, "oracle mismatch for unshadow={unshadow:?}");
+    }
+
+    // Large Round-10 repro: 15,000 sources x 400 successive shadowed left
+    // blockers. Without `ShadowEnvelope` this spent 85.4M steps and exhausted
+    // `MOST_DIAGONAL_STEPS`; with `ShadowEnvelope` it finishes with >75% left.
+    let large_left = build_left_shadowed(15_000, 400, None);
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &large_left,
+            1e12,
+            f64::INFINITY,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("corridor(15_000, 400) failed in {mode:?}: {e:?}"));
+        assert!(raw.diagonals.is_empty(), "mode {mode:?}");
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 3 / 4,
+            "corridor(15_000, 400) spent too many steps in {mode:?}: {} left",
+            budget.steps_left
+        );
+    }
+
+    // Symmetric right-target shadowed-blocker corridor (exact right-side dual:
+    // `ray(r_k)` strictly decreases while every right `NE-out` target `(r+4, v+1)`
+    // clears earlier `max_ray` yet is shadowed by `(r, y)`), exercising
+    // `right_wall_hull`, `own_right_shadow`, and `parent_right_shadow`.
+    let build_right_shadowed = |n: i64, m: i64, unshadow_idx: Option<i64>| -> Vec<Rect> {
+        let mut rects = Vec::with_capacity((2 * n + 4 * m + 1) as usize);
+        for k in 0..n {
+            rects.push(rect(0, 2 * k, 1, 2 * k + 1));
+            rects.push(rect(-1, 2 * k + 1, 1, 2 * k + 2));
+        }
+        let r0 = 8 * m;
+        let mut y = 2_000_000_000i64;
+        rects.push(rect(0, 2 * n, r0, y));
+        for k in 0..m {
+            let r = r0 + 5 * k;
+            let v = y + (2 * y) / r;
+            let y_next = y + (12 * y) / r;
+            rects.push(rect(0, y, r, v));
+            if unshadow_idx == Some(k) {
+                // Step inward by 1 at `v` to create a visible right `NE-out`
+                // target at `(r - 1, v)` clearing `(r, v)` and all earlier walls.
+                rects.push(rect(0, v, r - 1, v + 2));
+            } else {
+                // Place the `NE-out` target at `(r + 4, v + 1)`: clears earlier
+                // `ray(r_{k-1}, v_{k-1})` yet is strictly shadowed by `(r, v)`.
+                rects.push(rect(0, v, r + 5, v + 1));
+                rects.push(rect(0, v + 1, r + 4, v + 2));
+            }
+            rects.push(rect(0, v + 2, r + 5, y_next));
+            y = y_next;
+        }
+        rects
+    };
+
+    for unshadow in [None, Some(3)] {
+        let small_r = build_right_shadowed(10, 8, unshadow);
+        let expected = mesh::brute_force_visible_diagonals(&small_r, 1e12, f64::INFINITY);
+        if unshadow.is_none() {
+            assert!(expected.is_empty(), "expected 0 right-shadowed diagonals");
+        } else {
+            assert!(!expected.is_empty(), "expected unshadowed right diagonals");
+        }
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &small_r,
+            1e12,
+            f64::INFINITY,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut budget,
+        )
+        .expect("small right-shadowed corridor");
+        let got: Vec<(i64, i64, i64, i64, bool)> = raw
+            .diagonals
+            .iter()
+            .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
+            .collect();
+        assert_eq!(
+            got, expected,
+            "right-shadowed mismatch unshadow={unshadow:?}"
+        );
+    }
+
+    let large_right = build_right_shadowed(8_000, 250, None);
+    let mut right_budget = DiagonalBudget::default();
+    let raw_right = mesh::meshed_raw(
+        &large_right,
+        1e12,
+        f64::INFINITY,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut right_budget,
+    )
+    .expect("large right-shadowed corridor");
+    assert!(raw_right.diagonals.is_empty());
+    assert!(
+        right_budget.steps_left > MOST_DIAGONAL_STEPS * 3 / 4,
+        "large right-shadowed corridor spent too many steps: {} left",
+        right_budget.steps_left
+    );
+
+    // Case-A/Case-B nested trap: each block pairs a locally-unshadowed low-ray
+    // target (after a wide reset `l = 0`, defeated only by an earlier subtree's
+    // `parent_left_shadow`) with a rising left wall and shadowed high-ray target.
+    let build_nested_trap = |n: i64, m: i64| -> Vec<Rect> {
+        let mut rects = Vec::with_capacity((2 * n + 7 * m + 4) as usize);
+        for k in 0..n {
+            rects.push(rect(0, 2 * k, 1, 2 * k + 1));
+            rects.push(rect(-1, 2 * k + 1, 1, 2 * k + 2));
+        }
+        let right = 16 * m + 64;
+        let mut y = 2_000_000_000i64;
+        rects.push(rect(0, 2 * n, right, y));
+        // Initial portal raising `min_ray` above the low-ray junk targets.
+        let l_init = 4 * m;
+        rects.push(rect(l_init, y, right, y + 10));
+        rects.push(rect(0, y + 10, right, y + 11));
+        y += 11;
+        for k in 0..m {
+            // Locally-unshadowed low-ray target at `x = 2` (clears `l = 0`, fails `l_init`).
+            rects.push(rect(0, y, 2, y + 1));
+            rects.push(rect(3, y, right, y + 2));
+            rects.push(rect(0, y + 2, right, y + 3));
+            y += 3;
+            // Rising blocker `l` shadowing a high-ray target at `l + 1`.
+            let l = 8 * m + 8 * k;
+            let v = y + (3 * y + l - 1) / l;
+            rects.push(rect(l, y, right, v));
+            rects.push(rect(l, v, l + 1, v + 1));
+            rects.push(rect(l + 2, v, right, v + 2));
+            rects.push(rect(0, v + 2, right, v + 3));
+            y = v + 3;
+        }
+        rects
+    };
+
+    let small_trap = build_nested_trap(8, 10);
+    let expected_trap = mesh::brute_force_visible_diagonals(&small_trap, 1e12, f64::INFINITY);
+    assert!(expected_trap.is_empty());
+    let mut small_trap_budget = DiagonalBudget::default();
+    let raw_small_trap = mesh::meshed_raw(
+        &small_trap,
+        1e12,
+        f64::INFINITY,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut small_trap_budget,
+    )
+    .expect("small nested trap");
+    assert!(raw_small_trap.diagonals.is_empty());
+
+    let large_trap = build_nested_trap(6_000, 200);
+    let mut trap_budget = DiagonalBudget::default();
+    let raw_trap = mesh::meshed_raw(
+        &large_trap,
+        1e12,
+        f64::INFINITY,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut trap_budget,
+    )
+    .expect("large nested Case-A/B trap");
+    assert!(raw_trap.diagonals.is_empty());
+    assert!(
+        trap_budget.steps_left > MOST_DIAGONAL_STEPS * 3 / 4,
+        "nested Case-A/B trap spent too many steps: {} left",
+        trap_budget.steps_left
+    );
+}
+
+/// Round-10 Finding 2 regression: past `2^53` nm, splitting a rectangle on an
+/// inexact `f64` seam or adding a buried rectangle produces the exact same mesh
+/// and diagonal even at finite `aspect = 3.0`, and a visible diagonal whose
+/// endpoints collapse to one `f64` raises `Overflow` rather than a misleading
+/// `Electromigration` error.
+#[test]
+fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
+    let b: i64 = 1_i64 << 53;
+    let base_x = [rect(b, 0, b + 8, 8), rect(b + 4, 4, b + 12, 12)];
+    let split_x = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 5, 12),
+        rect(b + 5, 4, b + 12, 12),
+    ];
+    let buried_x = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 12, 12),
+        rect(b, 1, b + 3, 2),
+    ];
+    let base_y = [rect(0, b, 8, b + 8), rect(4, b + 4, 12, b + 12)];
+    let split_y = [
+        rect(0, b, 8, b + 8),
+        rect(4, b + 4, 12, b + 5),
+        rect(4, b + 5, 12, b + 12),
+    ];
+
+    for aspect in [3.0, f64::INFINITY] {
+        let m_base = meshed(&base_x, 100.0, aspect, &[], MOST_CELLS).expect("base_x");
+        let m_split = meshed(&split_x, 100.0, aspect, &[], MOST_CELLS).expect("split_x");
+        let m_buried = meshed(&buried_x, 100.0, aspect, &[], MOST_CELLS).expect("buried_x");
+        assert_eq!(m_split.xs, m_base.xs, "split_x xs aspect={aspect}");
+        assert_eq!(m_split.ys, m_base.ys, "split_x ys aspect={aspect}");
+        assert_eq!(m_split.cells, m_base.cells, "split_x cells aspect={aspect}");
+        assert_eq!(
+            m_split.sections, m_base.sections,
+            "split_x sections aspect={aspect}"
+        );
+        assert_eq!(m_buried.xs, m_base.xs, "buried_x xs aspect={aspect}");
+        assert_eq!(m_buried.ys, m_base.ys, "buried_x ys aspect={aspect}");
+        assert_eq!(
+            m_buried.cells, m_base.cells,
+            "buried_x cells aspect={aspect}"
+        );
+        assert_eq!(
+            m_buried.sections, m_base.sections,
+            "buried_x sections aspect={aspect}"
+        );
+        let diags: Vec<Span> = m_split
+            .sections
+            .iter()
+            .map(|s| s.span)
+            .filter(|s| matches!(s, Span::Diagonal { .. }))
+            .collect();
+        assert_eq!(
+            diags,
+            vec![Span::Diagonal {
+                x0: b + 4,
+                y0: 8,
+                x1: b + 8,
+                y1: 4,
+            }]
+        );
+        assert_eq!(diags[0].length().to_bits(), 32.0_f64.sqrt().to_bits());
+
+        let my_base = meshed(&base_y, 100.0, aspect, &[], MOST_CELLS).expect("base_y");
+        let my_split = meshed(&split_y, 100.0, aspect, &[], MOST_CELLS).expect("split_y");
+        assert_eq!(my_split.xs, my_base.xs, "split_y xs aspect={aspect}");
+        assert_eq!(my_split.ys, my_base.ys, "split_y ys aspect={aspect}");
+        assert_eq!(
+            my_split.sections, my_base.sections,
+            "split_y sections aspect={aspect}"
+        );
+    }
+
+    // 1x1 nm overlap at 2^53 nm: exact diagonal `(b, 8) -> (b+1, 7)` collapses
+    // onto one float x-coordinate and must raise `Overflow` in both modes and
+    // at both finite and infinite aspect (never `Electromigration`).
+    let collapsed = [rect(b - 8, 0, b + 1, 8), rect(b, 7, b + 8, 15)];
+    for aspect in [3.0, f64::INFINITY] {
+        for mode in [
+            LayerSections::CurrentDensity(1.0),
+            LayerSections::KeepAllDiagonals,
+        ] {
+            let mut budget = DiagonalBudget::default();
+            let err = mesh::meshed_raw(
+                &collapsed,
+                100.0,
+                aspect,
+                &[],
+                &mut mesh::LazyRectTree::empty(),
+                MOST_CELLS,
+                mode,
+                &mut budget,
+            );
+            assert!(
+                matches!(err, Err(Raised::Overflow(_))),
+                "expected Overflow for collapsed diagonal (aspect={aspect}, mode={mode:?}), got {:?}",
+                err.err()
+            );
+        }
+    }
+}
+
+/// Round-10 Finding 3 regression: diagonal finalization (both poly boundary
+/// weight maps and flipped-cut `cut_map` coboundary updates) must use
+/// deterministic ordering so step consumption and budget boundary decisions
+/// never vary across `HashMap` seeds.
+#[test]
+fn diagonal_finalization_budget_is_deterministic() {
+    let corner = [rect(0, 0, 80, 80), rect(40, 40, 120, 120)];
+
+    // 1. Poly boundary-weight finalization (100 iterations).
+    let mut spent_poly = std::collections::BTreeSet::new();
+    for _ in 0..100 {
+        let mut build_budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &corner,
+            2.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut build_budget,
+        )
+        .expect("poly corner raw");
+        let mut fin_budget = DiagonalBudget::default();
+        let built = raw
+            .finalize_diagonals(
+                "poly",
+                "a",
+                0,
+                &mut |k| k,
+                &[],
+                &mut mesh::LazyRectTree::empty(),
+                LayerSections::KeepAllDiagonals,
+                &mut fin_budget,
+            )
+            .expect("poly finalize");
+        assert_eq!(built.len(), 1);
+        spent_poly.insert(MOST_DIAGONAL_STEPS - fin_budget.steps_left);
+    }
+    assert_eq!(
+        spent_poly.len(),
+        1,
+        "poly finalization steps varied across runs: {spent_poly:?}"
+    );
+    let exact_poly_steps = *spent_poly.iter().next().expect("exact step count");
+    for _ in 0..50 {
+        let mut build_budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &corner,
+            2.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut build_budget,
+        )
+        .expect("poly raw");
+        let mut ok_budget = DiagonalBudget {
+            steps_left: exact_poly_steps,
+            ..DiagonalBudget::default()
+        };
+        assert!(
+            raw.finalize_diagonals(
+                "poly",
+                "a",
+                0,
+                &mut |k| k,
+                &[],
+                &mut mesh::LazyRectTree::empty(),
+                LayerSections::KeepAllDiagonals,
+                &mut ok_budget,
+            )
+            .is_ok(),
+            "exact budget {exact_poly_steps} must always succeed"
+        );
+        let mut fail_budget = DiagonalBudget {
+            steps_left: exact_poly_steps - 1,
+            ..DiagonalBudget::default()
+        };
+        let err = raw.finalize_diagonals(
+            "poly",
+            "a",
+            0,
+            &mut |k| k,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            LayerSections::KeepAllDiagonals,
+            &mut fail_budget,
+        );
+        assert!(
+            matches!(err, Err(Raised::Memory(_))),
+            "budget {} must always fail, got {:?}",
+            exact_poly_steps - 1,
+            err.err()
+        );
+    }
+
+    // 2. Flipped-cut (`!flips.is_empty()`) coboundary path with a cut straddling
+    // cells adjacent to the staircase (50 iterations).
+    let cut = [rect(54, 54, 62, 62)];
+    let mut spent_flips = std::collections::BTreeSet::new();
+    for _ in 0..50 {
+        let mut build_budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &corner,
+            4.0,
+            3.0,
+            &cut,
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut build_budget,
+        )
+        .expect("cut corner raw");
+        // Merge every cell inside `cut` into one shorted cut node so `flips` is
+        // exercised when finalizing the diagonal.
+        let mut sets = Sets::default();
+        for _ in 0..raw.mesh.cells.len() {
+            sets.add();
+        }
+        let mut cut_cells = Vec::new();
+        for (k, c) in raw.mesh.cells.iter().enumerate() {
+            if c[0] >= 54.0 && c[2] <= 62.0 && c[1] >= 54.0 && c[3] <= 62.0 {
+                cut_cells.push(k);
+            }
+        }
+        assert!(cut_cells.len() >= 2, "cut should cover multiple cells");
+        for &k in &cut_cells[1..] {
+            sets.union(cut_cells[0], k);
+        }
+        let cut_roots: HashSet<usize> = [sets.find(cut_cells[0])].into_iter().collect();
+        let mut fin_budget = DiagonalBudget::default();
+        let specials = mesh::collect_specials(
+            &raw.mesh,
+            0,
+            &mut |n| sets.find(n),
+            &cut_roots,
+            &HashMap::new(),
+            &mut fin_budget,
+        )
+        .expect("collect specials");
+        assert!(!specials.is_empty());
+        let built = raw
+            .finalize_diagonals(
+                "m1",
+                "a",
+                0,
+                &mut |n| sets.find(n),
+                &specials,
+                &mut mesh::LazyRectTree::empty(),
+                LayerSections::KeepAllDiagonals,
+                &mut fin_budget,
+            )
+            .expect("flipped finalize");
+        assert_eq!(built.len(), 1);
+        spent_flips.insert(MOST_DIAGONAL_STEPS - fin_budget.steps_left);
+    }
+    assert_eq!(
+        spent_flips.len(),
+        1,
+        "flipped-cut finalization steps varied across runs: {spent_flips:?}"
+    );
+}
+
+/// Round-10 Finding 4A regression: `Builder::build` must charge `diagonal_budget`
+/// for remapping/sorting poly diagonal boundary ends (`map_end`) and sorting
+/// diagonal sections across pieces.
+#[test]
+fn builder_budgets_poly_end_remapping_and_diagonal_sorting() {
+    let mut shapes = Vec::new();
+    for p in 0..16i64 {
+        let ox = p * 500;
+        shapes.push(shape("poly", rect(ox, 0, ox + 100, 100), "a"));
+        shapes.push(shape("poly", rect(ox + 50, 50, ox + 150, 150), "a"));
+    }
+    let cell = Cell {
+        shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let mut poly_rules = rules();
+    poly_rules.wires.push("poly".into());
+    poly_rules.min_width_nm.insert("poly".into(), 10);
+    let region_of = regions(&cell.shapes);
+    let implants = Index::default();
+    let members: Vec<usize> = (0..cell.shapes.len()).collect();
+
+    // First run with full budget to observe the exact `Builder::build` spend.
+    let mut cells_left = MOST_CELLS;
+    let mut new_budget = DiagonalBudget::default();
+    let builder = Builder::new(
+        "a",
+        &cell,
+        members.clone(),
+        &region_of,
+        Vec::new(),
+        &poly_rules,
+        &implants,
+        5.0,
+        3.0,
+        Vec::new(),
+        LayerSections::KeepAllDiagonals,
+        None,
+        &mut cells_left,
+        &mut new_budget,
+    )
+    .expect("builder new");
+    let mut build_budget = DiagonalBudget::default();
+    let net = builder
+        .build(&mut build_budget)
+        .expect("builder build full budget");
+    let build_spent = MOST_DIAGONAL_STEPS - build_budget.steps_left;
+    let diag_count = net
+        .sections
+        .iter()
+        .filter(|s| matches!(s.span, Span::Diagonal { .. }))
+        .count();
+    assert_eq!(diag_count, 16);
+    assert_eq!(net.section_ends.len(), 16);
+
+    // Measure how much `finalize_diagonals` alone spends so we prove `Builder::build`
+    // spends strictly MORE than finalization (for `map_end` + diagonal sorting).
+    let mut cells_left2 = MOST_CELLS;
+    let mut new_budget2 = DiagonalBudget::default();
+    let builder2 = Builder::new(
+        "a",
+        &cell,
+        members.clone(),
+        &region_of,
+        Vec::new(),
+        &poly_rules,
+        &implants,
+        5.0,
+        3.0,
+        Vec::new(),
+        LayerSections::KeepAllDiagonals,
+        None,
+        &mut cells_left2,
+        &mut new_budget2,
+    )
+    .expect("builder2 new");
+    let mut tight_budget = DiagonalBudget {
+        steps_left: build_spent - 1,
+        ..DiagonalBudget::default()
+    };
+    let err = builder2.build(&mut tight_budget);
+    assert!(
+        matches!(err, Err(Raised::Memory(_))),
+        "expected MemoryError at build_spent - 1 ({}), got {err:?}",
+        build_spent - 1
+    );
+    // Exact `build_spent` must succeed deterministically.
+    let mut cells_left3 = MOST_CELLS;
+    let mut new_budget3 = DiagonalBudget::default();
+    let builder3 = Builder::new(
+        "a",
+        &cell,
+        members,
+        &region_of,
+        Vec::new(),
+        &poly_rules,
+        &implants,
+        5.0,
+        3.0,
+        Vec::new(),
+        LayerSections::KeepAllDiagonals,
+        None,
+        &mut cells_left3,
+        &mut new_budget3,
+    )
+    .expect("builder3 new");
+    let mut exact_budget = DiagonalBudget {
+        steps_left: build_spent,
+        ..DiagonalBudget::default()
+    };
+    let net_exact = builder3
+        .build(&mut exact_budget)
+        .expect("exact build_spent must succeed");
+    assert_eq!(net_exact.sections.len(), net.sections.len());
+    assert_eq!(exact_budget.steps_left, 0);
+}

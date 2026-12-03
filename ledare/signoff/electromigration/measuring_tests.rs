@@ -4186,3 +4186,59 @@ fn group_diagonals_charges_sorting_to_budget() {
     let roots: HashSet<usize> = (0..n).map(|i| full_sets.find(i)).collect();
     assert_eq!(roots.len(), n);
 }
+
+/// Round-10 Finding 4B regression: `sweep_slab` must charge `O(log |events|)`
+/// per `BTreeMap` endpoint insertion and pop rather than a flat 1 step per
+/// segment, refusing cleanly before inserting thousands of events on a tight
+/// budget.
+#[test]
+fn sweep_slab_charges_btree_event_operations() {
+    // 2,048 disjoint parallel diagonals stacked inside one overlapping (x, y)
+    // slab so every segment enters `sweep_slab` and inserts 2 distinct events
+    // into `events: BTreeMap<ExactPoint, SweepEvent>`.
+    let n = 2_048usize;
+    let make_slab = || -> Vec<DiagSeg> {
+        (0..n)
+            .map(|i| {
+                let k = i as i64;
+                DiagSeg {
+                    idx: i,
+                    x0: k,
+                    y0: 10_000 - k,
+                    x1: k + 10_000,
+                    y1: 20_000 - k,
+                }
+            })
+            .collect()
+    };
+
+    // Run once on full budget to measure exact spend.
+    let mut full_sets = Sets::default();
+    for _ in 0..n {
+        full_sets.add();
+    }
+    let mut full = MOST_GROUPING_STEPS;
+    group_diagonals_with_budget(make_slab(), &mut full_sets, &mut full)
+        .expect("2048 parallel segments within full budget");
+    let spent = MOST_GROUPING_STEPS - full;
+    // Endpoint hashing + x/y sorts + slab scans take ~5*n steps on already-sorted
+    // parallel segments; charging `2 * binary_search_steps(|events|)` per segment
+    // insertion plus `binary_search_steps(|events|)` per pop adds > 25*n steps.
+    assert!(
+        spent > n * 30,
+        "expected O(n log n) BTreeMap event cost (> {}), only spent {spent}",
+        n * 30
+    );
+
+    // A tight budget of `spent - 1` must refuse with a grouping-steps MemoryError.
+    let mut tight_sets = Sets::default();
+    for _ in 0..n {
+        tight_sets.add();
+    }
+    let mut tight = spent - 1;
+    let err = group_diagonals_with_budget(make_slab(), &mut tight_sets, &mut tight);
+    assert!(
+        matches!(&err, Err(Raised::Memory(msg)) if msg.contains("grouping steps")),
+        "expected grouping step budget error at spent - 1, got {err:?}"
+    );
+}
