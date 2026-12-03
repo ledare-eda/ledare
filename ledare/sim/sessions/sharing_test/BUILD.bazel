@@ -6,11 +6,16 @@
 # and no stage, and path mapping keys a session by its request
 # (decisions/netlists_and_simulation.md, "A solver session is keyed by its
 # request, ..."): so that an upgrade of Bazel that changes path mapping
-# fails here, before the cache's sharing quietly ends. A stand-in for the
-# kernel writes what each session's key is made of.
+# fails here, before the cache's sharing quietly ends. A portable stand-in
+# for the kernel writes what each session's key is made of and a per-run
+# nonce; run `ledare/sim/sessions/sharing_test/check.sh` (or pass
+# `--test_arg=--assert-reuse` with a configured disk/remote cache) to assert
+# nonce equality across stages.
 
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/spec:simulation.bzl", "sharing_pool", "sharing_results")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -23,6 +28,14 @@ config_setting(
     values = {"experimental_output_paths": "strip"},
 )
 
+rust_binary(
+    name = "stand_in_kernel",
+    testonly = True,
+    srcs = ["stand_in_kernel.rs"],
+    edition = RUST_EDITION,
+    deps = ["@crates//:sha2"],
+)
+
 # A pool that asks for "x" at its stage 0, and "xa", ...
 sharing_pool(
     name = "first",
@@ -30,7 +43,7 @@ sharing_pool(
         "x",
         "xa",
     ]],
-    kernel = "stand_in_kernel.sh",
+    kernel = ":stand_in_kernel",
     models = "models.txt",
 )
 
@@ -45,7 +58,7 @@ sharing_pool(
             "xb",
         ],
     ],
-    kernel = "stand_in_kernel.sh",
+    kernel = ":stand_in_kernel",
     models = "models.txt",
 )
 
@@ -56,6 +69,13 @@ sharing_results(
         "first": ":first_results_0",
         "second": ":second_results_1",
     },
+)
+
+py_library(
+    name = "sharing_test_lib",
+    testonly = True,
+    srcs = ["sharing_test.py"],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # Small: it reads one file.
@@ -70,6 +90,14 @@ py_test(
     data = [":results"],
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
+)
+
+py_test(
+    name = "sharing_test_unit_test",
+    size = "small",
+    srcs = ["sharing_test_unit_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":sharing_test_lib"],
 )
 
 license_check(name = "license_query")

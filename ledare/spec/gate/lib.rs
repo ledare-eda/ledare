@@ -96,9 +96,13 @@ pub fn query_expression(patterns: &[String]) -> String {
 /// Builds the `bazel query` expression for the stage results' targets of the
 /// pools of `patterns` (`STAGE_RESULTS_RULE_KIND`), which `list --pairing`
 /// builds beside the pools, each `<pool>_results_<stage>`.
+///
+/// Discovers stage results from the selected pools' dependencies so that
+/// scoping to an explicit pool label still finds its `<pool>_results_<stage>`
+/// targets.
 pub fn stage_results_query_expression(patterns: &[String]) -> String {
-    let scope = scope_expression(patterns);
-    format!(r#"kind("{STAGE_RESULTS_RULE_KIND}", ({scope}))"#)
+    let pools = query_expression(patterns);
+    format!(r#"kind("{STAGE_RESULTS_RULE_KIND}", deps({pools}))"#)
 }
 
 /// The stage of `label` where it is `pool`'s stage's results' target,
@@ -1250,17 +1254,167 @@ pub fn normalize_request_arg_path(raw: &str) -> Result<String, String> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SpawnDigest {
+    #[serde(default)]
+    hash: String,
+    #[serde(default)]
+    size_bytes: Option<Value>,
+    #[serde(default)]
+    hash_function_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpawnEnvVar {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    value: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpawnInput {
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    digest: Option<SpawnDigest>,
+    #[serde(default)]
+    is_tool: bool,
+    #[serde(default)]
+    symlink_target_path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SpawnExec {
     #[serde(default)]
     mnemonic: String,
     #[serde(default)]
     command_args: Vec<String>,
     #[serde(default)]
+    environment_variables: Vec<SpawnEnvVar>,
+    #[serde(default)]
+    inputs: Vec<SpawnInput>,
+    #[serde(default)]
     target_label: String,
     #[serde(default)]
     cache_hit: bool,
     #[serde(default)]
     runner: String,
+    #[serde(default)]
+    digest: Option<SpawnDigest>,
+}
+
+fn digest_size_str(size_bytes: &Option<Value>) -> String {
+    match size_bytes {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn hash_framed(hasher: &mut Sha256, bytes: &[u8]) {
+    hasher.update((bytes.len() as u64).to_le_bytes());
+    hasher.update(bytes);
+}
+
+/// Extracts `--output` argument values from a spawn's `commandArgs` (mapped
+/// when path mapping is on, unlike `listedOutputs` which Bazel logs with
+/// unmapped configuration prefixes).
+fn spawn_output_args(command_args: &[String]) -> Vec<&str> {
+    let mut outputs = Vec::new();
+    let mut i = 0;
+    while i < command_args.len() {
+        let arg = command_args[i].as_str();
+        if let Some(val) = arg.strip_prefix("--output=") {
+            outputs.push(val);
+        } else if arg == "--output"
+            && let Some(val) = command_args.get(i + 1)
+        {
+            outputs.push(val.as_str());
+            i += 1;
+        }
+        i += 1;
+    }
+    outputs.sort();
+    outputs
+}
+
+/// Returns Bazel's `SpawnExec.digest.hash` when present, or derives a
+/// deterministic SHA-256 from the spawn's arguments (including mapped
+/// `--output`, never unmapped `listedOutputs`), environment, and inputs when
+/// Bazel omits `digest` (e.g. a local build with no disk or remote cache).
+fn spawn_digest_for(exec: &SpawnExec) -> String {
+    if let Some(d) = &exec.digest
+        && !d.hash.is_empty()
+    {
+        return d.hash.clone();
+    }
+    let mut hasher = Sha256::new();
+    hash_framed(&mut hasher, b"args");
+    hasher.update((exec.command_args.len() as u64).to_le_bytes());
+    for arg in &exec.command_args {
+        hash_framed(&mut hasher, arg.as_bytes());
+    }
+    let mut envs: Vec<(&str, &str)> = exec
+        .environment_variables
+        .iter()
+        .map(|e| (e.name.as_str(), e.value.as_str()))
+        .collect();
+    envs.sort();
+    hash_framed(&mut hasher, b"env");
+    hasher.update((envs.len() as u64).to_le_bytes());
+    for (name, value) in envs {
+        hash_framed(&mut hasher, name.as_bytes());
+        hash_framed(&mut hasher, value.as_bytes());
+    }
+    let mut inputs: Vec<(&str, &str, String, &str, bool, &str)> = exec
+        .inputs
+        .iter()
+        .map(|inp| {
+            let (hash, size, func) = match &inp.digest {
+                Some(d) => (
+                    d.hash.as_str(),
+                    digest_size_str(&d.size_bytes),
+                    d.hash_function_name.as_str(),
+                ),
+                None => ("", String::new(), ""),
+            };
+            (
+                inp.path.as_str(),
+                hash,
+                size,
+                func,
+                inp.is_tool,
+                inp.symlink_target_path.as_str(),
+            )
+        })
+        .collect();
+    inputs.sort();
+    hash_framed(&mut hasher, b"inputs");
+    hasher.update((inputs.len() as u64).to_le_bytes());
+    for (path, hash, size, func, is_tool, symlink) in inputs {
+        hash_framed(&mut hasher, path.as_bytes());
+        hash_framed(&mut hasher, hash.as_bytes());
+        hash_framed(&mut hasher, size.as_bytes());
+        hash_framed(&mut hasher, func.as_bytes());
+        hasher.update([u8::from(is_tool)]);
+        hash_framed(&mut hasher, symlink.as_bytes());
+    }
+    let outputs = spawn_output_args(&exec.command_args);
+    hash_framed(&mut hasher, b"outputs");
+    hasher.update((outputs.len() as u64).to_le_bytes());
+    for out in outputs {
+        hash_framed(&mut hasher, out.as_bytes());
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity("derived:".len() + 64);
+    hex.push_str("derived:");
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
 }
 
 /// Streams Bazel's `--execution_log_json_file` (pretty-printed concatenated
@@ -1322,6 +1476,7 @@ pub fn parse_execution_log(
         }
         let request_path = normalize_request_arg_path(request_args[0])
             .map_err(|err| format!("LedareSimulate action for {target_label}: {err}"))?;
+        let spawn_digest = spawn_digest_for(&exec);
         simulate_actions.push(SimulateAction {
             request_path,
             target_label,
@@ -1329,6 +1484,7 @@ pub fn parse_execution_log(
             // as path mapping makes every pool's and stage's spawn of a
             // session one key, ran no kernel of its own.
             cache_hit: exec.cache_hit || exec.runner == "deduplicated",
+            spawn_digest,
             ..Default::default()
         });
     }
@@ -1338,6 +1494,7 @@ pub fn parse_execution_log(
             .cmp(&b.request_path)
             .then_with(|| a.target_label.cmp(&b.target_label))
             .then_with(|| a.cache_hit.cmp(&b.cache_hit))
+            .then_with(|| a.spawn_digest.cmp(&b.spawn_digest))
     });
 
     let mut normalized_pools: Vec<String> = queried_pools
@@ -3385,9 +3542,10 @@ impl Comparison {
             if let Some(log) = &self.execution_log {
                 let _ = writeln!(
                     out,
-                    "Execution log ({}): {} expected LedareSimulate action(s) matched 1-to-1 ({} cache_hit, {} executed).",
+                    "Execution log ({}): {} expected request path(s) covered by {} matched LedareSimulate spawn(s) ({} cache_hit, {} executed).",
                     log.invocation_id,
                     log.expected_paths,
+                    log.matched_cache_hits + log.matched_executed,
                     log.matched_cache_hits,
                     log.matched_executed
                 );
@@ -3501,7 +3659,7 @@ impl Comparison {
             }
             let _ = writeln!(
                 out,
-                "Execution log ({}): {} expected, {} matched ({} cache_hit, {} executed), {} unexpected, {} missing, {} duplicate, {} target mismatch.",
+                "Execution log ({}): {} expected request path(s), {} matched spawn(s) ({} cache_hit, {} executed), {} unexpected, {} missing, {} duplicate, {} target mismatch.",
                 log.invocation_id,
                 log.expected_paths,
                 log.matched_cache_hits + log.matched_executed,
@@ -4239,10 +4397,12 @@ pub fn solver_request_path(mismatch: bool, digest: &str) -> String {
 }
 
 /// Verifies `after`'s bound `ExecutionLog` against the exact set of expected
-/// after-side changed `--request` paths, the solver target's: every one
-/// logged, executed at most once, as a session is keyed by its request, so
-/// that the pools and stages that share a changed one take the others from
-/// the cache; and every `LedareSimulate` action the solver target's.
+/// after-side changed `--request` paths, the solver target's: every expected
+/// normalized request path logged, each spawn digest executed at most once
+/// (so that distinct valid action keys for the same request path, such as
+/// different model inputs or unmapped configurations, may each run once,
+/// while the pools and stages that share a key take the others from the
+/// cache), and every `LedareSimulate` action the solver target's.
 fn verify_execution_log(
     after: &PoolListing,
     expected_changed_paths: &BTreeMap<String, BTreeSet<String>>,
@@ -4295,7 +4455,12 @@ fn verify_execution_log(
             matched_cache_hits += 1;
             continue;
         }
-        let count = executed.entry(action.request_path.as_str()).or_insert(0);
+        let exec_key = if action.spawn_digest.is_empty() {
+            action.request_path.as_str()
+        } else {
+            action.spawn_digest.as_str()
+        };
+        let count = executed.entry(exec_key).or_insert(0);
         *count += 1;
         if *count > 1 {
             duplicate_paths.insert(action.request_path.clone());
@@ -4333,7 +4498,10 @@ fn verify_execution_log(
 /// - pools inside `allow_dealt_mismatch` undergo Decided 4 pairing comparison
 ///   and full normalized `Preparation` deterministic-bytes comparison;
 /// - `after`'s bound `ExecutionLog` is verified against the exact derived set
-///   of changed after-side `--request` paths with 1-to-1 multiplicity.
+///   of changed after-side `--request` paths: every expected normalized
+///   request path must be covered, every `LedareSimulate` action must belong
+///   to the solver target and match an expected path, and each spawn digest
+///   may execute at most once.
 pub fn compare_listings(
     before: &PoolListing,
     after: &PoolListing,

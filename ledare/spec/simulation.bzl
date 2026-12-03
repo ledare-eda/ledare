@@ -1755,10 +1755,11 @@ def _sharing_round_impl(ctx):
     requests = ctx.actions.declare_directory("%s/requests_%d" % (ctx.attr.pool, ctx.attr.stage))
     dealt = ctx.actions.declare_directory("%s/mismatch_requests_%d" % (ctx.attr.pool, ctx.attr.stage))
     args = ctx.actions.args()
+    args.add("--write-requests")
     args.add_all([requests, dealt], expand_directories = False)
     args.add_all(ctx.attr.contents)
-    ctx.actions.run_shell(
-        command = 'out=$1; dealt=$2; shift 2; mkdir -p "$out" "$dealt"; for c in "$@"; do printf %s "$c" > "$out/$(printf %s "$c" | sha256sum | cut -c1-64).binpb"; done',
+    ctx.actions.run(
+        executable = ctx.executable.kernel,
         arguments = [args],
         inputs = ctx.files.after,
         outputs = [requests, dealt],
