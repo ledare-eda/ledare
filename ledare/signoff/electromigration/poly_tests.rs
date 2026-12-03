@@ -914,3 +914,99 @@ fn poly_voltage_drop_keeps_all_visible_diagonals_without_density_pruning() {
         "bare ({bare_drop}) and zero-current-face control ({ctrl_drop}) must match"
     );
 }
+
+/// Round-5 Finding 1 regression: an unmeasurable metal diagonal on the same net
+/// (e.g. an `m1` pin whose opposite-side exits share a mesh node across an `m1`
+/// diagonal) must not block `measure_poly_entering`, because both poly checks
+/// only read poly cross-sections while using metal solely for the resistor graph.
+#[test]
+fn unmeasurable_metal_diagonal_does_not_block_poly_checks() {
+    let build_cell = |pin_rect: Rect| -> Cell {
+        Cell {
+            shapes: vec![
+                em_network::Shape {
+                    layer: "m1".into(),
+                    rect: rect(0, 0, 1800, 230),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "m1".into(),
+                    rect: rect(1600, 90, 3400, 320),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "m1".into(),
+                    rect: rect(100, -85, 500, 315),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "contact".into(),
+                    rect: rect(190, 5, 410, 225),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(100, -1100, 500, 315),
+                    net: "a".into(),
+                },
+            ],
+            pins: vec![em_network::Pin {
+                net: "a".into(),
+                layer: "m1".into(),
+                rect: pin_rect,
+            }],
+            faces: vec![
+                em_network::Face {
+                    key: 1,
+                    plate: 4,
+                    layer: "poly".into(),
+                    rect: rect(200, -1000, 400, -950),
+                },
+                em_network::Face {
+                    key: 2,
+                    plate: 4,
+                    layer: "poly".into(),
+                    rect: rect(200, 100, 400, 150),
+                },
+            ],
+        }
+    };
+
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let sheets = Sheets {
+        typical: 5.1,
+        high: 5.1,
+        low: 5.1,
+    };
+    let state = at_tt("on", &[(1, MA), (2, -MA)], &[]);
+
+    let run_once = |pin_rect: Rect| -> f64 {
+        let cell = build_cell(pin_rect);
+        let rules = rules_of(&tech, &cell);
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            std::slice::from_ref(&state),
+            sheets,
+            1.0,
+            3.0,
+        )
+        .expect("poly check must not fail on an unmeasurable m1 diagonal");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(runs.len(), 1, "{runs:?}");
+        runs[0].drop_mv
+    };
+
+    let straddling_drop = run_once(rect(1610, 130, 1790, 190));
+    let shifted_drop = run_once(rect(2500, 130, 2680, 190));
+    assert!(
+        (straddling_drop - 13.919).abs() < 0.05,
+        "expected ~13.919 mV poly drop, got {straddling_drop}"
+    );
+    assert!(
+        (straddling_drop - shifted_drop).abs() < 1e-9,
+        "straddling ({straddling_drop}) and shifted ({shifted_drop}) drops must match"
+    );
+}

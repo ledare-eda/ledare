@@ -42,8 +42,8 @@ use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
-    Amount, Cell, DiagonalPruning, Exit, Index, Network, Raised, Rules, Section, Sets,
-    each_network_with_pruning,
+    Amount, Cell, Exit, Index, LayerSections, Network, Raised, Rules, Section, Sets,
+    each_network_with_sections,
 };
 
 /// A current smaller than this, in amperes, 1 pA, is none (entering.py's
@@ -701,7 +701,7 @@ pub fn measure_states(
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     let has_switching = states.iter().any(|at| !at.is_dc());
-    let mut pruning: HashMap<String, DiagonalPruning> = HashMap::new();
+    let mut layer_sections: HashMap<String, LayerSections> = HashMap::new();
     if has_switching {
         for layer in &rules.wires {
             let factor = match figure_limits(tech, temperature_c, layer, "") {
@@ -716,17 +716,18 @@ pub fn measure_states(
                 }
                 _ => f64::INFINITY,
             };
-            pruning.insert(layer.clone(), DiagonalPruning::CurrentDensity(factor));
+            layer_sections.insert(layer.clone(), LayerSections::CurrentDensity(factor));
         }
     }
     let mut built: Vec<Network> = Vec::new();
-    each_network_with_pruning(
+    each_network_with_sections(
         cell,
         rules,
         size,
         aspect,
         None,
-        has_switching.then_some(&pruning),
+        LayerSections::CurrentDensity(1.0),
+        has_switching.then_some(&layer_sections),
         |n| {
             // Each of the network's shapes' holders, as network.py's
             // `_network_of` looked them up of `held`, its cuts' first: an
@@ -2046,14 +2047,18 @@ struct DiagSeg {
     y1: i64,
 }
 
-fn take_group_step(steps_left: &mut usize) -> Result<(), Raised> {
-    if *steps_left == 0 {
+fn take_group_steps(steps_left: &mut usize, count: usize) -> Result<(), Raised> {
+    if count > *steps_left {
         return Err(Raised::Memory(format!(
             "more than {MOST_GROUPING_STEPS} diagonal wire-grouping steps"
         )));
     }
-    *steps_left -= 1;
+    *steps_left -= count;
     Ok(())
+}
+
+fn take_group_step(steps_left: &mut usize) -> Result<(), Raised> {
+    take_group_steps(steps_left, 1)
 }
 
 /// Fixed-width unsigned 384-bit integer (little-endian limbs), sufficient for
@@ -2477,9 +2482,9 @@ impl StatusTreap {
     }
 
     fn build_sorted(&mut self, ids: &[usize], steps_left: &mut usize) -> Result<usize, Raised> {
+        take_group_steps(steps_left, ids.len())?;
         let mut stack: Vec<usize> = Vec::with_capacity(ids.len());
         for &id in ids {
-            take_group_step(steps_left)?;
             self.nodes[id].left = TREAP_NONE;
             self.nodes[id].right = TREAP_NONE;
             let prio = self.nodes[id].prio;
@@ -2647,12 +2652,7 @@ fn sweep_slab(
         }
         if !ev.v_starts.is_empty() {
             if v_pos.is_empty() {
-                if *steps_left < slab.len() {
-                    return Err(Raised::Memory(format!(
-                        "grouping diagonal cross-sections exceeded {MOST_GROUPING_STEPS} steps"
-                    )));
-                }
-                *steps_left -= slab.len();
+                take_group_steps(steps_left, slab.len())?;
                 v_pos.resize(slab.len(), usize::MAX);
             }
             let first_seg = &slab[ev.v_starts[0]];
@@ -2749,10 +2749,10 @@ fn group_diagonals_with_budget(
     if diags.len() <= 1 {
         return Ok(());
     }
+    take_group_steps(steps_left, diags.len())?;
     let mut components = diags.len();
     let mut by_end: HashMap<(i64, i64), usize> = HashMap::with_capacity(diags.len() * 2);
     for d in &diags {
-        take_group_step(steps_left)?;
         for pt in [(d.x0, d.y0), (d.x1, d.y1)] {
             if let Some(&prev) = by_end.get(&pt) {
                 if sets.find(prev) != sets.find(d.idx) {

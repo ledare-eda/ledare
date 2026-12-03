@@ -40,7 +40,7 @@ use em_network::measuring::{
 };
 use em_network::worst::{Names, over};
 use em_network::{
-    Cell, DiagonalPruning, Exit, Network, Raised, Rules, Stopped, each_network_with_pruning,
+    Cell, Exit, LayerSections, Network, Raised, Rules, Stopped, each_network_with_sections,
 };
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
@@ -162,17 +162,19 @@ pub fn measure_poly_entering(
         .map(|s| s.net.to_string())
         .collect();
     let mut built: Vec<Network> = Vec::new();
-    // Preserve every visible poly diagonal without current-density pruning so
-    // `narrow_poly` retains all diagonal boundary potential samples when
-    // computing each grouped run's voltage drop.
-    let poly_pruning = HashMap::from([(POLY.to_string(), DiagonalPruning::KeepAll)]);
-    each_network_with_pruning(
+    // Build cross-sections only on `poly` (leaving metal layers as resistor
+    // graphs for the solve) and preserve every visible poly diagonal without
+    // current-density pruning so `narrow_poly` retains all diagonal boundary
+    // potential samples.
+    let poly_sections = HashMap::from([(POLY.to_string(), LayerSections::KeepAllDiagonals)]);
+    each_network_with_sections(
         cell,
         rules,
         size,
         aspect,
         Some(&on_poly),
-        Some(&poly_pruning),
+        LayerSections::None,
+        Some(&poly_sections),
         |n| {
             // Each of the network's shapes' holders, as network.py's
             // `_network_of` looked them up of `held`, its cuts' first: an

@@ -643,9 +643,9 @@ fn cut_cells(shapes: Vec<Shape>) -> Vec<HashMap<String, Vec<[f64; 4]>>> {
         MESH_SIZE,
         MESH_ASPECT,
         Vec::new(),
+        LayerSections::CurrentDensity(1.0),
         None,
         &mut MOST_CELLS.clone(),
-        true,
         &mut diagonal_budget,
     )
     .expect("a builder");
@@ -931,9 +931,9 @@ fn a_cut_on_no_layer_raises_the_python_s_assertion() {
         MESH_SIZE,
         MESH_ASPECT,
         Vec::new(),
+        LayerSections::CurrentDensity(1.0),
         None,
         &mut MOST_CELLS.clone(),
-        true,
         &mut diagonal_budget,
     )
     .expect("a builder");
@@ -1127,7 +1127,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         rect(9700, 1200, 11200, 11200),
         rect(9500, 1000, 10200, 1700),
     ];
-    let prune = DiagonalPruning::CurrentDensity(1.0);
+    let prune = LayerSections::CurrentDensity(1.0);
     let mut tight_steps = DiagonalBudget {
         steps_left: 2,
         ..DiagonalBudget::default()
@@ -1141,7 +1141,6 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
             &mut mesh::LazyRectTree::empty(),
             MOST_CELLS,
             prune,
-            true,
             &mut tight_steps,
         ),
         Err(Raised::Memory(msg)) if msg.contains("steps")
@@ -1158,7 +1157,6 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
         prune,
-        true,
         &mut tight_diags,
     )
     .expect("raw");
@@ -1191,7 +1189,6 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
         prune,
-        true,
         &mut tight_faces,
     )
     .expect("raw");
@@ -1220,7 +1217,6 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
         prune,
-        true,
         &mut after_discovery,
     )
     .expect("raw");
@@ -1286,7 +1282,6 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
         prune,
-        true,
         &mut bare_budget,
     )
     .expect("bare");
@@ -1306,7 +1301,6 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &mut mesh::LazyRectTree::from_rects(many_obstacles),
         MOST_CELLS,
         prune,
-        true,
         &mut obstacle_budget,
     )
     .expect("with obstacles");
@@ -1315,6 +1309,22 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         "obstacle BVH work must deduct from steps_left ({} vs {})",
         obstacle_budget.steps_left,
         bare_budget.steps_left
+    );
+
+    // Exhausting `steps_left` after collection (enough steps to collect items
+    // but not to build the BVH) must fail BEFORE reserving item or node buffers.
+    let big_count = 1usize << 20;
+    let mut big_lazy =
+        mesh::LazyRectTree::lazy(big_count, move || vec![[0.0, 0.0, 1.0, 1.0]; big_count]);
+    let mut collection_only = DiagonalBudget {
+        steps_left: big_count,
+        ..DiagonalBudget::default()
+    };
+    let (res, held) = peak_of(|| big_lazy.any_touches(&[0.0, 0.0, 1.0, 1.0], &mut collection_only));
+    assert!(matches!(res, Err(Raised::Memory(msg)) if msg.contains("steps")));
+    assert!(
+        held < 64 << 10,
+        "lazy BVH reserved buffer before checking build budget: {held} bytes"
     );
 }
 
@@ -1377,9 +1387,9 @@ fn many_disjoint_pinned_pieces_avoid_quadratic_obstacle_scans() {
         MESH_SIZE,
         MESH_ASPECT,
         Vec::new(),
+        LayerSections::CurrentDensity(1.0),
         None,
         &mut MOST_CELLS.clone(),
-        true,
         &mut tight,
     );
     assert!(

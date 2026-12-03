@@ -26,7 +26,7 @@ pub mod solve;
 pub mod worst;
 
 pub use mesh::{
-    Axis, DiagonalPruning, MOST_CELLS, MOST_DIAGONAL_FACES, MOST_DIAGONAL_STEPS, MOST_DIAGONALS,
+    Axis, LayerSections, MOST_CELLS, MOST_DIAGONAL_FACES, MOST_DIAGONAL_STEPS, MOST_DIAGONALS,
     Mesh, Span, meshed,
 };
 use mesh::{DiagonalBudget, LazyRectTree, RawMesh};
@@ -440,12 +440,20 @@ pub fn networks_without_sections(
         found.push(network);
         Ok::<(), std::convert::Infallible>(())
     };
-    each_network_with_sections(cell, rules, size, aspect, nets, None, false, sink).map_err(
-        |stopped| match stopped {
-            Stopped::Raised(raised) => raised,
-            Stopped::Sink(never) => match never {},
-        },
-    )?;
+    each_network_with_sections(
+        cell,
+        rules,
+        size,
+        aspect,
+        nets,
+        LayerSections::None,
+        None,
+        sink,
+    )
+    .map_err(|stopped| match stopped {
+        Stopped::Raised(raised) => raised,
+        Stopped::Sink(never) => match never {},
+    })?;
     Ok(found)
 }
 
@@ -460,34 +468,33 @@ pub fn each_network<E>(
     nets: Option<&HashSet<String>>,
     sink: impl FnMut(Network) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
-    each_network_with_sections(cell, rules, size, aspect, nets, None, true, sink)
+    each_network_with_sections(
+        cell,
+        rules,
+        size,
+        aspect,
+        nets,
+        LayerSections::CurrentDensity(1.0),
+        None,
+        sink,
+    )
 }
 
-/// `each_network` with optional per-layer diagonal pruning policies (e.g.
-/// inflating multi-section or sign-reversing cutsets by `1 + steady / reversing`
-/// for switching electromigration, or `DiagonalPruning::KeepAll` on `poly` so
-/// `narrow_poly` retains every diagonal boundary potential sample).
-pub fn each_network_with_pruning<E>(
-    cell: &Cell,
-    rules: &Rules,
-    size: f64,
-    aspect: f64,
-    nets: Option<&HashSet<String>>,
-    pruning: Option<&HashMap<String, DiagonalPruning>>,
-    sink: impl FnMut(Network) -> Result<(), E>,
-) -> Result<(), Stopped<E>> {
-    each_network_with_sections(cell, rules, size, aspect, nets, pruning, true, sink)
-}
-
+/// `each_network` with per-layer cross-section policies (`default_sections`
+/// overridden by `overrides` per wire layer): e.g. switching electromigration
+/// inflates multi-section cutsets per wire layer, while poly checks restrict
+/// cross-sections to `poly` with `LayerSections::KeepAllDiagonals` so metal
+/// layers stay resistor-graph-only and `narrow_poly` retains every poly
+/// diagonal boundary potential sample.
 #[allow(clippy::too_many_arguments)]
-fn each_network_with_sections<E>(
+pub fn each_network_with_sections<E>(
     cell: &Cell,
     rules: &Rules,
     size: f64,
     aspect: f64,
     nets: Option<&HashSet<String>>,
-    pruning: Option<&HashMap<String, DiagonalPruning>>,
-    with_sections: bool,
+    default_sections: LayerSections,
+    overrides: Option<&HashMap<String, LayerSections>>,
     mut sink: impl FnMut(Network) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
     let region_of = regions(&cell.shapes);
@@ -533,12 +540,12 @@ fn each_network_with_sections<E>(
             size,
             aspect,
             faced,
-            pruning,
+            default_sections,
+            overrides,
             &mut cells_left,
-            with_sections,
             &mut diagonal_budget,
         )?;
-        sink(builder.build(pruning, &mut diagonal_budget)?).map_err(Stopped::Sink)?;
+        sink(builder.build(&mut diagonal_budget)?).map_err(Stopped::Sink)?;
     }
     Ok(())
 }
@@ -582,7 +589,8 @@ struct Builder<'a> {
     pin_points: HashMap<String, Vec<PinPoint>>,
     /// Each wire layer's cut/via attachment nodes (on either side of a cut).
     cut_nodes: HashMap<String, Vec<usize>>,
-    with_sections: bool,
+    default_sections: LayerSections,
+    section_overrides: Option<&'a HashMap<String, LayerSections>>,
 }
 
 type PinPoint = (usize, (i128, i128));
@@ -630,6 +638,12 @@ fn pin_exits(r: &Rect) -> [PinExit; 3] {
 }
 
 impl<'a> Builder<'a> {
+    fn layer_sections(&self, layer: &str) -> LayerSections {
+        self.section_overrides
+            .and_then(|map| map.get(layer).copied())
+            .unwrap_or(self.default_sections)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn new(
         net: &'a str,
@@ -642,9 +656,9 @@ impl<'a> Builder<'a> {
         size: f64,
         aspect: f64,
         faces: Vec<&'a Face>,
-        pruning: Option<&HashMap<String, DiagonalPruning>>,
+        default_sections: LayerSections,
+        section_overrides: Option<&'a HashMap<String, LayerSections>>,
         cells_left: &mut usize,
-        with_sections: bool,
         diagonal_budget: &mut DiagonalBudget,
     ) -> Result<Builder<'a>, Raised> {
         let shapes = &cell.shapes;
@@ -672,13 +686,20 @@ impl<'a> Builder<'a> {
                 rects[at].1.push(k);
             }
         }
+        let mode_of = |layer: &str| {
+            section_overrides
+                .and_then(|map| map.get(layer).copied())
+                .unwrap_or(default_sections)
+        };
         let mut faces_by_layer: HashMap<&'a str, Vec<&'a Face>> = HashMap::new();
         let mut pins_by_layer: HashMap<&'a str, Vec<&'a Pin>> = HashMap::new();
-        if with_sections {
-            for &f in &faces {
+        for &f in &faces {
+            if matches!(mode_of(&f.layer), LayerSections::CurrentDensity(_)) {
                 faces_by_layer.entry(&*f.layer).or_default().push(f);
             }
-            for &p in &pins {
+        }
+        for &p in &pins {
+            if matches!(mode_of(&p.layer), LayerSections::CurrentDensity(_)) {
                 pins_by_layer.entry(&*p.layer).or_default().push(p);
             }
         }
@@ -703,7 +724,8 @@ impl<'a> Builder<'a> {
             contact_at: HashMap::new(),
             pin_points: HashMap::new(),
             cut_nodes: HashMap::new(),
-            with_sections,
+            default_sections,
+            section_overrides,
         };
         let mut sorted = rects.clone();
         sorted.sort_by(|a, b| a.0.cmp(b.0));
@@ -726,20 +748,16 @@ impl<'a> Builder<'a> {
             for (k, cut) in joining_cuts.iter().enumerate() {
                 joining.add(k, cut)?;
             }
-            let layer_pruning = pruning
-                .and_then(|map| map.get(layer).copied())
-                .unwrap_or(DiagonalPruning::CurrentDensity(1.0));
+            let layer_sections = builder.layer_sections(layer);
             let layer_faces = faces_by_layer.get(layer).map(Vec::as_slice).unwrap_or(&[]);
             let layer_pins = pins_by_layer.get(layer).map(Vec::as_slice).unwrap_or(&[]);
-            let mut layer_obstacles = if with_sections
-                && layer_pruning != DiagonalPruning::KeepAll
+            let mut layer_obstacles = if matches!(layer_sections, LayerSections::CurrentDensity(_))
                 && (!layer_faces.is_empty() || !layer_pins.is_empty())
             {
-                LazyRectTree::lazy(move |budget| {
-                    let count = layer_faces
-                        .len()
-                        .saturating_add(layer_pins.len().saturating_mul(3));
-                    budget.take_steps(count)?;
+                let count = layer_faces
+                    .len()
+                    .saturating_add(layer_pins.len().saturating_mul(3));
+                LazyRectTree::lazy(count, move || {
                     let mut extra = Vec::with_capacity(count);
                     for f in layer_faces {
                         extra.push(rect_f64(&f.rect));
@@ -749,7 +767,7 @@ impl<'a> Builder<'a> {
                             extra.push([px, py, px, py]);
                         }
                     }
-                    Ok(extra)
+                    extra
                 })
             } else {
                 LazyRectTree::empty()
@@ -777,8 +795,7 @@ impl<'a> Builder<'a> {
                     &cuts,
                     &mut layer_obstacles,
                     *cells_left,
-                    layer_pruning,
-                    with_sections,
+                    layer_sections,
                     diagonal_budget,
                 )?;
                 *cells_left -= raw.mesh.cells.len();
@@ -1062,13 +1079,15 @@ impl<'a> Builder<'a> {
         };
         let above_layer = cut.above.clone();
         let above = self.side(&above_layer, array)?;
-        if self.with_sections {
-            if self.meshes.contains_key(&*below_layer) {
-                self.cut_nodes
-                    .entry(below_layer.to_string())
-                    .or_default()
-                    .push(below);
-            }
+        if self.layer_sections(&below_layer).has_sections()
+            && self.meshes.contains_key(&*below_layer)
+        {
+            self.cut_nodes
+                .entry(below_layer.to_string())
+                .or_default()
+                .push(below);
+        }
+        if self.layer_sections(&above_layer).has_sections() {
             self.cut_nodes
                 .entry(above_layer.clone())
                 .or_default()
@@ -1144,7 +1163,7 @@ impl<'a> Builder<'a> {
                     pin.layer
                 )));
             };
-            if self.with_sections {
+            if self.layer_sections(&pin.layer).has_sections() {
                 self.pin_points
                     .entry(pin.layer.to_string())
                     .or_default()
@@ -1159,11 +1178,7 @@ impl<'a> Builder<'a> {
         Ok([middle, low, high])
     }
 
-    fn build(
-        mut self,
-        pruning: Option<&HashMap<String, DiagonalPruning>>,
-        diagonal_budget: &mut DiagonalBudget,
-    ) -> Result<Network, Raised> {
+    fn build(mut self, diagonal_budget: &mut DiagonalBudget) -> Result<Network, Raised> {
         self.cuts()?;
         self.faces();
         let pins = self.pins.clone();
@@ -1195,14 +1210,18 @@ impl<'a> Builder<'a> {
         let meshes = std::mem::take(&mut self.meshes);
         let pin_points = std::mem::take(&mut self.pin_points);
         let cut_nodes = std::mem::take(&mut self.cut_nodes);
-        let faces_by_layer: HashMap<&'a str, Vec<Rect>> = if self.with_sections
-            && meshes
-                .values()
-                .any(|pieces| pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty()))
-        {
+        let faces_by_layer: HashMap<&'a str, Vec<Rect>> = if meshes.iter().any(|(layer, pieces)| {
+            matches!(self.layer_sections(layer), LayerSections::CurrentDensity(_))
+                && pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty())
+        }) {
             let mut by_layer: HashMap<&'a str, Vec<Rect>> = HashMap::new();
             for &f in &self.faces {
-                by_layer.entry(&*f.layer).or_default().push(f.rect);
+                if matches!(
+                    self.layer_sections(&f.layer),
+                    LayerSections::CurrentDensity(_)
+                ) {
+                    by_layer.entry(&*f.layer).or_default().push(f.rect);
+                }
             }
             by_layer
         } else {
@@ -1215,11 +1234,10 @@ impl<'a> Builder<'a> {
         }
         for (layer, pieces) in &meshes {
             layers.push(layer.to_string());
+            let layer_sections = self.layer_sections(layer);
+            let with_layer_sections = layer_sections.has_sections();
             let any_diagonals =
-                self.with_sections && pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty());
-            let layer_pruning = pruning
-                .and_then(|map| map.get(*layer).copied())
-                .unwrap_or(DiagonalPruning::CurrentDensity(1.0));
+                with_layer_sections && pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty());
             let mut pins_by_root: HashMap<usize, Vec<(i128, i128)>> = HashMap::new();
             let mut cut_roots: HashSet<usize> = HashSet::new();
             let mut layer_face_tree = if any_diagonals {
@@ -1237,13 +1255,14 @@ impl<'a> Builder<'a> {
                     }
                 }
                 let layer_faces = faces_by_layer.get(*layer).map(Vec::as_slice).unwrap_or(&[]);
-                if layer_pruning != DiagonalPruning::KeepAll && !layer_faces.is_empty() {
-                    LazyRectTree::lazy(move |budget| {
-                        budget.take_steps(layer_faces.len())?;
-                        Ok(layer_faces
+                if matches!(layer_sections, LayerSections::CurrentDensity(_))
+                    && !layer_faces.is_empty()
+                {
+                    LazyRectTree::lazy(layer_faces.len(), move || {
+                        layer_faces
                             .iter()
                             .map(|r| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64])
-                            .collect())
+                            .collect()
                     })
                 } else {
                     LazyRectTree::empty()
@@ -1263,7 +1282,7 @@ impl<'a> Builder<'a> {
                 for &k in &mesh.b {
                     b.push(number(&mut self.nodes, first + k));
                 }
-                if !self.with_sections {
+                if !with_layer_sections {
                     continue;
                 }
                 found.extend(mesh.sections.iter().map(|s| {
@@ -1293,7 +1312,7 @@ impl<'a> Builder<'a> {
                         &mut |n| self.nodes.find(n),
                         &specials,
                         &mut layer_face_tree,
-                        layer_pruning,
+                        layer_sections,
                         diagonal_budget,
                     )?;
                     for item in built {
@@ -1326,7 +1345,7 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            if self.with_sections {
+            if with_layer_sections {
                 found.sort_by(|x, y| x.span.cmp_key(y.span));
                 for item in found {
                     let section = sections.len();

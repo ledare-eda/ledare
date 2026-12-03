@@ -123,18 +123,27 @@ impl DiagonalBudget {
     }
 }
 
-/// How diagonal cross-sections on a wire layer may be pruned by orthogonal KCL
-/// cutsets.
+/// Which cross-sections to build on a wire layer.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum DiagonalPruning {
-    /// Prune any diagonal whose current density is guaranteed to be bounded by
-    /// a source-free orthogonal cutset (inflating multi-section or
-    /// sign-reversing cutsets by the given factor, `>= 1.0`).
+pub enum LayerSections {
+    /// Build no cross-sections (resistor graph only, as for `matching` or
+    /// non-poly metal layers in `poly_currents`/`narrow_poly`).
+    None,
+    /// Build orthogonal and diagonal cross-sections, pruning any diagonal whose
+    /// current density is guaranteed to be bounded by a source-free orthogonal
+    /// cutset (inflating multi-section or sign-reversing cutsets by the given
+    /// factor, `>= 1.0`).
     CurrentDensity(f64),
-    /// Keep every visible diagonal cross-section without current-density
-    /// pruning (needed when callers also inspect voltage drops across each
-    /// section's boundary potentials, as `narrow_poly` does).
-    KeepAll,
+    /// Build orthogonal cross-sections and every visible diagonal cross-section
+    /// without current-density pruning (needed for `poly` so `narrow_poly`
+    /// retains every diagonal boundary potential sample).
+    KeepAllDiagonals,
+}
+
+impl LayerSections {
+    pub(crate) fn has_sections(self) -> bool {
+        self != Self::None
+    }
 }
 
 /// The axis of a grid line: `X` for a line x = const, which the current
@@ -532,6 +541,11 @@ pub(crate) fn meshed_with_sections(
 ) -> Result<Mesh, Raised> {
     let mut budget = DiagonalBudget::default();
     let mut extra_obstacles = LazyRectTree::empty();
+    let sections = if with_sections {
+        LayerSections::CurrentDensity(1.0)
+    } else {
+        LayerSections::None
+    };
     let mut raw = meshed_raw(
         rects,
         size,
@@ -539,8 +553,7 @@ pub(crate) fn meshed_with_sections(
         cuts,
         &mut extra_obstacles,
         most,
-        DiagonalPruning::CurrentDensity(1.0),
-        with_sections,
+        sections,
         &mut budget,
     )?;
     if with_sections && !raw.diagonals.is_empty() {
@@ -576,7 +589,7 @@ pub(crate) fn meshed_with_sections(
             &mut |k| nodes.find(k),
             &specials,
             &mut face_tree,
-            DiagonalPruning::CurrentDensity(1.0),
+            sections,
             &mut budget,
         )?;
         for item in built {
@@ -660,10 +673,10 @@ pub(crate) fn meshed_raw(
     cuts: &[Rect],
     extra_obstacles: &mut LazyRectTree<'_>,
     most: usize,
-    pruning: DiagonalPruning,
-    with_sections: bool,
+    sections: LayerSections,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, Raised> {
+    let with_sections = sections.has_sections();
     let spans = |along_x: bool, of: &[Rect]| -> Vec<(i64, i64)> {
         of.iter()
             .map(|r| if along_x { (r.x0, r.x1) } else { (r.y0, r.y1) })
@@ -743,7 +756,7 @@ pub(crate) fn meshed_raw(
             rows,
             cuts,
             extra_obstacles,
-            pruning,
+            sections,
             budget,
         )?
     } else {
@@ -895,10 +908,10 @@ impl RawMesh {
         root_of: &mut impl FnMut(usize) -> usize,
         specials: &[SpecialNode],
         face_tree: &mut LazyRectTree<'_>,
-        pruning: DiagonalPruning,
+        sections: LayerSections,
         budget: &mut DiagonalBudget,
     ) -> Result<Vec<BuiltDiagonal>, Raised> {
-        if self.diagonals.is_empty() {
+        if self.diagonals.is_empty() || !sections.has_sections() {
             return Ok(Vec::new());
         }
         budget.take_steps(specials.len())?;
@@ -907,7 +920,7 @@ impl RawMesh {
         let mut touching = Vec::new();
         for diag in &self.diagonals {
             budget.take_step()?;
-            if let DiagonalPruning::CurrentDensity(multi_factor) = pruning
+            if let LayerSections::CurrentDensity(multi_factor) = sections
                 && self.pruned_with_final_nodes(
                     diag,
                     specials,
@@ -2279,25 +2292,31 @@ struct RectTreeNode {
     item: usize,
 }
 
+/// Exact total item visits across every slice of a balanced binary split
+/// (`mid = len / 2`) over `n` items: `n * (floor(log2(n)) + 1) + 2 * (n - 2^floor(log2(n)))`.
+fn bvh_build_steps(n: usize) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    let k = (usize::BITS - 1 - n.leading_zeros()) as usize;
+    n.saturating_mul(k + 1)
+        .saturating_add(2usize.saturating_mul(n - (1usize << k)))
+}
+
 impl RectTree {
-    fn build(
-        mut items: Vec<([f64; 4], usize)>,
-        budget: &mut DiagonalBudget,
-    ) -> Result<Self, Raised> {
+    fn build_precharged(mut items: Vec<([f64; 4], usize)>) -> Self {
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0, budget)?;
+            Self::build_slice(&mut items, &mut nodes, 0);
         }
-        Ok(Self { nodes })
+        Self { nodes }
     }
 
     fn build_slice(
         items: &mut [([f64; 4], usize)],
         nodes: &mut Vec<RectTreeNode>,
         depth: usize,
-        budget: &mut DiagonalBudget,
-    ) -> Result<usize, Raised> {
-        budget.take_steps(items.len())?;
+    ) -> usize {
         if items.len() == 1 {
             let idx = nodes.len();
             nodes.push(RectTreeNode {
@@ -2306,7 +2325,7 @@ impl RectTree {
                 right: 0,
                 item: items[0].1,
             });
-            return Ok(idx);
+            return idx;
         }
         let mut bbox = items[0].0;
         for &(r, _) in &items[1..] {
@@ -2335,11 +2354,11 @@ impl RectTree {
             item: usize::MAX,
         });
         let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1, budget)?;
-        let right = Self::build_slice(r, nodes, depth + 1, budget)?;
+        let left = Self::build_slice(l, nodes, depth + 1);
+        let right = Self::build_slice(r, nodes, depth + 1);
         nodes[idx].left = left;
         nodes[idx].right = right;
-        Ok(idx)
+        idx
     }
 
     fn any_touches(&self, query: &[f64; 4], budget: &mut DiagonalBudget) -> Result<bool, Raised> {
@@ -2363,13 +2382,13 @@ impl RectTree {
     }
 }
 
-/// Lazily constructed static 2D BVH over rounded mesh rectangles. Collects its
-/// items and builds the BVH on the first query, charging both steps to
-/// `DiagonalBudget` before allocating.
-type LazyRectSource<'a> =
-    Box<dyn FnOnce(&mut DiagonalBudget) -> Result<Vec<[f64; 4]>, Raised> + 'a>;
+/// Lazily constructed static 2D BVH over rounded mesh rectangles. Checks and
+/// charges both collection and BVH build steps against `DiagonalBudget` before
+/// allocating either the item or node buffers.
+type LazyRectSource<'a> = Box<dyn FnOnce() -> Vec<[f64; 4]> + 'a>;
 
 pub(crate) struct LazyRectTree<'a> {
+    count: usize,
     source: Option<LazyRectSource<'a>>,
     tree: Option<RectTree>,
 }
@@ -2377,6 +2396,7 @@ pub(crate) struct LazyRectTree<'a> {
 impl<'a> LazyRectTree<'a> {
     pub(crate) fn empty() -> Self {
         Self {
+            count: 0,
             source: None,
             tree: Some(RectTree { nodes: Vec::new() }),
         }
@@ -2384,16 +2404,13 @@ impl<'a> LazyRectTree<'a> {
 
     #[cfg(test)]
     pub(crate) fn from_rects(rects: Vec<[f64; 4]>) -> Self {
-        Self::lazy(move |budget| {
-            budget.take_steps(rects.len())?;
-            Ok(rects)
-        })
+        let count = rects.len();
+        Self::lazy(count, move || rects)
     }
 
-    pub(crate) fn lazy(
-        source: impl FnOnce(&mut DiagonalBudget) -> Result<Vec<[f64; 4]>, Raised> + 'a,
-    ) -> Self {
+    pub(crate) fn lazy(count: usize, source: impl FnOnce() -> Vec<[f64; 4]> + 'a) -> Self {
         Self {
+            count,
             source: Some(Box::new(source)),
             tree: None,
         }
@@ -2405,11 +2422,13 @@ impl<'a> LazyRectTree<'a> {
         budget: &mut DiagonalBudget,
     ) -> Result<bool, Raised> {
         if self.tree.is_none() {
-            let rects = self.source.take().expect("initialized once")(budget)?;
-            let tree = RectTree::build(
+            let needed = self.count.saturating_add(bvh_build_steps(self.count));
+            budget.take_steps(needed)?;
+            let rects = self.source.take().expect("initialized once")();
+            debug_assert_eq!(rects.len(), self.count);
+            let tree = RectTree::build_precharged(
                 rects.into_iter().enumerate().map(|(i, r)| (r, i)).collect(),
-                budget,
-            )?;
+            );
             self.tree = Some(tree);
         }
         self.tree
@@ -2437,6 +2456,7 @@ struct SpecialTreeNode {
 
 impl SpecialTree {
     fn build(specials: &[SpecialNode], budget: &mut DiagonalBudget) -> Result<Self, Raised> {
+        budget.take_steps(bvh_build_steps(specials.len()))?;
         let mut items: Vec<(Rect, [f64; 4], bool, usize)> = specials
             .iter()
             .enumerate()
@@ -2456,7 +2476,7 @@ impl SpecialTree {
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0, budget)?;
+            Self::build_slice(&mut items, &mut nodes, 0);
         }
         Ok(Self { nodes })
     }
@@ -2465,9 +2485,7 @@ impl SpecialTree {
         items: &mut [(Rect, [f64; 4], bool, usize)],
         nodes: &mut Vec<SpecialTreeNode>,
         depth: usize,
-        budget: &mut DiagonalBudget,
-    ) -> Result<usize, Raised> {
-        budget.take_steps(items.len())?;
+    ) -> usize {
         if items.len() == 1 {
             let (bbox, cell_bbox, any_pin, item) = items[0];
             let idx = nodes.len();
@@ -2479,7 +2497,7 @@ impl SpecialTree {
                 right: 0,
                 item,
             });
-            return Ok(idx);
+            return idx;
         }
         let (mut bbox, mut cell_bbox, mut any_pin, _) = items[0];
         for &(r, cb, pin, _) in &items[1..] {
@@ -2515,11 +2533,11 @@ impl SpecialTree {
             item: usize::MAX,
         });
         let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1, budget)?;
-        let right = Self::build_slice(r, nodes, depth + 1, budget)?;
+        let left = Self::build_slice(l, nodes, depth + 1);
+        let right = Self::build_slice(r, nodes, depth + 1);
         nodes[idx].left = left;
         nodes[idx].right = right;
-        Ok(idx)
+        idx
     }
 
     fn collect_overlapping(
@@ -3004,7 +3022,7 @@ fn find_diagonals(
     rows: usize,
     cuts: &[Rect],
     extra_obstacles: &mut LazyRectTree<'_>,
-    pruning: DiagonalPruning,
+    sections: LayerSections,
     budget: &mut DiagonalBudget,
 ) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
     let gx = edge_grid(x_edges, xs, columns);
@@ -3123,8 +3141,9 @@ fn find_diagonals(
 
     let empty_grid = EmptyGrid::build(nx, ny, &cell, budget)?;
     let mut found = Vec::new();
-    let split_grid = match pruning {
-        DiagonalPruning::KeepAll => {
+    let split_grid = match sections {
+        LayerSections::None => None,
+        LayerSections::KeepAllDiagonals => {
             if has_falling {
                 pair_corners_unpruned(
                     &nw_out,
@@ -3153,7 +3172,7 @@ fn find_diagonals(
             }
             None
         }
-        DiagonalPruning::CurrentDensity(multi_factor) => {
+        LayerSections::CurrentDensity(multi_factor) => {
             let sums = CrossingSums::new(
                 &gx,
                 &gy,
@@ -3161,14 +3180,13 @@ fn find_diagonals(
                 &[&nw_out, &se_out, &sw_out, &ne_out],
                 budget,
             )?;
-            budget.take_steps(cuts.len())?;
-            let cut_tree = RectTree::build(
+            budget.take_steps(cuts.len().saturating_add(bvh_build_steps(cuts.len())))?;
+            let cut_tree = RectTree::build_precharged(
                 cuts.iter()
                     .enumerate()
                     .map(|(i, r)| ([r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64], i))
                     .collect(),
-                budget,
-            )?;
+            );
             if has_falling {
                 pair_corners(
                     &nw_out,
