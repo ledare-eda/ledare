@@ -4094,17 +4094,17 @@ view's `curves`, of each pool's last plan and results, which the view's actions
 alone take): each analysis that swept something, its plot's vectors, those that
 the measurement's roles name first, which know nothing of the type, so draw no
 limit and no reading. By default a page keeps saved curves only of calls whose
-type draws no figure (or a figure with no panels); `--saved-curves` (and a spec
-view target's `saved_curves` output group) keeps both. Where a call has a figure
-and its saved analyses were omitted on purpose (recorded per call in `cv.om`,
-distinct from calls that saved no vectors and from conditions dropped by
-`curves::BUDGET`), the "Figure | Saved vectors" switch stays and choosing "Saved
-vectors" shows one short sentence saying that the saved vectors were omitted to
-keep the page small and that the page can be built with them, with no command,
-target label or flag name (the program cannot reliably know how it was run);
-calls that saved no vectors get neither switch nor note. The former byte limit
-(`html::size_target`) counted the script and styles, so growth of the script
-removed saved curves silently without letting a reader know they existed.
+type draws no figure (or a figure with no panels); `--saved-curves` (and a
+verification view target's `saved_curves` output group) keeps both. Where a call
+has a figure and its saved analyses were omitted on purpose (recorded per call
+in `cv.om`, distinct from calls that saved no vectors and from conditions
+dropped by `curves::BUDGET`), the "Figure | Saved vectors" switch stays and
+choosing "Saved vectors" shows one short sentence saying that the saved vectors
+were omitted to keep the page small and that the page can be built with them,
+with no command, target label or flag name (the program cannot reliably know how
+it was run); calls that saved no vectors get neither switch nor note. The former
+byte limit (`html::size_target`) counted the script and styles, so growth of the
+script removed saved curves silently without letting a reader know they existed.
 _Rejected:_ a larger size limit (still drops curves silently as the script or a
 block grows); a limit that does not count the script (still a silent cutoff
 between blocks); always carrying both (inflates every default page with raw

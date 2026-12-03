@@ -3916,10 +3916,10 @@ the scene would silently keep the previous finding highlighted); framing the
 whole net alongside a point on `reveal` (on supply or wide nets such as `vss` on
 `li`, the net's extent forced the view almost back to Fit and hid the point);
 broadcasting `ledare:select` when clearing a host focus (a host finding isn't a
-probe-group selection, so clearing it must not unpin sibling schematic/spec
-views); introducing a third highlight colour for points (violates the single
-gold/blue visual language; the existing dark halo solves contrast over gold);
-flattening nested placements into JSON `instances` (fan-out grows
+probe-group selection, so clearing it must not unpin sibling schematic and
+verification views); introducing a third highlight colour for points (violates
+the single gold/blue visual language; the existing dark halo solves contrast
+over gold); flattening nested placements into JSON `instances` (fan-out grows
 multiplicatively and requires an arbitrary depth cap, whereas the GDS hierarchy
 already stores them); addressing child cells' internal devices and nets now
 (instance-footprint fallback plus `cellBoxes` covers child-cell findings without

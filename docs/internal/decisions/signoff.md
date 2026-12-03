@@ -200,7 +200,7 @@ the view rules' programs:
 - the sign-off view's data program, `//ledare/signoff/table:signoff_data`, which
   `name_<pdk>_signoff_data` runs and which links the table's crate and the
   judges it composes from (the user's decision of 2026-11-26);
-- the spec and bench views' `//ledare/view/spec:bench_view`, which links
+- the verification and bench views' `//ledare/view/spec:bench_view`, which links
   `//ledare/spec:reading_rust` for its merge of a check's shards and for the
   words of a condition, of the supply's cap and of the chosen and the stressed
   mismatch, so that the page says them as the spec test and the tables do (the
