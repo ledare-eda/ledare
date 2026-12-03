@@ -10,14 +10,15 @@
 //! computed of its columns as the readings action computed it
 //! (`channel_current`). A report opens the plots that its readings name and
 //! no other, so that it reads no result that the readings action didn't
-//! hold to its read-back of the stress; it holds each plot to the one that
-//! the readings action read before it uses a period of it (the plot's
-//! shape, `shape_of`; the period's rows, `rows_of`; and the first point of
-//! each series that it reads, `first_point`), so that readings and results
-//! of two builds are an error and not a figure; and a series that it holds
-//! whole is the series that the readings action would have written
-//! (`Period::cycled`, which the readings' resolver writes in a `Stored`'s
-//! place).
+//! hold to its read-back of the stress; it refuses a plot that differs
+//! from what the readings action read before it uses a period of it, in
+//! the plot's shape (`shape_of`), the period's rows (`rows_of`) or the
+//! first point of a series that it reads (`first_point`), so that readings
+//! and results of two builds that differ there are an error and not a
+//! figure, where a plot that agrees there and differs at a later sample
+//! isn't detected; and a series that it holds whole is the series that the
+//! readings action would have written (`Period::cycled`, which the
+//! readings' resolver writes in a `Stored`'s place).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -37,7 +38,7 @@ use crate::{Class, Raised, channel_current};
 /// columns, and the SHA-256 of its footer.
 pub fn shape_of(plot: &Waveforms) -> StoredShape {
     StoredShape {
-        bytes: u64::try_from(plot.file_length()).unwrap_or(u64::MAX),
+        length: u64::try_from(plot.file_length()).unwrap_or(u64::MAX),
         points: u64::try_from(plot.points()).unwrap_or(u64::MAX),
         columns: u32::try_from(plot.columns().len()).unwrap_or(u32::MAX),
         footer: Sha256::digest(plot.footer()).to_vec(),
@@ -59,14 +60,16 @@ pub struct Rows {
 }
 
 /// Where the rows of a period from `start` are among `times`, a plot's
-/// time column, read a batch at a time: the rows after the start, where
-/// they are exactly every row from one to the plot's end, possibly none,
-/// and every row at or before the start precedes them (`Rows`); none where
-/// either fails, as where a time decreases to the start or below after one
-/// past it, or a time that isn't a number comes before a row at or before
-/// the start (the times [0, NaN, 0.2, 1] at a start of 0.5). The one scan
-/// of the readings action, which names a period's rows by it, and of a
-/// report, which holds a period's row to it.
+/// time column, read a batch at a time (`Rows`): where the rows whose times
+/// are at or before the start are a prefix of the plot, those whose times
+/// are after it a suffix, either possibly empty, and every row between the
+/// two, if any, has a time that isn't a number (the times [0, NaN, 1, 2] at
+/// a start of 0.5); none where they aren't, as where a time decreases to
+/// the start or below after one past it, or a time that isn't a number
+/// comes before a row at or before the start or after a row after it (the
+/// times [0, NaN, 0.2, 1] at a start of 0.5). The one scan of the readings
+/// action, which names a period's rows by it, and of a report, which holds
+/// a period's row to it.
 pub fn rows_of(times: &Series, start: f64) -> Option<Rows> {
     let (mut after, mut row) = (0usize, None);
     let mut at = 0usize;
@@ -369,12 +372,12 @@ impl Plots {
             .shape
             .as_option()
             .ok_or_else(|| another(stored, "the readings hold none of its shape".to_string()))?;
-        if found.bytes != held.bytes {
+        if found.length != held.length {
             return Err(another(
                 stored,
                 format!(
                     "its file is {} bytes, where the readings hold {}",
-                    found.bytes, held.bytes
+                    found.length, held.length
                 ),
             ));
         }
@@ -465,6 +468,18 @@ fn another(stored: &Stored, what: String) -> Raised {
     ))
 }
 
+/// Whether `found`, a first point that a report recomputed of the plot,
+/// agrees with `held`, the one that the readings hold: the same bits, or
+/// both NaN. Of a period whose start falls among samples that aren't
+/// numbers, the readings action and the report each compute a NaN, whose
+/// sign and payload arithmetic leaves to the code that computes it; a NaN
+/// against a number, or two numbers of other bits, is another plot's. It
+/// decides only whether a report reads the series: what it reads of it is
+/// the readings' first point and the plot's rows, as before.
+fn same_first_point(found: f64, held: f64) -> bool {
+    found.to_bits() == held.to_bits() || (found.is_nan() && held.is_nan())
+}
+
 /// `bytes` in lowercase hexadecimal.
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -544,7 +559,8 @@ impl Period<'_> {
     /// `terminal`'s columns from its row, held to the readings first: each
     /// column that its recipe names one of the plot's, and its value at the
     /// period's start, interpolated of the plot as the readings action
-    /// interpolated it (`first_point`), its first point, bit for bit.
+    /// interpolated it (`first_point`), its first point, the same bits or
+    /// both NaN (`same_first_point`).
     fn columns(&self, terminal: &StoredTerminal) -> Result<Columns, Raised> {
         let plot = &self.opened.plot;
         let magnitude = named_column(self.stored, plot, terminal.column)?;
@@ -582,7 +598,7 @@ impl Period<'_> {
             |row| Ok(self.partition.time(row)),
             value,
         )?;
-        if found.to_bits() != terminal.first.to_bits() {
+        if !same_first_point(found, terminal.first) {
             return Err(another(
                 self.stored,
                 format!(

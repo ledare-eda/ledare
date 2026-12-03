@@ -571,12 +571,12 @@ fn a_plot_of_another_build_is_refused() {
     // Twelve points, whose columns' buffers are longer than four's, each
     // padded to 64 bytes.
     plot(&longer, &["time", "v(d)"], 12, |c, p| (10 * c + p) as f64);
-    let held = found.shape.as_option().expect("a shape").bytes;
+    let held = found.shape.as_option().expect("a shape").length;
     let length = bound(&longer, found.clone())
         .shape
         .as_option()
         .expect("a shape")
-        .bytes;
+        .length;
     assert!(refused(&longer, &found).contains(&format!(
         "its file is {length} bytes, where the readings hold {held}"
     )));
@@ -584,7 +584,7 @@ fn a_plot_of_another_build_is_refused() {
     plot(&renamed, &["time", "v(e)"], 4, |c, p| (10 * c + p) as f64);
     let shape = bound(&renamed, found.clone()).shape;
     let shape = shape.as_option().expect("a shape");
-    assert_eq!(shape.bytes, held);
+    assert_eq!(shape.length, held);
     assert!(refused(&renamed, &found).contains("its footer's SHA-256 is "));
     let unshaped = Stored {
         shape: MessageField::none(),
@@ -681,4 +681,93 @@ fn a_reading_past_the_decoders_default_budget_resolves() {
     }
     .encode_to_vec();
     assert_eq!(super::resolved(&bytes, false, &Plots::none()), Ok(bytes));
+}
+
+/// A period that starts among samples that aren't numbers: the report's
+/// first point, a NaN, agrees with the readings' NaN of another sign and
+/// payload, of a column and of a channel's signed current, and the series
+/// read gives the readings' own; a NaN against a number, either way, is
+/// another plot's.
+#[test]
+fn a_first_point_that_isnt_a_number_agrees_with_any_nan() {
+    let nan = f64::NAN;
+    let directory = scratch("nan_first");
+    // Rows 1 and 2, either side of the start at 1.5, aren't numbers in the
+    // magnitude's column; the drain is above the source.
+    let magnitude = [5.0, nan, nan, 7.0];
+    written(
+        &directory,
+        "s",
+        "0_0.arrow",
+        &["time", "id", "v(d)", "v(s)"],
+        4,
+        |c, p| match c {
+            0 => p as f64,
+            1 => magnitude[p],
+            2 => 1.0,
+            _ => 0.0,
+        },
+    );
+    let numbers = scratch("nan_first_numbers");
+    written(
+        &numbers,
+        "s",
+        "0_0.arrow",
+        &["time", "id", "v(d)", "v(s)"],
+        4,
+        |c, p| match c {
+            0 => p as f64,
+            1 => 5.0 + p as f64,
+            2 => 1.0,
+            _ => 0.0,
+        },
+    );
+    // What the report computes of each recipe: a NaN, whose bits the held
+    // one's differ from.
+    let recomputed = |signed: bool| {
+        let rows = super::Rows {
+            row: 2,
+            after: 2,
+            points: 4,
+        };
+        let value = |row: usize| -> Result<f64, ()> {
+            Ok(if signed {
+                channel_current(1.0, 0.0, magnitude[row])
+            } else {
+                magnitude[row]
+            })
+        };
+        super::first_point(rows, 1.5, |row| Ok(row as f64), value).expect("a first point")
+    };
+    let other = f64::from_bits(0xfff8_0000_0000_0123);
+    for signed in [false, true] {
+        let found = recomputed(signed);
+        assert!(found.is_nan());
+        assert_ne!(found.to_bits(), other.to_bits(), "another NaN's bits");
+        let recipe = if signed { Some((2, 3)) } else { None };
+        let of = |directory: &Path, first: f64| {
+            bound(
+                directory,
+                stored(2, 1.5, vec![terminal("id", 1, recipe, first)]),
+            )
+        };
+        let read = |directory: &Path, found: &Stored| {
+            plots(directory)
+                .period(Pool::Pool, found)
+                .and_then(|period| period.series(0, 0))
+        };
+        // Any NaN agrees, and the series begins with the readings' own.
+        let series = read(&directory, &of(&directory, other)).expect("a NaN agrees");
+        assert_eq!(series[0].to_bits(), other.to_bits(), "{signed}");
+        assert_eq!(series.len(), 3);
+        // A number against the report's NaN, and a NaN against its number.
+        for (directory, first) in [(&directory, 0.0), (&numbers, other)] {
+            let words = read(directory, &of(directory, first))
+                .expect_err("another plot's")
+                .words;
+            assert!(words.contains("aren't of one build"), "{signed}: {words}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+    let _ = std::fs::remove_dir_all(&numbers);
 }

@@ -1030,13 +1030,15 @@ fn read_error(error: ReadError) -> Raised {
 /// Where the period from `start` to `stop` is in `plot`, whose times are
 /// its column `time`, as `period` keeps it of the times held whole: refused
 /// as `period` refuses it, of no times its IndexError and of a period
-/// outside the transient the check's error; then the rows after the start,
-/// where they are every row from one to the plot's end and the rows at or
-/// before it all precede them (`Rows`), which a period names; none where
-/// they aren't, as where a time decreases to the start or below after one
-/// past it, or a time that isn't a number comes between, so that the
-/// period is held whole, as `period` chooses its rows one by one. Reads
-/// the times a batch at a time, borrowed from the map.
+/// outside the transient the check's error; then where its rows are, as
+/// `rows_of` finds them, which a period names: the rows at or before the
+/// start a prefix of the plot, those after it a suffix, and none but rows
+/// whose times aren't numbers between them; none where they aren't, as
+/// where a time decreases to the start or below after one past it, or a
+/// time that isn't a number comes before a row at or before the start or
+/// after a row after it, so that the period is held whole, as `period`
+/// chooses its rows one by one. Reads the times a batch at a time,
+/// borrowed from the map.
 pub fn stored_rows(
     plot: &Waveforms,
     time: usize,

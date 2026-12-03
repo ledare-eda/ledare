@@ -1047,25 +1047,28 @@ current its static drain current's column, a magnitude, signed at each row by
 its drain's column less its source's, `channel_current`, the one calculation of
 a channel held whole and named), with its first point, the value at the start
 interpolated over the plot's whole time column by `period`'s own calculation
-(`interpolated_after`). A period names its rows where those after its start are
-exactly a range to the plot's end, possibly none, and every row at or before it
-precedes them (`rows_of`, the readings' crate's, which `stored_rows` scans by),
-so that the partition point of the times at or before the start, which the first
-point is interpolated at, is the same for any search; where either fails, as
-where a time decreases to the start or below after one past it, or a time that
-isn't a number comes before a row at or before the start (the times \[0, NaN,
-0.2, 1\] at a start of 0.5, whose rows after the start are the last alone, but
-whose row at 0.2 follows the NaN), the readings action writes the period whole,
-a `Cycled`, as before, chosen row by row as `period` chooses (no pool of this
-repository has one). What a period finds wrong is found and recorded as before,
-in its order and its words, of the plot's columns and its times read of the map:
-a vector that the plot lacks, a period outside its transient, a channel's vector
-missing or twice; and the checks that read the DC states alone take an
-activity's failure as before. The decoders give a period named or held alike: of
-the currents and the voltages, `PoolPart::timed` reads each period's times for
-the checks that hold them and `device`/`current_device` its devices' series, and
-of the channels `hot_carriers/channels.rs` names them (`Values::Stored`), each
-read of the report's `Plots`, which keeps each plot that it opens mapped, its
+(`interpolated_after`). A period names its rows where the rows whose times are
+at or before its start are a prefix of the plot, those whose times are after it
+a suffix, either possibly empty, and every row between the two, if any, has a
+time that isn't a number, which belongs to neither (`rows_of`, the readings'
+crate's, which `stored_rows` scans by; the times [0, NaN, 1, 2] at a start of
+0.5), so that the partition point of the times at or before the start, which the
+first point is interpolated at, is the same for any search; where they aren't,
+as where a time decreases to the start or below after one past it, or a time
+that isn't a number comes before a row at or before the start or after a row
+after it (the times [0, NaN, 0.2, 1] at a start of 0.5, whose rows after the
+start, the last alone, are a suffix, but whose rows at or before it, 0 and 2,
+aren't a prefix), the readings action writes the period whole, a `Cycled`, as
+before, chosen row by row as `period` chooses (no pool of this repository has
+one). What a period finds wrong is found and recorded as before, in its order
+and its words, of the plot's columns and its times read of the map: a vector
+that the plot lacks, a period outside its transient, a channel's vector missing
+or twice; and the checks that read the DC states alone take an activity's
+failure as before. The decoders give a period named or held alike: of the
+currents and the voltages, `PoolPart::timed` reads each period's times for the
+checks that hold them and `device`/`current_device` its devices' series, and of
+the channels `hot_carriers/channels.rs` names them (`Values::Stored`), each read
+of the report's `Plots`, which keeps each plot that it opens mapped, its
 metadata alone allocated; the plot, its columns past what a recipe names, or a
 row past its points, refused, as a fault of the build's, which fails the action.
 The readings action records each named plot's shape, its file's length, its
@@ -1075,47 +1078,56 @@ to the readings before it uses a period of it: the shape; the period's first
 row, found by the readings action's own scan of the plot's time column
 (`rows_of`), once for each plot and start; and, of each series that it reads,
 its value at the start, interpolated of the plot by the readings action's own
-calculation (`first_point`), its first point, bit for bit. In a build, Bazel
-gives a report the very results that its readings were read of; the check makes
-any other pairing, as readings of one build and results of another after a
-change of a PDK's models, which leaves the requests' digests and the plots'
-names as they were, an error in words that say that the readings and the results
-aren't of one build, naming the plot, rather than a figure that joins one
-build's first point to another's waveform. Its evidence is the plot's shape and
+calculation (`first_point`), against its first point: the same bits, or both
+NaN, as of a period that starts among samples that aren't numbers, whose NaN's
+sign and payload the code that computes it leaves open. In a build, Bazel gives
+a report the very results that its readings were read of. The check refuses, in
+words that say that the readings and the results aren't of one build, naming the
+plot, a plot that differs from what the readings action saw in its shape, in the
+partition of its time column at the start, or in the value at the start of a
+series that the report reads, as readings of one build and results of another
+after a change of a PDK's models, which leaves the requests' digests and the
+plots' names as they were, mostly would; a plot that agrees in all of those and
+differs at a later sample isn't detected. Its evidence is the plot's shape and
 the values that a first point depends on, read where a report reads anyway, and
-not a digest of the plot's values. It costs a report the scan of the time
-column, about 1 ms a million points, and two rows of each series that it reads,
-each record batch that holds them decoded once (`Waveforms::values`): of a plot
-of 8 columns and 2,000,000 points, 0.6 µs a series, where reading its 200,000
-rows after the start takes 177 µs; of a plot of 4,096 columns in 16 batches, 13
-µs a series, where reading its 410 rows takes 30 µs (an optimized build, the
-plots in the page cache, 2026-12-03). The electromigration check and the hot
-carrier check read such a period where they measure it and keep of it what they
-reduce it to: the electromigration check derives what enters a net's regions of
-the devices' columns, read a batch at a time, for the regions that it measures
-(`StoredEntering`, measuring.rs's `Derive`), checked first in `entering_of`'s
-order and words, and keeps of each period, net by net, what it carries and which
-regions it enters, reading it again for a piece's balance and its figures, a
-period that several states are integrated once (`Derive::key`), its records in
-their order, so that its ties are today's; the hot carrier check reads each
-period's samples a batch at a time into its frontier's points (`frontier_of`),
-which it gathers and sorts as before. What each allocates of the periods'
-waveforms doesn't grow with them: a record batch of a period's series at a time,
-and of the electromigration check one period's sums of what enters a net's
-regions at a time. What still grows with the periods is each plot's metadata,
-which a report keeps mapped, what a check reduces each period to (the
-electromigration check's, about 25 KB a period in its test), and the hot carrier
-check's frontier's candidates, each period's samples that conduct beyond the
-tolerance, which it gathers and sorts as before. The readings action allocated
-64 KB at most of the mirror's pools at one condition and 108 KB at 25, of
-transients of 6.08 MB (`pool_readings_memory_test`); the electromigration check
-5.06 MB at most of the inverter cycling at one condition and 5.63 MB at 24,
-where held whole it took 5.60 and 24.31 MB (`check_memory_test`); the hot
-carrier check's frontier 167 KB of one period and 293 KB of 24, each of 20,000
-times (`hot_carriers_memory_test`). Resident memory counts the plots' mapped
-pages, which the page cache gives back: the hot carrier report peaked at 152 MB
-at most in Bazel's execution log (StrongARM's four tracks on sky130A), where of
-its readings held whole it peaked at 106 MB; the electromigration report's peak,
+not a digest of the plot's values, which a report would read whole to compute.
+It costs a report the scan of the time column, about 1 ms a million points, and
+two rows of each series that it reads, each record batch that holds them decoded
+once (`Waveforms::values`): of a plot of 8 columns and 2,000,000 points, 0.6 µs
+a series, where reading its 200,000 rows after the start takes 177 µs; of a plot
+of 4,096 columns in 16 batches, 13 µs a series, where reading its 410 rows takes
+30 µs (an optimized build, the plots in the page cache, 2026-12-03). The
+electromigration check and the hot carrier check read such a period where they
+measure it and keep of it what they reduce it to: the electromigration check
+derives what enters a net's regions of the devices' columns, read a batch at a
+time, for the regions that it measures (`StoredEntering`, measuring.rs's
+`Derive`), checked first in `entering_of`'s order and words, and keeps of each
+period, net by net, what it carries and which regions it enters, reading it
+again for a piece's balance and its figures, a period that several states are
+integrated once (`Derive::key`), its records in their order, so that its ties
+are today's; the hot carrier check reads each period's samples a batch at a time
+into its frontier's points (`frontier_of`), which it gathers and sorts as
+before. What each allocates of the periods' waveforms doesn't grow with them:
+the hot carrier check a record batch of a period's series at a time; the
+electromigration check one period at a time, what enters each region that it
+measures (three sums of the period's length a region) and, as it sums them, one
+terminal's whole series and its copy scaled by its part; and the readings action
+none of a period that names its rows, where of one that falls back to a `Cycled`
+it reads the period whole and copies it into its record, as before. What still
+grows with the periods is each plot's metadata, which a report keeps mapped,
+what a check reduces each period to (the electromigration check's, about 25 KB a
+period in its test), and the hot carrier check's frontier's candidates, each
+period's samples that conduct beyond the tolerance, which it gathers and sorts
+as before. The readings action allocated 64 KB at most of the mirror's pools at
+one condition and 108 KB at 25, of transients of 6.08 MB
+(`pool_readings_memory_test`); the electromigration check 5.06 MB at most of the
+inverter cycling at one condition and 5.63 MB at 24, where held whole it took
+5.60 and 24.31 MB (`check_memory_test`); the hot carrier check's frontier 167 KB
+of one period and 293 KB of 24, each of 20,000 times
+(`hot_carriers_memory_test`). Resident memory counts the plots' mapped pages,
+which the page cache gives back: the hot carrier report peaked at 152 MB at most
+in Bazel's execution log (StrongARM's four tracks on sky130A), where of its
+readings held whole it peaked at 106 MB; the electromigration report's peak,
 about 2.3 GiB on the buck stage on sky130A, is its meshing's, as much of its
 readings held whole, and above what its action reserves ("A report action has no
 deadline of its own, ..."). A report's action takes the results directories of

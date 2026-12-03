@@ -8130,12 +8130,14 @@ _POOL_CHECKS = {
         # after (of its readings held whole the same report peaked at
         # 2,355 MB); raising it is a change of its own. Of its
         # periods, named in their plots' rows, what it allocates of their
-        # waveforms doesn't grow with them, one period's sums of what enters
-        # a net's regions at a time, read a record batch at a time; what it
-        # keeps of each period does, each plot's metadata, which it keeps
-        # mapped, and the period's reductions (check_memory_test: 5.06 MB at
-        # most of one period, 5.63 MB of 24, about 25 KB a period more,
-        # where held whole they took 5.60 and 24.31 MB).
+        # waveforms doesn't grow with them: it reduces one period at a time,
+        # holding what enters each region that it measures (three sums, each
+        # the period's length) and, as it sums them, one terminal's whole
+        # series and its copy scaled by its part. What it keeps of each
+        # period does grow, each plot's metadata, which it keeps mapped, and
+        # the period's reductions (check_memory_test: 5.06 MB at most of one
+        # period, 5.63 MB of 24, about 25 KB a period more, where held whole
+        # they took 5.60 and 24.31 MB).
         memory = 1024,
         periods = True,
         mnemonic = "LedareElectromigrationReport",
@@ -8508,9 +8510,11 @@ def _pool_readings_impl(ctx):
         # most over the 282 pools (StrongARM's four tracks on sky130A,
         # 2026-12-03), where it was 13,204 kB on StrongARM on gf180mcuD when it
         # spooled the periods' waveforms and 260,780 kB before spooling. Of
-        # its periods it allocates no waveform (pool_readings_memory_test:
-        # 64 KB at most at one condition and 108 KB at 25, of transients of
-        # 6.08 MB). It reads each stored entry's result once, and a group's
+        # a period that names its plot's rows it allocates no waveform
+        # (pool_readings_memory_test: 64 KB at most at one condition and
+        # 108 KB at 25, of transients of 6.08 MB); a period that falls back
+        # to a `Cycled` it reads whole and copies into its record, as before
+        # (no pool of this repository has one). It reads each stored entry's result once, and a group's
         # logical entries share one stored entry: StrongARM's 450 are 90.
         # The 2,376 readings files of the repository's blocks and sweeps are
         # 20.3 MB in all, where they were 1,296 MB.

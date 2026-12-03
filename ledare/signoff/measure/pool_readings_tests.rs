@@ -899,7 +899,12 @@ fn every_checks_readings_whole() {
         .expect("the plot's shape");
     assert_eq!(*shape, signoff_readings::shape_of(&plot));
     assert_eq!(
-        (shape.bytes, shape.points, shape.columns, shape.footer.len()),
+        (
+            shape.length,
+            shape.points,
+            shape.columns,
+            shape.footer.len()
+        ),
         (
             std::fs::metadata(&path).expect("the plot's file").len(),
             4,

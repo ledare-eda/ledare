@@ -231,7 +231,9 @@ fn a_stored_channels_frontier_is_the_held_ones() {
 
 /// A channel whose plot is three record batches, 4,096 columns wide, 256
 /// rows a batch: its frontier, read a batch at a time across them, is the
-/// one of the period held whole.
+/// one of the period held whole; and each way's frontier has a point of
+/// the last batch, its most current, and one of the first, its most
+/// |V_DS|, so that it depends on the batches at both ends.
 #[test]
 fn a_stored_channels_frontier_across_record_batches_is_the_held_ones() {
     let palette = [0.0, 1e-6, -1e-6, 3e-3, -3e-3, 0.5, 1.0, 3.3, -3.3, 9.0];
@@ -244,9 +246,22 @@ fn a_stored_channels_frontier_across_record_batches_is_the_held_ones() {
     let points = 700;
     let times: Vec<f64> = (0..points).map(|t| 1e-6 + t as f64 * 1e-9).collect();
     let mut draw = |_| drawn(&mut state, &palette);
-    let magnitude: Vec<f64> = (0..points).map(&mut draw).collect();
-    let drain: Vec<f64> = (0..points).map(&mut draw).collect();
-    let source: Vec<f64> = (0..points).map(&mut draw).collect();
+    let mut magnitude: Vec<f64> = (0..points).map(&mut draw).collect();
+    let mut drain: Vec<f64> = (0..points).map(&mut draw).collect();
+    let mut source: Vec<f64> = (0..points).map(&mut draw).collect();
+    // The plot's row of a sample is one more than its index, after the row
+    // before the start, so that the last batch, from row 512, holds the
+    // samples from 511. Of each way, a sample of the last batch whose
+    // current is beyond any other's, and one of the first whose |V_DS| is
+    // beyond any other's (the palette's are 12.3 V at most).
+    for (sample, (i, d, s)) in [
+        (650, (50.0, 9.0, 0.0)),
+        (660, (50.0, 0.0, 9.0)),
+        (100, (1e-6, 30.0, 0.0)),
+        (110, (1e-6, 0.0, 30.0)),
+    ] {
+        (magnitude[sample], drain[sample], source[sample]) = (i, d, s);
+    }
     let current: Vec<f64> = (0..points)
         .map(|t| channel_current(drain[t], source[t], magnitude[t]))
         .collect();
@@ -276,6 +291,21 @@ fn a_stored_channels_frontier_across_record_batches_is_the_held_ones() {
         let expected = frontier_of(&held, sign, &Plots::none()).expect("the held frontier");
         assert!(!expected.is_empty(), "a frontier of {sign}");
         assert_eq!(found, expected, "the frontier of {sign}");
+        // The samples that the frontier's points are of, by their times,
+        // a nanosecond apart from the start: one of the last batch, one
+        // of the first.
+        let samples: Vec<usize> = found
+            .iter()
+            .map(|point| (point.time_s / 1e-9).round() as usize)
+            .collect();
+        assert!(
+            samples.iter().any(|&k| k >= 511),
+            "a point of the last batch, of {sign}: {samples:?}"
+        );
+        assert!(
+            samples.iter().any(|&k| (1..255).contains(&k)),
+            "a point of the first batch, of {sign}: {samples:?}"
+        );
     }
     let _ = std::fs::remove_dir_all(&directory);
 }

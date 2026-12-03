@@ -941,7 +941,10 @@ impl Derive for StoredEntering<'_> {
     /// period held: of each inlet into one of them, in the inlets' order,
     /// its terminal's current, of none a zero at each time, times its part
     /// over its parts, into the region out of the device, or its size
-    /// left out of a quiet passive's, each sum from Python's float 0.
+    /// left out of a quiet passive's, each sum from Python's float 0. It
+    /// holds the sums, three of the period's length a region at most, and,
+    /// as it adds an inlet's, its terminal's whole series and its copy
+    /// scaled by its part: the check's bound of a period's waveforms.
     fn regions(&self, regions: &[i64]) -> Result<Derived, Built> {
         let wanted: HashMap<i64, usize> =
             (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();

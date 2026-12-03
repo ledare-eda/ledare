@@ -164,16 +164,17 @@ message PoolReadings {
       // recipe of each series over the plot's columns, and the first point,
       // which the decoders give as they give a `Cycled`
       // (signoff/plots.rs's `Plots`). The readings action writes it where
-      // the plot's rows after the period's start are exactly a range to the
-      // plot's end, possibly none, and every row at or before the start
-      // precedes that range, and a `cycled` where either fails
+      // the plot's rows whose times are at or before the period's start are
+      // a prefix of the plot, those whose times are after it a suffix,
+      // either possibly empty, and every row between the two, if any, has a
+      // time that isn't a number, which belongs to neither (the times
+      // [0, NaN, 1, 2] at a start of 0.5); and a `cycled` where they aren't
       // (signoff/plots.rs's `rows_of`): as where a time decreases to the
-      // start or below after one past it, or where a time that isn't a
-      // number comes before a row at or before the start, so that the times
-      // at or before the start aren't the plot's first rows (the times
-      // [0, NaN, 0.2, 1] at a start of 0.5, whose rows after the start are
-      // the last one alone, a range, but whose row 2, at 0.2, follows the
-      // NaN).
+      // start or below after one past it, or a time that isn't a number
+      // comes before a row at or before the start or after a row after it
+      // (the times [0, NaN, 0.2, 1] at a start of 0.5, whose rows after the
+      // start, the last alone, are a suffix, but whose rows at or before it,
+      // 0 and 2, aren't a prefix).
       Stored stored = 6;
     }
   }
@@ -229,16 +230,16 @@ message PoolReadings {
   // and its recipe's values at those rows.
   //
   // In a build, Bazel gives a check's report the very results that its
-  // readings were read of. A report holds the plot that it opens to the one
-  // that the readings action read before it uses a period, so that any
-  // other pairing of readings and results is an error and not a figure:
-  // the plot's `shape`; that `row` is where the rows after `start` begin,
-  // found by the readings action's own scan of the plot's time column; and
-  // of each series that it reads, that its value at `start`, interpolated
-  // of the plot by the readings action's own calculation, is `first`, bit
-  // for bit. That is evidence of the plot's shape and of the values that a
-  // first point depends on, read where a report reads anyway; it is not a
-  // digest of the plot's values, which a report would read whole to check.
+  // readings were read of. Before a report uses a period, it refuses a plot
+  // that differs from what the readings action saw in what the check
+  // reads: the plot's `shape`; the partition of its time column at
+  // `start`, the readings action's own scan of it giving `row`; and of
+  // each series that it reads, its value at `start`, interpolated of the
+  // plot by the readings action's own calculation, against `first` (the
+  // same bits, or both NaN, whose sign and payload the code that computes
+  // them leaves open). A plot that agrees in all of those and differs at a
+  // later sample isn't detected: the check is no digest of the plot's
+  // values, which a report would read whole to compute.
   message Stored {
     // The results directory that holds the session: its position in the
     // list of the pool's results directories, in the order that the
@@ -276,7 +277,7 @@ message PoolReadings {
   // read it, which a report holds the plot that it opens to.
   message StoredShape {
     // The plot's file's length, in bytes.
-    uint64 bytes = 1;
+    uint64 length = 1;
     // Its points, each column's number of values.
     uint64 points = 2;
     // Its columns.
