@@ -1280,7 +1280,9 @@ too (a pass that decides nothing holds by nothing every stated order whose pair
 it leaves open, and the decide pass holds it in the same request).
 
 **The lowering's objective is lexicographic: the fewest connections by one cut,
-then the fewest line ends at the vias' rooms, then the least lengths, K = 100
+then the fewest line ends at the vias' rooms, then, where a passive row's bound
+beyond its neighbour is given, the rows between its two rows as near each other
+as they stand, the outermost bound's first, then the least lengths, K = 100
 times the cell's box's height and width with the wire length, then the least
 reach of the cell's bounded edges, then the fewest choices other than their
 preferred options, then the graph's order.** Each term counts only among the
@@ -1357,6 +1359,16 @@ computes it:
   the PDK asks for end pads at its cuts, else the axis that its vias' wires all
   run along (*Choices other than their preferred options*), else x; a narrowing
   of the set, which pins no choice.
+- *The rows between a passive row's bound.* Where the rows' placement gives a
+  passive row's bound beyond its neighbour (placed.proto's `Rows.beyond`) that
+  the gaps' floors don't hold, the offset of the row below each such bound's
+  upper row less that of the row above its lower row, where two rows or more
+  stand between, a level each, the outermost bound's first; the single-cut pass
+  keeps them after the rows' span. The bound's slack so stands in the passive
+  rows' own gaps, beyond what the rows between need ("A passive row's bound
+  beyond its neighbour is the lowering's, ..."). Without such a bound there is
+  none, and every other solve is as it was. The drawing reports each where it
+  drew (`Objective.rows_between`).
 - *The lengths.* In nm, one level:
   `K × (the box's height + its width) + the wire length`, K = 100, which says
   how many nm of wire a nm of the cell's edge is worth, stated here and once in
@@ -2067,18 +2079,19 @@ asks for, which drew their bottom plates 0.38 µm apart, against MIMTM.1, which
 that test doesn't check; its statement reaches `finish` alone, not the rows'
 groups, so they now stand NDMY's 20 µm apart, as its two capacitors as
 neighbours do. Every block's and other fixture's layout stands as before, its
-golden and its lowering's input with it ("Where a row keeps the rules from a row
-beyond its neighbour, ..."). *Rejected:* the fill exclusion's space alone
-between rows that aren't neighbours (the 0.38 µm broke the plates' own rules, on
-sky130A too, which draws no NDMY); a row of cells' rule beyond a passive row's
-neighbour (`cells_gap`, by the shapes that face: the passive row's neighbours
-stack by each layer's highest and lowest edges whatever their place across, and
-two rules would place it otherwise across a thin row than beside one); every two
-rows across a passive row, two rows of transistors among them (the passive row's
-gaps hold them as far apart as their own rules ask in every layout drawn, and
-none asked for it); leaving it to `finish` and DRC (`finish` reads gf180mcuD's
-NDMY alone, and sky130A drew the plates 0.32 µm apart, which only DRC found);
-the author's stated gaps (above).
+golden and its lowering's input with it. The lowering keeps such a bound itself,
+between the two rows' offsets, not each gap as placed ("A passive row's bound
+beyond its neighbour is the lowering's, ..."). *Rejected:* the fill exclusion's
+space alone between rows that aren't neighbours (the 0.38 µm broke the plates'
+own rules, on sky130A too, which draws no NDMY); a row of cells' rule beyond a
+passive row's neighbour (`cells_gap`, by the shapes that face: the passive row's
+neighbours stack by each layer's highest and lowest edges whatever their place
+across, and two rules would place it otherwise across a thin row than beside
+one); every two rows across a passive row, two rows of transistors among them
+(the passive row's gaps hold them as far apart as their own rules ask in every
+layout drawn, and none asked for it); leaving it to `finish` and DRC (`finish`
+reads gf180mcuD's NDMY alone, and sky130A drew the plates 0.32 µm apart, which
+only DRC found); the author's stated gaps (above).
 
 **A row of cells places the schematic's instances as the cells that their
 blocks' own layouts drew, or a subcell of the layout's stick diagram as the cell
@@ -2937,13 +2950,11 @@ the arrays' check between two abutting cells (above); refusing two abutting
 cells that other cells' rules push apart (they stand by the rules instead, as
 cells that don't abut do).
 
-**Where a row keeps the rules from a row beyond its neighbour, each gap's least
-is the gap as placed.** A bound between two rows that aren't neighbours, which a
-row of cells among three rows or more keeps ("A row of cells stacks by the rules
-between its cells' shapes and the other rows' where they face, ..."), or a
-passive row where a row between leaves it nearer than its neighbour's gap holds
-it ("A passive row keeps what it keeps from a neighbour from every row below and
-above it ..."), bounds a sum of gaps, which no least of one gap holds. So
+**Where a row of cells keeps the rules from a row beyond its neighbour, each
+gap's least is the gap as placed.** A bound between two rows that aren't
+neighbours, which a row of cells among three rows or more keeps ("A row of cells
+stacks by the rules between its cells' shapes and the other rows' where they
+face, ..."), bounds a sum of gaps, which no least of one gap holds. So
 `Rows.least`, which the lowering keeps of each gap in its discovery and in every
 pass after it, the single-cut pass, which frees the statements, among them
 (row_places.rs's `gap_rows`), is then each gap as the placement put it
@@ -2951,30 +2962,203 @@ pass after it, the single-cut pass, which frees the statements, among them
 gaps and never narrows one below its least keeps every sum at least as placed,
 more than the rules ask where the rows could trade one gap for another, never
 less. Elsewhere it is as placement places the rows with no gap stated, as
-before, and no golden moves. A passive row's bound counts so only where it
-raises a row as the rows stand with no gap stated, on the grid, as one that the
-grid's step holds already raises none (`stacking::least_apart` reads the
-stacking's word for it, `Stacking.beyond`): where it raises none, the sum of the
-least gaps between its two rows reaches it, at every lowering that keeps each
-gap at its least, and each least stays as it was, so that the layouts whose
-passive rows stand among three rows or more, the resistor-load preamplifier's
-loads among them, give the lowering the same rows. *Rejected:* for a passive
-row, each gap as placed wherever one stands among three rows or more, as for a
-row of cells (`beyond_neighbours`: the least of every such layout would change
-where no bound binds, and with it what the lowering draws, and a row of cells'
-bounds are read by the shapes that face, which the arrays' reach moves again,
-where a passive row's are its neighbours' rules); the bound folded into the
-least of the gap below the upper row, where the stacking, placing each row as
-low as it can, widens it (three gf180mcuD rows of cells 440 nm tall, m5 in one
-place in the first and the third, the middle stated 160 nm above the first and
-the third on it, its gap pinned at 0 by a meet: the folded least asked 160 nm of
-the pinned gap, which the discovery held against the pin, though the rows as
-placed stood legal, and with no statement each gap held at its least can trade
-with the others where only their sum held the bound: the re-check of commit
-f7532956b); the bound itself as one of the lowering's between the two rows'
-places (exact, and the gaps could trade, but a field of its own through
-placed.proto, Python's rows and the lowering, for what each gap as placed holds,
-more than asked, never less).
+before, and no golden moves; a passive row's bound is the lowering's own ("A
+passive row's bound beyond its neighbour is the lowering's, ..."). *Rejected:*
+for a passive row, each gap as placed wherever one stands among three rows or
+more, as for a row of cells (`beyond_neighbours`: the least of every such layout
+would change where no bound binds, and with it what the lowering draws, and a
+row of cells' bounds are read by the shapes that face, which the arrays' reach
+moves again, where a passive row's are its neighbours' rules); the bound folded
+into the least of the gap below the upper row, where the stacking, placing each
+row as low as it can, widens it (three gf180mcuD rows of cells 440 nm tall, m5
+in one place in the first and the third, the middle stated 160 nm above the
+first and the third on it, its gap pinned at 0 by a meet: the folded least asked
+160 nm of the pinned gap, which the discovery held against the pin, though the
+rows as placed stood legal, and with no statement each gap held at its least can
+trade with the others where only their sum held the bound: the re-check of
+commit f7532956b); a row of cells' bound as one of the lowering's between its
+two rows' places, as a passive row's is (a row of cells' bound is read by the
+shapes that face where the rows stand, and the arrays' reach between cuts moves
+it again at each place, which no one least between two offsets holds).
+
+The gaps as placed cost what a passive row's did before it became the
+lowering's: the stacking folds a bound into the gap below the upper row, and a
+statement that holds that gap and another equal (`alike`, a symmetry
+statement's) holds the other at the whole fold too, so the bound is paid twice.
+A row of cells' bound, and the new-well rule of the stacking ("a new well, apart
+from the last one below", which a row in a well keeps from the last well below
+its neighbour and folds into its own gap, in the leasts too), fold so. No layout
+meets it today: of the 252 layouts that the repository draws, none states gaps
+alike across a fold but the capacitor fixtures, whose bound is a passive row's
+(a survey of each layout's first placement and its `alike` sets, December 2026;
+subcells' own drawings, an action of their own, not surveyed). It waits for a
+layout that does.
+
+**A passive row's bound beyond its neighbour is the lowering's, a least between
+the two rows' offsets, each gap between them at least its own least, and the
+rows between them as near each other as they stand, so that the passive rows'
+own gaps take what the bound asks beyond what the rows between need.** The
+stacking folds a passive row's bound beyond its neighbour
+(`stacking::beyond_passives`) into the gap below the upper row, as it places
+each row as low as it can; kept as placed, each gap's least held the fold, and a
+statement that holds two gaps equal held the other at the fold too, so the bound
+was paid twice, the rows drawn further apart than any rule's minimum asked:
+proposals/capacitor_pairs.md's `c1`, `tie`, `c2` under a `mirror_y`, one
+`exclude_fill` over both, stood its bottom plates 2.02 µm apart on gf180mcuD
+(0.82 µm either side of the tie) and 2.08 µm on sky130A, where MIMTM.1's minimum
+is 1.2 µm; its one-frame shape, C1 over M1 over a tie over M2 over C2, stood its
+NDMY 36.53 µm apart, where DE.4's minimum is 20, 12.75 µm from each transistor
+rail. So where a passive row's bound raises a row as the rows stand with no gap
+stated, `stacking::least_apart` gives each gap's least as the rows' neighbours
+alone place them and each bound that those leasts don't hold whole
+(`stacking::passive_bounds`, `Bound`), placed.proto's `Rows.beyond`, each row
+`upper`'s offset at least `least` above row `lower`'s. The lowering keeps each
+as a difference of the two offsets beside the leasts, in its discovery and its
+room (row_places.rs's `gap_rows`, least_gaps.rs's `gaps_held`), and floors each
+free gap between a bound's two rows at its least and its stated least after the
+discovery, not as placed (`Rows::floors`, `Rows::bounded`, `row_gaps::floor`),
+every other gap as placed, as before.
+
+Each pass takes the floors that it holds. The discovery, the single-cut pass
+among its uses, holds each gap at its least alone, no statement's length, so it
+is given every bound that the leasts don't hold, whether or not a stated gap
+holds it too: a pass that reasoned about rows nearer than a rule allows could
+decide something on a false premise. The decide pass and the draw pass hold each
+free gap at its floor, its least and its stated least, and each pinned one as
+placed, so a bound that those floors hold is kept whatever they do with the gaps
+and has no level of the preference below (`Rows::needed`). Where the floors hold
+every bound of a frame, none is given and each gap's least is as placed, as
+where the lowering kept each gap so, which every pass holds; `one_frame` with
+the gap below its lower rail stated at least 15 µm, whose discovery, given the
+leasts as the neighbours place the rows and no bound, put C1 and C2 15.82 µm
+apart under the bound's 26.2 µm (stacking_tests.rs's
+`bounds_that_the_stated_gaps_hold_are_given_only_beside_one_that_they_dont`;
+row_places_tests.rs's
+`a_bound_that_the_floors_hold_has_no_level_and_overlapping_ones_keep_their_slack_at_their_edges`).
+
+The rows as placed are a point of every floor and bound that the lowering takes
+of them where the bound changes them, the gaps between its two rows in its frame
+and the bound itself, as they were where it kept each gap as placed: what the
+placement accepted, the lowering admits, and a request with a bound whose rows
+as placed don't hold those is refused, a fault of Ledare's
+(`Rows::held_as_placed`). Every other gap, of the bound's frame or of another,
+is held as it is where no bound is given: a free one may stand under its least
+as placed, which the lowering widens, as two PMOS rows across a tie in a frame
+beside the capacitors' frame, the gap below the tie stated 5.5 µm and the one
+above it at least 0.5 µm, whose least with the wells' space folded is 705 nm
+(capacitor_fill_exclusion_test.py's
+`test_a_well_beside_a_frame_of_capacitors_draws_as_on_main`). A least as the
+neighbours alone place the rows drops every bound that the stacking keeps beyond
+a neighbour, not a passive row's alone: the new-well rule ("a new well, apart
+from the last one below"), which a row in a well keeps from the last well below
+a row out of one, folds into the gap above that row, and where a gap stated
+wider below holds the wells' space as placed, the gap above may stand nearer
+than the fold, as a pin holds it: two PMOS rows across a tie between two
+capacitors, the gap below the tie at least 5.5 µm and the one above it pinned at
+0.5 µm, drew through DRC and LVS where each gap was as placed, and a least of
+the gap above with the fold, 705 nm, held against the pin. So where any gap as
+placed stands nearer than its least, or a bound isn't held as placed,
+`least_apart` gives each gap as placed and no bound, as before, and the doubling
+stays for such a layout (stick/cases' `capacitor_fill_exclusion_test.py`,
+`test_wells_beyond_a_tie_between_capacitors_draw_with_a_gap_pinned`;
+stacking_tests.rs's
+`the_rows_as_placed_hold_every_floor_and_bound_that_the_lowering_takes`). A row
+of cells' bounds (`faced`) never stand in a passive row's span, as the stacking
+keeps none across a row of cells and `least_apart` keeps each gap as placed
+wherever a row of cells stands among three rows or more. *Rejected:* the
+new-well rule as a bound of its own beside the passive row's (exact, but a
+field's kinds for one fold that no layout meets with a passive row's).
+
+The solve takes, where a bound is given, levels of its objective of their own
+before the lengths, and after the rows' span in the single-cut pass: of each
+bound that the floors don't hold (`Rows::needed`) whose two rows have two or
+more between them, the offset of the row below its upper row less that of the
+row above its lower row, one level each, the outermost bound's first, of those
+as far apart the one whose upper row stands higher (row_places.rs's `between`,
+assembly.rs's `decide`; "The lowering's objective is lexicographic: ..."). The
+bound is the passive rows' rule, so their own gaps, the bound's edge gaps, take
+what it asks beyond what the rows between need, which the routing sets; without
+the levels, the lengths and then the rows' ties, each row as low as it can stand
+from the bottom up, decide where the slack goes, and in the one-frame shape they
+put the mirrored slack between the rows between. Under a statement that holds
+the passive rows' gaps equal the slack splits evenly between them; with none, it
+stands in the bound's two edge gaps, divided as the later levels decide, the
+lengths and then the rows' ties: the one-frame shape with no statement put all
+of it below C1, where the stacking folds it, and an unmirrored PMOS variant, as
+the review of the first draft measured it, 11.835 µm below one capacitor and 45
+nm above the other, as the wire it saved asked. Where bounds overlap, the
+outermost's level holds its interior first, so that its slack stands in its own
+edge gaps, an inner or a later bound's in its own as near its rows as the first
+leaves it; a bound that the floors hold has no level, as its level could only
+move another's slack, the first draft's case: of two bounds of four rows each,
+one held by a stated gap, its level let the rows' ties move the other's slack
+into that one's interior (row_places_tests.rs's
+`a_passive_rows_bound_is_the_lowerings_and_its_slack_stands_beside_the_passive_rows`,
+`a_bound_that_the_floors_hold_has_no_level_and_overlapping_ones_keep_their_slack_at_their_edges`).
+The drawing reports each level's value where it drew, in their order
+(lowering.proto's `Objective.rows_between`), of a drawing request's first
+request's bounds, as its own rows, placed again at the decision's gaps, hold
+every one.
+
+Stick's check of the gaps that a symmetry statement keeps images of a pinned one
+(expansion/symmetry.rs's `check_pinned`), and the script host's of the gaps that
+`alike` holds alike with a pinned one (procedural/holds.rs's `pinned_problem`),
+compare a free gap between a bound's two rows by its least width after the
+discovery, not as placed, as the placement may have widened it to hold the bound
+and the lowering holds the bound with every gap between: the one-frame shape
+with the gap below its lower rail pinned at 4.5 µm, which they refused, telling
+the author to state 8.25 µm, draws both outer gaps at 4.5 µm, the transistors'
+gaps holding the 20 µm, through DRC and LVS (capacitor_fill_exclusion_test.py's
+`test_a_pinned_gaps_image_holds_the_capacitors_bound_with_the_rows_between`; the
+expansion's `capacitor_pair_pinned_wide` fixture). And they refuse a bound whose
+gaps the layout holds every one at a width, pinned or the image of a pinned one,
+too near together for it, naming the bound, as no gap between may widen to hold
+it (`capacitor_pair_pinned_short`: the tie's gaps pinned at 0.3 µm under the
+frame's `mirror_y`).
+
+`c1`, `tie`, `c2` now stands its bottom plates 1.2 µm apart, 0.41 µm either side
+of the tie on gf180mcuD and 0.44 µm on sky130A, in a frame of its own
+(`ledare/tests/capacitor_pairs_test`'s `beside`) and in the rows of units that a
+script pairs by `images` or by `alike` alone (`capacitor_units_test`'s
+`pair_imaged_single`, `pair_imaged`, `pair_half_turn` and `pair_centroid`); the
+one-frame shape (`one_frame`) its NDMY 20.00 µm apart on gf180mcuD, 4.485 µm
+from each transistor rail, the transistors' rows 0.9 and 1.355 µm from their
+rails and the tie, as the routing alone stands them; with no symmetry statement
+(a probe of the same frame with the schematic's pairs left out), 8.97 µm below
+C1 and none above C2, NDMY 20.00 µm apart, where the gaps as placed stood them
+23.78 µm apart. Those six fixtures' goldens moved, through DRC, LVS, the
+symmetry test and the matching on both PDKs. Every other layout's golden stands
+as before. Where the placement gives no bound, every gap's least is as before
+and the lowering's input and output are as before, byte for byte (the RC
+lowpass, the Miller OTA, the capacitor array and the `quartered` cells' rows,
+compared on both PDKs); where it gives one, the request carries it and the
+leasts as the neighbours place the rows, even where the drawing comes out the
+same: stick/cases' `capacitor_fill_exclusion_test.py`'s capacitors across a rail
+draw byte for byte as before from requests that differ. Computing the floors
+reads each gap once (`Rows::floors`), and a bound's span sums them by prefix
+sums, so a layout with no bound pays one pass over its gaps.
+
+The rows of cells and the new-well rule fold a bound beyond a neighbour into one
+gap as a passive row's did, and a statement that holds that gap and another
+equal would pay it twice; no layout meets it today ("Where a row of cells keeps
+the rules from a row beyond its neighbour, ..."), and it waits. *Rejected:*
+splitting the bound at placement where the frame's row images pair two rows (the
+placement knows the rows that a statement pictures, not the gaps that `alike`
+alone holds equal, as `pair_centroid`'s; and the floors as placed kept the
+passive rows' gaps where the placement put them as the routing widened the rows
+between: the one-frame shape would stand its NDMY 23.78 µm apart); the floor
+lifted for every free gap (it would move every layout whose placement widens a
+gap past its least and its statement, which no bound asks); the slack left to
+the rows' ties after the lengths (it put 5.84 µm between M1 and the tie and
+between the tie and M2 in the one-frame shape, the paired transistors 9 µm
+further apart, its capacitors' outer gaps at none); the levels after the lengths
+(the lengths trade the slack for wire first); a term of the lengths' level
+weighing the rows between (it would change the level's sum for every layout,
+which says what a nm of the box is worth in wire alone); one level summing every
+bound's interior (overlapping bounds then charge an edge gap of one that is
+another's interior alike, and the rows' ties choose); a level placing the slack
+in one passive gap where no statement holds them equal (the wire that it saves
+is the lengths' to weigh, and either gap stands beside a passive row).
 
 **Frames of rows stand side by side, each placed as one frame's rows, aligned at
 their top or bottom rows or at named rows' rails, each as near the frames before
@@ -3046,93 +3230,96 @@ far as the PDK's clearances ask, which the routing can't change). Omitted, every
 gap is `auto`, the normal form: a block states a gap only where something other
 than its routing sets it, as a least (`at_least`) where that is a least, else
 pinned, with the reason beside it. The gaps that the layout lets widen are
-variables of the lowering's one solve, each at least as placed, the pinned held
-as placed, each nm of them weighed in the objective's lengths, K times the
-cell's box's height and width with the wire length ("The lowering's objective is
-lexicographic: ..."): its decide pass solves them with the vias' rooms and the
-orders, and its draw pass lowers once on the rows placed again there, every
-row's order and x kept, every choice as decided; applying its result places them
-so in the drawing (draw/applied.rs). The lowering's caller, the drawing program,
-places them again between two requests (draw/lowering.rs's `again`), and
-installs them once the second has drawn (`applied::placed_again`): the first
-returns the decide pass's decision, and the drawing request draws on the rows as
-placed ("The lowering is a pure function from data to data, ..."). Pinned rows
-take the same way: the gaps, the rooms and the orders that a layout derived,
-stated, draw the same layout, as `derived_gaps_test` holds Ledare's Stick cases
-and, in framework_tests, the blocks' layouts to (each drawn again with what it
-derived stated: the gaps pinned, `two_cuts` and `single_cuts` at the rooms,
-`order` at the orders that the solve took). Where the constraints can't hold at
-any gaps that the layout lets widen, the error's room says which pinned gap
-needs room ("A lowering that can't hold on native rows says what room between
-them it needs"). Gaps that the picture's declarations keep each other's images
-(a `mirror_y` or `half_turn` that pairs points, the expansion's
-`gaps::together`) are held equal in the solve and in its errors' rooms, so that
-the rows stand as their images do: Stick's expansion states each set of them
-(`alike`, "Gaps held equal are a statement by the rows' names, ..."), which the
-lowering reads. Without them it holds the points that the correspondences pair,
-but a row that no pair's place fixes stands where its tie-break puts it, each
-row as low as it can be, so its gaps can be one side's: the current DAC's array
-on GF180MCU, with ground's landings two cuts, came to 745 against 625 nm and 995
-against 1115 nm either side of its middle, its tap rows off their images and its
-sources' rows not; and where a matched group's rows are so free, its centroids
-move apart, though the check passes it as its gaps are images ("A group in
-several rows across a derived gap ...": `image_gaps_test.py`'s, 642.5 nm apart
-on GF180MCU). Before it first lowered, the pictures' `draw` placed each set
-equal, until the pictures went (proposals/done/stick_blocks.md, step 7h): the
-rules or an author's `at_least` could place images apart, and where the routing
-fit there no room would have evened them. Each gap of a set that the layout lets
-widen stands as wide as the widest of the set, or, where the layout pins one, as
-the pinned one is placed, which then holds the others: the room holds them so,
-so that where one needs more no room fits, and the error notes which gaps it
-holds to a pinned one, to let both widen. Stick's expansion refuses a set whose
-pinned gaps are placed at different widths (`check_pinned`), and a gap that the
-layout lets widen which the rules or the author's `at_least` place wider than
-its pinned image, as neither can stand as its images do. No declaration pairs
-gaps between frames, as `expand` refuses symmetry across frames. An `auto` gap
-is as narrow as is worth it, not as narrow as it goes: of the gaps at which the
-routing holds with the fewest connections by one cut and line ends, those of the
-least lengths, so that a gap grows only where each nm of it buys K nm of wire,
-as the solve proves them. A construction fails where no gaps fit, or only gaps
-that the layout pins, saying what can't hold whatever the gaps or which pinned
-gap needs room. A number stays pinned, as it was, so that a sweep's variant of
-gaps that don't fit fails, saying what room it needs, rather than drawing as
-another under its name. Nothing drawn before the routing is left behind: the
-drawing program refuses to place the rows again then (`again`), and the lowering
-refuses the rows as they stood before they were placed again
-(`draw --lowered-rows` writes them as drawn, and `draw --lowered` their
-placement in the drawing's state). Tap rails span native diffusion. Where frames
-of rows stand side by side (`place_rows` given frames), each frame's gaps
-between its rows are its own, stated so, and the gaps between the frames are
-stated alike, every one `auto` where none are stated; the one solve decides
-those that the layout lets widen, with the frames' offsets across, and every
-frame is placed again where the solve put it, as the rows are ("Frames side by
-side are placed in the one solve, ..."). The current mirror and its framework
-specimen's M3 collector validate the public boundary on both PDKs, and the
-mirror bank's rows with a dummy at each end; `frame_cases.py`'s frames, whose
-rows' gaps and the gaps between which widen, on both PDKs. A gap between native
-rows or between frames that the layout lets widen is a variable of the one
-solve, a continuous choice of the lowering's ("The IR fixes what is discrete;
-...", "The lowering decides every open choice inside one solve, ..."). So the
-rows' offsets, which this entry and the room entry once rejected as variables of
-the solve, are its variables for the gaps that the layout lets widen, and the
-frames' offsets across. What of that rejection still holds is below: a proof of
-separation over gaps that aren't fixed. The decide pass finds the orders that a
-client leaves open, and the vias that the arrays' rule holds, in the discovery
-problem, each gap at least the least that placement gives it with no statement,
-and holds the gaps' stated bounds, the pinned at their places, only after them
-("The lowering's input, the IR and the statements, ..."). *Rejected:* numbers as
-lower bounds, which proposals/done/routing_pictures.md's gap 19 first proposed;
-numbers as the normal form (an author would find by trial what the lowering
-derives); using automatic routing track counts to silently reserve space; a
-proof of separation over gaps that aren't fixed, which would hold at every gap
-above the bound rather than at the one drawn; a weighted sum of height and wire
-length with a unit to choose (both are nm, so K is a number, stated once in the
-contract, and a gap that fits grows only where each nm buys K of wire, which is
-the trade that the lengths' level makes, the user's decision of 2026-11-21, "The
-lowering's objective is lexicographic: ..."); widening before turning (taller
-where a turn costs nothing); keeping `draw`'s orders across a new placement (the
-layout would depend on the gaps tried: kept as added, they would take 17 % off
-the folded cascode's draw and 25 % off the Miller OTA's on GF180MCU, but on
+variables of the lowering's one solve, each at least as placed (but a free gap
+between a passive row's bound's two rows at least its least and its stated
+least, the bound itself held: "A passive row's bound beyond its neighbour is the
+lowering's, ..."), the pinned held as placed, each nm of them weighed in the
+objective's lengths, K times the cell's box's height and width with the wire
+length ("The lowering's objective is lexicographic: ..."): its decide pass
+solves them with the vias' rooms and the orders, and its draw pass lowers once
+on the rows placed again there, every row's order and x kept, every choice as
+decided; applying its result places them so in the drawing (draw/applied.rs).
+The lowering's caller, the drawing program, places them again between two
+requests (draw/lowering.rs's `again`), and installs them once the second has
+drawn (`applied::placed_again`): the first returns the decide pass's decision,
+and the drawing request draws on the rows as placed ("The lowering is a pure
+function from data to data, ..."). Pinned rows take the same way: the gaps, the
+rooms and the orders that a layout derived, stated, draw the same layout, as
+`derived_gaps_test` holds Ledare's Stick cases and, in framework_tests, the
+blocks' layouts to (each drawn again with what it derived stated: the gaps
+pinned, `two_cuts` and `single_cuts` at the rooms, `order` at the orders that
+the solve took). Where the constraints can't hold at any gaps that the layout
+lets widen, the error's room says which pinned gap needs room ("A lowering that
+can't hold on native rows says what room between them it needs"). Gaps that the
+picture's declarations keep each other's images (a `mirror_y` or `half_turn`
+that pairs points, the expansion's `gaps::together`) are held equal in the solve
+and in its errors' rooms, so that the rows stand as their images do: Stick's
+expansion states each set of them (`alike`, "Gaps held equal are a statement by
+the rows' names, ..."), which the lowering reads. Without them it holds the
+points that the correspondences pair, but a row that no pair's place fixes
+stands where its tie-break puts it, each row as low as it can be, so its gaps
+can be one side's: the current DAC's array on GF180MCU, with ground's landings
+two cuts, came to 745 against 625 nm and 995 against 1115 nm either side of its
+middle, its tap rows off their images and its sources' rows not; and where a
+matched group's rows are so free, its centroids move apart, though the check
+passes it as its gaps are images ("A group in several rows across a derived gap
+...": `image_gaps_test.py`'s, 642.5 nm apart on GF180MCU). Before it first
+lowered, the pictures' `draw` placed each set equal, until the pictures went
+(proposals/done/stick_blocks.md, step 7h): the rules or an author's `at_least`
+could place images apart, and where the routing fit there no room would have
+evened them. Each gap of a set that the layout lets widen stands as wide as the
+widest of the set, or, where the layout pins one, as the pinned one is placed,
+which then holds the others: the room holds them so, so that where one needs
+more no room fits, and the error notes which gaps it holds to a pinned one, to
+let both widen. Stick's expansion refuses a set whose pinned gaps are placed at
+different widths (`check_pinned`), and a gap that the layout lets widen which
+the rules or the author's `at_least` place wider than its pinned image, as
+neither can stand as its images do. No declaration pairs gaps between frames, as
+`expand` refuses symmetry across frames. An `auto` gap is as narrow as is worth
+it, not as narrow as it goes: of the gaps at which the routing holds with the
+fewest connections by one cut and line ends, those of the least lengths, so that
+a gap grows only where each nm of it buys K nm of wire, as the solve proves
+them. A construction fails where no gaps fit, or only gaps that the layout pins,
+saying what can't hold whatever the gaps or which pinned gap needs room. A
+number stays pinned, as it was, so that a sweep's variant of gaps that don't fit
+fails, saying what room it needs, rather than drawing as another under its name.
+Nothing drawn before the routing is left behind: the drawing program refuses to
+place the rows again then (`again`), and the lowering refuses the rows as they
+stood before they were placed again (`draw --lowered-rows` writes them as drawn,
+and `draw --lowered` their placement in the drawing's state). Tap rails span
+native diffusion. Where frames of rows stand side by side (`place_rows` given
+frames), each frame's gaps between its rows are its own, stated so, and the gaps
+between the frames are stated alike, every one `auto` where none are stated; the
+one solve decides those that the layout lets widen, with the frames' offsets
+across, and every frame is placed again where the solve put it, as the rows are
+("Frames side by side are placed in the one solve, ..."). The current mirror and
+its framework specimen's M3 collector validate the public boundary on both PDKs,
+and the mirror bank's rows with a dummy at each end; `frame_cases.py`'s frames,
+whose rows' gaps and the gaps between which widen, on both PDKs. A gap between
+native rows or between frames that the layout lets widen is a variable of the
+one solve, a continuous choice of the lowering's ("The IR fixes what is
+discrete; ...", "The lowering decides every open choice inside one solve, ...").
+So the rows' offsets, which this entry and the room entry once rejected as
+variables of the solve, are its variables for the gaps that the layout lets
+widen, and the frames' offsets across. What of that rejection still holds is
+below: a proof of separation over gaps that aren't fixed. The decide pass finds
+the orders that a client leaves open, and the vias that the arrays' rule holds,
+in the discovery problem, each gap at least the least that placement gives it
+with no statement, and holds the gaps' stated bounds, the pinned at their
+places, only after them ("The lowering's input, the IR and the statements,
+..."). *Rejected:* numbers as lower bounds, which
+proposals/done/routing_pictures.md's gap 19 first proposed; numbers as the
+normal form (an author would find by trial what the lowering derives); using
+automatic routing track counts to silently reserve space; a proof of separation
+over gaps that aren't fixed, which would hold at every gap above the bound
+rather than at the one drawn; a weighted sum of height and wire length with a
+unit to choose (both are nm, so K is a number, stated once in the contract, and
+a gap that fits grows only where each nm buys K of wire, which is the trade that
+the lengths' level makes, the user's decision of 2026-11-21, "The lowering's
+objective is lexicographic: ..."); widening before turning (taller where a turn
+costs nothing); keeping `draw`'s orders across a new placement (the layout would
+depend on the gaps tried: kept as added, they would take 17 % off the folded
+cascode's draw and 25 % off the Miller OTA's on GF180MCU, but on
 `frame_cases.py`'s BOTTOM at 2000 and 2500 nm between its frames, on GF180MCU,
 two orders kept from nearer rows move vss's m3 column and its vias 100 nm from
 where its gaps stated draw them); the error's room for widening (above); trying

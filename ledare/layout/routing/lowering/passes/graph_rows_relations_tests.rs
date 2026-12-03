@@ -1181,6 +1181,7 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
         reaches: Vec::new(),
         stepped: Vec::new(),
         least: Vec::new(),
+        beyond: Vec::new(),
         stated: Vec::new(),
         frame_gaps: Vec::new(),
         align: None,

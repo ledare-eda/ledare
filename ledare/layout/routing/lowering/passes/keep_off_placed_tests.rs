@@ -126,6 +126,7 @@ fn cell_rows(pins: &[Shape], groups: Vec<MatchedGroup>, channels: Vec<Rect>) -> 
         reaches: Vec::new(),
         stepped: Vec::new(),
         least: Vec::new(),
+        beyond: Vec::new(),
         stated: Vec::new(),
         frame_gaps: Vec::new(),
         align: None,

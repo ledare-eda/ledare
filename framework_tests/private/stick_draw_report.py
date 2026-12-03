@@ -355,6 +355,7 @@ def objective(levels: Objective) -> pb.Objective:
         wire_length=levels.wire_length,
         bounded_edges=levels.bounded_edges,
         choices_not_preferred=levels.choices_not_preferred,
+        rows_between=levels.rows_between,
     )
     if levels.box_height is not None:
         found.box_height = levels.box_height

@@ -868,10 +868,11 @@ placed = place_rows([
   off the plates, and their other layers keep the rules alone, so that a row of
   transistors or a tap stands nearer than 1.2 µm. It keeps them from the rows
   beyond its neighbours too: two rows of a capacitor about a substrate tie stand
-  their bottom plates at least 1.2 µm apart, however thin the tie. It draws no
-  well, so it ends a well as a row of resistors does, the rows' wells and
-  implants reaching past their diffusion by their own enclosures, which may
-  stand within its box.
+  their bottom plates at least 1.2 µm apart, however thin the tie, and no more
+  where the lowering widens nothing else (see
+  [Gaps between rows](#gaps-between-rows)). It draws no well, so it ends a well
+  as a row of resistors does, the rows' wells and implants reaching past their
+  diffusion by their own enclosures, which may stand within its box.
 - Its bound, `row.<name>`, the box of its conductors and cuts, keeps other metal
   of the bottom plate's layer that space: `native.object_spaces` gives it, and
   an order against the bound keeps it on that layer (its record's `spaces`,
@@ -1236,7 +1237,21 @@ covers each bottom plate, 20 µm apart unless one `exclude_fill` names both (see
 [Fill exclusion](#fill-exclusion)). Across a row of cells, the rules between the
 facing shapes hold the fill exclusions apart even where one `exclude_fill` names
 both rows. A lowering that widens the gaps keeps every such pair at least that
-far apart. Tap rails span the native diffusion width. Native rows keep their
+far apart. Across a row of cells it keeps each gap at least as placed; a passive
+row's bound it keeps itself, between the two rows, so the gaps between them may
+trade: the rows between stand as near each other as the routing lets them, and
+the passive rows' own gaps take the rest, split evenly where `alike` or a
+symmetry statement holds them equal. Under a `mirror_y`, `c1`, `tie`, `c2` stand
+their bottom plates 1.2 µm apart, 0.41 µm either side of the tie on GF180MCU
+(0.44 µm on SKY130); `c1` over two rows of transistors and their rails over `c2`
+stands its capacitors' fill exclusions 20 µm apart on GF180MCU, the transistors'
+rows where the routing alone stands them. With no such statement, the slack
+stands in the two passive rows' own gaps, divided as the wire that it saves
+asks. Where the rows as placed keep another rule beyond a neighbour by a gap
+stated wider elsewhere, as two rows in wells across a tie with the gap below the
+tie stated wide, the lowering keeps each gap at least as placed, as across a row
+of cells, and the bound's slack may then stand on both sides of a symmetry
+statement. Tap rails span the native diffusion width. Native rows keep their
 usual horizontal origin and the bottom row its primitive vertical origin. The
 lowering decides the gaps that the layout lets widen in its one solve, in three
 passes: its single-cut pass finds the vias whose connections a cut makes alone,
@@ -1368,7 +1383,7 @@ placed = place_rows([first, second, compensation], align = "top")
   gf180mcuD, merges their fill exclusions across the tie: without it, the same
   fixture's outputs coupled to ground 3.774 and 3.907 fF on sky130A, and on
   gf180mcuD the stacking kept the two exclusions at least their space apart,
-  which stood the top plates 40.8 µm apart, past the matching's 20 µm proximity;
+  which stood the top plates 21.2 µm apart, past the matching's 20 µm proximity;
   with it the fixture passes the symmetry test and the matching check on both
   PDKs. The wires between the frames are judged by the symmetry test alone, so
   write them as images, each frame's half of a wire under its frame's statement.

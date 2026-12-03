@@ -994,7 +994,16 @@ impl Expander<'_> {
     /// greater of its length and what the rules ask, so two pinned images of
     /// different lengths may stand alike, and the widths as placed are what
     /// is compared. The lowering holds the others, held equal (`Alike`), as
-    /// wide as the pinned one.
+    /// wide as the pinned one. Of a free gap between the two rows of a bound
+    /// that a passive row keeps beyond its neighbour, which the lowering
+    /// keeps itself (`Rows.beyond`), its least width after the lowering's
+    /// discovery is compared (`row_gaps::floor`), not its width as placed,
+    /// which the placement may have widened to hold the bound: the lowering
+    /// holds the bound with every gap between its rows. And it refuses each
+    /// such bound whose gaps the layout holds every one at a width, pinned or
+    /// the image of a pinned one, too near together for the bound
+    /// (decisions/routing.md, "A passive row's bound beyond its neighbour is
+    /// the lowering's, ...").
     pub(super) fn check_pinned(&mut self, rows: &Rows) {
         let variant = self.variant;
         let placed = &rows.rows;
@@ -1014,6 +1023,38 @@ impl Expander<'_> {
                 "the gap between `{}` and `{}`",
                 placed[u].name, placed[v].name
             )
+        };
+        let gap_rows: Vec<row_gaps::Row<'_>> = placed
+            .iter()
+            .map(|r| {
+                let e = r.envelope.as_option();
+                row_gaps::Row {
+                    name: &r.name,
+                    offset: r.offset,
+                    bottom: e.map_or(0, |e| e.y0),
+                    top: e.map_or(0, |e| e.y1),
+                }
+            })
+            .collect();
+        let bounds: Vec<(&str, &str)> = rows
+            .beyond
+            .iter()
+            .map(|b| (b.upper.as_str(), b.lower.as_str()))
+            .collect();
+        let bounded = row_gaps::bounded(&gap_rows, &adjacent, &bounds);
+        // The least width of a gap after the lowering's discovery: as placed,
+        // but a free one between a passive row's bound's two rows at least
+        // its least and its stated least.
+        let least_width = |k: usize| -> i64 {
+            let (u, v) = adjacent[k];
+            let stated = match rows.stated[k].gap {
+                Some(gap::Gap::AtLeast(nm)) => Some(row_gaps::Stated::AtLeast(nm)),
+                _ => Some(row_gaps::Stated::Pinned),
+            };
+            let (upper, lower) = (&gap_rows[u], &gap_rows[v]);
+            let floor =
+                row_gaps::floor(upper, lower, stated, rows.least.get(k).copied(), bounded[k]);
+            i64::try_from(row_gaps::width_at(upper, lower, floor)).unwrap_or(i64::MAX)
         };
         // Where a gap is stated, or, of one that isn't, the statement of the
         // symmetry that holds it.
@@ -1063,7 +1104,7 @@ impl Expander<'_> {
                 continue;
             }
             for &k in images {
-                if !pinned(k) && width(k) > at {
+                if !pinned(k) && least_width(k) > at {
                     refused.push((
                         place(k),
                         format!(
@@ -1071,12 +1112,59 @@ impl Expander<'_> {
                              than its image under the symmetry statements, {}, which the layout \
                              pins at {at} nm: state that one at least {} nm, or let this one widen",
                             name(k),
-                            width(k),
+                            least_width(k),
                             name(first),
-                            width(k)
+                            least_width(k)
                         ),
                     ));
                 }
+            }
+        }
+        // Each passive row's bound beyond its neighbour whose gaps the layout
+        // holds every one at a width, pinned or the image of a pinned one:
+        // the rows between at those widths must stand its two rows as far
+        // apart as it asks, as no gap between them may widen to hold it.
+        let fixed = |k: usize| -> Option<(i64, usize)> {
+            if pinned(k) {
+                return Some((width(k), k));
+            }
+            together
+                .iter()
+                .find(|images| images.contains(&k))
+                .and_then(|images| {
+                    let first = *images.iter().find(|&&j| pinned(j))?;
+                    Some((width(first), first))
+                })
+        };
+        let at = |name: &str| gap_rows.iter().position(|r| r.name == name);
+        for bound in &rows.beyond {
+            let (Some(upper), Some(lower)) = (at(&bound.upper), at(&bound.lower)) else {
+                continue;
+            };
+            let span: Vec<usize> = (0..adjacent.len())
+                .filter(|&k| upper <= adjacent[k].0 && adjacent[k].1 <= lower)
+                .collect();
+            let held: Option<Vec<(i64, usize)>> = span.iter().map(|&k| fixed(k)).collect();
+            let Some(held) = held.filter(|h| !h.is_empty()) else {
+                continue;
+            };
+            let heights: i128 = (upper + 1..lower)
+                .map(|r| i128::from(gap_rows[r].top) - i128::from(gap_rows[r].bottom))
+                .sum();
+            let have = held.iter().map(|&(w, _)| i128::from(w)).sum::<i128>() + heights;
+            let need =
+                row_gaps::width_at(&gap_rows[upper], &gap_rows[lower], i128::from(bound.least));
+            if have < need {
+                let (_, pin) = held[0];
+                refused.push((
+                    place(pin),
+                    format!(
+                        "the layout pins every gap between `{}` and `{}`, or holds it the image \
+                         of a pinned one, {have} nm between them in all, where {}, {need} nm: \
+                         let one of those gaps widen, or pin them wider",
+                        bound.upper, bound.lower, bound.reason
+                    ),
+                ));
             }
         }
         for (range, message) in refused {

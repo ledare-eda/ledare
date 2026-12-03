@@ -214,6 +214,16 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
         reaches,
         stepped,
         least: message.least.clone(),
+        beyond: message
+            .beyond
+            .iter()
+            .map(|a| Apart {
+                lower: a.lower.clone(),
+                upper: a.upper.clone(),
+                least: a.least,
+                reason: a.reason.clone(),
+            })
+            .collect(),
         stated,
         frame_gaps,
         align,

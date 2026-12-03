@@ -52,6 +52,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
+from ledare.layout.rows import placed_pb2
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.tech import Tech
@@ -95,6 +96,218 @@ two_caps_with_rail = schematic_script(
     parameters=CaseParameters,
     module=__name__,
 )
+
+# Two PMOS on vdd in wells between a pair of MIM capacitors, the review's
+# case of a passive row's bound beyond its neighbour where a new well's
+# space from the last one below folds into a gap too.
+_WELLS_BETWEEN_CAPS = """
+ports([inp("inn"), out("outp"), out("outn"), ground("vss"), supply("vdd")])
+pmos("M1", "core", d = "outn", g = "outn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
+pmos("M2", "core", d = "outp", g = "inn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
+capacitor("C1", "mim", a = "outn", b = "vss", w = 5000, l = 5000)
+capacitor("C2", "mim", a = "outp", b = "vss", w = 5000, l = 5000)
+"""
+
+wells_between_caps = schematic_script(
+    "wells_between_caps",
+    _WELLS_BETWEEN_CAPS,
+    parameters=CaseParameters,
+    module=__name__,
+)
+
+# C1 over a vdd rail over M1 over a substrate tie over M2 over a vdd rail
+# over C2, M1 and M2 in wells, the gap below the tie stated 5.5 um and the
+# one above it pinned at 0.5 um: as placed the stated gap holds the wells'
+# space across the tie, and the pinned gap stands where the rules put it.
+_WELLS_BETWEEN_CAPS_DIAGRAM = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                on_col := column("outn"),
+                op_col := column("outp"),
+                left_end(c1, rail_u, upper, ground, lower, rail_l, c2),
+                right_end(c1, rail_u, upper, ground, lower, rail_l, c2),
+                vss_col := column("vss"),
+                vdd_col := column("vdd"),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col, pin = True),
+                t_on := track(
+                    wire("outn", on_col, contacts(upper, "outn"), to = "left", pin = True),
+                ),
+                upper := row("M1", sd = "up"),
+                ground := rail("vss", vss_col, pin = True),
+                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_op := track(
+                    wire("outp", op_col, contacts(lower, "outp"), to = "left", pin = True),
+                ),
+                rail_l := rail("vdd", contacts(lower, "vdd"), vdd_col),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("outn", contacts(upper, "outn"), gate(upper, "outn")),
+                strap("outn", on_col, contacts(c1, "outn"), layer = top),
+                strap("vss", contacts(c1, "vss"), vss_col, layer = top),
+                strap("outp", op_col, contacts(c2, "outp"), layer = top),
+                strap("vss", contacts(c2, "vss"), vss_col, layer = top),
+            ],
+        ),
+    ],
+    statements = [least_gap(ground, lower, 5500), exact_gap(upper, ground, 500)],
+)
+"""
+
+# Two PMOS on vdd in wells across a substrate tie in a frame of their own,
+# beside a frame of two MIM capacitors across a tie: the review's case of a
+# passive row's bound in one frame and a new well's space folded beyond a
+# tie in another.
+_WELLS_BESIDE_CAPS = """
+
+ports([inp("inn"), out("outp"), out("outn"), ground("vss", no_connect = True), supply("vdd"), inout("a1"), inout("a2"), inout("b1"), inout("b2")])
+pmos("M1", "core", d = "outn", g = "outn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
+pmos("M2", "core", d = "outp", g = "inn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
+capacitor("C1", "mim", a = "a1", b = "b1", w = 6000, l = 5000)
+capacitor("C2", "mim", a = "a2", b = "b2", w = 6000, l = 5000)
+"""
+
+wells_beside_caps = schematic_script(
+    "wells_beside_caps",
+    _WELLS_BESIDE_CAPS,
+    parameters=CaseParameters,
+    module=__name__,
+)
+
+# The wells' frame, the gap below its tie stated 5.5 um and the one above it
+# at least 0.5 um, beside the capacitors' frame, its two ties joined by a
+# strap: as placed the stated gap below holds the wells' space across the
+# tie, and the gap above stands at 0.5 um, under the least that the wells'
+# space folded into it gives with no gap stated, which the lowering widens.
+_WELLS_BESIDE_CAPS_DIAGRAM = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_col := column("vss"),
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vdd_col := column("vdd"),
+            ],
+            rows = [
+                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col, pin = True),
+                t_on := track(
+                    wire("outn", contacts(upper, "outn"), to = "left", pin = True),
+                ),
+                upper := row("M1", sd = "up"),
+                ground := rail("vss", vss_col, pin = True),
+                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_op := track(
+                    wire("outp", contacts(lower, "outp"), to = "left", pin = True),
+                ),
+                rail_l := rail("vdd", contacts(lower, "vdd"), vdd_col),
+            ],
+            straps = [
+                strap("outn", contacts(upper, "outn"), gate(upper, "outn")),
+            ],
+        ),
+        frame(
+            columns = [
+                a1_pin := column("a1", to = "top", pin = True),
+                a2_pin := column("a2", to = "bottom", pin = True),
+                left_end(c1, tie, c2),
+                right_end(c1, tie, c2),
+                b1_pin := column("b1", to = "top", pin = True),
+                b2_pin := column("b2", to = "bottom", pin = True),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                tie := rail("vss"),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("a1", a1_pin, contacts(c1, "a1"), layer = top),
+                strap("a2", a2_pin, contacts(c2, "a2"), layer = top),
+                strap("b1", contacts(c1, "b1"), b1_pin, layer = top),
+                strap("b2", contacts(c2, "b2"), b2_pin, layer = top),
+            ],
+        ),
+    ],
+    straps = [strap("vss", ground, tie, layer = "m2")],
+    statements = [least_gap(ground, lower, 5500), least_gap(upper, ground, 500), exclude_fill(c1, c2, why = "shared exclusion")],
+)
+"""
+
+# The symmetric pair of capacitors on a symmetric pair of transistors of
+# ledare/tests/capacitor_pairs_test's `one_frame`.
+_PAIRS = """
+ports([inp("inp"), inp("inn"), out("outp"), out("outn"), ground("vss")])
+
+nmos("M1", "core", d = "outn", g = "inp", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
+nmos("M2", "core", d = "outp", g = "inn", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
+capacitor("C1", "mim", a = "outn", b = "vss", w = 5000, l = 5000)
+capacitor("C2", "mim", a = "outp", b = "vss", w = 5000, l = 5000)
+
+intents([symmetric("M1", "M2"), symmetric("C1", "C2"), parasitic_symmetry()])
+"""
+
+pairs = schematic_script(
+    "pairs",
+    _PAIRS,
+    parameters=CaseParameters,
+    module=__name__,
+)
+
+# `one_frame` (C1 over M1 over a substrate tie over M2 over C2, under one
+# mirror_y), its rows' gap below the lower transistors' rail pinned at
+# 4.5 um, which is narrower than the gap below C1 as placed, where the
+# stacking folds the capacitors' bound.
+_ONE_FRAME_PINNED = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                on_col := column("outn"),
+                op_col := column("outp"),
+                left_end(c1, rail_u, upper, ground, lower, rail_l, c2),
+                right_end(c1, rail_u, upper, ground, lower, rail_l, c2),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                rail_u := rail("vss", contacts(upper, "vss"), vss_col),
+                t_on := track(
+                    wire("outn", on_col, contacts(upper, "outn"), to = "left", pin = True),
+                ),
+                upper := row("M1", sd = "up"),
+                t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                ground := rail("vss", vss_col, pin = True),
+                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_op := track(
+                    wire("outp", op_col, contacts(lower, "outp"), to = "left", pin = True),
+                ),
+                rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("outn", on_col, contacts(c1, "outn"), layer = top),
+                strap("vss", contacts(c1, "vss"), vss_col, layer = top),
+                strap("outp", op_col, contacts(c2, "outp"), layer = top),
+                strap("vss", contacts(c2, "vss"), vss_col, layer = top),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    statements = [exact_gap(rail_l, c2, 4500)],
+)
+"""
 
 cap_over_resistor = schematic_script(
     "cap_over_resistor",
@@ -265,6 +478,15 @@ def _row_boxes(drawing: diagram_drawer.DrawnLayout) -> dict[str, Rect]:
         r = rows.shapes[owner.shape].rect
         by_row.setdefault(owner.row, []).append(Rect(r.x0, r.y0, r.x1, r.y1))
     return {name: Rect.bounding(rects) for name, rects in by_row.items()}
+
+
+def _gaps(rows: placed_pb2.Rows) -> dict[str, int]:
+    """Each gap between two neighbouring rows, by the upper's and the
+    lower's names, from the lower's envelope's top to the upper's bottom."""
+    return {
+        f"{a.name}-{b.name}": a.envelope.y0 - b.envelope.y1
+        for a, b in zip(rows.rows, rows.rows[1:])
+    }
 
 
 def _rects(cell: Cell, layer: str) -> list[Rect]:
@@ -439,6 +661,69 @@ class CapacitorFillExclusionTest(unittest.TestCase):
         _check_drc_and_lvs("rail_spaced_plain", pdk, block, drawn.cell)
         for layer in pdk.descriptor.layout.stated_fill_exclusions:
             self.assertEqual(_rects(drawn.cell, layer), [])
+
+    def test_wells_beyond_a_tie_between_capacitors_draw_with_a_gap_pinned(
+        self,
+    ) -> None:
+        # The capacitors' bound beyond their neighbours raises C1 on
+        # gf180mcuD, where their NDMY keep 20 um. With no gap stated, the
+        # stacking would keep M1's well its space from M2's beyond the tie and
+        # fold it into the gap above the tie, which the layout pins at 0.5 um
+        # where the stated gap below holds the wells' space: a least of that
+        # gap with the fold would ask the pin for more than the rows as placed
+        # give it. The rows as placed hold every floor and bound that the
+        # lowering takes, so the layout draws, through DRC and LVS, its
+        # pinned gap where the rules placed it.
+        if PDK != "gf180mcuD":
+            self.skipTest("sky130A's plates' 1.2 um raise no row here")
+        pdk, block, drawn = _draw_text(
+            "wells_between_caps", wells_between_caps, _WELLS_BETWEEN_CAPS_DIAGRAM
+        )
+        _check_drc_and_lvs("wells_between_caps", pdk, block, drawn.cell)
+        assert drawn.lowered_rows is not None and drawn.placed is not None
+        placed = _gaps(drawn.placed.rows)
+        lowered = _gaps(drawn.lowered_rows)
+        self.assertEqual(lowered["upper-ground"], placed["upper-ground"])
+        self.assertGreaterEqual(lowered["ground-lower"], 5500)
+
+    def test_a_pinned_gaps_image_holds_the_capacitors_bound_with_the_rows_between(
+        self,
+    ) -> None:
+        # On gf180mcuD the capacitors' NDMY keep 20 um beyond their
+        # neighbours, which the placement folds into the gap below C1. The
+        # layout pins the gap below the lower rail at 4.5 um; Stick's check
+        # of pinned images compares the gap below C1's least, not its place,
+        # and the lowering keeps the bound itself: both stand 4.5 um, the
+        # transistors' gaps widening to hold the 20 um, through DRC and LVS.
+        if PDK != "gf180mcuD":
+            self.skipTest("sky130A draws no NDMY, whose space folds here")
+        pdk, block, drawn = _draw_text("one_frame_pinned", pairs, _ONE_FRAME_PINNED)
+        _check_drc_and_lvs("one_frame_pinned", pdk, block, drawn.cell)
+        assert drawn.lowered_rows is not None
+        lowered = _gaps(drawn.lowered_rows)
+        self.assertEqual((lowered["c1-rail_u"], lowered["rail_l-c2"]), (4500, 4500))
+        boxes = _row_boxes(drawn)
+        self.assertGreaterEqual(boxes["c1"].y0 - boxes["c2"].y1, 20_000)
+
+    def test_a_well_beside_a_frame_of_capacitors_draws_as_on_main(self) -> None:
+        # The capacitors' bound beyond their tie, given in their frame, keeps
+        # nothing of the wells' frame beside it: its gap above the tie,
+        # placed under its least, is held as it is where no bound is given,
+        # and the lowering widens it, through DRC and LVS.
+        if PDK != "gf180mcuD":
+            self.skipTest("sky130A's plates' 1.2 um raise no row here")
+        pdk, block, drawn = _draw_text(
+            "wells_beside_caps", wells_beside_caps, _WELLS_BESIDE_CAPS_DIAGRAM
+        )
+        _check_drc_and_lvs("wells_beside_caps", pdk, block, drawn.cell)
+        assert drawn.lowered_rows is not None and drawn.placed is not None
+        placed = _gaps(drawn.placed.rows)
+        lowered = _gaps(drawn.lowered_rows)
+        self.assertEqual(placed["upper-ground"], 500)
+        self.assertGreater(lowered["upper-ground"], 500)
+        self.assertEqual(
+            [b.upper for b in drawn.placed.rows.beyond], ["c1"], "the capacitors' bound"
+        )
 
     def test_crowded_fill_exclusion_is_refused_and_merged_passes(self) -> None:
         # A resistor row directly under a MIM capacitor row: during row

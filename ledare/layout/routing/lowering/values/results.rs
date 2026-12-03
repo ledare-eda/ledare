@@ -593,15 +593,19 @@ impl Work {
 /// each as decisions/routing.md defines it ("The lowering's
 /// objective is lexicographic: ..."): the connections that the vias' rooms
 /// make by one cut, but those that statements of single cuts name; the cuts
-/// of rooms of two that stand across the line that they land on; the
-/// lengths' terms, the cell's box's height and width, None where the
+/// of rooms of two that stand across the line that they land on; of each
+/// bound that a passive row keeps beyond its neighbour which the gaps'
+/// floors don't hold, the outermost's first, the rows between it as far
+/// apart as they stand, in nm (`row_places::between`), none where no such
+/// bound is given; the lengths' terms, the cell's box's height and width, None where the
 /// request has no box, and the wire length, in nm; the reach of the cell's
 /// bounded edges, in nm; and the choices of vias' rooms other than their
 /// preferred options.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Objective {
     pub connections_by_one_cut: i64,
     pub line_ends: i64,
+    pub rows_between: Vec<i64>,
     pub box_height: Option<i64>,
     pub box_width: Option<i64>,
     pub wire_length: i64,

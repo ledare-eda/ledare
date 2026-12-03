@@ -766,14 +766,30 @@ fn across(found: &Placement, layer: &str, between: usize) -> i64 {
     above.expect("a shape above") - below.expect("a shape below")
 }
 
-/// The gaps between `found`'s rows' offsets, top down, as its `least`
-/// lists them.
-fn as_placed(found: &Placement) -> Vec<i64> {
-    found
-        .rows
-        .windows(2)
-        .map(|w| w[0].offset - w[1].offset)
-        .collect()
+/// That `found`, three rows whose first and last hold a bound beyond the
+/// middle one that its neighbours' gaps don't, gives that bound whole, the
+/// rows as placed holding it, and each gap's least as the neighbours alone
+/// place the rows, whose sum doesn't reach it (`stacking::least_apart`), so
+/// that a lowering may trade the two gaps, never narrowing their sum below
+/// the bound.
+fn given_whole(found: &Placement, pdk: &str) {
+    let (upper, lower) = (&found.rows[0], &found.rows[2]);
+    let bounds: Vec<(&str, &str, i64)> = found
+        .beyond
+        .iter()
+        .map(|a| (a.lower.as_str(), a.upper.as_str(), a.least))
+        .collect();
+    let least = upper.offset - lower.offset;
+    assert_eq!(
+        bounds,
+        [(lower.name.as_str(), upper.name.as_str(), least)],
+        "{pdk}"
+    );
+    assert!(
+        found.least.iter().sum::<i64>() < least,
+        "{pdk}: {:?}",
+        found.least
+    );
 }
 
 #[test]
@@ -787,7 +803,7 @@ fn rows_of_a_capacitor_across_a_tie_keep_their_rules_from_each_other() {
     // DE.4's 20 um between their NDMY, which `finish` refused. The upper
     // keeps from the lower what it keeps from a neighbour: the plates'
     // space, and the fill exclusion's but where one `exclude_fill` names
-    // both; and the lowering keeps each gap at least as placed.
+    // both; and the lowering keeps that bound itself between the two rows.
     let group = vec!["C1".to_string(), "C2".to_string()];
     for pdk in PDKS {
         let tech = tech(pdk);
@@ -808,7 +824,7 @@ fn rows_of_a_capacitor_across_a_tie_keep_their_rules_from_each_other() {
             assert_eq!(across(&alone, &fill, 1), space, "{pdk}");
         }
         for found in [&alone, &merged] {
-            assert_eq!(found.least, as_placed(found), "{pdk}");
+            given_whole(found, pdk);
         }
     }
 }
@@ -840,7 +856,7 @@ fn rows_of_units_across_a_tie_keep_their_rules_from_each_other() {
             assert_eq!(across(&alone, &fill, 1), space, "{pdk}");
         }
         for found in [&alone, &merged] {
-            assert_eq!(found.least, as_placed(found), "{pdk}");
+            given_whole(found, pdk);
         }
     }
 }

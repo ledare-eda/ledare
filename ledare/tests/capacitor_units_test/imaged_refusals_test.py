@@ -7,7 +7,11 @@
 - two rows of units stated as images with the same `legs`, refused by the
   mirror check;
 - two rows of units `"C1 C2"` over `"C1 C2"` under `"mirror_y"` and `"C1 C2"`
-  over `"C2 C1"` under `"half_turn"`, refused by the pairs check.
+  over `"C2 C1"` under `"half_turn"`, refused by the pairs check;
+- the two rows' gaps to the tie each held by an `alike` call of its own to a
+  gap pinned at 0.3 um elsewhere, so that every gap between the two rows of
+  units is fixed under the plates' space, refused at the second call, which
+  names the bound.
 
     imaged_refusals_test --host=<rlocation> --draw=<rlocation>
         --descriptors=<rlocation> --script=<rlocation>
@@ -17,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -51,10 +56,12 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _refusal(params: UnitsParameters, pdk: str) -> str:
+def _refusal(params: UnitsParameters, pdk: str, script: Path | None = None) -> str:
     layout = script_drawer.ScriptLayout(
         PAIR_IMAGED,
-        diagram.Diagram(_Files.script, _Files.descriptors, (pdk,), _BLOCK, script=True),
+        diagram.Diagram(
+            script or _Files.script, _Files.descriptors, (pdk,), _BLOCK, script=True
+        ),
         _Files.host,
         draw_program=_Files.draw,
     )
@@ -101,6 +108,58 @@ class ImagedRefusalsTest(unittest.TestCase):
                     self.assertIn(
                         "C1 is on the axis, but the schematic pairs it with C2", words
                     )
+
+
+# The script's rows and its `alike` with three rails above, two gaps between
+# them pinned at 0.3 um, and each gap to the tie held alike with one of them
+# by a call of its own.
+_PLACED = """    place_rows([upper, rail("tie", "vss"), lower], images = images)
+
+    alike(
+        [("upper", "tie"), ("tie", "lower")],
+        why = "the image rows stand at equal distances from the substrate tie",
+    )
+"""
+_PINNED_APART = """    place_rows(
+        [rail("pin_top", "vss"), rail("pin_mid", "vss"), rail("pin_bot", "vss"), upper, rail("tie", "vss"), lower],
+        gaps = [exact_gap("pin_top", "pin_mid", 300), exact_gap("pin_mid", "pin_bot", 300), least_gap("pin_bot", "upper", 10000)],
+        images = images,
+    )
+    alike([("upper", "tie"), ("pin_top", "pin_mid")], why = "pin the upper gap")
+    alike([("tie", "lower"), ("pin_mid", "pin_bot")], why = "pin the lower gap")
+"""
+
+
+class BoundFixedApartTest(unittest.TestCase):
+    def test_a_bound_fixed_by_two_alike_calls_apart_is_refused_naming_it(self) -> None:
+        # Each call holds one gap to the tie at 0.3 um, a pinned gap's width;
+        # neither alone fixes both, together they do, and the plates' space
+        # between the rows of units, a passive row's bound beyond its
+        # neighbour, can't then hold: the host refuses the second call,
+        # naming the bound, where the lowering would refuse their sum.
+        text = _Files.script.read_text()
+        self.assertIn(_PLACED, text)
+        params = UnitsParameters(
+            unit_width=units.um(5),
+            unit_length=units.um(5),
+            upper="C1",
+            lower="C2",
+            upper_legs="up",
+            lower_legs="down",
+            images="mirror_y",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / _Files.script.name
+            script.write_text(text.replace(_PLACED, _PINNED_APART))
+            for pdk in _PDKS:
+                with self.subTest(pdk=pdk):
+                    words = _refusal(params, pdk, script)
+                    self.assertIn(
+                        "the layout holds every gap between `upper` and `lower` at a width",
+                        words,
+                    )
+                    self.assertIn("row upper at least", words)
+                    self.assertIn("the rules that a passive row keeps beyond", words)
 
 
 def main(argv: list[str]) -> None:

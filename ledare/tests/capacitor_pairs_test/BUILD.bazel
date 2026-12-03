@@ -60,15 +60,21 @@ ledare_block(
     deps = [":pairs_py_pb2"],
 )
 
-# The rows that `beside`'s layout action drew on, on each PDK, its two
-# frames' axes at one height, each frame's rows mirrored about its own, and
-# its capacitors' top plates within the proximity's 20 um (axes_test.py).
-# Small: it reads two files.
+# The rows that `beside`'s and `one_frame`'s layout actions drew on, on
+# each PDK: beside's two frames' axes at one height, each frame's rows
+# mirrored about its own, its capacitors' top plates within the proximity's
+# 20 um and their bottom plates the plates' 1.2 um apart, 0.41 or 0.44 um
+# either side of the tie; one_frame's capacitors' fill exclusions DE.4's 20
+# um apart on gf180mcuD, the bound's slack split between the capacitors'
+# own gaps, the transistors' rows where the routing alone stands them
+# (axes_test.py), and the drawing's report of the level that keeps the
+# transistors' rows together. Small: it reads a few files.
 [
     lowered(
-        name = "beside_%s_lowered" % pdk,
-        layout = ":beside_%s_layout" % pdk,
+        name = "%s_%s_lowered" % (block, pdk),
+        layout = ":%s_%s_layout" % (block, pdk),
     )
+    for block in ("beside", "one_frame")
     for pdk in _PDKS
 ]
 
@@ -76,10 +82,19 @@ py_test(
     name = "axes_test",
     size = "small",
     srcs = ["axes_test.py"],
-    args = ["$(rlocationpaths :beside_%s_lowered)" % pdk for pdk in _PDKS],
-    data = [":beside_%s_lowered" % pdk for pdk in _PDKS],
+    args = [
+        "$(rlocationpaths :%s_%s_lowered)" % (block, pdk)
+        for block in ("beside", "one_frame")
+        for pdk in _PDKS
+    ],
+    data = [
+        ":%s_%s_lowered" % (block, pdk)
+        for block in ("beside", "one_frame")
+        for pdk in _PDKS
+    ],
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
         "@rules_python//python/runfiles",
     ],

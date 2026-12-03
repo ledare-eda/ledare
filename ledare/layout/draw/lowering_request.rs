@@ -264,6 +264,7 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
         reaches: rows.reaches.clone(),
         stepped: rows.stepped.clone(),
         least: rows.least.clone(),
+        beyond: rows.beyond.clone(),
         stated: rows.stated.clone(),
         frame_gaps: rows.frame_gaps.clone(),
         align: rows.align.clone(),

@@ -8941,6 +8941,7 @@ mod reports {
                 // Each via its own choice, no correspondence pairing them,
                 // each's wire along x, each at two cuts along y.
                 choices_not_preferred: 2,
+                rows_between: Vec::new(),
             }
         );
     }

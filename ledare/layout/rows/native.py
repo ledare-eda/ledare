@@ -668,7 +668,7 @@ class NativeRows:
     Where one frame is placed (`Layout.place_rows`), ``frames`` and ``frame_gaps`` are
     empty and ``align`` None. ``least`` is, for each gap that ``stated``
     counts, in their order, how far above the lower row's offset the upper
-    row's stands at least, as placement places them with no gap stated: the rules between the rows' own shapes and the wells' spaces; or as placed, where a row of cells keeps the rules from a row beyond its neighbour, or a passive row's bound beyond its neighbour raises a row as they stand with no gap stated (rows/stacking.rs's `least_apart`), which a lowering's discovery reads
+    row's stands at least, as placement places them with no gap stated: the rules between the rows' own shapes and the wells' spaces; or as placed, where a row of cells keeps the rules from a row beyond its neighbour; or, where a passive row's bound beyond its neighbour raises a row as they stand with no gap stated, as the neighbours alone place them, each such bound given whole in ``beyond`` (rows/stacking.rs's `least_apart`), which a lowering's discovery reads
     (decisions/routing.md, "The lowering's input, the IR and the
     statements, ..."). ``edges`` gives each implant's, well's and guard
     ring's tap's bottom and top, which no row owns, by the row that sets it
@@ -731,6 +731,10 @@ class NativeRows:
     placed_channels: tuple[PlacedChannels, ...] = ()
     # Each diode that a row of a diode drew, once.
     diodes: Mapping[str, int] = MappingProxyType({})
+    # The bounds that passive rows keep beyond their neighbours, which
+    # ``least`` doesn't hold, each a least between two rows' offsets that a
+    # lowering keeps (placed.proto's `Rows.beyond`).
+    beyond: tuple[Apart, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:
@@ -1183,6 +1187,7 @@ def _view(
             PlacedChannels(c.instance, c.row, tuple(_rect(r) for r in c.channels))
             for c in rows.placed_channels
         ),
+        beyond=tuple(Apart(a.lower, a.upper, a.least, a.reason) for a in rows.beyond),
         diodes=MappingProxyType({c.name: c.count for c in found.diodes}),
     )
 

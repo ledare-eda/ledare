@@ -209,8 +209,12 @@ fn joined(recorder: &Recorder, gaps: &[(String, String)]) -> Vec<(String, String
 /// one at another width, or one that isn't pinned wider than it, as no gap
 /// can move to meet the pinned one, as Stick's expansion refuses the gaps
 /// that a diagram's symmetry statements keep each other's images
-/// (expansion/symmetry.rs, `check_pinned`). A gap that names no two
-/// neighbouring rows the statements' check refused first.
+/// (expansion/symmetry.rs, `check_pinned`): of a free gap between the two
+/// rows of a bound that a passive row keeps beyond its neighbour, its least
+/// width after the lowering's discovery (`row_gaps::floor`), not as placed;
+/// and where the set holds every gap between a bound's two rows at its
+/// pinned one's width, too near together for the bound. A gap that names no
+/// two neighbouring rows the statements' check refused first.
 fn pinned_problem(recorder: &Recorder, gaps: &[(String, String)]) -> Option<String> {
     let rows = &recorder.placed.as_ref()?.rows;
     let placed = &rows.rows;
@@ -239,6 +243,37 @@ fn pinned_problem(recorder: &Recorder, gaps: &[(String, String)]) -> Option<Stri
             placed[u].name, placed[v].name
         )
     };
+    let gap_rows: Vec<row_gaps::Row<'_>> = placed
+        .iter()
+        .map(|r| {
+            let e = r.envelope.as_option();
+            row_gaps::Row {
+                name: &r.name,
+                offset: r.offset,
+                bottom: e.map_or(0, |e| e.y0),
+                top: e.map_or(0, |e| e.y1),
+            }
+        })
+        .collect();
+    let bounds: Vec<(&str, &str)> = rows
+        .beyond
+        .iter()
+        .map(|b| (b.upper.as_str(), b.lower.as_str()))
+        .collect();
+    let bounded = row_gaps::bounded(&gap_rows, &adjacent, &bounds);
+    // The least width of a gap after the lowering's discovery: as placed,
+    // but a free one between a passive row's bound's two rows at least its
+    // least and its stated least.
+    let least_width = |k: usize| -> i64 {
+        let (u, v) = adjacent[k];
+        let stated = match rows.stated[k].gap {
+            Some(Gap::AtLeast(nm)) => Some(row_gaps::Stated::AtLeast(nm)),
+            _ => Some(row_gaps::Stated::Pinned),
+        };
+        let (upper, lower) = (&gap_rows[u], &gap_rows[v]);
+        let floor = row_gaps::floor(upper, lower, stated, rows.least.get(k).copied(), bounded[k]);
+        i64::try_from(row_gaps::width_at(upper, lower, floor)).unwrap_or(i64::MAX)
+    };
     let first = *held.iter().find(|&&k| pinned(k))?;
     let at = width(first);
     if let Some(&other) = held.iter().find(|&&k| pinned(k) && width(k) != at) {
@@ -252,20 +287,78 @@ fn pinned_problem(recorder: &Recorder, gaps: &[(String, String)]) -> Option<Stri
             width(other).max(at)
         ));
     }
-    held.iter()
-        .find(|&&k| !pinned(k) && width(k) > at)
-        .map(|&k| {
-            format!(
-                "the rows place {} {} nm apart, by the rules or its `least_gap`, wider than {}, \
-                 which `alike` holds it alike with, by this call and those that share a gap with \
-                 it, and the layout pins at {at} nm: state that one at least {} nm, or let this \
-                 one widen",
-                name(k),
-                width(k),
-                name(first),
-                width(k)
-            )
+    if let Some(&k) = held.iter().find(|&&k| !pinned(k) && least_width(k) > at) {
+        return Some(format!(
+            "the rows place {} {} nm apart, by the rules or its `least_gap`, wider than {}, \
+             which `alike` holds it alike with, by this call and those that share a gap with \
+             it, and the layout pins at {at} nm: state that one at least {} nm, or let this \
+             one widen",
+            name(k),
+            least_width(k),
+            name(first),
+            least_width(k)
+        ));
+    }
+    // Each passive row's bound beyond its neighbour whose gaps the layout
+    // holds every one at a width, pinned or held alike, by any of its
+    // `alike` calls so far, with a pinned one, a gap of this call's set
+    // among them: those widths must stand its two rows as far apart as it
+    // asks, as no gap between them may widen to hold it. Every set of the
+    // calls together, as Stick's expansion checks the sets that the
+    // symmetry statements keep images together.
+    let sets: Vec<Vec<usize>> = recorder
+        .statements
+        .iter()
+        .zip(&recorder.origins)
+        .filter_map(|(statement, stating)| match statement {
+            Stated::Alike(alike) if stating.goes == Goes::Alike => Some(&alike.gaps),
+            _ => None,
         })
+        .map(|gaps| joined(recorder, gaps).iter().filter_map(index).collect())
+        .collect();
+    let held_at = |k: usize| -> Option<i64> {
+        if pinned(k) {
+            return Some(width(k));
+        }
+        sets.iter()
+            .filter(|set| set.contains(&k))
+            .find_map(|set| set.iter().find(|&&j| pinned(j)).map(|&j| width(j)))
+    };
+    let at_row = |name: &str| gap_rows.iter().position(|r| r.name == name);
+    for bound in &rows.beyond {
+        let (Some(upper), Some(lower)) = (at_row(&bound.upper), at_row(&bound.lower)) else {
+            continue;
+        };
+        let span: Vec<usize> = (0..adjacent.len())
+            .filter(|&k| upper <= adjacent[k].0 && adjacent[k].1 <= lower)
+            .collect();
+        if !span.iter().any(|k| held.contains(k)) {
+            continue;
+        }
+        let fixed: Option<Vec<i64>> = span.iter().map(|&k| held_at(k)).collect();
+        let Some(fixed) = fixed.filter(|f| !f.is_empty()) else {
+            continue;
+        };
+        let heights: i128 = (upper + 1..lower)
+            .map(|r| i128::from(gap_rows[r].top) - i128::from(gap_rows[r].bottom))
+            .sum();
+        let have = fixed.iter().map(|&w| i128::from(w)).sum::<i128>() + heights;
+        let need = row_gaps::width_at(&gap_rows[upper], &gap_rows[lower], i128::from(bound.least));
+        if have < need {
+            return Some(format!(
+                "`alike` holds {} at {at} nm, which the layout pins, by this call and those that \
+                 share a gap with it, and the layout holds every gap between `{}` and `{}` at a \
+                 width, pinned or held alike with a pinned one by its `alike` calls, {have} nm \
+                 between them in all, where {}, {need} nm: let one of those gaps widen, or pin \
+                 them wider",
+                name(first),
+                bound.upper,
+                bound.lower,
+                bound.reason
+            ));
+        }
+    }
+    None
 }
 
 /// The holds' words.

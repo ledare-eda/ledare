@@ -1925,6 +1925,55 @@ fn a_paired_capacitor_in_unit_rows_without_an_axis_suggests_giving_its_row_an_ax
 }
 
 #[test]
+fn a_paired_capacitor_whose_partner_isnt_drawn_is_told_to_draw_it_first() {
+    // C1 in a row of units without an axis, or in a row of a capacitor,
+    // and C2, its schematic partner, in no row at all: the advice to pair
+    // two rows fits no layout of one row, so it names the partner undrawn.
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let units = [
+        row("pair", "M1", Some("M2"), "a.stk.star:1"),
+        units_row("caps", "C1", "a.stk.star:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked(&cell, &units) else {
+        panic!("a paired capacitor whose partner isn't drawn passes");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C2 isn't drawn in the layout: draw it first, in \
+             this row with an axis (`|`), its units opposite C1's, or in a row of this frame \
+             that the frame makes this row's image (`images` on `frame` or single-frame \
+             `place_rows`)"
+        ),
+        "{words}"
+    );
+    assert!(!words.contains("two different rows"), "{words}");
+    let capacitor = [
+        row("pair", "M1", Some("M2"), "a.stk.star:1"),
+        Native::Capacitors(Capacitors {
+            names: vec!["C1".to_string()],
+            name: Value::from("c1"),
+            contacts: Value::from("left"),
+            turned: Vec::new(),
+            source: Some("a.stk.star:2".to_string()),
+        }),
+    ];
+    let Err(Failure::Rows(words)) = checked(&cell, &capacitor) else {
+        panic!("a paired capacitor row whose partner isn't drawn passes");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C2 isn't drawn in the layout, and a row of a \
+             capacitor has no axis: draw C2 first, in a row of this frame that the frame makes \
+             this row's image (in a stick diagram, a mirror_y, or a half_turn without about, of \
+             the frame whose band order pairs the two rows; in a script, `images` on `frame` or \
+             single-frame `place_rows`)"
+        ),
+        "{words}"
+    );
+    assert!(!words.contains("the row that draws C2"), "{words}");
+}
+
+#[test]
 fn missing_pair_hints_qualify_split_frames_and_subcells() {
     let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
 

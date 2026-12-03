@@ -25,6 +25,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows.facing import Edges
 from ledare.layout.rows.placed import (
     Align,
+    Apart,
     Gap,
     MatchedGroup,
     PlacedChannels,
@@ -170,7 +171,9 @@ class Rows:
     each of the rows' shapes (``owners``); the edges of the implants, wells
     and rings' taps that no row owns (``edges``); the latch-up reaches and
     the rows whose limit steps (``reaches``, ``stepped``); each gap's least
-    as placement places it with no gap stated (``least``); the gaps between
+    as placement places it with no gap stated (``least``), and the bounds
+    that passive rows keep beyond their neighbours, which those leasts
+    don't hold, each between two rows' offsets (``beyond``); the gaps between
     the rows and between the frames as the layout stated them (``stated``,
     ``frame_gaps``); where the frames are aligned (``align``); every
     shape that the rows draw; and the records of the blocks that the rows
@@ -195,6 +198,7 @@ class Rows:
     shapes: tuple[Shape, ...]
     matched_groups: tuple[MatchedGroup, ...] = ()
     placed_channels: tuple[PlacedChannels, ...] = ()
+    beyond: tuple[Apart, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:

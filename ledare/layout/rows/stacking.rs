@@ -99,6 +99,7 @@ use devices::mos;
 use devices::passives::Drawing;
 use devices::{Rect, Shape, floor};
 use pdk_rust_proto::ledare::Cut;
+use placed::Gap;
 use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
@@ -863,7 +864,7 @@ pub fn native_offsets_abutting(
     pinned: &[bool],
     groups: &[Option<usize>],
 ) -> Result<(Vec<i64>, Vec<bool>)> {
-    let found = stacked(tech, least_rows, built, gaps, pinned, groups)?;
+    let found = stacked(tech, least_rows, built, gaps, pinned, groups, true)?;
     Ok((found.offsets, found.abutted))
 }
 
@@ -871,7 +872,10 @@ pub fn native_offsets_abutting(
 /// which gaps abut, and whether a bound beyond a row's neighbour that a
 /// passive row keeps ([`beyond_passives`]) raised a row above where its
 /// neighbour's gap and the rest would put it on the grid: a bound that the
-/// grid's step holds already raises none.
+/// grid's step holds already raises none. With `passives` false
+/// ([`stacked`]), no such bound raises a row, and each row stands by its
+/// neighbours' rules alone, as [`least_apart`] reads each gap's least where
+/// the lowering keeps the bounds themselves.
 struct Stacking {
     offsets: Vec<i64>,
     abutted: Vec<bool>,
@@ -885,6 +889,7 @@ fn stacked(
     gaps: &[i64],
     pinned: &[bool],
     groups: &[Option<usize>],
+    passives: bool,
 ) -> Result<Stacking> {
     if gaps.len() as i128 != built.len() as i128 - 1 {
         return Err(Error::value(
@@ -1012,7 +1017,9 @@ fn stacked(
             )
         };
         let mut offset = place(offset)?;
-        if let Some(least) = beyond_passives(tech, built, &offsets, groups)?
+        // Without `passives`, the rows' neighbours alone (`least_apart`).
+        if passives
+            && let Some(least) = beyond_passives(tech, built, &offsets, groups)?
             && least > offset
         {
             offset = place(least)?;
@@ -1252,30 +1259,50 @@ fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
 
 /// How far above each row of `built`, bottom up, the next one's offset
 /// stands at least, which the lowering keeps of each gap as it widens them
-/// (placed.proto's `Rows.least`): as [`native_offsets`] places them with
-/// no gap asked for; but where a row keeps the rules from a row beyond its
-/// neighbour, a row of cells among three rows or more
-/// ([`beyond_neighbours`]) or a passive row's bound beyond its neighbour
-/// that raises a row where the rows stand with no gap asked for
-/// ([`beyond_passives`]), or where two rows of cells abut, edge to edge
-/// (`abutted`, by gap, bottom up, as [`native_offsets_abutting`] gives it),
-/// each gap as placed (`placed`, the rows' offsets where they stand, bottom
-/// up): an abutting gap is pinned at 0, which the rules between the two
-/// rows' shapes, kept with no gap asked for, would charge. A bound between
-/// two rows that aren't neighbours bounds a sum of gaps, which no least of
-/// one gap holds: the stacking, placing each row as low as it can, folds it
-/// into the gap below the upper row, which a meet may pin at 0 where a gap
-/// further down holds it, as a gap stated wider below the middle of three
-/// rows does; and a least of each gap with no gap asked for lets the gaps
-/// trade, one narrowed as another widens, where only their sum held the
-/// bound. As placed, every bound held, and a lowering that never narrows a
-/// gap below these keeps every sum at least as placed: more than the rules
-/// ask where the rows could trade gaps, never less. A passive row's bound
-/// that raises no row with no gap asked for holds wherever each gap is at
-/// least its least, as the sum of the leasts between its two rows reaches
-/// it: then each least is as it was before passive rows kept any bound
-/// beyond their neighbours, so that a lowering of rows whose neighbours
-/// held every such bound reads the same rows. `groups` are the rows'
+/// (placed.proto's `Rows.least`), and the bounds between rows that aren't
+/// neighbours that it keeps beside them (`Rows.beyond`, [`Bound`]): as
+/// [`native_offsets`] places them with no gap asked for, and no bound; but
+/// where a row of cells keeps the rules from a row beyond its neighbour, a
+/// row of cells among three rows or more ([`beyond_neighbours`]), or where
+/// two rows of cells abut, edge to edge (`abutted`, by gap, bottom up, as
+/// [`native_offsets_abutting`] gives it), each gap as placed (`placed`, the
+/// rows' offsets where they stand, bottom up), and no bound: an abutting gap
+/// is pinned at 0, which the rules between the two rows' shapes, kept with
+/// no gap asked for, would charge. A bound between two rows that aren't
+/// neighbours bounds a sum of gaps, which no least of one gap holds: the
+/// stacking, placing each row as low as it can, folds it into the gap
+/// below the upper row, which a meet may pin at 0 where a gap further down
+/// holds it, as a gap stated wider below the middle of three rows does; and
+/// a least of each gap with no gap asked for lets the gaps trade, one
+/// narrowed as another widens, where only their sum held the bound. As
+/// placed, every bound held, and a lowering that never narrows a gap below
+/// these keeps every sum at least as placed: more than the rules ask where
+/// the rows could trade gaps, never less. Where a passive row's bound beyond
+/// its neighbour raises a row as the rows stand with no gap asked for
+/// ([`beyond_passives`]), each gap's least is as its neighbours alone hold
+/// it, with no such bound, and each such bound that those leasts don't hold
+/// is given whole ([`passive_bounds`]), which the lowering keeps as a
+/// difference of the two rows' offsets, so that the gaps between them may
+/// trade and none is wider than a rule asks (decisions/routing.md, "A
+/// passive row's bound beyond its neighbour is the lowering's, ..."). Each
+/// bound that those leasts don't hold is given, as the lowering's discovery
+/// holds the leasts alone; but where the gaps' floors after it, each gap's
+/// least with its stated least, or as placed where the layout pins it
+/// (`stated`, by gap, bottom up; each free from 0 where it lists none), hold
+/// every bound, none is given and each gap's least is as placed, as before:
+/// the lowering then keeps every bound whatever it does with the gaps, in
+/// every pass. And none is given, each
+/// gap's least as placed, where the rows as placed would stand any gap
+/// nearer than its least (a rule that the stacking folds into a gap beyond
+/// a row's neighbour other than a passive row's, as a new well's space from
+/// the last well below, which a gap stated wider below holds where the rows
+/// stand): the rows as placed are a point of every floor and bound that
+/// the lowering takes of them. A passive row's bound that raises no row
+/// with no gap asked for holds wherever each gap is at least its least, as
+/// the sum of the leasts between its two rows reaches it: then each least
+/// is as it was before passive rows kept any bound beyond their neighbours,
+/// and no bound is given, so that a lowering of rows whose neighbours held
+/// every such bound reads the same rows. `groups` are the rows'
 /// `exclude_fill` groups, as [`native_offsets_abutting`] takes them.
 pub fn least_apart(
     tech: &Tech,
@@ -1284,27 +1311,128 @@ pub fn least_apart(
     placed: &[i64],
     abutted: &[bool],
     groups: &[Option<usize>],
-) -> Result<Vec<i64>> {
+    stated: &[Gap],
+) -> Result<(Vec<i64>, Vec<Bound>)> {
     let as_placed = || placed.windows(2).map(|w| w[1] - w[0]).collect();
     if beyond_neighbours(built) || abutted.contains(&true) {
-        return Ok(as_placed());
+        return Ok((as_placed(), Vec::new()));
     }
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which
     // native_offsets refuses.
     let gaps = vec![0; built.len().saturating_sub(1)];
-    let found = stacked(tech, least_rows, built, &gaps, &[], groups)?;
-    if found.beyond {
-        return Ok(as_placed());
+    let found = stacked(tech, least_rows, built, &gaps, &[], groups, true)?;
+    let apart = |offsets: &[i64]| offsets.windows(2).map(|w| w[1] - w[0]).collect();
+    if !found.beyond {
+        return Ok((apart(&found.offsets), Vec::new()));
     }
-    Ok(found.offsets.windows(2).map(|w| w[1] - w[0]).collect())
+    let alone = stacked(tech, least_rows, built, &gaps, &[], groups, false)?;
+    let leasts: Vec<i64> = apart(&alone.offsets);
+    let as_placed: Vec<i64> = as_placed();
+    // The rows as placed hold every least, which a rule folded into a gap
+    // beyond a row's neighbour may not: then each gap as placed, as before.
+    if as_placed.iter().zip(&leasts).any(|(p, l)| p < l) {
+        return Ok((as_placed, Vec::new()));
+    }
+    // Each gap's floor in the lowering, bottom up: its least and its stated
+    // least, the stated gap between the envelopes as a distance between the
+    // offsets; or as placed where the layout pins it.
+    let floors: Vec<i64> = (0..leasts.len())
+        .map(|k| -> Result<i64> {
+            Ok(match stated.get(k) {
+                Some(Gap::Pinned(_)) => as_placed[k],
+                Some(Gap::AtLeast(nm)) => {
+                    leasts[k].max(top(of(&built[k]))? + nm - bottom(of(&built[k + 1]))?)
+                }
+                None => leasts[k],
+            })
+        })
+        .collect::<Result<_>>()?;
+    // Each bound that the leasts don't hold, which the lowering's discovery,
+    // holding the leasts alone, must be given; and whether the floors after
+    // it hold every one, where none needs to be given at all.
+    let mut bounds = Vec::new();
+    let mut floors_hold = true;
+    for bound in passive_bounds(tech, built, groups)? {
+        if placed[bound.upper] - placed[bound.lower] < bound.least {
+            return Ok((as_placed, Vec::new()));
+        }
+        if bound.least <= alone.offsets[bound.upper] - alone.offsets[bound.lower] {
+            continue;
+        }
+        if bound.least > floors[bound.lower..bound.upper].iter().sum::<i64>() {
+            floors_hold = false;
+        }
+        bounds.push(bound);
+    }
+    if floors_hold {
+        return Ok((as_placed, Vec::new()));
+    }
+    Ok((leasts, bounds))
+}
+
+/// A bound between two rows that aren't neighbours, by their indices in the
+/// rows given, bottom up: row `upper`'s offset at least `least` nm above row
+/// `lower`'s, on the grid (placed.proto's `Rows.beyond`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bound {
+    pub lower: usize,
+    pub upper: usize,
+    pub least: i64,
+}
+
+/// Every bound that a passive row keeps beyond its neighbour, whatever the
+/// rows' places, as [`beyond_passives`] keeps it of each row from each row
+/// below its neighbour where one of the two is a passive row and no row of
+/// cells stands between them ([`passive_gap`], the fill exclusions' space
+/// waived where one `exclude_fill` names both, `groups`): row `upper`'s
+/// offset at least the lower row's top, the gap and less the upper row's
+/// bottom above row `lower`'s, on the grid, as the stacking puts a row
+/// that the bound raises on it. Bottom up, by the upper row and then the
+/// lower; refused past [`REACH`], as the stacking refuses it.
+pub fn passive_bounds(
+    tech: &Tech,
+    built: &[Stacked],
+    groups: &[Option<usize>],
+) -> Result<Vec<Bound>> {
+    let passive = |r: &Stacked| matches!(r, Stacked::Drawing(_));
+    let cells = |r: &Stacked| matches!(r, Stacked::Cells(_));
+    let wide = i128::from;
+    let mut found = Vec::new();
+    for i in 0..built.len() {
+        if cells(&built[i]) {
+            continue;
+        }
+        // The rows above the nearest row of cells below it, as
+        // `beyond_passives` reads them.
+        let first = (0..i)
+            .rev()
+            .find(|&k| cells(&built[k]))
+            .map_or(0, |k| k + 1);
+        let b = of(&built[i]);
+        for j in first..i.saturating_sub(1) {
+            if !(passive(&built[j]) || passive(&built[i])) {
+                continue;
+            }
+            let a = of(&built[j]);
+            let gap = passive_gap(tech, a, b, merged(groups, j, i))?;
+            let least = reached(wide(top(a)?) + wide(gap) - wide(bottom(b)?), "a row")?;
+            found.push(Bound {
+                lower: j,
+                upper: i,
+                least: tech.snap_up(least)?,
+            });
+        }
+    }
+    Ok(found)
 }
 
 /// Whether a row of `built` keeps the rules from a row beyond its
 /// neighbour ([`faced`]) whatever their places: a row of cells among three
 /// rows or more, as a row keeps them from every row below from which a row
 /// of cells may leave it nearer than its neighbour. A passive row's bounds
-/// beyond its neighbour ([`beyond_passives`]) are kept by the gaps as
-/// placed only where one raises a row ([`least_apart`]).
+/// beyond its neighbour ([`beyond_passives`]) are the lowering's own, as
+/// differences of two rows' offsets, where one raises a row
+/// ([`least_apart`]).
 pub fn beyond_neighbours(built: &[Stacked]) -> bool {
     built.len() >= 3 && built.iter().any(|r| matches!(r, Stacked::Cells(_)))
 }

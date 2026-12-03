@@ -578,6 +578,7 @@ fn objective_of(message: &lowering::Objective) -> Objective {
         wire_length: message.wire_length,
         bounded_edges: message.bounded_edges,
         choices_not_preferred: message.choices_not_preferred,
+        rows_between: message.rows_between.clone(),
     }
 }
 
@@ -1878,6 +1879,10 @@ fn rows_of(message: &view::Rows, field: &str) -> Result<Rows, String> {
                 named.push((at.clone(), &a.upper));
             }
         }
+    }
+    for (i, a) in message.beyond.iter().enumerate() {
+        named.push((format!("beyond[{i}]"), &a.lower));
+        named.push((format!("beyond[{i}]"), &a.upper));
     }
     if let (false, Some(Align::Named(aligned))) = (frames.is_empty(), &rows.align) {
         for (k, n) in aligned.iter().take(rows.frames.len()).enumerate() {

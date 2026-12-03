@@ -505,21 +505,19 @@ fn no_rows_need_a_gap_none_has() {
     // Python's `(0,) * (len(built) - 1)` for no rows is no gap, which
     // native_offsets refuses.
     let tech = tech("sky130A");
-    let refused = Err(Error::value(
-        "one gap is required between each pair of native rows",
-    ));
+    let refused = Error::value("one gap is required between each pair of native rows");
     assert_eq!(
-        least_apart(&tech, LeastRows::default(), &[], &[], &[], &[]),
-        refused
+        least_apart(&tech, LeastRows::default(), &[], &[], &[], &[], &[]),
+        Err(refused.clone())
     );
     assert_eq!(
         native_offsets(&tech, LeastRows::default(), &[], &[]),
-        refused
+        Err(refused)
     );
     let one = [Stacked::Row(bare("nmos", r(0, 0, 1000, 1000)))];
     assert_eq!(
-        least_apart(&tech, LeastRows::default(), &one, &[0], &[], &[]),
-        Ok(Vec::new())
+        least_apart(&tech, LeastRows::default(), &one, &[0], &[], &[], &[]),
+        Ok((Vec::new(), Vec::new()))
     );
 }
 
@@ -1677,12 +1675,12 @@ fn rows_of_cells_that_abut_where_they_face_stand_edge_to_edge_across_a_pinned_ga
     // What the lowering keeps of each gap: an abutting one as placed.
     let (offsets, abutted) = place(&both, &[true]);
     assert_eq!(
-        least_apart(&sky, least, &both, &offsets, &abutted, &[]),
-        Ok(vec![1000])
+        least_apart(&sky, least, &both, &offsets, &abutted, &[], &[]),
+        Ok((vec![1000], Vec::new()))
     );
     assert_eq!(
-        least_apart(&sky, least, &both, &offsets, &[false], &[]),
-        Ok(vec![1400])
+        least_apart(&sky, least, &both, &offsets, &[false], &[], &[]),
+        Ok((vec![1400], Vec::new()))
     );
 }
 
@@ -1927,8 +1925,11 @@ fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
     assert_eq!(folded, [0, 440, 1040]);
     // The least of each gap is as placed: the pinned gap's is its own, and
     // every sum of them holds the bound.
-    let least = least_apart(&tech, least_rows, &built, &placed, &[], &[]).expect("the least");
+    let (least, bounds) =
+        least_apart(&tech, least_rows, &built, &placed, &[], &[], &[]).expect("the least");
     assert_eq!(least, [600, 440]);
+    // A row of cells' bounds are the gaps as placed, none given whole.
+    assert_eq!(bounds, []);
     assert!(least[0] + least[1] - 440 >= space);
     // Placed again at the least, the narrowest that a lowering's pass may
     // choose, the rows stand where those gaps put them, no row moved up
@@ -1944,8 +1945,8 @@ fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
     // for, whatever their places.
     assert!(!beyond_neighbours(&built[..2]));
     assert_eq!(
-        least_apart(&tech, least_rows, &built[..2], &[0, 700], &[], &[]),
-        Ok(vec![440])
+        least_apart(&tech, least_rows, &built[..2], &[0, 700], &[], &[], &[]),
+        Ok((vec![440], Vec::new()))
     );
 }
 
@@ -2020,18 +2021,6 @@ fn apart(offsets: &[i64]) -> Vec<i64> {
     offsets.windows(2).map(|w| w[1] - w[0]).collect()
 }
 
-/// The gaps between the envelopes of `built`'s rows where each stands
-/// `least` above the one below it, as a lowering takes them, bottom up.
-fn gaps_at(built: &[Stacked], least: &[i64]) -> Vec<i64> {
-    least
-        .iter()
-        .enumerate()
-        .map(|(k, l)| {
-            l - top(of(&built[k])).expect("a top") + bottom(of(&built[k + 1])).expect("a bottom")
-        })
-        .collect()
-}
-
 #[test]
 fn two_capacitors_keep_their_rules_across_a_thin_row_between_them() {
     // Two MIM capacitors one above the other, a substrate tie 0.3 um tall
@@ -2080,14 +2069,17 @@ fn two_capacitors_keep_their_rules_across_a_thin_row_between_them() {
 }
 
 #[test]
-fn a_bound_beyond_a_passive_rows_neighbour_holds_where_the_lowering_moves_the_rows() {
+fn a_bound_beyond_a_passive_rows_neighbour_is_given_whole_with_the_neighbours_leasts() {
     // The two capacitors across the tie above, of one `exclude_fill` where
     // the PDK draws a fill exclusion. The bound between them, which no
     // neighbour's gap holds, bounds the sum of the two gaps: with no gap
-    // asked for it is folded into the upper gap; with the lower gap stated
-    // 2 um wide the upper stands on the tie, which holds it. Each least is
-    // as placed, so that the stated gap's lowering may not narrow the upper
-    // gap to the folded one's charge, and every sum holds the bound.
+    // asked for, the stacking folds it into the upper gap; with the lower
+    // gap stated 2 um wide the upper stands on the tie, which holds it.
+    // Either way each least is as the neighbours alone place the rows, the
+    // tie on the lower capacitor and the upper on the tie, and the bound is
+    // given whole, between the two capacitors' offsets, which the lowering
+    // keeps, so that the gaps may trade where their sum holds it: no gap
+    // takes the whole bound where a statement holds two gaps equal.
     for pdk in PDKS {
         let tech = tech(pdk);
         let least_rows = LeastRows::default();
@@ -2102,36 +2094,53 @@ fn a_bound_beyond_a_passive_rows_neighbour_holds_where_the_lowering_moves_the_ro
             grouped(&tech, &built[1..], &[0], &groups[1..])[1],
             "{pdk}"
         );
-        let least =
-            least_apart(&tech, least_rows, &built, &placed, &[], &groups).expect("the least");
-        assert_eq!(least, apart(&placed), "{pdk}");
-        assert!(least[1] < apart(&folded)[1], "{pdk}: {least:?} {folded:?}");
-        assert!(
-            least[0] + least[1] - 3200 >= plates_apart(&tech, true),
-            "{pdk}"
-        );
-        // Placed again at the least, the rows stand where those gaps put
-        // them; and with no gap asked for, the least is the gaps as folded.
+        let alone = vec![
+            grouped(&tech, &built[..2], &[0], &groups[..2])[1],
+            grouped(&tech, &built[1..], &[0], &groups[1..])[1],
+        ];
+        // The bound: the lower capacitor's top, 3.2 um, and the plates'
+        // space, the upper's bottom at 0, on the grid, as folded.
+        let bound = Bound {
+            lower: 0,
+            upper: 2,
+            least: folded[2],
+        };
+        assert_eq!(folded[2] - 3200, plates_apart(&tech, true), "{pdk}");
+        assert!(alone[0] + alone[1] < bound.least, "{pdk}: {alone:?}");
+        for at in [&placed, &folded] {
+            assert_eq!(
+                least_apart(&tech, least_rows, &built, at, &[], &groups, &[]),
+                Ok((alone.clone(), vec![bound])),
+                "{pdk}"
+            );
+        }
+        // Every bound that the passive rows keep beyond their neighbours,
+        // whatever their places, which `least_apart` gives where the leasts
+        // don't hold it.
         assert_eq!(
-            grouped(&tech, &built, &gaps_at(&built, &least), &groups),
-            placed,
+            passive_bounds(&tech, &built, &groups),
+            Ok(vec![bound]),
             "{pdk}"
         );
-        assert_eq!(
-            least_apart(&tech, least_rows, &built, &folded, &[], &groups),
-            Ok(apart(&folded)),
-            "{pdk}"
-        );
+        // Placed again at gaps that split the bound between the two, the
+        // narrowest that a lowering's pass may choose under a statement
+        // that holds them equal, the rows stand where those gaps put them,
+        // and the bound holds: it raises no row.
+        let half = (bound.least - 3200 - 300) / 2;
+        let split = tech.snap_up(half).expect("on the grid");
+        let again = grouped(&tech, &built, &[split, split], &groups);
+        assert_eq!(again, [0, 3200 + split, 3500 + 2 * split], "{pdk}");
+        assert!(again[2] >= bound.least, "{pdk}");
         // A tie taller than the plates' space holds the bound by the
         // neighbours' gaps alone, wherever the gaps widen: each least is
-        // then as with no gap asked for, as before, not as placed.
+        // then as with no gap asked for, as before, and no bound is given.
         let tall = [mim(&tech), tie(3000), mim(&tech)];
         let least_alone = apart(&grouped(&tech, &tall, &[0, 0], &groups));
         let placed = grouped(&tech, &tall, &[500, 0], &groups);
         assert_ne!(apart(&placed), least_alone, "{pdk}");
         assert_eq!(
-            least_apart(&tech, least_rows, &tall, &placed, &[], &groups),
-            Ok(least_alone),
+            least_apart(&tech, least_rows, &tall, &placed, &[], &groups, &[]),
+            Ok((least_alone, Vec::new())),
             "{pdk}"
         );
     }
@@ -2156,8 +2165,16 @@ fn a_bound_that_the_grid_already_holds_raises_no_row() {
         let placed = grouped(&tech, &built, &[2000, 0], &groups);
         assert_ne!(apart(&placed), apart(&alone), "{pdk}");
         assert_eq!(
-            least_apart(&tech, LeastRows::default(), &built, &placed, &[], &groups),
-            Ok(apart(&alone)),
+            least_apart(
+                &tech,
+                LeastRows::default(),
+                &built,
+                &placed,
+                &[],
+                &groups,
+                &[]
+            ),
+            Ok((apart(&alone), Vec::new())),
             "{pdk}"
         );
     }
@@ -2185,8 +2202,8 @@ fn a_resistor_keeps_its_clearance_from_a_capacitor_across_a_tie_by_the_tie_alone
             let placed = grouped(&tech, &built, &[1000, 0], &[]);
             assert_ne!(apart(&placed), apart(&found), "{pdk}");
             assert_eq!(
-                least_apart(&tech, LeastRows::default(), &built, &placed, &[], &[]),
-                Ok(apart(&found)),
+                least_apart(&tech, LeastRows::default(), &built, &placed, &[], &[], &[]),
+                Ok((apart(&found), Vec::new())),
                 "{pdk}"
             );
         }
@@ -2214,17 +2231,35 @@ fn three_passive_rows_keep_a_fill_exclusions_space_across_the_middle() {
             let held = neighbours(&groups);
             assert_eq!(held - 3200, 400 + 2 * 700, "{pdk}");
             // The lower gap stated 1 um wide, more than the resistor's
-            // clearance asks: each least as placed where the bound raised
-            // the upper capacitor, else as with no gap asked for.
+            // clearance asks: where the bound raised the upper capacitor,
+            // each least as the neighbours alone place the rows and the
+            // bound given whole; else each as with no gap asked for.
             let placed = grouped(&tech, &built, &[1000, 0], &groups);
             assert_ne!(apart(&placed), apart(&found), "{pdk}");
-            let least = least_apart(&tech, LeastRows::default(), &built, &placed, &[], &groups);
+            let least = least_apart(
+                &tech,
+                LeastRows::default(),
+                &built,
+                &placed,
+                &[],
+                &groups,
+                &[],
+            );
             if plates_apart(&tech, merged) > held - 3200 {
                 assert_eq!(found[2] - 3200, plates_apart(&tech, merged), "{pdk}");
-                assert_eq!(least, Ok(apart(&placed)), "{pdk}");
+                let alone = vec![
+                    grouped(&tech, &built[..2], &[0], &groups[..2])[1],
+                    grouped(&tech, &built[1..], &[0], &groups[1..])[1],
+                ];
+                let bound = Bound {
+                    lower: 0,
+                    upper: 2,
+                    least: found[2],
+                };
+                assert_eq!(least, Ok((alone, vec![bound])), "{pdk}");
             } else {
                 assert_eq!(found[2], held, "{pdk}");
-                assert_eq!(least, Ok(apart(&found)), "{pdk}");
+                assert_eq!(least, Ok((apart(&found), Vec::new())), "{pdk}");
             }
         }
     }
@@ -2404,5 +2439,228 @@ fn a_row_reaching_past_64_bits_is_refused() {
             past,
             "{name}"
         );
+    }
+}
+
+/// The gaps of `stated`, by gap, bottom up, as the stacking takes them: each
+/// one's length in nm, pinned or at least.
+fn lengths(stated: &[Gap]) -> Vec<i64> {
+    stated
+        .iter()
+        .map(|g| match g {
+            Gap::Pinned(nm) | Gap::AtLeast(nm) => *nm,
+        })
+        .collect()
+}
+
+/// That the rows of `built` as placed at the gaps `stated` (by gap, bottom
+/// up) are a point of every floor and bound that [`least_apart`] gives the
+/// lowering of them, `groups` their `exclude_fill` groups, where a passive
+/// row's bound beyond its neighbour raises a row with no gap stated: each
+/// gap at least its least, and at least its stated length, and each bound
+/// held; and what it gives. Where none raises a row, the leasts are as they
+/// were before passive rows' bounds were the lowering's, as placement places
+/// the rows with no gap stated, which this change leaves alone.
+fn held_as_placed(
+    tech: &Tech,
+    built: &[Stacked],
+    stated: &[Gap],
+    groups: &[Option<usize>],
+) -> (Vec<i64>, Vec<i64>, Vec<Bound>) {
+    let placed = grouped(tech, built, &lengths(stated), groups);
+    let (least, bounds) = least_apart(
+        tech,
+        LeastRows::default(),
+        built,
+        &placed,
+        &[],
+        groups,
+        stated,
+    )
+    .expect("the least");
+    let gaps = apart(&placed);
+    let zeros = vec![0; gaps.len()];
+    let raised = super::stacked(tech, LeastRows::default(), built, &zeros, &[], groups, true)
+        .expect("stacked")
+        .beyond;
+    if !raised {
+        assert_eq!(bounds, [], "{stated:?}");
+        return (placed, least, bounds);
+    }
+    for (k, (&gap, &least)) in gaps.iter().zip(&least).enumerate() {
+        assert!(
+            gap >= least,
+            "gap {k}: {gap} below its least {least}: {gaps:?} {stated:?}"
+        );
+        if let Gap::AtLeast(nm) = stated[k] {
+            let floor = top(of(&built[k])).unwrap() + nm - bottom(of(&built[k + 1])).unwrap();
+            assert!(gap >= floor, "gap {k}: {gap} below its stated {floor}");
+        }
+    }
+    for b in &bounds {
+        assert!(
+            placed[b.upper] - placed[b.lower] >= b.least,
+            "{b:?}: {placed:?}"
+        );
+    }
+    (placed, least, bounds)
+}
+
+/// A stack, its gaps as stated, by gap, bottom up, and its rows'
+/// `exclude_fill` groups.
+type Case = (Vec<Stacked>, Vec<Gap>, Vec<Option<usize>>);
+
+#[test]
+fn the_rows_as_placed_hold_every_floor_and_bound_that_the_lowering_takes() {
+    // Stacks of passive rows, taps, rows in wells, stated gaps and pinned
+    // ones: whatever the placement accepted, the floors and the bounds that
+    // the lowering takes of it admit, so that a layout that draws where the
+    // lowering keeps each gap as placed draws where it keeps the bounds.
+    let pmos = |h: i64| Stacked::Row(bare("pmos", r(-2000, 0, 2000, h)));
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let cases: Vec<Case> = vec![
+            (
+                vec![mim(&tech), tie(300), mim(&tech)],
+                vec![Gap::AtLeast(0), Gap::AtLeast(0)],
+                vec![Some(0), None, Some(0)],
+            ),
+            (
+                vec![mim(&tech), tie(300), mim(&tech)],
+                vec![Gap::AtLeast(2000), Gap::AtLeast(0)],
+                vec![Some(0), None, Some(0)],
+            ),
+            (
+                vec![mim(&tech), tie(300), mim(&tech)],
+                vec![Gap::Pinned(0), Gap::AtLeast(300)],
+                vec![],
+            ),
+            (
+                vec![mim(&tech), tie(300), mim(&tech)],
+                vec![Gap::Pinned(200), Gap::Pinned(200)],
+                vec![Some(0), None, Some(0)],
+            ),
+            (
+                vec![mim(&tech), thin_resistor(), mim(&tech)],
+                vec![Gap::AtLeast(1000), Gap::AtLeast(0)],
+                vec![],
+            ),
+            (
+                vec![mim(&tech), pmos(1000), tie(300), pmos(1000), mim(&tech)],
+                vec![Gap::AtLeast(0); 4],
+                vec![],
+            ),
+            (
+                vec![mim(&tech), pmos(1000), tie(300), pmos(1000), mim(&tech)],
+                vec![
+                    Gap::AtLeast(0),
+                    Gap::AtLeast(5500),
+                    Gap::Pinned(500),
+                    Gap::AtLeast(0),
+                ],
+                vec![],
+            ),
+            (
+                vec![mim(&tech), pmos(1000), tie(300), pmos(1000), mim(&tech)],
+                vec![
+                    Gap::Pinned(0),
+                    Gap::AtLeast(2500),
+                    Gap::AtLeast(0),
+                    Gap::Pinned(0),
+                ],
+                vec![],
+            ),
+        ];
+        for (built, stated, groups) in &cases {
+            held_as_placed(&tech, built, stated, groups);
+        }
+    }
+}
+
+#[test]
+fn a_well_folded_beyond_a_tie_keeps_each_gap_as_placed() {
+    // The review's case: two rows in wells across a substrate tie, between
+    // two capacitors, the gap below the tie stated 5.5 um and the one above
+    // it pinned at 0.5 um. With no gap stated, the stacking keeps the upper
+    // well its space from the lower's beyond the tie, which it folds into
+    // the gap above the tie; as placed the stated gap below holds it. A least
+    // of the gap above with the fold would ask the pinned gap for more than
+    // it stands, which the lowering's discovery then held against the pin:
+    // so each gap is as placed, and no bound is given, as before passive
+    // rows' bounds were the lowering's.
+    let tech = tech("gf180mcuD");
+    let pmos = |h: i64| Stacked::Row(bare("pmos", r(-2000, 0, 2000, h)));
+    let built = [mim(&tech), pmos(1000), tie(300), pmos(1000), mim(&tech)];
+    let stated = [
+        Gap::AtLeast(0),
+        Gap::AtLeast(5500),
+        Gap::Pinned(500),
+        Gap::AtLeast(0),
+    ];
+    let gaps = vec![0; 4];
+    let with_well = super::stacked(&tech, LeastRows::default(), &built, &gaps, &[], &[], false)
+        .expect("stacked");
+    // The fold: the upper well raised above where the tie alone puts it.
+    let tie_alone = grouped(&tech, &built[2..4], &[0], &[])[1];
+    assert!(
+        with_well.offsets[3] - with_well.offsets[2] > tie_alone,
+        "{:?} {tie_alone}",
+        with_well.offsets
+    );
+    let (placed, least, bounds) = held_as_placed(&tech, &built, &stated, &[]);
+    assert_eq!(least, apart(&placed));
+    assert_eq!(bounds, []);
+}
+
+#[test]
+fn bounds_that_the_stated_gaps_hold_are_given_only_beside_one_that_they_dont() {
+    // The two capacitors across the tie, the gap below the tie stated wide
+    // enough that, with the gap above at its least, the plates stand their
+    // space apart: the floors after the lowering's discovery hold the bound,
+    // so none is given, and each gap's least is as placed, as before, which
+    // the discovery, holding the leasts alone, keeps then too. With the gap
+    // stated narrower, the bound is given, beside the neighbours' leasts.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let built = [mim(&tech), tie(300), mim(&tech)];
+        let groups = [Some(0), None, Some(0)];
+        let (placed, least, bounds) = held_as_placed(
+            &tech,
+            &built,
+            &[Gap::AtLeast(2000), Gap::AtLeast(0)],
+            &groups,
+        );
+        assert_eq!((least, bounds), (apart(&placed), Vec::new()), "{pdk}");
+        let (placed, least, bounds) = held_as_placed(
+            &tech,
+            &built,
+            &[Gap::AtLeast(100), Gap::AtLeast(0)],
+            &groups,
+        );
+        assert_eq!(bounds.len(), 1, "{pdk}");
+        assert_ne!(least, apart(&placed), "{pdk}");
+        // Pinned, as placed: the free gap above may still narrow.
+        let (_, _, bounds) =
+            held_as_placed(&tech, &built, &[Gap::Pinned(100), Gap::AtLeast(0)], &groups);
+        assert_eq!(bounds.len(), 1, "{pdk}");
+        let (placed, least, bounds) =
+            held_as_placed(&tech, &built, &[Gap::Pinned(100), Gap::Pinned(0)], &groups);
+        assert_eq!((least, bounds), (apart(&placed), Vec::new()), "{pdk}");
+        // Three capacitors, a tie between each two: the lower bound held by
+        // the stated gap below its tie, the upper not. Both are given, as
+        // the discovery holds the leasts alone, which hold neither; the
+        // lowering gives the held one no level of its preference.
+        let three = [mim(&tech), tie(300), mim(&tech), tie(300), mim(&tech)];
+        let groups = [Some(0), None, Some(0), None, Some(0)];
+        let stated = [
+            Gap::AtLeast(2000),
+            Gap::AtLeast(0),
+            Gap::AtLeast(0),
+            Gap::AtLeast(0),
+        ];
+        let (placed, least, bounds) = held_as_placed(&tech, &three, &stated, &groups);
+        let spans: Vec<(usize, usize)> = bounds.iter().map(|b| (b.lower, b.upper)).collect();
+        assert_eq!(spans, [(0, 2), (2, 4)], "{pdk}");
+        assert_ne!(least, apart(&placed), "{pdk}");
     }
 }
