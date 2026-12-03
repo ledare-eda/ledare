@@ -17,7 +17,7 @@ mod network_goldens;
 use std::collections::HashSet;
 
 use em_network::measuring::{Drawn, Holder, Units, conductances};
-use em_network::{Amount, Axis, Cell, Cut, Network, Section};
+use em_network::{Amount, Axis, Cell, Cut, Network, Section, Span};
 use geometry::Rect;
 use network_cells::{MA, Sketch, centered, rect, refused, tech};
 use tech::{Resistances, Tech};
@@ -176,35 +176,40 @@ fn what_it_refuses() {
 }
 
 /// Two 1.5 um wires that overlap 0.3 um by 0.3 um at a corner: the metal
-/// narrows to 0.42 um across the overlap's diagonal, which no
-/// cross-section crosses, so the check refuses it. Overlapping 1.2 um by
-/// 1.2 um, the diagonal is wider than either wire; overlapping across one's
-/// whole width, the union has no such corners (network_test.py's
-/// `test_a_narrow_corner_overlap_is_refused`).
+/// narrows to 0.424 um across the overlap's diagonal, which gets its own
+/// diagonal cross-section; overlapping 1.2 um by 1.2 um, the diagonal is
+/// wider than either wire, and overlapping across one's whole width leaves
+/// no opposing concave corners, so neither adds a diagonal cross-section.
 #[test]
-fn a_narrow_corner_overlap_is_refused() {
+fn a_narrow_corner_overlap_is_measured() {
     let tech = tech();
     let a = rect(0, 0, 10000, 1500);
-    for (b, is_refused) in [
-        (rect(9700, 1200, 11200, 11200), true),
-        (rect(8800, 300, 10300, 10300), false),
-        (rect(8500, 0, 10000, 10000), false),
-        (rect(9700, 1200, 10000, 11200), false),
+    for (b, expected_diagonal) in [
+        (
+            rect(9700, 1200, 11200, 11200),
+            Some(Span::Diagonal {
+                x0: 9700,
+                y0: 1500,
+                x1: 10000,
+                y1: 1200,
+            }),
+        ),
+        (rect(8800, 300, 10300, 10300), None),
+        (rect(8500, 0, 10000, 10000), None),
+        (rect(9700, 1200, 10000, 11200), None),
     ] {
         let sketch = Sketch::wired(&[a, b], &[rect(b.x0, b.y1 - 1000, b.x1, b.y1)]);
-        let found = sketch.networks(&tech);
-        if is_refused {
-            let words = refused(found);
-            assert!(
-                words.contains(
-                    "a's m1 shapes (0, 0)-(10, 1.5) um and (9.7, 1.2)-(11.2, 11.2) um \
-                     overlap only at a corner, over (9.7, 1.2)-(10, 1.5) um, where the \
-                     metal narrows to 0.424 um"
-                ),
-                "{words}"
-            );
-        } else {
-            found.unwrap_or_else(|e| panic!("{b:?}: {e:?}"));
+        let built = sketch
+            .networks(&tech)
+            .unwrap_or_else(|e| panic!("{b:?}: {e:?}"));
+        let net = built.iter().find(|n| n.net == "a").expect("net a");
+        let diagonals: Vec<Span> = (net.sections.iter())
+            .filter(|s| s.layer == "m1" && matches!(s.span, Span::Diagonal { .. }))
+            .map(|s| s.span)
+            .collect();
+        match expected_diagonal {
+            Some(expected) => assert_eq!(diagonals, vec![expected], "{b:?}"),
+            None => assert!(diagonals.is_empty(), "{b:?}: {diagonals:?}"),
         }
     }
 }
@@ -232,8 +237,12 @@ fn who_holds_a_cross_section_and_a_cut() {
     let cell = sketch.cell(&tech, &[]).expect("the cell");
     let drawn = Drawn::of(&network, &cell, &held);
     let by_place: Vec<(f64, Holder)> = (network.sections.iter())
-        .filter(|s| s.layer == "m1" && s.axis == Axis::X)
-        .map(|s| (s.at, drawn.holder(s)))
+        .filter_map(|s| match s.span {
+            Span::Axis {
+                axis: Axis::X, at, ..
+            } if s.layer == "m1" => Some((at, drawn.holder(s))),
+            _ => None,
+        })
         .collect();
     assert!(!by_place.is_empty());
     for (at, holder) in &by_place {
@@ -269,17 +278,28 @@ fn a_cross_section() {
     }
     let section = |axis, at, low, high| Section {
         layer: "m1".to_string(),
-        axis,
-        at,
-        low,
-        high,
+        span: Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        },
     };
     let across = section(Axis::X, 500.0, 0.0, 200.0);
     let along = section(Axis::Y, 100.0, 0.0, 1000.0);
+    let diagonal = Section {
+        layer: "m1".to_string(),
+        span: Span::Diagonal {
+            x0: 400,
+            y0: 200,
+            x1: 600,
+            y1: 100,
+        },
+    };
     let network = Network {
         net: "a".to_string(),
         shapes: vec![("m1".to_string(), vec![0, 1, 2, 3])],
-        sections: vec![across.clone(), along.clone()],
+        sections: vec![across.clone(), along.clone(), diagonal.clone()],
         ..Default::default()
     };
     let cell = Cell {
@@ -288,11 +308,16 @@ fn a_cross_section() {
     };
     let drawn = Drawn::of(&network, &cell, &[]);
     // The figure per um of a span 200 nm long: its current over 0.2 um.
-    assert_eq!(Units::of(&network).per_section[0], 1e6 / 200.0);
+    let units = Units::of(&network);
+    assert_eq!(units.per_section[0], 1e6 / 200.0);
+    assert!(almost(units.per_section[2], 1e6 / (200.0_f64.hypot(100.0))));
     assert_eq!(drawn.crossed(&across), [rects[0], rects[1]]);
     let crossed = drawn.crossed(&along);
     assert!(crossed.contains(&rects[0]), "{crossed:?}");
     assert!(!crossed.contains(&rects[3]), "{crossed:?}");
+    // Diagonal (400, 200)-(600, 100) runs inside rects[0] and rects[1], touches
+    // rects[2] and rects[3] only at endpoint (400, 200).
+    assert_eq!(drawn.crossed(&diagonal), [rects[0], rects[1]]);
 }
 
 /// An array of cuts is a resistor of its cut's resistance over its cuts, a
@@ -384,15 +409,21 @@ fn each_piece_is_meshed_on_its_own_edges() {
         }
         let mut found: Vec<(bool, f64, f64, f64)> = (sketch.network(&tech, "a").sections)
             .into_iter()
-            .filter(|s| {
-                // The span's middle's y.
-                let y = match s.axis {
-                    Axis::X => (s.low + s.high) / 2.0,
-                    Axis::Y => s.at,
-                };
-                wire.y0 as f64 <= y && y <= wire.y1 as f64
+            .filter_map(|s| {
+                let (_, y) = s.middle();
+                if !(wire.y0 as f64 <= y && y <= wire.y1 as f64) {
+                    return None;
+                }
+                match s.span {
+                    Span::Axis {
+                        axis,
+                        at,
+                        low,
+                        high,
+                    } => Some((axis == Axis::X, at, low, high)),
+                    Span::Diagonal { .. } => None,
+                }
             })
-            .map(|s| (s.axis == Axis::X, s.at, s.low, s.high))
             .collect();
         found.sort_by(|a, b| a.partial_cmp(b).expect("no NaN"));
         found

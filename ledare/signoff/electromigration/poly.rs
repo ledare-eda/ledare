@@ -39,7 +39,9 @@ use em_network::measuring::{
     matrix, product, rested, tied, unbalanced, wires,
 };
 use em_network::worst::{Names, over};
-use em_network::{Cell, Exit, Network, Raised, Rules, Stopped, each_network};
+use em_network::{
+    Cell, Exit, LayerSections, Network, Raised, Rules, Stopped, each_network_with_sections,
+};
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
 
@@ -160,18 +162,32 @@ pub fn measure_poly_entering(
         .map(|s| s.net.to_string())
         .collect();
     let mut built: Vec<Network> = Vec::new();
-    each_network(cell, rules, size, aspect, Some(&on_poly), |n| {
-        // Each of the network's shapes' holders, as network.py's
-        // `_network_of` looked them up of `held`, its cuts' first: an
-        // IndexError of a shape past its end.
-        let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
-            .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
-        if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
-            return Err(Raised::Index("list index out of range".to_string()));
-        }
-        built.push(n);
-        Ok(())
-    })
+    // Build cross-sections only on `poly` (leaving metal layers as resistor
+    // graphs for the solve) and preserve every visible poly diagonal without
+    // current-density pruning so `narrow_poly` retains all diagonal boundary
+    // potential samples.
+    let poly_sections = HashMap::from([(POLY.to_string(), LayerSections::KeepAllDiagonals)]);
+    each_network_with_sections(
+        cell,
+        rules,
+        size,
+        aspect,
+        Some(&on_poly),
+        LayerSections::None,
+        Some(&poly_sections),
+        |n| {
+            // Each of the network's shapes' holders, as network.py's
+            // `_network_of` looked them up of `held`, its cuts' first: an
+            // IndexError of a shape past its end.
+            let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
+                .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
+            if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
+                return Err(Raised::Index("list index out of range".to_string()));
+            }
+            built.push(n);
+            Ok(())
+        },
+    )
     .map_err(|stopped| match stopped {
         Stopped::Raised(raised) | Stopped::Sink(raised) => raised,
     })?;
@@ -384,7 +400,7 @@ impl Net<'_> {
             let carrying: Vec<usize> = (group.iter().copied())
                 .filter(|&k| {
                     let s = &network.sections[k];
-                    section.key[k] >= 0.0 && section.value[k] * (s.high - s.low) / 1e6 >= FLOOR
+                    section.key[k] >= 0.0 && section.value[k] * s.length() / 1e6 >= FLOOR
                 })
                 .collect();
             let Some(&start) = carrying.first() else {
@@ -405,11 +421,7 @@ impl Net<'_> {
             let (at, resistances, exit) = by
                 .get(named_by as usize)
                 .ok_or_else(|| Raised::Index("list index out of range".to_string()))?;
-            let along = (s.low + s.high) / 2.0;
-            let (x, y) = match s.axis {
-                em_network::Axis::X => (s.at, along),
-                em_network::Axis::Y => (along, s.at),
-            };
+            let (x, y) = s.middle();
             let (instance, instance_net) = drawn.holder(s);
             let drop_mv = python_max(drops.most[i], 0.0);
             let mut dropped = drops.by[i].clone();
@@ -422,7 +434,7 @@ impl Net<'_> {
                 dropped = Some(drops.namings[found.by as usize].clone());
             }
             let narrowest = (group.iter())
-                .map(|&j| network.sections[j].high - network.sections[j].low)
+                .map(|&j| network.sections[j].length())
                 // Python's `min`: the first stays unless a later is less.
                 .fold(None, |least: Option<f64>, l| match least {
                     Some(m) if l < m => Some(l),
@@ -434,7 +446,7 @@ impl Net<'_> {
             runs.push(Run {
                 net: network.net.clone(),
                 ma_per_um,
-                width_um: (s.high - s.low) / 1000.0,
+                width_um: s.length() / 1000.0,
                 narrowest_um: narrowest / 1000.0,
                 x_um: x / 1000.0,
                 y_um: y / 1000.0,
@@ -591,19 +603,26 @@ fn carried(into: &[Vec<f64>], j: usize) -> f64 {
 
 /// For each of `ks`, cross-sections of `network`, a row that averages the
 /// potentials of the cells on one side of the faces that it crosses, and
-/// one of those on the other (each face's `a` and `b`, as every face of a
-/// cross-section crosses it the same way), as SciPy's CSR of poly.py's
-/// triplets stored them (poly.py's `_averaging`): of a run, the spread
-/// along it of each side's potential, the cells at its ends among them, is
-/// its drop between its ends. A cross-section of no face is Python's
-/// ZeroDivisionError.
+/// one of those on the other (each face's `a` and `b`, flipped where the
+/// face's sign is negative), as SciPy's CSR of poly.py's triplets stored them
+/// (poly.py's `_averaging`): of a run, the spread along it of each side's
+/// potential, the cells at its ends among them, is its drop between its ends.
+/// For a diagonal cross-section whose `section_ends` are recorded on `network`,
+/// uses its fixed physical overlap-box boundary averages so the drop across a
+/// diagonal-only run stays invariant under mesh refinement.
+/// A cross-section of no face is Python's ZeroDivisionError.
 fn averaging(network: &Network, ks: &[usize]) -> Result<(Vec<Row>, Vec<Row>), Raised> {
-    // Each cross-section's faces, as the crossing's CSR rows hold them,
+    // Each cross-section's signed faces, as the crossing's CSR rows hold them,
     // sorted and each once.
-    let mut faces: Vec<Vec<usize>> = vec![Vec::new(); network.sections.len()];
-    for (&row, &column) in network.rows.iter().zip(&network.columns) {
-        faces[row as usize].push(column as usize);
+    let mut faces: Vec<Vec<(usize, i8)>> = vec![Vec::new(); network.sections.len()];
+    for (idx, (&row, &column)) in network.rows.iter().zip(&network.columns).enumerate() {
+        faces[row as usize].push((column as usize, network.sign(idx)));
     }
+    let ends_by_section: HashMap<usize, &em_network::SectionEnds> = network
+        .section_ends
+        .iter()
+        .map(|e| (e.section, e))
+        .collect();
     let cuts = network.cuts.len();
     let (mut low, mut high) = (Vec::with_capacity(ks.len()), Vec::with_capacity(ks.len()));
     for &k in ks {
@@ -613,17 +632,37 @@ fn averaging(network: &Network, ks: &[usize]) -> Result<(Vec<Row>, Vec<Row>), Ra
         if crossed.is_empty() {
             return Err(Raised::ZeroDivision("division by zero".to_string()));
         }
+        if let Some(ends) = ends_by_section.get(&k)
+            && !ends.low.is_empty()
+            && !ends.high.is_empty()
+        {
+            low.push(measuring::csr_row(
+                ends.low.iter().map(|&(n, w)| (n as usize, w)).collect(),
+            ));
+            high.push(measuring::csr_row(
+                ends.high.iter().map(|&(n, w)| (n as usize, w)).collect(),
+            ));
+            continue;
+        }
         let share = 1.0 / crossed.len() as f64;
-        let side = |ends: &[i64]| -> Row {
+        let side = |is_high: bool| -> Row {
             measuring::csr_row(
                 crossed
                     .iter()
-                    .map(|&f| (ends[cuts + f] as usize, share))
+                    .map(|&(f, sign)| {
+                        let use_b = is_high == (sign >= 0);
+                        let node = if use_b {
+                            network.b[cuts + f]
+                        } else {
+                            network.a[cuts + f]
+                        };
+                        (node as usize, share)
+                    })
                     .collect(),
             )
         };
-        low.push(side(&network.a));
-        high.push(side(&network.b));
+        low.push(side(false));
+        high.push(side(true));
     }
     Ok((low, high))
 }

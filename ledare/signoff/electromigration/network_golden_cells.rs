@@ -18,7 +18,7 @@
 use std::fmt::Write;
 
 use em_network::entering::Face;
-use em_network::{Amount, Axis, MESH_ASPECT, MESH_SIZE, Network, Raised};
+use em_network::{Amount, Axis, MESH_ASPECT, MESH_SIZE, Network, Raised, Span};
 use sha2::{Digest, Sha256};
 use tech::Tech;
 
@@ -38,6 +38,7 @@ pub const FIXTURES: &[(&str, Making)] = &[
     ("poly", poly),
     ("pin end", pin_end),
     ("corner", corner),
+    ("corner, rising", corner_rising),
 ];
 
 /// Two pieces of m1 whose cross-sections interleave, the first an L of
@@ -112,11 +113,20 @@ fn pin_end(tech: &Tech) -> Made {
     sketch.built(tech, MESH_SIZE, MESH_ASPECT, false, &[])
 }
 
-/// Two shapes that overlap only at a corner, narrowly.
+/// Two shapes that overlap only at a corner, narrowly (falling diagonal).
 fn corner(tech: &Tech) -> Made {
     let mut sketch = Sketch::default();
     sketch.add("m2", rect(0, 0, 1500, 10000), "n");
     sketch.add("m2", rect(1200, 9700, 11200, 11200), "n");
+    sketch.built(tech, MESH_SIZE, MESH_ASPECT, false, &[])
+}
+
+/// Two shapes that overlap only at a corner, narrowly (rising diagonal,
+/// exercising signed face cuts).
+fn corner_rising(tech: &Tech) -> Made {
+    let mut sketch = Sketch::default();
+    sketch.add("m2", rect(0, 9700, 10000, 11200), "n");
+    sketch.add("m2", rect(9700, 0, 11200, 10000), "n");
     sketch.built(tech, MESH_SIZE, MESH_ASPECT, false, &[])
 }
 
@@ -155,20 +165,45 @@ fn network_lines(n: &Network) -> Vec<String> {
         ));
     }
     for s in &n.sections {
-        let axis = match s.axis {
-            Axis::X => "x",
-            Axis::Y => "y",
-        };
-        lines.push(format!(
-            "section {} {axis} {} {} {}",
-            s.layer,
-            bits(s.at),
-            bits(s.low),
-            bits(s.high)
-        ));
+        match s.span {
+            Span::Axis {
+                axis,
+                at,
+                low,
+                high,
+            } => {
+                let axis = match axis {
+                    Axis::X => "x",
+                    Axis::Y => "y",
+                };
+                lines.push(format!(
+                    "section {} {axis} {} {} {}",
+                    s.layer,
+                    bits(at),
+                    bits(low),
+                    bits(high)
+                ));
+            }
+            Span::Diagonal { x0, y0, x1, y1 } => {
+                lines.push(format!("section {} d {x0} {y0} {x1} {y1}", s.layer));
+            }
+        }
     }
     lines.push(format!("rows {:?}", n.rows));
     lines.push(format!("columns {:?}", n.columns));
+    if n.signs.iter().any(|&s| s != 1) {
+        lines.push(format!("signs {:?}", n.signs));
+    }
+    for e in &n.section_ends {
+        let mut line = format!("ends {}", e.section);
+        for &(node, w) in &e.low {
+            let _ = write!(line, " l:{node}:{}", bits(w));
+        }
+        for &(node, w) in &e.high {
+            let _ = write!(line, " h:{node}:{}", bits(w));
+        }
+        lines.push(line);
+    }
     for (layer, ks) in &n.shapes {
         lines.push(format!("shapes {layer} {ks:?}"));
     }

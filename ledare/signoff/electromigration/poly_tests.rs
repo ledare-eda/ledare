@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use em_network::{Axis, CutRule, Pin, Section, Shape};
+use em_network::{Axis, CutRule, Pin, Section, Shape, Span};
 use geometry::Rect;
 
 use super::*;
@@ -278,10 +278,12 @@ fn holders_of_fewer_shapes_than_the_cell_s() {
 fn a_cross_section_s_sides() {
     let section = Section {
         layer: POLY.to_string(),
-        axis: Axis::X,
-        at: 0.0,
-        low: 0.0,
-        high: 1.0,
+        span: Span::Axis {
+            axis: Axis::X,
+            at: 0.0,
+            low: 0.0,
+            high: 1.0,
+        },
     };
     let network = Network {
         net: "a".to_string(),
@@ -289,9 +291,10 @@ fn a_cross_section_s_sides() {
         // A cut, then three faces: the first two from one cell.
         a: vec![4, 3, 3, 1],
         b: vec![0, 0, 2, 4],
-        sections: vec![section.clone(), section],
-        rows: vec![0, 0, 0, 0],
-        columns: vec![2, 0, 1, 1],
+        sections: vec![section.clone(), section.clone(), section],
+        rows: vec![0, 0, 0, 0, 2, 2],
+        columns: vec![2, 0, 1, 1, 0, 2],
+        signs: vec![1, 1, 1, 1, 1, -1],
         ..Default::default()
     };
     let network = Network {
@@ -313,6 +316,10 @@ fn a_cross_section_s_sides() {
         averaging(&network, &[1]),
         Err(Raised::ZeroDivision("division by zero".to_string()))
     );
+    // Section 2 has face 0 (+1: a=3 -> b=0) and face 2 (-1: b=4 -> a=1).
+    let (low2, high2) = averaging(&network, &[2]).expect("signed averaged");
+    assert_eq!(low2, vec![vec![(3, 0.5), (4, 0.5)]]);
+    assert_eq!(high2, vec![vec![(0, 0.5), (1, 0.5)]]);
 }
 
 /// NumPy's `max`, `min` and `argmax` of a column: NaN where any is, the
@@ -720,5 +727,286 @@ fn poly_beside_metal_shares_its_current() {
         (dropped.drop_mv - 2.30).abs() <= 0.15 * 2.30,
         "{}",
         dropped.drop_mv
+    );
+}
+
+/// Finding 4 regression: a diagonal-only poly run measures its DC voltage drop
+/// across fixed physical box-boundary ends rather than immediately adjacent
+/// staircase cells, so the reported drop converges on mesh refinement instead
+/// of halving with each halving, keeping the `narrow_poly` verdict consistent.
+#[test]
+fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
+    let mut drawing = Drawing::default();
+    // Two wide 1.5 um poly arms meeting in a 250 x 250 nm corner overlap
+    // (diagonal width = hypot(0.25, 0.25) = 0.3536 um < 1.5 um): a lone
+    // diagonal section forms its own poly run.
+    drawing.add("poly", rect(0, 0, 5000, 1500), "a");
+    drawing.add("poly", rect(4750, 1250, 6250, 6250), "a");
+    // Feed 1 mA into the left arm through a contact on m1 from diffusion.
+    let region = drawing.diffusion(rect(-1500, 250, -500, 1250));
+    drawing.add("m1", rect(-1500, 250, 1000, 1250), "a");
+    drawing.add("contact", rect(200, 400, 800, 1100), "a");
+    // Exit at the far end of the vertical arm through a contact to an m1 pin.
+    drawing.add("contact", rect(5150, 5400, 5850, 6000), "a");
+    drawing.add("m1", rect(4750, 5200, 6250, 6250), "a");
+    drawing.pins.push(rect(4750, 5200, 6250, 6250));
+    let cell = drawing.cell();
+
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let rules = rules_of(&tech, &cell);
+    let sheets = Sheets {
+        typical: 1.0,
+        high: 1.0,
+        low: 1.0,
+    };
+    let expected_w = 0.25_f64.hypot(0.25);
+
+    let mut drops = Vec::new();
+    for size in [1.0, 0.5, 0.25] {
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            &[at_tt("on", &[(region, MA)], &[])],
+            sheets,
+            size,
+            3.0,
+        )
+        .expect("measured");
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let diag = runs
+            .iter()
+            .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
+            .unwrap_or_else(|| panic!("size {size}: no diagonal run in {runs:?}"));
+        assert!((diag.ma() - 1.0).abs() < 1e-4, "size {size}: {diag:?}");
+        drops.push(diag.drop_mv);
+    }
+    // Physical box-boundary drop converges (~0.40 mV at 1 ohm/sq, 1 mA)
+    // instead of halving from 0.514 -> 0.258 -> 0.128 mV as mesh size halves.
+    assert!(
+        drops.iter().all(|&d| (0.35..=0.55).contains(&d)),
+        "{drops:?}"
+    );
+    let r1 = (drops[1] - drops[0]).abs() / drops[1];
+    let r2 = (drops[2] - drops[1]).abs() / drops[2];
+    assert!(r1 < 0.08 && r2 < 0.06, "drops did not converge: {drops:?}");
+    // Verdict against a 1 mV drop threshold stays identical across all three
+    // mesh refinements (below 1 mV at 1 ohm/sq, above 1 mV at 3 ohm/sq).
+    assert!(drops.iter().all(|&d| d < 1.0), "{drops:?}");
+    let high_sheets = Sheets {
+        typical: 3.0,
+        high: 3.0,
+        low: 3.0,
+    };
+    for size in [1.0, 0.5, 0.25] {
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            &[at_tt("on", &[(region, MA)], &[])],
+            high_sheets,
+            size,
+            3.0,
+        )
+        .expect("measured");
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let diag = runs
+            .iter()
+            .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
+            .expect("diagonal run");
+        assert!(diag.drop_mv > 1.0, "size {size}: {}", diag.drop_mv);
+    }
+}
+
+/// Round-4 Finding 1 regression: `measure_poly_entering` must not apply
+/// current-density KCL diagonal pruning to `poly`, because a pruned diagonal
+/// still contributes boundary potential samples to its grouped run's voltage
+/// drop in `narrow_poly`.
+#[test]
+fn poly_voltage_drop_keeps_all_visible_diagonals_without_density_pruning() {
+    let build_cell = |extra_zero_face: bool| -> Cell {
+        let mut faces = vec![
+            em_network::Face {
+                key: 1,
+                plate: 2,
+                layer: "poly".into(),
+                rect: rect(495, 245, 505, 255),
+            },
+            em_network::Face {
+                key: 2,
+                plate: 0,
+                layer: "poly".into(),
+                rect: rect(489, 132, 499, 142),
+            },
+        ];
+        if extra_zero_face {
+            faces.push(em_network::Face {
+                key: 3,
+                plate: 1,
+                layer: "poly".into(),
+                rect: rect(150, 350, 500, 700),
+            });
+        }
+        Cell {
+            shapes: vec![
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(400, 100, 1100, 300),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(100, 350, 500, 700),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(150, 150, 700, 600),
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces,
+        }
+    };
+
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let sheets = Sheets {
+        typical: 5.1,
+        high: 5.1,
+        low: 5.1,
+    };
+    let state = at_tt("on", &[(1, MA), (2, -MA)], &[]);
+    let expected_w = 0.3_f64.hypot(0.15);
+
+    let run_once = |extra_zero_face: bool| -> f64 {
+        let cell = build_cell(extra_zero_face);
+        let rules = rules_of(&tech, &cell);
+        let min_w = rules.min_width_nm["poly"] as f64;
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            std::slice::from_ref(&state),
+            sheets,
+            100.0 / min_w,
+            3.0,
+        )
+        .expect("measured");
+        assert!(problems.is_empty(), "{problems:?}");
+        runs.iter()
+            .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
+            .unwrap_or_else(|| panic!("missing {expected_w} um diagonal run in {runs:?}"))
+            .drop_mv
+    };
+
+    let bare_drop = run_once(false);
+    let ctrl_drop = run_once(true);
+    assert!(
+        bare_drop > 1.0,
+        "expected > 1.0 mV drop with diagonal (150,350)-(500,600) retained, got {bare_drop}"
+    );
+    assert!(
+        (bare_drop - ctrl_drop).abs() < 1e-9,
+        "bare ({bare_drop}) and zero-current-face control ({ctrl_drop}) must match"
+    );
+}
+
+/// Round-5 Finding 1 regression: an unmeasurable metal diagonal on the same net
+/// (e.g. an `m1` pin whose opposite-side exits share a mesh node across an `m1`
+/// diagonal) must not block `measure_poly_entering`, because both poly checks
+/// only read poly cross-sections while using metal solely for the resistor graph.
+#[test]
+fn unmeasurable_metal_diagonal_does_not_block_poly_checks() {
+    let build_cell = |pin_rect: Rect| -> Cell {
+        Cell {
+            shapes: vec![
+                em_network::Shape {
+                    layer: "m1".into(),
+                    rect: rect(0, 0, 1800, 230),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "m1".into(),
+                    rect: rect(1600, 90, 3400, 320),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "m1".into(),
+                    rect: rect(100, -85, 500, 315),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "contact".into(),
+                    rect: rect(190, 5, 410, 225),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(100, -1100, 500, 315),
+                    net: "a".into(),
+                },
+            ],
+            pins: vec![em_network::Pin {
+                net: "a".into(),
+                layer: "m1".into(),
+                rect: pin_rect,
+            }],
+            faces: vec![
+                em_network::Face {
+                    key: 1,
+                    plate: 4,
+                    layer: "poly".into(),
+                    rect: rect(200, -1000, 400, -950),
+                },
+                em_network::Face {
+                    key: 2,
+                    plate: 4,
+                    layer: "poly".into(),
+                    rect: rect(200, 100, 400, 150),
+                },
+            ],
+        }
+    };
+
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let sheets = Sheets {
+        typical: 5.1,
+        high: 5.1,
+        low: 5.1,
+    };
+    let state = at_tt("on", &[(1, MA), (2, -MA)], &[]);
+
+    let run_once = |pin_rect: Rect| -> f64 {
+        let cell = build_cell(pin_rect);
+        let rules = rules_of(&tech, &cell);
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            std::slice::from_ref(&state),
+            sheets,
+            1.0,
+            3.0,
+        )
+        .expect("poly check must not fail on an unmeasurable m1 diagonal");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(runs.len(), 1, "{runs:?}");
+        runs[0].drop_mv
+    };
+
+    let straddling_drop = run_once(rect(1610, 130, 1790, 190));
+    let shifted_drop = run_once(rect(2500, 130, 2680, 190));
+    assert!(
+        (straddling_drop - 13.919).abs() < 0.05,
+        "expected ~13.919 mV poly drop, got {straddling_drop}"
+    );
+    assert!(
+        (straddling_drop - shifted_drop).abs() < 1e-9,
+        "straddling ({straddling_drop}) and shifted ({shifted_drop}) drops must match"
     );
 }
