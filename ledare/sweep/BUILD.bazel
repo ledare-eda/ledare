@@ -3,14 +3,9 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:ledare.bzl", "pool_checks_listing", "rules_for_tests", "swept_pool_check_libraries")
-load("//ledare:listing.bzl", "estimates_of")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":sweep_bzl_test.bzl", "sweep_bzl_test_suite")
@@ -39,101 +34,6 @@ proto_library(
 py_proto_library(
     name = "sweep_py_pb2",
     deps = [":sweep_proto"],
-)
-
-# The main module of ledare_block's name_sweep targets: sweep.py's command
-# line, with the numeric libraries' threads held to one, which `bazel run`
-# doesn't hold.
-py_library(
-    name = "main",
-    srcs = ["main.py"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":sweep",
-        "//ledare:threads",
-    ],
-)
-
-# What a sweep checks, and its command line.
-py_library(
-    name = "sweep",
-    srcs = ["sweep.py"],
-    # The tests' programs, whose modes count a check's shortfalls, which the
-    # `em`, `volts`, `symmetry`, `matching` and `signoff` columns count
-    # (`counted` in sweep.py); and the fill's, which fills each variant's
-    # layout (`_fill`).
-    data = [
-        "//ledare/layout/fill:fill_program",
-        "//ledare/signoff/answers_tests:answers_reading",
-        "//ledare/signoff/reading_tests:reading",
-    ],
-    deps = [
-        "//ledare:runfiles",
-        "//ledare/signoff/reading_tests:shortfalls_py_pb2",
-        "//ledare/signoff/electromigration:limits",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff:local_pool",
-        "//ledare/signoff/hot_carriers:channel_readings",
-        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
-        "//ledare/pdk:descriptor_answers_py_pb2",
-        "//ledare/signoff:pool_program",
-        "//ledare:block_spec",
-        "//ledare/layout:references",
-        "//ledare/pdk:signoff",
-        ":sweep_py_pb2",
-        "//ledare:arguments",
-        "//ledare:child",
-        "//ledare:children",
-        "//ledare/signoff/reading_tests:arguments",
-        "//ledare:parameters",
-        "//ledare:requirements",
-        "//ledare:taken_estimates",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:child_cells",
-        "//ledare/layout:cells",
-        "//ledare/signoff/symmetry:symmetry_program",
-        "//ledare/signoff/drc:drc_check",
-        "//ledare/layout:dummies",
-        "//ledare/layout:extracted",
-        "//ledare/layout:gds",
-        "//ledare/signoff/matching:matching_program",
-        "//ledare/signoff:reports_py_pb2",
-        "//ledare/layout:verified",
-        "//ledare/signoff/electromigration",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:pool",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:electromigration_estimates_listed",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimated_figure_py_pb2",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/pdk:pool_estimates_listed",
-        # The PDKs' sign-off files, whose `matching` the matching report
-        # holds a variant's groups to, and whose answers the sign-off
-        # checks and those that read the pool read.
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/sim:session_cache",
-        "//ledare/spec",
-        "//ledare/spec:data_run",
-        "//ledare/spec:data_spec",
-        "//ledare/spec:data_spec_py_pb2",
-        "//ledare/spec:prefixes",
-        "//ledare/spec:reading",
-        "//ledare/spec:spec_report_py_pb2",
-        "//ledare/spec/dut",
-        "//ledare/spec/dut:block",
-        "//third_party/python:protobuf",
-        "@pypi//psutil",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # A sweep's record in Rust, and the descriptors of sweep.proto and of every
@@ -170,7 +70,7 @@ descriptor_set(
 
 # The table of a sweep of Bazel targets (`ledare_sweep`, which sweep.bzl
 # gives any package): a SweepReport of its variants' reports, rendered as
-# sweep.py's `table` renders the in-process sweep's, to the byte
+# the in-process sweep's Python rendered its own, to the byte, until it went
 # (proposals/bazel_sweeps.md, step 3), and what a build's event file says
 # of its entries, by its manifest, which each sweep's `<name>_table`, the
 # reader of an event file, runs, and `<name>_all`'s action, through
@@ -213,6 +113,7 @@ rust_library(
         "//ledare/spec:spec_report_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
+        "@crates//:sha2",
         "@rules_rust//rust/runfiles",
         "@view_crates//:serde_json",
     ],
@@ -228,14 +129,28 @@ rust_binary(
 # The reader's attribution of each failure, of event files that the test
 # writes as Bazel 9's are, and the table program's record and table of
 # reports of its own, each failed check in its column (events_tests.rs,
-# sweep_table_tests.rs). Small: they run no simulation.
+# sweep_table_tests.rs); and the in-process sweep's cases of its table, its
+# columns and its counts, the bytes and the words that its Python gave
+# (in_process_tests.rs), whose records and tables are the test's data, not
+# the library's (in_process_testdata/README.md). Small: they run no
+# simulation.
 rust_test(
     name = "sweep_table_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    # The test's module of the in-process sweep's cases, which the crate's
+    # root names for its tests alone (`#[cfg(test)]`): an input of the
+    # test's compile, not the library's, as a test of a crate takes no
+    # `srcs` of its own.
+    compile_data = ["in_process_tests.rs"],
     crate = ":sweep_table_rust",
+    data = glob([
+        "in_process_testdata/columns/*.txtpb",
+        "in_process_testdata/tables/*.txt",
+        "in_process_testdata/tables/*.txtpb",
+    ]),
     edition = RUST_EDITION,
     deps = [
         "//ledare/signoff/drc:drc_report_rust_proto",
@@ -246,192 +161,5 @@ rust_test(
 # What a sweep's BUILD file loads with, `grid`'s variants and what it and
 # `ledare_sweep` refuse (sweep_bzl_test.bzl).
 sweep_bzl_test_suite(name = "sweep_bzl")
-
-# A variant's electromigration check simulates an inverter of Ledare's own
-# (ledare/signoff/electromigration/testing.py) at every MOSFET corner with
-# every passive corner and each supply of its use on gf180mcuD, in process,
-# and the pool of its DC state on sky130A, at its nominal supply alone.
-py_test(
-    name = "sweep_test",
-    # Medium: 37.5 s at a load average of 44, of which the sky130A case
-    # took 34.9 s alone at a load of 40 to 50, where the test took 9.7 s
-    # at a load of 47 without it (a small test's limit is 60 s). The
-    # inverter has no PDK resistor or capacitor, so its five passive
-    # corners simulate as one.
-    size = "medium",
-    srcs = ["sweep_test.py"],
-    data = [
-        ":testdata/parent.bench",
-        ":testdata/parent.spec",
-        ":testdata/stage.bench",
-        ":testdata/stage.spec",
-        ":testdata_descriptors",
-        "//ledare/pdk:cell_devices",
-        "//ledare/spec/measurements/library:operating_point_description",
-        "//third_party/ngspice",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":pool_checks_listed",
-        ":sweep",
-        ":sweep_py_pb2",
-        "//ledare:exceptions_py_pb2",
-        "//ledare:parameters",
-        "//ledare:parameters_py_pb2",
-        "//ledare:parameters_test_py_pb2",
-        "//ledare:runfiles",
-        "//ledare:units",
-        "//ledare:units_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:answers_files",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimated_figure_py_pb2",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/signoff",
-        "//ledare/signoff:hazard_fixtures",
-        "//ledare/signoff:local_pool",
-        "//ledare/signoff:placed_rows",
-        "//ledare/signoff:pool",
-        "//ledare/signoff:programs",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff:reports_py_pb2",
-        "//ledare/signoff/electromigration:limits",
-        "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/electromigration:testing_py_pb2",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
-        "//ledare/signoff/reading_tests:arguments",
-        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_cache",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec",
-        "//ledare/spec:data_spec",
-        "//ledare/spec:measurement_py_pb2",
-        "//ledare/spec:spec_report_py_pb2",
-        "//ledare/spec/measurements/library:operating_point_library",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ] + swept_pool_check_libraries() + [
-        # The sweeps' variants deal the estimates of a mismatch of each PDK,
-        # their extracted fingers take those of a finger's stress, and their
-        # checks hold those of a check's figures.
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
-        for pdk in PDKS
-        for fills in ("mismatch", "stress", "signoff")
-        for estimate in estimates_of(pdk, fills)
-    ],
-)
-
-py_test(
-    name = "recovery_test",
-    srcs = ["recovery_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":sweep",
-        ":sweep_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//third_party/python:protobuf",
-    ],
-)
-
-# The descriptors of the messages of sweep_test's specs of data
-# (testdata), and the condition's.
-descriptor_set(
-    name = "testdata_descriptors",
-    testonly = True,
-    deps = [
-        "//ledare:parameters_proto",
-        "//ledare:units_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The checks that a sweep runs beside the electromigration check, as each
-# block's sweep's arguments give them, which sweep_test runs from here
-# rather than from a copy (`pool_checks_listing` in ledare/ledare.bzl).
-pool_checks_listing(
-    name = "pool_checks_listing",
-    visibility = ["//visibility:private"],
-)
-
-py_library(
-    name = "pool_checks_listed",
-    srcs = [":pool_checks_listing"],
-    # And the framework's tests of real blocks' pools, which require every
-    # check's readings of them by it (python_baselines.py).
-    visibility = ["//framework_tests/private:__pkg__"],
-)
-
-# A block's sweep's arguments, as ledare_block writes them, of Ledare's own
-# fixture drawn from its stick diagram.
-rules_for_tests.sweep_arguments(
-    name = "drawn_sweep_arguments",
-    testonly = True,
-    block = "//ledare/tests/stick_block_test:drawn",
-    klayout = "//third_party/klayout:strmrun",
-    magic = "//third_party/magic",
-    netgen = "//tools/netgen",
-    tags = ["manual"],
-    visibility = ["//visibility:private"],
-)
-
-# That those arguments, read by the sweep's own command line, give it each
-# check of the listing that sweep_test runs, and no other, in its order,
-# and that the comparison fails on a stale list; and that each check's
-# program, given the answers file of the set that the listing names, writes
-# the report that the sweep's in-process fill gives, of a block whose
-# report rests on an estimate of that set (pool_checks_test.py). Small: one
-# DC state of the protected inverter simulated in process, once for each of
-# the two checks' readings.
-py_test(
-    name = "pool_checks_test",
-    size = "small",
-    srcs = ["pool_checks_test.py"],
-    args = ["$(rlocationpath :drawn_sweep_arguments)"],
-    data = [":drawn_sweep_arguments"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":pool_checks_listed",
-        ":sweep",
-        "//ledare:arguments",
-        "//ledare:units",
-        "//ledare/pdk",
-        "//ledare/pdk:answers_files",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:signoff",
-        "//ledare/signoff:local_pool",
-        "//ledare/signoff:pool",
-        "//ledare/signoff:programs",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
-        "//ledare/signoff/diode_bias:protected",
-        "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/electromigration:testing_py_pb2",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ] + swept_pool_check_libraries() + [
-        # The estimates that the programs fill from in process, as a
-        # sweep's do.
-        "//ledare/pdk:gf180mcuD_%s" % estimate
-        for estimate in estimates_of("gf180mcuD", "signoff")
-    ],
-)
 
 license_check(name = "license_query")

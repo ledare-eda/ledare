@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_electromigration_column: a record that
+# sweep.table rendered (README.md).
+
+variants {
+  name: "v"
+  drc {}
+  electromigration {
+    nets {
+      net: "vdd"
+      layers {
+        layer: "m1"
+        over { ratio: 1.5 }
+        over { ratio: 1.5 }
+      }
+    }
+    nets {
+      net: "vss"
+      layers {
+        layer: "m1"
+        over { ratio: 1.5 }
+      }
+      layers {
+        layer: "via1"
+        over { ratio: 1.5 }
+      }
+      layers { layer: "m2" }
+    }
+  }
+}

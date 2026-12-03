@@ -7,7 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
+load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
@@ -381,28 +381,6 @@ spec_runner_report_test(
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     target_under_test = ":required_high_gf180mcuD_report",
-)
-
-# Its sweep names no layout generator and no tools, as its block's.
-check_arguments_test(
-    name = "required_high_sweep_arguments_test",
-    arguments = [
-        "--block=//ledare/tests/variant_test:required_high",
-        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_generator.binpb"),
-        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_verification_data_spec.binpb"),
-        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"),
-        ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_exceptions_extract/gf180mcuD/mismatch_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_exceptions_extract/gf180mcuD/planned_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_exceptions_extract/gf180mcuD/stress_estimates.binpb"),
-    ],
-    files = [
-        "--generator",
-        "--parameters-file",
-        "--requirements-file",
-        "--taken-estimates",
-    ],
-    target_under_test = ":required_high_sweep_arguments",
 )
 
 ledare_verification(

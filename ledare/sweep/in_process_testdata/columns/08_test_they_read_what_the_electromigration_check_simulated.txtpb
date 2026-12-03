@@ -1,0 +1,515 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's
+# PoolChecksTest.test_they_read_what_the_electromigration_check_simulated: a
+# variant whose volts column sweep.py showed (README.md).
+
+name: "v"
+voltages {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  kind: RELIABILITY
+  source: "GF180MCU design manual, 14.1"
+  conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+  supply_v: 3.63
+  states: "midway"
+  supplies {
+    item: "core: supply"
+    device: "core"
+    device_class: "core"
+    quantity: "supply"
+    volts: 3.63
+    limit_v: 3.63
+    ratio: 1.0
+    bound: "V_GS"
+    bound: "V_GD"
+    bound: "V_GB"
+    bound: "V_DS"
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MN: V_GS"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "V_GS"
+    volts: 1.815
+    state: "midway"
+    condition: "tt, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.5
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MN: V_GD"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "V_GD"
+    volts: 1.3863166476691073
+    state: "midway"
+    condition: "fs, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.38190541258102134
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MN: V_GB"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "V_GB"
+    volts: 1.815
+    state: "midway"
+    condition: "tt, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.5
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MN: V_DS"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "V_DS"
+    volts: 2.488822872487533
+    state: "midway"
+    condition: "sf, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.6856261356714968
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MN: forward V_SB"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "forward V_SB"
+    state: "midway"
+    condition: "tt, 125 °C, vdd 2.97 V"
+    limit_v: 0.3
+    beyond_v: -2e-06
+    estimate: "estimated_forward_bias"
+  }
+  terminals {
+    item: "MN: forward V_DB"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "forward V_DB"
+    state: "midway"
+    condition: "tt, 125 °C, vdd 2.97 V"
+    limit_v: 0.3
+    beyond_v: -2.2723525730539516e-06
+    estimate: "estimated_forward_bias"
+  }
+  terminals {
+    item: "MN: reverse V_SB"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "reverse V_SB"
+    state: "midway"
+    condition: "tt, 125 °C, vdd 2.97 V"
+    unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  terminals {
+    item: "MN: reverse V_DB"
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    quantity: "reverse V_DB"
+    volts: 2.488822872487533
+    state: "midway"
+    condition: "sf, 125 °C, vdd 3.63 V"
+    unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  terminals {
+    item: "MP: V_GS"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "V_GS"
+    volts: 1.815
+    state: "midway"
+    condition: "tt, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.5
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MP: V_GD"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "V_GD"
+    volts: 1.3863166476691073
+    state: "midway"
+    condition: "fs, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.38190541258102134
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MP: V_GB"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "V_GB"
+    volts: 1.815
+    state: "midway"
+    condition: "tt, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.5
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MP: V_DS"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "V_DS"
+    volts: 3.201316647669107
+    state: "midway"
+    condition: "fs, 125 °C, vdd 3.63 V"
+    limit_v: 3.63
+    ratio: 0.8819054125810213
+    sources: "GF180MCU design manual, 14.1"
+  }
+  terminals {
+    item: "MP: forward V_SB"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "forward V_SB"
+    volts: -0.0
+    state: "midway"
+    condition: "tt, 125 °C, vdd 2.97 V"
+    limit_v: 0.1
+    ratio: -0.0
+    beyond_v: -7.939999999999999e-06
+    estimate: "estimated_forward_bias"
+  }
+  terminals {
+    item: "MP: forward V_DB"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "forward V_DB"
+    state: "midway"
+    condition: "tt, 125 °C, vdd 2.97 V"
+    limit_v: 0.1
+    beyond_v: -5.2423525730539515e-06
+    estimate: "estimated_forward_bias"
+  }
+  terminals {
+    item: "MP: reverse V_SB"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "reverse V_SB"
+    volts: -0.0
+    state: "midway"
+    condition: "tt, 125 °C, vdd 2.97 V"
+    unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  terminals {
+    item: "MP: reverse V_DB"
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    quantity: "reverse V_DB"
+    volts: 3.201316647669107
+    state: "midway"
+    condition: "fs, 125 °C, vdd 3.63 V"
+    unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "core: nmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    held: 2
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "core: pmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    held: 2
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "thick_oxide: nmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "thick_oxide: pmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "poly_high"
+    field: "across"
+    estimate: "estimated_poly_resistor_voltage"
+    phrase: "poly resistors\' voltage"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s res_high_po"
+    missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "poly_p"
+    field: "across"
+    estimate: "estimated_poly_resistor_voltage"
+    phrase: "poly resistors\' voltage"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s res_high_po"
+    missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+  }
+  latchup_marked: true
+  device_count: 2
+}
+resistor_currents {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  kind: RELIABILITY
+  source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+}
+high_voltage_wells {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  unchecked: "gf180mcuD answers it unchecked: GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well\'s voltage"
+  well_count: 1
+  unanswered: true
+}
+preferred_resistor_currents {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  unchecked: "gf180mcuD answers it unchecked: GF180MCU\'s design manual states no preferred current for its resistors, only PRES.8\'s and HRES.11\'s limit of 1 mA per um, which the resistor current line holds"
+  unanswered: true
+}
+poly_currents {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  source: "GF180MCU design manual, 7.7 (PL.10)"
+  conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+  states: "midway"
+  poly_typical_ohms: 7.3
+  poly_high_ohms: 15.0
+  poly_low_ohms: 1.0
+  poly_shapes: 6
+}
+narrow_poly {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  source: "GF180MCU design manual, 5.3 item 4"
+  guideline: true
+  conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+  states: "midway"
+  least_um: 0.18
+  estimated {
+    hazard: "narrow_poly"
+    field: "figure"
+    estimate: "estimated_narrow_poly"
+    phrase: "narrow poly"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "the same PDK\'s figure"
+    source: "GF180MCU\'s MP.9"
+    missing: "GF180MCU\'s design manual, 5.3 item 4, gives no width below which poly is narrow"
+  }
+  estimated {
+    hazard: "narrow_poly"
+    field: "drop"
+    estimate: "estimated_narrow_poly_drop"
+    phrase: "critical DC drop"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "a rule of thumb"
+    source: "a tenth of a small matched pair\'s random offset"
+    missing: "GF180MCU\'s design manual, 5.3 item 4, gives no DC drop at which one is critical"
+  }
+  drop_limit_mv: 1.0
+  poly_typical_ohms: 7.3
+  poly_high_ohms: 15.0
+  poly_low_ohms: 1.0
+  poly_shapes: 6
+}
+hot_carriers {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+  guideline: true
+  conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+  states: "midway"
+  fraction: 0.5
+  na_per_square: 100.0
+  mosfets: 2
+  devices {
+    device: "MN"
+    device_class: "core"
+    kind: "nmos"
+    length_um: 0.28
+    width_um: 2.0
+    floor_ua: 0.7142857142857144
+    drain {
+      item: "MN: V_DS"
+      value: 2.488822872487533
+      limit: 1.815
+      ratio: 1.3712522713429935
+      over: true
+      current_ua: 283.4884786905854
+      state: "midway"
+      condition: "sf, 125 °C, vdd 3.63 V"
+      estimates: "estimated_hot_carriers"
+      estimates: "estimated_hot_carriers_current"
+      beyond_v: 2.4888183836646607
+    }
+    bidirectional {
+      item: "MN: bidirectional"
+      limit: 1.815
+      estimates: "estimated_hot_carriers"
+      estimates: "estimated_hot_carriers_current"
+    }
+    forward {
+      current_ua: 350.9829536913112
+      volts: 0.8453956460196521
+      beyond_v: 0.8453928006240061
+      state: "midway"
+      condition: "ff, 125 °C, vdd 3.63 V"
+    }
+    forward {
+      current_ua: 283.4884786905854
+      volts: 2.488822872487533
+      beyond_v: 2.4888183836646607
+      state: "midway"
+      condition: "sf, 125 °C, vdd 3.63 V"
+    }
+  }
+  devices {
+    device: "MP"
+    device_class: "core"
+    kind: "pmos"
+    length_um: 0.28
+    width_um: 4.0
+    floor_ua: 1.4285714285714288
+    drain {
+      item: "MP: V_DS"
+      value: 3.201316647669107
+      limit: 1.815
+      ratio: 1.7638108251620426
+      over: true
+      current_ua: 225.44095031198896
+      state: "midway"
+      condition: "fs, 125 °C, vdd 3.63 V"
+      estimates: "estimated_hot_carriers"
+      estimates: "estimated_hot_carriers_current"
+      beyond_v: 3.2013105889857547
+    }
+    reverse {
+      current_ua: 350.9828528278462
+      volts: 2.784604353980348
+      beyond_v: 2.784597878584702
+      state: "midway"
+      condition: "ff, 125 °C, vdd 3.63 V"
+    }
+    reverse {
+      current_ua: 271.3222881747341
+      volts: 2.9000950249975217
+      beyond_v: 2.9000886650925466
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+    }
+    reverse {
+      current_ua: 225.44095031198896
+      volts: 3.201316647669107
+      beyond_v: 3.2013105889857547
+      state: "midway"
+      condition: "fs, 125 °C, vdd 3.63 V"
+    }
+  }
+  estimated {
+    hazard: "hot_carriers"
+    field: "drain"
+    estimate: "estimated_hot_carriers"
+    phrase: "hot carriers\' high V_DS"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "a rule of thumb"
+    source: "half of a class\'s most V_DS"
+    missing: "GF180MCU\'s design manual, 14.1.4.1 a, gives no V_DS at which a least-length FET is stressed"
+    held: 3
+  }
+  estimated {
+    hazard: "hot_carriers"
+    field: "current"
+    estimate: "estimated_hot_carriers_current"
+    phrase: "conducting current"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "a rule of thumb"
+    source: "the constant-current threshold, 100 nA a square"
+    missing: "GF180MCU\'s design manual, 14.1.4.1 a, b and e, gives no current at which a FET conducts"
+    held: 3
+  }
+}
+diode_bias {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  source: "GF180MCU design manual, ANT.16"
+  kind: RELIABILITY
+  figures_source: "GF180MCU design manual, 14.1"
+  rule: "ANT.16"
+}

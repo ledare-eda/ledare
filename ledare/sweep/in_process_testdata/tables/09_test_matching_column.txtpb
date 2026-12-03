@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_matching_column: a record that sweep.table
+# rendered (README.md).
+
+variants {
+  name: "v"
+  drc {}
+  matching { groups { name: "C1/C2" unchecked: "capacitors" } }
+}

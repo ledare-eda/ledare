@@ -256,8 +256,8 @@ mirrored pairs come with it, so both targets' layouts mirror the input pair and
 the load, whatever their targets need; its matched groups come with it too, but
 the pair's and the load's levels are in each target's parameters (see
 [Matching](#matching)). Their targets are named after them, in this package:
-`//blocks/ota:ota_fast_sweep`, `//blocks/ota:ota_low_offset_sky130A_render`, and
-so on.
+`//blocks/ota:ota_fast_qualification_table`,
+`//blocks/ota:ota_low_offset_sky130A_render`, and so on.
 
 |  | `ota` | `ota_fast` | `ota_low_offset` |
 | -- | -- | -- | -- |
@@ -1175,10 +1175,10 @@ amplifier's own passband noise, so the bench keeps 10 GHz.
 ### Sizing trade-offs
 
 Sweeping the input pair and load widths through layout, DRC, LVS and post-layout
-extraction with the `noise` requirement in place (`ota_sweep`, `ota_fast_sweep`,
-running `frequency_response`, `operating_point`, `noise` and `area`) shows the
-expected `gm_load / gm_pair` and area trade-offs (worst condition across PVT,
-post-layout):
+extraction with the `noise` requirement in place (the in-process `ota_sweep` and
+`ota_fast_sweep`, running `frequency_response`, `operating_point`, `noise` and
+`area`) shows the expected `gm_load / gm_pair` and area trade-offs (worst
+condition across PVT, post-layout):
 
 - **Wider input pair** raises `gm_pair` (reducing the load's relative noise
   contribution), increases gate area (lowering 1/f noise) and adds capacitance

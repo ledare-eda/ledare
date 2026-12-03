@@ -13,6 +13,7 @@ load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -692,26 +693,34 @@ layout_golden_test(
     ],
 )
 
-# A sweep of the block (ledare/sweep), its script drawn at sizes that no
-# target declares, through layout, DRC, LVS and post-layout simulation of
-# its spec (drawn_sweep_test.py). Medium: two variants, each through
-# extraction.
+# A sweep of the block (`ledare_sweep`), its script drawn at sizes that no
+# target declares, by each variant's layout action, through layout, DRC, LVS
+# and post-layout simulation of its spec (drawn_sweep_test.py; the
+# in-process sweep's case, ported). Small: it reads the build's outputs.
+ledare_sweep(
+    name = "drawn_sizes",
+    block = ":drawn",
+    pdk = "gf180mcuD",
+    variants = {
+        "collected": json.encode({
+            "fingers": 4,
+            "w": {"um": 4.4},
+        }),
+        "reached": json.encode({
+            "fingers": 2,
+            "w": {"um": 1.76},
+        }),
+    },
+)
+
 py_test(
     name = "drawn_sweep_test",
-    size = "medium",
+    size = "small",
     srcs = ["drawn_sweep_test.py"],
-    args = ["$(rlocationpath :drawn_sweep_arguments)"],
-    data = [
-        ":drawn_sweep",
-        ":drawn_sweep_arguments",
-    ],
+    args = ["$(rlocationpaths :drawn_sizes_all)"],
+    data = [":drawn_sizes_all"],
     python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
+    deps = ["//ledare/tests:sweep_record"],
 )
 
 ledare_verification(

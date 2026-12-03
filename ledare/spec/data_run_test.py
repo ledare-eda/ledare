@@ -1,22 +1,20 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Tests of a spec of data's tests run in process (data_run.py), on the
-signoff tests' loaded inverter (ledare/signoff/testing.py) and its bench and
-spec as data (ledare/tests/data_spec_test): its types made of their modules
-and refused where a module or a description doesn't give them; its report,
-of every test or of those that a sweep names, recorded as a check's; an
+"""Tests of a spec of data's tests' calls made and answered in process
+(data_run.py), on the signoff tests' loaded inverter
+(ledare/signoff/testing.py) and its bench and spec as data
+(ledare/tests/data_spec_test): its types made of their modules and refused
+where a module or a description doesn't give them; its tests named, and an
 unknown test refused; and a test's calls answered one by one, as it
 measures them or with their parameters changed, a search's through its
 advances, each session held to what ngspice read back of each finger's
-stress, of the inverter's netlist as an extraction gives it. The OTA's
-sweep runs its specs of data so (blocks/ota/ota_sweep_data_test.py), and
-the current DAC's tests run its bench's instances so
+stress, of the inverter's netlist as an extraction gives it. The current
+DAC's tests run its bench's instances so
 (blocks/current_dac/current_dac_bench_test.py)."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, cast
@@ -37,9 +35,9 @@ from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim import readback, session_cache, session_pb2
-from ledare.spec import _runner, data_run, data_spec, data_spec_pb2, spec_report_pb2
-from ledare.spec.dut import dut, dut_pb2
-from ledare.spec.measurements import description_pb2, program, protocol_pb2
+from ledare.spec import data_run, data_spec, data_spec_pb2
+from ledare.spec.dut import dut
+from ledare.spec.measurements import description_pb2, protocol_pb2
 from ledare.spec.measurements.library.operating_point import OperatingPoint
 from ledare.spec.measurements.library.operating_point_pb2 import (
     OperatingPointParameters,
@@ -49,7 +47,6 @@ from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
     Results,
-    Simulation,
     Step,
 )
 from ledare.spec.measurements.protocol import ProtocolError, pack, unpack
@@ -57,24 +54,16 @@ from ledare.spec.measurements.roles_pb2 import Net, Probe
 
 _OPERATING_POINT = "ledare.spec.measurements.library.operating_point"
 
+# The loaded inverter's supply current at half its supply, through its load,
+# in A, as the spec's test measures it and the runner's report recorded it
+# of the same session, in process, before data_run.py's `run` went with the
+# in-process sweep (proposals/bazel_sweeps.md, step 3): what a call
+# answered alone gives, as its test measures it.
+_SUPPLY = 0.0002568107331384836
+
 # The loaded inverter's generator, as a check's `dut` program reads one, of
 # any message.
 _LOADED = cast(Generator[Message], testing.loaded)
-
-
-class _Noting(OperatingPoint):
-    """An operating point that notes, in its instance, that it planned,
-    which a type mustn't: it refuses a second call's plan."""
-
-    def plan(
-        self,
-        parameters: OperatingPointParameters,
-        fixture: Fixture,
-    ) -> Simulation:
-        if getattr(self, "planned", False):
-            raise RuntimeError("it planned before")
-        self.planned = True
-        return super().plan(parameters, fixture)
 
 
 class _Searching:
@@ -214,91 +203,18 @@ class DataRunTest(unittest.TestCase):
             cases=False,
         )
 
-    def _run(
-        self, tests: list[str], block: dut_pb2.BlockUnderTest | None = None
-    ) -> spec_report_pb2.SpecReport:
+    def test_its_tests_are_named_and_an_unknown_one_refused(self) -> None:
         found = _found()
-        with tempfile.TemporaryDirectory() as directory:
-            return data_run.run(
-                found,
-                data_run.measurement_types(found),
-                block or self.block,
-                self.pdk,
-                tests,
-                Path(directory),
-            )
-
-    def test_its_report_records_each_test_as_a_check_s(self) -> None:
-        report = self._run([])
+        self.assertEqual(data_run.test_names(found), ["test_supply"])
         self.assertEqual(
-            (report.block, report.pdk, report.netlist),
-            (
-                "//ledare/signoff:loaded",
-                "gf180mcuD",
-                spec_report_pb2.SpecReport.SCHEMATIC,
-            ),
+            list(data_run.calls(found, self.block, ["test_supply"])),
+            ["operating_point"],
         )
-        (found,) = report.measurements
-        self.assertEqual(
-            (found.test, found.label, found.unit), ("test_supply", "supply", "A")
-        )
-        self.assertTrue(found.passed)
-        # The inverter's current at half the supply, through its load.
-        self.assertGreater(found.value, 0)
-        self.assertLess(found.value, 1e-3)
-        self.assertEqual(len(report.expectations), 1)
-        # Of the test that a sweep names, the same; and an unknown one
-        # refused, saying which there are.
-        self.assertEqual(self._run(["test_supply"]), report)
         with self.assertRaisesRegex(
             ValueError,
             r"loaded\.spec has no test test_none: its tests are test_supply$",
         ):
-            self._run(["test_none"])
-        self.assertEqual(data_run.test_names(_found()), ["test_supply"])
-
-    def test_each_file_of_calls_has_a_fresh_instance(self) -> None:
-        found = _found()
-        runner = _runner.Runner(
-            found.bench_path,
-            found.bench,
-            found.spec_path,
-            found.spec,
-            found.descriptors,
-            [(kind.name, kind.description) for kind in found.types],
-            found.parameters_type,
-            found.requirements_type,
-            self.block.SerializeToString(deterministic=True),
-            [],
-        )
-        calls, compile_inputs = runner.plan()
-
-        def errors(answered: list[bytes]) -> list[str]:
-            return [
-                response.error
-                for given in answered
-                for response in protocol_pb2.Responses.FromString(given).responses
-                if response.HasField("error")
-            ]
-
-        # Of a fresh instance each, what one call notes no later call sees,
-        # as a program's instance answers one file of calls.
-        types: dict[str, data_run.Made] = {"operating_point": _Noting}
-        self.assertEqual(errors(data_run.answered(types, calls)), [])
-        self.assertEqual(errors(data_run.answered(types, calls)), [])
-        compiled = data_run.compiled(types, calls, compile_inputs)
-        self.assertEqual(errors(compiled), [])
-        for raw in compiled:
-            for response in protocol_pb2.Responses.FromString(raw).responses:
-                self.assertEqual(response.WhichOneof("outcome"), "planned")
-                self.assertEqual(len(response.planned.plans), 0)
-                self.assertGreater(len(response.planned.simulations), 0)
-        # Where one instance answered both, the second would see it.
-        shared = _Noting()
-        requests = protocol_pb2.Requests.FromString(calls["operating_point"])
-        program.respond(shared, requests)
-        (second,) = program.respond(shared, requests).responses
-        self.assertIn("it planned before", second.error)
+            data_run.calls(found, self.block, ["test_none"])
 
     def test_a_call_is_answered_alone_as_its_test_measures_it(self) -> None:
         found = _found()
@@ -316,8 +232,9 @@ class DataRunTest(unittest.TestCase):
         self.assertIn(request.fixture, planned.compile_inputs.fixtures)
         answered = data_run.answered_alone(OperatingPoint, planned, self.pdk)
         found_current = unpack(answered[request.id].result, OperatingPointResult)
-        (measured,) = self._run(["test_supply"]).measurements
-        self.assertEqual(value_in(found_current.currents["VDD"], "A"), measured.value)
+        self.assertAlmostEqual(
+            value_in(found_current.currents["VDD"], "A") / _SUPPLY, 1, places=6
+        )
         # Its parameters changed, it reads what they say; and what a plan
         # refuses, its error.
         changed_requests = protocol_pb2.Requests()
@@ -359,8 +276,9 @@ class DataRunTest(unittest.TestCase):
         result = data_run.measured(
             OperatingPoint, planned, self.pdk, OperatingPointResult
         )
-        (measured,) = self._run(["test_supply"]).measurements
-        self.assertEqual(value_in(result.currents["VDD"], "A"), measured.value)
+        self.assertAlmostEqual(
+            value_in(result.currents["VDD"], "A") / _SUPPLY, 1, places=6
+        )
         # Its parameters changed, it measures what they say; and what its
         # type refuses, the error.
         parameters = data_run.parameters_of(planned, OperatingPointParameters)

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_undeclared_instances: a record that sweep.table
+# rendered (README.md).
+
+variants { name: "base" }
+variants {
+  name: "wide"
+  undeclared {
+    instance: "X2"
+    more_instances: 1
+    generator: "blocks.inverter.inverter:inverter"
+    child: "second"
+    target: "//blocks/buffer:inverter_x3"
+    differences: "wn.um: 3.0, not 2.52"
+    differences: "l.um: 0.3, not 0.15"
+  }
+  undeclared {
+    instance: "bench test_delay/0/delays/0/0: XL"
+    generator: "blocks.load.load:load"
+    target: "//blocks/load"
+  }
+}

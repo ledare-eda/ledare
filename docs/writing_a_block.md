@@ -1949,9 +1949,9 @@ after layout on a PDK, it lists each expectation that falls short under
 `BUILD.bazel` (above): its `:<block>_<pdk>_postlayout` test passes when exactly
 those fall short, so its other requirements stay checked, and it isn't tagged
 manual; but the block is unfinished, so `:<block>_<pdk>_gds` and `:<block>` fail
-to build, naming its exceptions file. Every block also gets `:inverter_sweep`,
-for exploring its parameters, and can be swept by Bazel targets in a package of
-your own, `ledare_sweep` (see [sweeps.md](sweeps.md)).
+to build, naming its exceptions file. Every block can be swept, for exploring
+its parameters, by Bazel targets in a package of your own, `ledare_sweep` (see
+[sweeps.md](sweeps.md)).
 
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with a parent's children
@@ -2704,9 +2704,10 @@ declaration protocol under their explicit worker limits. Generic framework
 calculations use `map_conditions` and `parallel_py_test(workers=N)` with a
 shared nested budget.
 
-To explore changes to the parameters, sweep them: `:inverter_sweep` checks many
-variants at once, through layout and post-layout simulation, and prints a table
-of every expectation before and after layout. See [sweeps.md](sweeps.md).
+To explore changes to the parameters, sweep them: a `ledare_sweep` of the
+inverter checks many variants at once, through layout and post-layout
+simulation, and writes a table of every expectation before and after layout. See
+[sweeps.md](sweeps.md).
 
 ## Qualification tables
 
@@ -2742,14 +2743,19 @@ remain visible; each error is listed with its test, its condition, if it has
 one, and its message, as the test's log gives it. Different blocks or variants
 in one column are refused, so that one cannot silently replace another.
 
-For a sizing or routing qualification point from a sweep, render its
-`SweepReport` files with `@ledare//ledare/spec:datasheet`, giving the variant's
-name with `--sweep-variant`:
+For a sizing or routing qualification point from a sweep, render its records
+with `@ledare//ledare/spec:datasheet`, giving the variant's name with
+`--sweep-variant`: one record for each PDK, each its own sweep's
+`<name>_all.txtpb` (see [Sweeps](sweeps.md#results)), here of the sweeps
+`qualification_sky130A` and `qualification_gf180mcuD` in
+`scratch/sweeps/mirror`:
 
 ```sh
+bazel build //scratch/sweeps/mirror:qualification_sky130A_all \
+    //scratch/sweeps/mirror:qualification_gf180mcuD_all
 bazel run @ledare//ledare/spec:datasheet -- \
     --sweep-variant base --output scratch/mirror_qualification.md \
-    scratch/mirror_qualification/{sky130A,gf180mcuD}/report.txtpb
+    bazel-bin/scratch/sweeps/mirror/qualification_{sky130A,gf180mcuD}_all.txtpb
 ```
 
 The table includes the point's dimensions, DRC, LVS, geometric matching and

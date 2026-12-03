@@ -235,8 +235,8 @@ NMOS is now 1.3 µm wide on sky130A, the narrowest of the sweep that, with the
 PMOS kept, leaves the threshold more than 15 % of the window's half inside both
 its ends, before layout and after: the window's lower end, at fs, −40 °C and 0.9
 of the supply, where the inverter switches near its threshold voltages, hardly
-moves with the widths, so the upper end is what they buy. Swept
-(`inverter_sweep`), the threshold as a share of the supply, before / after
+moves with the widths, so the upper end is what they buy. Swept (the in-process
+`inverter_sweep`), the threshold as a share of the supply, before / after
 layout, and the delay after layout:
 
 | NMOS | PMOS | Threshold, before layout | after layout | Margin to the window, after | Delay | Area |
@@ -283,9 +283,9 @@ wiring come on top, and the PDKs' devices differ. By the charge that the input's
 source drives in over an edge, at tt and 27 °C before layout (in scratch code),
 the input is 3.67 fF on SKY130 and 5.26 fF on GF180MCU, so the inverter drives
 2.7 and 1.9 times its input's capacitance; with no load, a cycle takes 0.61 and
-0.95 times the input's C V². Swept wider, both widths alike (`inverter_sweep`
-with `test_delay` and `test_area`), a cycle at the worst corner takes, before
-and after layout:
+0.95 times the input's C V². Swept wider, both widths alike (the in-process
+`inverter_sweep` with `test_delay` and `test_area`), a cycle at the worst corner
+takes, before and after layout:
 
 | Width, of the parameters' | SKY130 fanout | SKY130 energy | GF180MCU fanout | GF180MCU energy |
 | -- | -- | -- | -- | -- |

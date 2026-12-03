@@ -306,19 +306,38 @@ py_binary(
     ],
 )
 
+# With the block's own parameters, GDS, extraction and LVS report on
+# gf180mcuD, a baseline's files as a sweep's variant at its parameters
+# builds them, which the tool holds to the report.
 py_test(
     name = "characterize_test",
     size = "small",
     srcs = ["characterize_test.py"],
+    data = [
+        ":current_dac_gf180mcuD.gds",
+        ":current_dac_gf180mcuD_extracted.spice",
+        ":current_dac_gf180mcuD_lvs_report.binpb",
+        ":current_dac_gf180mcuD_parameters.binpb",
+    ],
+    env = {
+        "EXTRACTED": "$(rlocationpath :current_dac_gf180mcuD_extracted.spice)",
+        "GDS": "$(rlocationpath :current_dac_gf180mcuD.gds)",
+        "LVS": "$(rlocationpath :current_dac_gf180mcuD_lvs_report.binpb)",
+        "PARAMETERS": "$(rlocationpath :current_dac_gf180mcuD_parameters.binpb)",
+    },
     python_version = PYTHON_VERSION,
     deps = [
         ":current_dac_characterize",
+        ":current_dac_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
         "//ledare/signoff:reports_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

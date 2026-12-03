@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The recording of the Python's readings (python_baselines.txtpb) and the
-comparison that python_baselines_test and python_baselines_actions_test
-make with it: the recording holds every pool that the BUILD tests, each
+comparison that python_baselines_actions_test makes with it: the
+recording holds every pool that the BUILD tests, each
 with a readings file of every check that the build's listing names and
 the symmetry check's, once; the comparison names each file that differs,
 or that either side lacks, has beyond them or has twice, of copies changed
@@ -24,7 +24,7 @@ import unittest
 from pathlib import Path
 
 from framework_tests.private import python_baselines, python_baselines_pb2
-from ledare.signoff import local_pool, shared_readings
+from ledare.signoff import shared_readings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
 
@@ -159,29 +159,6 @@ class DifferencesTest(unittest.TestCase):
             ["the programs wrote voltages twice"],
         )
         self.assertEqual(voltages.read_bytes(), self.files["voltages"])
-
-    def test_every_file_that_a_reader_wrote_is_compared(self) -> None:
-        """A directory that a reader wrote its readings in, as local_pool's
-        `written` gives it, with a file beyond them: the file is seen, by
-        its name less `.binpb`."""
-        directory = self.root / "readings"
-        directory.mkdir()
-        for name, data in self.files.items():
-            (directory / f"{name}.binpb").write_bytes(data)
-        (directory / "extra.binpb").write_bytes(b"x")
-        found = list(local_pool.wrote("reader", directory, ["voltages"]).items())
-        self.assertEqual(
-            python_baselines.differences(self.pool, found),
-            ["the programs wrote extra, which no pool reads"],
-        )
-        (directory / "extra.binpb").unlink()
-        self.assertEqual(
-            python_baselines.differences(
-                self.pool,
-                list(local_pool.wrote("reader", directory, ["voltages"]).items()),
-            ),
-            [],
-        )
 
     def test_a_pool_recorded_but_once_is_found(self) -> None:
         baselines = python_baselines_pb2.PythonBaselines(pools=[self.pool])

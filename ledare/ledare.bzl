@@ -12,7 +12,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "circuit_signoff", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareDrcInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "circuit_signoff", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
@@ -3964,7 +3964,7 @@ def _stress_coefficient_files(pdk):
         for estimate in estimates_of(pdk, "stress")
     ]
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = []):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = []):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -3972,7 +3972,12 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     the runner's reports were written before the expectation core wrote
     their text (ledare/spec/report_text.py), so that every report that a
     build writes is held to it. As `_spec_check` takes its arguments; it
-    returns the label of the reports, `<name>_report`.
+    returns the label of the reports, `<name>_report`. A test of a block's
+    own (`rules_for_tests.spec_check_report`) may give the block under test
+    a program of its own, `dut_module`, which `dut_deps` carry, that takes
+    the arguments of ledare/spec/dut/dut.py's `main`: a block whose places
+    or netlist a test changes, which no target of the block's draws or
+    extracts.
     """
 
     # The program that writes what only Python builds of the block
@@ -3997,11 +4002,11 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         python_version = PYTHON_VERSION,
         name = dut,
         testonly = True,
-        main_module = "ledare.spec.dut.dut",
+        main_module = dut_module,
         deps = [schematic, Label("//ledare/pdk:" + pdk + "_descriptor"), Label("//ledare/spec/dut")] + [
             Label("//ledare/pdk:%s_%s" % (pdk, estimate))
             for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
-        ] + process_libraries,
+        ] + process_libraries + dut_deps,
         tags = ["manual"],
         visibility = _package_default(),
     )
@@ -4562,7 +4567,6 @@ def _ledare_block_impl(
         layout = has_layout,
         layout_file = layout,
         spec = spec,
-        measurement_types = ":" + name + "_measurement_types" if spec else None,
         golden = layout_golden,
         golden_spdx = golden_spdx,
         size = size,
@@ -4899,14 +4903,6 @@ Creates:
   `name_qualification_table_launcher`, tagged `ledare_table`, writes it
   as `name_qualification.md` at the package of the directory that
   `//ledare/tables:render` gives it.
-* `name_sweep`: a binary that checks variants of the block's parameters
-  against its spec, through layout, the sign-off checks and
-  post-layout simulation if the block has a layout, and reports the
-  cells that a variant places that no target declares, which
-  `name_<pdk>_children` would fail for. See
-  docs/sweeps.md. A rule writes its arguments
-  (`name_sweep_arguments`) from the LedareBlockInfo of `name`, or of
-  `name_library`, and of the blocks that it depends on.
 
 With a layout, also for each PDK:
 
@@ -5741,7 +5737,6 @@ def _ledare_variant_impl(
         schematic = ":" + library + "_schematic",
         processes = processes,
         layout = has_layout,
-        measurement_types = ":" + name + "_measurement_types",
         golden = layout_golden,
         golden_spdx = golden_spdx,
         size = size,
@@ -5795,7 +5790,7 @@ variant's `name` as `ledare_block` makes a block's from its own
 `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view`,
 `name_<pdk>_info_view` and
 `name_qualification_table`, which render its tables and interactive views,
-and `name_sweep`, with `name_measurement_types`, its block's, and
+with `name_measurement_types`, its block's, and
 for a block with a layout, the layout's and its
 checks, the spec after layout, `name_<pdk>_gds` and, when
 `layout_golden` is set, `name_layout_golden`; see `ledare_block`), but none of a block's code:
@@ -6193,6 +6188,12 @@ def _sweep_reports(has_layout, layout = True):
     ]
     return reports + [(check, check + "_report") for check in _SWEPT_POOL_CHECKS]
 
+# A sweep's variant's entry of its merged parameters on the process,
+# `<variant>_<pdk>_parameters`, whatever the sweep's checks, whose file's
+# digest the record holds (`VariantReport.parameters_sha256`), so that a
+# tool given the file holds it to the variant's.
+_SWEEP_PARAMETERS = ("parameters", "parameters")
+
 def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = [], stages = DEFAULT_STAGES, child_stages = {}):
     """Why `ledare_sweep`'s arguments can't make a sweep, or None.
 
@@ -6242,7 +6243,7 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         name,
         list(variants),
         pdk,
-        [check for check, _ in _sweep_reports(has_layout, layout) if not checks or check in checks],
+        [check for check, _ in _sweep_reports(has_layout, layout) if not checks or check in checks] + [_SWEEP_PARAMETERS[0]],
         has_layout = has_layout,
         layout = layout,
         children = {variant: list(found.children) for variant, found in parts.variants.items()},
@@ -6260,7 +6261,7 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
 _SweepEntryInfo = provider(
     doc = "A sweep's entry: its variant, its report's check and the files of the report that the table reads.",
     fields = {
-        "check": "The report's field of the variant's record (`VariantReport`), or \"layout\".",
+        "check": "The report's field of the variant's record (`VariantReport`), \"layout\", or \"parameters\", the variant's merged parameters, whose digest the record holds.",
         "files": "The Files of the report that the table reads: a spec check's shards, the layout's cells, or another check's report.",
         "variant": "The variant's name in the sweep.",
     },
@@ -6415,9 +6416,11 @@ def _sweep_all_impl(ctx):
         args.add("--transient-figures-file=" + figures.path)
         inputs.append(figures)
 
-    # Each variant's child variants, and what the sweep's own file declines
-    # and overrides of Ledare's estimates, which the record names.
+    # Each variant's child variants and its own target, and what the
+    # sweep's own file declines and overrides of Ledare's estimates, which
+    # the record names.
     args.add_all(ctx.attr.children, format_each = "--child=%s")
+    args.add_all(ctx.attr.targets, format_each = "--target=%s")
     for found in _sweep_own_estimates(ctx, pdk):
         args.add("--sweep-estimates-file=" + found.path)
         inputs.append(found)
@@ -6436,9 +6439,8 @@ def _sweep_all_impl(ctx):
 
 # A sweep's table where every report built, `<sweep>_all`: the table, `.txt`,
 # and the record, `.txtpb`, a `ledare.SweepReport`, which the table program
-# (ledare/sweep/sweep_table.rs) assembles of the entries' reports and renders
-# as the in-process sweep's `sweep.table` does, as the reader does of a build's
-# event file.
+# (ledare/sweep/sweep_table.rs) assembles of the entries' reports and renders,
+# as the reader does of a build's event file.
 _sweep_all = rule(
     implementation = _sweep_all_impl,
     attrs = {
@@ -6454,6 +6456,10 @@ _sweep_all = rule(
         # `layout`).
         "layout": attr.bool(default = True),
         "pdk": attr.string(mandatory = True),
+        # Each variant's own target, "<variant>|<label>", as its spec
+        # reports name their block, which the record names
+        # (`VariantReport.target`).
+        "targets": attr.string_list(),
         # The variants, in the sweep's order.
         "variants": attr.string_list(),
         "_table": attr.label(
@@ -6475,6 +6481,7 @@ def _sweep_reader_arguments_impl(ctx):
         args.append("--transient-figures=" + _rlocationpath(ctx, figures))
         files.append(figures)
     args += ["--child=" + found for found in ctx.attr.children]
+    args += ["--target=" + found for found in ctx.attr.targets]
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
@@ -6494,6 +6501,7 @@ _sweep_reader_arguments = rule(
         "layout": attr.bool(default = True),
         "manifest": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
         "pdk": attr.string(mandatory = True),
+        "targets": attr.string_list(),
     },
 )
 
@@ -6623,7 +6631,7 @@ def _ledare_sweep_impl(
             fail("children_without_layout: %s names `%s`, which isn't a field of its `children` (%s)" % (name, field, ", ".join(children) or "none"))
     stand_ins = stand_ins or {}
     own_stand_ins = own_stand_ins or {}
-    reports = [(check, suffix) for check, suffix in _sweep_reports(has_layout, layout) if not checks or check in checks]
+    reports = [(check, suffix) for check, suffix in _sweep_reports(has_layout, layout) if not checks or check in checks] + [_SWEEP_PARAMETERS]
 
     # Its variants' names, and that no two of its targets have one name, of
     # those that it declares on its process with or without its layout.
@@ -6729,6 +6737,10 @@ def _ledare_sweep_impl(
     listed = []
     own = []
     child_variants = []
+
+    # Each variant's own target, as its spec reports name their block, a
+    # variant's `block` (`_ledare_variant_impl`), which its record names.
+    variant_targets = ["%s|//%s:%s_%s" % (variant, native.package_name(), name, variant) for variant in variants]
     parts = _sweep_parts(name, variants, children, clear).variants
     for variant in variants:
         target = name + "_" + variant
@@ -6875,6 +6887,7 @@ def _ledare_sweep_impl(
         entries = reported,
         estimates = ":%s_estimates" % name if exceptions else None,
         pdk = pdk,
+        targets = variant_targets,
         variants = list(variants),
         tags = ["manual"],
         visibility = visibility,
@@ -6892,6 +6905,7 @@ def _ledare_sweep_impl(
         children = child_variants,
         manifest = ":" + name + "_manifest",
         pdk = pdk,
+        targets = variant_targets,
         tags = ["manual"],
         visibility = _private(),
         **({"layout": False} if not layout else {})
@@ -6981,8 +6995,10 @@ Creates, every target named `name` or `name_...`:
   electromigration check's pool beside it. Of a sweep with
   `layout = False`, the spec check before layout, `signoff`, the circuit's
   sign-off, `name_<variant>_<pdk>_circuit_signoff_report`, and each check
-  that reads that pool and no drawn cells. It passes where its report
-  built.
+  that reads that pool and no drawn cells; and of every variant,
+  `parameters`, its merged parameters on the process,
+  `name_<variant>_<pdk>_parameters`, whose file's digest the record holds.
+  It passes where its report built.
 * `name`, a `test_suite` of the entries, which Bazel expands into one
   top-level target of each report, so that each is analysed and built
   apart: `bazel build --keep_going` of it builds every report that it can.
@@ -7670,67 +7686,6 @@ _symmetry_readings = rule(
     }),
 )
 
-def _pool_inputs_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    extracted = extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
-
-    def path(file):
-        return _rlocationpath(ctx, file)
-
-    # The whole spec of data, as a sweep gives it to the programs, where
-    # the pool's actions take its hooks' bundle.
-    whole = info.spec_data.file if info.spec_data else None
-    block_files = file_arguments(signoff_block_files(info, layout, pdk, whole), path)
-    taken = info.estimates[pdk]["mismatch"]
-    files = block_files.files + [ctx.file.pool_answers, extracted, taken]
-    listed = _arguments_file(
-        ctx,
-        ["--block=" + info.block, "--pdk=" + pdk] + block_files.args + [
-            "--pool-answers=" + path(ctx.file.pool_answers),
-            "--extracted=" + path(extracted),
-            "--taken-estimates=" + path(taken),
-        ],
-    )
-    return [DefaultInfo(
-        files = depset([listed]),
-        runfiles = ctx.runfiles(files = [listed] + files),
-    )]
-
-# What a block's sign-off pools are given that a program which runs them in
-# process (ledare/signoff/local_pool.py) doesn't find itself, for
-# //framework_tests/private's tests that pin those programs to what the
-# blocks' pools read (proposals/done/measurement_api.md, step 7e): an arguments
-# file, `<name>.args`, one a line, each a file by its path in the runfiles,
-# of the block's target and its process, the layout's circuit, its
-# parameters, of a block with a spec its whole spec of data (`DataSpec`), as
-# a sweep gives it to the programs, where the pool's actions take its hooks'
-# bundle, and its use's requirements, the pool's answers of the PDK's
-# limits as the block takes them, the extracted netlist, and its
-# extraction's file of what the block takes of the PDK's estimates of a
-# mismatch (`--taken-estimates`), which its calibration's units deal; and,
-# in its runfiles, those files. The PDK's descriptor, its
-# estimates of a mismatch and the coefficients of its stress are the PDK's,
-# which the program loads by its name; a parent's children, which its
-# electromigration check's readings name, it doesn't give. Its one action
-# writes the arguments file; it runs no program and no pool: what the pools
-# simulated, which the tests hold their own to, they record apart, and
-# their readings' actions' files are the tests' through
-# `name_<pdk>_electromigration_readings_baseline` and
-# `name_<pdk>_symmetry_readings_baseline`.
-_pool_inputs = rule(
-    implementation = _pool_inputs_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The block's answers file of the pool's programs,
-        # `name_<pdk>_pool_answers`.
-        "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-    },
-)
-
 def _symmetry_report_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
@@ -8129,15 +8084,13 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
 #   MOSFET's channel current over the activities' periods
 #   (`<block>_<pdk>_<check>_simulations`, `channel_simulations`);
 # - its action's mnemonic and progress message;
-# A sweep runs each check here but the one that plans the pool: it calls
-# the check's function of what it measures from, its program's `measure`,
-# which the program's command line calls too (the sweep's `--pool-check`;
-# ledare/sweep/sweep.py), records each report in its field of the sweep's
+# A sweep checks each check here but the one that plans the pool, each a
+# report of its variant's, records each report in its field of the sweep's
 # record named by the check's key (VariantReport in
 # ledare/sweep/sweep.proto), and counts its shortfalls in its `volts`
 # column by the tests' program's mode of that key (`reading counts`,
-# ledare/signoff/reading_tests/counts.rs), as the electromigration check's
-# in its `em` column.
+# ledare/signoff/reading_tests/counts.rs; its table program's
+# `--pool-check`), as the electromigration check's in its `em` column.
 _POOL_CHECKS = {
     # Each diode's forward bias against the voltage check's figure of its
     # junction, a guideline that reads each terminal's voltage.
@@ -8281,11 +8234,12 @@ def _library_module(label):
     return "%s.%s" % (label.package.replace("/", "."), label.name)
 
 def _pool_check_argument(check, traits):
-    """A check of `_SWEPT_POOL_CHECKS` as a sweep's `--pool-check` gives it.
+    """A check of `_SWEPT_POOL_CHECKS` as the listing of them gives it.
 
     "<check>|<program>|[cells]": its key, by which the tests' program counts
     its shortfalls too, its program's main module, and whether it reads the
-    cells (ledare/sweep/sweep.py's `PoolCheck`).
+    cells, as a sweep's table program's `--pool-check` names a check
+    (ledare/sweep/render.rs's `PoolCheck`).
     """
     return "%s|%s|%s" % (
         check,
@@ -8293,47 +8247,24 @@ def _pool_check_argument(check, traits):
         "cells" if traits.cells else "",
     )
 
-def swept_pool_check_libraries():
-    """The libraries of the swept checks' programs.
-
-    Of `_SWEPT_POOL_CHECKS`: each program's library, which a test that runs
-    them as a sweep does depends on, as a block's sweep does.
-
-    Returns:
-      A list of labels, each once.
-    """
-    return list({traits.program: None for traits in _SWEPT_POOL_CHECKS.values()})
-
 def _pool_checks_listing_impl(ctx):
     checks = "".join([
         "    %r,\n" % _pool_check_argument(check, traits)
-        for check, traits in _SWEPT_POOL_CHECKS.items()
-    ])
-    answers = "".join([
-        "    %r: %r,\n" % (check, traits.answers)
         for check, traits in _SWEPT_POOL_CHECKS.items()
     ])
     ctx.actions.write(ctx.outputs.out, """\
 # Generated from _POOL_CHECKS in ledare/ledare.bzl; edit it there.
 
 # Each check that reads the electromigration check's pool beside it and
-# that a sweep runs, as a block's sweep's arguments give it (--pool-check).
+# plans none of it, "<check>|<program>|[cells]".
 POOL_CHECKS: tuple[str, ...] = (
 %s)
-
-# Of each, the set of readers whose answers file of the PDK its program
-# reads (ANSWERS in ledare/pdk/answers.bzl), "" for none; each reads the
-# pool's programs' too.
-ANSWERS: dict[str, str] = {
-%s}
-""" % (checks, answers))
+""" % checks)
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
 
-# The checks that a sweep runs beside the electromigration check
-# (`_SWEPT_POOL_CHECKS`) as Python constants, `<name>.py`, written by the
-# same function as each block's sweep's `--pool-check` arguments
-# (`_pool_check_argument`), so that a test that runs them as a sweep does
-# copies none of them (ledare/sweep/sweep_test.py).
+# The checks that read the electromigration check's pool beside it
+# (`_SWEPT_POOL_CHECKS`) as Python constants, `<name>.py`, so that a test that
+# names each copies none of them (framework_tests/private/python_baselines.py).
 pool_checks_listing = rule(
     implementation = _pool_checks_listing_impl,
     outputs = {"out": "%{name}.py"},
@@ -9151,8 +9082,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
 
             # The pool's readings as its actions write them, for the
             # framework's tests that hold them to the recorded bytes of the
-            # Python's (framework_tests/private/python_baselines.py), apart
-            # from `_pool_inputs`, which builds none of them.
+            # Python's (framework_tests/private/python_baselines.py).
             native.alias(
                 name = readings + "_baseline",
                 testonly = True,
@@ -9161,18 +9091,6 @@ def _layout_checks(name, block, pdk, test_tags = []):
                 visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
             )
 
-            # What the pools are given, for the framework's tests that pin
-            # the programs that run them in process (`_pool_inputs`).
-            _pool_inputs(
-                name = name + "_pool_inputs",
-                testonly = True,
-                block = block,
-                extraction = extraction,
-                layout = layout,
-                pool_answers = ":%s_pool_answers" % name,
-                tags = ["manual"],
-                visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
-            )
         if getattr(traits, "channels", False):
             # Its own pool of channels, which the pool's readings read
             # (`_pool_readings`).
@@ -9217,7 +9135,7 @@ def _circuit_checks(name, block, pdk, test_tags = []):
     lead's decision 11), each a report of the circuit from the schematic
     alone, `name_schematic_circuit`, which no layout action draws: the
     circuit's sign-off, `name_circuit_signoff_report` (`circuit_signoff`),
-    as an in-process `schematic_only` sweep's `circuit_signoff`; and each
+    the sign-off program's `circuit`; and each
     check that reads the electromigration check's pool beside it and no
     drawn cells (`_CIRCUIT_POOL_CHECKS`), its report and its test as
     `_layout_checks` makes them, of the pool and the hot carrier check's
@@ -9613,134 +9531,6 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
         visibility = _package_default(),
     )
 
-def _sweep_arguments_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    files = info.parameters_files.values() + info.requirements_files.values()
-
-    # A spec of data's whole file, as the sweep runs its tests, which no
-    # other program that imports its class reads (`spec_file`).
-    spec = info.spec
-    if info.spec_data:
-        spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, info.spec_data.file)
-        files = files + [info.spec_data.file]
-    files.append(info.generator)
-    args = [
-        "--block=" + info.block,
-        "--generator=" + _rlocationpath(ctx, info.generator),
-        "--spec=" + spec,
-    ] + (["--process=" + info.process] if info.process else []) + [
-        "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
-        for pdk, file in info.parameters_files.items()
-    ] + [
-        "--requirements-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
-        for pdk, file in info.requirements_files.items()
-    ]
-
-    # Ledare's estimates that the block declines, and its own figures in
-    # place of others', on each process, which its variants' samples deal
-    # and its pool's planning reads as its spec checks' and its pool's
-    # there do: the files that those read, of each kind, their names and
-    # values, never their reasons.
-    for pdk in info.processes:
-        for kind in sorted(info.estimates[pdk]):
-            taken = info.estimates[pdk][kind]
-            args.append("--taken-estimates=%s|%s" % (pdk, _rlocationpath(ctx, taken)))
-            files.append(taken)
-
-    # The block's own figures for its devices' transients, by which its
-    # `volts` column counts the voltages as its voltage test holds them
-    # (decided by the user on commit ca077a802), with why, as the test gets them.
-    for pdk in info.processes:
-        tf_file = info.transient_figures_files.get(pdk)
-        if tf_file:
-            args.append("--transient-figures=%s|%s" % (pdk, _rlocationpath(ctx, tf_file)))
-            files.append(tf_file)
-
-    # The children on each process, and whose code each other block that
-    # the block depends on is, from which the sweep finds the cells that a
-    # variant places that no target declares, as the children test does.
-    for pdk in info.processes:
-        passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), prefix = pdk + "=")
-        args += passed.args
-        files += passed.files
-    others = _other_arguments(ctx.attr.block, lambda file: _rlocationpath(ctx, file))
-    args += others.args
-    files += others.files
-
-    # The layouts of the block's children's targets, and theirs, which draw
-    # the cells of the blocks that a variant places, in the sweep's process,
-    # at the variant's parameters, which no target need declare.
-    extra_runfiles = []
-    if info.layout:
-        placed = _child_layout_arguments(info.children, lambda file: _rlocationpath(ctx, file))
-        args += placed.args
-        files += placed.files
-        extra_runfiles += placed.runfiles
-    tools = [ctx.attr.magic, ctx.attr.netgen, ctx.attr.klayout]
-    if any(tools):
-        # The macro gives them to a block that it knows has a layout.
-        check_layout(info)
-        if not all(tools):
-            fail("%s: a sweep that checks a layout needs Magic, netgen and KLayout" % ctx.label)
-    elif info.layout:
-        fail("%s: %s has a layout, but its sweep isn't given the tools that check a layout" % (ctx.label, info.block))
-    tools = [tool[DefaultInfo] for tool in tools if tool]
-    if info.layout:
-        executables = [tool.files_to_run.executable for tool in tools]
-        own = _drawer_reference(info, lambda file: _rlocationpath(ctx, file))
-        files += own.files
-        extra_runfiles += own.runfiles
-        args += ["--layout=" + own.reference] + [
-            "--%s=%s" % (flag, _rlocationpath(ctx, executable))
-            for flag, executable in zip(("magic", "netgen", "klayout"), executables)
-        ]
-        files += executables
-
-        # The checks that read the electromigration check's pool beside it,
-        # whose function of what they measure from the sweep calls, as their
-        # actions' command lines do, and counts in its `volts` column
-        # (`_SWEPT_POOL_CHECKS`).
-        args += [
-            "--pool-check=" + _pool_check_argument(check, traits)
-            for check, traits in _SWEPT_POOL_CHECKS.items()
-        ]
-    out = _arguments_file(ctx, args)
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files).merge_all([tool.default_runfiles for tool in tools] + extra_runfiles),
-    )]
-
-# The sweep's arguments, a file of them, one a line, which it reads (`@` and
-# its path in the runfiles; see ledare/sweep/sweep.py): the block's label,
-# generator, spec, the gradients' module that a spec of data's checks are
-# given, and layout, its parameters and requirements on
-# each process, what it takes of Ledare's estimates, without why, and its
-# children on each process, from its LedareBlockInfo; the
-# label, declared generator and source modules of each other block that it
-# depends on, which the `_depended_on` aspect gathers, as for the children
-# test; and with a layout, the tools that check it and the checks that read
-# the electromigration check's pool beside it, each by its key, by which
-# the tests' program counts its report's shortfalls, its program's main
-# module and whether it reads the cells. With the files in its runfiles. The macro
-# gives the tools only to a block with a layout, which it knows when BUILD
-# files load, so that a sweep without a layout doesn't depend on them.
-_sweep_arguments = rule(
-    implementation = _sweep_arguments_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
-        "klayout": attr.label(executable = True, cfg = "target"),
-        "magic": attr.label(executable = True, cfg = "target"),
-        "netgen": attr.label(executable = True, cfg = "target"),
-    },
-)
-
-# The tools that a sweep of a block with a layout runs.
-_SWEEP_TOOLS = {
-    "klayout": Label("//third_party/klayout:strmrun"),
-    "magic": Label("//third_party/magic"),
-    "netgen": Label("//tools/netgen"),
-}
-
 def _children_arguments_impl(ctx):
     pdk = ctx.attr.pdk
     target = ctx.attr.block
@@ -9873,7 +9663,6 @@ def _block_checks(
         cells_visibility = None,
         layout_file = None,
         spec = True,
-        measurement_types = None,
         unsimulated = {},
         drawn_schematic = False,
         raw_parameters_files = {},
@@ -9933,10 +9722,7 @@ def _block_checks(
         repository's (`../<repository>/...`); None for a variant, which
         can't know its block's, and for a block without a layout.
       spec: Whether the block has a spec, without which it has no spec
-        checks and no sweep.
-      measurement_types: The block's `name_measurement_types`, the
-        libraries of its spec of data's measurement types, which its sweep
-        runs in its process; with `spec`.
+        checks.
       unsimulated: What the block's spec checks leave out, and why, which
         its qualification table says, and which its GDS fails to build
         with.
@@ -9982,8 +9768,7 @@ def _block_checks(
 
     # Of a block with a layout that it doesn't draw (`drawn`), the circuit's
     # checks alone: `layout` says whether the block has one, which its
-    # parameters and its in-process sweep read, and `draws` whether its
-    # layout's targets exist.
+    # parameters read, and `draws` whether its layout's targets exist.
     draws = layout and drawn
 
     # Its cells on each process, for the blocks that place it. Manual: the
@@ -10505,11 +10290,11 @@ def _block_checks(
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
-    _signoff_table(name, block, processes, signoff_reports, test_tags)
+    _signoff_table(name, block, processes, signoff_reports, test_tags, drawn = drawn)
 
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
-    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(draws))
+    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(draws), drawn = drawn)
 
     # The combined tabbed info view per PDK (`name_<pdk>_info_view`, manual),
     # composing the block's or variant's available views in order: Schematic
@@ -10522,55 +10307,6 @@ def _block_checks(
         drawn_schematic = drawn_schematic,
         layout = bool(draws),
         spec = bool(spec),
-    )
-
-    # Checks variants of the parameters against the spec, which a block
-    # may lack; see docs/sweeps.md. It
-    # depends on the library, also if the block is unfinished: a sweep is
-    # how to explore fixes. Not of a sweep's variant that draws no layout
-    # (`drawn`), which the in-process sweep would draw.
-    if not spec or not drawn:
-        return
-    _sweep_arguments(
-        name = name + "_sweep_arguments",
-        testonly = testonly,
-        block = block,
-        tags = ["manual"],
-        visibility = _private(),
-        **(_SWEEP_TOOLS if layout else {})
-    )
-    py_binary(
-        python_version = PYTHON_VERSION,
-        name = name + "_sweep",
-        main_module = "ledare.sweep.main",
-        testonly = testonly,
-        args = ["@$(rlocationpath :" + name + "_sweep_arguments)"],
-        data = [":" + name + "_sweep_arguments"],
-        deps = [
-            block,
-            measurement_types,
-            Label("//ledare/sweep:main"),
-        ] + spec_libraries + [Label("//ledare/pdk:" + pdk) for pdk in processes] + [
-            # Ledare's estimates of a mismatch that a PDK's models don't
-            # draw, which its variants' samples deal, and of a finger's
-            # stress that they leave out, which its variants' extracted
-            # fingers take, as the block's checks' do.
-            Label("//ledare/pdk:%s_%s" % (pdk, estimate))
-            for pdk in processes
-            for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
-        ] + [
-            # And of a check's figures that a PDK leaves out, which its
-            # variants' checks hold, as the block's checks do.
-            Label("//ledare/pdk:%s_%s" % (pdk, estimate))
-            for pdk in processes
-            for estimate in estimates_of(pdk, "signoff")
-        ] + (list({
-            # The programs of the checks that read the pool beside the
-            # electromigration check (`_SWEPT_POOL_CHECKS`).
-            traits.program: None
-            for traits in _SWEPT_POOL_CHECKS.values()
-        }) if layout else []),
-        visibility = _package_default(),
     )
 
 def _qualification_arguments_impl(ctx):
@@ -10863,7 +10599,11 @@ def _signoff_table_arguments_impl(ctx):
         check_process(info, pdk)
     processes = ctx.attr.processes or info.processes
     args = ["--block=" + info.block]
-    if info.layout:
+
+    # A block with a layout, whose table has the layout's lines, unless the
+    # variant draws none (`drawn`, of a sweep without layout), whose table
+    # is a block's without a layout, as its checks are.
+    if info.layout and ctx.attr.drawn:
         args.append("--layout")
     if _draws_diagram(info):
         args.append("--diagram")
@@ -10975,6 +10715,10 @@ _signoff_table_arguments = rule(
         "answers": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "descriptors": attr.string_keyed_label_dict(allow_files = [".binpb"]),
+        # Whether a block with a layout draws it: False of a variant of a
+        # sweep without layout (`_block_checks`' `drawn`), which has no
+        # layout's report for the table's layout's lines to read.
+        "drawn": attr.bool(default = True),
         # Write execroot paths (`file.path`) instead of runfiles rlocations,
         # for build actions such as `_signoff_data`.
         "exec_paths": attr.bool(default = False),
@@ -10995,7 +10739,7 @@ _signoff_table_arguments = rule(
     },
 )
 
-def _signoff_table(name, block, processes, reports, test_tags = []):
+def _signoff_table(name, block, processes, reports, test_tags = [], drawn = True):
     """The binary that renders a block's sign-off table, its launcher and its test.
 
     The binary, `name_signoff_table`, prints the sign-off table of the
@@ -11027,6 +10771,9 @@ def _signoff_table(name, block, processes, reports, test_tags = []):
       processes: The block's processes, whose PDKs' answers the table reads.
       reports: Every check's report, by "<pdk>|<check>".
       test_tags: What the test is tagged (`_block_checks`).
+      drawn: Whether a block with a layout draws it (`_block_checks`'
+        `drawn`): False of a sweep's variant without layout, whose table
+        has no layout's lines.
     """
     package = native.package_name()
     binary = name + "_signoff_table"
@@ -11035,6 +10782,7 @@ def _signoff_table(name, block, processes, reports, test_tags = []):
         name = binary + "_arguments",
         testonly = True,
         block = block,
+        drawn = drawn,
         reports = reports,
         answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk) for pdk in processes},
         descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk) for pdk in processes},
@@ -11179,8 +10927,13 @@ _signoff_view = rule(
     },
 )
 
-def _signoff_data_targets(name, block, processes, reports, layout = False):
-    """Per-PDK manual sign-off data (`name_<pdk>_signoff_data`) and view (`name_<pdk>_signoff_view`) targets."""
+def _signoff_data_targets(name, block, processes, reports, layout = False, drawn = True):
+    """Per-PDK manual sign-off data (`name_<pdk>_signoff_data`) and view (`name_<pdk>_signoff_view`) targets.
+
+    `layout` is whether the block draws a layout, whose view the sign-off
+    view embeds; `drawn`, whether a block with a layout draws it
+    (`_signoff_table`'s).
+    """
     package = native.package_name()
     target = "//%s:%s_signoff_table" % (package, name)
     for pdk in processes:
@@ -11196,6 +10949,7 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk)},
             block = block,
             descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk)},
+            drawn = drawn,
             exec_paths = True,
             processes = [pdk],
             reports = pdk_reports,
@@ -11380,7 +11134,6 @@ rules_for_tests = struct(
     block_parameters = _block_parameters,
     variant_requirements = _block_requirements,
     golden_arguments = _golden_arguments,
-    sweep_arguments = _sweep_arguments,
     sweep_estimates = _sweep_estimates,
     symmetry_arguments = _symmetry_arguments,
     verification_measurement_types = _verification_measurement_types,

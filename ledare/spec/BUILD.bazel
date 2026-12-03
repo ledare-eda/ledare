@@ -1248,10 +1248,9 @@ py_library(
     ],
 )
 
-# A spec of data's tests run in process on a block under test, as a spec
-# check's actions run them, for a sweep's variant (decisions/specs.md, "A
-# sweep runs a spec of data's tests through the runner's crate in process,
-# ...").
+# A spec of data's tests' calls, made and answered in process on a block
+# under test, for the blocks' bench tests and characterization scripts
+# (data_run.py).
 py_library(
     name = "data_run",
     srcs = ["data_run.py"],
@@ -1261,8 +1260,6 @@ py_library(
         ":data_spec_py_pb2",
         ":preparation_py_pb2",
         ":runner_extension",
-        ":spec_report_py_pb2",
-        ":stages",
         "//ledare/pdk",
         "//ledare/quantity",
         "//ledare/sim:session_cache",
@@ -1278,11 +1275,11 @@ py_library(
     ],
 )
 
-# That a spec of data's tests run in process, on Ledare's own fixture: its
-# types made of their modules or refused, its report recorded as a check's,
-# of every test or those named, an unknown test refused, and a test's calls
-# answered one by one, as it measures them or changed, a search's through
-# its advances. It simulates one operating point at a time, a few.
+# That a spec of data's tests' calls are made and answered in process, on
+# Ledare's own fixture: its types made of their modules or refused, its
+# tests named, an unknown test refused, and a test's calls answered one by
+# one, as it measures them or changed, a search's through its advances. It
+# simulates one operating point at a time, a few.
 py_test(
     name = "data_run_test",
     size = "small",

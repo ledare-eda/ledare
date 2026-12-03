@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The table of a sweep's record, a `SweepReport`, as sweep.py's `table`
-//! writes it, to the byte, of every record that a sweep of Bazel targets
+//! The table of a sweep's record, a `SweepReport`, as the in-process sweep's
+//! `table` wrote it, to the byte, of every record that a sweep of Bazel targets
 //! makes (`record::assemble`): each variant's row, its size, DRC, LVS,
 //! `sym`, `match`, `em`, `signoff` and `volts`, which a sweep without
 //! layout has the last two of alone, a `spec` column where no measurement's
@@ -16,7 +16,8 @@
 //! sweep has two sign-off columns, ..."), so that the table program carries
 //! no check's judge. A record of the in-process sweep's cells that no
 //! target declares, which no sweep of Bazel targets records, is refused:
-//! sweep.py's `table` renders it.
+//! the in-process sweep, which went at proposals/bazel_sweeps.md's step 3,
+//! rendered it.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -35,7 +36,7 @@ use sweep_rust_proto::ledare::{SweepReport, VariantReport};
 /// error.
 pub const UNBUILT: &str = "(its build)";
 
-/// Why a table can't be written, in the words that sweep.py raised.
+/// Why a table can't be written, in the words that the in-process sweep raised.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error(pub String);
 
@@ -51,7 +52,7 @@ impl std::error::Error for Error {}
 /// table program's `--pool-check` gives it, "<check>|<program>|[cells]":
 /// its key, which names its field of the variant's record and its check in
 /// the tests' program's count, and whether it reads the drawn cells. Its
-/// program's module, which the in-process sweep calls, the table doesn't.
+/// program's module, which the in-process sweep called, the table doesn't.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PoolCheck {
     pub check: String,
@@ -59,7 +60,7 @@ pub struct PoolCheck {
 }
 
 impl PoolCheck {
-    /// A `--pool-check` argument, refused as sweep.py's `PoolCheck.parse`
+    /// A `--pool-check` argument, refused as the in-process sweep's `PoolCheck.parse`
     /// refuses it.
     pub fn parse(argument: &str) -> Result<PoolCheck, Error> {
         let parts: Vec<&str> = argument.split('|').collect();
@@ -114,7 +115,7 @@ fn signal_name(number: i32) -> String {
 }
 
 /// What `program`, a tests' program, counts of `report`, `check`'s
-/// bytes, as sweep.py's `counted` runs it: in a directory of its own,
+/// bytes, as the in-process sweep's `counted` runs it: in a directory of its own,
 /// which holds the report and, where `figures` is given, the block's own
 /// figures, and names them, so that its command line is ASCII; its error,
 /// the signal or the status that stopped it, where it fails.
@@ -352,7 +353,7 @@ fn joined(text: String, unit: &str) -> String {
     format!("{text}{space}{unit}")
 }
 
-/// `value` with its unit, to three significant digits, as sweep.py's
+/// `value` with its unit, to three significant digits, as the in-process sweep's
 /// `quantity` writes it: of a quantity, with the prefix that the library
 /// chooses (`prefixes.quantity_text`); else as recorded.
 pub fn quantity(value: f64, unit: &str, of_quantity: bool) -> String {
@@ -662,7 +663,7 @@ fn once(items: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
-/// The table of `report`, as sweep.py's `table` writes it, with
+/// The table of `report`, as the in-process sweep's `table` wrote it, with
 /// `pool_checks` counted in `volts`, of a sweep that draws its variants'
 /// layouts where `layout`.
 pub fn table(
@@ -678,7 +679,7 @@ pub fn table(
     {
         return Err(Error(
             "a record of cells that no target declares, which only the in-process sweep \
-             records, whose table sweep.py writes"
+             recorded, whose table it wrote"
                 .to_owned(),
         ));
     }
@@ -951,7 +952,7 @@ pub fn table(
 }
 
 /// What the variants' check columns rest on that the PDK doesn't publish,
-/// a sentence each, once, as sweep.py's `estimated_columns` says it.
+/// a sentence each, once, as the in-process sweep's `estimated_columns` says it.
 pub fn estimated_columns(report: &SweepReport) -> Vec<String> {
     struct Held {
         firmness: String,

@@ -14,9 +14,8 @@ visibility(["//ledare/..."])
 # The targets that a variant declares, by what follows its name and `_`:
 # "" for its `name` itself, and `{pdk}` its process. Every variant's
 # (`_VARIANT_TARGETS`); a variant's of a block with a layout, drawn or not
-# (`_LAYOUT_TARGETS`); of a layout drawn (`_DRAWN_TARGETS`), or not drawn,
-# of a sweep without layout (`_UNDRAWN_TARGETS`); and those of a variant
-# that draws what it has, its in-process sweep's (`_DRAWING_TARGETS`).
+# (`_LAYOUT_TARGETS`); and of a layout drawn (`_DRAWN_TARGETS`), or not
+# drawn, of a sweep without layout (`_UNDRAWN_TARGETS`).
 # `ledare_variant`'s implementation and `_block_checks` in ledare.bzl
 # declare them, and `sweep_targets_test` holds these to what each of
 # Ledare's sweeps declares (ledare/sweep/sweep_targets_test.bzl), so that
@@ -135,7 +134,6 @@ _DRAWN_TARGETS = [
     "{pdk}_poly_currents",
     "{pdk}_poly_currents_arguments",
     "{pdk}_poly_currents_report",
-    "{pdk}_pool_inputs",
     "{pdk}_postlayout",
     "{pdk}_postlayout_arguments",
     "{pdk}_postlayout_block_under_test",
@@ -158,11 +156,6 @@ _DRAWN_TARGETS = [
 
 _UNDRAWN_TARGETS = [
     "{pdk}_circuit_signoff_report",
-]
-
-_DRAWING_TARGETS = [
-    "sweep",
-    "sweep_arguments",
 ]
 
 # The files that a variant's targets name as their outputs, which have names
@@ -316,8 +309,6 @@ def variant_targets(name, pdk, has_layout = True, layout = True, stages = DEFAUL
         if layout:
             pools["{pdk}_postlayout_simulations"] = stages
             pools["{pdk}_symmetry_simulations"] = SYMMETRY_STAGES
-    if layout:
-        suffixes += _DRAWING_TARGETS
     for pool, count in pools.items():
         suffixes += pool_target_names(pool, count)
     return [name + ("_" + suffix.format(pdk = pdk) if suffix else "") for suffix in suffixes]

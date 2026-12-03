@@ -1,0 +1,248 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's
+# SignoffTest.test_the_matched_cuts_are_counted_by_device_and_cut_layer: a
+# variant whose signoff column sweep.py showed (README.md).
+
+name: "v"
+signoff {
+  cell: "matched_cuts_ed2283e02f2a"
+  pdk: "sky130A"
+  findings {
+    hazard: "tap_distance"
+    item: "M1"
+    x_um: -0.61
+    y_um: 0.86
+    value: 0.714370352128362
+    limit: 6.0
+    ratio: 0.119061725354727
+    unit: "um"
+    source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    devices: "M1"
+  }
+  findings {
+    hazard: "well_bias"
+    item: "M1"
+    source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+    guideline: true
+    context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    estimate: "estimated_well_bias"
+    devices: "M1"
+    nets: "b"
+  }
+  findings {
+    hazard: "well_bias"
+    item: "M2"
+    source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+    guideline: true
+    context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    estimate: "estimated_well_bias"
+    devices: "M2"
+    nets: "b"
+  }
+  findings {
+    hazard: "tap_contacts"
+    item: "substrate"
+    value: 68.80952380952381
+    limit: 3.0
+    ratio: 0.04359861591695502
+    unit: "%"
+    source: "GF180MCU design manual, 14.3.1 (LU.7)"
+    guideline: true
+    context: "3 contacts of 0.0867 um^2 on its taps, against 0.126 um^2 of channels"
+    at_least: true
+    estimate: "estimated_tap_contacts"
+  }
+  findings {
+    hazard: "contact_coverage"
+    item: "b: diff"
+    x_um: 0.0
+    y_um: 0.5025
+    value: 0.125
+    limit: 5.7
+    ratio: 0.021929824561403508
+    unit: "um"
+    source: "SkyWater\'s periphery rules, licon.12 and li.2"
+    guideline: true
+  }
+  findings {
+    hazard: "contact_coverage"
+    item: "b: li"
+    x_um: -0.17
+    y_um: 0.085
+    value: 1.0
+    limit: 10.0
+    ratio: 0.1
+    unit: "squares"
+    source: "SkyWater\'s periphery rules, licon.12 and li.2"
+    guideline: true
+    context: "over the li\'s width"
+  }
+  findings {
+    hazard: "redundant_cuts"
+    item: "b: mcon"
+    x_um: 0.0
+    y_um: 0.65
+    source: "SkyWater\'s periphery rules, x.18"
+    guideline: true
+    context: "a connection by one mcon, between li and m1"
+  }
+  findings {
+    hazard: "redundant_cuts"
+    item: "d1: mcon"
+    x_um: -0.485
+    y_um: 0.65
+    source: "SkyWater\'s periphery rules, x.18"
+    guideline: true
+    context: "a connection by one mcon, between li and m1"
+  }
+  findings {
+    hazard: "redundant_cuts"
+    item: "d2: mcon"
+    x_um: 0.485
+    y_um: 0.65
+    source: "SkyWater\'s periphery rules, x.18"
+    guideline: true
+    context: "a connection by one mcon, between li and m1"
+  }
+  findings {
+    hazard: "matched_cuts"
+    item: "M1: mcon"
+    x_um: -0.485
+    y_um: 0.65
+    limit: 0.12
+    ratio: inf
+    unit: "um"
+    source: "SkyWater\'s criteria page, Table 4, \"Physical Criteria\" (assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons between a matched device\'s li and its m1"
+    guideline: true
+    context: "li reaches 0 um past a mcon on its narrowest side"
+    at_least: true
+    may_equal: true
+    devices: "M1"
+  }
+  findings {
+    hazard: "matched_cuts"
+    item: "M2: mcon"
+    x_um: 0.485
+    y_um: 0.65
+    limit: 0.12
+    ratio: inf
+    unit: "um"
+    source: "SkyWater\'s criteria page, Table 4, \"Physical Criteria\" (assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons between a matched device\'s li and its m1"
+    guideline: true
+    context: "li reaches 0 um past a mcon on its narrowest side"
+    at_least: true
+    may_equal: true
+    devices: "M2"
+  }
+  unchecked {
+    hazard: "poly_currents"
+    reason: "SkyWater publishes no current limit for poly: periphery rule x.4 leaves electromigration to electrical design rules that it doesn\'t publish, and its standard cells\' tech LEF, the source of its metals\' limits, has no poly layer"
+  }
+  unchecked {
+    hazard: "narrow_poly"
+    reason: "SkyWater\'s published rules state no guideline on narrow poly whose DC drop is critical"
+  }
+  unchecked {
+    hazard: "hot_carriers"
+    reason: "SkyWater\'s published rules state no guideline on a least-length FET\'s hot carriers"
+  }
+  unchecked {
+    hazard: "butted_taps"
+    reason: "SkyWater publishes no guideline on butted taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+  }
+  unchecked {
+    hazard: "guard_rings"
+    reason: "SkyWater publishes no guideline on a guard ring\'s contacts or width: its rules name guard rings only for its BJTs, and its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+  }
+  unchecked {
+    hazard: "u_shaped_diffusion"
+    reason: "SkyWater publishes no rule or guideline on U-shaped diffusion"
+  }
+  unchecked {
+    hazard: "source_tap_distance"
+    reason: "SkyWater publishes no guideline on a source\'s distance to its taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+  }
+  unchecked {
+    hazard: "aging"
+    reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don\'t age"
+  }
+  unchecked {
+    hazard: "stress_migration"
+    reason: "SkyWater publishes no rules for stress migration"
+  }
+  unchecked {
+    hazard: "density_gradients"
+    reason: "SkyWater has no rule for density gradients"
+  }
+  unchecked {
+    hazard: "self_heating"
+    reason: "SkyWater gives no thermal resistances"
+  }
+  unchecked {
+    hazard: "substrate_injection"
+    reason: "SkyWater publishes no data on injection into the substrate"
+  }
+  checked: "tap_distance"
+  checked: "well_bias"
+  checked: "tap_contacts"
+  checked: "contact_coverage"
+  checked: "redundant_cuts"
+  checked: "matched_cuts"
+  checked: "routing_over_resistors"
+  checked: "device_sizes"
+  checked: "mos_capacitor_area"
+  checked: "speed_critical_fanout"
+  estimated {
+    hazard: "well_bias"
+    estimate: "estimated_well_bias"
+    phrase: "well bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s rule"
+    source: "GF180MCU\'s LU.9 and LU.10"
+    missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+    held: 2
+  }
+  estimated {
+    hazard: "tap_contacts"
+    estimate: "estimated_tap_contacts"
+    phrase: "tap contacts"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s rule"
+    source: "GF180MCU\'s LU.7"
+    missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+    held: 1
+  }
+  estimated {
+    hazard: "mos_capacitor_area"
+    estimate: "estimated_mos_capacitor_area"
+    phrase: "MOS capacitors\' gate area"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "a rule of thumb"
+    source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+    missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+  }
+  estimated {
+    hazard: "speed_critical_fanout"
+    estimate: "estimated_speed_critical_fanout"
+    phrase: "speed-critical fanout"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s rule"
+    source: "GF180MCU\'s 14.1.4.1 c"
+    missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+  }
+  unstated_least_widths {
+    cell: "matched_cuts_ed2283e02f2a"
+    net: "b"
+    layer: "m1"
+    line { x0: -70 y0: 15 x1: 70 y1: 795 }
+  }
+}

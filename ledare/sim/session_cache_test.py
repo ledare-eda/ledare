@@ -1,16 +1,14 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A sweep's shared sessions (session_cache.py): none unless shared; while
+"""A test's shared sessions (session_cache.py): none unless shared; while
 shared, a request simulated once with each models, by whichever asks
 first, a failure of ngspice's kept but not a timeout nor the kernel's own
 I/O failure, the least recently used evicted beyond the bound, and nothing
-that the disk refuses failing a simulation; none shared by a context
-alone; and each process's order of requests its own."""
+that the disk refuses failing a simulation."""
 
 from __future__ import annotations
 
-import os
 import shutil
 import tempfile
 import threading
@@ -19,7 +17,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from ledare.parallel import map_conditions
 from ledare.sim import kernel, session_cache, session_pb2
 
 
@@ -89,18 +86,6 @@ class SessionCacheTest(unittest.TestCase):
         self.simulate(first)
         self.assertEqual(len(self.calls), 4)
 
-    def test_alone_a_context_shares_nothing(self) -> None:
-        session_cache.share(self.directory)
-        first = _request("* a\n")
-        with session_cache.alone(), patch.dict(os.environ, {"LEDARE_WORKERS": "2"}):
-            # Nor the threads that map_conditions starts in it.
-            map_conditions(lambda _: self.simulate(first), [0, 1])
-        self.assertEqual(len(self.calls), 2)
-        self.assertEqual(list(self.directory.glob("*.binpb")), [])
-        self.simulate(first)
-        self.simulate(first)
-        self.assertEqual(len(self.calls), 3)
-
     def test_who_asks_while_it_simulates_waits_for_it(self) -> None:
         session_cache.share(self.directory)
         first = _request("* a\n")
@@ -167,15 +152,6 @@ class SessionCacheTest(unittest.TestCase):
         self.simulate(first)
         self.assertEqual(len(self.calls), 3)
         self.assertEqual(list(self.directory.iterdir()), [])
-
-    def test_each_process_takes_the_requests_from_its_rank(self) -> None:
-        items = list(range(9))
-        self.assertEqual(session_cache.spread(items), items)
-        for rank, start in ((0, 0), (1, 3), (2, 6), (4, 3)):
-            session_cache.share(self.directory, rank, 3)
-            self.assertEqual(session_cache.spread(items), items[start:] + items[:start])
-        session_cache.share(None, 1, 3)
-        self.assertEqual(session_cache.spread(items), items)
 
 
 if __name__ == "__main__":

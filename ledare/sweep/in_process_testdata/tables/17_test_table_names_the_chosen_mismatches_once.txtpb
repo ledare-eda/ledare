@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_table_names_the_chosen_mismatches_once: a
+# record that sweep.table rendered (README.md).
+
+variants {
+  name: "a"
+  schematic {
+    pdk: "gf180mcuD"
+    chosen {
+      estimate: "estimated_resistor_mismatch"
+      phrase: "resistor mismatch"
+      estimated: "Ledare\'s estimated"
+      basis: "another PDK\'s figure"
+      source: "SKY130\'s res_high_po"
+      missing: "GF publishes none"
+      device_class: "poly_high"
+      coefficient_percent_um: 3.47
+      tests: "test_offset"
+    }
+  }
+  extracted {
+    pdk: "gf180mcuD"
+    chosen {
+      estimate: "estimated_resistor_mismatch"
+      phrase: "resistor mismatch"
+      estimated: "Ledare\'s estimated"
+      basis: "another PDK\'s figure"
+      source: "SKY130\'s res_high_po"
+      missing: "GF publishes none"
+      device_class: "poly_high"
+      coefficient_percent_um: 3.47
+      tests: "test_offset"
+    }
+  }
+}
+variants {
+  name: "b"
+  schematic {
+    pdk: "gf180mcuD"
+    chosen {
+      estimate: "estimated_resistor_mismatch"
+      phrase: "resistor mismatch"
+      estimated: "Ledare\'s estimated"
+      basis: "another PDK\'s figure"
+      source: "SKY130\'s res_high_po"
+      missing: "GF publishes none"
+      device_class: "poly_high"
+      coefficient_percent_um: 3.47
+      tests: "test_offset"
+    }
+  }
+}

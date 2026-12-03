@@ -278,6 +278,146 @@ sweep_tests_manual_test(
     sweep = "circuit_only",
 )
 
+# The inverter through layout and post-layout simulation, its spec's delay
+# and area tests alone, of a variant at a width that no target declares:
+# its layout's checks, the sign-off checks of its cell and circuit and those
+# that read the electromigration check's pool beside it, and its spec
+# reports before and after layout of the two tests alone, which measure the
+# cell that its layout action drew (the in-process sweep's case,
+# sweep_inverter_test.py's `test_sweep`, ported; proposals/bazel_sweeps.md,
+# step 3). Small: it reads the build's outputs.
+ledare_sweep(
+    name = "widths",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    tests = [
+        "test_area",
+        "test_delay",
+    ],
+    variants = {"wide": json.encode({"wn": {"um": 2}})},
+)
+
+py_test(
+    name = "widths_record_test",
+    size = "small",
+    srcs = ["widths_record_test.py"],
+    args = [
+        "--sweep",
+        "$(rlocationpaths :widths_all)",
+        "--parameters",
+        "$(rlocationpaths :widths_wide_gf180mcuD_parameters)",
+        "--block",
+        "$(rlocationpaths //blocks/inverter:inverter_gf180mcuD_report)",
+    ],
+    data = [
+        ":widths_all",
+        ":widths_wide_gf180mcuD_parameters",
+        "//blocks/inverter:inverter_gf180mcuD_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/spec:datasheet",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The OTA drawing no layout, its operating point's test alone, of a variant
+# whose layout can't be drawn, its bias of one finger, which its rows can't
+# split between its axis's two sides: its spec check before layout measures
+# it, as it reads nothing of the layout, and it has no check after layout.
+# And the OTA at its parameters, by its own spec and by a spec of another
+# limit on its supply current, within 25 % of what its bias sets, not 20 %:
+# the same simulations, each its own record of that limit (the in-process
+# sweep's cases, blocks/ota/ota_sweep_data_test.py's, ported;
+# proposals/bazel_sweeps.md, step 3).
+ledare_sweep(
+    name = "ota_undrawable",
+    block = "//blocks/ota",
+    layout = False,
+    pdk = "gf180mcuD",
+    tests = ["test_operating_point"],
+    variants = {"undrawable": json.encode({"bias": {
+        "fingers": 1,
+        "multiplier": 1,
+    }})},
+)
+
+ledare_sweep(
+    name = "ota_limit_own",
+    block = "//blocks/ota",
+    layout = False,
+    pdk = "gf180mcuD",
+    tests = ["test_operating_point"],
+    variants = {"base": json.encode({})},
+)
+
+# The OTA's spec with the supply current's relative limit 0.25 in the place
+# of its 0.2, the one 0.2 that it states.
+genrule(
+    name = "ota_other_limit_spec",
+    srcs = ["//blocks/ota:ota.spec"],
+    outs = ["ota_other_limit.spec"],
+    cmd = "test \"$$(grep -c '^ *0[.]2,$$' $<)\" = 1 && sed 's/^\\( *\\)0[.]2,$$/\\10.25,/' $< > $@",
+)
+
+ledare_verification(
+    name = "ota_other_limit_verification",
+    bench = "//blocks/ota:ota.bench",
+    measurements = [
+        "//blocks/ota:amplifier_swing",
+        "//ledare/spec/measurements/library:amplifier_offset",
+        "//ledare/spec/measurements/library:loop_gain",
+        "//ledare/spec/measurements/library:open_loop_response",
+        "//ledare/spec/measurements/library:operating_point",
+        "//ledare/spec/measurements/library:output_noise",
+    ],
+    parameters_message = "blocks.ota.OtaParameters",
+    requirements_message = "blocks.ota.OtaRequirements",
+    spec = ":ota_other_limit.spec",
+    deps = ["//blocks/ota:ota_proto"],
+)
+
+ledare_sweep(
+    name = "ota_limit_other",
+    block = "//blocks/ota",
+    layout = False,
+    pdk = "gf180mcuD",
+    tests = ["test_operating_point"],
+    variants = {"base": json.encode({})},
+    verification = ":ota_other_limit_verification",
+)
+
+# Small: it reads the build's outputs.
+py_test(
+    name = "ota_record_test",
+    size = "small",
+    srcs = ["ota_record_test.py"],
+    args = [
+        "--undrawable",
+        "$(rlocationpaths :ota_undrawable_all)",
+        "--own",
+        "$(rlocationpaths :ota_limit_own_all)",
+        "--other",
+        "$(rlocationpaths :ota_limit_other_all)",
+    ],
+    data = [
+        ":ota_limit_other_all",
+        ":ota_limit_own_all",
+        ":ota_undrawable_all",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The edges between sweeps, which `testonly` doesn't refuse, as a sweep's
 # targets may depend on each other's: each that builds a block on another
 # refuses the sweep's variant on its provider, naming it and its sweep,
@@ -866,6 +1006,10 @@ fails_to_build_test(
         "own",
         "circuit_only",
         "circuit_selected",
+        "widths",
+        "ota_undrawable",
+        "ota_limit_own",
+        "ota_limit_other",
     ]
 ]
 

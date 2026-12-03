@@ -28,7 +28,7 @@ from ledare.parameters_test_pb2 import (
 )
 from ledare.quantity import quantity, quantity_test_pb2
 from ledare.quantity.quantity import Quantity
-from ledare.sweep.sweep_pb2 import Sweep
+from ledare.sweep.sweep_pb2 import SweepReport
 
 
 class ParseTest(unittest.TestCase):
@@ -478,14 +478,16 @@ class OverriddenTest(unittest.TestCase):
         self.assertEqual(size.fingers, 2)
 
     def test_a_repeated_field_that_it_sets_replaces_the_bases(self) -> None:
-        # A message with repeated fields: a sweep's variants and tests.
+        # A message with repeated fields: a sweep's record's variants and the
+        # estimates that it declines.
         base = parameters.parse(
-            'variants { name: "a" } variants { name: "b" } tests: "t"', Sweep
+            'variants { name: "a" } variants { name: "b" } declined_estimates: "t"',
+            SweepReport,
         )
         changed = parameters.overridden(base, 'variants { name: "c" }')
         self.assertEqual([v.name for v in changed.variants], ["c"])
         # One that it doesn't set keeps the base's values.
-        self.assertEqual(list(changed.tests), ["t"])
+        self.assertEqual(list(changed.declined_estimates), ["t"])
         self.assertEqual(parameters.overridden(base, "").variants, base.variants)
         # Within the snippet, values accumulate.
         both = parameters.overridden(

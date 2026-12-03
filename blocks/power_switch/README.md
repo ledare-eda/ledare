@@ -223,9 +223,10 @@ draws a block on both PDKs, its tap rows go on both, ..."). What they cost:
 At least width, the switch fails its drop on both PDKs, and with the parameters'
 widths it passes. The worst drop over the spec's 45 conditions (at 0.9 of the
 supply, at the parameters' widths at ss and 125 °C on gf180mcuD and at fs and
--40 °C on sky130A), after layout, against the limit, from the block's sweep
-(`power_switch_sweep`) of `wire_width` and `rail_width`, the rows' gaps `auto`,
-with the cell's area, its tap rows among it ([The tap rows](#the-tap-rows)):
+-40 °C on sky130A), after layout, against the limit, from the block's in-process
+sweep (`power_switch_sweep`, which went at proposals/bazel_sweeps.md's step 3)
+of `wire_width` and `rail_width`, the rows' gaps `auto`, with the cell's area,
+its tap rows among it ([The tap rows](#the-tap-rows)):
 
 | Widths | sky130A (16.2 mV) | gf180mcuD (29.7 mV) |
 | -- | -- | -- |

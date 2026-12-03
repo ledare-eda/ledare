@@ -4,7 +4,6 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
@@ -270,32 +269,8 @@ fails_to_build_test(
     target_under_test = ":five_none",
 )
 
-# The sweep of a block without a layout: its arguments name no layout
-# generator and no tools, which the macro doesn't give it.
-check_arguments_test(
-    name = "scheduled_sweep_arguments_test",
-    arguments = [
-        "--block=//ledare/tests/scheduling_test:scheduled",
-        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_generator.binpb"),
-        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_verification_data_spec.binpb"),
-        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_gf180mcuD_parameters.binpb"),
-        ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_gf180mcuD_requirements.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_exceptions_extract/gf180mcuD/mismatch_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_exceptions_extract/gf180mcuD/planned_estimates.binpb"),
-        ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_exceptions_extract/gf180mcuD/stress_estimates.binpb"),
-    ],
-    files = [
-        "--generator",
-        "--parameters-file",
-        "--requirements-file",
-        "--taken-estimates",
-    ],
-    target_under_test = ":scheduled_sweep_arguments",
-)
-
 # What reads the layout of a block without one fails to build, naming the
-# block: its layout, and its sweep given the tools that check
-# one, which the macros make only for a block with a layout.
+# block: its layout.
 block_layout(
     name = "no_layout_layout",
     block = ":scheduled",
@@ -312,21 +287,6 @@ fails_to_build_test(
     name = "no_layout_test",
     message = "//ledare/tests/scheduling_test:scheduled has no layout, a stick diagram or a procedural layout, to draw or check",
     target_under_test = ":no_layout_layout",
-)
-
-rules_for_tests.sweep_arguments(
-    name = "no_layout_sweep_arguments",
-    block = ":scheduled",
-    klayout = "//third_party/klayout:strmrun",
-    magic = "//third_party/magic",
-    netgen = "//tools/netgen",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "no_layout_sweep_test",
-    message = "//ledare/tests/scheduling_test:scheduled has no layout, a stick diagram or a procedural layout, to draw or check",
-    target_under_test = ":no_layout_sweep_arguments",
 )
 
 # Why the variant below leaves out its spec's Monte Carlo tests.

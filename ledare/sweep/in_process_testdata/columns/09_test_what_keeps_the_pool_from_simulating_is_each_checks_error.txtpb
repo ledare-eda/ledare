@@ -1,0 +1,132 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's
+# PoolChecksTest.test_what_keeps_the_pool_from_simulating_is_each_checks_error:
+# a variant whose volts column sweep.py showed (README.md).
+
+name: "v"
+voltages {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  error: "//t:inverter on gf180mcuD: its requirements don\'t set lifetime, the junction temperature at which its use\'s chip runs for its lifetime and the supplies that it runs at, which the electromigration and voltage checks need"
+  kind: RELIABILITY
+  source: "GF180MCU design manual, 14.1"
+  estimated {
+    hazard: "voltages"
+    figure: "core: nmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "core: pmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "thick_oxide: nmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "thick_oxide: pmos"
+    field: "forward_bias"
+    estimate: "estimated_forward_bias"
+    phrase: "junctions\' forward bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s"
+    missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "poly_high"
+    field: "across"
+    estimate: "estimated_poly_resistor_voltage"
+    phrase: "poly resistors\' voltage"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s res_high_po"
+    missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+  }
+  estimated {
+    hazard: "voltages"
+    figure: "poly_p"
+    field: "across"
+    estimate: "estimated_poly_resistor_voltage"
+    phrase: "poly resistors\' voltage"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s model range"
+    source: "SKY130\'s res_high_po"
+    missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+  }
+  device_count: 2
+}
+resistor_currents {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  kind: RELIABILITY
+  source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+}
+preferred_resistor_currents {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  unchecked: "gf180mcuD answers it unchecked: GF180MCU\'s design manual states no preferred current for its resistors, only PRES.8\'s and HRES.11\'s limit of 1 mA per um, which the resistor current line holds"
+  unanswered: true
+}
+hot_carriers {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  error: "//t:inverter on gf180mcuD: its requirements don\'t set lifetime, the junction temperature at which its use\'s chip runs for its lifetime and the supplies that it runs at, which the electromigration and voltage checks need"
+  source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+  guideline: true
+  states: "midway"
+  fraction: 0.5
+  na_per_square: 100.0
+  mosfets: 2
+}
+diode_bias {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  declared: "the DC state midway"
+  no_activity: "the inverter held midway, biased at DC"
+  source: "GF180MCU design manual, ANT.16"
+  kind: RELIABILITY
+  figures_source: "GF180MCU design manual, 14.1"
+  rule: "ANT.16"
+}

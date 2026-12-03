@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's
+# TableTest.test_volts_holds_the_blocks_own_figure_for_its_transients: a record
+# that sweep.table rendered (README.md).
+
+variants {
+  name: "v"
+  voltages {
+    supply_v: 1.9
+    transients {
+      item: "M1: V_GS"
+      device_class: "core"
+      quantity: "V_GS"
+      volts: 2.0
+      state: "cycling"
+      condition: "ss"
+      limit_v: 1.95
+      ratio: 1.0256410256410258
+      over: true
+      time_s: 1e-09
+      causes { node: "x" beyond_v: 0.2 volts: 2.0 }
+      beyond_v: 1.996
+      past { fraction: 0.02 seconds: 4.0000000000000004e-11 }
+    }
+    transients {
+      item: "M2: V_DS"
+      device_class: "core"
+      quantity: "V_DS"
+      volts: 2.0
+      state: "cycling"
+      condition: "ss"
+      limit_v: 1.95
+      ratio: 1.0256410256410258
+      over: true
+      time_s: 1e-09
+      causes { node: "y" beyond_v: 0.2 volts: 2.0 }
+      beyond_v: 1.996
+      past { fraction: 0.2 seconds: 4.0000000000000007e-10 }
+    }
+  }
+}

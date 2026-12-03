@@ -5,36 +5,26 @@
 programs wrote of the same pool, recorded once (python_baselines.txtpb,
 `PythonBaselines`), by its SHA-256 and its size, read from its file as it
 is hashed, whole where its readings share values, as a pool's group's do
-(`_whole`): what a pool is given (`given`, of its `name_<pdk>_pool_inputs`,
-ledare.bzl's `_pool_inputs`); every readings file that the Rust programs
-that its actions run write of it in process (ledare/signoff/local_pool.py,
-`written`), or that its Bazel actions wrote, its readings targets' files
-(`of_actions`); and what differs from the recording, each file by what it
-is of (`differences`)."""
+(`_whole`): every readings file that its Bazel actions wrote, its readings
+targets' files (`of_actions`); and what differs from the recording, each
+file by what it is of (`differences`)."""
 
 from __future__ import annotations
 
 import hashlib
 import mmap
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from framework_tests.private import python_baselines_pb2
-from ledare import arguments, taken_estimates
-from ledare.circuit import circuit_pb2
-from ledare.pdk import descriptor_answers_pb2, mismatch_estimates
-from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import local_pool
-from ledare.spec import data_spec_pb2
-from ledare.sweep.pool_checks_listing import POOL_CHECKS
+from framework_tests.private.pool_checks_listing import POOL_CHECKS
 
 # What the symmetry check's readings are of, beside the checks that read the
 # electromigration check's pool.
-SYMMETRY = local_pool.SYMMETRY
+SYMMETRY = "symmetry"
 
 # A readings file, by what it is of, and its path.
 Found = tuple[str, Path]
@@ -57,96 +47,6 @@ def located(rlocation: str) -> Path:
     if found is None or not Path(found).is_file():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(found)
-
-
-@dataclass(frozen=True)
-class Given:
-    """What a pool's actions are given that the programs in process don't
-    find themselves: the block, its pool's answers, its extracted netlist,
-    and what it declines of the PDK's estimates of a mismatch and its own
-    figures in their place, by name."""
-
-    block: local_pool.Block
-    answers: descriptor_answers_pb2.DescriptorAnswers
-    extracted: str
-    declined: Sequence[str] = ()
-    overrides: Mapping[str, float] = field(default_factory=dict)
-
-
-def given(rlocation: str) -> Given:
-    """What the arguments file at `rlocation` in the runfiles, a block's
-    `name_<pdk>_pool_inputs`, names, its files read from the runfiles: its
-    spec the whole spec of data (`DataSpec`), as a sweep gives it to the
-    programs."""
-    values: dict[str, list[str]] = {}
-    for line in arguments.expanded([f"@{rlocation}"]):
-        flag, _, value = line.partition("=")
-        values.setdefault(flag, []).append(value)
-
-    def read(flag: str) -> bytes:
-        (path,) = values[flag]
-        try:
-            return located(path).read_bytes()
-        except FileNotFoundError:
-            raise FileNotFoundError(f"{flag}={path} is not in the runfiles") from None
-
-    def one(flag: str) -> str:
-        (value,) = values[flag]
-        return value
-
-    spec = "--spec-file" in values
-    (taken,) = values["--taken-estimates"]
-    try:
-        declined, overrides = taken_estimates.read([located(taken)])
-    except FileNotFoundError:
-        raise FileNotFoundError(
-            f"--taken-estimates={taken} is not in the runfiles"
-        ) from None
-    return Given(
-        block=local_pool.Block(
-            target=one("--block"),
-            pdk=pdk_lib.load(one("--pdk")),
-            package=circuit_pb2.Package.FromString(read("--circuit")),
-            spec=data_spec_pb2.DataSpec.FromString(read("--spec-file"))
-            if spec
-            else None,
-            parameters=read("--parameters-file"),
-            requirements=read("--requirements-file") if spec else None,
-        ),
-        answers=descriptor_answers_pb2.DescriptorAnswers.FromString(
-            read("--pool-answers")
-        ),
-        extracted=read("--extracted").decode(),
-        declined=sorted(declined),
-        overrides=overrides,
-    )
-
-
-def written(pool: Given, directory: Path) -> list[Found]:
-    """Every file that the Rust programs wrote of `pool` in process, in
-    `directory`, which exists, each by its name less `.binpb`: the
-    readings of its electromigration check's pool and of its hot carrier
-    check's of channels, planned, simulated and read, those of each check
-    that reads them (`required`) asked, and of its symmetry check's
-    calibration, each reader's every file, so that a file beyond those is
-    seen."""
-    checks = [found for found in required() if found != SYMMETRY]
-    (directory / "pool").mkdir()
-    made = local_pool.written(
-        pool.block, checks, directory / "pool", answers=pool.answers
-    )
-    if made.channels_failure is not None:
-        raise made.channels_failure
-    (directory / "calibration").mkdir()
-    calibrated = local_pool.symmetry_written(
-        pool.block,
-        pool.extracted,
-        directory / "calibration",
-        estimated=mismatch_estimates.load(pool.block.pdk),
-        declined=pool.declined,
-        overrides=pool.overrides,
-    )
-    return [*made.paths.items(), *calibrated.items()]
 
 
 def of_actions(block: str, pdk: str, paths: Sequence[Path]) -> list[Found]:

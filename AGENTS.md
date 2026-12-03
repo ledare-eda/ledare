@@ -93,8 +93,9 @@ reference them from a decision if needed. Keep status out of the concepts guide.
   accordingly. See
   [Worker budgets](docs/internal/decisions/netlists_and_simulation.md#in-process-worker-budgets).
 - Keep source inputs stable during running measurements, probes and sweeps.
-  Runfiles can point to the working tree. Use the block's
-  [sweep binary](docs/sweeps.md#quick-start) to explore sizes against its spec.
+  Runfiles can point to the working tree. Use a
+  [sweep](docs/sweeps.md#quick-start) of the block, `ledare_sweep`, to explore
+  sizes against its spec.
 
 ## Where a test goes
 

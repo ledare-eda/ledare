@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_volts_column: a record that sweep.table
+# rendered (README.md).
+
+variants {
+  name: "v"
+  voltages {
+    cell: "c"
+    unchecked: "its spec declares no DC state and no activity"
+  }
+  resistor_currents {
+    cell: "c"
+    unchecked: "its spec declares no DC state and no activity"
+  }
+  high_voltage_wells { unchecked: "the PDK answers it unchecked" }
+  preferred_resistor_currents {
+    cell: "c"
+    unchecked: "its spec declares no DC state and no activity"
+  }
+}

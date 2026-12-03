@@ -3,25 +3,23 @@
 
 """Conservative AC check with the MIM's extracted n/out overlap removed.
 
-The source must be a completed physical sweep with a matching GDS and LVS
-report. The perturbed circuit retains the explicit MIM model and all other
-parasitics. It is an unverified sensitivity circuit, not a new extraction.
+The block under test of a spec check of the block's own extraction on
+sky130A, `:sky130_overlap_sensitivity_sky130A_report` (BUILD.bazel), which
+takes ledare/spec/dut/dut.py's arguments: the extraction is checked against
+its LVS report, as dut.py checks it, and the perturbed circuit derived from
+it, which retains the explicit MIM model and all other parasitics. It is an
+unverified sensitivity circuit, not a new extraction.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
-import os
 import sys
-import tempfile
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
-from unittest.mock import patch
 
-from google.protobuf import text_format
 from google.protobuf.message import Message
 
 from blocks.miller_ota.miller_ota_pb2 import (
@@ -36,10 +34,9 @@ from ledare.layout import extracted
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator
-from ledare.spec import data_run, data_spec, spec_report_pb2
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
-from ledare.sweep import sweep_pb2
 
 MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
 miller_ota = MILLER_OTA.generator
@@ -90,33 +87,6 @@ def without_overlap(spice: Spice, units: int = 1) -> tuple[Spice, list[str], flo
         ),
     ]
     return replace(spice, head=tuple(head), body=tuple(body)), removed, total
-
-
-def verified_source(
-    path: Path, name: str, pdk: pdk_lib.Pdk
-) -> tuple[MillerOtaParameters, Block, Block, sweep_pb2.VariantReport]:
-    """Load a named physical variant, checking both provenance links: its
-    parameters, its schematic, its extracted block and its report."""
-    report = text_format.Parse(path.read_text(), sweep_pb2.SweepReport())
-    variants = [variant for variant in report.variants if variant.name == name]
-    if report.pdk != "sky130A" or len(variants) != 1:
-        raise ValueError("expected one named SKY130 physical variant")
-    variant = variants[0]
-    if variant.error or not variant.HasField("drc") or variant.drc.violations:
-        raise ValueError("source variant did not complete clean DRC")
-    directory = path.parent / name
-    digest = hashlib.sha256((directory / "layout.gds").read_bytes()).hexdigest()
-    if digest != variant.lvs.gds_sha256:
-        raise ValueError("source GDS does not match its LVS report")
-    params = text_format.Parse(variant.parameters, MillerOtaParameters())
-    schematic = miller_ota(params, pdk)
-    dut = extracted.block(
-        schematic,
-        (directory / "extracted.spice").read_text(),
-        variant.lvs,
-        pdk,
-    )
-    return params, schematic, dut, variant
 
 
 # The spec's tests that the check runs, of the gains and the phase margins.
@@ -186,87 +156,40 @@ def under_test(
 
 
 def main(argv: Sequence[str]) -> int:
+    """Writes the block under test of the sensitivity circuit of the block's
+    extraction, given dut.py's arguments, as its spec check's action runs
+    it."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="physical SweepReport textproto")
-    parser.add_argument("--variant", required=True)
-    parser.add_argument("--out", type=Path, required=True, help="new output directory")
-    parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument(
-        "--spec",
-        required=True,
-        help="the block's spec of data, by its path in the runfiles, which the BUILD gives",
-    )
-    parser.add_argument(
+    for flag in ("--generator", "--block", "--descriptors", "--cells", "--process"):
+        parser.add_argument(flag)
+    for flag in (
+        "--pdk",
+        "--parameters-file",
         "--requirements-file",
-        type=Path,
-        help="other requirements than the block's on sky130A, an absolute path",
-    )
-    args = parser.parse_args(argv)
-    if args.workers < 1:
-        parser.error("--workers must be positive")
-    working = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
-    source = (working / args.source).resolve()
-    output = (working / args.out).resolve()
-    pdk = pdk_lib.load("sky130A")
-    if args.requirements_file is None:
-        requirements = MILLER_OTA.requirements(pdk.name, MillerOtaRequirements)
-    elif not args.requirements_file.is_absolute():
-        parser.error("--requirements-file must be absolute")
-    else:
-        requirements = parameters.read_file(
-            args.requirements_file,
-            MillerOtaRequirements,
-            str(args.requirements_file),
-        )
-    params, schematic, original, variant = verified_source(source, args.variant, pdk)
-    dut, spice, removed, capacitance = derived(original, pdk, params.cc_multiplier)
-    output.mkdir(parents=True, exist_ok=False)
-    (output / "source_report.txtpb").write_text(source.read_text())
-    (output / "source_lvs.txtpb").write_text(text_format.MessageToString(variant.lvs))
-    (output / "parameters.txtpb").write_text(variant.parameters)
-    (output / "source_layout.gds").write_bytes(
-        (source.parent / args.variant / "layout.gds").read_bytes()
-    )
-    (output / "source_extracted.spice").write_text(
-        (source.parent / args.variant / "extracted.spice").read_text()
-    )
-    (output / "source_pdk.txtpb").write_text(
-        text_format.MessageToString(pdk.descriptor)
-    )
-    (output / "removed_parasitics.spice").write_text("\n".join(removed) + "\n")
-    (output / "derived_unverified_sensitivity.spice").write_text(spice)
-    print(
-        f"Source GDS {variant.lvs.gds_sha256}; removed {capacitance * 1e15:g} fF",
-        flush=True,
-    )
-    found = data_spec.found_of(args.spec)
-    block = under_test(params, requirements, schematic, dut, pdk)
-    with (
-        patch.dict(os.environ, {"LEDARE_WORKERS": str(args.workers)}),
-        tempfile.TemporaryDirectory(prefix="ledare-overlap-") as rounds,
+        "--requirements-type",
+        "--extracted",
+        "--lvs",
+        "--out",
     ):
-        report = data_run.run(
-            found,
-            data_run.measurement_types(found),
-            block,
-            pdk,
-            list(TESTS),
-            Path(rounds),
-        )
-    # Of the extracted block, as its netlist is, without its LVS.
-    report.netlist = spec_report_pb2.SpecReport.EXTRACTED
-    (output / "report.txtpb").write_text(text_format.MessageToString(report))
-    print("complete", flush=True)
-    for summary in report.expectations:
-        worst = summary.worst
-        print(
-            f"{summary.label}: {worst.value:.9g} {worst.unit}, failures={summary.failures}",
-            flush=True,
-        )
-    for error in report.errors:
-        print(error.message, flush=True)
-    failed = bool(report.errors) or any(not m.passed for m in report.measurements)
-    return int(failed)
+        parser.add_argument(flag, required=True)
+    parser.add_argument("--taken-estimates", action="append", default=[])
+    args = parser.parse_args(argv)
+    if args.pdk != "sky130A":
+        parser.error(f"--pdk={args.pdk}: the sensitivity circuit is sky130A's")
+    pdk = pdk_lib.load(args.pdk)
+    params = parameters.read_file(
+        Path(args.parameters_file), MillerOtaParameters, args.parameters_file
+    )
+    requirements = parameters.read_file(
+        Path(args.requirements_file), MillerOtaRequirements, args.requirements_file
+    )
+    schematic = miller_ota(params, pdk)
+    lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
+    original = extracted.block(schematic, Path(args.extracted).read_text(), lvs, pdk)
+    dut, _, _, _ = derived(original, pdk, params.cc_multiplier)
+    found = under_test(params, requirements, schematic, dut, pdk)
+    Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
+    return 0
 
 
 if __name__ == "__main__":

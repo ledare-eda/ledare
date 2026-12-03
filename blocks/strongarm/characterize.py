@@ -3,7 +3,11 @@
 
 """Reproduce StrongARM thresholds and explicitly unverified RC interventions.
 
-Consumes a Characterization textproto and completed physical sweep artifacts.
+Consumes a Characterization textproto and completed physical sweep artifacts:
+a sweep's record and its variant's parameters, GDS and extracted netlist,
+each a `ledare_sweep`'s variant's own output, which `--parameters`, `--gds`
+and `--extracted` give, or, without them, of a directory that an in-process
+sweep saved, the record's parameters and the variant's folder beside it.
 Each threshold is the systematic offset's test's DecisionThreshold, as the
 spec calls it (bench_calls.py), at the case's corner, temperature and
 common mode, which the test sweeps, at the step and integration that the
@@ -14,12 +18,14 @@ schematic, bench and spec.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from collections.abc import Collection, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from google.protobuf import text_format
+from google.protobuf.message import DecodeError
 
 from blocks.strongarm import bench_calls, characterize_pb2
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
@@ -88,34 +94,126 @@ def equal_coupling(
     )
 
 
+@dataclass(frozen=True)
+class VariantFiles:
+    """A `ledare_sweep`'s variant's own outputs, which its record doesn't
+    hold: its parameters, `<sweep>_<variant>_<pdk>_parameters.binpb`, its
+    GDS, `<sweep>_<variant>_<pdk>.gds`, and its extracted netlist,
+    `<sweep>_<variant>_<pdk>_extracted.spice`."""
+
+    parameters: Path
+    gds: Path
+    extracted: Path
+
+
+def _parameters_of(data: bytes, path: Path) -> StrongArmParameters:
+    """The parameters in `data`, the bytes of the file `path`, as
+    `parameters.read_file` reads that file: deterministic binary
+    (`.binpb`), every required field set, every bounded number within its
+    range and every quantity whole and of its field's dimension
+    (`parameters.check_fields`), or textproto (`parameters.parse`)."""
+    source = str(path)
+    if path.suffix != ".binpb":
+        return parameters.parse(data.decode(), StrongArmParameters, source)
+    params = StrongArmParameters()
+    try:
+        params.ParseFromString(data)
+    except DecodeError as error:
+        raise parameters.ParameterError(f"{source}: {error}") from error
+    parameters.check_fields(params, source)
+    return params
+
+
+def variants_parameters(
+    variant: sweep_pb2.VariantReport, path: Path
+) -> StrongArmParameters:
+    """The parameters in the file `path`, which must be `variant`'s, a
+    record's: of a `ledare_sweep`'s record, the file whose SHA-256 the
+    record holds (`parameters_sha256`); of an in-process sweep's, the
+    parameters that it embeds. Raises ValueError where they aren't, as the
+    record's LVS report binds the GDS and the extraction but not the
+    parameters, which the bench reads too."""
+    # One read of the file, whose bytes are both hashed and parsed, so that
+    # the parameters measured are those whose digest is held.
+    data = path.read_bytes()
+    params = _parameters_of(data, path)
+    if variant.parameters_sha256:
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != variant.parameters_sha256:
+            raise ValueError(
+                f"{path}: its sha256 {digest} isn't that of the variant "
+                f"{variant.name!r}'s parameters, {variant.parameters_sha256}, "
+                "which its record holds"
+            )
+    elif variant.parameters:
+        if parameters.parse(variant.parameters, StrongArmParameters) != params:
+            raise ValueError(
+                f"{path}: not the parameters of the variant {variant.name!r}, "
+                "which its record embeds"
+            )
+    else:
+        raise ValueError(
+            f"the record holds neither the variant {variant.name!r}'s "
+            "parameters nor their digest: build its sweep's record again"
+        )
+    return params
+
+
+def verified(
+    variant: sweep_pb2.VariantReport,
+    directory: Path,
+    files: VariantFiles | None,
+    pdk: Pdk,
+) -> tuple[StrongArmParameters, Block, Block]:
+    """The parameters, the schematic and the extracted block of `variant`,
+    a record's, whose parameters the record holds (`variants_parameters`)
+    and whose GDS bytes and extraction its passing LVS report holds
+    (`extracted.from_files`): of `files`, a `ledare_sweep`'s variant's, or,
+    of none, of the in-process sweep's directory `directory`, the record's
+    parameters and the variant's folder in it, its `layout.gds` and
+    `extracted.spice`."""
+    if files is not None:
+        params = variants_parameters(variant, files.parameters)
+        gds, spice = files.gds, files.extracted
+    else:
+        if not variant.parameters:
+            raise ValueError(
+                f"variant {variant.name!r} records no parameters, as a "
+                "ledare_sweep's record holds none: give its --parameters, "
+                "--gds and --extracted"
+            )
+        if Path(variant.name).name != variant.name or variant.name in ("", ".", ".."):
+            raise ValueError("variant must be one directory name")
+        params = parameters.parse(variant.parameters, StrongArmParameters)
+        folder = directory / variant.name
+        gds, spice = folder / "layout.gds", folder / "extracted.spice"
+    schematic = strongarm(params, pdk)
+    return (
+        params,
+        schematic,
+        extracted.from_files(schematic, spice, gds, variant.lvs, pdk),
+    )
+
+
 def characterize(
     found: data_spec_pb2.DataSpec,
     sweep: sweep_pb2.SweepReport,
     directory: Path,
     case: characterize_pb2.CharacterizationCase,
+    files: VariantFiles | None = None,
 ) -> characterize_pb2.CharacterizationResult:
     """One physical baseline or labelled intervention, with bounded
-    threshold, the spec of data `found`'s."""
+    threshold, the spec of data `found`'s, of the variant's `files` or of
+    the in-process sweep's `directory` (`verified`)."""
     result = characterize_pb2.CharacterizationResult(case=case)
     try:
-        if Path(case.variant).name != case.variant or case.variant in ("", ".", ".."):
-            raise ValueError("variant must be one directory name")
         variant = next((v for v in sweep.variants if v.name == case.variant), None)
         if variant is None:
             raise ValueError(f"no variant {case.variant!r} in the sweep")
         if variant.error:
             raise ValueError(variant.error)
         pdk = pdk_lib.load(sweep.pdk)
-        params = parameters.parse(variant.parameters, StrongArmParameters)
-        schematic = strongarm(params, pdk)
-        folder = directory / case.variant
-        dut = extracted.from_files(
-            schematic,
-            folder / "extracted.spice",
-            folder / "layout.gds",
-            variant.lvs,
-            pdk,
-        )
+        params, schematic, dut = verified(variant, directory, files, pdk)
         # The block's choice of Ledare's estimate of the stress, as the
         # sweep's post-layout spec simulated it, which the interventions'
         # copies keep.
@@ -174,6 +272,22 @@ def main() -> None:
     parser.add_argument("config", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
+        "--record",
+        type=Path,
+        help="the sweep's record, in place of the configuration's sweep_report",
+    )
+    for flag, output in (
+        ("--parameters", "_parameters.binpb"),
+        ("--gds", ".gds"),
+        ("--extracted", "_extracted.spice"),
+    ):
+        parser.add_argument(
+            flag,
+            type=Path,
+            help=f"of a ledare_sweep's variant, its <sweep>_<variant>_<pdk>{output}, "
+            "with the other two of --parameters, --gds and --extracted",
+        )
+    parser.add_argument(
         "--spec",
         required=True,
         help="the block's spec of data, by its path in the runfiles, which the BUILD gives",
@@ -184,13 +298,24 @@ def main() -> None:
     config = text_format.Parse(
         (root / args.config).read_text(), characterize_pb2.Characterization()
     )
-    source = root / config.sweep_report
+    given = (args.parameters, args.gds, args.extracted)
+    files = None
+    if any(given):
+        if not all(given):
+            parser.error("--parameters, --gds and --extracted go together")
+        if len({case.variant for case in config.cases}) != 1:
+            parser.error(
+                "--parameters, --gds and --extracted are one variant's, and "
+                "the configuration's cases name more than one"
+            )
+        files = VariantFiles(*(root / path for path in given))
+    source = root / (args.record or config.sweep_report)
     sweep = text_format.Parse(source.read_text(), sweep_pb2.SweepReport())
     report = characterize_pb2.CharacterizationReport(
         pdk=sweep.pdk, sweep_report=str(source)
     )
     for case in config.cases:
-        measured = characterize(found, sweep, source.parent, case)
+        measured = characterize(found, sweep, source.parent, case, files)
         report.results.add().CopyFrom(measured)
         (root / args.out).write_text(text_format.MessageToString(report))
         print(

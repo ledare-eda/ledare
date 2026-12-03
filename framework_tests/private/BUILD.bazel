@@ -10,8 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests")
-load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "pool_checks_listing", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -2155,85 +2154,6 @@ check_arguments_test(
     target_under_test = ":double_tail_procedural_size_variants_golden_arguments",
 )
 
-# The sweep (ledare/sweep) of a real block, the inverter, through layout
-# and post-layout simulation. Medium: 10 to 20 s at a low load
-# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
-# is the least whose timeout ...".
-py_test(
-    name = "sweep_inverter_test",
-    size = "medium",
-    srcs = ["sweep_inverter_test.py"],
-    args = [
-        "$(rlocationpath //third_party/magic)",
-        "$(rlocationpath //tools/netgen)",
-        "$(rlocationpath //third_party/klayout:strmrun)",
-    ],
-    data = [
-        "//blocks/inverter:inverter_sweep",
-        "//third_party/klayout:strmrun",
-        "//third_party/magic",
-        "//tools/netgen",
-    ],
-    python_version = PYTHON_VERSION,
-    # Two variant processes, each running one simulation at a time.
-    tags = ["cpu:2"],
-    deps = [
-        "//blocks/inverter",
-        "//blocks/inverter:inverter_description",
-        "//blocks/inverter:inverter_py_pb2",
-        "//ledare:runfiles",
-        "//ledare/layout:references",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/quantity",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
-        "//ledare/signoff/resistor_currents:resistor_currents_program",
-        "//ledare/signoff/voltages:voltages_program",
-        "//ledare/spec:spec_report_py_pb2",
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The buffer's sweep, from the file of arguments that its target writes, as
-# `bazel run` runs it: a variant that widens the second stage places a cell
-# that no target declares, which the report names. It checks the
-# schematics only: the area, which simulates nothing, and of the sign-off
-# checks those that need no layout, the voltages and the resistor currents
-# among them, which read the electromigration check's pool, which a
-# schematic_only sweep simulates for them; and its binary's `--help`,
-# through its main module, which holds its threads. Large: 57 to 84 s at a
-# low load, most of it that pool, the buffer's activity at its use's
-# conditions on sky130A, for each of its three variants at one worker. It
-# took 191 s in a `bazel test //...` that started at a load average of 30
-# (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
-# is the least whose timeout ...".
-py_test(
-    name = "sweep_buffer_test",
-    size = "large",
-    srcs = ["sweep_buffer_test.py"],
-    data = ["//blocks/buffer:buffer_sweep"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//blocks/buffer",
-        "//blocks/buffer:inverter_x3_description",
-        "//ledare:runfiles",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
-        "//ledare/signoff/resistor_currents:resistor_currents_program",
-        "//ledare/signoff/voltages:voltages_program",
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # A block without a spec can't be used by other blocks until it has one,
 # as nothing can judge it: its `name` fails to build, saying so, and so
 # does its GDS, while its own DRC and LVS check its layout.
@@ -4053,12 +3973,12 @@ py_test(
 # Real blocks' sign-off pools, each readings file held to the bytes that the
 # Python programs wrote of the same pools, recorded once while the build ran
 # them (python_baselines.txtpb, proposals/done/measurement_api.md, step 7e), so
-# that steps 7f to 8 are gated by what the Python wrote: run in process by
-# the Rust programs that their actions run (ledare/signoff/local_pool.py),
-# each pool's inputs its block's `name_<pdk>_pool_inputs`; and as their Bazel
+# that steps 7f to 8 were gated by what the Python wrote: as their Bazel
 # actions write them, their readings targets' files, through their aliases
 # `name_<pdk>_electromigration_readings_baseline` and
-# `name_<pdk>_symmetry_readings_baseline`. The tests alone see both.
+# `name_<pdk>_symmetry_readings_baseline`, which only these tests see
+# (proposals/bazel_sweeps.md, the lead's decision 13). Their tests that ran
+# the pools in process went with the in-process sweep (its step 3).
 proto_library(
     name = "python_baselines_proto",
     srcs = ["python_baselines.proto"],
@@ -4069,59 +3989,43 @@ py_proto_library(
     deps = [":python_baselines_proto"],
 )
 
+# The checks that read the electromigration check's pool beside it, as
+# ledare.bzl lists them (`pool_checks_listing`), whose readings every pool
+# writes (python_baselines.py's `required`).
+pool_checks_listing(
+    name = "pool_checks_listing",
+    visibility = ["//visibility:private"],
+)
+
+py_library(
+    name = "pool_checks_listed",
+    testonly = True,
+    srcs = [":pool_checks_listing"],
+)
+
 py_library(
     name = "python_baselines",
     testonly = True,
     srcs = ["python_baselines.py"],
     deps = [
+        ":pool_checks_listed",
         ":python_baselines_py_pb2",
-        "//ledare:arguments",
-        "//ledare:taken_estimates",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:descriptor_answers_py_pb2",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/signoff:local_pool",
-        "//ledare/spec:data_spec_py_pb2",
-        "//ledare/sweep:pool_checks_listed",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
 
-# Each process's estimates of a mismatch, by their libraries.
-_MISMATCH_ESTIMATES = {
-    "gf180mcuD": ["//ledare/pdk:gf180mcuD_estimated_resistor_mismatch"],
-    "sky130A": [],
-}
-
-# The pools that the tests run, each block on each process that it has, by
-# each test's size and the memory that it reserves, in MB.
-#
-# The sizes are as each took with 4 workers, the eight at once at --jobs=14
-# (7e-3's measurement): ota 1.6 s and 11.3 s, the voltage divider 1.1 s and
-# 22.6 s, the CDAC 0.7 s and 3.1 s, and the double tail 16.8 s and, on
-# sky130A, 68.8 s, past a small test's 60 s.
-#
-# The memory is each test's peak resident memory, of its whole process
-# tree: the test, the Rust programs and the kernel's ngspice sessions, 4 at
-# once. That is the larger of two runs, sampled every 20 ms and every 10 ms
-# (7e-3's review fixes): ota 171 and 1,207 MB, the voltage divider 134 and
-# 1,047 MB, the CDAC 126 and 985 MB, and the double tail 318 and 317 MB.
-# Each test reserves a quarter more, rounded up to 50 MB, where a size alone
-# reserves 20 MB for a small test and 100 MB for a medium one. On sky130A
-# the sessions take most of it. The double tail's readings, nine files of
-# 92 MB on gf180mcuD, are hashed from disk as they are read, not held.
-_PYTHON_BASELINES = {
-    ("ota", "gf180mcuD"): ("small", 250),
-    ("ota", "sky130A"): ("small", 1550),
-    ("voltage_divider", "gf180mcuD"): ("small", 200),
-    ("voltage_divider", "sky130A"): ("small", 1350),
-    ("cdac", "gf180mcuD"): ("small", 200),
-    ("cdac", "sky130A"): ("small", 1250),
-    ("double_tail", "gf180mcuD"): ("small", 400),
-    ("double_tail", "sky130A"): ("medium", 400),
-}
+# The pools that the tests hold, each block on each process that it has.
+_PYTHON_BASELINES = [
+    ("ota", "gf180mcuD"),
+    ("ota", "sky130A"),
+    ("voltage_divider", "gf180mcuD"),
+    ("voltage_divider", "sky130A"),
+    ("cdac", "gf180mcuD"),
+    ("cdac", "sky130A"),
+    ("double_tail", "gf180mcuD"),
+    ("double_tail", "sky130A"),
+]
 
 # The recording holds every pool here and every file of each, and the
 # comparison names what differs, of copies changed, and the readings
@@ -4139,7 +4043,6 @@ py_test(
     deps = [
         ":python_baselines",
         ":python_baselines_py_pb2",
-        "//ledare/signoff:local_pool",
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff:shared_readings",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
@@ -4174,44 +4077,6 @@ py_test(
         deps = [":python_baselines"],
     )
     for block, pdk in _PYTHON_BASELINES
-]
-
-[
-    parallel_py_test(
-        name = "python_baselines_%s_%s_test" % (block, pdk),
-        size = size,
-        srcs = ["python_baselines_test.py"],
-        args = [
-            "//blocks/%s:%s" % (block, block),
-            pdk,
-            "$(rlocationpath //blocks/%s:%s_%s_pool_inputs)" % (block, block, pdk),
-            "$(rlocationpath python_baselines.txtpb)",
-            "$(rlocationpaths //blocks/%s:%s_%s_electromigration_readings_baseline)" % (block, block, pdk),
-            "$(rlocationpaths //blocks/%s:%s_%s_symmetry_readings_baseline)" % (block, block, pdk),
-        ],
-        data = [
-            "python_baselines.txtpb",
-            "//blocks/%s:%s_%s_electromigration_readings_baseline" % (block, block, pdk),
-            "//blocks/%s:%s_%s_symmetry_readings_baseline" % (block, block, pdk),
-            "//blocks/%s:%s_%s_pool_inputs" % (block, block, pdk),
-        ],
-        main = "python_baselines_test.py",
-        # Different memory tags conflict on the shared main's optional .pyc
-        # output, so only the first pool's test declares its PyCompile
-        # action; every launcher executes the retained source.
-        precompile = "inherit" if (block, pdk) == ("ota", "gf180mcuD") else "disabled",
-        tags = ["resources:memory:%d" % memory],
-        workers = 4,
-        deps = [
-            ":python_baselines",
-            # The process's models, and its estimates of a mismatch, which
-            # the symmetry check's calibration deals (listing.bzl's
-            # `estimates_of(pdk, "mismatch")`, which this package can't
-            # load; a library missing here fails the test's loading of it).
-            "//ledare/pdk:" + pdk,
-        ] + _MISMATCH_ESTIMATES[pdk],
-    )
-    for (block, pdk), (size, memory) in _PYTHON_BASELINES.items()
 ]
 
 license_check(name = "license_query")
