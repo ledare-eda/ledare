@@ -134,6 +134,7 @@ rust_test(
     },
     deps = [
         "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:writer",
         "@rules_rust//rust/runfiles",
     ],
@@ -167,6 +168,7 @@ rust_test(
     },
     deps = [
         "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:writer",
         "@rules_rust//rust/runfiles",
     ],

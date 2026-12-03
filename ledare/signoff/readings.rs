@@ -35,7 +35,19 @@ use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held, Reading, Us
 pub mod plots;
 pub mod pool_measuring;
 
-pub use plots::{Plots, Pool, resolved};
+pub use plots::{Plots, Pool, Rows, first_point, interpolated_after, resolved, rows_of, shape_of};
+
+/// The options that a file that a build wrote is decoded with, a check's
+/// readings and the files that a report reads beside them: protobuf's own
+/// limits, of a message's size and its nesting, and no budget of the memory
+/// that its elements take (buffa's default, 32 MiB, which the terminals'
+/// names of a block's readings alone exceed), as protobuf's Python, which
+/// read them before, has none. The one policy of a report's decoder
+/// (pool_program.rs's `decoded`) and of the readings' resolver
+/// (`resolved`).
+pub fn decode_options() -> buffa::DecodeOptions {
+    buffa::DecodeOptions::new().with_element_memory_limit(usize::MAX)
+}
 
 /// A Python exception's class, of those that a check's Python raised where
 /// it couldn't measure and didn't report it.

@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use buffa::MessageField;
-use readings_rust_proto::ledare::pool_readings::{Stored, StoredDevice, StoredTerminal};
+use readings_rust_proto::ledare::pool_readings::{
+    Stored, StoredDevice, StoredShape, StoredTerminal,
+};
 use waveforms_write::{Plot, Vector, write_points};
 
 use super::*;
@@ -32,11 +34,12 @@ pub(crate) fn scratch(name: &str) -> PathBuf {
 }
 
 /// `period`, a period held whole, written as a plot into `directory`'s
-/// session `session` as the kernel writes one, a row before its start and
-/// then a row for each of its times after its start, and named in it, as
-/// the readings action names it: its time column first, then each device's
-/// terminals' columns in their order, the period from its plot's second
-/// row, its first point each series' first value.
+/// session `session` as the kernel writes one, a row before its start, a
+/// row at its start and then a row for each of its times after it, and
+/// named in it, as the readings action names it: its time column first,
+/// then each device's terminals' columns in their order, the period from
+/// its plot's third row, its first point each series' first value, which
+/// the row at its start holds, and the plot's shape.
 pub(crate) fn stored_of(
     directory: &Path,
     session: &str,
@@ -75,15 +78,16 @@ pub(crate) fn stored_of(
             .collect(),
     };
     // A row before the start, of other values, which the period leaves out;
-    // then the times after it.
-    let points = times.len();
+    // then the start's, whose values are the first points; then the times
+    // after it.
+    let points = times.len() + 1;
     let mut raw = Vec::with_capacity(points * columns.len() * 8);
     for row in 0..points {
         for (c, (_, values)) in columns.iter().enumerate() {
             let value = match (row, c) {
                 (0, 0) => times[0] - 1.0,
                 (0, _) => 7.0,
-                (row, _) => values[row],
+                (row, _) => values[row - 1],
             };
             raw.extend_from_slice(&value.to_le_bytes());
         }
@@ -95,11 +99,20 @@ pub(crate) fn stored_of(
     Stored {
         session: session.to_string(),
         plot: "0_0.arrow".to_string(),
-        row: 1,
+        row: 2,
         start: times[0],
         devices,
+        shape: MessageField::some(shape_at(&path.join("0_0.arrow"))),
         ..Default::default()
     }
+}
+
+/// The shape of the plot at `path`, as the readings action records it.
+pub(crate) fn shape_at(path: &Path) -> StoredShape {
+    // SAFETY: the test's own file, which nothing writes while it reads it;
+    // the map is dropped before this returns.
+    let plot = unsafe { waveforms_read::Waveforms::open(path) }.expect("the plot");
+    signoff_readings::shape_of(&plot)
 }
 
 /// `states` with each period held whole named in a plot of its own in

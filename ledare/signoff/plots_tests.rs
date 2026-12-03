@@ -5,8 +5,9 @@
 //! and each series, a column's or a channel's current signed by its
 //! columns, from its row, first its start's point; none of the rows where
 //! its row is the plot's end; across a plot's record batches; held whole as
-//! the readings action would have written it; and what a report refuses of
-//! it, as a fault of the build's.
+//! the readings action would have written it; what a report refuses of it,
+//! as a fault of the build's; and a plot that isn't the one that the
+//! readings were read of, refused.
 
 use std::path::{Path, PathBuf};
 
@@ -14,9 +15,10 @@ use buffa::MessageField;
 use readings_rust_proto::ledare::pool_readings::{
     Cycled, CycledDevice, CycledTerminal, Signed, Stored, StoredDevice, StoredTerminal,
 };
+use waveforms_read::Waveforms;
 use waveforms_write::{Plot, Vector, write_points};
 
-use super::{Plots, Pool};
+use super::{Plots, Pool, shape_of};
 use crate::channel_current;
 
 /// A directory of the test's own, emptied first.
@@ -60,6 +62,20 @@ pub(crate) fn written(
     let session = directory.join(session);
     std::fs::create_dir_all(&session).expect("the session's directory");
     std::fs::write(session.join(file), bytes).expect("the plot");
+}
+
+/// `found` with the shape of the plot that it names in `directory`, the
+/// results directory at its position, as the readings action records it
+/// (`shape_of`).
+pub(crate) fn bound(directory: &Path, found: Stored) -> Stored {
+    let path = directory.join(&found.session).join(&found.plot);
+    // SAFETY: the test's own file, which nothing writes while it reads it;
+    // the map is dropped before this returns.
+    let plot = unsafe { Waveforms::open(&path) }.expect("the plot");
+    Stored {
+        shape: MessageField::some(shape_of(&plot)),
+        ..found
+    }
 }
 
 /// A terminal named `name` of `column`, signed where `signed`, of `first`.
@@ -121,10 +137,13 @@ fn a_period_is_its_start_and_the_rows_from_its_row() {
         4,
         |c, p| (10 * c + p) as f64,
     );
-    let found = stored(
-        2,
-        1.5,
-        vec![terminal("d", 1, None, 11.5), terminal("s", 2, None, -0.0)],
+    let found = bound(
+        &directory,
+        stored(
+            2,
+            1.5,
+            vec![terminal("d", 1, None, 11.5), terminal("s", 2, None, 21.5)],
+        ),
     );
     let plots = plots(&directory);
     let period = plots.period(Pool::Pool, &found).expect("the period");
@@ -133,7 +152,7 @@ fn a_period_is_its_start_and_the_rows_from_its_row() {
     assert_eq!(period.series(0, 0), Ok(vec![11.5, 12.0, 13.0]));
     assert_eq!(
         bits(&period.series(0, 1).expect("the source's")),
-        bits(&[-0.0, 22.0, 23.0])
+        bits(&[21.5, 22.0, 23.0])
     );
     assert_eq!(
         period.cycled(),
@@ -149,7 +168,7 @@ fn a_period_is_its_start_and_the_rows_from_its_row() {
                     },
                     CycledTerminal {
                         name: "s".to_string(),
-                        values: vec![-0.0, 22.0, 23.0],
+                        values: vec![21.5, 22.0, 23.0],
                         ..Default::default()
                     },
                 ],
@@ -159,7 +178,10 @@ fn a_period_is_its_start_and_the_rows_from_its_row() {
         })
     );
     // From the plot's end: its start's point alone.
-    let at_end = stored(4, 3.0, vec![terminal("d", 1, None, 13.0)]);
+    let at_end = bound(
+        &directory,
+        stored(4, 3.0, vec![terminal("d", 1, None, 13.0)]),
+    );
     let period = plots.period(Pool::Pool, &at_end).expect("the period");
     assert_eq!(period.points(), 1);
     assert_eq!(period.times(), Ok(vec![3.0]));
@@ -170,7 +192,7 @@ fn a_period_is_its_start_and_the_rows_from_its_row() {
 /// A channel's current is its magnitude's column signed at each row by its
 /// drain's column less its source's: positive where the drain is above,
 /// negative below, zero where they are equal, NaN of a NaN; its first point
-/// as given.
+/// interpolated of the signed rows at either side of the start.
 #[test]
 fn a_channels_current_is_signed_by_its_drain_less_its_source() {
     let directory = scratch("signed");
@@ -190,11 +212,16 @@ fn a_channels_current_is_signed_by_its_drain_less_its_source() {
             _ => sources[p],
         },
     );
-    let found = stored(1, 0.5, vec![terminal("id", 1, Some((2, 3)), 7.0)]);
+    // Half way from 0, the first row's, signed by an equal drain and
+    // source, to the second's 2e-6.
+    let found = bound(
+        &directory,
+        stored(1, 0.5, vec![terminal("id", 1, Some((2, 3)), 1e-6)]),
+    );
     let plots = plots(&directory);
     let period = plots.period(Pool::Pool, &found).expect("the period");
     let series = period.series(0, 0).expect("the current");
-    let expected: Vec<f64> = std::iter::once(7.0)
+    let expected: Vec<f64> = std::iter::once(1e-6)
         .chain((1..5).map(|p| channel_current(drains[p], sources[p], magnitudes[p])))
         .collect();
     assert_eq!(bits(&series), bits(&expected));
@@ -216,10 +243,13 @@ fn a_period_names_its_directory_in_the_pools_list() {
     // SAFETY: the test's own directories, which nothing else writes while
     // it reads them.
     let plots = unsafe { Plots::new(vec![first.clone()], vec![mismatch.clone()], Vec::new()) };
-    let found = Stored {
-        results: 1,
-        ..stored(1, 0.5, vec![terminal("d", 1, None, 100.5)])
-    };
+    let found = bound(
+        &mismatch,
+        Stored {
+            results: 1,
+            ..stored(1, 0.5, vec![terminal("d", 1, None, 100.5)])
+        },
+    );
     let period = plots.period(Pool::Pool, &found).expect("the period");
     assert_eq!(period.series(0, 0), Ok(vec![100.5, 101.0]));
     let _ = std::fs::remove_dir_all(&first);
@@ -238,13 +268,16 @@ fn a_period_reads_its_rows_across_record_batches() {
     written(&directory, "s", "0_0.arrow", &named, 600, |c, p| {
         (c * 1000 + p) as f64
     });
-    let found = stored(
-        300,
-        299.5,
-        vec![
-            terminal("a", 7, None, 7299.5),
-            terminal("b", 4095, Some((1, 2)), 0.0),
-        ],
+    let found = bound(
+        &directory,
+        stored(
+            300,
+            299.5,
+            vec![
+                terminal("a", 7, None, 7299.5),
+                terminal("b", 4095, Some((1, 2)), -4_095_299.5),
+            ],
+        ),
     );
     let plots = plots(&directory);
     let period = plots.period(Pool::Pool, &found).expect("the period");
@@ -292,8 +325,12 @@ fn what_a_report_refuses_of_a_period() {
         |c, p| (c + p) as f64,
     );
     let plots = plots(&directory);
+    // The period, and its one device's first terminal's series, read.
     let words = |pool: Pool, found: &Stored| -> String {
-        match plots.period(pool, found) {
+        match plots
+            .period(pool, found)
+            .and_then(|period| period.series(0, 0))
+        {
             Ok(_) => panic!("read"),
             Err(raised) => {
                 assert_eq!(raised.class, crate::Class::ValueError);
@@ -301,7 +338,10 @@ fn what_a_report_refuses_of_a_period() {
             }
         }
     };
-    let base = stored(1, 0.5, vec![terminal("d", 1, None, 1.5)]);
+    let base = bound(
+        &directory,
+        stored(1, 0.5, vec![terminal("d", 1, None, 1.5)]),
+    );
     assert!(
         words(
             Pool::Pool,
@@ -365,12 +405,22 @@ fn readings_resolve_to_the_periods_that_they_name() {
 
     let pool = scratch("resolved_pool");
     let channels = scratch("resolved_channels");
+    // Of the same times, the channels' values 100 more.
     for (directory, base) in [(&pool, 0.0), (&channels, 100.0)] {
         written(directory, "s", "0_0.arrow", &["time", "v(d)"], 3, |c, p| {
-            base + (10 * c + p) as f64
+            if c == 0 {
+                p as f64
+            } else {
+                base + (10 * c + p) as f64
+            }
         });
     }
-    let stored = stored(1, 0.5, vec![terminal("d", 1, None, 10.5)]);
+    let base_stored = stored(1, 0.5, vec![terminal("d", 1, None, 10.5)]);
+    let channel_stored = bound(
+        &channels,
+        stored(1, 0.5, vec![terminal("d", 1, None, 110.5)]),
+    );
+    let stored = bound(&pool, base_stored);
     let reading = |condition: &str, measured: Measured| Reading {
         state: "cycling".to_string(),
         condition: condition.to_string(),
@@ -378,12 +428,12 @@ fn readings_resolve_to_the_periods_that_they_name() {
         ..Default::default()
     };
     let cycled = |base: f64| Cycled {
-        times: vec![0.5, base + 1.0, base + 2.0],
+        times: vec![0.5, 1.0, 2.0],
         devices: vec![CycledDevice {
             name: "M1".to_string(),
             terminals: vec![CycledTerminal {
                 name: "d".to_string(),
-                values: vec![10.5, base + 11.0, base + 12.0],
+                values: vec![base + 10.5, base + 11.0, base + 12.0],
                 ..Default::default()
             }],
             ..Default::default()
@@ -418,7 +468,7 @@ fn readings_resolve_to_the_periods_that_they_name() {
         channels: readings(measured),
         ..Default::default()
     };
-    let named = hot(Measured::Stored(Box::new(stored)), named);
+    let named = hot(Measured::Stored(Box::new(channel_stored)), named);
     let held = hot(Measured::Cycled(Box::new(cycled(100.0))), held);
     assert_eq!(
         super::resolved(&named.encode_to_vec(), true, &plots),
@@ -433,4 +483,202 @@ fn readings_resolve_to_the_periods_that_they_name() {
     );
     let _ = std::fs::remove_dir_all(&pool);
     let _ = std::fs::remove_dir_all(&channels);
+}
+
+/// A plot that isn't the one that the readings were read of, though every
+/// index that they hold is within it, is refused, in words that say that
+/// the readings and the results aren't of one build, naming the plot: one
+/// of the same shape whose values at the start differ, as where a PDK's
+/// models changed and the request's digest didn't; one whose times put the
+/// period's first row elsewhere; one of the same values about the start but
+/// more points, a file of another length; one of the same length whose
+/// footer differs, a vector renamed alike in length; and readings that hold
+/// no shape. The plot that they were read of is read; and the resolver
+/// refuses another plot as a report does.
+#[test]
+fn a_plot_of_another_build_is_refused() {
+    use buffa::Message;
+    use readings_rust_proto::ledare::PoolReadings;
+    use readings_rust_proto::ledare::pool_readings::Reading;
+    use readings_rust_proto::ledare::pool_readings::reading::Measured;
+
+    let read = scratch("another_read");
+    let plot = |directory: &Path, names: &[&str], points: usize, value: fn(usize, usize) -> f64| {
+        written(directory, "s", "0_0.arrow", names, points, value);
+    };
+    plot(&read, &["time", "v(d)"], 4, |c, p| (10 * c + p) as f64);
+    let found = bound(&read, stored(2, 1.5, vec![terminal("d", 1, None, 11.5)]));
+    // The plot that the readings were read of.
+    let plots_of = |directory: &Path| plots(directory);
+    let same = plots_of(&read);
+    let period = same.period(Pool::Pool, &found).expect("the period");
+    assert_eq!(period.series(0, 0), Ok(vec![11.5, 12.0, 13.0]));
+    // Of `directory`'s plot, what the report refuses, by the period or by
+    // reading its series.
+    let refused = |directory: &Path, found: &Stored| -> String {
+        let plots = plots_of(directory);
+        match plots
+            .period(Pool::Pool, found)
+            .and_then(|period| period.series(0, 0))
+        {
+            Ok(_) => panic!("read"),
+            Err(raised) => {
+                assert_eq!(raised.class, crate::Class::ValueError);
+                assert!(
+                    raised.words.starts_with(
+                        "the plot 0_0.arrow of the session s isn't the one that the readings \
+                         were read of: "
+                    ),
+                    "{}",
+                    raised.words
+                );
+                assert!(
+                    raised
+                        .words
+                        .ends_with("; the readings and the results aren't of one build"),
+                    "{}",
+                    raised.words
+                );
+                raised.words
+            }
+        }
+    };
+    let values = scratch("another_values");
+    plot(&values, &["time", "v(d)"], 4, |c, p| {
+        (10 * c + p) as f64 + if c == 1 { 0.25 } else { 0.0 }
+    });
+    assert_eq!(
+        bound(&values, found.clone()).shape,
+        found.shape,
+        "the same shape"
+    );
+    assert!(refused(&values, &found).contains(
+        "terminal d's series is 11.75 at the period's start, 1.5 s, where the readings hold 11.5"
+    ));
+    let times = scratch("another_times");
+    plot(&times, &["time", "v(d)"], 4, |c, p| {
+        if c == 0 {
+            p as f64 + 0.6
+        } else {
+            (10 * c + p) as f64
+        }
+    });
+    assert_eq!(bound(&times, found.clone()).shape, found.shape);
+    assert!(refused(&times, &found).contains(
+        "its rows after the period's start, 1.5 s, begin at row 1, where the readings name row 2"
+    ));
+    let longer = scratch("another_length");
+    // Twelve points, whose columns' buffers are longer than four's, each
+    // padded to 64 bytes.
+    plot(&longer, &["time", "v(d)"], 12, |c, p| (10 * c + p) as f64);
+    let held = found.shape.as_option().expect("a shape").bytes;
+    let length = bound(&longer, found.clone())
+        .shape
+        .as_option()
+        .expect("a shape")
+        .bytes;
+    assert!(refused(&longer, &found).contains(&format!(
+        "its file is {length} bytes, where the readings hold {held}"
+    )));
+    let renamed = scratch("another_footer");
+    plot(&renamed, &["time", "v(e)"], 4, |c, p| (10 * c + p) as f64);
+    let shape = bound(&renamed, found.clone()).shape;
+    let shape = shape.as_option().expect("a shape");
+    assert_eq!(shape.bytes, held);
+    assert!(refused(&renamed, &found).contains("its footer's SHA-256 is "));
+    let unshaped = Stored {
+        shape: MessageField::none(),
+        ..found.clone()
+    };
+    assert!(refused(&read, &unshaped).contains("the readings hold none of its shape"));
+    // The resolver holds the plot to the readings alike.
+    let readings = PoolReadings {
+        read: true,
+        currents: vec![Reading {
+            state: "cycling".to_string(),
+            condition: "tt".to_string(),
+            measured: Some(Measured::Stored(Box::new(found))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let bytes = readings.encode_to_vec();
+    assert!(super::resolved(&bytes, false, &plots_of(&read)).is_ok());
+    assert!(
+        super::resolved(&bytes, false, &plots_of(&values))
+            .is_err_and(|raised| raised.words.contains("aren't of one build"))
+    );
+    for directory in [read, values, times, longer, renamed] {
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
+
+/// A reading wider than buffa's default budget of its elements' memory,
+/// 32 MiB, which a block's readings pass by their terminals' names and
+/// recipes alone, is decoded as a report decodes it (`decode_options`):
+/// of a period that names the rows of 150,000 MOSFETs' four terminals,
+/// and of a DC state of 250,000 devices' four, which the resolver gives
+/// every byte as it is.
+#[test]
+fn a_reading_past_the_decoders_default_budget_resolves() {
+    use buffa::{DecodeOptions, Message};
+    use readings_rust_proto::ledare::PoolReadings;
+    use readings_rust_proto::ledare::pool_readings::reading::Measured;
+    use readings_rust_proto::ledare::pool_readings::{Held, HeldDevice, Reading};
+
+    let reading = |measured: Measured| Reading {
+        state: "rest".to_string(),
+        condition: "tt".to_string(),
+        measured: Some(measured),
+        ..Default::default()
+    };
+    // Over the default, under the lifted limit.
+    let decodes = |encoded: &[u8]| {
+        assert!(
+            DecodeOptions::new()
+                .decode_from_slice::<Reading>(encoded)
+                .is_err(),
+            "over the default budget"
+        );
+        assert!(
+            crate::decode_options()
+                .decode_from_slice::<Reading>(encoded)
+                .is_ok()
+        );
+    };
+    let named = Stored {
+        devices: (0..150_000)
+            .map(|k| StoredDevice {
+                name: format!("M{k}"),
+                terminals: ["d", "g", "s", "b"]
+                    .iter()
+                    .zip(1..)
+                    .map(|(name, column)| terminal(name, column, None, 1e-6))
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..stored(1, 0.5, Vec::new())
+    };
+    decodes(&reading(Measured::Stored(Box::new(named))).encode_to_vec());
+    let held = Held {
+        devices: (0..250_000)
+            .map(|k| HeldDevice {
+                name: format!("M{k}"),
+                terminals: ["d", "g", "s", "b"].map(str::to_string).to_vec(),
+                values: vec![1e-6; 4],
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let held = reading(Measured::Held(Box::new(held)));
+    decodes(&held.encode_to_vec());
+    let bytes = PoolReadings {
+        read: true,
+        currents: vec![held],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    assert_eq!(super::resolved(&bytes, false, &Plots::none()), Ok(bytes));
 }

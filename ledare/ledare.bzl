@@ -8122,12 +8122,18 @@ _POOL_CHECKS = {
         signoff = False,
         cells = True,
         children = True,
-        # The action's peak in Bazel's execution log, at most 2,349 MB over
-        # the 256 reports (the buck stage's on sky130A, 2026-12-03), the
-        # meshing's: of its readings held whole the same report peaked at
-        # 2,355 MB, above what it reserves. Of its activities' periods,
-        # named in their plots' rows, it allocates no more for more periods
-        # (check_memory_test: 5.06 MB at most of one period, 5.62 MB of 24,
+        # Too low: the action's peak in Bazel's execution log, at most
+        # 2,349 MB over the 256 reports (the buck stage's on sky130A,
+        # 2026-12-03), is above the 1,024 MB that it reserves. It is the
+        # meshing's, as much before its activities' periods named their
+        # plots' rows as after (of its readings held whole the same report
+        # peaked at 2,355 MB); raising it is a change of its own. Of its
+        # periods, named in their plots' rows, what it allocates of their
+        # waveforms doesn't grow with them, one period's sums of what enters
+        # a net's regions at a time, read a record batch at a time; what it
+        # keeps of each period does, each plot's metadata, which it keeps
+        # mapped, and the period's reductions (check_memory_test: 5.06 MB at
+        # most of one period, 5.62 MB of 24, about 24 KB a period more,
         # where held whole they took 5.60 and 18.47 MB).
         memory = 1024,
         periods = True,
@@ -8166,9 +8172,13 @@ _POOL_CHECKS = {
         # the 264 reports (StrongARM's four tracks on sky130A, 2026-12-03),
         # the pages of its channels' plots that it maps among it: of its
         # readings held whole the same report peaked at 106 MB. Of its
-        # channels' periods, named in their plots' rows, its frontier
-        # allocates no more for more periods (hot_carriers_memory_test:
-        # 166 KB at most of one period, 282 KB of 24).
+        # channels' periods, named in their plots' rows, its frontier holds
+        # no period's series beyond a record batch of it; what grows with
+        # the periods is each plot's metadata, which it keeps mapped, and
+        # the frontier's candidates, each period's samples that conduct
+        # beyond the tolerance, which it gathers and sorts as before
+        # (hot_carriers_memory_test: 166 KB at most of one period, 282 KB of
+        # 24).
         memory = 512,
         channels = True,
         periods = False,
@@ -8383,11 +8393,11 @@ def _pool_report_impl(ctx):
         # What it reserves, `memory` of the check's traits: the peaks in
         # Bazel's execution log over the repository's reports on
         # 2026-12-03, each reading its activities' periods of their plots,
-        # were the electromigration check's 2,349 MB and the hot carrier
-        # check's 149 MB (beside their traits), the poly checks' 837 and
-        # 830 MB, the voltage check's 86 MB, the high-voltage wells' 39 MB,
-        # the resistor currents' and their guideline's 24 MB and the diode
-        # bias's 5 MB.
+        # were the electromigration check's 2,349 MB, above the 1,024 MB
+        # that it reserves, and the hot carrier check's 149 MB (beside their
+        # traits), the poly checks' 837 and 830 MB, the voltage check's
+        # 86 MB, the high-voltage wells' 39 MB, the resistor currents' and
+        # their guideline's 24 MB and the diode bias's 5 MB.
         inputs = cells + [layout.circuit, readings] + pool_answers + answers + pdk_files +
                  [found for _, found in named],
         outputs = [report],

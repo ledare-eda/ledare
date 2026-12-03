@@ -47,10 +47,14 @@ def single_cpu_action(ctx, runner, args, inputs, outputs, mnemonic, progress_mes
       use_default_shell_env: Whether to give it the default shell
         environment too, as genrules have, with the PATH in which the tools'
         wrappers find bash; `env` is merged over it.
-      memory: The memory that it reserves, in MB, 512 or 1024: the most
-        that such actions take, which the electromigration check's reports
-        (at most 553 MB at their peaks in Bazel's execution log) need the
-        larger of.
+      memory: The memory that it reserves, in MB, 512 or 1024, which
+        Bazel's scheduler counts against the machine's. 1024 isn't the most
+        that such actions take: the electromigration check's report of the
+        buck stage on sky130A peaks at about 2.3 GiB of resident memory
+        (2,349 MB in Bazel's execution log, 2026-12-03), its meshing's, as
+        much before its periods named their plots' rows as after; raising
+        its reservation is a change of its own (decisions/signoff.md, "A
+        report action has no deadline of its own, ...").
     """
     for name in env:
         if name in SINGLE_CPU_ENV:

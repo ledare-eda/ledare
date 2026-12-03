@@ -35,7 +35,10 @@ use circuit_rust_proto::ledare::{Device, Package};
 use ledare_literals::quoted;
 use python_format::{format_g, is_space};
 use raw_plot::{Plot, Vector};
-use signoff_readings::{Class, Dict, Failure, Raised, channel_current};
+/// Where a period's rows are in its plot (`stored_rows`), as the readings'
+/// crate finds them, the report's scan too.
+pub use signoff_readings::Rows;
+use signoff_readings::{Class, Dict, Failure, Raised, channel_current, first_point, rows_of};
 use spec_decode::results::{Opened, Results, SessionFiles, Unread, raw_plot_of};
 use waveforms_read::{ReadError, Waveforms};
 
@@ -997,38 +1000,7 @@ pub fn passive_values(unit: &Device, result: &Analysis) -> Result<(f64, f64), Ra
 fn interpolated(x: f64, times: &[f64], values: &[f64]) -> f64 {
     // The last sample at or before `x`.
     let after = times.partition_point(|&t| t <= x);
-    interpolated_after(x, after, times.len(), |i| times[i], |i| values[i])
-}
-
-/// `interpolated`'s value at `x` of `points` samples, the `i`th at
-/// `time(i)` of `value(i)`, given `after`, the partition point of the
-/// samples at or before `x`: the one calculation of a period's first point,
-/// of a series held whole and of one that names its plot's rows
-/// (`first_value`), which reads the samples that it reads alone.
-fn interpolated_after(
-    x: f64,
-    after: usize,
-    points: usize,
-    time: impl Fn(usize) -> f64,
-    value: impl Fn(usize) -> f64,
-) -> f64 {
-    if after == 0 {
-        return value(0);
-    }
-    let j = after - 1;
-    if j == points - 1 || time(j) == x {
-        return value(j);
-    }
-    let (left, right) = (value(j), value(j + 1));
-    match (left.is_infinite(), right.is_infinite()) {
-        (true, false) if !right.is_nan() => left,
-        (false, true) if !left.is_nan() => right,
-        (true, true) if left == right => left,
-        _ => {
-            let slope = (right - left) / (time(j + 1) - time(j));
-            slope * (x - time(j)) + left
-        }
-    }
+    signoff_readings::interpolated_after(x, after, times.len(), |i| times[i], |i| values[i])
 }
 
 /// The check's error of a period from `start` to `stop` that isn't within
@@ -1047,19 +1019,6 @@ fn outside(start: f64, stop: f64, first: f64, last: f64) -> Failure {
 /// `first` to `last`, its stop within its last time by a relative 1e-9.
 fn in_transient(start: f64, stop: f64, first: f64, last: f64) -> bool {
     first <= start && start < stop && stop <= last * (1.0 + 1e-9)
-}
-
-/// Where a period's rows are in a plot of `points` points, of a period
-/// that names them (readings.proto's `Stored`): `row`, the first row after
-/// its start, from which every row to the plot's end is after it, `points`
-/// where none is; and `after`, how many rows at or before its start begin
-/// the plot, which no row at or before it follows, so that it is the
-/// partition point that `interpolated` takes of the plot's times.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rows {
-    pub row: usize,
-    pub after: usize,
-    pub points: usize,
 }
 
 /// A reader's error of a plot that it opened, which no plot that it opened
@@ -1094,31 +1053,7 @@ pub fn stored_rows(
         return Err(outside(start, stop, first, last));
     }
     let times = plot.column(time).map_err(read_error)?;
-    let (mut after, mut row) = (0usize, None);
-    let mut at = 0usize;
-    for slice in times.slices() {
-        for &t in slice {
-            if t <= start {
-                if after != at {
-                    // A row at or before the start after one that isn't.
-                    return Ok(None);
-                }
-                after += 1;
-            }
-            if t > start {
-                row.get_or_insert(at);
-            } else if row.is_some() {
-                // A row that isn't after the start after one that is.
-                return Ok(None);
-            }
-            at += 1;
-        }
-    }
-    Ok(Some(Rows {
-        row: row.unwrap_or(points),
-        after,
-        points,
-    }))
+    Ok(rows_of(&times, start))
 }
 
 /// The value at `start` of a series of `plot`'s rows that `value` gives,
@@ -1132,31 +1067,12 @@ pub fn first_value(
     start: f64,
     value: impl Fn(usize) -> Result<f64, Raised>,
 ) -> Result<f64, Raised> {
-    // The rows that it reads: the first, or the last at or before the start
-    // and the next where there is one.
-    let read: &[usize] = &match rows.after {
-        0 => [0, 0],
-        after => [after - 1, after.min(rows.points - 1)],
-    };
-    let mut times = [0.0; 2];
-    let mut values = [0.0; 2];
-    for (k, &row) in read.iter().enumerate() {
-        times[k] = plot.value(time, row).map_err(read_error)?;
-        values[k] = value(row)?;
-    }
-    let of = |found: &[f64; 2], i: usize| {
-        found[read
-            .iter()
-            .position(|&row| row == i)
-            .expect("a row that it read")]
-    };
-    Ok(interpolated_after(
+    first_point(
+        rows,
         start,
-        rows.after,
-        rows.points,
-        |i| of(&times, i),
-        |i| of(&values, i),
-    ))
+        |row| plot.value(time, row).map_err(read_error),
+        value,
+    )
 }
 
 /// The times of a transient, `times`, from `start` to `stop`, its last

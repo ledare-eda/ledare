@@ -68,9 +68,9 @@ use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
 use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::{
     Activity, Cycled, CycledDevice, CycledTerminal, Declared, Held, HeldDevice, Reading, Signed,
-    State, Stored, StoredDevice, StoredTerminal, reading::Measured,
+    State, Stored, StoredDevice, StoredShape, StoredTerminal, reading::Measured,
 };
-use signoff_readings::{Class, Dict, Failure, Raised};
+use signoff_readings::{Class, Dict, Failure, Raised, shape_of};
 use spec_decode::results::{Results, raw_plot_of};
 use waveforms_read::Waveforms;
 
@@ -507,14 +507,16 @@ fn first(data: &[Vec<Mapped>]) -> Result<&Mapped, Fault> {
 }
 
 /// Where a period is in its plot, as a `Stored` names it: the plot's
-/// place, its time column, the first row after the period's start, and the
-/// start.
+/// place, its time column, the first row after the period's start, the
+/// start, and the plot's shape, which a report holds the plot that it opens
+/// to (`shape_of`).
 #[derive(Clone, Debug, PartialEq)]
 struct StoredAt {
     place: Place,
     time: usize,
     row: usize,
     start: f64,
+    shape: StoredShape,
 }
 
 /// A terminal's series of a period that names its plot's rows: its recipe
@@ -615,6 +617,7 @@ fn period_of(
             time,
             row: rows.row,
             start,
+            shape: shape_of(plot),
         },
         currents: named(plot, currents, time, rows, start)?,
         volts: named(plot, volts, time, rows, start)?,
@@ -685,6 +688,7 @@ fn stored<'v>(
         time: index(at.time),
         row: u64::try_from(at.row).expect("a plot's points fit in u64"),
         start: at.start,
+        shape: MessageField::some(at.shape.clone()),
         devices: devices
             .map(|(device, terminals)| StoredDevice {
                 name: device.clone(),
@@ -1309,6 +1313,7 @@ fn channels_period(
             time,
             row: rows.row,
             start,
+            shape: shape_of(plot),
         },
         devices,
     })

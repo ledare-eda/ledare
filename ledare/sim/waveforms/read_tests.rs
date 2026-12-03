@@ -323,6 +323,79 @@ fn a_column_from_a_point_and_a_value_read_the_batches_that_hold_them() {
 }
 
 /// The little-endian i32 of `bytes` at `at`.
+/// Several columns' values at several points, in the orders asked, a
+/// column asked twice given twice, across the batches that hold them: each
+/// the value that `value` reads; and a point or a column past the plot's
+/// refused.
+#[test]
+fn columns_values_at_points_are_their_values() {
+    let mut names = vec!["time".to_string()];
+    names.extend((1..4096).map(|c| format!("v(n{c})")));
+    let plot = Plot {
+        name: "Transient Analysis".to_string(),
+        complex: false,
+        vectors: names
+            .iter()
+            .map(|name| Vector {
+                name: name.clone(),
+                kind: "voltage".to_string(),
+            })
+            .collect(),
+    };
+    // 4,096 columns, so 256 rows a batch: 600 points are three batches.
+    let mut raw = Vec::new();
+    for point in 0..600 {
+        for column in 0..4096 {
+            raw.extend_from_slice(&((column * 1000 + point) as f64).to_le_bytes());
+        }
+    }
+    let bytes = write_points(&plot, 600, &raw[..], Vec::new()).expect("written");
+    let file = read("values.arrow", &bytes).expect("read");
+    let (indices, rows) = ([4095, 7, 4095, 0], [599, 255, 256, 0, 255]);
+    let found = file.values(&indices, &rows).expect("the values");
+    for (c, &index) in indices.iter().enumerate() {
+        for (k, &row) in rows.iter().enumerate() {
+            assert_eq!(found[c][k], (index * 1000 + row) as f64);
+            assert_eq!(
+                found[c][k].to_bits(),
+                file.value(index, row).expect("a value").to_bits()
+            );
+        }
+    }
+    assert!(
+        file.values(&[1], &[600])
+            .is_err_and(|e| e.0.contains("has 600 points"))
+    );
+    assert!(
+        file.values(&[4096], &[0])
+            .is_err_and(|e| e.0.contains("has 4096 columns"))
+    );
+}
+
+/// A file's length is its bytes', and its footer is the flatbuffer that the
+/// file's last ten bytes give the length of: of two plots of other values,
+/// the same; of a vector renamed alike in length, another footer in a file
+/// of the same length.
+#[test]
+fn a_files_length_and_footer_are_as_it_holds_them() {
+    let (_, bytes) = small(&["v(a)"]);
+    let file = read("footer.arrow", &bytes).expect("read");
+    assert_eq!(file.file_length(), bytes.len());
+    let length = usize::try_from(le_i32(&bytes, bytes.len() - 10)).expect("a length");
+    assert_eq!(
+        file.footer(),
+        &bytes[bytes.len() - 10 - length..bytes.len() - 10]
+    );
+    let (_, other_values) = plot_file(false, &["v(a)"], 0.5);
+    let other = read("footer_values.arrow", &other_values).expect("read");
+    assert_eq!(other.file_length(), file.file_length());
+    assert_eq!(other.footer(), file.footer());
+    let (_, renamed) = small(&["v(b)"]);
+    let renamed = read("footer_renamed.arrow", &renamed).expect("read");
+    assert_eq!(renamed.file_length(), file.file_length());
+    assert_ne!(renamed.footer(), file.footer());
+}
+
 fn le_i32(bytes: &[u8], at: usize) -> i32 {
     i32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
 }

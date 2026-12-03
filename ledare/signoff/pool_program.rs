@@ -29,7 +29,7 @@ use std::fmt;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, Message, MessageName};
+use buffa::{Message, MessageName};
 use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
@@ -361,11 +361,11 @@ pub fn cells(given: &Arguments, package: &Package) -> Result<Tree, Raised> {
 }
 
 /// `bytes` decoded as `M`, as protobuf's Python decodes it, its repeated
-/// fields as long as a block's: protobuf's DecodeError where they don't
+/// fields as long as a block's (`signoff_readings::decode_options`, the
+/// readings' resolver's too): protobuf's DecodeError where they don't
 /// decode, in upb's words, which name the message's type.
 pub fn decoded<M: Message + MessageName>(bytes: &[u8]) -> Result<M, Raised> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
+    signoff_readings::decode_options()
         .decode_from_slice(bytes)
         .map_err(|_| {
             Raised::new(

@@ -886,6 +886,28 @@ fn every_checks_readings_whole() {
     assert_eq!(id.first, -2e-6);
     let results = scratch.0.join("results");
     let channel_results = scratch.0.join("channel_results");
+    // And the plot's shape, as the readings action read it: its file's
+    // length, its points, its columns and its footer's SHA-256.
+    let path = results.join("s1").join("0_0.arrow");
+    // SAFETY: the test's own file, which nothing writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("the plot");
+    let shape = (raw.currents[1].measured.as_ref())
+        .and_then(|measured| match measured {
+            Measured::Stored(stored) => stored.shape.as_option(),
+            _ => None,
+        })
+        .expect("the plot's shape");
+    assert_eq!(*shape, signoff_readings::shape_of(&plot));
+    assert_eq!(
+        (shape.bytes, shape.points, shape.columns, shape.footer.len()),
+        (
+            std::fs::metadata(&path).expect("the plot's file").len(),
+            4,
+            19,
+            32
+        )
+    );
+    drop(plot);
     let decoded = |bytes: &[u8]| {
         cycled_pool(
             PoolReadings::decode_from_slice(bytes).expect("the readings"),

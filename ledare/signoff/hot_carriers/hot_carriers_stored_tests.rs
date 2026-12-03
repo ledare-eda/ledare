@@ -29,10 +29,11 @@ pub(crate) fn scratch(name: &str) -> PathBuf {
 
 /// A channel's period over `times`: its static drain current, a magnitude
 /// at each time, and its drain's and its source's voltages, written as a
-/// plot of `directory`'s session `session`, a row before the start and a
-/// row at each time after it, and named in it, as the readings action names
-/// a channel: its current signed by its drain less its source, then its
-/// drain's and its source's voltages, each with its first point.
+/// plot of `directory`'s session `session`, a row before the start, a row
+/// at the start and a row at each time after it, and named in it, as the
+/// readings action names a channel: its current signed by its drain less
+/// its source, then its drain's and its source's voltages, each with its
+/// first point, which the row at the start holds, and the plot's shape.
 pub(crate) fn stored_channel(
     directory: &Path,
     session: &str,
@@ -41,31 +42,48 @@ pub(crate) fn stored_channel(
     drain: &[f64],
     source: &[f64],
 ) -> Stored {
+    stored_channel_beside(directory, session, times, [magnitude, drain, source], 0)
+}
+
+/// `stored_channel`'s period, of the series `[magnitude, drain, source]`,
+/// its plot `others` columns of zeros wider, after the channel's, so that
+/// it is several record batches where it is wide.
+fn stored_channel_beside(
+    directory: &Path,
+    session: &str,
+    times: &[f64],
+    [magnitude, drain, source]: [&[f64]; 3],
+    others: usize,
+) -> Stored {
     let columns: [(&str, &[f64]); 4] = [
         ("time", times),
         ("i(@mmetered0[id])", magnitude),
         ("v(metered0_d)", drain),
         ("v(metered0_s)", source),
     ];
+    let names: Vec<String> = (columns.iter().map(|(name, _)| name.to_string()))
+        .chain((0..others).map(|k| format!("v(n{k})")))
+        .collect();
     let plot = Plot {
         name: "Transient Analysis".to_string(),
         complex: false,
-        vectors: columns
+        vectors: names
             .iter()
-            .map(|(name, _)| Vector {
-                name: name.to_string(),
+            .map(|name| Vector {
+                name: name.clone(),
                 kind: "voltage".to_string(),
             })
             .collect(),
     };
-    let points = times.len();
-    let mut raw = Vec::with_capacity(points * 4 * 8);
+    let points = times.len() + 1;
+    let mut raw = Vec::with_capacity(points * names.len() * 8);
     for row in 0..points {
-        for (c, (_, values)) in columns.iter().enumerate() {
-            let value = match (row, c) {
-                (0, 0) => times[0] - 1.0,
-                (0, _) => 5.0,
-                (row, _) => values[row],
+        for c in 0..names.len() {
+            let value = match (row, columns.get(c)) {
+                (_, None) => 0.0,
+                (0, Some(_)) if c == 0 => times[0] - 1.0,
+                (0, Some(_)) => 5.0,
+                (row, Some((_, values))) => values[row - 1],
             };
             raw.extend_from_slice(&value.to_le_bytes());
         }
@@ -89,11 +107,17 @@ pub(crate) fn stored_channel(
         first,
         ..Default::default()
     };
+    // SAFETY: the test's own file, which nothing writes while it reads it;
+    // the map is dropped before the shape is returned.
+    let plot =
+        unsafe { waveforms_read::Waveforms::open(&path.join("0_0.arrow")) }.expect("the plot");
+    let shape = MessageField::some(signoff_readings::shape_of(&plot));
     Stored {
         session: session.to_string(),
         plot: "0_0.arrow".to_string(),
-        row: 1,
+        row: 2,
         start: times[0],
+        shape,
         devices: vec![StoredDevice {
             name: "M1".to_string(),
             terminals: vec![
@@ -196,6 +220,57 @@ fn a_stored_channels_frontier_is_the_held_ones() {
         .zip(&stored)
         .map(|(at, s)| line_of(at, s))
         .collect();
+    for sign in [1.0, -1.0] {
+        let found = frontier_of(&named, sign, &plots).expect("the stored frontier");
+        let expected = frontier_of(&held, sign, &Plots::none()).expect("the held frontier");
+        assert!(!expected.is_empty(), "a frontier of {sign}");
+        assert_eq!(found, expected, "the frontier of {sign}");
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A channel whose plot is three record batches, 4,096 columns wide, 256
+/// rows a batch: its frontier, read a batch at a time across them, is the
+/// one of the period held whole.
+#[test]
+fn a_stored_channels_frontier_across_record_batches_is_the_held_ones() {
+    let palette = [0.0, 1e-6, -1e-6, 3e-3, -3e-3, 0.5, 1.0, 3.3, -3.3, 9.0];
+    let directory = scratch("hot_batches");
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let at = At {
+        state: "cycling".to_string(),
+        condition: "tt".to_string(),
+    };
+    let points = 700;
+    let times: Vec<f64> = (0..points).map(|t| 1e-6 + t as f64 * 1e-9).collect();
+    let mut draw = |_| drawn(&mut state, &palette);
+    let magnitude: Vec<f64> = (0..points).map(&mut draw).collect();
+    let drain: Vec<f64> = (0..points).map(&mut draw).collect();
+    let source: Vec<f64> = (0..points).map(&mut draw).collect();
+    let current: Vec<f64> = (0..points)
+        .map(|t| channel_current(drain[t], source[t], magnitude[t]))
+        .collect();
+    let relative: Vec<f64> = times
+        .iter()
+        .map(|t| signoff_numpy::subtract(*t, times[0]))
+        .collect();
+    let held = [Read::Held(Period {
+        at: &at,
+        times: Nd::line(relative),
+        current: Nd::line(current),
+        drain_v: Nd::line(drain.clone()),
+        source_v: Nd::line(source.clone()),
+        reltol: TRANSIENT_RELTOL,
+    })];
+    let stored =
+        stored_channel_beside(&directory, "s", &times, [&magnitude, &drain, &source], 4092);
+    // SAFETY: the test's own file, which nothing writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&directory.join("s").join("0_0.arrow")) }
+        .expect("the plot");
+    assert_eq!(plot.batch_rows(), [256, 256, 189]);
+    drop(plot);
+    let plots = plots_of(&directory);
+    let named = [line_of(&at, &stored)];
     for sign in [1.0, -1.0] {
         let found = frontier_of(&named, sign, &plots).expect("the stored frontier");
         let expected = frontier_of(&held, sign, &Plots::none()).expect("the held frontier");

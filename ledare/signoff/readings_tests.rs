@@ -427,23 +427,26 @@ fn a_reading_that_shares_a_stored_ones_values_is_read_as_that_one() {
         3,
         |c, p| (if c == 0 { 0.0 } else { 5.0 }) + p as f64,
     );
-    let stored = Stored {
-        session: "s".to_string(),
-        plot: "0_0.arrow".to_string(),
-        row: 1,
-        start: 0.5,
-        devices: vec![StoredDevice {
-            name: "M1".to_string(),
-            terminals: vec![StoredTerminal {
-                name: "d".to_string(),
-                column: 1,
-                first: 5.5,
+    let stored = plots::tests::bound(
+        &directory,
+        Stored {
+            session: "s".to_string(),
+            plot: "0_0.arrow".to_string(),
+            row: 1,
+            start: 0.5,
+            devices: vec![StoredDevice {
+                name: "M1".to_string(),
+                terminals: vec![StoredTerminal {
+                    name: "d".to_string(),
+                    column: 1,
+                    first: 5.5,
+                    ..Default::default()
+                }],
                 ..Default::default()
             }],
             ..Default::default()
-        }],
-        ..Default::default()
-    };
+        },
+    );
     let cycled = Measured::Cycled(Box::new(Cycled {
         times: vec![0.5, 1.0, 2.0],
         devices: vec![CycledDevice {

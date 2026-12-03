@@ -131,6 +131,7 @@ struct Batch {
 pub struct Waveforms {
     buffer: Buffer,
     schema: SchemaRef,
+    footer: std::ops::Range<usize>,
     batches: Vec<Batch>,
     plot: String,
     complex: bool,
@@ -747,6 +748,7 @@ impl Waveforms {
         Ok(Waveforms {
             buffer,
             schema,
+            footer: end..len - TAIL,
             batches,
             plot,
             complex,
@@ -780,6 +782,18 @@ impl Waveforms {
     /// Its points, each vector's number of values.
     pub fn points(&self) -> usize {
         self.points
+    }
+
+    /// Its file's length, in bytes.
+    pub fn file_length(&self) -> usize {
+        self.buffer.len()
+    }
+
+    /// Its file's footer, as the file holds it, before the footer's length
+    /// and the magic that end the file: its schema and each record batch's
+    /// place, which it was checked against as it opened.
+    pub fn footer(&self) -> &[u8] {
+        &self.buffer.as_slice()[self.footer.clone()]
     }
 
     /// The points of each of its record batches, in order.
@@ -881,6 +895,57 @@ impl Waveforms {
             start = end;
         }
         Err(error(format!("no record batch holds point {row}")))
+    }
+
+    /// The values of the file's columns at `indices` at each of the points
+    /// `rows`, by column and then by point, in their orders: of each record
+    /// batch that holds one of the points alone, decoded once with those
+    /// columns.
+    pub fn values(&self, indices: &[usize], rows: &[usize]) -> Result<Vec<Vec<f64>>, ReadError> {
+        for &index in indices {
+            self.column_index(index)?;
+        }
+        if let Some(&row) = rows.iter().find(|&&row| row >= self.points) {
+            return Err(error(format!(
+                "the plot has {} points, and point {row} was asked for",
+                self.points
+            )));
+        }
+        // Each column decoded once, in the file's order, however often it
+        // is asked for.
+        let mut projection = indices.to_vec();
+        projection.sort_unstable();
+        projection.dedup();
+        let decoder = FileDecoder::new(self.schema.clone(), MetadataVersion::V5)
+            .with_require_alignment(true)
+            .with_projection(projection.clone());
+        let mut found = vec![vec![0.0; rows.len()]; indices.len()];
+        let mut start = 0usize;
+        for (at, batch) in self.batches.iter().enumerate() {
+            // The batches' rows sum to the points, checked as it opened.
+            let end = start + batch.rows;
+            let held: Vec<usize> = (0..rows.len())
+                .filter(|&k| (start..end).contains(&rows[k]))
+                .collect();
+            if !held.is_empty() {
+                let decoded = decode(&decoder, &self.buffer, at, batch)?;
+                for (c, index) in indices.iter().enumerate() {
+                    let position = projection
+                        .binary_search(index)
+                        .map_err(|_| error("a column decoded without its projection"))?;
+                    let values = decoded
+                        .column(position)
+                        .as_any()
+                        .downcast_ref::<Float64Array>()
+                        .ok_or_else(|| error(format!("record batch {at} decoded no float64")))?;
+                    for &k in &held {
+                        found[c][k] = values.values()[rows[k] - start];
+                    }
+                }
+            }
+            start = end;
+        }
+        Ok(found)
     }
 
     /// `index`, where the file has a column of it.
