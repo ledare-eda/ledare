@@ -958,7 +958,7 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   unasked, and keep the exclusion's space between them, across the rows between
   them too. A script's `exclude_fill` of the rows merges them, and the rows'
   placement keeps no fill exclusion's space between two passive rows of one
-  `exclude_fill`, neighbours or not
+  `exclude_fill`, neighbours or not, where no row of cells stands between them
   ([procedural_layouts.md, Rows of capacitor units](procedural_layouts.md#rows-of-capacitor-units)).
 - A script leaves each foot by a stub to a via that an order holds beyond the
   row's bound; the host refuses a via on a foot, and a stub that no such order
@@ -1148,31 +1148,33 @@ rows leaves them no nearer than the rules between their own shapes allow: two
 rows of a capacitor about a substrate tie, `c1`, `tie`, `c2`, stand their bottom
 plates the capacitor rules' 1.2 µm apart, and on GF180MCU, whose fill exclusion
 covers each bottom plate, 20 µm apart unless one `exclude_fill` names both (see
-[Fill exclusion](#fill-exclusion)). A lowering that widens the gaps keeps every
-such pair at least that far apart. Tap rails span the native diffusion width.
-Native rows keep their usual horizontal origin and the bottom row its primitive
-vertical origin. The lowering decides the gaps that the layout lets widen in its
-one solve, in three passes: its single-cut pass finds the vias whose connections
-a cut makes alone, every gap free, and proves nothing of what it would draw; its
-decide pass solves their rooms, the gaps and the orders that a layout leaves
-open under the objective ("The lowering's objective is lexicographic: ..."),
-each transistor row within the latch-up distance of the tap rows that hold it
-with every gap at its least, the one that holds it alone, or the two either side
-that hold it together, at a step of its limit that the solve chooses where the
-space to an n-well raises it, and each row as low as it can be among the optima,
-from the bottom up; and its draw pass draws once, every choice as decided, on
-the rows placed again there, every row's order and x kept, the routing's pins
-and objects of a row moved with it, and proves what it draws, as the decide pass
-does where it draws, nothing being open. Those two passes are two requests:
-where the decide pass moves the rows, the first returns its decision, the
-drawing program (`draw/lowering.rs`) places the rows again on its snapshot
-(`Snapshot`), and the drawing request draws on them. Applying its result places
-them so in the cell. So a layout with derived gaps draws what the same gaps,
-stated, draw. `draw` writes the finished cell and its GDS after `finish`
-succeeds. On refusal, a caller can request diagnostic records; the error
-describes the rows as given, each gap's "placed" and the obstacles' coordinates.
-The rows are placed again, with their implants and wells, so tools read the
-final rows from `DrawnLayout.lowered_rows`, filled from `--lowered-rows`, or use
+[Fill exclusion](#fill-exclusion)). Across a row of cells, the rules between the
+facing shapes hold the fill exclusions apart even where one `exclude_fill` names
+both rows. A lowering that widens the gaps keeps every such pair at least that
+far apart. Tap rails span the native diffusion width. Native rows keep their
+usual horizontal origin and the bottom row its primitive vertical origin. The
+lowering decides the gaps that the layout lets widen in its one solve, in three
+passes: its single-cut pass finds the vias whose connections a cut makes alone,
+every gap free, and proves nothing of what it would draw; its decide pass solves
+their rooms, the gaps and the orders that a layout leaves open under the
+objective ("The lowering's objective is lexicographic: ..."), each transistor
+row within the latch-up distance of the tap rows that hold it with every gap at
+its least, the one that holds it alone, or the two either side that hold it
+together, at a step of its limit that the solve chooses where the space to an
+n-well raises it, and each row as low as it can be among the optima, from the
+bottom up; and its draw pass draws once, every choice as decided, on the rows
+placed again there, every row's order and x kept, the routing's pins and objects
+of a row moved with it, and proves what it draws, as the decide pass does where
+it draws, nothing being open. Those two passes are two requests: where the
+decide pass moves the rows, the first returns its decision, the drawing program
+(`draw/lowering.rs`) places the rows again on its snapshot (`Snapshot`), and the
+drawing request draws on them. Applying its result places them so in the cell.
+So a layout with derived gaps draws what the same gaps, stated, draw. `draw`
+writes the finished cell and its GDS after `finish` succeeds. On refusal, a
+caller can request diagnostic records; the error describes the rows as given,
+each gap's "placed" and the obstacles' coordinates. The rows are placed again,
+with their implants and wells, so tools read the final rows from
+`DrawnLayout.lowered_rows`, filled from `--lowered-rows`, or use
 `DrawnLayout.rows` for the converted records, and nothing else is drawn before
 the routing. Where no gaps fit, or only gaps that the layout pins, the error
 says what can't hold whatever the gaps, or which pinned gap needs more room, the

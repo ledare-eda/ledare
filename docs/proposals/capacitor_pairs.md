@@ -206,12 +206,13 @@ DE.4 asks two exclusions to stand 20 µm apart or merge
 "A block states where the foundry's fill is kept out, ..."):
 
 - The stacking keeps the exclusion's space between the exclusions of two passive
-  rows, neighbours or not, unless one `exclude_fill` names both (`passive_gap`
-  in rows/stacking.rs, by `Declarations.fill_groups`). Two rows of a capacitor
-  without one stand with their bottom plates 20 µm apart, and their top plates,
-  each 0.6 µm inside its bottom plate, 21.2 µm apart, which is the reported
-  figure. (The 0.6 µm is arithmetic, `plate_reach_nm`'s 1.06 µm less the 0.46 µm
-  leg that rows.md records, not read in the descriptor.)
+  rows, neighbours or not, unless one `exclude_fill` names both and no row of
+  cells stands between them (`passive_gap` in rows/stacking.rs, by
+  `Declarations.fill_groups`). Two rows of a capacitor without one stand with
+  their bottom plates 20 µm apart, and their top plates, each 0.6 µm inside its
+  bottom plate, 21.2 µm apart, which is the reported figure. (The 0.6 µm is
+  arithmetic, `plate_reach_nm`'s 1.06 µm less the 0.46 µm leg that rows.md
+  records, not read in the descriptor.)
 - The stacking keeps a passive row's rules from the rows beyond its neighbour
   too (`beyond_passives` in rows/stacking.rs). Two capacitor rows with a rail
   between them and no `exclude_fill` stand their exclusions the exclusion's
@@ -223,12 +224,13 @@ DE.4 asks two exclusions to stand 20 µm apart or merge
   active transistor areas", against stating one over transistors.
 - A script's `exclude_fill` takes passive rows and rows of cells
   (procedural/rows.rs writes their devices and instances into one `FillGroup`).
-  Stick's takes rows of cells alone,
-  `exclude_fill(*rows: Ref<Cells>, why: Text)`: its expansion writes a group's
-  instances and no devices (`fill_groups` in stick/expansion/declarations.rs).
+  Before step 1a, Stick's took rows of cells alone,
+  `exclude_fill(*rows: Ref<Cells>, why: Text)`, its expansion writing a group's
+  instances and no devices (`fill_groups` in stick/expansion/declarations.rs);
+  step 1a made it take passive rows too, as the status at the top says.
 
-So a stick diagram can't draw two rows of a capacitor within 20 µm of each other
-on gf180mcuD, whatever else it states.
+So, before step 1a, a stick diagram couldn't draw two rows of a capacitor within
+20 µm of each other on gf180mcuD, whatever else it stated.
 
 ### What the symmetry test reads
 

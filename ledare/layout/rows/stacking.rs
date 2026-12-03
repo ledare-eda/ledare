@@ -868,7 +868,8 @@ pub fn native_offsets_abutting(
 /// The rows as [`native_offsets_abutting`] stacks them: their offsets,
 /// which gaps abut, and whether a bound beyond a row's neighbour that a
 /// passive row keeps ([`beyond_passives`]) raised a row above where its
-/// neighbour's gap and the rest would put it.
+/// neighbour's gap and the rest would put it on the grid: a bound that the
+/// grid's step holds already raises none.
 struct Stacking {
     offsets: Vec<i64>,
     abutted: Vec<bool>,
@@ -987,15 +988,18 @@ fn stacked(
             let bottom = top + tech.space("nwell", None)? + well_reach(tech, b)?;
             offset = offset.max(bottom - b.active.y0);
         }
-        if let Some(least) = beyond_passives(tech, built, &offsets, groups)?
-            && least > offset
-        {
-            offset = least;
-            beyond = true;
-        }
-        let mut offset = tech.snap_up(offset)?;
-        if built[..=i].iter().any(|r| matches!(r, Stacked::Cells(_))) {
-            offset = faced(
+        // Where the row stands, on the grid, by the rest; then, where a
+        // passive row's bound beyond its neighbour holds it higher than
+        // that, where the bound puts it: so the bound raises the row
+        // (`beyond`, which `least_apart` reads) only where the row then
+        // stands elsewhere, not where the grid's step already holds it.
+        let cells = built[..=i].iter().any(|r| matches!(r, Stacked::Cells(_)));
+        let place = |offset: i64| -> Result<i64> {
+            let offset = tech.snap_up(offset)?;
+            if !cells {
+                return Ok(offset);
+            }
+            faced(
                 tech,
                 least_rows,
                 built,
@@ -1003,7 +1007,14 @@ fn stacked(
                 offset,
                 across.as_ref(),
                 false,
-            )?;
+            )
+        };
+        let mut offset = place(offset)?;
+        if let Some(least) = beyond_passives(tech, built, &offsets, groups)?
+            && least > offset
+        {
+            offset = place(least)?;
+            beyond = true;
         }
         reached(wide(offset) + wide(top(of(b))?), "a row's top")?;
         offsets.push(offset);
@@ -1026,8 +1037,9 @@ fn stacked(
 /// that shares no layer and no rule with either, leaves them as near each
 /// other as its height: two gf180mcuD MIM capacitors across a substrate
 /// tie, 0.38 um apart, under MIMTM.1's 1.2 um and DE.4's 20 um between
-/// their NDMY; none where no such row stands below. The lowering keeps it
-/// as [`least_apart`] says.
+/// their NDMY; none where no such row stands below. It is off the grid,
+/// and the stacking compares it with the row's place on the grid. The
+/// lowering keeps it as [`least_apart`] says.
 fn beyond_passives(
     tech: &Tech,
     built: &[Stacked],
@@ -1037,11 +1049,20 @@ fn beyond_passives(
     let i = offsets.len();
     let passive = |r: &Stacked| matches!(r, Stacked::Drawing(_));
     let cells = |r: &Stacked| matches!(r, Stacked::Cells(_));
+    if cells(&built[i]) {
+        return Ok(None);
+    }
+    // The rows above the nearest row of cells below it, which `faced`
+    // keeps it from, with every row below that.
+    let first = (0..i)
+        .rev()
+        .find(|&k| cells(&built[k]))
+        .map_or(0, |k| k + 1);
     let b = of(&built[i]);
     let wide = i128::from;
     let mut found: Option<i64> = None;
-    for j in 0..i.saturating_sub(1) {
-        if !(passive(&built[j]) || passive(&built[i])) || built[j..=i].iter().any(cells) {
+    for j in first..i.saturating_sub(1) {
+        if !(passive(&built[j]) || passive(&built[i])) {
             continue;
         }
         let a = of(&built[j]);

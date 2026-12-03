@@ -2138,6 +2138,32 @@ fn a_bound_beyond_a_passive_rows_neighbour_holds_where_the_lowering_moves_the_ro
 }
 
 #[test]
+fn a_bound_that_the_grid_already_holds_raises_no_row() {
+    // Two capacitors of one `exclude_fill` across a tie a nm short of their
+    // plates' space: the neighbours' gaps alone stand the upper capacitor
+    // that far above the lower, the bound asks the plates' space, and the
+    // grid's step puts the row there either way. The bound raises no row,
+    // so each least is as with no gap asked for, as before, not the gaps
+    // as placed, with the lower gap stated 2 um wide.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let space = plates_apart(&tech, true);
+        assert_eq!(tech.snap_up(3200 + space - 1), Ok(3200 + space), "{pdk}");
+        let built = [mim(&tech), tie(space - 1), mim(&tech)];
+        let groups = [Some(0), None, Some(0)];
+        let alone = grouped(&tech, &built, &[0, 0], &groups);
+        assert_eq!(alone[2] - 3200, space, "{pdk}");
+        let placed = grouped(&tech, &built, &[2000, 0], &groups);
+        assert_ne!(apart(&placed), apart(&alone), "{pdk}");
+        assert_eq!(
+            least_apart(&tech, LeastRows::default(), &built, &placed, &[], &groups),
+            Ok(apart(&alone)),
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
 fn a_resistor_keeps_its_clearance_from_a_capacitor_across_a_tie_by_the_tie_alone() {
     // A row of resistors keeps its clearance from every shape of the tie
     // beside it, so a capacitor beyond the tie, either way round, stands
