@@ -20,10 +20,19 @@
 //!         --readings=<check>=<path> ...
 //!
 //! What each check reads is `READERS`'. Each pool is bound once, where a
-//! check first reads it: each entry's sessions' results read in turn, each
-//! held to its read-back of the stress and then decoded, and read, an
-//! activity's period of its transient's plot, which is then dropped, so that
-//! no more than one session's plot is held at once. The encoded records of
+//! check first reads it, its logical entries walked in their order, one for
+//! each condition (layout_pool.rs's `Pooled`): each stored entry's
+//! sessions' results read in turn where the walk reaches its own logical
+//! entry, the first of its group, each held to its read-back of the stress
+//! and then decoded, and read, an activity's period of its transient's
+//! plot, which is then dropped, so that no more than one session's plot is
+//! held at once; a later logical entry of a group shares its own's reading,
+//! which the readings record as the position of that reading in the same
+//! field as it is written (readings.proto's `Reading.same_as`), in place of
+//! its values. What the action decides in the pool's order, it decides in
+//! the logical entries': which reading failed first, that nothing is at one
+//! condition twice, and an activity's failure that the checks that read
+//! the DC states alone take. The encoded records of
 //! the three waveform-carrying sequences (`currents`, `cycled_voltages`, and
 //! the hot carrier check's `channels`) are spooled as each entry is read to
 //! anonymous temporary files beside the first declared `--readings` output
@@ -62,7 +71,7 @@ use signoff_readings::{Class, Dict, Failure, Raised};
 use spec_decode::results::Results;
 
 use crate::em_plan::{dc_state, period};
-use crate::layout_pool::{Entry, Flags, Given, Measure, POOL_FLAGS, main_of};
+use crate::layout_pool::{Entry, Flags, Given, Measure, POOL_FLAGS, Pooled, main_of};
 use crate::spool::{self, Spool};
 use signoff_measure::extract::{Analysis, channels_of, metered_currents, metered_voltages};
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
@@ -409,34 +418,60 @@ where
 
 /// A pool of a check of a layout, as its readings read it: its last
 /// stage's plan, its results, the coefficients that hold its sessions'
-/// read-backs, and the identity and the entries that its plan is of.
+/// read-backs, and the identity and the catalog, its logical and stored
+/// entries, that its plan is of.
 pub struct Pool<'p> {
     pub planned: Preparation,
     pub results: Results,
     pub cells: &'p Cells,
     pub identity: String,
-    pub entries: Vec<Entry>,
+    pub catalog: Pooled,
 }
 
-/// Each entry of `pool`, its plan held to it, every measurement complete,
-/// and bound to its results, each entry's sessions read and held to their
-/// read-backs in turn, which `read` reads as each is bound, in the pool's
-/// order, what fails to bind it stopping it (preparation.py's
-/// `Catalog.bind`, its measurements' readers after it).
+/// What `bind` gives its reader of a logical entry: of its stored entry's
+/// own, the stored entry's invocation, bound, and its sessions' analyses;
+/// of a later logical entry of a group, the position among the logical
+/// entries of its stored entry's own, whose reading it shares.
+enum Bound<'b> {
+    Own(&'b PreparedInvocation, &'b [Vec<Analysis>]),
+    Same(usize),
+}
+
+/// Each logical entry of `pool`, in their order, its plan held to it, every
+/// stored entry's measurement complete, and each stored entry bound to its
+/// results where the walk reaches its own logical entry, the first of its
+/// group, its sessions read and held to their read-backs in turn, which
+/// `read` reads as each is bound, what fails to bind it stopping it, words
+/// that name an entry naming the logical one (preparation.py's
+/// `Catalog.bind`, its measurements' readers after it). `read` is given
+/// each logical entry's position, the entry, its state and condition and
+/// what it is bound to (`Bound`).
 fn bind(
     pool: &mut Pool<'_>,
-    mut read: impl FnMut(&Entry, At, &PreparedInvocation, &[Vec<Analysis>]) -> Result<(), Fault>,
+    mut read: impl FnMut(usize, &Entry, At, Bound<'_>) -> Result<(), Fault>,
 ) -> Result<(), Fault> {
-    let ids: Vec<String> = pool.entries.iter().map(|e| e.id.clone()).collect();
-    let found = validate(&pool.planned, &pool.identity, &ids, true)?;
-    for entry in &pool.entries {
-        let invocation = found[entry.id.as_str()];
-        let data = data_of(invocation, &mut pool.results, pool.cells)?;
+    let Pool {
+        planned,
+        results,
+        cells,
+        identity,
+        catalog,
+    } = pool;
+    let ids = catalog.ids();
+    let found = validate(planned, identity, &ids, true)?;
+    for (index, entry) in catalog.logical.iter().enumerate() {
         let at = (
             entry.measure.name().to_string(),
             entry.condition.described.clone(),
         );
-        read(entry, at, invocation, &data)?;
+        let own = catalog.own_of(index);
+        if own != index {
+            read(index, entry, at, Bound::Same(own))?;
+            continue;
+        }
+        let invocation = found[ids[catalog.of[index]].as_str()];
+        let data = data_of(invocation, results, cells, &entry.id)?;
+        read(index, entry, at, Bound::Own(invocation, &data))?;
     }
     Ok(())
 }
@@ -598,34 +633,49 @@ fn write_record(
 /// repeated field that holds them (`write_record`), either kept in memory
 /// for DC-only sequences or spooled to an anonymous file (`crate::spool`) so
 /// those sequences' encoded records do not accumulate in memory, as the
-/// Python read them in turn, stopping at the first that raised.
+/// Python read them in turn, stopping at the first that raised. Its records
+/// begin at the position `offset` of the field as a check's file holds it,
+/// after the records that the file holds before them, so that a later
+/// logical entry of a group names its own's reading by its position in the
+/// field (`same`).
 #[derive(Default)]
 struct Sequence {
     ats: Vec<At>,
     failed: Option<Fault>,
     writer: spool::Writer,
     shared: spool::Bytes,
+    /// The position in the field of its next record.
+    next: u32,
+    /// Of each logical entry whose reading of values it wrote, by the
+    /// entry's position among the pool's logical entries, the reading's
+    /// position in the field.
+    positions: HashMap<usize, u32>,
 }
 
 impl Sequence {
     /// A sequence spooling its encoded records to `spool` under `name`, or
-    /// keeping them in memory when `spool` is `None`.
-    fn of(spool: Option<&Spool>, name: &'static str) -> Sequence {
+    /// keeping them in memory when `spool` is `None`, its first record at
+    /// the position `offset` of its field.
+    fn of(spool: Option<&Spool>, name: &'static str, offset: u32) -> Sequence {
         let writer = match spool {
             Some(spool) => spool::Writer::spooled(spool.clone(), name),
             None => spool::Writer::memory(),
         };
         Sequence {
             writer,
+            next: offset,
             ..Sequence::default()
         }
     }
 
-    /// `at`'s reading, `found`, of what `measured` makes of it, as the
-    /// repeated field `number`; discards earlier records on the first
-    /// reading failure and propagates any spool I/O error.
+    /// The reading of the logical entry `index` at `at`, `found`, of what
+    /// `measured` makes of it, as the repeated field `number`, its position
+    /// in the field kept for the group's later logical entries; discards
+    /// earlier records on the first reading failure and propagates any
+    /// spool I/O error.
     fn push<T>(
         &mut self,
+        index: usize,
         at: &At,
         found: &Result<T, Fault>,
         number: u32,
@@ -636,7 +686,12 @@ impl Sequence {
             return Ok(());
         }
         match found {
-            Ok(value) => write_record(at, measured(value), number, &mut self.writer),
+            Ok(value) => {
+                write_record(at, measured(value), number, &mut self.writer)?;
+                self.positions.insert(index, self.next);
+                self.next += 1;
+                Ok(())
+            }
             Err(fault) => {
                 self.failed = Some(fault.clone());
                 self.writer.discard();
@@ -645,20 +700,52 @@ impl Sequence {
         }
     }
 
-    /// Writes `at`'s reading when `keep` is true, or only records `at` and
-    /// any failure of `found` without touching the writer otherwise.
+    /// Writes the logical entry `index`'s reading when `keep` is true, or
+    /// only records `at` and any failure of `found` without touching the
+    /// writer otherwise.
     fn push_if<T>(
         &mut self,
         keep: bool,
+        index: usize,
         at: &At,
         found: &Result<T, Fault>,
         number: u32,
         measured: impl FnOnce(&T) -> Measured,
     ) -> Result<(), Fault> {
         if keep {
-            self.push(at, found, number, measured)
+            self.push(index, at, found, number, measured)
         } else {
             self.note(at.clone(), found);
+            Ok(())
+        }
+    }
+
+    /// The reading at `at` of a later logical entry of a group, which
+    /// shares the reading of the logical entry `own`, its stored entry's
+    /// own, an earlier one: as the repeated field `number`, the position of
+    /// that reading in the field (`Measured::SameAs`), in place of its
+    /// values. Where the sequence has failed, at its own or before it, it
+    /// writes nothing, as it keeps the first failure alone.
+    fn same(&mut self, at: &At, own: usize, number: u32) -> Result<(), Fault> {
+        self.ats.push(at.clone());
+        if self.failed.is_some() {
+            return Ok(());
+        }
+        let position = *self
+            .positions
+            .get(&own)
+            .expect("a group's own logical entry's reading, read before its later ones");
+        write_record(at, Measured::SameAs(position), number, &mut self.writer)?;
+        self.next += 1;
+        Ok(())
+    }
+
+    /// `same` where `keep` is true, or only records `at` otherwise.
+    fn same_if(&mut self, keep: bool, at: &At, own: usize, number: u32) -> Result<(), Fault> {
+        if keep {
+            self.same(at, own, number)
+        } else {
+            self.ats.push(at.clone());
             Ok(())
         }
     }
@@ -732,58 +819,86 @@ impl Read {
         spool: Option<&Spool>,
         needed: Needed,
     ) -> Result<Read, Fault> {
+        // A check that reads the periods' voltages holds them after every
+        // DC state's, one reading of each logical entry of a DC state.
+        let states = pool
+            .catalog
+            .logical
+            .iter()
+            .filter(|entry| matches!(entry.measure, Measure::Terminals(_)))
+            .count();
         let mut found = Read {
-            currents: Sequence::of(spool, "currents"),
-            cycled_voltages: Sequence::of(spool, "cycled_voltages"),
+            currents: Sequence::of(spool, "currents", 0),
+            cycled_voltages: Sequence::of(
+                spool,
+                "cycled_voltages",
+                u32::try_from(states).expect("a pool's entries fit in u32"),
+            ),
             ..Read::default()
         };
-        bind(pool, |entry, at, invocation, data| {
-            match &entry.measure {
-                Measure::Terminals(_) => {
-                    let state = bound_state(invocation)?;
-                    let currents = |state: &DcTerminalsState| -> Measured {
-                        held(
-                            &state
-                                .currents
-                                .iter()
-                                .map(|(device, found)| (device.clone(), found.amperes.clone()))
-                                .collect(),
-                        )
-                    };
-                    found
-                        .currents
-                        .push_if(needed.currents, &at, &state, 6, currents)?;
-                    found.held_currents.push(&at, &state, 6, currents)?;
-                    found.held_voltages.push(&at, &state, 7, |state| {
-                        held(
-                            &state
-                                .voltages
-                                .iter()
-                                .map(|(device, found)| (device.clone(), found.volts.clone()))
-                                .collect(),
-                        )
+        bind(pool, |index, entry, at, bound| {
+            let state = matches!(entry.measure, Measure::Terminals(_));
+            let (invocation, data) = match bound {
+                Bound::Own(invocation, data) => (invocation, data),
+                Bound::Same(own) => {
+                    found.currents.same_if(needed.currents, &at, own, 6)?;
+                    if state {
+                        found.held_currents.same(&at, own, 6)?;
+                        found.held_voltages.same(&at, own, 7)?;
+                    } else {
+                        found
+                            .cycled_voltages
+                            .same_if(needed.cycled_voltages, &at, own, 7)?;
+                        // As its own's period, read, which `note` took.
+                        found.held_currents.note(at, &Ok::<(), Fault>(()));
+                    }
+                    return Ok(());
+                }
+            };
+            if state {
+                let state = bound_state(invocation)?;
+                let currents = |state: &DcTerminalsState| -> Measured {
+                    held(
+                        &state
+                            .currents
+                            .iter()
+                            .map(|(device, found)| (device.clone(), found.amperes.clone()))
+                            .collect(),
+                    )
+                };
+                found
+                    .currents
+                    .push_if(needed.currents, index, &at, &state, 6, currents)?;
+                found.held_currents.push(index, &at, &state, 6, currents)?;
+                found.held_voltages.push(index, &at, &state, 7, |state| {
+                    held(
+                        &state
+                            .voltages
+                            .iter()
+                            .map(|(device, found)| (device.clone(), found.volts.clone()))
+                            .collect(),
+                    )
+                })?;
+            } else {
+                let period = period_of(hooks, dut, entry, data);
+                found
+                    .currents
+                    .push_if(needed.currents, index, &at, &period, 6, |period| {
+                        cycled(&period.times, terminals(&period.currents))
                     })?;
-                }
-                _ => {
-                    let period = period_of(hooks, dut, entry, data);
-                    found
-                        .currents
-                        .push_if(needed.currents, &at, &period, 6, |period| {
-                            cycled(&period.times, terminals(&period.currents))
-                        })?;
-                    found.cycled_voltages.push_if(
-                        needed.cycled_voltages,
-                        &at,
-                        &period,
-                        7,
-                        |period| cycled(&period.times, terminals(&period.volts)),
-                    )?;
-                    // The checks that read the DC states alone read every
-                    // activity's currents too, as the Python's `prepared`
-                    // did before it kept the states', so what an activity
-                    // raised is theirs.
-                    found.held_currents.note(at, &period);
-                }
+                found.cycled_voltages.push_if(
+                    needed.cycled_voltages,
+                    index,
+                    &at,
+                    &period,
+                    7,
+                    |period| cycled(&period.times, terminals(&period.volts)),
+                )?;
+                // The checks that read the DC states alone read every
+                // activity's currents too, as the Python's `prepared` did
+                // before it kept the states', so what an activity raised is
+                // theirs.
+                found.held_currents.note(at, &period);
             }
             Ok(())
         })?;
@@ -903,8 +1018,25 @@ fn channels_piece(
     spool: Option<&Spool>,
 ) -> Result<spool::Bytes, Fault> {
     let mut seen = BTreeSet::new();
-    let mut found = Sequence::of(spool, "channels");
-    bind(&mut pool, |entry, at, _, data| {
+    let mut found = Sequence::of(spool, "channels", 0);
+    bind(&mut pool, |index, entry, at, bound| {
+        // An activity at a condition twice is refused where it comes, after
+        // the readings before it.
+        let twice = (!seen.insert(at.clone())).then(|| {
+            Fault::Raised(Raised::new(
+                Class::ChannelsError,
+                format!("{} at {} is simulated twice", at.0, at.1),
+            ))
+        });
+        let data = match (bound, twice) {
+            (_, Some(fault)) => {
+                return found.push(index, &at, &Err::<(), Fault>(fault), 2, |()| {
+                    unreachable!("a reading refused")
+                });
+            }
+            (Bound::Same(own), None) => return found.same(&at, own, 2),
+            (Bound::Own(_, data), None) => data,
+        };
         let read = (|| -> Result<_, Fault> {
             let built = period(hooks, entry.measure.name(), &entry.condition)?;
             let bench = built
@@ -921,17 +1053,7 @@ fn channels_piece(
                 built.stop_s,
             )?)
         })();
-        // An activity at a condition twice is refused where it comes, after
-        // the readings before it.
-        let read = if seen.insert(at.clone()) {
-            read
-        } else {
-            Err(Fault::Raised(Raised::new(
-                Class::ChannelsError,
-                format!("{} at {} is simulated twice", at.0, at.1),
-            )))
-        };
-        found.push(&at, &read, 2, |period| {
+        found.push(index, &at, &read, 2, |period| {
             let channels: BTreeMap<&String, [&Vec<f64>; 3]> = period
                 .channels
                 .iter()
@@ -1062,8 +1184,8 @@ struct Target<'p, 'a> {
 /// memory otherwise.
 fn write_readings<'p>(
     target: Target<'p, '_>,
-    pool: impl FnOnce(Vec<Entry>) -> Pool<'p>,
-    channel_pool: impl FnOnce(Vec<Entry>) -> ChannelPool<'p>,
+    pool: impl FnOnce(Pooled) -> Pool<'p>,
+    channel_pool: impl FnOnce(Pooled) -> ChannelPool<'p>,
 ) -> Result<Vec<Written>, Fault> {
     let mut found = Vec::with_capacity(target.checks.len());
     let mut used = false;
@@ -1100,15 +1222,15 @@ fn write_readings<'p>(
             .iter()
             .any(|(reads, _)| reads.voltages && reads.periods),
     };
-    let mut pool = pool(crate::em_plan::catalog(Some(hooks), &conditions));
-    let read = Read::of(
-        &mut pool,
-        hooks,
-        &target.given.circuit,
-        target.spool,
-        needed,
-    );
-    drop(pool);
+    // The pool's catalog as its planner made it, which its identity binds;
+    // what fails to make it, each check's that reads the pool, as what
+    // fails to bind it.
+    let dut = &target.given.circuit;
+    let pdk = &target.given.pdk;
+    let read = crate::em_plan::pooled(Some(hooks), dut, &conditions, pdk).and_then(|catalog| {
+        let mut pool = pool(catalog);
+        Read::of(&mut pool, hooks, dut, target.spool, needed)
+    });
     let mut parts: HashMap<Reads, Part> = HashMap::new();
     for (reads, written) in &mut found {
         let of = Reads {
@@ -1131,7 +1253,6 @@ fn write_readings<'p>(
     // The hot carrier check's channels, read where its pool's part read the
     // pool and raised nothing (`_channels_part`).
     let mut channel_pool = Some(channel_pool);
-    let entries = crate::channels_plan::catalog(Some(hooks), &conditions);
     for (_, written) in &mut found {
         if written.channels.is_none() || !written.part.clean {
             continue;
@@ -1139,15 +1260,17 @@ fn write_readings<'p>(
         let Some(load) = channel_pool.take() else {
             continue;
         };
-        let read = load(entries.clone())
-            .ok_or_else(|| {
-                value_error(
-                    "the hot carrier check reads the channels of its own pool, which isn't given \
-                     (--channel-manifest)",
-                )
+        let read = crate::channels_plan::pooled(Some(hooks), dut, &conditions, pdk)
+            .and_then(|catalog| {
+                load(catalog).ok_or_else(|| {
+                    value_error(
+                        "the hot carrier check reads the channels of its own pool, which isn't \
+                         given (--channel-manifest)",
+                    )
+                })
             })
             .and_then(|load| load())
-            .and_then(|pool| channels_piece(pool, hooks, &target.given.circuit, target.spool));
+            .and_then(|pool| channels_piece(pool, hooks, dut, target.spool));
         written.channels = Some(match read {
             Ok(records) => records,
             Err(fault) => match recorded(fault, &CHANNEL_FAILURES, false)? {
@@ -1173,16 +1296,18 @@ fn write_readings<'p>(
 /// `channel_pool` loads where it reads them (pool_readings.py's
 /// `written`): none of the pool's where the spec declares no DC state and
 /// no activity, or the conditions of its use can't be known at `tech`'s
-/// limits, the pool's planning's, which then planned nothing; the entries
-/// of each pool those of its planner at the conditions of the use. Kept in
-/// memory; `run` spools large sequences beside the output files instead.
+/// limits, the pool's planning's, which then planned nothing; the catalog
+/// of each pool, its logical and stored entries, that of its planner at the
+/// conditions of the use (`em_plan::pooled`, `channels_plan::pooled`),
+/// which `pool` and `channel_pool` are given. Kept in memory; `run` spools
+/// large sequences beside the output files instead.
 pub fn written<'p>(
     given: &'p Given,
     hooks: Option<&dyn HooksSource>,
     tech: &tech::Tech,
     checks: &[String],
-    pool: impl FnOnce(Vec<Entry>) -> Pool<'p>,
-    channel_pool: impl FnOnce(Vec<Entry>) -> ChannelPool<'p>,
+    pool: impl FnOnce(Pooled) -> Pool<'p>,
+    channel_pool: impl FnOnce(Pooled) -> ChannelPool<'p>,
     children: &BTreeMap<String, String>,
 ) -> Result<Vec<Written>, Fault> {
     write_readings(
@@ -1338,14 +1463,14 @@ fn run_with(
                 children: &children,
                 spool: Some(&spool),
             },
-            |entries| Pool {
+            |catalog| Pool {
                 results: Results::new(results, mismatch, &planned.combined),
                 planned,
                 cells: &given.cells,
-                identity: given.identity(Kind::ELECTROMIGRATION),
-                entries,
+                identity: given.identity(Kind::ELECTROMIGRATION, &catalog),
+                catalog,
             },
-            |entries| -> ChannelPool<'_> {
+            |catalog| -> ChannelPool<'_> {
                 let manifest = channel_manifest?;
                 let given = &given;
                 Some(Box::new(move || {
@@ -1354,8 +1479,8 @@ fn run_with(
                         results: Results::new(channel_results, Vec::new(), &planned.combined),
                         planned,
                         cells: &given.cells,
-                        identity: given.identity(Kind::CHANNELS),
-                        entries,
+                        identity: given.identity(Kind::CHANNELS, &catalog),
+                        catalog,
                     })
                 }))
             },

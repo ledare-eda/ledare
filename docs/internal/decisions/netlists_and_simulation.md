@@ -472,15 +472,19 @@ which only its resistors' and MIM capacitors' sections read (its MOSFETs read
 its MOSFETs with an ideal resistor and capacitor with each passive corner's
 sections in place of the typical one's, the same to the bit, so that a PDK whose
 MOSFETs read them fails there; a device kind that the circuit format gains whose
-model reads them, as a varactor's, joins `pdk_passives`. *Rejected:* a circuit
-without a cell that a passive corner's sections define (SKY130's sections of a
-MOSFET corner with a passive corner define every cell); the electromigration
-check's planner simulating only the typical passive corner for such a block (the
-specs, the sweeps and the symmetry test would simulate five alike, and the check
-would decide for the simulator); simulating every passive corner and solving the
-repeated currents once, as the check also does (it saves the solve, not the
-3,600 sessions); a statement of the block's or its spec's that it has no
-passives (one that could go stale, where the netlist says it).
+model reads them, as a varactor's, joins `pdk_passives`. A sign-off pool of a
+check of a layout goes on to plan and read one stored entry for such conditions,
+by this test of each package that it submits (signoff.md, "A sign-off pool of a
+check of a layout plans, simulates and reads one stored entry ..."). *Rejected:*
+a circuit without a cell that a passive corner's sections define (SKY130's
+sections of a MOSFET corner with a passive corner define every cell); the
+electromigration check's planner simulating only the typical passive corner for
+such a block (the specs, the sweeps and the symmetry test would simulate five
+alike, and the check would decide for the simulator, where the pool's groups are
+this test's); simulating every passive corner and solving the repeated currents
+once, as the check also does (it saves the solve, not the 3,600 sessions); a
+statement of the block's or its spec's that it has no passives (one that could
+go stale, where the netlist says it).
 
 **Simulations save only the testbench's nets and sources at the points of their
 analyses.** ngspice saves every node by default, and an extracted netlist has a
@@ -1272,7 +1276,9 @@ which the plans' sessions spare); a session a request (the cost above).
 **A stage of a pool plans in one action: a planning action's time is almost all
 its start.** `simulation_stages` states a pool's number of stages alone; each
 planning round is one `LedarePlan` action, which plans every entry of the
-catalog (the sign-off planners' in ledare/signoff/measure/prepared.rs, and the
+catalog (the sign-off planners' in ledare/signoff/measure/prepared.rs, every
+stored entry of a pool of a check of a layout, signoff.md's "A sign-off pool of
+a check of a layout plans, simulates and reads one stored entry ...", and the
 spec runner's), and the stage's `LedareMerge` action merges its plan ("Merging
 is a Rust program, ..."), as the loop of a pool's stages in process plans and
 merges a sweep's ("A pool's stages run in process through one loop, ..."). The

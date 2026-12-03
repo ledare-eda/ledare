@@ -404,6 +404,7 @@ fn sky130_samples_are_three_complete_sessions() {
         invocation,
         &mut Results::new(vec![], vec![results], &[]),
         &Cells(None),
+        &invocation.id,
     )
     .unwrap();
     assert_eq!(sessions.len(), 67);

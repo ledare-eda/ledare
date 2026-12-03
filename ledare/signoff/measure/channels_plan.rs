@@ -8,7 +8,9 @@
 //! check's pool, each activity's transient of the electromigration check's
 //! metered testbench, whose deck saves every BSIM4 device's currents too,
 //! each MOSFET's static drain current among them, in one stage (`catalog`,
-//! `Channels`); none of a block without an activity.
+//! `Channels`); none of a block without an activity. The conditions that
+//! differ only in a passive corner that changes nothing share one stored
+//! entry, which alone is planned (`pooled`).
 //!
 //!     plan_rust --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
@@ -19,22 +21,25 @@
 //!         [--simulation-stages=<n>] [--simulation-final]
 
 use circuit_rust_proto::ledare::Package;
+use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use signoff_readings::Condition;
 
-use crate::em_plan::{conditions, held, metered_transient, period};
-use crate::layout_pool::{Entry, Measure, Measuring, Planning, entries, main_of, planned};
+use crate::em_plan::{conditions, held, metered_transient, no_spec, period};
+use crate::layout_pool::{
+    self, Entry, Measure, Measuring, Planning, Pooled, entries, main_of, planned,
+};
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::HooksSource;
 use signoff_measure::identity::pool_identity::Kind;
-use signoff_prepared::{Fault, Next, Start, value_error};
+use signoff_prepared::{Fault, Next, Simulation, Start, value_error};
 
 /// What the planner says where its last stage would plan more.
 pub const EXCEEDED: &str = "the activities' channels exceeded their allocated stages";
 
-/// The pool's entries: at each of `conditions`, the activities that `hooks`
-/// declares, as one bench's calls; none of a block without a spec or an
-/// activity (channels.py's `catalog`).
+/// The pool's logical entries: at each of `conditions`, the activities
+/// that `hooks` declares, as one bench's calls; none of a block without a
+/// spec or an activity (channels.py's `catalog`).
 pub fn catalog(hooks: Option<&dyn HooksSource>, conditions: &[Condition]) -> Vec<Entry> {
     let Some(hooks) = hooks else {
         return Vec::new();
@@ -57,6 +62,49 @@ pub fn catalog(hooks: Option<&dyn HooksSource>, conditions: &[Condition]) -> Vec
     )
 }
 
+/// The pool's catalog (`Pooled`): its logical entries at `conditions`
+/// (`catalog`), each group's of them one stored entry where the passive
+/// corner changes nothing (`layout_pool::pooled`), as the transient of
+/// `hooks`' activity's metered testbench of the block under test `dut`,
+/// with its saves, shows (`start`), each condition of a group held to
+/// `pdk`. The planner and the pool's readings both make it so, and the
+/// pool's identity binds it.
+pub fn pooled(
+    hooks: Option<&dyn HooksSource>,
+    dut: &Package,
+    conditions: &[Condition],
+    pdk: &Pdk,
+) -> Result<Pooled, Fault> {
+    layout_pool::pooled(
+        catalog(hooks, conditions),
+        |entry| start(hooks.ok_or_else(|| no_spec(entry))?, dut, entry),
+        pdk,
+    )
+}
+
+/// The one stage of `entry`, of `hooks`' activity, whose block under test
+/// is `dut`: its transient of the metered testbench, saving every device's
+/// currents too (channels.py's `_ActivityChannels`).
+pub fn start(
+    hooks: &dyn HooksSource,
+    dut: &Package,
+    entry: &Entry,
+) -> Result<Vec<Simulation>, Fault> {
+    let Measure::Channels(name) = &entry.measure else {
+        return Err(value_error(format!(
+            "{}: the channels' pool measures channels alone",
+            entry.id
+        )));
+    };
+    let found = period(hooks, name, &entry.condition)?;
+    Ok(vec![metered_transient(
+        &found,
+        dut,
+        &entry.condition,
+        true,
+    )?])
+}
+
 /// The hot carrier check's measurements of a block's activities' channels,
 /// of its spec's hooks, `hooks`, none of a block without a spec, whose block
 /// under test is `dut` (channels.py's `_ActivityChannels`).
@@ -67,19 +115,17 @@ pub struct Channels<'g> {
 
 impl Measuring for Channels<'_> {
     fn prepare(&self, entry: &Entry) -> Result<Start, Fault> {
-        let Measure::Channels(name) = &entry.measure else {
+        if !matches!(entry.measure, Measure::Channels(_)) {
             return Err(value_error(format!(
                 "{}: the channels' pool measures channels alone",
                 entry.id
             )));
-        };
-        let found = period(held(&self.hooks, entry)?, name, &entry.condition)?;
-        Ok(Start::Once(vec![metered_transient(
-            &found,
+        }
+        Ok(Start::Once(start(
+            held(&self.hooks, entry)?,
             self.dut,
-            &entry.condition,
-            true,
-        )?]))
+            entry,
+        )?))
     }
 
     fn advance(
@@ -114,8 +160,13 @@ pub fn main(argv: &[String]) -> std::process::ExitCode {
                 // read of them a ValueError that plans nothing, as the
                 // Python caught it.
                 let found = conditions(given, measured.hooks.as_deref(), || given.tech())?;
-                let entries = catalog(measured.hooks.as_deref(), &found);
-                Ok((Box::new(measured) as Box<dyn Measuring + '_>, entries))
+                let catalog = pooled(
+                    measured.hooks.as_deref(),
+                    &given.circuit,
+                    &found,
+                    &given.pdk,
+                )?;
+                Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
             },
             EXCEEDED,
         ))

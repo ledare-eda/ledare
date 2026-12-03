@@ -571,6 +571,64 @@ fn a_files_channels_and_their_failures() {
     );
 }
 
+/// A period that shares an earlier one's values (`same_as`), as a later
+/// logical entry of the pool of channels' group does, is given that one's
+/// channels, at its own state and condition, as it was when it held them;
+/// a later of one state and condition in an earlier one's place, as the
+/// Python's dict kept it; and one that names no earlier reading of values
+/// is a ValueError.
+#[test]
+fn a_files_channels_that_share_an_earlier_ones() {
+    let devices: &[(&str, &[&str])] = &[("M1", &["id", "d", "s"])];
+    let at_condition = |condition: &str, measured: Option<Measured>| Reading {
+        condition: condition.to_string(),
+        measured: measured.or_else(|| cycled(devices).measured),
+        ..cycled(devices)
+    };
+    let shared = channels::of_file(HotCarriersReadings {
+        channels: vec![
+            at_condition("tt", None),
+            at_condition("tt, passives ll", Some(Measured::SameAs(0))),
+            at_condition("tt, passives hh", Some(Measured::SameAs(0))),
+            at_condition("ff", None),
+            at_condition("ff, passives ll", Some(Measured::SameAs(3))),
+        ],
+        ..Default::default()
+    })
+    .expect("the channels");
+    let whole = channels::of_file(HotCarriersReadings {
+        channels: [
+            "tt",
+            "tt, passives ll",
+            "tt, passives hh",
+            "ff",
+            "ff, passives ll",
+        ]
+        .map(|condition| at_condition(condition, None))
+        .to_vec(),
+        ..Default::default()
+    })
+    .expect("the channels");
+    assert_eq!(shared, whole);
+    assert_eq!(shared.len(), 5);
+    let refused = channels::of_file(HotCarriersReadings {
+        channels: vec![
+            at_condition("tt", Some(Measured::SameAs(1))),
+            cycled(devices),
+        ],
+        ..Default::default()
+    })
+    .unwrap_err();
+    assert_eq!(
+        refused,
+        Raised::new(
+            Class::ValueError,
+            "reading 0 of the readings is the same as reading 1, which isn't an earlier \
+             reading of values"
+        )
+    );
+}
+
 #[test]
 fn a_figure_of_each_kind() {
     use quantity_rust_proto::ledare::Quantity;

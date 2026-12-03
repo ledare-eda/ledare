@@ -56,9 +56,41 @@ message PoolIdentity {
   // Of a symmetry pool: the netlist extracted from the layout, its text.
   optional string extracted = 12;
 
+  // Of an electromigration or a channels' pool: the version of how its
+  // logical entries are grouped into stored ones (layout_pool.rs's
+  // `GROUPING`), so that a plan of entries made the old way, which no
+  // identity of a version held, is another pool's.
+  uint32 grouping = 13;
+  // Of an electromigration or a channels' pool: how many of the use's
+  // conditions it plans, of a fixture's `--max-conditions`, counted before
+  // they are grouped; unset where it plans every one.
+  optional uint64 max_conditions = 14;
+  // Of an electromigration or a channels' pool: its logical entries, in
+  // their order, each with the stored entry that holds it, so that a plan
+  // of another logical catalog, or of other groups, with the same stored
+  // entries' names is another pool's.
+  repeated Logical logical = 15;
+
   // A block's own figure in place of an estimate of Ledare's.
   message Override {
     string name = 1;
     double figure = 2;
+  }
+
+  // A pool's logical entry: its id, `bench/<n>`; what it measures, by its
+  // kind, "terminals", "period" or "channels", and the DC state's or the
+  // activity's name; its condition, every field of it; and the position of
+  // its stored entry among the stored ones, whose id is `bench/<stored>`.
+  message Logical {
+    string id = 1;
+    string kind = 2;
+    string name = 3;
+    string corner = 4;
+    string passive_corner = 5;
+    double temperature_c = 6;
+    double supply_scale = 7;
+    double vdd = 8;
+    string described = 9;
+    uint32 stored = 10;
   }
 }

@@ -658,16 +658,18 @@ proposals/done/layout_in_rust.md, step 16c): one action of the pool's,
 `//ledare/signoff:pool_readings_rust`, signoff/measure/pool_readings.rs, one for
 every block and PDK, which builds the spec's hooks of its file and carries no
 block's code), reads the pool once, and the hot carrier check's pool of
-channels, at the conditions that their planning finds, and writes each check's
-file of what it reads: what the spec declares and refuses, the conditions of the
-use apart from the PDK's limits, which each check holds to its own as
-`conditions_of` does, the spec's block under test where the check reads its
-devices, the DC states' currents or the terminals' voltages, of the DC states
-alone of a check that holds no activity, as the poly checks, of the hot carrier
-check both, of its DC states alone, and its activities' channels, and, of the
-electromigration check, its steered states and the children's targets. What
-fails as a check reads the pools, of a class of readings.py's `FAILURES`, is
-recorded in that check's file, as its own reading failed it, and the action
+channels, at the conditions that their planning finds, a reading for each
+logical entry, a group's of one stored entry ("A sign-off pool of a check of a
+layout plans, simulates and reads one stored entry ..."), and writes each
+check's file of what it reads: what the spec declares and refuses, the
+conditions of the use apart from the PDK's limits, which each check holds to its
+own as `conditions_of` does, the spec's block under test where the check reads
+its devices, the DC states' currents or the terminals' voltages, of the DC
+states alone of a check that holds no activity, as the poly checks, of the hot
+carrier check both, of its DC states alone, and its activities' channels, and,
+of the electromigration check, its steered states and the children's targets.
+What fails as a check reads the pools, of a class of readings.py's `FAILURES`,
+is recorded in that check's file, as its own reading failed it, and the action
 writes every file: of the pool, a manifest of another pool or of no identity, or
 a result that it lacks or that doesn't parse, in each reader's; of the hot
 carrier check's pool of channels, a manifest not given, of another pool or that
@@ -817,45 +819,181 @@ to anonymous temporary files beside its declared outputs so those records do not
 accumulate in memory.** `pool_readings_rust`
 (`ledare/signoff/measure/pool_readings.rs`, `_pool_readings` in
 `ledare/ledare.bzl`) decodes one session's result at a time, but cannot write
-each check's file directly while reading the pool: any failed entry discards its
-sequence's earlier records, duplicate `(state, condition)` pairs are rejected
-across the whole pool before a reading failure is reported, `voltages` places
-every DC state before every activity while the pool is read condition by
-condition, several checks share the same sequences with different surrounding
-fields, and `HotCarriersReadings` wraps its pool part in a length-prefixed
-field. Spooling the encoded `Reading` records of `currents`, `cycled_voltages`,
-and the hot carrier check's `channels` through `ledare/signoff/measure/spool.rs`
-keeps those three sequences' records bounded to at most one entry's decoded
-result, period, and encoded record in memory at once; the small DC-only
-sequences (`held_currents`, `held_voltages`) and per-entry bookkeeping (`ats`,
-`seen`, and the pool plans) still grow with the pool. Each spool file is created
-lazily on the first record written to a sequence that a requested check actually
-reads (skipping unused waveform sequences) in the directory of the first
-declared `--readings` output, opened with `create_new` and unlinked immediately
-while keeping the open handle so no named file remains on disk outside that
-short create-to-unlink window to collide with an output or need cleanup on exit,
-and the OS reclaims the inode when the last handle closes. Only a kill inside
-that window, or an unlink that fails, which fails the action, can leave an empty
-named file. Each check's file is assembled at the end using each spool's tracked
-byte length and positional reads (`FileExt::read_at`, with a per-copy offset so
-shared pieces can be copied repeatedly or concurrently without sharing a cursor)
-through a bounded 64 KiB buffer. A spool I/O error fails the action as a fault
-of the machine (`Fault::Io`, like `Unread::Io`) so Bazel caches nothing of it;
-the outputs' directory must therefore be writable, which Bazel and
-`local_pool.py` provide. On the largest pools in this repository (StrongARM and
+each check's file directly while reading the pool: any failed logical entry
+discards its sequence's earlier records, duplicate `(state, condition)` pairs
+are rejected across the whole pool before a reading failure is reported,
+`voltages` places every DC state before every activity while the pool is read
+condition by condition, several checks share the same sequences with different
+surrounding fields, and `HotCarriersReadings` wraps its pool part in a
+length-prefixed field. Spooling the encoded `Reading` records of `currents`,
+`cycled_voltages`, and the hot carrier check's `channels` through
+`ledare/signoff/measure/spool.rs` keeps those three sequences' records bounded
+to at most one entry's decoded result, period, and encoded record in memory at
+once; the small DC-only sequences (`held_currents`, `held_voltages`) and
+per-entry bookkeeping (`ats`, `seen`, and the pool plans) still grow with the
+pool. Each spool file is created lazily on the first record written to a
+sequence that a requested check actually reads (skipping unused waveform
+sequences) in the directory of the first declared `--readings` output, opened
+with `create_new` and unlinked immediately while keeping the open handle so no
+named file remains on disk outside that short create-to-unlink window to collide
+with an output or need cleanup on exit, and the OS reclaims the inode when the
+last handle closes. Only a kill inside that window, or an unlink that fails,
+which fails the action, can leave an empty named file. Each check's file is
+assembled at the end using each spool's tracked byte length and positional reads
+(`FileExt::read_at`, with a per-copy offset so shared pieces can be copied
+repeatedly or concurrently without sharing a cursor) through a bounded 64 KiB
+buffer. A spool I/O error fails the action as a fault of the machine
+(`Fault::Io`, like `Unread::Io`) so Bazel caches nothing of it; the outputs'
+directory must therefore be writable, which Bazel and `local_pool.py` provide.
+Each sequence keeps the position in its field of each reading of values that it
+wrote, which a later logical entry of a group names in place of its own
+(`same_as`; "A sign-off pool of a check of a layout plans, simulates and reads
+one stored entry ..."). On the largest pools in this repository (StrongARM and
 double tail on `gf180mcuD`, 450 electromigration pool entries and 450 channel
-pool entries, 623.8 MB across nine files), peak RSS fell from 260,780 kB to
-13,204 kB on StrongARM and from 260,360 kB to 12,892 kB on double tail with
-byte-identical outputs. *Rejected:* keeping every sequence's encoded records in
-memory (memory grew with the pool's entries, reaching ~260 MB in this repository
-and 52 GB on a downstream block, out-of-memorying a 48 GB machine); spooling in
-the system temporary directory (`TMPDIR` / `/tmp`, which is memory-backed tmpfs
-on some machines and would defeat the fix); named spool files removed on `Drop`
-(a permission change or matching output path could leave stale files behind,
-truncate a live spool, or unlink a requested output); a second pass over the
-simulation results (decodes and extracts every transient raw plot twice,
-doubling I/O and CPU on large pools while still needing a length pass for
-length-prefixed wrappers).
+pool entries, then each stored apart, 623.8 MB across nine files), peak RSS fell
+from 260,780 kB to 13,204 kB on StrongARM and from 260,360 kB to 12,892 kB on
+double tail with byte-identical outputs. *Rejected:* keeping every sequence's
+encoded records in memory (memory grew with the pool's entries, reaching ~260 MB
+in this repository and 52 GB on a downstream block, out-of-memorying a 48 GB
+machine); spooling in the system temporary directory (`TMPDIR` / `/tmp`, which
+is memory-backed tmpfs on some machines and would defeat the fix); named spool
+files removed on `Drop` (a permission change or matching output path could leave
+stale files behind, truncate a live spool, or unlink a requested output); a
+second pass over the simulation results (decodes and extracts every transient
+raw plot twice, doubling I/O and CPU on large pools while still needing a length
+pass for length-prefixed wrappers).
+
+**A sign-off pool of a check of a layout plans, simulates and reads one stored
+entry for the conditions that differ only in their passive corner, where the
+passive corner changes nothing, of the electromigration check's pool and the hot
+carrier check's of channels alike; its readings still hold a reading for every
+logical entry, in its order, a group's later ones naming the reading that holds
+their values (`same_as`), which every decoder gives them, so that every check's
+report and the sign-off tables are what they were.** A pool's *logical* entries
+are one for each bench's call at each condition of the use, in the order of the
+use's conditions, `bench/<n>` (`catalog` in signoff/measure/em_plan.rs and
+channels_plan.rs). Its *stored* entries hold them (`Pooled`, `pooled` in
+signoff/measure/layout_pool.rs): a group's logical entries, the conditions that
+differ only in their passive corner, the corner, the temperature and the supply
+the same, share the stored entry of the first of them in the use's order, its
+own, at the typical passive corner, whose condition it is simulated at and whose
+id names it in words (`Measurement::named`, and `data_of`'s name, so that a
+failure's words name the logical `bench/<n>` as before); a logical entry of no
+group is a stored entry of its own. The plan holds the stored entries alone,
+named by their position among them, `bench/<k>`, densely, for its lookup; the
+merge orders a session's members by their digests, so the invocations' names
+move no request. A group exists only where the passive corner changes nothing,
+which four things hold, each stated where the code relies on it and held by a
+test that fails if it stops being true:
+
+- **The decks.** Every package that the entry's stages submit passes the deck
+  compiler's own test of placing no PDK passive (`pdk_passives` in
+  ledare/sim/compile/deck.rs, which takes a module of SPICE text, as an
+  extracted netlist, as one that may), so that each simulates at the typical
+  passive corner whatever its condition names (netlists_and_simulation.md, "A
+  circuit without the PDK's resistors and capacitors ..."). The grouping tests
+  the first stage's packages, `place_no_pdk_passive`: an activity's metered
+  testbench, with the hot carrier pool's saves, and a DC state's testbench. A DC
+  state's second stage, which can't be built before the first's results, places
+  copies of the block's devices held by ideal sources alone (transform.rs's
+  `held_devices`), so it places a PDK passive only where its first stage's
+  testbench does; and the stages' catalog refuses a group's stage that would
+  submit one (`Catalog`), so that a change that broke it fails the planner
+  rather than reading one simulation for conditions that differ. Every condition
+  of a group is still held to the PDK as the compiler holds a condition that it
+  compiles (`held_to_pdk`: its corner and its passive corner among the PDK's,
+  `corner_sections`, in its words), so a passive corner that the PDK lacks is
+  refused as before. Its tests: layout_pool_tests.rs's
+  `a_bench_with_a_pdk_passive_stores_an_entry_each`,
+  `a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does`,
+  `a_groups_stage_that_places_a_pdk_passive_is_refused` and
+  `a_passive_corner_that_the_pdk_lacks_is_refused`.
+- **The hooks.** What a spec's hooks read of a condition has no passive corner:
+  an expression reads its supply, its temperature, its supply's scale, its
+  sample and the block's own axes (ledare/spec/runner/scope.rs), so that a
+  group's benches, transients, periods' starts and stops and steered inputs are
+  one. Its tests: the runner's `the_scope_reads_no_passive_corner`, which
+  refuses `condition().passive_corner`, and hooks_tests.rs's
+  `a_hooks_bench_is_the_same_at_each_passive_corner`.
+- **The checks.** None of the nine checks that read the pools has a limit, a
+  supply or a choice of conditions of the passive corner: the current limits are
+  chosen by the temperature, the voltage check's by the supply, the high-voltage
+  well check's conditions by the supply's scale. Their sources name a passive
+  corner only where the readings record a condition and describe it for people
+  (readings.rs), which `//ledare/signoff:pool_checks_passive_corner_test` holds
+  of every check's package and what they share, so that a check that came to
+  read one says there how the groups still hold, or stops them.
+- **The reading.** The devices' placement in a bench and what a session reads
+  back of the stress are its package's, which a group shares: its logical
+  entries, planned apart, compile to its stored entry's sessions, request,
+  read-back and stress alike (layout_pool_tests.rs's
+  `a_groups_logical_entries_compile_to_its_stored_entrys_sessions`).
+
+The plan is bound to the catalog that made it: the pool's identity
+(identity.proto's `PoolIdentity`) carries the grouping's version (`GROUPING`,
+1), how many of the use's conditions the pool plans (a fixture's
+`--max-conditions`, counted before they are grouped) and the logical entries in
+their order, each with its condition and the position of its stored entry, so
+that a plan of entries made the old way, or of another logical catalog or other
+groups of the same stored entries' names, is another pool's, refused where it is
+bound, at every stage and at the last (prepared.rs's `validate`;
+`a_plan_of_another_catalog_is_refused_at_every_stage`, and pool_readings_tests'
+program test). The planner and the readings action both make the catalog, of the
+same files, so a readings action of another grouping fails to bind; what fails
+to make it is each reading check's, as what fails to bind the pool.
+
+The readings action walks the logical entries in their order (pool_readings.rs's
+`bind`). It reads a stored entry's result once, where the walk first reaches one
+of its logical entries, which is always its own, and gives the group's later
+ones its reading. What it decided in the pool's order it decides of the logical
+entries: which reading failed first, as a sequence keeps the first failure
+alone; that nothing is at one condition twice, `once` and the pool of channels'
+own check as entries come; and an activity's failure that the checks reading the
+DC states alone take. Each check's file holds the readings that it held, in
+their order. A later logical entry of a group holds, in place of its values,
+`same_as` (readings.proto's `Reading`, a case of `measured`): the position of
+the reading that holds them in the same repeated field of the file as it is
+written, an earlier one, as a group's first logical entry is its stored entry's
+own; it keeps its own state and condition. So the voltages, which hold every DC
+state's reading before every activity's, name an activity's position past the DC
+states'; the checks that read the DC states alone hold no activity's reading,
+though the walk counts the activities for them; a sequence that fails holds
+none, and its error or failure; and the hot carrier check's channels are a field
+of their own, in its file, of their own catalog's groups. Every decoder gives a
+reading that names one the values that it names, in both of the Rust decoder's
+paths, the readings' part and the fetch of a device's waveforms (readings.rs's
+`holder`, `holding`), the channels' (hot_carriers/channels.rs), and the Python
+that reads readings (shared_readings.py's `holding`, which readings.py and
+channel_readings.py call); one that names no earlier reading of values is a
+ValueError where the check reads it, which no readings action writes. Where
+fresh readings are recorded or held to what was recorded, the fixtures'
+recordings (recordings.py), the compressed fixture goldens
+(fixture_pools_test.py) and the framework tests' baselines
+(python_baselines.py), they are given whole first (shared_readings.py's
+`resolved`), so that what was recorded tests the readings as the decoders give
+them; the fixtures' generators write readings whole.
+
+*Why every logical entry, not one reading for a group:* no report's code
+changes, so each report's order, its ties, its counts and the error that it
+reports first are what they were, the hot carrier check's frontier and the
+condition that it names among them, and every report and sign-off table is the
+same bytes; a report still computes at every condition, and computing once for a
+group is a later change, a check at a time (proposals/arrow_waveforms.md, step
+1). No simulation reran: the merged requests of every pool, every stage and both
+models were the same bytes at the same paths. *Rejected:* groups by what a deck
+reads of a condition (two conditions of one deck can differ for a check: by
+their supply, as the voltage check holds each condition to its own supply and
+the high-voltage well check chooses conditions by their supply's scale, or by
+the period that the hooks give, which read the supply); sharing found by a key
+in the readings action, the sessions' digests, the period's start and stop and
+the devices' placement (the pool would still plan and bind every entry, and the
+key must hold everything that a reading is computed from); a report that names
+one condition of a group (every check's words, counts and ties would move, and
+its tables with them); the electromigration check's planner simulating the
+typical passive corner alone for a block without passives, which
+netlists_and_simulation.md rejects (the groups are the deck compiler's own
+test's, of each package submitted, and every condition is still held to the PDK
+and read).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:
@@ -3893,51 +4031,54 @@ resistor's, the voltage divider's 1.24 times as much at low resistances
 (proposals/done/electromigration.md, steps 3 and 8). A circuit without the PDK's
 resistors and capacitors is simulated once for its five passive corners
 (netlists_and_simulation.md, "A circuit without the PDK's resistors and
-capacitors ..."), at a DC state or over an activity, and a state at a condition
-whose currents into a net's metal repeat an earlier one's, as at every passive
-corner of such a block, is solved once, and the earlier one named. Its
-ElectromigrationReport (signoff/electromigration/electromigration_report.proto)
-has, for each net that carries current, 1 pA or more (less is leakage), its
-largest current; for each layer of its metal, its worst cross-section against
-the limit, with its length (the wire's width), place and the drawn shapes that
-it crosses, and for each cut layer its worst cut, each with the state, the
-condition, the set of resistances, the exit and the figure (below) that put the
-most of its limit through it; and every wire and cut over its limit (below). The
-layer's worst location and each over-limit wire's worst cross-section are judged
-the first in network order within `_ROUNDING` of the largest figure; a tie
-across the limit keeps an over-limit location, so rounding never hides a
-failure. Where several put as much through it within rounding, it is judged by
-the earliest in the order that the check takes them, and named by the first of
-the tied, apart (below, "Of tied places, the first is named"): the sets of
-resistances, typical first, then the exits, then the conditions, the typical
-MOSFET corner first, each with the typical passive corner first, and the use's
-supplies in its order, then the states, in the spec's order, and the activities
-and their figures; so a current that the MOSFET corners don't vary, as a
-resistor's, names the typical MOSFET corner, and one that the passive corners
-don't, as a transistor's, the typical passive corner, which the condition's
-description leaves unsaid. The report also says, for each DC state that holds an
-input of a differential pair above its mirror image (specs.md, "A block with a
-differential pair at its inputs declares its steered states, ..."), how the pair
-splits its current: of the current through the drains of the pair's MOSFETs, in
-a block on its axis too, the share through those on the input held high, at the
-condition where it is the most even, for people, held to no threshold, which
-would be a framework constant, so that a reviewer sees that the state steers.
-*Rejected:* a case of the spec (as above); drawing the layout again, as the
-matching test once did (the folded cascode's takes 363 s); the symmetry test's
-nominal operating point at 27 °C (the limits are the use's temperature's, and
-the currents change with it); the typical corner and the nominal supply alone,
-as step 2 simulated them (they miss shortfalls that other conditions find;
-proposals/done/electromigration.md, step 3); the corners that move a block's
-currents most, as tt, ff and ss (which corners count is the PDK's models', not
-the check's: a use can't choose its die's corner); typical resistors and
-capacitors at every MOSFET corner, as steps 3 and 4 simulated them (the voltage
-divider's worst wire at 1.60 of its limit where low resistances put it at 1.99,
-and its resistors' heads' contacts within their limit where they fall short);
-the passive corners whose resistances differ on a PDK, as GF180MCU's "hh" and
-"hl" don't (the check would choose corners for the PDK, and SKY130's "hh" and
-"hl" differ in its metals' resistances, though not in its poly resistors'); one
-bench whose measurements take the corner and the supply as arguments (a bench is
-at one condition, whose PDK's models simulate it).
+capacitors ..."), at a DC state or over an activity, which its pool plans and
+reads as one stored entry, each condition's reading sharing it ("A sign-off pool
+of a check of a layout plans, simulates and reads one stored entry ..."), and a
+state at a condition whose currents into a net's metal repeat an earlier one's,
+as at every passive corner of such a block, is solved once, and the earlier one
+named. Its ElectromigrationReport
+(signoff/electromigration/electromigration_report.proto) has, for each net that
+carries current, 1 pA or more (less is leakage), its largest current; for each
+layer of its metal, its worst cross-section against the limit, with its length
+(the wire's width), place and the drawn shapes that it crosses, and for each cut
+layer its worst cut, each with the state, the condition, the set of resistances,
+the exit and the figure (below) that put the most of its limit through it; and
+every wire and cut over its limit (below). The layer's worst location and each
+over-limit wire's worst cross-section are judged the first in network order
+within `_ROUNDING` of the largest figure; a tie across the limit keeps an
+over-limit location, so rounding never hides a failure. Where several put as
+much through it within rounding, it is judged by the earliest in the order that
+the check takes them, and named by the first of the tied, apart (below, "Of tied
+places, the first is named"): the sets of resistances, typical first, then the
+exits, then the conditions, the typical MOSFET corner first, each with the
+typical passive corner first, and the use's supplies in its order, then the
+states, in the spec's order, and the activities and their figures; so a current
+that the MOSFET corners don't vary, as a resistor's, names the typical MOSFET
+corner, and one that the passive corners don't, as a transistor's, the typical
+passive corner, which the condition's description leaves unsaid. The report also
+says, for each DC state that holds an input of a differential pair above its
+mirror image (specs.md, "A block with a differential pair at its inputs declares
+its steered states, ..."), how the pair splits its current: of the current
+through the drains of the pair's MOSFETs, in a block on its axis too, the share
+through those on the input held high, at the condition where it is the most
+even, for people, held to no threshold, which would be a framework constant, so
+that a reviewer sees that the state steers. *Rejected:* a case of the spec (as
+above); drawing the layout again, as the matching test once did (the folded
+cascode's takes 363 s); the symmetry test's nominal operating point at 27 °C
+(the limits are the use's temperature's, and the currents change with it); the
+typical corner and the nominal supply alone, as step 2 simulated them (they miss
+shortfalls that other conditions find; proposals/done/electromigration.md, step
+3); the corners that move a block's currents most, as tt, ff and ss (which
+corners count is the PDK's models', not the check's: a use can't choose its
+die's corner); typical resistors and capacitors at every MOSFET corner, as steps
+3 and 4 simulated them (the voltage divider's worst wire at 1.60 of its limit
+where low resistances put it at 1.99, and its resistors' heads' contacts within
+their limit where they fall short); the passive corners whose resistances differ
+on a PDK, as GF180MCU's "hh" and "hl" don't (the check would choose corners for
+the PDK, and SKY130's "hh" and "hl" differ in its metals' resistances, though
+not in its poly resistors'); one bench whose measurements take the corner and
+the supply as arguments (a bench is at one condition, whose PDK's models
+simulate it).
 
 **Of tied places, the first is named, apart from what is judged: figures within
 1e-6 of each other are tied, so that no solver's last bits name a place, a
@@ -5291,7 +5432,11 @@ signoff/hot_carriers/hot_carriers_report.rs), with its test,
   same conditions, its plan's `device_currents` set, by which the deck compiler
   adds `.options savecurrents_bsim4` to its deck and refuses to share its
   session, by which ngspice saves each BSIM4 device's currents beside what the
-  deck saves (src/frontend/ inp.c, `inp_savecurrents`).
+  deck saves (src/frontend/ inp.c, `inp_savecurrents`). Its catalog's conditions
+  that differ only in a passive corner that changes nothing share one stored
+  entry, as the electromigration check's pool's do ("A sign-off pool of a check
+  of a layout plans, simulates and reads one stored entry ..."); its channels
+  hold a reading for each logical entry.
 - A device is at the least length where its length is the descriptor's least of
   its class and polarity (`min_length_nm`); the report counts the longer, which
   it doesn't hold.

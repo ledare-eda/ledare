@@ -4,7 +4,8 @@
 """Real blocks' sign-off pools, each readings file held to what the Python
 programs wrote of the same pool, recorded once (python_baselines.txtpb,
 `PythonBaselines`), by its SHA-256 and its size, read from its file as it
-is hashed: what a pool is given (`given`, of its `name_<pdk>_pool_inputs`,
+is hashed, whole where its readings share values, as a pool's group's do
+(`_whole`): what a pool is given (`given`, of its `name_<pdk>_pool_inputs`,
 ledare.bzl's `_pool_inputs`); every readings file that the Rust programs
 that its actions run write of it in process (ledare/signoff/local_pool.py,
 `written`), or that its Bazel actions wrote, its readings targets' files
@@ -14,7 +15,7 @@ is of (`differences`)."""
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import descriptor_answers_pb2, mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import local_pool
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec import data_spec_pb2
 from ledare.sweep.pool_checks_listing import POOL_CHECKS
 
@@ -188,6 +190,161 @@ def _hashed(path: Path) -> tuple[str, int]:
     return digest.hexdigest(), path.stat().st_size
 
 
+def _varint(value: int) -> bytes:
+    """`value` as protobuf's wire format writes a varint."""
+    found = bytearray()
+    while True:
+        byte, value = value & 0x7F, value >> 7
+        found.append(byte | (0x80 if value else 0))
+        if not value:
+            return bytes(found)
+
+
+class _NotAMessage(ValueError):
+    """Bytes that aren't a message's in protobuf's wire format."""
+
+
+def _fields(data: memoryview) -> Iterator[tuple[int, memoryview, memoryview]]:
+    """Each top-level field of the message `data`, in its order: its number,
+    the field's bytes whole, its tag among them, and its value's, of a
+    length-delimited field its contents. Raises `_NotAMessage` where `data`
+    isn't a message's."""
+    try:
+        yield from _unchecked_fields(data)
+    except IndexError:
+        raise _NotAMessage("the bytes end inside a field") from None
+
+
+def _unchecked_fields(data: memoryview) -> Iterator[tuple[int, memoryview, memoryview]]:
+    """`_fields`, an IndexError where the bytes end inside a field."""
+    at = 0
+    while at < len(data):
+        start = at
+        key, shift = 0, 0
+        while True:
+            byte = data[at]
+            at += 1
+            key |= (byte & 0x7F) << shift
+            shift += 7
+            if not byte & 0x80:
+                break
+        number, kind = key >> 3, key & 7
+        value = at
+        if kind == 0:
+            while data[at] & 0x80:
+                at += 1
+            at += 1
+        elif kind == 1:
+            at += 8
+        elif kind == 5:
+            at += 4
+        elif kind == 2:
+            length, shift = 0, 0
+            while True:
+                byte = data[at]
+                at += 1
+                length |= (byte & 0x7F) << shift
+                shift += 7
+                if not byte & 0x80:
+                    break
+            value = at
+            at += length
+        else:
+            raise _NotAMessage(f"wire type {kind} of field {number}")
+        if at > len(data) or number == 0:
+            raise _NotAMessage(f"field {number} past the bytes' end")
+        yield number, data[start:at], data[value:at]
+
+
+def _delimited(
+    number: int, pieces: Sequence[bytes | memoryview]
+) -> list[bytes | memoryview]:
+    """`pieces`, the contents of the length-delimited field `number`, behind
+    its tag and their length."""
+    length = sum(len(piece) for piece in pieces)
+    return [_varint(number << 3 | 2) + _varint(length), *pieces]
+
+
+def _readings_pieces(
+    data: memoryview, readings: Collection[int], resolved: dict[int, bool]
+) -> list[bytes | memoryview]:
+    """The message `data`'s bytes, in pieces, each `Reading` of a repeated
+    field whose number is among `readings` that shares an earlier one's
+    values given them in its place, its own state and condition kept, as
+    the decoders give it (shared_readings.py's `holding`), and every other
+    field as it is; `resolved` records each field that one resolved."""
+    pieces: list[bytes | memoryview] = []
+    # Of each field, its readings' contents, as the file holds them, which
+    # a later reading's position names.
+    held: dict[int, list[memoryview]] = {}
+    for number, whole_field, value in _fields(data):
+        if number not in readings:
+            pieces.append(whole_field)
+            continue
+        found = held.setdefault(number, [])
+        found.append(value)
+        # `same_as`, field 5 of a `Reading`, found without decoding the rest.
+        if all(inner != 5 for inner, _, _ in _fields(value)):
+            pieces.append(whole_field)
+            continue
+        reading = PoolReadings.Reading.FromString(bytes(value))
+        index, position = len(found) - 1, reading.same_as
+        holder = (
+            PoolReadings.Reading.FromString(bytes(found[position]))
+            if position < index
+            else None
+        )
+        if holder is None or holder.WhichOneof("measured") == "same_as":
+            raise ValueError(
+                f"reading {index} of the readings is the same as reading "
+                f"{position}, which isn't an earlier reading of values"
+            )
+        whole = PoolReadings.Reading()
+        whole.CopyFrom(holder)
+        whole.state, whole.condition = reading.state, reading.condition
+        pieces += _delimited(number, [whole.SerializeToString(deterministic=True)])
+        resolved[number] = True
+    return pieces
+
+
+def _whole(of: str, path: Path) -> tuple[str, int]:
+    """The SHA-256 and the size of the readings of `of` in the file at `path`,
+    whole: where a reading shares an earlier one's values, as the logical
+    entries of a pool's group do, of the readings with those values in its
+    place (shared_readings.py's `resolved`), as the decoders give them and
+    the Python wrote them; else of the file's bytes as they are. Streamed:
+    the file's own bytes, of a pool's stored entries, are held, and each
+    whole reading in turn, not the whole readings."""
+    if of == SYMMETRY:
+        return _hashed(path)
+    data = memoryview(path.read_bytes())
+    try:
+        # Bytes of no message, which hold no shared reading, by their bytes.
+        for _ in _fields(data):
+            pass
+    except _NotAMessage:
+        return _hashed(path)
+    resolved: dict[int, bool] = {}
+    if of == "hot_carriers":
+        # Its pool's part, field 1, of the pool's currents and voltages; its
+        # channels, field 2.
+        pieces: list[bytes | memoryview] = []
+        for number, whole_field, value in _fields(data):
+            if number == 1:
+                pieces += _delimited(1, _readings_pieces(value, (6, 7), resolved))
+            else:
+                pieces.append(whole_field)
+        whole = _readings_pieces(memoryview(b"".join(pieces)), (2,), resolved)
+    else:
+        whole = _readings_pieces(data, (6, 7), resolved)
+    if not resolved:
+        return _hashed(path)
+    digest = hashlib.sha256()
+    for piece in whole:
+        digest.update(piece)
+    return digest.hexdigest(), sum(len(piece) for piece in whole)
+
+
 def differences(pool: python_baselines_pb2.Pool, found: Sequence[Found]) -> list[str]:
     """What differs between `found`, every readings file that the programs
     wrote, by what it is of, and `pool`'s recording: each that either
@@ -220,7 +377,7 @@ def differences(pool: python_baselines_pb2.Pool, found: Sequence[Found]) -> list
         path = paths.get(readings.of)
         if path is None or readings.of not in names:
             continue
-        sha256, size = _hashed(path)
+        sha256, size = _whole(readings.of, path)
         if (sha256, size) != (readings.sha256, readings.size):
             problems.append(
                 f"{readings.of} differs from {readings.target}'s: {size} bytes "

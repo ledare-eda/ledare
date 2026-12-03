@@ -1143,7 +1143,9 @@ py_test(
         ":fixture_pools",
         ":pool_readings",
         ":readings_py_pb2",
+        ":recordings",
         ":recordings_held",
+        ":shared_readings",
         "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -1435,6 +1437,70 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The package's Rust sources, of what the pool checks share among them.
+filegroup(
+    name = "rust_sources",
+    srcs = glob(["*.rs"]),
+)
+
+# The packages of the checks that read the electromigration check's pool,
+# whose Rust sources name no passive corner (pool_checks_passive_corner_test.rs).
+_POOL_CHECK_SOURCES = [":rust_sources"] + [
+    "//ledare/signoff/%s:rust_sources" % package
+    for package in [
+        "diode_bias",
+        "electromigration",
+        "high_voltage_wells",
+        "hot_carriers",
+        "poly_currents",
+        "resistor_currents",
+        "voltages",
+    ]
+]
+
+# The pool checks read no passive corner but to say it, on which a pool's
+# groups of the conditions that differ only in their passive corner rely
+# (pool_checks_passive_corner_test.rs).
+rust_test(
+    name = "pool_checks_passive_corner_test",
+    size = "small",
+    srcs = ["pool_checks_passive_corner_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = _POOL_CHECK_SOURCES,
+    edition = RUST_EDITION,
+    env = {"CHECK_SOURCES": " ".join([
+        "$(rlocationpaths %s)" % sources
+        for sources in _POOL_CHECK_SOURCES
+    ])},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The readings of a pool's logical entries that share an earlier reading's
+# values, read as the Rust decoders read them, and the readings whole, as
+# the recordings and the baselines hold them (shared_readings.py).
+py_library(
+    name = "shared_readings",
+    srcs = ["shared_readings.py"],
+    deps = [
+        ":readings_py_pb2",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
+    ],
+)
+
+py_test(
+    name = "shared_readings_test",
+    size = "small",
+    srcs = ["shared_readings_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":readings_py_pb2",
+        ":shared_readings",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
+    ],
+)
+
 # The readings as a check reads them, from its file or built in process,
 # with no spec and no bench (readings.py).
 py_library(
@@ -1442,6 +1508,7 @@ py_library(
     srcs = ["readings.py"],
     deps = [
         ":readings_py_pb2",
+        ":shared_readings",
         "//ledare:requirements",
         "//ledare/layout:cells",
         "//ledare/pdk",
@@ -2159,6 +2226,7 @@ py_library(
     srcs = ["recordings.py"],
     deps = [
         ":readings_py_pb2",
+        ":shared_readings",
         "//ledare:runfiles",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//third_party/python:protobuf",

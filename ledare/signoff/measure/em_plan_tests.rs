@@ -41,7 +41,7 @@ use super::{
     EXCEEDED, Electromigration, Period, catalog, conditions, metered_transient, state_bytes,
     transient, workflow,
 };
-use crate::layout_pool::{Catalog, Entry, Measure, Measuring};
+use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{
     Fixed, Scratch, gf180, given, operating_point, runfile, runfile_path, write_result,
 };
@@ -152,8 +152,9 @@ fn planned(
 ) -> Result<Stage, Fault> {
     let given = given(Some(1));
     let mut results = Results::new(results, Vec::new(), &[]);
+    let pooled = Pooled::apart(entries.to_vec());
     plan_stage(
-        &Catalog::new(entries, pool, DcTerminalsState::FULL_NAME),
+        &Catalog::new(&pooled, pool, DcTerminalsState::FULL_NAME),
         "pool",
         &given.pdk,
         previous,
@@ -419,7 +420,7 @@ fn the_pools_catalog_of_the_stages() {
         dut: &dut,
     };
     let at = planned_at(1);
-    let entries = catalog(pool.hooks.as_deref(), &at);
+    let entries = Pooled::apart(catalog(pool.hooks.as_deref(), &at));
     let found = Catalog::new(&entries, &pool, DcTerminalsState::FULL_NAME);
     assert_eq!(found.ids(), ["bench/0", "bench/1"]);
     assert_eq!(
@@ -427,7 +428,7 @@ fn the_pools_catalog_of_the_stages() {
         (2, 1)
     );
     assert_eq!(found.type_name(), "ledare.DcTerminalsState");
-    assert_eq!(found.start("bench/1"), pool.prepare(&entries[1]));
+    assert_eq!(found.start("bench/1"), pool.prepare(&entries.logical[1]));
     let Ok(Start::Step { state, .. }) = found.start("bench/0") else {
         panic!("a DC state's first step");
     };
@@ -759,6 +760,7 @@ fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
         &stage.plan.invocations[0],
         &mut Results::new(vec![results], Vec::new(), &[]),
         &cells,
+        &stage.plan.invocations[0].id,
     )
     .expect("the sessions")
 }

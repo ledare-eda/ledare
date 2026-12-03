@@ -306,3 +306,135 @@ fn why_nothing_is_measured() {
     );
     assert_eq!(why(false, Some("limits"), false), (false, String::new()));
 }
+
+/// A reading of `state` at `condition` of `measured`.
+fn reading(state: &str, condition: &str, measured: Measured) -> Reading {
+    Reading {
+        state: state.to_string(),
+        condition: condition.to_string(),
+        measured: Some(measured),
+        ..Default::default()
+    }
+}
+
+/// A period of one device, M1, whose terminal d is `values` at 0 and 1 s.
+fn period(values: [f64; 2]) -> Measured {
+    use readings_rust_proto::ledare::pool_readings::{Cycled, CycledDevice, CycledTerminal};
+    Measured::Cycled(Box::new(Cycled {
+        times: vec![0.0, 1.0],
+        devices: vec![CycledDevice {
+            name: "M1".to_string(),
+            terminals: vec![CycledTerminal {
+                name: "d".to_string(),
+                values: values.to_vec(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }))
+}
+
+/// A DC state's values of one device, M1, its terminal d at `value`.
+fn state(value: f64) -> Measured {
+    Measured::Held(Box::new(Held {
+        devices: vec![HeldDevice {
+            name: "M1".to_string(),
+            terminals: vec!["d".to_string()],
+            values: vec![value],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }))
+}
+
+/// A reading that shares an earlier one's values (`same_as`), as a later
+/// logical entry of a pool's group does, is read as that one's, in both of
+/// the decoder's paths: of the readings' part, a DC state's values and a
+/// period's times and devices, keeping its own state and condition; and
+/// of the fetch of a device's waveforms, by its own index, of the voltages
+/// and the currents alike. So a check's readings give what they gave when
+/// each reading held its own values. Positions past the DC states', as the
+/// voltages hold the activities' after them.
+#[test]
+fn a_reading_that_shares_an_earlier_ones_values_is_read_as_that_one() {
+    let shared = vec![
+        reading("rest", "tt", state(1.5)),
+        reading("rest", "tt, passives ll", Measured::SameAs(0)),
+        reading("cycling", "tt", period([2.0, 3.0])),
+        reading("cycling", "tt, passives ll", Measured::SameAs(2)),
+    ];
+    let whole = vec![
+        reading("rest", "tt", state(1.5)),
+        reading("rest", "tt, passives ll", state(1.5)),
+        reading("cycling", "tt", period([2.0, 3.0])),
+        reading("cycling", "tt, passives ll", period([2.0, 3.0])),
+    ];
+    let of = |readings: &[Reading]| PoolReadings {
+        read: true,
+        voltages: readings.to_vec(),
+        currents: readings.to_vec(),
+        ..Default::default()
+    };
+    let (shared, whole) = (of(&shared), of(&whole));
+    assert_eq!(
+        (0..4)
+            .map(|k| holder(&shared.voltages, k))
+            .collect::<Vec<_>>(),
+        [Ok(0), Ok(0), Ok(2), Ok(2)]
+    );
+    assert_eq!(PoolPart::of(&shared), PoolPart::of(&whole));
+    assert_eq!(
+        voltages(PoolPart::of(&shared)),
+        voltages(PoolPart::of(&whole))
+    );
+    assert_eq!(
+        currents(PoolPart::of(&shared)),
+        currents(PoolPart::of(&whole))
+    );
+    for k in [2, 3] {
+        assert_eq!(device(&shared, k, 0), device(&whole, k, 0));
+        assert_eq!(current_device(&shared, k, 0), current_device(&whole, k, 0));
+    }
+    assert_eq!(
+        device(&shared, 3, 0),
+        [("d".to_string(), vec![2.0, 3.0])].into_iter().collect()
+    );
+}
+
+/// A reading that names no earlier reading of values, which no readings
+/// action writes, is a ValueError where the check reads it: one that names
+/// itself, a later one, one past the field's end, or one that names
+/// another in turn.
+#[test]
+fn a_reading_that_shares_no_earlier_ones_values_is_refused() {
+    for (readings, index, position) in [
+        (vec![Measured::SameAs(0)], 0, 0),
+        (vec![Measured::SameAs(1), state(1.0)], 0, 1),
+        (vec![state(1.0), Measured::SameAs(7)], 1, 7),
+        (
+            vec![state(1.0), Measured::SameAs(0), Measured::SameAs(1)],
+            2,
+            1,
+        ),
+    ] {
+        let readings: Vec<Reading> = readings
+            .into_iter()
+            .map(|measured| reading("rest", "tt", measured))
+            .collect();
+        let refused = Raised::new(
+            Class::ValueError,
+            format!(
+                "reading {index} of the readings is the same as reading {position}, which isn't \
+                 an earlier reading of values"
+            ),
+        );
+        assert_eq!(holder(&readings, index), Err(refused.clone()));
+        let part = PoolReadings {
+            read: true,
+            voltages: readings,
+            ..Default::default()
+        };
+        assert_eq!(voltages(PoolPart::of(&part)), Err(refused));
+    }
+}

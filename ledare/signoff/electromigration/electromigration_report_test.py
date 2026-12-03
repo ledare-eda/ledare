@@ -301,20 +301,22 @@ class CommandTest(unittest.TestCase):
             )
 
     def test_the_pools_plan(self) -> None:
-        """The planner plans each DC state's first stage at every condition
-        of the use, every MOSFET corner with every passive corner at each
+        """The planner plans each DC state's first stage once for the
+        conditions of the use that differ only in their passive corner,
+        every MOSFET corner at each supply, 15 stored entries of the 75
+        logical ones, every MOSFET corner with every passive corner at each
         supply, its requests once each: the inverter's circuit, without the
         PDK's resistors and capacitors, simulates alike at every passive
-        corner. It plans nothing for a spec that declares neither, and
-        fails where its last stage leaves a state unfinished, in its words,
-        writing no plan."""
+        corner (layout_pool.rs's `pooled`). It plans nothing for a spec that
+        declares neither, and fails where its last stage leaves a state
+        unfinished, in its words, writing no plan."""
         plan = self.directory / "plan.binpb"
 
         def requests(name: str) -> Path:
             return self.directory / name
 
         found = self.files.planned("inverter_biased", plan, requests("biased"))
-        self.assertEqual(len(found.invocations), 75)
+        self.assertEqual(len(found.invocations), 15)
         self.assertFalse(any(i.complete for i in found.invocations))
         self.assertEqual(len(list(requests("biased").iterdir())), 15)
         idle = self.files.planned("inverter_idle", plan, requests("idle"))

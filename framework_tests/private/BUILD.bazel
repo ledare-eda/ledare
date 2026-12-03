@@ -4082,6 +4082,7 @@ py_library(
         "//ledare/pdk:descriptor_answers_py_pb2",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/signoff:local_pool",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/spec:data_spec_py_pb2",
         "//ledare/sweep:pool_checks_listed",
         "//third_party/python:protobuf",
