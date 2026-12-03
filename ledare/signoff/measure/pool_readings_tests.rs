@@ -1559,11 +1559,14 @@ impl Program {
     /// The program's run, of the hooks given by hand, and each check's file
     /// that it wrote, in `READERS`' order, none where it wrote none.
     fn run(&self) -> (Ran, Vec<Option<Vec<u8>>>) {
-        let ran = run(&self.argv, |_| {
-            Ok(Some(
-                Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
-            ))
-        });
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        let ran = unsafe {
+            run(&self.argv, |_| {
+                Ok(Some(
+                    Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
+                ))
+            })
+        };
         let files = READERS
             .iter()
             .map(|(check, _)| std::fs::read(self.at(&format!("out/{check}.binpb"))).ok())
@@ -2359,36 +2362,39 @@ fn run_spools_large_sequences_anonymously() {
     let observed_prog = Program::new("spool_run_observe");
     let out_dir = observed_prog.at("out");
     let mut seen: BTreeMap<String, (Vec<bool>, Option<bool>)> = BTreeMap::new();
-    let ran = run_with(
-        &observed_prog.argv,
-        |_| {
-            Ok(Some(
-                Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
-            ))
-        },
-        |check, written| {
-            // While `written` holds open anonymous spool handles, no named
-            // spool files exist in `out/`.
-            assert!(
-                entry_names(&out_dir)
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let ran = unsafe {
+        run_with(
+            &observed_prog.argv,
+            |_| {
+                Ok(Some(
+                    Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
+                ))
+            },
+            |check, written| {
+                // While `written` holds open anonymous spool handles, no named
+                // spool files exist in `out/`.
+                assert!(
+                    entry_names(&out_dir)
+                        .iter()
+                        .all(|name| name.ends_with(".binpb")),
+                    "unexpected entries in out/ while writing {check}: {:?}",
+                    entry_names(&out_dir)
+                );
+                assert!(!written.base.is_spooled(), "{check} base");
+                assert!(!written.children.is_spooled(), "{check} children");
+                assert!(!written.part.tail.is_spooled(), "{check} tail");
+                let head: Vec<bool> = written
+                    .part
+                    .head
                     .iter()
-                    .all(|name| name.ends_with(".binpb")),
-                "unexpected entries in out/ while writing {check}: {:?}",
-                entry_names(&out_dir)
-            );
-            assert!(!written.base.is_spooled(), "{check} base");
-            assert!(!written.children.is_spooled(), "{check} children");
-            assert!(!written.part.tail.is_spooled(), "{check} tail");
-            let head: Vec<bool> = written
-                .part
-                .head
-                .iter()
-                .map(|piece| piece.is_spooled())
-                .collect();
-            let channels = written.channels.as_ref().map(|piece| piece.is_spooled());
-            seen.insert(check.to_string(), (head, channels));
-        },
-    );
+                    .map(|piece| piece.is_spooled())
+                    .collect();
+                let channels = written.channels.as_ref().map(|piece| piece.is_spooled());
+                seen.insert(check.to_string(), (head, channels));
+            },
+        )
+    };
     assert_eq!(ran, Ok(Ok(())));
     assert_eq!(seen.len(), READERS.len());
     // `head[0]` is always `read = true` (in memory).
@@ -2502,12 +2508,15 @@ fn run_spools_large_sequences_anonymously() {
     );
     ch_manifest.invocations[1].sessions[0].read_back = "show".to_string();
     std::fs::write(fail_ch.at("channels.binpb"), ch_manifest.encode_to_vec()).expect("ch plan");
-    let ran = run(&fail_ch.argv, |_| {
-        Ok(Some(
-            Box::new(Fixed::of(&["rest"], &["cycling", "switching"]))
-                as Box<dyn signoff_measure::hooks::HooksSource>,
-        ))
-    });
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let ran = unsafe {
+        run(&fail_ch.argv, |_| {
+            Ok(Some(
+                Box::new(Fixed::of(&["rest"], &["cycling", "switching"]))
+                    as Box<dyn signoff_measure::hooks::HooksSource>,
+            ))
+        })
+    };
     assert!(matches!(ran, Ok(Err(Fault::Io(_)))), "{ran:?}");
     assert!(entry_names(&fail_ch.at("out")).is_empty());
 

@@ -47,10 +47,10 @@ fn a_plots_file_is_its_outputs_name_with_raw_replaced_by_arrow() {
 fn a_header_gives_its_plots_name_and_vectors_as_raw_plot_reads_them() {
     let data = raw("today", "/a/deck.cir");
     let mut input = data.as_slice();
-    let header = read_header(&mut input).unwrap().unwrap();
+    let header = read_header(&mut input, data.len() as u64).unwrap().unwrap();
     // The reader is left at the plot's first value.
     assert_eq!(input, 1.25f64.to_le_bytes());
-    let (plot, points) = plot_header(&header, 8, "operating point").unwrap();
+    let (plot, points) = header.plot(8, "operating point").unwrap();
     assert_eq!(points, 1);
     assert_eq!(
         plot,
@@ -65,22 +65,204 @@ fn a_header_gives_its_plots_name_and_vectors_as_raw_plot_reads_them() {
             }],
         }
     );
-    let complex = b"Plotname: AC Analysis\nFlags: complex\nNo. Variables: 2\nNo. Points: 3\n\
-        Variables:\n\t0\tfrequency\tfrequency grid=3\n\t1\tv(out)\n";
-    let (plot, points) = plot_header(complex, 96, "ac analysis").unwrap();
+    let complex = headed(
+        b"Plotname: AC Analysis\nFlags: complex\nNo. Variables: 2\nNo. Points: 3\n\
+        Variables:\n\t0\tfrequency\tfrequency grid=3\n\t1\tv(out)\n",
+    );
+    let (plot, points) = complex.plot(96, "ac analysis").unwrap();
     assert_eq!(points, 3);
     assert!(plot.complex);
     let kinds: Vec<&str> = plot.vectors.iter().map(|v| v.kind.as_str()).collect();
     assert_eq!(kinds, ["frequency", ""]);
     // A variable's line of no name fails the session.
-    let unnamed = b"Plotname: Operating Point\nNo. Variables: 1\nNo. Points: 1\nVariables:\n\t0\n";
+    let unnamed =
+        headed(b"Plotname: Operating Point\nNo. Variables: 1\nNo. Points: 1\nVariables:\n\t0\n");
     assert_eq!(
-        plot_header(unnamed, 8, "operating point"),
+        unnamed.plot(8, "operating point"),
         Err("raw plot has an invalid variable line".to_string())
     );
     // No line `Binary:`, no binary plot.
-    let mut text: &[u8] = b"Title: x\nValues:\n0 1\n";
-    assert_eq!(read_header(&mut text).unwrap(), None);
+    assert_eq!(parsed_header(b"Title: x\nValues:\n0 1\n"), None);
+    assert_eq!(parsed_header(b"Title: x\n"), None);
+}
+
+/// The header of `header`, a raw plot's header without its `Binary:\n`.
+fn headed(header: &[u8]) -> Header {
+    let mut data = header.to_vec();
+    data.extend_from_slice(BINARY);
+    parsed_header(&data).expect("a binary plot's header")
+}
+
+/// `data`'s lines, as Python's `bytes.splitlines` splits them: at `\n`,
+/// `\r\n` and `\r`, with no empty line after a last separator.
+fn byte_lines(data: &[u8]) -> Vec<&[u8]> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut at = 0;
+    while at < data.len() {
+        match data[at] {
+            b'\n' => {
+                lines.push(&data[start..at]);
+                start = at + 1;
+            }
+            b'\r' => {
+                lines.push(&data[start..at]);
+                if data.get(at + 1) == Some(&b'\n') {
+                    at += 1;
+                }
+                start = at + 1;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    if start < data.len() {
+        lines.push(&data[start..]);
+    }
+    lines
+}
+
+/// The oracle of the kernel's reading of a header: the plot that the bytes
+/// before a raw plot's first `Binary:\n`, `header`, describe, as the Python
+/// kernel checked them, held whole: its lines split as Python splits bytes,
+/// its fields a dict of each line's stripped key and value at its first
+/// colon, its variables the lines that begin with a tab or a space.
+fn oracle(header: &[u8], payload: u64, prefix: &str) -> Result<(Plot, usize), String> {
+    let lines = byte_lines(header);
+    let mut fields: HashMap<&[u8], &[u8]> = HashMap::new();
+    for line in &lines {
+        if let Some(colon) = line.iter().position(|&byte| byte == b':') {
+            fields.insert(strip(&line[..colon]), strip(&line[colon + 1..]));
+        }
+    }
+    let invalid = || "invalid raw plot header".to_string();
+    let number = |key: &[u8]| fields.get(key).and_then(|value| python_int(value));
+    let count = number(b"No. Variables").ok_or_else(invalid)?;
+    let points = number(b"No. Points").ok_or_else(invalid)?;
+    let name = fields
+        .get(b"Plotname".as_slice())
+        .filter(|value| value.is_ascii())
+        .map(|value| String::from_utf8_lossy(value).into_owned())
+        .ok_or_else(invalid)?;
+    if !name.to_ascii_lowercase().starts_with(prefix) || count < 1 || points < 1 {
+        return Err(format!(
+            "expected {}, received {}",
+            python_repr(prefix),
+            python_repr(&name)
+        ));
+    }
+    let flags = fields.get(b"Flags".as_slice()).copied().unwrap_or(b"");
+    let complex = flags.windows(7).any(|window| window == b"complex");
+    let width: u128 = if complex { 16 } else { 8 };
+    let length = (count as u128)
+        .checked_mul(points as u128)
+        .and_then(|values| values.checked_mul(width));
+    if length != Some(u128::from(payload)) {
+        return Err("raw plot has an invalid binary payload length".to_string());
+    }
+    let variables: Vec<&[u8]> = lines
+        .into_iter()
+        .filter(|line| line.starts_with(b"\t") || line.starts_with(b" "))
+        .collect();
+    if variables.len() as i128 != count {
+        return Err("raw plot has an invalid variable count".to_string());
+    }
+    let mut vectors = Vec::with_capacity(variables.len());
+    for line in variables {
+        let line = String::from_utf8_lossy(line);
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [_, name, rest @ ..] = words.as_slice() else {
+            return Err("raw plot has an invalid variable line".to_string());
+        };
+        vectors.push(Vector {
+            name: name.to_ascii_lowercase(),
+            kind: rest.first().copied().unwrap_or("").to_string(),
+        });
+    }
+    let points = usize::try_from(points).map_err(|_| invalid())?;
+    Ok((
+        Plot {
+            name,
+            complex,
+            vectors,
+        },
+        points,
+    ))
+}
+
+#[test]
+fn a_header_is_read_as_the_python_kernel_read_it_held_whole() {
+    // Headers that take every branch of the Python's reading, each before
+    // a payload of 8 bytes and of 16, read a line at a time and held to the
+    // oracle's reading of them whole.
+    let base = "Title: * a bench\nDate: today\nPlotname: Operating Point\nFlags: real\n\
+                No. Variables: 1\nNo. Points: 1\nCommand: ngspice\nVariables:\n\t0\tv(out)\tvoltage\n";
+    let headers: Vec<Vec<u8>> = vec![
+        base.as_bytes().to_vec(),
+        base.replace('\n', "\r\n").into_bytes(),
+        base.replace('\n', "\r").into_bytes(),
+        base.replace("Title: * a bench\n", "\n\n\r\n\r")
+            .into_bytes(),
+        // A field given twice: the later one's.
+        format!("Plotname: AC Analysis\n{base}").into_bytes(),
+        format!("{base}Plotname: AC Analysis\n").into_bytes(),
+        // Keys that strip to the field's, and ones that don't.
+        base.replace("No. Points: 1", " \tNo. Points \t:\t 1 ")
+            .into_bytes(),
+        base.replace("No. Points: 1", "No.  Points: 1").into_bytes(),
+        base.replace("No. Points: 1", "No.\tPoints: 1").into_bytes(),
+        base.replace("No. Points: 1", "No. Points:: 1").into_bytes(),
+        base.replace("No. Points: 1", "No. Points: +1_0")
+            .into_bytes(),
+        base.replace("No. Points: 1", "Xo. Points: 1").into_bytes(),
+        base.replace("No. Variables: 1", "No. Variables: 1.0")
+            .into_bytes(),
+        base.replace("No. Variables: 1", "No. Variables: 2")
+            .into_bytes(),
+        base.replace("No. Variables: 1", "No. Variables: 0")
+            .into_bytes(),
+        base.replace("Flags: real", "Flags: complex").into_bytes(),
+        base.replace("Flags: real", "Flags:real complex\nFlags: real")
+            .into_bytes(),
+        base.replace(
+            "Plotname: Operating Point",
+            "Plotname: Operating Point \u{b5}",
+        )
+        .into_bytes(),
+        base.replace("Plotname: Operating Point", "Plotname:")
+            .into_bytes(),
+        base.replace("Plotname: Operating Point\n", "").into_bytes(),
+        // Variables' lines: a field's among them, one of a name alone, of
+        // a kind and more, of a space, and too many.
+        base.replace("\t0\tv(out)\tvoltage\n", "\tNo. Points: 1\n")
+            .into_bytes(),
+        base.replace("\t0\tv(out)\tvoltage", "\t0").into_bytes(),
+        base.replace("\t0\tv(out)\tvoltage", " 0 V(Out) voltage dims=1")
+            .into_bytes(),
+        format!("{base}\t1\tv(in)\tvoltage\n").into_bytes(),
+        format!("{base}\n").into_bytes(),
+        // The header's end in a line: its bytes before `Binary:` are its
+        // last line, as Python's slice and `splitlines` leave them.
+        base.trim_end_matches('\n').as_bytes().to_vec(),
+        format!("{base}Flags: complex").into_bytes(),
+        format!("{base}Flags:").into_bytes(),
+        format!("{base}\r").into_bytes(),
+        format!("{base}Binar").into_bytes(),
+    ];
+    for header in &headers {
+        let found = headed(header);
+        for payload in [8, 16] {
+            for prefix in ["operating point", "ac analysis"] {
+                assert_eq!(
+                    found.clone().plot(payload, prefix),
+                    oracle(header, payload, prefix),
+                    "{:?}, {payload}, {prefix}",
+                    String::from_utf8_lossy(header)
+                );
+            }
+        }
+        assert_eq!(found.length, header.len() as u64, "{header:?}");
+    }
 }
 
 /// The test binary's allocator: the system's, counting what each thread
@@ -168,84 +350,144 @@ impl Read for Endless {
     }
 }
 
-/// The most that reading a header that passes a limit may hold: what it
-/// read, at most the limits and its reader's buffer, in a buffer that grows
-/// by doubling, so twice that and what a growth copies.
-const HEADER_HELD: usize = 3 * (HEADER_LIMIT + HEADER_LINE_LIMIT + 1);
-
-#[test]
-fn a_header_is_read_to_a_bound_of_its_lines_and_of_its_size() {
-    // A text plot's values without end, which no `Binary:\n` follows: read
-    // to the header's limit and its last line, and no further, and what it
-    // held bounded by the limit, not by what follows.
-    let mut values = BufReader::new(Endless {
-        line: b" 0\t1.000000000000000e-09\t3.300000000000000e+00\t-0.000000000000000e+00\n",
-        at: 0,
-        served: 0,
-    });
-    let (found, held) = held_at_most(|| read_header(&mut values).unwrap());
-    assert_eq!(found, None);
-    let served = values.get_ref().served;
-    let capacity = values.capacity() as u64;
-    assert!(
-        served <= (HEADER_LIMIT + HEADER_LINE_LIMIT + 1) as u64 + capacity,
-        "{served}"
-    );
-    assert!(held <= HEADER_HELD, "{held}");
-
-    // A line without end: read to the line's limit, and no further.
-    let mut endless = BufReader::new(Endless {
-        line: b"x",
-        at: 0,
-        served: 0,
-    });
-    let (found, held) = held_at_most(|| read_header(&mut endless).unwrap());
-    assert_eq!(found, None);
-    let served = endless.get_ref().served;
-    assert!(
-        served <= (HEADER_LINE_LIMIT + 1) as u64 + capacity,
-        "{served}"
-    );
-    assert!(held <= 4 * (HEADER_LINE_LIMIT + 1), "{held}");
-
-    // A line of the limit, its newline aside, is read; one byte more isn't.
-    for (length, read) in [(HEADER_LINE_LIMIT, true), (HEADER_LINE_LIMIT + 1, false)] {
-        let title = format!("Title: {}\n", "x".repeat(length - "Title: ".len()));
-        let mut data = title.into_bytes();
-        data.extend_from_slice(&raw("today", "x"));
-        let header = read_header(&mut data.as_slice()).unwrap();
-        assert_eq!(header.is_some(), read, "{length}");
+/// A raw plot of `variables` real vectors named `names(i)` and of
+/// `points` points, its title `title`.
+fn wide(title: &str, variables: usize, points: usize, names: impl Fn(usize) -> String) -> Vec<u8> {
+    let mut raw = format!(
+        "Title: {title}\nDate: today\nPlotname: Transient Analysis\nFlags: real\n\
+         No. Variables: {variables}\nNo. Points: {points}\nVariables:\n"
+    )
+    .into_bytes();
+    for index in 0..variables {
+        raw.extend_from_slice(format!("\t{index}\t{}\tvoltage\n", names(index)).as_bytes());
     }
+    raw.extend_from_slice(BINARY);
+    for point in 0..points * variables {
+        raw.extend_from_slice(&(point as f64).to_le_bytes());
+    }
+    raw
 }
 
-#[test]
-fn a_large_file_that_isnt_a_binary_plot_fails_its_session_and_is_held_in_part() {
-    // A text plot of more than the header's limit: it fails as a file
-    // without `Binary:\n` fails, and what the kernel held of it is bounded.
-    let directory = scratch("kernel-large-text");
+/// What `convert` does of the raw plot `data`, a transient's, in a file of
+/// the test's directory `name`, and the most that it held meanwhile: the
+/// Arrow file's bytes, or why it failed.
+fn converted(name: &str, data: &[u8]) -> (Result<Vec<u8>, String>, usize) {
+    let directory = scratch(name);
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(&directory).unwrap();
     let path = directory.join("0_0.raw");
-    let line = b" 0\t1.000000000000000e-09\t3.300000000000000e+00\t-0.000000000000000e+00\n";
-    let mut text = b"Title: * a bench\nPlotname: Transient Analysis\nValues:\n".to_vec();
-    while text.len() < HEADER_LIMIT + 8 * 1024 * 1024 {
-        text.extend_from_slice(line);
-    }
-    fs::write(&path, &text).unwrap();
-    drop(text);
-    let target = directory.join("0_0.arrow");
-    let (found, held) =
-        held_at_most(|| convert(&path, "transient", &directory.join(".staged"), &target));
-    match found {
-        Err(PlotError::Failed(message)) => {
-            assert_eq!(message, "ngspice did not write a binary raw plot");
-        }
+    fs::write(&path, data).unwrap();
+    let written = directory.join("0_0.arrow");
+    let (found, held) = held_at_most(|| convert(&path, "transient", &written, &written));
+    let found = match found {
+        Ok(()) => Ok(fs::read(&written).unwrap()),
+        Err(PlotError::Failed(why)) => Err(why),
         Err(PlotError::Io(cause)) => panic!("{cause}"),
-        Ok(()) => panic!("a text plot converted"),
-    }
-    assert!(held <= HEADER_HELD, "{held}");
-    assert_eq!(listed(&directory), ["0_0.raw"]);
+    };
     fs::remove_dir_all(&directory).unwrap();
+    (found, held)
+}
+
+/// What reading a header holds beside what it keeps of it: its reader's
+/// buffer and the state of a line.
+const BESIDE: usize = 1 << 20;
+
+#[test]
+fn a_header_keeps_only_what_the_kernel_uses_of_it() {
+    let small = wide("* a bench", 2, 3, |index| format!("v(n{index})"));
+    // What converting the small plot alone holds: its header, its reader's
+    // buffer and the writer's batches.
+    let (plain, alone) = converted("kernel-plain", &small);
+    let plain = plain.expect("a plot");
+    // Lines that it doesn't use, of any length, before or among the fields:
+    // the same plot, holding none of them.
+    let mut blank = vec![b'\n'; 64 << 20];
+    blank.extend_from_slice(&small);
+    for (name, data) in [
+        ("kernel-blank", blank),
+        (
+            "kernel-title-70k",
+            wide(&"t".repeat(70 << 10), 2, 3, |i| format!("v(n{i})")),
+        ),
+        (
+            "kernel-title-1m",
+            wide(&"t".repeat(1 << 20), 2, 3, |i| format!("v(n{i})")),
+        ),
+        ("kernel-command", {
+            let mut data = format!("Command: {}\n", "c".repeat(16 << 20)).into_bytes();
+            data.extend_from_slice(&small);
+            data
+        }),
+    ] {
+        let (found, held) = converted(name, &data);
+        assert_eq!(found.as_ref(), Ok(&plain), "{name}");
+        assert!(held <= alone + BESIDE, "{name}: {held} where alone {alone}");
+    }
+
+    // A wide plot of long names, whose header passes 64 MiB: its header
+    // read holding its names once, and its plot written, its names whole,
+    // holding what the writer's schema holds of them besides: each name
+    // twice, a field's and its metadata's, and its encoding, which a
+    // flatbuffer's builder grows by doubling, for the schema's message and
+    // the footer's.
+    let names = |index: usize| format!("v(x{index}.{})", "n".repeat(70 << 10));
+    let data = wide("* wide", 1000, 1, names);
+    let named: usize = (0..1000).map(|index| names(index).len()).sum();
+    let (header, held) = held_at_most(|| parsed_header(&data).expect("its header"));
+    assert!(header.length > 64 << 20);
+    assert!(held <= named + BESIDE, "{held} of names of {named}");
+    let (plot, _) = header.plot(8000, "transient").expect("its plot");
+    assert_eq!(plot.vectors[999].name, names(999));
+    drop(plot);
+    let (found, held) = converted("kernel-wide", &data);
+    assert!(found.is_ok());
+    assert!(held <= 12 * named + alone, "{held} of names of {named}");
+}
+
+#[test]
+fn a_file_that_isnt_a_binary_plot_fails_its_session_holding_nothing_of_it() {
+    // A plot written as text: refused at its `Values:` line, reading no
+    // further, though its values would be variables' lines.
+    let line = b" 0\t1.000000000000000e-09\t3.300000000000000e+00\t-0.000000000000000e+00\n";
+    let mut values = BufReader::new(Endless {
+        line,
+        at: 0,
+        served: 0,
+    });
+    let mut text = b"Title: * a bench\nPlotname: Transient Analysis\nNo. Variables: 4\nValues:\n"
+        .chain(&mut values);
+    let (found, held) = held_at_most(|| read_header(&mut text, u64::MAX).unwrap());
+    assert_eq!(found, None);
+    assert!(held <= BESIDE, "{held}");
+    assert!(values.get_ref().served <= 1 << 16);
+    let mut data = b"Title: * a bench\nPlotname: Transient Analysis\nValues:\n".to_vec();
+    for _ in 0..1000 {
+        data.extend_from_slice(line);
+    }
+    let (found, _) = converted("kernel-text", &data);
+    assert_eq!(
+        found,
+        Err("ngspice did not write a binary raw plot".to_string())
+    );
+
+    // A file of neither: read to its end, holding nothing of it, a line
+    // without end and lines that list variables alike.
+    for line in [b"x".as_slice(), b"\t0\tv(n)\tvoltage\n"] {
+        let mut endless = BufReader::new(Endless {
+            line,
+            at: 0,
+            served: 0,
+        });
+        let (found, held) = held_at_most(|| read_header(&mut endless, 64 << 20).unwrap());
+        assert_eq!(found, None);
+        assert!(held <= BESIDE, "{held}");
+    }
+    let (found, held) = converted("kernel-neither", &vec![b'x'; 32 << 20]);
+    assert_eq!(
+        found,
+        Err("ngspice did not write a binary raw plot".to_string())
+    );
+    assert!(held <= BESIDE, "{held}");
 }
 
 #[test]
@@ -763,13 +1005,22 @@ fn a_session_is_published_whole_or_its_directory_is_left_as_it_was() {
         plot_of("Operating Point", 2.5),
     )
     .unwrap();
+    // Nothing of a run's own beside the session's directory: no directory
+    // that it wrote or set aside.
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
     execute(&given, &directory, &solver, &files).unwrap();
     let complete = contents();
     let names: Vec<&str> = complete.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(beside(), Vec::<String>::new());
 
     // A retry into the complete session whose second plot fails, after its
-    // first was written: the session's files are as they were, and nothing
+    // first was written: the session's directory is as it was, and nothing
     // of the retry is left.
     fs::write(directory.join("first.raw"), plot_of("Operating Point", 3.5)).unwrap();
     fs::write(directory.join("second.raw"), plot_of("AC Analysis", 4.5)).unwrap();
@@ -778,13 +1029,13 @@ fn a_session_is_published_whole_or_its_directory_is_left_as_it_was() {
         Error::Failed("0_1.raw: expected 'operating point', received 'AC Analysis'\n".to_string())
     );
     assert_eq!(contents(), complete);
+    assert_eq!(beside(), Vec::<String>::new());
 
-    // A retry that passes replaces them, and leaves none of its own names.
-    fs::write(
-        directory.join("second.raw"),
-        plot_of("Operating Point", 4.5),
-    )
-    .unwrap();
+    // A retry that passes replaces the directory whole, setting the old one
+    // aside and removing it; a title of a mebibyte is read past.
+    let mut long = format!("Title: {}\n", "x".repeat(1 << 20)).into_bytes();
+    long.extend_from_slice(&plot_of("Operating Point", 4.5));
+    fs::write(directory.join("second.raw"), long).unwrap();
     execute(&given, &directory, &solver, &files).unwrap();
     let replaced = contents();
     let names: Vec<&str> = replaced.iter().map(|(name, _)| name.as_str()).collect();
@@ -792,17 +1043,31 @@ fn a_session_is_published_whole_or_its_directory_is_left_as_it_was() {
     assert_ne!(replaced[0].1, complete[0].1);
     assert_ne!(replaced[1].1, complete[1].1);
     assert_eq!(replaced[2].1, complete[2].1);
+    assert_eq!(beside(), Vec::<String>::new());
 
-    // A plot whose header has a line longer than the limit fails as a file
-    // that isn't a binary plot fails.
-    let mut long = format!("Title: {}\n", "x".repeat(HEADER_LINE_LIMIT)).into_bytes();
-    long.extend_from_slice(&plot_of("Operating Point", 1.5));
-    fs::write(directory.join("second.raw"), long).unwrap();
-    assert_eq!(
-        execute(&given, &directory, &solver, &files).unwrap_err(),
-        Error::Failed("0_1.raw: ngspice did not write a binary raw plot\n".to_string())
-    );
+    // A first run that fails leaves an empty directory, as Bazel makes the
+    // parent of an action's outputs, empty, and a missing one missing; one
+    // that passes makes it. Another run's directory beside the session's,
+    // as a run that was killed leaves, is left as it was.
+    fs::remove_dir_all(&session).unwrap();
+    fs::create_dir(&session).unwrap();
+    let killed = directory.join(".1-0.writing");
+    fs::create_dir(&killed).unwrap();
+    fs::write(directory.join("second.raw"), plot_of("AC Analysis", 4.5)).unwrap();
+    assert!(execute(&given, &directory, &solver, &files).is_err());
+    assert_eq!(contents(), Vec::new());
+    fs::remove_dir(&session).unwrap();
+    assert!(execute(&given, &directory, &solver, &files).is_err());
+    assert!(!session.exists());
+    fs::write(
+        directory.join("second.raw"),
+        plot_of("Operating Point", 4.5),
+    )
+    .unwrap();
+    execute(&given, &directory, &solver, &files).unwrap();
     assert_eq!(contents(), replaced);
+    assert_eq!(beside(), [".1-0.writing"]);
+    assert!(killed.is_dir());
     fs::remove_dir_all(&directory).unwrap();
 }
 

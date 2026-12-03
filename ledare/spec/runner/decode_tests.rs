@@ -22,7 +22,7 @@ use crate::lookup::{
 };
 use crate::protocol::{self, response::Outcome};
 use crate::results::{
-    NOISE_PLOT_PREFIX, SessionFiles, analysis_plots, decode_analysis, simulation_result,
+    NOISE_PLOT_PREFIX, Opened, SessionFiles, analysis_plots, decode_analysis, simulation_result,
 };
 
 /// Builds a binary ngspice raw plot with `variables` (`(name, kind)`) and
@@ -599,7 +599,7 @@ fn analysis_plots_match_seed_and_check_digest() {
             .map(|a| (
                 a.command.as_str(),
                 a.plot_prefix.as_str(),
-                a.plot.vectors()[0].name.as_str()
+                a.plot.as_ref().expect("a plot").vectors()[0].name.as_str()
             ))
             .collect::<Vec<_>>(),
         vec![("op", "o", "v(a)"), ("op", "a", "v(b)")]
@@ -937,7 +937,9 @@ fn results_give_a_sessions_files_and_a_members_own() {
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe { Results::new(vec![directory.clone()], vec![mismatch.clone()], &combined) };
     let value = |files: &SessionFiles, name: &str| -> Option<f64> {
-        let plot = files.plot(name).expect("a plot")?;
+        let Opened::Plot(plot) = files.plot(name).expect("a plot")? else {
+            return None;
+        };
         match plot.vector(0).expect("its vector") {
             waveforms_read::Values::Real(series) => Some(series.to_vec()[0]),
             waveforms_read::Values::Complex { .. } => None,
@@ -1003,6 +1005,28 @@ fn results_give_a_sessions_files_and_a_members_own() {
         Err(Unread::Data(why)) if why.starts_with(&format!("{}: ", directory.join("x").join("session.binpb").display()))
     ));
     assert!(matches!(found.result("d", false), Err(Unread::Io(_))));
+    // A name that isn't one entry's leads out of no directory: the data's.
+    for (name, file) in [
+        ("../t/0_1.raw", "../t/0_1.arrow"),
+        ("x/0_1.raw", "x/0_1.arrow"),
+    ] {
+        assert_eq!(
+            own.plot_path(name).map(|_| ()),
+            Err(Unread::Data(format!(
+                "{} isn't the name of a plot's file",
+                ledare_literals::quoted(file)
+            )))
+        );
+    }
+    for digest in ["../t", "..", ".", ""] {
+        assert_eq!(
+            found.result(digest, false).map(|_| ()),
+            Err(Unread::Data(format!(
+                "{} isn't a session's digest",
+                ledare_literals::quoted(digest)
+            )))
+        );
+    }
     // A plot's file that isn't one that the kernel writes is the data's,
     // in words that name no path.
     std::fs::write(directory.join("t").join("0_1.arrow"), b"ARROW1").expect("written");

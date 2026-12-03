@@ -189,6 +189,23 @@ fn removes_a_stale_sessions_directory_without_following_a_symlink_in_it() {
 }
 
 #[test]
+fn removes_what_a_stopped_kernel_left_beside_the_sessions() {
+    // The directory that a kernel stopped before its rename leaves beside a
+    // session's, and one that it set aside to replace, are entries of no
+    // current request: removed, and the current session kept.
+    let results = scratch("stopped_kernel");
+    session(&results, "a");
+    session(&results, ".4242-0.writing");
+    session(&results, ".4242-1.replaced");
+    let removal = remove_stale(&tmp_root(), &results, &listing(&["a.binpb"]));
+    assert_eq!(
+        removal.removed,
+        removed(&[".4242-0.writing", ".4242-1.replaced"])
+    );
+    assert_eq!(names(&results), ["a"]);
+}
+
+#[test]
 fn removes_a_symlink_where_a_current_sessions_directory_goes_but_not_what_it_names() {
     let base = scratch("symlinked_session");
     let elsewhere = base.join("elsewhere");

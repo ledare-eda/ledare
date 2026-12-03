@@ -28,13 +28,13 @@ from ledare.spec.measurements.framework.compile_rust import (
     compile_responses as _compile_responses,
 )
 from ledare.spec.measurements.framework.decode import (
+    _owned,
+)
+from ledare.spec.measurements.framework.decode import (
     bound_probes as _bound_probes,
 )
 from ledare.spec.measurements.framework.decode import (
     fixture_view as _decode_fixture_view,
-)
-from ledare.spec.measurements.framework.decode import (
-    owned as _owned,
 )
 from ledare.spec.measurements.framework.decode import (
     simulation_result as _simulation_result,

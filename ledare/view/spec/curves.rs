@@ -26,7 +26,7 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
-use spec_runner::results::{SESSION, SessionFiles, analysis_plots};
+use spec_runner::results::{Opened, SESSION, SessionFiles, analysis_plots, component};
 use waveforms_read::{Values, Waveforms};
 
 use crate::proto;
@@ -606,6 +606,10 @@ impl<'a> Reader<'a> {
     /// The files of the session `digest`, of the first directory that has
     /// them.
     fn file(&self, digest: &str) -> Result<SessionFiles, String> {
+        // A digest that isn't one entry's name leads out of no directory.
+        if !component(digest) {
+            return Err(format!("{digest:?} isn't a session's digest"));
+        }
         for directory in self.directories {
             let session = directory.join(digest);
             let path = session.join(SESSION);
@@ -661,9 +665,9 @@ impl<'a> Reader<'a> {
             let name = format!("{}_{index}.raw", session.seed);
             match files.plot(&name) {
                 Ok(None) => return false,
-                Ok(Some(plot)) => plots.push((command.as_str(), Some(plot))),
-                // A file that doesn't read gives no curve.
-                Err(_) => plots.push((command.as_str(), None)),
+                Ok(Some(Opened::Plot(plot))) => plots.push((command.as_str(), Some(plot))),
+                // A file that doesn't read, or holds no plot, gives no curve.
+                Ok(Some(Opened::Empty)) | Err(_) => plots.push((command.as_str(), None)),
             }
         }
         plots.into_iter().any(|(command, plot)| {
@@ -700,8 +704,20 @@ fn call_has_curves(
 /// The curves of `calls` of `pool`, those of `first` first; the rest while
 /// their bytes stay at or below `budget`, else none of them, which `note`
 /// says and `dropped` records per call.
-pub fn read(pool: &Pool, calls: &[Call], first: &BTreeSet<Call>, budget: usize) -> proto::Curves {
-    read_with_omitted(pool, calls, first, &BTreeSet::new(), 0, budget)
+///
+/// # Safety
+///
+/// No file under `pool`'s results' directories may be modified or truncated
+/// while this runs, as it reads plots through maps of their files
+/// (`spec_runner::results`'s account).
+pub unsafe fn read(
+    pool: &Pool,
+    calls: &[Call],
+    first: &BTreeSet<Call>,
+    budget: usize,
+) -> proto::Curves {
+    // SAFETY: this function's own contract.
+    unsafe { read_with_omitted(pool, calls, first, &BTreeSet::new(), 0, budget) }
 }
 
 /// Like [`read`], skipping saved-vector decoding for calls in `omitted` (whose
@@ -709,7 +725,13 @@ pub fn read(pool: &Pool, calls: &[Call], first: &BTreeSet<Call>, budget: usize) 
 /// the budget only their omission record in `cv.om`, and charging against
 /// `budget` starting from `used` (figures, operating points, and favoured
 /// member samples already committed to the check).
-pub(crate) fn read_with_omitted(
+///
+/// # Safety
+///
+/// No file under `pool`'s results' directories may be modified or truncated
+/// while this runs, as it reads plots through maps of their files
+/// (`spec_runner::results`'s account).
+pub(crate) unsafe fn read_with_omitted(
     pool: &Pool,
     calls: &[Call],
     first: &BTreeSet<Call>,
@@ -730,11 +752,8 @@ pub(crate) fn read_with_omitted(
             .iter()
             .map(|i| (i.id.as_str(), i))
             .collect();
-    // SAFETY: a pool's results are, in the view's program, its action's
-    // inputs, the solver target's outputs, which no build modifies or
-    // truncates while the action runs, and in a test the test's own
-    // directories; the reader and all that is read of it are gone before
-    // this returns.
+    // SAFETY: this function's own contract, of `pool`'s results; the reader
+    // and all that is read of it are gone before it returns.
     let mut reader = unsafe { Reader::new(&plan, &pool.results) };
     let mut axes = Axes::default();
     let mut om_bytes = OmittedBytes::default();
@@ -1020,8 +1039,12 @@ fn call_curves(
             .and_then(|result| analysis_plots(session, &result).map_err(|why| why.to_string()));
         match analyses {
             Ok(analyses) => {
-                for analysis in &analyses {
-                    match curves_of(&analysis.command, &analysis.plot, axes) {
+                // A file of no plot gives no curve, as a raw file of none.
+                for (analysis, plot) in analyses
+                    .iter()
+                    .filter_map(|analysis| Some((analysis, analysis.plot.as_ref()?)))
+                {
+                    match curves_of(&analysis.command, plot, axes) {
                         Ok(curves) => found.analyses.extend(curves),
                         Err(why) => found.error = why,
                     }

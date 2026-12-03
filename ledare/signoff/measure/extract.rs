@@ -31,7 +31,7 @@ use ledare_literals::quoted;
 use python_format::{format_g, is_space};
 use raw_plot::{Plot, Vector};
 use signoff_readings::{Class, Dict, Failure, Raised};
-use spec_decode::results::{Results, SessionFiles, Unread, raw_plot_of};
+use spec_decode::results::{Opened, Results, SessionFiles, Unread, raw_plot_of};
 
 use crate::transform::{FREQUENCY_HZ, GROUND, placed_in};
 
@@ -453,7 +453,8 @@ pub fn session_analyses(
     let refused = |words: String| Unreadable::Raised(Raised::new(Class::ValueError, words));
     // A plot that the reader refuses is a RawFileError, as a raw plot that
     // rawfile.py's reader refused was, so that a reading records the class
-    // that it recorded; its words are the reader's.
+    // that it recorded; its words are the reader's. A file of no bytes holds
+    // no plot, as a raw file of none, which `invalid` refuses as it did.
     let unparsed = |words: String| Unreadable::Raised(Raised::new(Class::RawFileError, words));
     if session.commands.len() != session.plot_prefixes.len() {
         return Err(refused("invalid session analysis metadata".to_string()));
@@ -463,7 +464,8 @@ pub fn session_analyses(
         let name = format!("{}_{index}.raw", session.seed);
         let invalid = || format!("invalid analysis {name} in {}", session.digest);
         let plot = match result.plot(&name) {
-            Ok(Some(plot)) => plot,
+            Ok(Some(Opened::Plot(plot))) => plot,
+            Ok(Some(Opened::Empty)) => return Err(refused(invalid())),
             Ok(None) => {
                 return Err(refused(format!(
                     "missing analysis {name} in {}",

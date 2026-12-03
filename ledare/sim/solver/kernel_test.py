@@ -672,11 +672,13 @@ class KernelTest(unittest.TestCase):
                 "can't run ngspice: No such file or directory (os error 2)",
             ),
             (
-                "a plot it can't write",
+                # The session's directory where no directory holds it, so
+                # that the directory that it writes beside it can't be made.
+                "a session it can't write",
                 ngspice,
-                missing,
+                missing / "session",
                 None,
-                f"0_0.raw: can't write {missing / '0_0.arrow'}: "
+                f"can't write {missing / 'session'}: "
                 "No such file or directory (os error 2)",
             ),
         ):

@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use op_point::{Captured, Device, NoiseTotals};
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
 use spec_runner::compile;
-use spec_runner::results::SessionFiles;
+use spec_runner::results::{Opened, SessionFiles};
 
 use crate::curves::{Call, Pool, Reader};
 use crate::proto;
@@ -216,19 +216,20 @@ pub fn snapshot(
     dut: &str,
     join: &Join,
 ) -> Option<proto::Snapshot> {
-    let mut found = proto::Snapshot::default();
-    let plot = match files.plot(&format!("{seed}_op.raw")) {
-        Ok(plot) => plot?,
-        Err(why) => {
-            found.error = format!("{seed}_op.raw: {why}");
-            return Some(found);
-        }
+    // The plot read, or why it wasn't, before the listing's mark is looked
+    // at, which says that the capture's solve failed whatever the plot is.
+    let point = match files.plot(&format!("{seed}_op.raw")) {
+        Ok(None) => return None,
+        Ok(Some(Opened::Plot(plot))) => op_point::op_plot(Some(&plot)),
+        Ok(Some(Opened::Empty)) => op_point::op_plot(None),
+        Err(why) => Err(op_point::OpError(why.to_string())),
     };
+    let mut found = proto::Snapshot::default();
     let listing = files
         .text(&format!("{seed}_devices.show"))
         .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
         .unwrap_or_default();
-    let (point, devices) = match (op_point::op_plot(&plot), op_point::devices(&listing)) {
+    let (point, devices) = match (point, op_point::devices(&listing)) {
         (Ok(Captured::Values(point)), Ok(Captured::Values(devices))) => (point, devices),
         (Ok(Captured::NoOperatingPoint), _) | (_, Ok(Captured::NoOperatingPoint)) => {
             found.error = op_point::NO_OPERATING_POINT.replace('_', " ");
@@ -303,11 +304,14 @@ pub fn snapshot(
         .filter(|name| name.starts_with(&format!("{seed}_")) && name.ends_with("_noise.raw"))
         .min_by_key(|name| (name.as_str() != noise_name, name.len(), name.as_str()));
     if let Some(name) = noise {
-        let totals = files
-            .plot(name)
-            .map_err(|why| why.to_string())
-            .and_then(|plot| plot.ok_or_else(|| format!("no {name}")))
-            .and_then(|plot| op_point::noise_totals(&plot).map_err(|why| why.0));
+        let totals = match files.plot(name) {
+            Ok(Some(Opened::Plot(plot))) => {
+                op_point::noise_totals(Some(&plot)).map_err(|why| why.0)
+            }
+            Ok(Some(Opened::Empty)) => op_point::noise_totals(None).map_err(|why| why.0),
+            Ok(None) => Err(format!("no {name}")),
+            Err(why) => Err(why.to_string()),
+        };
         match totals {
             Ok(totals) => found.noise = buffa::MessageField::some(noise_shares(&totals, dut, join)),
             Err(why) => found.error = format!("the noise totals: {why}"),
@@ -447,7 +451,13 @@ pub enum Devices<'a> {
 /// The operating points of `calls` of `pool`, those of `first` first, the
 /// rest while their bytes stay within `budget`, else none of them, which
 /// `note` says; `dut_of` the DUT's element of each call's fixture.
-pub fn read(
+///
+/// # Safety
+///
+/// No file under `pool`'s results' directories may be modified or truncated
+/// while this runs, as it reads plots through maps of their files
+/// (`spec_runner::results`'s account).
+pub unsafe fn read(
     pool: &Pool,
     calls: &[Call],
     first: &BTreeSet<Call>,
@@ -484,11 +494,8 @@ pub fn read(
             .iter()
             .map(|i| (i.id.as_str(), i))
             .collect();
-    // SAFETY: a pool's results are, in the view's program, its action's
-    // inputs, the solver target's outputs, which no build modifies or
-    // truncates while the action runs, and in a test the test's own
-    // directories; the reader and all that is read of it are gone before
-    // this returns.
+    // SAFETY: this function's own contract, of `pool`'s results; the reader
+    // and all that is read of it are gone before it returns.
     let mut reader = unsafe { Reader::new(&plan, &pool.results) };
     // Each call's condition as its first round's compile inputs record it, by
     // the call's id.

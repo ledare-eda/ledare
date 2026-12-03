@@ -98,7 +98,7 @@ fn a_listing_reads_a_kind_that_lacks_a_quantity_and_refuses_what_isnt_one() {
 
 #[test]
 fn a_real_operating_point_reads_each_net_and_source() {
-    let Captured::Values(found) = op_plot(&plot(OP)).unwrap() else {
+    let Captured::Values(found) = op_plot(Some(&plot(OP))).unwrap() else {
         panic!("values")
     };
     for name in ["v(out)", "v(vdd)", "v(xdut.tail)", "v(xdut.x)", "i(vvdd)"] {
@@ -115,9 +115,12 @@ fn a_real_operating_point_reads_each_net_and_source() {
 #[test]
 fn a_failed_solves_plot_is_its_marker() {
     let marked = raw("Operating Point", &[(NO_OPERATING_POINT, 1.0)]);
-    assert_eq!(op_plot(&plot(&marked)).unwrap(), Captured::NoOperatingPoint);
+    assert_eq!(
+        op_plot(Some(&plot(&marked))).unwrap(),
+        Captured::NoOperatingPoint
+    );
     let plain = raw("Operating Point", &[("v(a)", 0.5), ("i(vvdd)", -1e-6)]);
-    let Captured::Values(found) = op_plot(&plot(&plain)).unwrap() else {
+    let Captured::Values(found) = op_plot(Some(&plot(&plain))).unwrap() else {
         panic!("values")
     };
     assert_eq!(found["v(a)"], 0.5);
@@ -125,7 +128,7 @@ fn a_failed_solves_plot_is_its_marker() {
 
 #[test]
 fn real_noise_totals_hold_each_devices_share_which_sum_to_the_total() {
-    let totals = noise_totals(&plot(NOISE)).unwrap();
+    let totals = noise_totals(Some(&plot(NOISE))).unwrap();
     assert_eq!(totals.devices.len(), 6);
     let m1 = &totals.devices["m.xdut.xm1.msky130_fd_pr__nfet_01v8"];
     assert!(m1.thermal.is_some() && m1.flicker.is_some());
@@ -146,7 +149,7 @@ fn real_noise_totals_hold_each_devices_share_which_sum_to_the_total() {
             ("v(onoise_total_r.xdut.r1)", 1.0),
         ],
     );
-    let read = noise_totals(&plot(&made)).unwrap();
+    let read = noise_totals(Some(&plot(&made))).unwrap();
     assert_eq!(read.devices["r.xdut.r1"].total, 1.0);
 }
 
@@ -158,7 +161,7 @@ fn a_plot_of_more_than_one_point_is_refused() {
         swept.extend_from_slice(&value.to_le_bytes());
     }
     assert_eq!(
-        err(op_plot(&plot(&swept))),
+        err(op_plot(Some(&plot(&swept)))),
         "2 points, where an operating point is one"
     );
 }
@@ -173,8 +176,8 @@ fn a_name_that_a_plot_repeats_is_its_first_vectors() {
             ("v(onoise_total)", 3.0),
         ],
     );
-    assert_eq!(noise_totals(&plot(&repeated)).unwrap().output, 2.0);
-    let Captured::Values(found) = op_plot(&plot(&repeated)).unwrap() else {
+    assert_eq!(noise_totals(Some(&plot(&repeated))).unwrap().output, 2.0);
+    let Captured::Values(found) = op_plot(Some(&plot(&repeated))).unwrap() else {
         panic!("values")
     };
     assert_eq!(found["v(onoise_total)"], 2.0);
@@ -184,7 +187,26 @@ fn a_name_that_a_plot_repeats_is_its_first_vectors() {
 fn noise_totals_without_their_output_or_input_are_refused() {
     let err = |r: Result<NoiseTotals, OpError>| r.unwrap_err().0;
     let input_only = raw("Integrated Noise", &[("v(inoise_total)", 1e-6)]);
-    assert_eq!(err(noise_totals(&plot(&input_only))), "no v(onoise_total)");
+    assert_eq!(
+        err(noise_totals(Some(&plot(&input_only)))),
+        "no v(onoise_total)"
+    );
     let output_only = raw("Integrated Noise", &[("v(onoise_total)", 1e-6)]);
-    assert_eq!(err(noise_totals(&plot(&output_only))), "no v(inoise_total)");
+    assert_eq!(
+        err(noise_totals(Some(&plot(&output_only)))),
+        "no v(inoise_total)"
+    );
+}
+
+#[test]
+fn a_file_of_no_plot_is_refused_as_a_raw_file_of_none_was() {
+    // A plot's file of no bytes, as a raw file of no bytes, holds no plot.
+    assert_eq!(
+        noise_totals(None).unwrap_err().0,
+        "0 plots, where the totals are one"
+    );
+    assert_eq!(
+        op_plot(None).unwrap_err().0,
+        "0 plots, where an operating point is one"
+    );
 }

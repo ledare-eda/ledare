@@ -138,7 +138,7 @@ def execute(
         return simulate()
     name = key(request, model_root)
     path, failed = shared / name, shared / f"{name}.failed"
-    found = _kept(path, failed, directory)
+    found = _kept(request, path, failed, directory)
     if found is not None:
         return found
     try:
@@ -150,7 +150,7 @@ def execute(
             fcntl.flock(lock, fcntl.LOCK_EX)
         except OSError:
             return simulate()
-        found = _kept(path, failed, directory)
+        found = _kept(request, path, failed, directory)
         if found is not None:
             return found
         try:
@@ -171,11 +171,13 @@ def _emptied(directory: Path) -> None:
 
 
 def _kept(
-    path: Path, failed: Path, directory: Path
+    request: session_pb2.SessionRequest, path: Path, failed: Path, directory: Path
 ) -> session_pb2.SessionResult | None:
-    """The result kept in the directory `path`, its files copied into
-    `directory`, raising the failure kept at `failed`, or None where neither
-    is, or what is can't be read, which leaves `directory` empty."""
+    """The result of `request` kept in the directory `path`, its files
+    copied into `directory`, which it makes where it isn't, raising the
+    failure kept at `failed`, or None where neither is, or what is can't be
+    read or lacks one of the request's plots, which leaves `directory`
+    empty."""
     try:
         message = failed.read_text()
     except OSError:
@@ -183,9 +185,14 @@ def _kept(
     else:
         raise kernel.SimulationError(message)
     try:
+        directory.mkdir(exist_ok=True)
         for found in sorted(path.iterdir()):
             shutil.copyfile(found, directory / found.name)
         data = (directory / kernel.SESSION).read_bytes()
+        # Every plot of the request copied, or none of it is a hit.
+        for written in kernel.files(request, directory)[1:]:
+            if not written.is_file():
+                raise FileNotFoundError(written)
     except OSError:
         with contextlib.suppress(OSError):
             _emptied(directory)

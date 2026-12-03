@@ -20,7 +20,7 @@ from ledare.sim import kernel, session_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework.decode import owned, simulation_result
+from ledare.spec.measurements.framework.decode import _owned, simulation_result
 
 
 class Execute(Protocol):
@@ -72,7 +72,7 @@ def simulated(
     for simulation in planned:
         # A directory of the framework's own, which nothing but the kernel
         # writes, and which stays as it is until its session is decoded.
-        with owned() as directory:
+        with _owned() as directory:
             result = execute(
                 simulation.request,
                 pdk_lib.mismatch_root(pdk)

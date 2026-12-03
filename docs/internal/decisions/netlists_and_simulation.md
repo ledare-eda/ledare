@@ -1041,22 +1041,32 @@ reader refuses keeps the class or kind that a raw plot that didn't parse had for
 each reader's callers, so that what a reading records, what fails an action and
 what a report raises again stay as they were, and only the words are the Arrow
 reader's: sign-off's readings record a `RawFileError`, the runner's decoder
-gives `Unread::Data`, and the Python's `_decode` raises a `ValueError`. A plot
-is read through a map of its file, which is sound only while nothing modifies or
-truncates the file, so that promise is made once, where a session's or a pool's
-directories are given: `SessionFiles::open`, `SessionFiles::read` and
-`Results::new` are `unsafe`, and each caller says why it holds (a solver
-action's outputs, which no build changes while an action that reads them runs,
-or a test's own directory); a Python function can't be `unsafe`, so the Python's
-decoder (decode.py, `simulation_result`) reads in place only a directory that
-the framework made and owns (`Owned`) and copies any other into one of its own
-first. Their oracle is the tests' own reader, ledare/sim/raw_testing.py, which
-unpacks each value from its offset and assigns a complex value's parts as the
-file holds them: `raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's
-own plots; solver/kernel_test.py holds each Arrow file that the kernel writes to
-the raw plot that its stand-in for ngspice wrote, bit for bit, signed zeros,
-infinities and NaNs with payloads among them, of real and complex plots, and of
-a plot that repeats a name in capitals; and
+gives `Unread::Data`, and the Python's `_decode` raises a `ValueError`. A plot's
+file of no bytes holds no plot (`Opened::Empty`), as a raw file of no bytes held
+none, and each reader says so in its own words as it did: sign-off's an invalid
+analysis, a `ValueError`; the runner's decoder that the result isn't one plot of
+its analysis; the operating point's reader "0 plots"; the curves none. A name
+that a plan, a request or a caller gives is joined onto a session's or a pool's
+directory only where it is one entry's name (`results::component`), so that no
+name leads out of it. A plot is read through a map of its file, which is sound
+only while nothing modifies or truncates the file, so that promise is made once,
+where a session's or a pool's directories are given: `SessionFiles::open`,
+`SessionFiles::read` and `Results::new` are `unsafe`, and so is each function of
+a library that takes such directories and ends in a map, up to each program's
+`main`, which says why it holds: the action's inputs, which no build changes
+while it runs (or a test's own directories). A Python function can't be
+`unsafe`, so the bindings that take a session's or a pool's directories
+(`_decode`, `_runner`) are private to the framework, which gives them only
+directories that it made and keeps (decode.py's `_Owned`), and the function that
+the framework offers its callers, decode.py's `simulation_result`, decodes a
+path that it didn't make of a private copy of the files that it reads. Their
+oracle is the tests' own reader, ledare/sim/raw_testing.py, which unpacks each
+value from its offset and assigns a complex value's parts as the file holds
+them: `raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots;
+solver/kernel_test.py holds each Arrow file that the kernel writes to the raw
+plot that its stand-in for ngspice wrote, bit for bit, signed zeros, infinities
+and NaNs with payloads among them, of real and complex plots, and of a plot that
+repeats a name in capitals; and
 `//ledare/spec/measurements/framework:decode_test` holds the decoded
 `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
 Noise, of ngspice's own plots replayed through the kernel
@@ -1280,89 +1290,106 @@ deterministic one for these messages, as the merge tool's is ("Merging is a Rust
 program, ..."); and each plot's Arrow file, its output's name with `.raw`
 replaced by `.arrow`, which the kernel writes a batch of points at a time from
 ngspice's raw plot, holding the batch that it reads and the batch that it
-writes, about two batches of 8 MiB of values and never a whole plot. It writes
-each file under a name of its own beside its final one and renames them into
-place once every one is written, the protobuf last, so that a protobuf in a
-session's directory was renamed there after its run's plots, and a session that
-fails, a retry into a whole session among them, leaves the directory as it found
-it. It reads a plot's header to at most 64 KiB a line and 64 MiB in all (a
-header is a few lines and one for each vector: the prototype's plot of 810
-vectors has about 30 KB), and fails one past either as it fails a file with no
-`Binary:` line, so that what it holds of a file that isn't a binary plot, a text
-plot or a line without end, is bounded. Its caller gives it each file to write
-(`--output`, the protobuf, and a `--plot` of each plot, beside it), as the
-solver's template declares them, and it refuses files that aren't the request's
-plots, each once, as a wrong command line, before ngspice runs. It fails where
-the Python kernel failed, with its messages, reading a plot's header with
-Python's semantics (`int`, `repr`, `splitlines`), and a variable's line of no
-name besides, which no plot of ngspice's has; its plots hold ngspice's values
-bit for bit: solver/kernel_test.py holds both, for sessions that take every
-branch, where it pinned the bytes that the Python wrote until the kernel came to
-write Arrow files. The merge request that made the change measured what a solver
-action's sandbox links (11 runfiles, where the Python's were 1,928) and the
-kernel's time a request (3 ms with a stand-in for ngspice, where the Python took
-160 ms), and found that both kernels wrote the bytes that the pools' cached
-results held, for 594 requests of eight pools on both PDKs and the 50 of the
-inverter's two, and failed alike on six broken ones. `kernel.execute`, for
-in-process callers (the loop of a pool's stages in process, stages.py, a call
-answered alone, data_run.py, the PDKs' conformance and the tests), runs the same
-binary, found in its runfiles, and gives it its ngspice and environment and its
-deadline (`--ngspice`, `--env`, `--timeout-s`), which a solver action's command
-line has none of, and the files of a directory that its caller gives, which
-nothing else writes and which the caller keeps as it is until it has decoded the
-session, as the reader's map requires; past the deadline the kernel kills
-ngspice, which it doesn't exec, as it validates and converts its plots after it,
-and returns at the deadline, as Python's `subprocess.run` did, waiting for no
-process that ngspice started (a deck's `shell` command) and that holds its
-pipes; and it exits with a status of its own, which `execute` raises as
-`SimulationTimeout`, which session_cache doesn't keep. Where the kernel's own
-I/O fails rather than the session (a full disk, too many open files, no
-temporary directory), it exits with another status of its own, which `execute`
-raises as `OSError`, as the Python kernel raised it, which session_cache doesn't
-keep either, so that it isn't raised to the run's other askers of the session as
-a failure of ngspice's is. Beside the plots, it keeps a text output, which a
-command's output sent there writes (`Output.text`), in the session's protobuf as
-it is, where it is UTF-8, as what ngspice reads back of its instances; it writes
-the session's directory in the deck as `.`, where ngspice runs, as ngspice
-lower-cases the path to which a command's output is sent, so that under a
-temporary directory whose path had a capital letter the file was lost without a
-word; and it fails a session whose ngspice printed a line that begins as ngspice
-47's messages of an error do: "error", in any case, then a colon and a space or
-the line's end, a comma and a space, a spaced dash, a space and a parenthesis, a
-bracketed or parenthesized name and a colon, or one or two spaces and a word
-(lib.rs, `error_message`), or that ends with "no such command available in
-ngspice", though ngspice exited 0 and wrote its outputs, as it does after most
-errors in a `.control` script and for a deck that a `.title *ng_script` line
-makes a script, which runs its `.control` lines on another circuit; a warning
-fails nothing, as every session of GF180MCU's models prints one, nor a line of
-its tables of nodes, as the initial transient solution's, which begins with a
-node's name, "error" or "error_amp" as any other. Before the change none printed
-one: of the pools' 11,226 requests, every distinct circuit of gf180mcuD's,
-2,229, and 640 of sky130A's 2,151 loaded, and the smallest request of each
-stage's directory, 444, simulated whole. Its build is reproducible, so that
-every machine's solver actions have one key: its bytes name no path of the
-build's. What the rest of Ledare needs to know about a session and the solver
-doesn't, such as its models, travels in its plan (`PreparedSession`,
-preparation.proto), which merging and readers read and no solver action does, so
-it changes no solver action's key; session.proto holds what the kernel reads and
-writes, and says how. *Rejected:* the Python kernel (Python's closure, 1,928
-files, in every key, so that an upgrade of Python or of the protobuf wheel reran
-every simulation, and its start in every action); a launcher around the kernel
-(a second program in every key: f484c67b changed the one that planning had to
-report other actions' phases, and so reran every simulation); a protobuf codec
-of the kernel's own, decoding and encoding session.proto's messages by hand so
-that neither prost nor the generated code is in the closure (a second reader of
-one schema to keep in step; prost's code is generated from session.proto, as the
-Python's was, so it is the schema's own codec, and rules_rust_prost pins prost,
-so that its upgrade is as rare as the protobuf wheel's was, and would rerun the
-merging too); the Python kernel kept for in-process callers (two implementations
-of one byte format, whose drift would make a sweep's results differ from the
-pool's); the kernel exec'ing ngspice, so that a deadline kills the process that
-the caller started (the kernel works after ngspice ends); a `genquery` of the
-kernel's `deps()` as the pin (it doesn't follow toolchains, and it holds rules
-that never reach the key); any line that begins with "error" as ngspice's error
-(a valid transient of a node "error" failed, by the initial solution's line of
-it).
+writes, about two batches of 8 MiB of values and never a whole plot. It writes a
+session's files, each under its final name, in a directory of its own beside the
+session's, `.<pid>-<n>.writing`, which names no output, and once every one is
+written renames that directory to the session's: over an empty one, as Bazel
+makes the parent of an action's outputs, at once; over one of an earlier run's
+files, as an in-process caller's retry finds it, by setting that one aside under
+another name of its own, renaming its own in, and removing the one set aside, or
+renaming it back where its own doesn't get in. So a session's directory under
+its final name holds exactly one run's whole outputs; a run that fails or is
+stopped leaves it absent or as it was, never mixed, and a reader that finds none
+has no result. A solver action's paths are mapped, which Bazel runs only in a
+sandbox or remotely: the directory that its kernel writes is the sandbox's, and
+an action that fails or is stopped leaves none of its outputs, their parent as
+Bazel made it, empty (seen of a scratch rule that runs the kernel so, of a plot
+that passes and one that fails). Where a kernel runs without one, a run stopped
+before its rename leaves its directory under its own name, which no template
+declares, so that no build reports it, and which the removal of stale results
+removes ("Stale results are removed ..."). It reads a plot's header a line at a
+time and keeps only what it uses of it (`Header`): the last of each field that
+it checks or writes, the plot's name, its flags and its counts, and each
+variable's name and kind, as many as the header declares and the file's length
+can hold; of any other line, the title, the date, the command, a blank one or
+anything else, it keeps nothing, however long the line, and it refuses a plot
+written as text at its `Values:` line and any other file without `Binary:` at
+its end, in the Python kernel's words, having kept nothing of it. So what it
+holds of a header is in proportion to the variables that it lists, which the
+plot's file holds anyway, and no length of a line or of a header that ngspice
+writes is refused. Its caller gives it each file to write (`--output`, the
+protobuf, and a `--plot` of each plot, beside it), as the solver's template
+declares them, and it refuses files that aren't the request's plots, each once,
+as a wrong command line, before ngspice runs. It fails where the Python kernel
+failed, with its messages, reading a plot's header with Python's semantics
+(`int`, `repr`, `splitlines`), and a variable's line of no name besides, which
+no plot of ngspice's has; its plots hold ngspice's values bit for bit:
+solver/kernel_test.py holds both, for sessions that take every branch, where it
+pinned the bytes that the Python wrote until the kernel came to write Arrow
+files. The merge request that made the change measured what a solver action's
+sandbox links (11 runfiles, where the Python's were 1,928) and the kernel's time
+a request (3 ms with a stand-in for ngspice, where the Python took 160 ms), and
+found that both kernels wrote the bytes that the pools' cached results held, for
+594 requests of eight pools on both PDKs and the 50 of the inverter's two, and
+failed alike on six broken ones. `kernel.execute`, for in-process callers (the
+loop of a pool's stages in process, stages.py, a call answered alone,
+data_run.py, the PDKs' conformance and the tests), runs the same binary, found
+in its runfiles, and gives it its ngspice and environment and its deadline
+(`--ngspice`, `--env`, `--timeout-s`), which a solver action's command line has
+none of, and the files of a directory that its caller gives, which nothing else
+writes and which the caller keeps as it is until it has decoded the session, as
+the reader's map requires; past the deadline the kernel kills ngspice, which it
+doesn't exec, as it validates and converts its plots after it, and returns at
+the deadline, as Python's `subprocess.run` did, waiting for no process that
+ngspice started (a deck's `shell` command) and that holds its pipes; and it
+exits with a status of its own, which `execute` raises as `SimulationTimeout`,
+which session_cache doesn't keep. Where the kernel's own I/O fails rather than
+the session (a full disk, too many open files, no temporary directory), it exits
+with another status of its own, which `execute` raises as `OSError`, as the
+Python kernel raised it, which session_cache doesn't keep either, so that it
+isn't raised to the run's other askers of the session as a failure of ngspice's
+is. Beside the plots, it keeps a text output, which a command's output sent
+there writes (`Output.text`), in the session's protobuf as it is, where it is
+UTF-8, as what ngspice reads back of its instances; it writes the session's
+directory in the deck as `.`, where ngspice runs, as ngspice lower-cases the
+path to which a command's output is sent, so that under a temporary directory
+whose path had a capital letter the file was lost without a word; and it fails a
+session whose ngspice printed a line that begins as ngspice 47's messages of an
+error do: "error", in any case, then a colon and a space or the line's end, a
+comma and a space, a spaced dash, a space and a parenthesis, a bracketed or
+parenthesized name and a colon, or one or two spaces and a word (lib.rs,
+`error_message`), or that ends with "no such command available in ngspice",
+though ngspice exited 0 and wrote its outputs, as it does after most errors in a
+`.control` script and for a deck that a `.title *ng_script` line makes a script,
+which runs its `.control` lines on another circuit; a warning fails nothing, as
+every session of GF180MCU's models prints one, nor a line of its tables of
+nodes, as the initial transient solution's, which begins with a node's name,
+"error" or "error_amp" as any other. Before the change none printed one: of the
+pools' 11,226 requests, every distinct circuit of gf180mcuD's, 2,229, and 640 of
+sky130A's 2,151 loaded, and the smallest request of each stage's directory, 444,
+simulated whole. Its build is reproducible, so that every machine's solver
+actions have one key: its bytes name no path of the build's. What the rest of
+Ledare needs to know about a session and the solver doesn't, such as its models,
+travels in its plan (`PreparedSession`, preparation.proto), which merging and
+readers read and no solver action does, so it changes no solver action's key;
+session.proto holds what the kernel reads and writes, and says how. *Rejected:*
+the Python kernel (Python's closure, 1,928 files, in every key, so that an
+upgrade of Python or of the protobuf wheel reran every simulation, and its start
+in every action); a launcher around the kernel (a second program in every key:
+f484c67b changed the one that planning had to report other actions' phases, and
+so reran every simulation); a protobuf codec of the kernel's own, decoding and
+encoding session.proto's messages by hand so that neither prost nor the
+generated code is in the closure (a second reader of one schema to keep in step;
+prost's code is generated from session.proto, as the Python's was, so it is the
+schema's own codec, and rules_rust_prost pins prost, so that its upgrade is as
+rare as the protobuf wheel's was, and would rerun the merging too); the Python
+kernel kept for in-process callers (two implementations of one byte format,
+whose drift would make a sweep's results differ from the pool's); the kernel
+exec'ing ngspice, so that a deadline kills the process that the caller started
+(the kernel works after ngspice ends); a `genquery` of the kernel's `deps()` as
+the pin (it doesn't follow toolchains, and it holds rules that never reach the
+key); any line that begins with "error" as ngspice's error (a valid transient of
+a node "error" failed, by the initial solution's line of it).
 
 **A solver session is keyed by its request: every pool's stage's sessions are
 solved by one target, //ledare/sim/sessions:solve, in a configuration that a

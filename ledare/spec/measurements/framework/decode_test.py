@@ -914,6 +914,43 @@ class DecoderParityTest(unittest.TestCase):
         self.assertEqual(got.x.tolist(), [100.0, 200.0])
         self.assertEqual(got.v("out").tolist(), [20.0, 21.0])
 
+    def test_a_path_of_the_callers_is_decoded_of_a_copy_of_what_it_reads(
+        self,
+    ) -> None:
+        """A result at a path that the framework didn't make is decoded of a
+        private copy of the files that the decoder reads, the session's
+        protobuf and its analyses' plots: an entry beside them that the
+        decoder doesn't read, a broken link or a directory that can't be
+        read, changes nothing; and a protobuf that isn't there is refused in
+        the words that the decoder gave of it read in place."""
+        fixture = fixture_proto(_rc_bench(_halves()))
+        header = (
+            "Title: t\nPlotname: Operating Point\nFlags: real\n"
+            "No. Variables: 3\nNo. Points: 1\nVariables:\n"
+            "\t0\tv(in)\tvoltage\n\t1\tv(out)\tvoltage\n\t2\ti(vvin)\tcurrent\n"
+            "Binary:\n"
+        ).encode("ascii")
+        raw_bytes = header + struct.pack("<3d", 1.0, 0.5, -1e-3)
+        session = PreparedSession(
+            digest="own", seed=0, commands=["op"], plot_prefixes=["operating point"]
+        )
+        result = _written(self, "own", {"0_0.raw": raw_bytes})
+        clean = simulation_result(session, result, fixture)
+        (result / "broken").symlink_to(result / "nowhere")
+        closed = result / "closed"
+        closed.mkdir()
+        (closed / "inside").write_bytes(b"x")
+        closed.chmod(0o000)
+        self.addCleanup(closed.chmod, 0o700)
+        self.assertEqual(simulation_result(session, result, fixture), clean)
+        (result / kernel.SESSION).unlink()
+        with self.assertRaises(ProtocolError) as raised:
+            simulation_result(session, result, fixture)
+        self.assertEqual(
+            str(raised.exception),
+            f"{result / kernel.SESSION}: No such file or directory (os error 2)",
+        )
+
     def test_complex_sweep_bits_on_edge_cases(self) -> None:
         """A complex plot's parts, signed zeros, infinities and NaNs among
         them, reach the decoded series as the file holds them, to the bit of

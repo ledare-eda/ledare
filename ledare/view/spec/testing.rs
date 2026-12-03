@@ -309,35 +309,38 @@ pub(crate) fn made_of_options(
             (fixture.name.clone(), resolved.scene)
         })
         .collect();
-    view(Inputs {
-        block: "amp",
-        pdk_name: "test",
-        bench: Text {
-            path: "test.bench",
-            text: BENCH,
-        },
-        spec: Text {
-            path: "test.spec",
-            text: spec,
-        },
-        types: vec![probe(&descriptors)],
-        descriptors,
-        parameters_type: PARAMETERS,
-        requirements_type: REQUIREMENTS,
-        circuit: package,
-        parameters,
-        requirements,
-        pdk: pdk(),
-        scenes,
-        schematic,
-        extracted,
-        probe_group: "//amp:amp@test",
-        block_scene: None,
-        block_levels: None,
-        unsimulated,
-        all_curves,
-        saved_curves,
-    })
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    unsafe {
+        view(Inputs {
+            block: "amp",
+            pdk_name: "test",
+            bench: Text {
+                path: "test.bench",
+                text: BENCH,
+            },
+            spec: Text {
+                path: "test.spec",
+                text: spec,
+            },
+            types: vec![probe(&descriptors)],
+            descriptors,
+            parameters_type: PARAMETERS,
+            requirements_type: REQUIREMENTS,
+            circuit: package,
+            parameters,
+            requirements,
+            pdk: pdk(),
+            scenes,
+            schematic,
+            extracted,
+            probe_group: "//amp:amp@test",
+            block_scene: None,
+            block_levels: None,
+            unsimulated,
+            all_curves,
+            saved_curves,
+        })
+    }
 }
 
 /// The scene of the tests' bench's fixture `follower`, as `bench_scenes`

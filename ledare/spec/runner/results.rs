@@ -237,7 +237,9 @@ impl SessionFiles {
     }
 
     /// The path of the Arrow file of the plot output `name`, where the
-    /// request has it; or what the filesystem fails to say of it.
+    /// request has it; or what the filesystem fails to say of it. A name
+    /// that isn't one entry's of a directory is the data's: no name leads out
+    /// of the session's directory.
     pub fn plot_path(&self, name: &str) -> Result<Option<PathBuf>, Unread> {
         let mut found = None;
         for file in self
@@ -245,6 +247,12 @@ impl SessionFiles {
             .iter()
             .filter_map(|own| plot_file(own))
         {
+            if !component(&file) {
+                return Err(Unread::Data(format!(
+                    "{} isn't the name of a plot's file",
+                    ledare_literals::quoted(&file)
+                )));
+            }
             let path = self.directory.join(file);
             match std::fs::metadata(&path) {
                 Ok(_) => found = Some(path),
@@ -256,19 +264,24 @@ impl SessionFiles {
     }
 
     /// The plot output `name`, its Arrow file mapped and checked whole but
-    /// its values (`Waveforms::open_file`), where the request has it: of the
-    /// data, a file that isn't one that the kernel writes, in words that
-    /// name the plot and the request and no path, so that a report or a
-    /// reading that records them is the same wherever it is made; of the
-    /// machine, what the filesystem fails to give.
-    pub fn plot(&self, name: &str) -> Result<Option<Waveforms>, Unread> {
+    /// its values (`Waveforms::open_file`), where the request has it, or
+    /// none of a file of no bytes ([`Opened::Empty`]): of the data, a file
+    /// that isn't one that the kernel writes, in words that name the plot
+    /// and the request and no path, so that a report or a reading that
+    /// records them is the same wherever it is made; of the machine, what
+    /// the filesystem fails to give.
+    pub fn plot(&self, name: &str) -> Result<Option<Opened>, Unread> {
         let Some(path) = self.plot_path(name)? else {
             return Ok(None);
         };
         let machine = |error: String| Unread::Io(format!("{}: {error}", path.display()));
         let file = std::fs::File::open(&path).map_err(|error| machine(error.to_string()))?;
-        file.metadata()
+        let metadata = file
+            .metadata()
             .map_err(|error| machine(error.to_string()))?;
+        if metadata.len() == 0 {
+            return Ok(Some(Opened::Empty));
+        }
         // SAFETY: whoever made `self` promised that no file of its directory
         // is modified or truncated while it, or anything read of it, lives
         // (`SessionFiles::open`, `SessionFiles::read`); what this returns is
@@ -285,8 +298,24 @@ impl SessionFiles {
                 ))
             }
         })?;
-        Ok(Some(found))
+        Ok(Some(Opened::Plot(found)))
     }
+}
+
+/// A plot output's Arrow file as [`SessionFiles::plot`] opens it: its plot,
+/// or, of a file of no bytes, none, as a raw file of no bytes held no plot
+/// for the readers of ngspice's raw plots, each of which says so as it did.
+#[derive(Debug)]
+pub enum Opened {
+    Plot(Waveforms),
+    Empty,
+}
+
+/// Whether `name` is one entry's of a directory: not empty, `.` or `..`,
+/// and without a separator, so that a name that a plan, a request or a
+/// caller gives, joined onto a directory, names an entry of it.
+pub fn component(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
 }
 
 /// A pool's results: in `directories` those simulated with the PDK's
@@ -357,6 +386,12 @@ impl Results {
         } else {
             &self.directories
         };
+        if !component(digest) {
+            return Err(Unread::Data(format!(
+                "{} isn't a session's digest",
+                ledare_literals::quoted(digest)
+            )));
+        }
         for directory in directories {
             let session = directory.join(digest);
             let path = session.join(SESSION);
@@ -388,7 +423,8 @@ impl Results {
 pub struct AnalysisPlot {
     pub command: String,
     pub plot_prefix: String,
-    pub plot: Waveforms,
+    /// Its plot, or none where its file is empty ([`Opened::Empty`]).
+    pub plot: Option<Waveforms>,
 }
 
 /// The plot of each analysis that `session` plans, of `files`, its
@@ -418,7 +454,7 @@ pub fn analysis_plots(
         .enumerate()
     {
         let name = format!("{}_{index}.raw", session.seed);
-        let Some(plot) = files.plot(&name)? else {
+        let Some(opened) = files.plot(&name)? else {
             return Err(Unread::Data(format!(
                 "{} has no output {name}",
                 session.digest
@@ -427,7 +463,10 @@ pub fn analysis_plots(
         found.push(AnalysisPlot {
             command: command.clone(),
             plot_prefix: prefix.clone(),
-            plot,
+            plot: match opened {
+                Opened::Plot(plot) => Some(plot),
+                Opened::Empty => None,
+            },
         });
     }
     Ok(found)
@@ -507,11 +546,7 @@ pub fn decode_analysis(
     lookup: &Lookup,
 ) -> Result<protocol::AnalysisResult, String> {
     if !plot.plot().to_ascii_lowercase().starts_with(plot_prefix) {
-        return Err(format!(
-            "the result of {} isn't one plot of {}",
-            ledare_literals::quoted(command),
-            ledare_literals::quoted(plot_prefix)
-        ));
+        return Err(not_one_plot(command, plot_prefix));
     }
     let Some(first) = plot.vectors().first() else {
         return Err(format!(
@@ -572,6 +607,17 @@ pub fn decode_analysis(
     })
 }
 
+/// Why the result of `command` doesn't decode as its analysis's, whose plot
+/// begins with `plot_prefix`: a plot of another analysis, or none, of a file
+/// of no bytes ([`Opened::Empty`]), as a raw file of none was.
+fn not_one_plot(command: &str, plot_prefix: &str) -> String {
+    format!(
+        "the result of {} isn't one plot of {}",
+        ledare_literals::quoted(command),
+        ledare_literals::quoted(plot_prefix)
+    )
+}
+
 /// The decoded results of the simulation that `session` plans, from
 /// `files`, its request's, each analysis's plot read with `waveforms_read`
 /// and decoded using `lookup`.
@@ -583,14 +629,15 @@ pub fn simulation_result(
     let analyses = analysis_plots(session, files)?;
     let mut found = protocol::SimulationResult::default();
     for analysis in &analyses {
-        found.analyses.push(
-            decode_analysis(
+        let Some(plot) = &analysis.plot else {
+            return Err(Unread::Data(not_one_plot(
                 &analysis.command,
                 &analysis.plot_prefix,
-                &analysis.plot,
-                lookup,
-            )
-            .map_err(Unread::Data)?,
+            )));
+        };
+        found.analyses.push(
+            decode_analysis(&analysis.command, &analysis.plot_prefix, plot, lookup)
+                .map_err(Unread::Data)?,
         );
     }
     Ok(found)

@@ -167,6 +167,40 @@ fn a_sessions_analyses_are_read_from_its_result() {
     );
 }
 
+/// A plot's file of no bytes holds no plot, as a raw file of none, and is
+/// refused as one was, a ValueError of an invalid analysis; any other file
+/// that the reader refuses is a RawFileError in the reader's words.
+#[test]
+fn a_plot_of_no_bytes_is_no_plot_and_another_refused_file_a_raw_file_error() {
+    let empty = results_of("no_bytes", "d1", &[("7_0.raw", b"")]);
+    let corrupt = results_of("corrupt", "d2", &[("7_0.raw", b"not a raw file")]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![empty, corrupt], vec![], &[]) };
+    assert_eq!(
+        session_analyses(
+            &mut results,
+            &session("d1", &["operating point"]),
+            unchecked
+        ),
+        Err(Unreadable::Raised(Raised::new(
+            Class::ValueError,
+            "invalid analysis 7_0.raw in d1"
+        )))
+    );
+    assert_eq!(
+        session_analyses(
+            &mut results,
+            &session("d2", &["operating point"]),
+            unchecked
+        ),
+        Err(Unreadable::Raised(Raised::new(
+            Class::RawFileError,
+            "7_0.raw of d2 doesn't read as a plot: the file is 14 bytes, too short for an \
+             Arrow file: cut short?"
+        )))
+    );
+}
+
 /// A plot that repeats a name is read by its last vector of that name, as
 /// rawfile.py's reader read it: each analysis's values of `v(a)` and of
 /// `i(vvdd)` are those of the last column of the name.

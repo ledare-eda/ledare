@@ -27,13 +27,14 @@
 //! (`reported_error`).
 
 use std::collections::{BTreeSet, HashMap};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -133,35 +134,6 @@ fn hex(bytes: &[u8]) -> String {
 /// deterministic encoding, in lowercase hex.
 pub fn digest(request: &SessionRequest) -> String {
     hex(&Sha256::digest(request.encode_to_vec()))
-}
-
-/// `data`'s lines, as Python's `bytes.splitlines` splits them: at `\n`,
-/// `\r\n` and `\r`, with no empty line after a last separator.
-fn byte_lines(data: &[u8]) -> Vec<&[u8]> {
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut at = 0;
-    while at < data.len() {
-        match data[at] {
-            b'\n' => {
-                lines.push(&data[start..at]);
-                start = at + 1;
-            }
-            b'\r' => {
-                lines.push(&data[start..at]);
-                if data.get(at + 1) == Some(&b'\n') {
-                    at += 1;
-                }
-                start = at + 1;
-            }
-            _ => {}
-        }
-        at += 1;
-    }
-    if start < data.len() {
-        lines.push(&data[start..]);
-    }
-    lines
 }
 
 /// `data` without the ASCII whitespace at its ends, as Python's
@@ -264,143 +236,370 @@ fn python_repr(text: &str) -> String {
 /// The line that ends a binary raw plot's header, before its values.
 const BINARY: &[u8] = b"Binary:\n";
 
-/// The longest line of a raw plot's header that the kernel reads, newline
-/// aside: 64 KiB. ngspice writes a header's lines of the plot's title (the
-/// deck's first line, a comment that names the bench), its date, its name,
-/// its flags, its counts, its command (ngspice's version and the deck's
-/// path, which a path's limit of 4 KiB bounds) and a line for each vector
-/// (its index, its name and its kind), whose name the deck's `save` gives;
-/// none of Ledare's comes near 1 KiB.
-pub const HEADER_LINE_LIMIT: usize = 64 * 1024;
+/// The line before the values of a plot that ngspice wrote as text.
+const VALUES: &[u8] = b"Values:";
 
-/// The most bytes of a raw plot's header that the kernel reads: 64 MiB. A
-/// header is a few fixed lines and a line for each vector, so its size is in
-/// proportion to the plot's vectors: the largest of Ledare's plots, the
-/// prototype's of 810 vectors (proposals/arrow_waveforms.md), has a header
-/// of about 30 KB, and 64 MiB holds a million vectors' lines of 64 bytes.
-/// What the kernel holds of a file that passes it is at most about twice
-/// it, as the header's buffer grows by doubling, whatever the file's size.
-pub const HEADER_LIMIT: usize = 64 * 1024 * 1024;
+/// The keys of the fields of a raw plot's header that the kernel uses, as
+/// Python's `bytes.strip` leaves them: the plot's name, its flags and its
+/// counts.
+const NAME: &[u8] = b"Plotname";
+const FLAGS: &[u8] = b"Flags";
+const VARIABLES: &[u8] = b"No. Variables";
+const POINTS: &[u8] = b"No. Points";
+const KEYS: [&[u8]; 4] = [NAME, FLAGS, VARIABLES, POINTS];
+
+/// The longest of [`KEYS`].
+const KEY_MOST: usize = 13;
+
+/// Whether `byte` is whitespace that Python's `bytes.strip` strips within a
+/// line, whose `\n` and `\r` end it.
+fn space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\x0b' | b'\x0c')
+}
+
+/// What the kernel keeps of a binary raw plot's header, read a line at a
+/// time ([`read_header`]): the last value of each field that it uses, the
+/// plot's name, its flags and its counts, as a later line's field replaced
+/// an earlier one's in the Python's dict of them; and each variable's name
+/// and kind, of the lines that begin with a tab or a space. Of any other
+/// line, the title, the date, the command, a blank line or anything else,
+/// it keeps nothing, however long the line. So what it holds is in
+/// proportion to the variables that the header lists, as many as the plot's
+/// file can hold, which the plot needs anyway.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Header {
+    /// The last `Plotname`'s value, stripped.
+    name: Option<Vec<u8>>,
+    /// Whether the last `Flags`' value holds `complex`.
+    complex: bool,
+    /// The last `No. Variables`' and `No. Points`' values as Python's
+    /// `int` reads them; none where the field is missing or isn't one.
+    variables: Option<i128>,
+    points: Option<i128>,
+    /// The vector of each line that lists a variable, in order, of those
+    /// that it keeps (`kept_all`).
+    vectors: Vec<Vector>,
+    /// The lines that list a variable, each beginning with a tab or a space.
+    listed: u64,
+    /// Whether one of them had fewer than two words.
+    unnamed: bool,
+    /// Whether it kept the vector of every line that lists one: it keeps
+    /// none past what the header's `No. Variables` declared when the line
+    /// came, nor past what the file's length can hold, and none after one
+    /// that it didn't keep.
+    kept_all: bool,
+    /// The header's length in bytes, before its `Binary:\n`.
+    length: u64,
+}
+
+/// Where a line of a header is in the key of a field: as Python's `bytes.
+/// strip` reads the bytes before its first colon, without holding them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Key {
+    /// Before the key's first byte, past leading whitespace.
+    Lead,
+    /// In it: the bytes so far, and the whitespace since its last other
+    /// byte, none, one space, or other (more, or not a space).
+    Name([u8; KEY_MOST], usize, Gap),
+    /// Past the first colon, of a field that the kernel uses: which.
+    Used(usize),
+    /// Of no field that the kernel uses.
+    Unused,
+}
+
+/// Whitespace within a key since its last other byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gap {
+    None,
+    Space,
+    Other,
+}
+
+/// A line of a header as it is read: what it keeps of it.
+struct Line {
+    /// Its bytes so far.
+    length: u64,
+    /// Whether it lists a variable, its first byte a tab or a space.
+    variable: bool,
+    /// The whole line, where it lists a variable whose vector is kept.
+    kept: Option<Vec<u8>>,
+    /// Where it is in the key of a field.
+    key: Key,
+    /// The value of the field that the kernel uses, past its colon.
+    value: Vec<u8>,
+    /// Its last bytes, up to seven, for `Values:` and `Binary:`.
+    tail: [u8; 7],
+}
+
+impl Line {
+    fn new() -> Line {
+        Line {
+            length: 0,
+            variable: false,
+            kept: None,
+            key: Key::Lead,
+            value: Vec::new(),
+            tail: [0; 7],
+        }
+    }
+
+    /// Takes `byte`, not a line's end; `keep` says whether, where it is the
+    /// line's first and the line lists a variable, its vector is kept.
+    fn take(&mut self, byte: u8, keep: bool) {
+        if self.length == 0 {
+            self.variable = byte == b'\t' || byte == b' ';
+            if self.variable && keep {
+                self.kept = Some(Vec::new());
+            }
+        }
+        self.length += 1;
+        self.tail.copy_within(1.., 0);
+        self.tail[6] = byte;
+        if let Some(kept) = &mut self.kept {
+            kept.push(byte);
+        }
+        self.key = match self.key {
+            Key::Lead if space(byte) => Key::Lead,
+            Key::Lead if byte == b':' => Key::Unused,
+            Key::Lead => {
+                let mut bytes = [0; KEY_MOST];
+                bytes[0] = byte;
+                Key::Name(bytes, 1, Gap::None)
+            }
+            Key::Name(bytes, length, _) if byte == b':' => KEYS
+                .iter()
+                .position(|key| *key == &bytes[..length])
+                .map_or(Key::Unused, Key::Used),
+            Key::Name(bytes, length, gap) if space(byte) => {
+                let gap = match gap {
+                    Gap::None if byte == b' ' => Gap::Space,
+                    _ => Gap::Other,
+                };
+                Key::Name(bytes, length, gap)
+            }
+            Key::Name(mut bytes, mut length, gap) => {
+                // A key's inner whitespace is one space, as each of the
+                // keys' is, and it is no longer than the longest.
+                let room = KEY_MOST - length;
+                match gap {
+                    Gap::Other => Key::Unused,
+                    Gap::Space if room < 2 => Key::Unused,
+                    Gap::None if room < 1 => Key::Unused,
+                    _ => {
+                        if gap == Gap::Space {
+                            bytes[length] = b' ';
+                            length += 1;
+                        }
+                        bytes[length] = byte;
+                        Key::Name(bytes, length + 1, Gap::None)
+                    }
+                }
+            }
+            Key::Used(key) => {
+                self.value.push(byte);
+                Key::Used(key)
+            }
+            Key::Unused => Key::Unused,
+        };
+    }
+
+    /// Whether its last seven bytes are `word`'s.
+    fn ends_with(&self, word: &[u8]) -> bool {
+        self.length >= 7 && self.tail == word
+    }
+
+    /// Drops its last seven bytes, `Binary:`, which end the header and are
+    /// none of its lines'. None of them is a colon of a key that the kernel
+    /// uses, as no key ends with `Binary`.
+    fn drop_binary(&mut self) {
+        self.length -= 7;
+        if let Some(kept) = &mut self.kept {
+            kept.truncate(kept.len().saturating_sub(7));
+        }
+        if let Key::Used(_) = self.key {
+            self.value.truncate(self.value.len().saturating_sub(7));
+        }
+    }
+}
+
+impl Header {
+    /// How many vectors it keeps: the header's `No. Variables` so far, and
+    /// no more than the file's `length` holds of values, a value of 8 bytes
+    /// at least each, which a plot's payload must hold.
+    fn room(&self, length: u64) -> u64 {
+        let declared = self
+            .variables
+            .map_or(0, |count| u64::try_from(count).unwrap_or(0));
+        declared.min(length / 8)
+    }
+
+    /// Takes the line `line`, which has ended.
+    fn end(&mut self, line: &mut Line) {
+        if line.variable {
+            self.listed += 1;
+            match line.kept.take() {
+                Some(kept) => {
+                    let text = String::from_utf8_lossy(&kept);
+                    let words: Vec<&str> = text.split_whitespace().collect();
+                    match words.as_slice() {
+                        [_, name, rest @ ..] => self.vectors.push(Vector {
+                            name: name.to_ascii_lowercase(),
+                            kind: rest.first().copied().unwrap_or("").to_string(),
+                        }),
+                        _ => self.unnamed = true,
+                    }
+                }
+                None => self.kept_all = false,
+            }
+        }
+        if let Key::Used(key) = line.key {
+            let value = strip(&line.value);
+            match KEYS[key] {
+                NAME => self.name = Some(value.to_vec()),
+                FLAGS => self.complex = value.windows(7).any(|window| window == b"complex"),
+                VARIABLES => self.variables = python_int(value),
+                _ => self.points = python_int(value),
+            }
+        }
+        *line = Line::new();
+    }
+
+    /// The plot that it describes, as the Python kernel checked a header,
+    /// and its points, of a plot whose values are `payload` bytes and whose
+    /// name begins with `prefix` in lower case: its name, its flags, and its
+    /// vectors, each of a line that begins with a tab or a space, its name
+    /// the line's second word in lower case and its kind its third, as
+    /// ngspice writes them ("\t0\tv(out)\tvoltage", the kind maybe followed
+    /// by "dims=1" or "grid=3"), as `raw_plot` reads them.
+    pub fn plot(self, payload: u64, prefix: &str) -> Result<(Plot, usize), String> {
+        let invalid = || "invalid raw plot header".to_string();
+        let count = self.variables.ok_or_else(invalid)?;
+        let points = self.points.ok_or_else(invalid)?;
+        let name = self
+            .name
+            .filter(|value| value.is_ascii())
+            .map(|value| String::from_utf8_lossy(&value).into_owned())
+            .ok_or_else(invalid)?;
+        if !name.to_ascii_lowercase().starts_with(prefix) || count < 1 || points < 1 {
+            return Err(format!(
+                "expected {}, received {}",
+                python_repr(prefix),
+                python_repr(&name)
+            ));
+        }
+        let width: u128 = if self.complex { 16 } else { 8 };
+        let length = (count as u128)
+            .checked_mul(points as u128)
+            .and_then(|values| values.checked_mul(width));
+        if length != Some(u128::from(payload)) {
+            return Err("raw plot has an invalid binary payload length".to_string());
+        }
+        // A header that lists its variables before it declares how many,
+        // or declares fewer and then more, which no plot of ngspice's does,
+        // is refused as one that lists another count than it declares, as
+        // the vectors past what it had declared weren't kept.
+        if i128::from(self.listed) != count || !self.kept_all {
+            return Err("raw plot has an invalid variable count".to_string());
+        }
+        if self.unnamed {
+            return Err("raw plot has an invalid variable line".to_string());
+        }
+        // The payload's length, which a file holds, bounds the points.
+        let points = usize::try_from(points).map_err(|_| invalid())?;
+        Ok((
+            Plot {
+                name,
+                complex: self.complex,
+                vectors: self.vectors,
+            },
+            points,
+        ))
+    }
+}
 
 /// A raw plot's header, the bytes before its first `Binary:\n`, read from
-/// `input` a line at a time, which it leaves at the plot's first value; none
-/// where the file has no `Binary:\n`, as ngspice's text plots haven't, or
-/// none before a line longer than [`HEADER_LINE_LIMIT`] or a header longer
-/// than [`HEADER_LIMIT`], which no binary plot of ngspice's has: so that
-/// what it holds of a file that isn't a binary plot, a text plot of any
-/// length or a line without end, is bounded, and it reads no further.
-fn read_header(input: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
-    let mut header = Vec::new();
+/// `input` a byte at a time, of at most `length` bytes, the file's, which it
+/// leaves at the plot's first value; read as Python's `bytes.splitlines`
+/// splits it into lines, at `\n`, `\r\n` and `\r`, with no line after a
+/// last separator, and keeping only what it uses of each ([`Header`]).
+/// None where the file has no `Binary:\n`, as ngspice's text plots haven't,
+/// which it knows of a plot written as text at its `Values:` line and of
+/// any other file at its end, having kept nothing of what it read past.
+fn read_header(input: &mut impl BufRead, length: u64) -> io::Result<Option<Header>> {
+    let mut header = Header {
+        kept_all: true,
+        ..Header::default()
+    };
+    let mut line = Line::new();
+    // Whether the last byte was a `\r`, whose `\n` ends no other line.
+    let mut returned = false;
+    let mut read: u64 = 0;
     loop {
-        // A line, of at most the limit and its newline: one that doesn't
-        // end by then is longer than the limit.
-        let read = input
-            .by_ref()
-            .take(HEADER_LINE_LIMIT as u64 + 1)
-            .read_until(b'\n', &mut header)?;
-        // A line without its newline is longer than the limit, or the
-        // file's last: no `Binary:\n` follows either.
-        if read == 0 || !header.ends_with(b"\n") || header.len() > HEADER_LIMIT {
+        let buffer = input.fill_buf()?;
+        let left = usize::try_from(length - read).unwrap_or(usize::MAX);
+        let available = &buffer[..buffer.len().min(left)];
+        if available.is_empty() {
             return Ok(None);
         }
-        // `Binary:\n` ends at a newline, so its first occurrence is where
-        // the header first ends with it after a line is read.
-        if header.ends_with(BINARY) {
-            header.truncate(header.len() - BINARY.len());
-            return Ok(Some(header));
+        for (at, &byte) in available.iter().enumerate() {
+            let was_returned = std::mem::replace(&mut returned, false);
+            match byte {
+                b'\n' if was_returned => {}
+                // `Binary:\n` ends at a newline, so its first occurrence
+                // ends the line in which it is first read.
+                b'\n' if line.ends_with(b"Binary:") => {
+                    line.drop_binary();
+                    if line.length > 0 {
+                        header.end(&mut line);
+                    }
+                    header.length = read + at as u64 + 1 - BINARY.len() as u64;
+                    input.consume(at + 1);
+                    return Ok(Some(header));
+                }
+                b'\n' | b'\r' => {
+                    if line.length == VALUES.len() as u64 && line.ends_with(VALUES) {
+                        return Ok(None);
+                    }
+                    header.end(&mut line);
+                    returned = byte == b'\r';
+                }
+                _ => {
+                    let keep = header.kept_all && header.listed < header.room(length);
+                    line.take(byte, keep);
+                }
+            }
         }
+        let taken = available.len();
+        input.consume(taken);
+        read += taken as u64;
     }
 }
 
-/// The plot that a binary raw plot's `header` describes, as the Python
-/// kernel checked it, and its points, of a plot whose values are `payload`
-/// bytes and whose name begins with `prefix` in lower case: its name, its
-/// flags, and its vectors, each of a line of the header that begins with a
-/// tab or a space, its name the line's second word in lower case and its
-/// kind its third, as ngspice writes them ("\t0\tv(out)\tvoltage", the kind
-/// maybe followed by "dims=1" or "grid=3"), as `raw_plot` reads them. A
-/// later line's field replaces an earlier one's, as in a Python dict.
-pub fn plot_header(header: &[u8], payload: u64, prefix: &str) -> Result<(Plot, usize), String> {
-    let lines = byte_lines(header);
-    let mut fields: HashMap<&[u8], &[u8]> = HashMap::new();
-    for line in &lines {
-        if let Some(colon) = line.iter().position(|&byte| byte == b':') {
-            fields.insert(strip(&line[..colon]), strip(&line[colon + 1..]));
-        }
-    }
-    let invalid = || "invalid raw plot header".to_string();
-    let number = |key: &[u8]| fields.get(key).and_then(|value| python_int(value));
-    let count = number(b"No. Variables").ok_or_else(invalid)?;
-    let points = number(b"No. Points").ok_or_else(invalid)?;
-    let name = fields
-        .get(b"Plotname".as_slice())
-        .filter(|value| value.is_ascii())
-        .map(|value| String::from_utf8_lossy(value).into_owned())
-        .ok_or_else(invalid)?;
-    if !name.to_ascii_lowercase().starts_with(prefix) || count < 1 || points < 1 {
-        return Err(format!(
-            "expected {}, received {}",
-            python_repr(prefix),
-            python_repr(&name)
-        ));
-    }
-    let flags = fields.get(b"Flags".as_slice()).copied().unwrap_or(b"");
-    let complex = flags.windows(7).any(|window| window == b"complex");
-    let width: u128 = if complex { 16 } else { 8 };
-    let length = (count as u128)
-        .checked_mul(points as u128)
-        .and_then(|values| values.checked_mul(width));
-    if length != Some(u128::from(payload)) {
-        return Err("raw plot has an invalid binary payload length".to_string());
-    }
-    let variables: Vec<&[u8]> = lines
-        .into_iter()
-        .filter(|line| line.starts_with(b"\t") || line.starts_with(b" "))
-        .collect();
-    if variables.len() as i128 != count {
-        return Err("raw plot has an invalid variable count".to_string());
-    }
-    let mut vectors = Vec::with_capacity(variables.len());
-    for line in variables {
-        let line = String::from_utf8_lossy(line);
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let [_, name, rest @ ..] = words.as_slice() else {
-            return Err("raw plot has an invalid variable line".to_string());
-        };
-        vectors.push(Vector {
-            name: name.to_ascii_lowercase(),
-            kind: rest.first().copied().unwrap_or("").to_string(),
-        });
-    }
-    // The payload's length, which a file holds, bounds the points.
-    let points = usize::try_from(points).map_err(|_| invalid())?;
-    Ok((
-        Plot {
-            name,
-            complex,
-            vectors,
-        },
-        points,
-    ))
+/// The header of a binary raw plot `data`, read as [`read_header`] reads a
+/// file's; none where it has no `Binary:\n`.
+pub fn parsed_header(data: &[u8]) -> Option<Header> {
+    let mut input = data;
+    read_header(&mut input, data.len() as u64).unwrap_or(None)
 }
 
-/// Checks the binary raw plot at `path` (`plot_header`), whose name begins
-/// with `prefix`, and writes its Arrow file at `staged`, which becomes
-/// `target` ([`Staged`]), a batch of its points at a time
-/// (`waveforms_write::write_points`), holding its header, the batch that it
-/// reads and the batch that it writes. A plot that doesn't check fails the
-/// session, in the Python kernel's words; what the file system fails to
-/// give or take is the kernel's, in words that name `target`.
-fn convert(path: &Path, prefix: &str, staged: &Path, target: &Path) -> Result<(), PlotError> {
+/// Checks the binary raw plot at `path` (`Header::plot`), whose name begins
+/// with `prefix`, and writes its Arrow file at `written`, the file `target`
+/// of the session's directory as the kernel writes it ([`Session`]), a batch
+/// of its points at a time (`waveforms_write::write_points`), holding what
+/// it keeps of its header, the batch that it reads and the batch that it
+/// writes. A plot that doesn't check fails the session, in the Python
+/// kernel's words; what the file system fails to give or take is the
+/// kernel's, in words that name `target`.
+fn convert(path: &Path, prefix: &str, written: &Path, target: &Path) -> Result<(), PlotError> {
     let file = File::open(path).map_err(PlotError::Io)?;
     let length = file.metadata().map_err(PlotError::Io)?.len();
     let mut input = BufReader::new(file);
-    let header = read_header(&mut input)
+    let header = read_header(&mut input, length)
         .map_err(PlotError::Io)?
         .ok_or_else(|| PlotError::Failed("ngspice did not write a binary raw plot".to_string()))?;
-    let payload = length.saturating_sub(header.len() as u64 + BINARY.len() as u64);
-    let (plot, points) = plot_header(&header, payload, prefix).map_err(PlotError::Failed)?;
-    let output = File::create(staged).map_err(|cause| {
+    let payload = length.saturating_sub(header.length + BINARY.len() as u64);
+    let (plot, points) = header.plot(payload, prefix).map_err(PlotError::Failed)?;
+    let output = File::create(written).map_err(|cause| {
         PlotError::Io(io::Error::new(
             cause.kind(),
             format!("can't write {}: {cause}", target.display()),
@@ -417,58 +616,106 @@ enum PlotError {
     Io(io::Error),
 }
 
-/// A session's files as the kernel writes them: each under a name of its
-/// own beside its final one ([`Staged::stage`]), hidden and of this process,
-/// and, once every one is written, renamed into place in the order staged,
-/// the session's protobuf last ([`Staged::publish`]). Where the session
-/// fails before then, dropping it removes the files that it staged and
-/// nothing else, so that a session's files that an earlier run wrote in
-/// the same directory stay as they were.
+/// A session's directory as the kernel writes it: a directory of its own
+/// beside the session's, under a short name of this process's that holds
+/// no output's name, `.<pid>-<n>.writing`, which holds each of the
+/// session's files under its final name, and which it renames to the
+/// session's directory once every one is written ([`Session::publish`]).
+/// Where the session fails before then, dropping it removes that directory
+/// and nothing else.
 ///
-/// What a reader of a session's directory may assume: each file in it is
-/// whole, of this run or of an earlier one; and a `session.binpb` there was
-/// renamed into place after every plot of its run, so that each plot that
-/// it names is there, whole. A run that fails leaves the directory as it
-/// found it, but for plots that its renames replaced before one of them
-/// failed (where the file system fails as it publishes), each a whole file
-/// of the same request's plot.
-struct Staged(Vec<(PathBuf, PathBuf)>);
+/// What a reader may assume: a session's directory under its final name
+/// holds exactly one run's whole outputs, its plots' Arrow files and its
+/// protobuf. A run that fails or is stopped leaves it absent or as it was,
+/// never mixed; a reader that finds none has no result. A solver action,
+/// whose paths are mapped, runs in a sandbox, whose directories Bazel
+/// discards; a run stopped before its rename outside one leaves its
+/// directory under its own name, which no solver's template declares and
+/// which the removal of stale results (ledare/spec/stale_results) removes
+/// as an entry of no current request.
+struct Session {
+    /// The session's directory.
+    target: PathBuf,
+    /// The directory that it writes, beside it.
+    written: PathBuf,
+    /// Whether it published `written`.
+    published: bool,
+}
 
-impl Staged {
-    /// The name, beside `target`, at which it writes `target` until it
-    /// publishes it.
-    fn stage(&mut self, target: &Path) -> PathBuf {
-        let name = target
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let staged = target.with_file_name(format!(".{name}.{}.partial", std::process::id()));
-        self.0.push((staged.clone(), target.to_path_buf()));
-        staged
+/// The number of the next directory that this process names beside a
+/// session's.
+static NAMED: AtomicU64 = AtomicU64::new(0);
+
+impl Session {
+    /// A directory beside `target`, the session's, of this process's own,
+    /// named `.<pid>-<n>.<what>`.
+    fn beside(target: &Path, what: &str) -> PathBuf {
+        let n = NAMED.fetch_add(1, Ordering::Relaxed);
+        target.with_file_name(format!(".{}-{n}.{what}", std::process::id()))
     }
 
-    /// Renames each staged file into place, in the order staged; where a
-    /// rename fails, the files that it hasn't renamed stay its own, which
-    /// dropping it removes.
+    /// The session whose directory is `target`, written beside it.
+    fn create(target: &Path) -> Result<Session, Error> {
+        let written = Session::beside(target, "writing");
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&written)
+            .map_err(|cause| Error::Io(format!("can't write {}: {cause}", target.display())))?;
+        Ok(Session {
+            target: target.to_path_buf(),
+            written,
+            published: false,
+        })
+    }
+
+    /// The path at which it writes the file `name` of the session.
+    fn file(&self, name: &OsStr) -> PathBuf {
+        self.written.join(name)
+    }
+
+    /// Renames the directory that it wrote to the session's: over an empty
+    /// one, as Bazel makes the parent of an action's outputs, at once; over
+    /// one of an earlier run's files, as an in-process caller's retry finds
+    /// it, by setting that one aside under another name of its own, renaming
+    /// its own in, and then removing the one set aside, or, where its own
+    /// doesn't get in, renaming that one back. Its own takes the mode of the
+    /// one that it replaces, or a directory's usual one.
     fn publish(mut self) -> Result<(), Error> {
-        while !self.0.is_empty() {
-            let (staged, target) = self.0.remove(0);
-            if let Err(cause) = fs::rename(&staged, &target) {
-                let _ = fs::remove_file(&staged);
-                return Err(Error::Io(format!(
-                    "can't write {}: {cause}",
-                    target.display()
-                )));
+        let io =
+            |cause: io::Error| Error::Io(format!("can't write {}: {cause}", self.target.display()));
+        let mode = fs::metadata(&self.target).map_or(0o755, |found| found.permissions().mode());
+        fs::set_permissions(&self.written, fs::Permissions::from_mode(mode)).map_err(io)?;
+        match fs::rename(&self.written, &self.target) {
+            Ok(()) => {
+                self.published = true;
+                return Ok(());
             }
+            Err(cause)
+                if matches!(
+                    cause.kind(),
+                    io::ErrorKind::DirectoryNotEmpty | io::ErrorKind::AlreadyExists
+                ) => {}
+            Err(cause) => return Err(io(cause)),
         }
+        let aside = Session::beside(&self.target, "replaced");
+        fs::rename(&self.target, &aside).map_err(io)?;
+        if let Err(cause) = fs::rename(&self.written, &self.target) {
+            let _ = fs::rename(&aside, &self.target);
+            return Err(io(cause));
+        }
+        self.published = true;
+        // What it can't remove of the one set aside is an entry of no
+        // current request, which the removal of stale results removes.
+        let _ = fs::remove_dir_all(&aside);
         Ok(())
     }
 }
 
-impl Drop for Staged {
-    /// Removes what it staged and didn't publish.
+impl Drop for Session {
+    /// Removes the directory that it wrote, where it didn't publish it.
     fn drop(&mut self) {
-        for (staged, _) in self.0.drain(..) {
-            let _ = fs::remove_file(staged);
+        if !self.published {
+            let _ = fs::remove_dir_all(&self.written);
         }
     }
 }
@@ -483,10 +730,26 @@ pub struct Files {
 }
 
 impl Files {
+    /// The session's directory, its protobuf's, which the kernel replaces
+    /// with the one that it writes ([`Session`]).
+    fn directory(&self) -> &Path {
+        self.session.parent().unwrap_or(Path::new(""))
+    }
+
     /// The files of the request's plots, by their outputs' names, where
     /// `self.plots` are those of the request's plot outputs, `plots`, each
-    /// once, every one in the session's directory, and no other.
+    /// once, every one in the session's directory, and no other; and the
+    /// session's directory is one of its own, named.
     fn of(&self, plots: &[&str]) -> Result<HashMap<String, PathBuf>, Error> {
+        if !matches!(
+            self.directory().components().next_back(),
+            Some(Component::Normal(_))
+        ) {
+            return Err(Error::Usage(format!(
+                "{} isn't in a session's directory of its own",
+                self.session.display()
+            )));
+        }
         let directory = self.session.parent();
         let mut given: HashMap<String, PathBuf> = HashMap::new();
         for path in &self.plots {
@@ -800,13 +1063,12 @@ fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
 }
 
 /// Simulates `request` with the models in `model_root`, and writes its
-/// session's files where `files` says: each plot output's Arrow file, its
-/// raw plot checked (`plot_header`), a batch of its points at a time
-/// (`convert`), and then the protobuf of its digest and its text outputs,
-/// each under a name of its own, and only when every one is written renames
-/// them into place, the protobuf last ([`Staged`]): so that a session's
-/// protobuf is there only where its plots are, and a session that fails
-/// leaves what the directory held as it was.
+/// session's directory where `files` says: each plot output's Arrow file,
+/// its raw plot checked (`Header::plot`), a batch of its points at a time
+/// (`convert`), and the protobuf of its digest and its text outputs, in a
+/// directory of its own beside the session's, which it renames to the
+/// session's once every one is written ([`Session`]): so that the session's
+/// directory holds one run's whole outputs, or is left absent or as it was.
 pub fn execute(
     request: &SessionRequest,
     model_root: &Path,
@@ -889,24 +1151,25 @@ pub fn execute(
     if let Some(line) = reported_error(&written) {
         return failed(format!("ngspice reported an error: {line}\n{log}"));
     }
-    let mut staged = Staged(Vec::new());
-    let result = outputs(request, directory, &targets, &log, &mut staged)?;
-    fs::write(staged.stage(&files.session), result.encode_to_vec())
+    let session = Session::create(files.directory())?;
+    let result = outputs(request, directory, &targets, &log, &session)?;
+    let protobuf = files.session.file_name().unwrap_or(OsStr::new(SESSION));
+    fs::write(session.file(protobuf), result.encode_to_vec())
         .map_err(|cause| Error::Io(format!("can't write {}: {cause}", files.session.display())))?;
-    staged.publish()
+    session.publish()
 }
 
 /// The session's protobuf of `request`'s outputs in `directory`, where
 /// ngspice wrote them, in the request's order: each text output's bytes,
-/// where they are UTF-8, and each plot's Arrow file written, staged, for
-/// its target in `targets` (`staged`); or why the session fails, `log` the
-/// end of what ngspice printed.
+/// where they are UTF-8, and each plot's Arrow file, of its target in
+/// `targets`, written in the directory that `session` writes; or why the
+/// session fails, `log` the end of what ngspice printed.
 fn outputs(
     request: &SessionRequest,
     directory: &Path,
     targets: &HashMap<String, PathBuf>,
     log: &str,
-    staged: &mut Staged,
+    session: &Session,
 ) -> Result<SessionResult, Error> {
     let mut result = SessionResult {
         request_digest: digest(request),
@@ -930,8 +1193,8 @@ fn outputs(
             continue;
         }
         let target = &targets[&output.name];
-        let at = staged.stage(target);
-        convert(&path, &output.plot_prefix, &at, target).map_err(|error| match error {
+        let written = session.file(target.file_name().unwrap_or_default());
+        convert(&path, &output.plot_prefix, &written, target).map_err(|error| match error {
             PlotError::Failed(error) => Error::Failed(format!("{}: {error}\n{log}", output.name)),
             PlotError::Io(cause) => io(cause),
         })?;

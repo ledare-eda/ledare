@@ -178,6 +178,19 @@ class SessionCacheTest(unittest.TestCase):
             self.simulate(second)
             self.assertEqual(len(self.calls), 4)
 
+    def test_a_kept_result_that_lacks_a_plot_is_simulated_again(self) -> None:
+        # A hit whose copy lacks one of the request's plots is no hit: the
+        # asker's directory is left empty, and the session simulated.
+        session_cache.share(self.directory)
+        first = _request("* a\n")
+        once = self.simulate(first)
+        (path,) = self.kept()
+        (path / "0_0.arrow").unlink()
+        again = self.simulate(first)
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(sorted(again), sorted(once))
+        self.assertNotEqual(again["0_0.arrow"], once["0_0.arrow"])
+
     def test_an_evicted_result_leaves_its_key_whole_before_it_is_removed(
         self,
     ) -> None:

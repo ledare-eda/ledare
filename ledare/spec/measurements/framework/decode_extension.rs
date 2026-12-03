@@ -7,6 +7,14 @@
 //! (`spec_decode::lookup::probed`) to standalone Python callers
 //! (`data_run.py`, `measured.py`, and tests), without pulling `spec_runner`
 //! into the measurement types' own programs.
+//!
+//! It is private to the framework: `simulation_result` reads the plots of
+//! the session's directory that it is given through maps of their files,
+//! which is sound only while no other writer changes them, a promise that
+//! Python can't make as Rust's `unsafe` does. Its one caller, decode.py,
+//! gives it a directory that the framework itself made and owns, or its
+//! own private copy of the files that it reads of any other path
+//! (decode.py's account).
 
 #[pyo3::pymodule]
 mod _decode {

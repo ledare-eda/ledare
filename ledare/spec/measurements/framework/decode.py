@@ -4,10 +4,21 @@
 """Standalone Python interface to the runner's Rust decoder of a session's
 files, fixture-view builder and probe walk (`ledare/spec/runner/results.rs`
 and `lookup.rs`), used by `data_run.answered_alone`, `measured.py`, and tests
-without pulling the decoder into measurement types' own programs."""
+without pulling the decoder into measurement types' own programs.
+
+The decoder reads a plot through a map of its file, which is sound only
+while no other writer changes the file, a promise that Python can't make
+of a path as Rust's `unsafe` does. So the rule is this module's: the
+binding that takes a session's directory (`_decode.simulation_result`) is
+private to the framework, and it is given a directory that the framework
+itself made and owns (`_Owned`, made by `_owned`, which sessions.py and
+testing.py give the kernel), or a private copy of the files that it reads
+of any other path, which `simulation_result`, the function that the
+framework offers its callers, makes of a path that it didn't create."""
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 from collections.abc import Iterator, Sequence
@@ -20,6 +31,7 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
+from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
@@ -63,28 +75,33 @@ def packed_bound_probes(packed: protocol_pb2.Packed) -> list[str]:
 
 
 @dataclass(frozen=True)
-class Owned:
-    """A directory that the framework itself created and owns, which nothing
-    else writes, made only by `owned`: the decoder reads a session's files
-    there in place, through maps of its plots' files."""
+class _Owned:
+    """Private to the framework: a directory that the framework itself made
+    and owns, which nothing else writes, made only by `_owned`; the decoder
+    reads a session's files there in place, through maps of its plots'
+    files."""
 
     path: Path
 
 
 @contextmanager
-def owned(prefix: str = "ledare-session-") -> Iterator[Owned]:
-    """A new directory of this process's own (`tempfile.mkdtemp`, mode
-    0700), for a session's files that the kernel writes and the decoder
-    reads in place, removed as the context ends. Its caller writes nothing
-    there but the kernel's session, and keeps it as it is until it is
-    decoded."""
+def _owned(prefix: str = "ledare-session-") -> Iterator[_Owned]:
+    """Private to the framework (sessions.py, testing.py): a new, empty
+    directory inside a directory of this process's own (`tempfile.mkdtemp`,
+    mode 0700), as Bazel gives a solver action the parent of its outputs,
+    for the session that the kernel writes there, beside which it writes it
+    first, and that the decoder reads in place; removed as the context
+    ends. Its caller writes nothing there but through `kernel.execute`, and
+    keeps it as it is until it is decoded."""
     with tempfile.TemporaryDirectory(prefix=prefix) as temporary:
-        yield Owned(Path(temporary))
+        session = Path(temporary) / "session"
+        session.mkdir()
+        yield _Owned(session)
 
 
 def simulation_result(
     session: preparation_pb2.PreparedSession,
-    result: Owned | Path,
+    result: _Owned | Path,
     fixture: compile_pb2.Fixture,
     pdk: pdk_pb2.Pdk | None = None,
     probes: Sequence[str] = (),
@@ -98,15 +115,48 @@ def simulation_result(
 
     The decoder maps the plots' files that it reads, which another writer
     mustn't change while it does: a directory that the framework owns
-    (`Owned`) is read in place, and any other is copied first into one of
-    this call's own, so that no file that another writer may change is
-    mapped."""
-    if isinstance(result, Owned):
+    (`_Owned`) is read in place; of any other, the files that it reads, the
+    session's protobuf and the plot of each analysis that `session` plans,
+    are copied first into a directory of this call's own (`_copied`), so
+    that no file that another writer may change is mapped."""
+    if isinstance(result, _Owned):
         return _decoded(session, result.path, fixture, pdk, probes)
-    with owned("ledare-decode-") as private:
-        copied = private.path / "session"
-        shutil.copytree(result, copied)
-        return _decoded(session, copied, fixture, pdk, probes)
+    with _owned("ledare-decode-") as private:
+        _copied(session, result, private.path)
+        return _decoded(session, private.path, fixture, pdk, probes)
+
+
+def _copied(
+    session: preparation_pb2.PreparedSession, result: Path, directory: Path
+) -> None:
+    """Copies into `directory`, which it makes, the files of the session's
+    directory `result` that the decoder reads of `session`'s analyses: the
+    session's protobuf and each analysis's plot. A file that isn't there is
+    left for the decoder to say so, as of `result` itself; one that the
+    filesystem won't give raises `ProtocolError` in the words that the
+    decoder gave of it read in place, its path and the system's error, as
+    Rust writes one."""
+    directory.mkdir(exist_ok=True)
+    plots = [
+        kernel.plot_file(f"{session.seed}_{index}.raw")
+        for index in range(len(session.plot_prefixes))
+    ]
+    for name in [kernel.SESSION, *plots]:
+        source = result / name
+        try:
+            shutil.copyfile(source, directory / name)
+        except FileNotFoundError:
+            if name == kernel.SESSION:
+                raise ProtocolError(_unread(source, 2)) from None
+        except OSError as error:
+            raise ProtocolError(_unread(source, error.errno or 0)) from None
+
+
+def _unread(path: Path, number: int) -> str:
+    """The decoder's words of a file at `path` that the filesystem won't
+    give with the error `number`: the path and the error as Rust's
+    `io::Error` writes one of the system's."""
+    return f"{path}: {os.strerror(number)} (os error {number})"
 
 
 def _decoded(

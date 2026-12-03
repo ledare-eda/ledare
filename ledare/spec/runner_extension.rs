@@ -12,6 +12,15 @@
 //! error is a `ValueError` with the crate's words, each reason on a line of
 //! its own. The crate is the sweep's alone: no check's program imports it,
 //! so that an edit of it reruns no check.
+//!
+//! It is private to the framework. Its functions that take a pool's
+//! results' directories read sessions' plots through maps of their files,
+//! which is sound only while no other writer changes them, a promise that
+//! Python can't make as Rust's `unsafe` does: so their callers in the
+//! framework give only directories that the framework itself made and
+//! keeps as they are while they run (data_run.py's `run`, of the pool that
+//! ledare/spec/stages.py made), and `stage_result` maps nothing, giving the
+//! plots' paths.
 
 #[pyo3::pymodule]
 mod _runner {

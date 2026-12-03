@@ -47,6 +47,15 @@ What it doesn't do:
   before and after.
 - It leaves the directories of stages that a pool no longer has: the
   solver target's in the configuration of a round that no pool has.
+- It removes the directory that a kernel writes beside a session's before
+  it renames it in (ledare/sim/solver, `Session`), as an entry of no current
+  request. A solver action's paths are mapped (`--experimental_output_paths`
+  in .bazelrc), which Bazel runs only in a sandbox or remotely, so that
+  directory is written in the sandbox and never reaches these directories.
+  A build that runs solver actions without one (path mapping off and a local
+  strategy) leaves it where a kernel is stopped before its rename, which
+  this removes, and this can remove one that a running kernel writes, which
+  fails that action as the machine's (the kernel exits 4).
 - It runs on this machine, outside the sandbox, in an execution group of
   this machine's platform, so a build whose strategies allow neither
   (`--spawn_strategy=sandboxed`, or remote alone) fails to run it;

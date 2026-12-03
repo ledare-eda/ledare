@@ -129,8 +129,11 @@ def execute(
     directory: Path,
 ) -> session_pb2.SessionResult:
     """Simulates `request` with the models in `model_root` into
-    `directory`, its caller's, which exists and which it keeps until it has
-    read what it needs of the session's files (`files`): the kernel runs
+    `directory`, its caller's, which it keeps until it has read what it
+    needs of the session's files (`files`), and which nothing else writes:
+    the kernel writes the session in a directory beside it and renames that
+    one to `directory`, replacing it, so that `directory` holds one run's
+    whole session, or is left as it was where the session fails. It runs
     `ngspice` in `environment` and a directory of the session's own, its
     HOME, which it removes as it returns, and, given a `timeout` in seconds,
     kills it past that and raises SimulationTimeout; it raises

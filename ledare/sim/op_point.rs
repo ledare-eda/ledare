@@ -57,8 +57,14 @@ fn first_value(plot: &Waveforms, name: &str) -> Result<Option<f64>, OpError> {
 
 /// The operating point's plot: each vector's value by its name, as ngspice
 /// writes it in lower case, `v(out)`, `v(xdut.tail)`, `i(vvdd)`, the first
-/// vector's of a name that the plot repeats.
-pub fn op_plot(plot: &Waveforms) -> Result<Captured<BTreeMap<String, f64>>, OpError> {
+/// vector's of a name that the plot repeats. None where its file holds no
+/// plot, of no bytes, refused as a raw file of no plot was.
+pub fn op_plot(plot: Option<&Waveforms>) -> Result<Captured<BTreeMap<String, f64>>, OpError> {
+    let Some(plot) = plot else {
+        return Err(OpError(
+            "0 plots, where an operating point is one".to_string(),
+        ));
+    };
     if plot.points() != 1 {
         return Err(OpError(format!(
             "{} points, where an operating point is one",
@@ -215,8 +221,12 @@ impl NoiseTotals {
 /// `v(inoise_total)`, a MOSFET's `v(onoise_total.<device>)` with `.id`
 /// and `.1overf`, and a resistor's or a diode's
 /// `v(onoise_total_<device>)`; of a name that the plot repeats, its first
-/// vector's.
-pub fn noise_totals(plot: &Waveforms) -> Result<NoiseTotals, OpError> {
+/// vector's. None where its file holds no plot, of no bytes, refused as a
+/// raw file of no plot was.
+pub fn noise_totals(plot: Option<&Waveforms>) -> Result<NoiseTotals, OpError> {
+    let Some(plot) = plot else {
+        return Err(OpError("0 plots, where the totals are one".to_string()));
+    };
     let value = |name: &str| first_value(plot, name);
     let output = value("v(onoise_total)")?.ok_or_else(|| OpError("no v(onoise_total)".into()))?;
     let input = value("v(inoise_total)")?.ok_or_else(|| OpError("no v(inoise_total)".into()))?;

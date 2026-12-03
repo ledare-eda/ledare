@@ -144,33 +144,42 @@ impl Measuring for Channels<'_> {
 
 /// The planner of the hot carrier check's pool of channels, on `argv`, its
 /// arguments after its name (hot_carriers_plan.py's `main`).
-pub fn main(argv: &[String]) -> std::process::ExitCode {
+///
+/// # Safety
+///
+/// No file under the results' directories that `argv` names may be
+/// modified or truncated while this runs, as it reads plots through maps of
+/// their files (`spec_decode::results`'s account).
+pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
     main_of("hot_carriers_plan", argv, |argv| {
         let run = Planning::parse(argv, "pool-answers", 1)?;
-        Ok(planned(
-            &run,
-            Kind::CHANNELS,
-            // Its measurements keep no state: each simulates once.
-            "",
-            |given| {
-                let measured = Channels {
-                    hooks: given.boxed_hooks()?,
-                    dut: &given.circuit,
-                };
-                // Its limits only where the block has a spec, what doesn't
-                // read of them a ValueError that plans nothing, as the
-                // Python caught it.
-                let found = conditions(given, measured.hooks.as_deref(), || given.tech())?;
-                let catalog = pooled(
-                    measured.hooks.as_deref(),
-                    &given.circuit,
-                    &found,
-                    &given.pdk,
-                );
-                Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
-            },
-            EXCEEDED,
-        ))
+        // SAFETY: this function's own contract, of `run`'s results.
+        Ok(unsafe {
+            planned(
+                &run,
+                Kind::CHANNELS,
+                // Its measurements keep no state: each simulates once.
+                "",
+                |given| {
+                    let measured = Channels {
+                        hooks: given.boxed_hooks()?,
+                        dut: &given.circuit,
+                    };
+                    // Its limits only where the block has a spec, what doesn't
+                    // read of them a ValueError that plans nothing, as the
+                    // Python caught it.
+                    let found = conditions(given, measured.hooks.as_deref(), || given.tech())?;
+                    let catalog = pooled(
+                        measured.hooks.as_deref(),
+                        &given.circuit,
+                        &found,
+                        &given.pdk,
+                    );
+                    Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
+                },
+                EXCEEDED,
+            )
+        })
     })
 }
 

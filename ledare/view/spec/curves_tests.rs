@@ -143,7 +143,8 @@ fn a_calls_plots_are_its_sessions_outputs_its_own_of_a_session_of_several() {
         compile_inputs: Vec::new(),
     };
     let calls = vec![call("t", 0, "m"), call("t", 1, "m"), call("t", 2, "m")];
-    let found = read(&pool, &calls, &BTreeSet::new(), usize::MAX);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
     assert_eq!(found.note, "");
     assert_eq!(found.calls.len(), 3);
     let last = |c: usize| {
@@ -172,7 +173,8 @@ fn a_calls_plots_are_its_sessions_outputs_its_own_of_a_session_of_several() {
     // The three share one abscissa.
     assert_eq!(found.axes.len(), 1);
     // A call that the plan doesn't hold says so.
-    let missing = read(&pool, &[call("t", 9, "m")], &BTreeSet::new(), usize::MAX);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let missing = unsafe { read(&pool, &[call("t", 9, "m")], &BTreeSet::new(), usize::MAX) };
     assert_eq!(missing.calls[0].error, "the pool's plan has no such call");
 }
 
@@ -202,15 +204,18 @@ fn past_the_budget_only_the_kept_conditions_keep_curves() {
     let first = BTreeSet::from([call("t", 3, "m"), call("t", 7, "m")]);
     // Every curve within a budget that holds them all, as the view's
     // own does a check of 40 conditions' transients.
-    let all = read(&pool, &calls, &first, usize::MAX);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let all = unsafe { read(&pool, &calls, &first, usize::MAX) };
     assert_eq!(all.calls.len(), 40);
     assert!(all.calls.iter().all(|c| !c.analyses.is_empty()));
-    let within = read(&pool, &calls, &first, crate::curves::BUDGET);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let within = unsafe { read(&pool, &calls, &first, crate::curves::BUDGET) };
     assert!(!within.budgeted && within.calls.len() == 40 && within.dropped.is_empty());
     assert_eq!(crate::curves::BUDGET, 2 * 1024 * 1024);
     // A threshold of about ten calls' curves: the first two alone, why, and
     // the exact 38 trimmed calls in `dropped`.
-    let some = read(&pool, &calls, &first, 10 * 1800);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let some = unsafe { read(&pool, &calls, &first, 10 * 1800) };
     let kept: Vec<u32> = some.calls.iter().map(|c| c.condition).collect();
     assert_eq!(kept, vec![3, 7]);
     assert!(some.budgeted);
@@ -362,7 +367,8 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
     std::fs::write(bad.join("session.binpb"), b"\xff\xff not a result")
         .expect("a malformed result");
     let calls = [call("t", 0, "m"), call("t", 1, "m"), call("t", 2, "m")];
-    let found = read(&pool, &calls, &BTreeSet::new(), usize::MAX);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
     assert_eq!(found.calls[0].error, "");
     assert_eq!(found.calls[0].analyses.len(), 1);
     assert_eq!(found.calls[1].error, "the pool holds no result of gone");
@@ -379,7 +385,8 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
         compile_inputs: Vec::new(),
     };
     assert!(
-        read(&broken, &calls, &BTreeSet::new(), usize::MAX)
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        unsafe { read(&broken, &calls, &BTreeSet::new(), usize::MAX) }
             .note
             .starts_with("The pool's plan doesn't decode: ")
     );
@@ -412,7 +419,8 @@ fn a_plot_that_repeats_a_name_gives_the_axis_its_first_and_each_curve_by_its_pla
         &[("repeated", "tran 1n 3n", "transient")],
         vec![("repeated", vec![("0_0.raw", plot)])],
     );
-    let found = read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX) };
     assert_eq!(found.calls[0].error, "");
     let analysis = &found.calls[0].analyses[0];
     let column = |at: usize| rows.iter().map(|row| row[at]).collect::<Vec<f64>>();
@@ -486,7 +494,8 @@ fn each_analysis_kind_gives_its_curves_and_others_none() {
         ],
     );
     let calls: Vec<Call> = (0..5).map(|i| call("t", i, "m")).collect();
-    let found = read(&pool, &calls, &BTreeSet::new(), usize::MAX);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
     let analysis = |c: usize| &found.calls[c].analyses;
     // AC: its magnitude in dB and its phase, unwrapped past -180°.
     let ac = &analysis(0)[0];
@@ -840,7 +849,8 @@ fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
     };
     let calls: Vec<Call> = (0..6).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);
-    let trimmed = read(&pool, &calls, &first, 0);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let trimmed = unsafe { read(&pool, &calls, &first, 0) };
     assert!(trimmed.budgeted);
     let dropped_conds: Vec<u32> = trimmed.dropped.iter().map(|d| d.condition).collect();
     assert_eq!(dropped_conds, [1, 4]);
@@ -1489,7 +1499,9 @@ fn omitted_calls_check_headers_only_and_still_respect_used_budget() {
         .map(|i| ("t".to_string(), i, "m".to_string()))
         .collect();
 
-    let within = crate::curves::read_with_omitted(&pool, &calls, &first, &omitted, 100, 10_000);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let within =
+        unsafe { crate::curves::read_with_omitted(&pool, &calls, &first, &omitted, 100, 10_000) };
     assert!(!within.budgeted);
     assert!(within.dropped.is_empty());
     assert!(within.axes.is_empty());
@@ -1515,7 +1527,10 @@ fn omitted_calls_check_headers_only_and_still_respect_used_budget() {
     // (`used`, e.g. figures + operating points) over `budget` still trim non-favoured calls;
     // omitted calls are not added to `curves.dropped` here (fill.rs records them only if
     // their figure is trimmed).
-    let over = crate::curves::read_with_omitted(&pool, &calls, &first, &omitted, 10_001, 10_000);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let over = unsafe {
+        crate::curves::read_with_omitted(&pool, &calls, &first, &omitted, 10_001, 10_000)
+    };
     assert!(over.budgeted);
     assert_eq!(over.calls.len(), 1);
     assert_eq!(over.calls[0].condition, 0);
@@ -1526,7 +1541,8 @@ fn omitted_calls_check_headers_only_and_still_respect_used_budget() {
     // and 1-point call 3).
     let partial_omitted = BTreeSet::from([("t".to_string(), 0, "m".to_string())]);
     let partial_over =
-        crate::curves::read_with_omitted(&pool, &calls, &first, &partial_omitted, 10_001, 10_000);
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        unsafe { crate::curves::read_with_omitted(&pool, &calls, &first, &partial_omitted, 10_001, 10_000) };
     assert!(partial_over.budgeted);
     let dropped_conds: Vec<u32> = partial_over.dropped.iter().map(|d| d.condition).collect();
     assert_eq!(dropped_conds, [2]);
@@ -1556,7 +1572,8 @@ fn curves_budget_charges_embedded_json_and_base64_size() {
     };
     let calls: Vec<Call> = (0..8).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);
-    let all = read(&pool, &calls, &first, usize::MAX);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let all = unsafe { read(&pool, &calls, &first, usize::MAX) };
 
     let binary_bytes: usize = all
         .calls
@@ -1602,7 +1619,8 @@ fn curves_budget_charges_embedded_json_and_base64_size() {
     // trigger trimming, proving `read` charges embedded size rather than raw
     // binary bytes.
     let mid_budget = (binary_bytes + estimated) / 2;
-    let trimmed = read(&pool, &calls, &first, mid_budget);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let trimmed = unsafe { read(&pool, &calls, &first, mid_budget) };
     assert!(
         trimmed.budgeted,
         "mid_budget={mid_budget} (binary={binary_bytes}, embedded={estimated}) must trim"

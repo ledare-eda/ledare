@@ -780,7 +780,13 @@ impl Planning {
 /// the requests: in the last stage, refused, in `exceeded`'s words, where a
 /// measurement isn't complete or a request is written (the planners'
 /// `main`).
-pub fn planned(
+///
+/// # Safety
+///
+/// No file under `run`'s results' directories may be modified or truncated
+/// while this runs, as it reads plots through maps of their files
+/// (`spec_decode::results`'s account).
+pub unsafe fn planned(
     run: &Planning,
     kind: pool_identity::Kind,
     type_name: &str,
@@ -794,11 +800,9 @@ pub fn planned(
         Some(path) => Some(decoded::<Preparation>(&read(path)?)?),
         None => None,
     };
-    // SAFETY: `run`'s results' directories are those that a planning
-    // program's command line names, its action's inputs, the solver
-    // target's outputs, which no build modifies or truncates while the
-    // action runs; the results and all that is read of them are gone before
-    // this returns.
+    // SAFETY: this function's own contract, of `run`'s results'
+    // directories; the results and all that is read of them are gone
+    // before it returns.
     let mut results = unsafe {
         Results::new(
             run.results.clone(),
