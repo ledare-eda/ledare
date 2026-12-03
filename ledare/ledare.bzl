@@ -2917,6 +2917,39 @@ def _stated_stages(ctx, base, sweep):
         where,
     ))
 
+def _check_facts_pdks(target_name, facts_label, facts_pdks, base):
+    """Refuse facts whose PDK labels disagree with a base block's `LedareBlockInfo.pdks`.
+
+    Variants and sweeps resolve PDKs early through `<base>_facts` so shared
+    `ledare_exceptions` targets stay acyclic. If `<base>` is a hand-written
+    alias whose `<alias>_facts` points to another block's facts, its early
+    `PdkInfo` map can differ from the actual base block's; hold them to the
+    same `ledare_pdk` target per process here, where `LedareBlockInfo` is
+    available.
+    """
+    for pdk, pdk_info in sorted(facts_pdks.items()):
+        base_pdk = base.pdks.get(pdk)
+        if base_pdk == None:
+            fail("%s: facts (%s) map %s to %s, but base block %s has no PDK %s (only %s)" % (
+                target_name,
+                facts_label,
+                pdk,
+                pdk_info.label,
+                base.block,
+                pdk,
+                ", ".join(base.processes),
+            ))
+        if base_pdk.label != pdk_info.label:
+            fail("%s: facts (%s) map %s to %s, but base block %s maps %s to %s: a variant's or sweep's `<base>_facts` must match its base block's PDKs" % (
+                target_name,
+                facts_label,
+                pdk,
+                pdk_info.label,
+                base.block,
+                pdk,
+                base_pdk.label,
+            ))
+
 def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
         fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
@@ -2945,12 +2978,21 @@ def _block_impl(ctx):
     if ctx.attr.facts:
         pdks = ctx.attr.facts[_FactsInfo].pdks
         facts_validation = depset(transitive = [pdk_info.validation for pdk_info in pdks.values()])
+        if base:
+            _check_facts_pdks(ctx.attr.block, ctx.attr.facts.label, pdks, base)
     elif base:
         pdks = {pdk: base.pdks[pdk] for pdk in ctx.attr.processes if pdk in base.pdks}
         facts_validation = depset(transitive = [pdk_info.validation for pdk_info in pdks.values()])
     else:
         pdks = exceptions_info.pdks
         facts_validation = depset()
+    if base:
+        _check_facts_pdks(
+            ctx.attr.block,
+            ctx.attr.exceptions.label,
+            {pdk: exceptions_info.pdks[pdk] for pdk in ctx.attr.processes if pdk in exceptions_info.pdks},
+            base,
+        )
 
     # The block's code, forwarded unchanged (`_forwarded`), with this
     # target's exceptions and PDK validations merged into `_validation` so
@@ -3249,6 +3291,14 @@ def _sweep_estimates_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     own = ctx.attr.extract[_ExceptionsInfo]
+    if pdk not in own.pdks:
+        fail("%s: extract (%s) has no PDK %s (only %s)" % (
+            ctx.attr.sweep,
+            ctx.attr.extract.label,
+            pdk,
+            ", ".join(sorted(own.pdks)),
+        ))
+    _check_facts_pdks(ctx.attr.sweep, ctx.attr.extract.label, {pdk: own.pdks[pdk]}, info)
     args = ctx.actions.args()
     args.add("--sweep=" + ctx.attr.sweep)
     args.add("--pdk=" + pdk)

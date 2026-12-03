@@ -79,10 +79,14 @@ carries the `PdkInfo` map on `_FactsInfo`/`PdkSetInfo` and `LedareBlockInfo`.
 Variants (`ledare_variant`) and sweeps (`ledare_sweep`) inherit their `PdkInfo`
 map from their base block's `<base>_facts` without restating `pdks` (unfinished
 and no-spec blocks alias `<name>_library_facts` to `<name>_facts`; hand-written
-block aliases declare `<alias>_facts`). `_block` checks at analysis that every
-placed child maps each shared short PDK name to the same `ledare_pdk` label as
-its parent, while shared `ledare_exceptions` files validate guideline declines
-and estimates against each reader's own `PdkInfo` per `(reader, pdk)`.
+block aliases declare `<alias>_facts`). `_block` and `_sweep_estimates` verify
+at analysis that a variant's or sweep's facts map each PDK to the same
+`ledare_pdk` label as the actual base block's `LedareBlockInfo.pdks`, so a
+miswired `<alias>_facts` cannot silently switch a variant's or sweep's PDK while
+keeping early facts dependencies acyclic. `_block` also checks at analysis that
+every placed child maps each shared short PDK name to the same `ledare_pdk`
+label as its parent, while shared `ledare_exceptions` files validate guideline
+declines and estimates against each reader's own `PdkInfo` per `(reader, pdk)`.
 `LedareValuesInfo` records its process so passing another process's
 `ledare_values` file under a key is refused at analysis. *Rejected:* keying
 dicts by Bazel labels (breaks target naming and `ledare_values` keys); passing a

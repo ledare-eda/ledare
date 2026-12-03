@@ -368,6 +368,135 @@ build_test(
     ],
 )
 
+# Miswired `<alias>_facts` pointing at a block with a different `ledare_pdk`
+# target for the same short name must be refused in `_block` (for variants)
+# and in `_sweep_estimates` (before merging a sweep's exception estimates),
+# naming both PDK labels.
+alias(
+    name = "miswired_alias",
+    actual = ":child",
+)
+
+alias(
+    name = "miswired_alias_facts",
+    actual = ":mismatched_parent_facts",
+    visibility = ["//ledare:__pkg__"],
+)
+
+rules_for_tests.facts(
+    name = "variant_miswired_facts",
+    base_facts = ":miswired_alias_facts",
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    target = "variant_miswired",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "variant_miswired_exceptions_extract",
+    facts = ":variant_miswired_facts",
+    tags = ["manual"],
+)
+
+rules_for_tests.block(
+    name = "variant_miswired",
+    block = "//ledare/tests/pdk_packages_test:variant_miswired",
+    exceptions = ":variant_miswired_exceptions_extract",
+    facts = ":variant_miswired_facts",
+    parameters_files = {"gf180mcuD": ":child_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":child_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":miswired_alias"],
+)
+
+fails_to_build_test(
+    name = "variant_miswired_alias_facts_test",
+    message = "facts (@@//ledare/tests/pdk_packages_test:variant_miswired_facts) map gf180mcuD to @@//ledare/tests/pdk_packages_test:alt_gf180mcuD, but base block //ledare/tests/pdk_packages_test:child maps gf180mcuD to @@//pdks/gf180mcuD:gf180mcuD",
+    target_under_test = ":variant_miswired",
+)
+
+rules_for_tests.facts(
+    name = "sweep_miswired_facts",
+    base_facts = ":miswired_alias_facts",
+    exceptions = "@@//ledare/tests/pdk_packages_test:sweep_empty_exceptions.txtpb",
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    target = "sweep_miswired",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "sweep_miswired_exceptions_extract",
+    exceptions = "sweep_empty_exceptions.txtpb",
+    facts = ":sweep_miswired_facts",
+    tags = ["manual"],
+)
+
+rules_for_tests.sweep_estimates(
+    name = "sweep_miswired_estimates",
+    block = ":miswired_alias",
+    exceptions = "sweep_empty_exceptions.txtpb",
+    extract = ":sweep_miswired_exceptions_extract",
+    pdk = "gf180mcuD",
+    sweep = "//ledare/tests/pdk_packages_test:sweep_miswired",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sweep_estimates_miswired_alias_facts_test",
+    message = "facts (@@//ledare/tests/pdk_packages_test:sweep_miswired_exceptions_extract) map gf180mcuD to @@//ledare/tests/pdk_packages_test:alt_gf180mcuD, but base block //ledare/tests/pdk_packages_test:child maps gf180mcuD to @@//pdks/gf180mcuD:gf180mcuD",
+    target_under_test = ":sweep_miswired_estimates",
+)
+
+# Miswired `<alias>_facts` exposing a PDK not present on the actual base block
+# is also refused at analysis.
+rules_for_tests.facts(
+    name = "other_pdk_facts",
+    has_layout = False,
+    has_spec = True,
+    pdks = {"sky130A": "//pdks/sky130A"},
+    processes = ["sky130A"],
+    tags = ["manual"],
+    target = "other_pdk",
+)
+
+rules_for_tests.facts(
+    name = "variant_missing_pdk_facts",
+    base_facts = ":other_pdk_facts",
+    has_layout = False,
+    has_spec = True,
+    processes = ["sky130A"],
+    tags = ["manual"],
+    target = "variant_missing_pdk",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "variant_missing_pdk_exceptions_extract",
+    facts = ":variant_missing_pdk_facts",
+    tags = ["manual"],
+)
+
+rules_for_tests.block(
+    name = "variant_missing_pdk",
+    block = "//ledare/tests/pdk_packages_test:variant_missing_pdk",
+    exceptions = ":variant_missing_pdk_exceptions_extract",
+    facts = ":variant_missing_pdk_facts",
+    parameters_files = {"sky130A": ":child_gf180mcuD_parameters"},
+    processes = ["sky130A"],
+    requirements_files = {"sky130A": ":child_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":miswired_alias"],
+)
+
+fails_to_build_test(
+    name = "variant_miswired_missing_pdk_test",
+    message = "facts (@@//ledare/tests/pdk_packages_test:variant_missing_pdk_facts) map sky130A to @@//pdks/sky130A:sky130A, but base block //ledare/tests/pdk_packages_test:child has no PDK sky130A (only gf180mcuD)",
+    target_under_test = ":variant_missing_pdk",
+)
+
 # 6. `no_dependency_test(forbidden_pdks = ...)` catches programs carrying a
 # PDK's installed files or models.
 py_binary(
