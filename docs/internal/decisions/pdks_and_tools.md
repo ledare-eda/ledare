@@ -121,63 +121,67 @@ sandbox) with no canonicalization, no execution-root search, and no fallback; an
 nothing else. Standalone rendering gets its PDK from runfiles through
 `ledare_pdk_render` (`ledare/pdk.bzl`), declared in each PDK's package (such as
 `//pdks/sky130A:render` and `//pdks/gf180mcuD:render`, or
-`@ledare//pdks/<pdk>:render` from a downstream module): its wrapper uses
-`@rules_shell//shell/runfiles`, invokes `//ledare/view/layout:render` with
-`--pdk-manifest` bound to the PDK's `RLOCATION_PATH` manifest (which `render.py`
-refuses to accept more than once, so callers cannot override the bound PDK,
-while keeping `--layer-properties` for per-invocation `.lyp` overrides), and
-carries only the renderer's own runfiles, the Bash runfiles library, the PDK's
-runfiles manifest, its descriptor, and its KLayout `.lyp` file—never simulator
-models, model bins, sign-off catalogues, or estimates. Because `rules_python`'s
-launcher requires a runfiles directory for all of Ledare's Python programs,
-manifest-only launches (such as `--enable_runfiles=no`) are unsupported and the
-wrapper fails with a clear error if no runfiles directory is found.
-`PdkManifest` records the PDK's `layer_properties` (`.lyp`) path from
+`@ledare//pdks/<pdk>:render` from a downstream module): its wrapper, a short
+POSIX shell program of Ledare's own that finds the renderer and the manifest by
+their rlocation paths in its caller's runfiles directory or its own, invokes
+`//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
+`RLOCATION_PATH` manifest (which `render.py` refuses to accept more than once,
+so callers cannot override the bound PDK, while keeping `--layer-properties` for
+per-invocation `.lyp` overrides), and carries only the renderer's own runfiles,
+the PDK's runfiles manifest, its descriptor, and its KLayout `.lyp` file—never
+simulator models, model bins, sign-off catalogues, or estimates. Because
+`rules_python`'s launcher requires a runfiles directory for all of Ledare's
+Python programs, manifest-only launches (such as `--enable_runfiles=no`) are
+unsupported and the wrapper fails with a clear error if no runfiles directory is
+found. `PdkManifest` records the PDK's `layer_properties` (`.lyp`) path from
 `ledare_pdk`'s `layer_properties` in both `EXEC_PATH` and `RLOCATION_PATH`
 forms, and `render.py` resolves it through the manifest
-(`pdk.layer_properties_path`) rather than beside `PDK_ROOT`, so nothing in
-production code finds a `.lyp` file relative to the root marker. `ledare_pdk`'s
-`DefaultInfo` carries only the compiled descriptor in its `files` and
-`default_runfiles` (keeping installed trees and models out of default runfiles),
-while `OutputGroupInfo` exposes `descriptor`, `manifest`, and
-`runfiles_manifest` (`//pdks/<pdk>:descriptor`, `:manifest`,
-`:runfiles_manifest`). Each manifest records file paths alone—never file
-contents—so editing one PDK file neither rewrites the manifest nor invalidates
-actions that do not declare that file as an input; every rule declares only the
-`PdkInfo` files its action reads. As a step-1 departure from the proposal's
-per-block-and-PDK manifest, `ledare_pdk` writes one manifest per PDK because the
-check list, check configurations and tools do not move onto `PdkInfo` until
-steps 2 to 4; block-specific files (such as answers compiled for a variant's
-chosen estimates) stay separate explicit arguments rather than fields on
-`PdkManifest` (so `PdkManifest` intentionally has no `answers` map that could
-mislead a reader about variant-specific estimates), and a per-block-and-PDK
-manifest arrives in step 2. `pdk.load(name)` and by-name path construction are
-removed from production Python and Rust (`pdk.py`, `signoff.py`, `estimates.py`,
-`stress_estimates.py`, `model_bins.py`, `compile_rust.py`, `answers_reading`,
-`fill_program`, `fill_mirrored_program`, `extract_program`, `lvs_program`,
-`signoff`), Python CLI parsers moved to `--pdk-manifest` set
-`allow_abbrev=False` so a stale `--pdk=<name>` fails as unrecognized, and
-`_spec_check_report`'s `block_under_test` no longer calls `estimates_of` at
-loading time—it reads mismatch and stress estimates from `PdkInfo` at analysis.
-Tests that exercise real PDKs call `ledare.pdk.testing.load(name)`
-(`//ledare/pdk:testing`, `testonly = True`), which resolves the PDK's
-`runfiles_manifest` through a generated `PdkCatalog` built from `PdkInfo`; each
-`pdks/<pdk>:test_library` stays minimal (`:descriptor` and `:runfiles_manifest`
-only) so lightweight tests do not pull in models or installed trees. *Rejected:*
-using `EXEC_PATH` manifests under `bazel run` or finding the execution root from
-the manifest's canonicalized location (via a `manifest_exec_path` field, a
-`"bazel-out"` search, or `BUILD_WORKING_DIRECTORY`): inside a sandbox,
-canonicalizing the manifest follows its input link out to the real execution
-root and reads undeclared inputs (failing remotely or leaving cached outputs
-stale), and outside a build action the execution root's symlinks to external
-repositories do not survive subsequent `bazel run` builds that do not depend on
-them; embedding file contents in the manifest (would invalidate unrelated
-actions on any PDK edit); keeping `pdk.load(name)` in production code (couples
-`ledare/` to `ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in
-`PdkManifest` (variants can decline or override estimates differently, so
-answers are block-specific and passed directly); bundling every PDK file into
-`test_library` (bloats lightweight unit tests and breaks minimal-sandbox tests
-like `compile_extension_no_cell_devices_test`); carrying every file named by
+(`pdk.layer_properties_path`) rather than beside `PDK_ROOT`, so the PNG
+renderer, the block's `_render` and the bound one, finds no `.lyp` file relative
+to the root marker. The GDS view (`_layout_view_impl` in
+`ledare/layout/layout.bzl`) still takes the marker with the layer properties
+until it reads the manifest too. `ledare_pdk`'s `DefaultInfo` carries only the
+compiled descriptor in its `files` and `default_runfiles` (keeping installed
+trees and models out of default runfiles), while `OutputGroupInfo` exposes
+`descriptor`, `manifest`, and `runfiles_manifest` (`//pdks/<pdk>:descriptor`,
+`:manifest`, `:runfiles_manifest`). Each manifest records file paths alone—never
+file contents—so editing one PDK file neither rewrites the manifest nor
+invalidates actions that do not declare that file as an input; every rule
+declares only the `PdkInfo` files its action reads. As a step-1 departure from
+the proposal's per-block-and-PDK manifest, `ledare_pdk` writes one manifest per
+PDK because the check list, check configurations and tools do not move onto
+`PdkInfo` until steps 2 to 4; block-specific files (such as answers compiled for
+a variant's chosen estimates) stay separate explicit arguments rather than
+fields on `PdkManifest` (so `PdkManifest` intentionally has no `answers` map
+that could mislead a reader about variant-specific estimates), and a
+per-block-and-PDK manifest arrives in step 2. `pdk.load(name)` and by-name path
+construction are removed from production Python and Rust (`pdk.py`,
+`signoff.py`, `estimates.py`, `stress_estimates.py`, `model_bins.py`,
+`compile_rust.py`, `answers_reading`, `fill_program`, `fill_mirrored_program`,
+`extract_program`, `lvs_program`, `signoff`), Python CLI parsers moved to
+`--pdk-manifest` set `allow_abbrev=False` so a stale `--pdk=<name>` fails as
+unrecognized, and `_spec_check_report`'s `block_under_test` no longer calls
+`estimates_of` at loading time—it reads mismatch and stress estimates from
+`PdkInfo` at analysis. Tests that exercise real PDKs call
+`ledare.pdk.testing.load(name)` (`//ledare/pdk:testing`, `testonly = True`),
+which resolves the PDK's `runfiles_manifest` through a generated `PdkCatalog`
+built from `PdkInfo`; each `pdks/<pdk>:test_library` stays minimal
+(`:descriptor` and `:runfiles_manifest` only) so lightweight tests do not pull
+in models or installed trees. *Rejected:* using `EXEC_PATH` manifests under
+`bazel run` or finding the execution root from the manifest's canonicalized
+location (via a `manifest_exec_path` field, a `"bazel-out"` search, or
+`BUILD_WORKING_DIRECTORY`): inside a sandbox, canonicalizing the manifest
+follows its input link out to the real execution root and reads undeclared
+inputs (failing remotely or leaving cached outputs stale), and outside a build
+action the execution root's symlinks to external repositories do not survive
+subsequent `bazel run` builds that do not depend on them; embedding file
+contents in the manifest (would invalidate unrelated actions on any PDK edit);
+keeping `pdk.load(name)` in production code (couples `ledare/` to
+`ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in `PdkManifest`
+(variants can decline or override estimates differently, so answers are
+block-specific and passed directly); bundling every PDK file into `test_library`
+(bloats lightweight unit tests and breaks minimal-sandbox tests like
+`compile_extension_no_cell_devices_test`); carrying every file named by
 `PdkManifest` in `ledare_pdk_render`'s runfiles (copies simulator model trees
 and runs model-bin extraction for a layout-only command); resolving `.lyp`
 relative to `PDK_ROOT` in `render.py` (fails under `RUNFILES_MANIFEST_FILE` when

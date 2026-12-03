@@ -297,16 +297,15 @@ class RenderTest(unittest.TestCase):
         rf = runfiles.Create()
         assert rf is not None
         binary = rf.Rlocation(os.environ["SKY130A_RENDER"])
-        runfiles_bash = rf.Rlocation("bazel_tools/tools/bash/runfiles/runfiles.bash")
-        assert binary is not None and runfiles_bash is not None
+        assert binary is not None
 
         isolated = self.dir / "manifest_only"
         isolated.mkdir()
         wrapper = isolated / "render.sh"
         shutil.copy2(binary, wrapper)
-        manifest_entry = (
-            f"bazel_tools/tools/bash/runfiles/runfiles.bash {runfiles_bash}\n"
-        )
+        # A runfiles manifest that names the renderer, which the wrapper
+        # must not take for a runfiles directory.
+        manifest_entry = f"{os.environ['SKY130A_RENDER']} {binary}\n"
         env = {
             k: v
             for k, v in os.environ.items()

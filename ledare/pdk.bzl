@@ -394,7 +394,10 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
         ),
         "layer_properties": attr.label_list(
             allow_files = True,
-            doc = "KLayout layer properties files (`.lyp` and root marker) for layout views and renders.",
+            doc = """KLayout layer properties for layout views and renders: at most one `.lyp`
+file, which the manifest names, and the PDK's `PDK_ROOT` marker, which the GDS
+view still reads. A group of several `.lyp` files, such as a default and a debug
+palette, is refused; pass the default alone.""",
         ),
         "mismatch_models": attr.label(
             allow_single_file = True,
@@ -455,43 +458,29 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
 def _shell_quoted(text):
     return "'" + text.replace("'", "'\\''") + "'"
 
-_RENDER_WRAPPER = """#!/usr/bin/env bash
-# --- begin runfiles.bash initialization v3 ---
-# Copy-pasted from the Bazel Bash runfiles library v3.
-set -uo pipefail; set +e; f=bazel_tools/tools/bash/runfiles/runfiles.bash
-# shellcheck disable=SC1090
-source "${{RUNFILES_DIR:-/dev/null}}/$f" 2>/dev/null || \\
-  source "$(grep -sm1 "^$f " "${{RUNFILES_MANIFEST_FILE:-/dev/null}}" | cut -f2- -d' ')" 2>/dev/null || \\
-  source "$0.runfiles/$f" 2>/dev/null || \\
-  source "$(grep -sm1 "^$f " "$0.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \\
-  source "$(grep -sm1 "^$f " "$0.exe.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \\
-  {{ echo>&2 "$0: runfiles directory not found (cannot find $f)"; exit 1; }}; f=; set -e
-# --- end runfiles.bash initialization v3 ---
-runfiles_export_envvars || true
-if [[ ! -d "${{RUNFILES_DIR:-}}" || ! -e "${{RUNFILES_DIR}}/"{renderer} ]]; then
-  printf '%s: runfiles directory not found; manifest-only runfiles (such as --enable_runfiles=no) are not supported\\n' "$0" >&2
-  exit 1
-fi
-case "$RUNFILES_DIR" in
+# The program that `ledare_pdk_render` writes. It takes the runfiles directory
+# that its caller names, as `bazel test` and a Python caller do, or else its
+# own beside it, as `bazel run` makes; both of its paths are rlocation paths,
+# which name a file of a populated runfiles directory directly. A runfiles
+# manifest alone can't run the renderer, whose Python launcher needs the
+# directory, so it reads none and says so.
+_RENDER_WRAPPER = """#!/bin/sh
+set -eu
+dir="${{RUNFILES_DIR:-$0.runfiles}}"
+case "$dir" in
   /*) ;;
-  *) export RUNFILES_DIR="$(pwd)/$RUNFILES_DIR" ;;
+  *) dir="$PWD/$dir" ;;
 esac
-if [[ -n "${{RUNFILES_MANIFEST_FILE:-}}" ]]; then
-  case "$RUNFILES_MANIFEST_FILE" in
-    /*) ;;
-    *) export RUNFILES_MANIFEST_FILE="$(pwd)/$RUNFILES_MANIFEST_FILE" ;;
-  esac
-fi
-renderer="$(rlocation {renderer} "" || true)"
-manifest="$(rlocation {manifest} "" || true)"
-if [[ -z "$renderer" || ! -e "$renderer" ]]; then
-  printf '%s: renderer not found in runfiles: %s\\n' "$0" {renderer} >&2
+renderer="$dir/"{renderer}
+manifest="$dir/"{manifest}
+if [ ! -e "$renderer" ] || [ ! -e "$manifest" ]; then
+  echo "$0: runfiles directory not found, or not populated: $dir" >&2
+  echo "$0: Ledare's Python programs need one; a runfiles manifest alone, as with --enable_runfiles=no, is not supported" >&2
   exit 1
 fi
-if [[ -z "$manifest" || ! -e "$manifest" ]]; then
-  printf '%s: PDK manifest not found in runfiles: %s\\n' "$0" {manifest} >&2
-  exit 1
-fi
+RUNFILES_DIR="$dir"
+export RUNFILES_DIR
+unset RUNFILES_MANIFEST_FILE
 exec "$renderer" "--pdk-manifest=$manifest" "$@"
 """
 
@@ -514,7 +503,7 @@ def _ledare_pdk_render_impl(ctx):
     )
     runfiles = ctx.runfiles(
         files = files,
-    ).merge(renderer.default_runfiles).merge(ctx.attr._runfiles[DefaultInfo].default_runfiles)
+    ).merge(renderer.default_runfiles)
     return [
         DefaultInfo(
             executable = script,
@@ -533,15 +522,14 @@ ledare_pdk_render = rule(
 Runs `//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
 `RLOCATION_PATH` manifest (a caller cannot override `--pdk-manifest`, though
 `--layer-properties` may still override the `.lyp` per invocation). The
-wrapper's runfiles carry only the renderer's own runfiles, the Bash runfiles
-library, the PDK's runfiles manifest, its descriptor, and its KLayout layer
-properties file — never simulator models, model bins, sign-off catalogues, or
-estimates.
+wrapper's runfiles carry only the renderer's own runfiles, the PDK's runfiles
+manifest, its descriptor, and its KLayout layer properties file — never
+simulator models, model bins, sign-off catalogues, or estimates.
 
-Requires a runfiles directory (as `bazel run` and `bazel test` provide); a
-manifest-only launch (such as `--enable_runfiles=no`) is not supported for any
-of Ledare's Python programs because `rules_python`'s launcher requires a
-runfiles directory.
+Requires a populated runfiles directory, its caller's (`RUNFILES_DIR`) or its
+own (as `bazel run` provides); a manifest-only launch (such as
+`--enable_runfiles=no`) is not supported for any of Ledare's Python programs
+because `rules_python`'s launcher requires a runfiles directory.
 """,
     attrs = {
         "pdk": attr.label(
@@ -553,9 +541,6 @@ runfiles directory.
             default = Label("//ledare/view/layout:render"),
             executable = True,
             cfg = "target",
-        ),
-        "_runfiles": attr.label(
-            default = Label("@rules_shell//shell/runfiles"),
         ),
     },
 )
