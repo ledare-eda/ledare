@@ -4,12 +4,10 @@
 """Solver sessions' results that a test's simulations share in its process.
 
 A test whose Monte Carlo samples simulate sessions alike, as the PDKs'
-conformance tests and the stress subcircuits' test do, shares a directory
-of results (`share`), each under its request and its models (`key`), which
-every simulation in process reads (`execute`: the loop of a pool's
-stages', ledare/spec/stages.py, and a call's answered alone,
-ledare/spec/data_run.py's), the first thread to ask simulating it while
-the others wait. It is the test's alone: the test makes it and removes it,
+conformance tests, the stress subcircuits' test and `monte_carlo_test` do,
+shares a directory of results (`share`), each under its request and its
+models (`key`), which its simulations in process read (`execute`), the first
+thread to ask simulating it while the others wait. It is the test's alone: the test makes it and removes it,
 so that no result of another kernel, ngspice or models is read. It is
 bounded (`LIMIT_BYTES`), and best-effort: what it can't keep or read is
 simulated, so it never fails a simulation. Only `share` turns it on, which

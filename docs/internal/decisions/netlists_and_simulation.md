@@ -1301,32 +1301,46 @@ replaced by `.arrow`, which the kernel writes a batch of points at a time from
 ngspice's raw plot, holding the batch that it reads and the batch that it
 writes, about two batches of 8 MiB of values and never a whole plot. It writes a
 session's files, each under its final name, in a directory of its own beside the
-session's, `.<pid>-<n>.writing`, which names no output, and once every one is
-written renames that directory to the session's: over an empty one, as Bazel
-makes the parent of an action's outputs, at once; over one of an earlier run's
-files, as an in-process caller's retry finds it, by setting that one aside under
-another name of its own, renaming its own in, and removing the one set aside, or
-renaming it back where its own doesn't get in. So a session's directory under
-its final name holds exactly one run's whole outputs; a run that fails or is
-stopped leaves it absent or as it was, never mixed, and a reader that finds none
-has no result. A solver action's paths are mapped, which Bazel runs only in a
-sandbox or remotely: the directory that its kernel writes is the sandbox's, and
-an action that fails or is stopped leaves none of its outputs, their parent as
-Bazel made it, empty (seen of a scratch rule that runs the kernel so, of a plot
-that passes and one that fails). Where a kernel runs without one, a run stopped
-before its rename leaves its directory under its own name, which no template
-declares, so that no build reports it, and which the removal of stale results
-removes ("Stale results are removed ..."). It reads a plot's header a line at a
-time and keeps only what it uses of it (`Header`): the last of each field that
-it checks or writes, the plot's name, its flags and its counts, and each
-variable's name and kind, as many as the header declares and the file's length
-can hold; of any other line, the title, the date, the command, a blank one or
-anything else, it keeps nothing, however long the line, and it refuses a plot
-written as text at its `Values:` line and any other file without `Binary:` at
-its end, in the Python kernel's words, having kept nothing of it. So what it
-holds of a header is in proportion to the variables that it lists, which the
-plot's file holds anyway, and no length of a line or of a header that ngspice
-writes is refused. Its caller gives it each file to write (`--output`, the
+session's, `.<pid>-<n>.writing`, which names no output and whose mode is its own,
+and once every one is written renames that directory to the session's, by the
+one rename that is atomic: onto a session's directory that is absent or an empty
+directory, as Bazel makes the parent of an action's outputs. A session's
+directory that is anything else, a directory with entries or a file, it refuses
+as its caller's mistake before ngspice runs (exit 2, a `ValueError` of
+`kernel.execute`), and touches nothing; it never replaces one, and each
+in-process caller gives it a fresh directory of each execution (decode.py's
+`_owned`, of each simulation of sessions.py's `simulated`, which data_run.py and
+measured.py call, and of testing.py's; and a test's own). So a session's
+directory is absent, empty, or one run's whole outputs. A run stopped before its
+rename leaves the directory that it wrote beside the session's: a solver action's
+paths are mapped, which Bazel runs only in a sandbox or remotely, so that it is
+the sandbox's, which Bazel discards, and an action that fails leaves none of its
+outputs, their parent as Bazel made it, empty (seen of a scratch rule that runs
+the kernel so, of a plot that passes and one that fails); where a kernel runs
+without one, it is an entry that no template declares, so that no build reports
+it, which the removal of stale results removes ("Stale results are removed
+..."). It reads a plot's header a byte at a time and retains only what it uses of
+it (`Header`): the plot's name, whether its flags say complex, its two counts as
+numbers, each of the last line that gives it, and each variable's name and kind,
+of as many as the header declares and the file's length can hold; of a
+variable's line it reads past the words after its kind, and of any other line,
+the title, the date, the command, a blank one or anything else, it retains
+nothing, however long the line. So what it holds of a header is the declared
+variables' names and kinds and the plot's name, which the plot's file holds
+anyway; a count declared and then lowered can make it hold the larger number's
+before it refuses, and no length of a line or of a header that ngspice writes is
+refused. A count's value it reads as Python's `int` reads it, saturating past
+i128, as before. It refuses a plot written as text at its `Values:` line and any
+other file without `Binary:` at its end, in the Python kernel's words, having
+retained nothing of them. Of headers that ngspice never writes, three are refused
+otherwise than the kernel on main took them, each in words that the kernel has
+and as a session that fails (exit 1), and each held by a test: a variable's line
+of an index alone, "raw plot has an invalid variable line", which the kernel on
+main passed on for its reader to refuse; variables listed before their count is
+declared, or a count raised after them, "raw plot has an invalid variable
+count", as it keeps no variable past the count declared so far; and a line
+`Values:` before a `Binary:` line, "ngspice did not write a binary raw plot", as
+it ends its reading there. Its caller gives it each file to write (`--output`, the
 protobuf, and a `--plot` of each plot, beside it), as the solver's template
 declares them, and it refuses files that aren't the request's plots, each once,
 as a wrong command line, before ngspice runs. It fails where the Python kernel
@@ -1340,8 +1354,8 @@ sandbox links (11 runfiles, where the Python's were 1,928) and the kernel's time
 a request (3 ms with a stand-in for ngspice, where the Python took 160 ms), and
 found that both kernels wrote the bytes that the pools' cached results held, for
 594 requests of eight pools on both PDKs and the 50 of the inverter's two, and
-failed alike on six broken ones. `kernel.execute`, for in-process callers (the
-loop of a pool's stages in process, stages.py, a call answered alone,
+failed alike on six broken ones. `kernel.execute`, for in-process callers (a call
+answered alone,
 data_run.py, the PDKs' conformance and the tests), runs the same binary, found
 in its runfiles, and gives it its ngspice and environment and its deadline
 (`--ngspice`, `--env`, `--timeout-s`), which a solver action's command line has
@@ -1539,15 +1553,13 @@ finger's stress, the seed's read-back of it, which reads the circuit again with
 every dealt value negated, runs once after them, whose outputs are every
 member's (`CombinedSession.shared_outputs`). The plans name the session with its
 requests, each stage's with the earlier stages' (`Preparation.combined`), by
-which planning and readers read a request's result from its session's, and the
-pools that tests run in process merge with the same tool ("Merging is a Rust
-program, ..."; "A pool's stages run in process through one loop, ..."). A
-request's results are those of its request simulated alone, to the bit, as
-ngspice carries nothing from one request's analyses to the next's that moves
-them (combined_test.py, on both PDKs, with Monte Carlo seeds and without). So a
-measurement of each figure under Monte Carlo costs no session more, two
-measurements' analyses of a chunk taking 28 to 51 % less time together than
-apart (the OTAs' chunks of 8 seeds, an operating point and an AC analysis a
+which planning and readers read a request's result from its session's ("Merging
+is a Rust program, ..."). A request's results are those of its request simulated
+alone, to the bit, as ngspice carries nothing from one request's analyses to the
+next's that moves them (combined_test.py, on both PDKs, with Monte Carlo seeds
+and without). So a measurement of each figure under Monte Carlo costs no session
+more, two measurements' analyses of a chunk taking 28 to 51 % less time together
+than apart (the OTAs' chunks of 8 seeds, an operating point and an AC analysis a
 seed, which the merge request that made the change timed), and the points of a
 transfer that differ in their sources' values, as a DAC's codes, are each its
 own testbench, which share a session at each condition and each chunk of seeds:
@@ -1609,18 +1621,17 @@ catalog (the sign-off planners' in ledare/signoff/measure/prepared.rs, every
 stored entry of a pool of a check of a layout, signoff.md's "A sign-off pool of
 a check of a layout plans, simulates and reads one stored entry ...", and the
 spec runner's), and the stage's `LedareMerge` action merges its plan ("Merging
-is a Rust program, ..."), as the loop of a pool's stages in process plans and
-merges a test's ("A pool's stages run in process through one loop, ..."). The
-StrongARM and the double tail planned in 16 batches a stage, and each batch took
-about as long as a round that only copied finished work, as long as their
-variant's one action a round that planned all of it: the batches bought no time,
-and cost 75 actions a pool (the merge request that made the change measured
-them). A stage's merged plan doesn't depend on how it is dealt, as the merge
-sorts the invocations by id and keys requests and sessions by digest, so the
-change reran no simulation. *Rejected:* the batches kept, as a knob set to 1 (a
-number that nothing needs, and that nothing measures before someone tunes it);
-batches for a large catalog (no pool's planning takes long; one whose
-preparation did would split that, not the start that every action repeats).
+is a Rust program, ..."). The StrongARM and the double tail planned in 16
+batches a stage, and each batch took about as long as a round that only copied
+finished work, as long as their variant's one action a round that planned all of
+it: the batches bought no time, and cost 75 actions a pool (the merge request
+that made the change measured them). A stage's merged plan doesn't depend on how
+it is dealt, as the merge sorts the invocations by id and keys requests and
+sessions by digest, so the change reran no simulation. *Rejected:* the batches
+kept, as a knob set to 1 (a number that nothing needs, and that nothing measures
+before someone tunes it); batches for a large catalog (no pool's planning takes
+long; one whose preparation did would split that, not the start that every
+action repeats).
 
 **A planning round whose previous plan has every invocation complete is copied
 by a Rust program, which writes the bytes that the planner would write, and runs
@@ -1669,9 +1680,8 @@ over protobufs, which the Python spent most of each action on, besides the
 sandbox's linking of its runfiles, most of them the hermetic interpreter's
 standard library, at some 600 actions of a sign-off rebuild; compiled, it takes
 milliseconds on most stages (the merge request that made the change measured
-both). The loop of a pool's stages in process (ledare/spec/stages.py) and the
-tests merge by running the same binary (`preparation.merge`, found in the
-runfiles), so a test's sessions in process are the pool's. What it writes is in
+both). The tests that exercise merging (`combined_test.py`, `merge/copy_test.py`
+and `merge/merge_test.py`) run the same binary directly. What it writes is in
 every solver action's key, so a change of a byte reruns every simulation of
 every block: its encoding is prost's, which is protobuf's deterministic one for
 these messages (no maps; prost writes a message's fields in the order of their
@@ -1694,34 +1704,6 @@ sessions and results, as they were, differ from the pool's); merging in the
 planner's last batch, when stages planned in several (merging read every batch,
 which planned in parallel).
 
-**A pool's stages run in process through one loop, ledare/spec/stages.py, as a
-pool's actions run them, for the tests of the Rust planners and readers that
-sign-off's pools run (ledare/signoff/local_pool.py) and of the recorded plans
-(recorded_plans.py) alone, until proposals/bazel_sweeps.md's step 4 deletes
-them: each stage planned by its caller into its plan and requests, merged by the
-pool's merge tool and, but the last, its sessions simulated through the session
-cache, under the pool's names.** The in-process sweep ran its spec checks
-through it by the runner's steps (data_run.py's `run`) and its sign-off pools by
-the planners and readers, and went at the proposal's step 3, its pools now its
-variants' targets; the sign-off checks' fixtures' pools, which ran here too, are
-the pool rules' targets (signoff.md, "A sign-off check's test fixture's pools
-are the pool rules' targets, ..."). So the pools that ran in process were their
-blocks' pools, request for request and reading for reading, and the loop of
-planning, merging and simulating, which names a failed session's invocations and
-keeps a session's deadline, is written once (proposals/done/measurement_api.md,
-step 7e). The driver takes a block alone, as a sweep's pools always did: it
-gives the programs no child's declarations, so that a parent's electromigration
-readings map no instance to a child's target, and the whole spec of data where
-an action gives its hooks' bundle, so that a pool's identity may differ from its
-action's. *Rejected:* a loop of the Rust planners' own beside data_run.py's (two
-implementations of one lifecycle, whose drift would make a sweep's sign-off
-pools differ from its specs'); `preparation.local` extended to run the Rust
-programs (its planning was the Python catalog's, which step 8 deleted with the
-Python planners, and after step 7e nothing but that code and its own tests
-called it); the sign-off planners in process through an extension (each
-planner's crates linked into Python, where a sweep needs only their programs'
-files, as a pool's actions do).
-
 **A simulation pool's actions and a spec check's report actions have no deadline
 of their own.** Planning, merging, solver and report actions run until they
 finish, and a command's outer timeout (AGENTS.md, "Bazel") stops one that hangs,
@@ -1731,10 +1713,9 @@ Starlark's `execution_requirements`, and `--modify_execution_info` sets no
 value), so the deadline was the kernel's and a launcher's; on a loaded machine a
 session that took about 200 s on a quiet one exceeded its 300 s, and its spec's
 test failed to build with the cause only in the build's output. In-process
-simulation keeps its deadline: `kernel.execute` takes one from each caller, the
-loop of a pool's stages in process (local_pool.py's own tests) and a call
-answered alone (data_run.py, and measured.py's for the tests), and gives it to
-the kernel (`--timeout-s`), which a solver action's command line, and so its
+simulation keeps its deadline: `kernel.execute` takes one from each caller, a
+call answered alone (data_run.py, and measured.py's for the tests), and gives it
+to the kernel (`--timeout-s`), which a solver action's command line, and so its
 key, has none of ("A solver action runs the kernel alone, ..."). The report
 actions of a layout's checks have none either (signoff.md, "A report action has
 no deadline of its own, ..."). *Rejected:* deadlines measured per block (the

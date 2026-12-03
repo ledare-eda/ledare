@@ -425,8 +425,8 @@ no_dependency_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//ledare/spec",
-        # The loop of a pool's stages in process carries ngspice.
-        "//ledare/spec:stages",
+        # In-process simulation carries ngspice.
+        "//ledare/spec/measurements/framework:sessions",
     ],
 )
 
@@ -969,95 +969,6 @@ py_library(
     name = "programs",
     srcs = ["programs.py"],
     deps = ["@rules_python//python/runfiles"],
-)
-
-# Sign-off's pools run in process by the Rust programs that their actions
-# run, for a sweep's variant (local_pool.py): the planners, the planning
-# tool, the readers, and the loop of a pool's stages that a sweep's spec
-# check runs too. The checks' fixtures' pools are the pool rules' targets
-# (fixture_pools.bzl).
-py_library(
-    name = "local_pool",
-    srcs = ["local_pool.py"],
-    data = [
-        ":pool_readings_rust",
-        "//ledare/signoff/electromigration:plan_rust",
-        "//ledare/signoff/hot_carriers:plan_rust",
-        "//ledare/signoff/symmetry:plan_rust",
-        "//ledare/signoff/symmetry:read_rust",
-        "//ledare/spec/merge:preparation_plan",
-    ],
-    deps = [
-        ":programs",
-        "//ledare:runfiles",
-        "//ledare:taken_estimates",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:descriptor_answers",
-        "//ledare/pdk:descriptor_answers_py_pb2",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:planned_estimates",
-        "//ledare/pdk:pool_estimates_listed",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/spec",
-        "//ledare/spec:data_spec",
-        "//ledare/spec:data_spec_py_pb2",
-        "//ledare/spec:stages",
-        "//third_party/python:protobuf",
-    ] + [
-        # Ledare's estimates that the pool's planning reads, of each PDK,
-        # which the pool's answers are filled from (`pool_answers`), as the
-        # pool's answers action fills them.
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
-        for pdk in PDKS
-        for estimate in estimates_planned(pdk)
-    ],
-)
-
-# The pools run in process by the Rust programs, as a sweep runs them: both
-# pools read once for every check, a calibration of 35 samples, as the
-# Python planned it, then the block's of 100, with shared results, what a
-# reader wrote, and what they refuse. Small: the inverter's activity's 25
-# conditions and the mirror's calibrations, in a few seconds.
-py_test(
-    name = "local_pool_test",
-    size = "small",
-    srcs = ["local_pool_test.py"],
-    data = ["testdata/local_pool_mirror_35_samples.txtpb"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":local_pool",
-        ":mirror_pools",
-        ":programs",
-        ":readings",
-        ":recordings_held",
-        "//ledare:parameters_py_pb2",
-        "//ledare:runfiles",
-        "//ledare:units",
-        "//ledare:units_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:inverters",
-        "//ledare/signoff/electromigration:testing_py_pb2",
-        "//ledare/signoff/electromigration:use",
-        "//ledare/signoff/fixture_specs",
-        "//ledare/signoff/hot_carriers:channel_readings",
-        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_cache",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec",
-        "//ledare/spec:recorded_plans",
-        "//ledare/spec:stages",
-    ] + [
-        # The estimates of a mismatch that the calibration's units read.
-        "//ledare/pdk:gf180mcuD_%s" % estimate
-        for estimate in estimates_of("gf180mcuD", "mismatch")
-    ],
 )
 
 # The symmetry check's tests' current mirror, its extracted netlist and its

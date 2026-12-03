@@ -11,8 +11,7 @@ raised where the check reads its channels, of its class and in its words;
 and the cycling inverter's channels, as the pool rules that a block's are
 simulate and read them (fixture_pools.bzl), on both PDKs, each static drain
 current against its terminals' of the same transient, and signed by its
-V_DS. That a sweep reads both pools once for every check in process is
-local_pool_test.py's. What the readings' program writes
+V_DS. What the readings' program writes
 of the pools, a malformation of the channels' the hot carrier check's
 alone among them, is its own tests'
 (ledare/signoff/measure/pool_readings_tests.rs)."""

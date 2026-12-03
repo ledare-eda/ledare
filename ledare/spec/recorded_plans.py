@@ -23,7 +23,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.sim import kernel
-from ledare.spec import recorded_plans_pb2, stages
+from ledare.spec import recorded_plans_pb2
 
 
 def load(location: str) -> recorded_plans_pb2.RecordedPools:
@@ -139,24 +139,3 @@ def write(
         (requests / f"{digest}.binpb").write_bytes(
             by_digest[digest].SerializeToString(deterministic=True)
         )
-
-
-def planning(
-    recorded: recorded_plans_pb2.RecordedPools, pool: str, *, hand_off: bool = True
-) -> stages.Planning:
-    """`recorded`'s pool `pool` planned again, each stage as it was, each
-    held to what its planner was handed where `hand_off`: not where the
-    results are a simulation's, whose last digits are its CPU's."""
-
-    def planned(stage: stages.Stage) -> None:
-        if hand_off:
-            check_handed(
-                recorded,
-                pool,
-                stage.number,
-                stage.previous,
-                (*stage.results, *stage.mismatch_results),
-            )
-        write(recorded, pool, stage.number, stage.plan, stage.requests)
-
-    return planned

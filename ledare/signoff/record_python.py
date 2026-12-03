@@ -3,19 +3,19 @@
 
 """Records what the Python that step 8 of proposals/done/measurement_api.md
 deletes wrote, which the tests that replaced its oracles hold the Rust
-programs and the loop of a pool's stages to: of a checkout of a commit that
-still has the Python, the source, whose tests are made to write into their
-undeclared outputs what the Python wrote (`instrument`), run, and their
-outputs converted into the recordings (`convert`):
+programs to: of a checkout of a commit that still has the Python, the
+source, whose tests are made to write into their undeclared outputs what
+the Python wrote (`instrument`), run, and their outputs converted into the
+recordings (`convert`):
 
     SOURCE=39f1a5b42  # main before step 8a, with the Python
     git worktree add /tmp/record "$SOURCE"
     bazel run //ledare/signoff:record_python -- instrument /tmp/record
     (cd /tmp/record && bazel test --jobs=16 --local_resources=cpu=16 \\
-        //ledare/signoff:local_pool_test //ledare/spec:preparation_test \\
+        //ledare/signoff:local_pool_test \\
         //ledare/spec/merge:copy_test \\
         //ledare/signoff/electromigration:simulation_test)
-    for test in ledare/signoff/local_pool_test ledare/spec/preparation_test \\
+    for test in ledare/signoff/local_pool_test \\
             ledare/spec/merge/copy_test \\
             ledare/signoff/electromigration/simulation_test; do
         mkdir -p "/tmp/dumps/$test"
@@ -29,20 +29,16 @@ outputs converted into the recordings (`convert`):
 
 It writes, in this checkout:
 
-- ledare/spec/testdata/stages.txtpb and ledare/spec/merge/testdata/copy.txtpb,
-  the stages that the Python catalog planned of preparation_test.py's
-  StagesTest's and copy_test.py's declarations, of the results that the
-  tests made up (recorded_plans.proto);
-- ledare/signoff/testdata/local_pool_mirror_35_samples.txtpb, the stages
-  that it planned of local_pool_test.py's mirror's calibration of 35
-  Monte Carlo samples, of ngspice's results on the recording's CPU;
+- ledare/spec/merge/testdata/copy.txtpb, the stages that the Python catalog
+  planned of copy_test.py's declarations, of the results that the test made
+  up (recorded_plans.proto);
 - ledare/signoff/testdata/local_pool_{mirror,mirror_unbiased}_gf180mcuD
   .readings.txtpb, the symmetry readings of the mirror under each spec as
   the Python's calibration and readings' program wrote them;
 - ledare/signoff/testdata/local_pool_diode_both_<check>_gf180mcuD
   .readings.binpb.gz, each check's readings of the inverter under the spec
   diode_both as the Python read them in process, compressed, whose SHA-256s
-  and sizes it prints, which local_pool_test.py pins;
+  and sizes it prints, which fixture_pools_test.py pins;
 - ledare/signoff/electromigration/testdata/simulated_midway_gf180mcuD
   .readings.txtpb, the inverter's devices' currents at its DC state at the
   first and the last condition of its use, as the Python's operating point
@@ -130,58 +126,6 @@ _EDITS: dict[str, list[tuple[str, str]]] = {
             readings.read_bytes()
         )
         return readings.read_bytes()
-""",
-        ),
-        (
-            """        stage.plan.write_bytes(plan.SerializeToString(deterministic=True))
-""",
-            """        stage.plan.write_bytes(plan.SerializeToString(deterministic=True))
-        _recorded_stage(
-            _outputs() / "stages" / "mirror_35" / f"stage_{stage.number}",
-            stage.plan.read_bytes(),
-            stage.requests,
-            stage.previous.read_bytes() if stage.previous is not None else None,
-            (*stage.results, *stage.mismatch_results),
-        )
-""",
-        ),
-    ],
-    "ledare/spec/preparation_test.py": [
-        (
-            """        stage.plan.write_bytes(plan.SerializeToString(deterministic=True))
-""",
-            """        stage.plan.write_bytes(plan.SerializeToString(deterministic=True))
-        _recorded_stage(
-            _outputs()
-            / "stages"
-            / _RECORDING[0]
-            / stage.plan.parent.name
-            / f"stage_{stage.number}",
-            stage.plan.read_bytes(),
-            stage.requests,
-            stage.previous.read_bytes() if stage.previous is not None else None,
-            (*stage.results, *stage.mismatch_results),
-        )
-""",
-        ),
-        (
-            """        self.simulated: list[tuple[session_pb2.SessionRequest, Path]] = []
-
-        def execute(
-""",
-            """        self.simulated: list[tuple[session_pb2.SessionRequest, Path]] = []
-        _RECORDING[0] = self._testMethodName
-
-        def execute(
-""",
-        ),
-        (
-            """class StagesTest(unittest.TestCase):
-""",
-            """_RECORDING = [""]
-
-
-class StagesTest(unittest.TestCase):
 """,
         ),
     ],
@@ -342,41 +286,7 @@ def _write(path: Path, message: message_lib.Message, head: Sequence[str]) -> Non
 def convert(dumps: Path, checkout: Path, source: str) -> None:
     """The recordings in `checkout`, of what the instrumented tests of the
     commit `source` wrote into `dumps`."""
-    stages = dumps / "ledare/spec/preparation_test/stages"
-    sharing = stages / "test_its_files_are_a_pools_and_its_sessions_simulate_once/pool"
-    for test, pool in (
-        ("test_a_failed_session_of_several_names_their_invocations", "failing"),
-        ("test_a_session_that_times_out_is_the_timeout", "timeout"),
-    ):
-        _same(sharing / "stage_0", stages / test / pool / "stage_0")
     recorded_at = f"recorded at {source} on {platform.machine()}"
-    _write(
-        checkout / "ledare/spec/testdata/stages.txtpb",
-        _pools(
-            {
-                "sharing": sharing,
-                "alone": stages
-                / "test_a_failed_session_of_several_names_their_invocations/alone",
-                "adaptive": stages
-                / "test_a_later_stage_reads_a_request_of_an_earlier_stages_session"
-                / "adaptive",
-                "same_deck": stages
-                / "test_each_session_simulates_with_its_models/twice",
-                "two_levels": stages
-                / "test_a_failed_session_names_an_invocation_once/twice",
-                "dealt": stages
-                / "test_a_failed_session_names_the_invocations_of_its_models/models",
-            }
-        ),
-        [
-            "The stages that the Python catalog planned (preparation.py's",
-            "`plan_stage`) of the declarations of preparation_test.py's",
-            f"StagesTest, of results that the test made up, {recorded_at}",
-            "before step 8 of proposals/done/measurement_api.md deleted the",
-            "catalog: don't edit it, record it again",
-            "(ledare/signoff/record_python.py).",
-        ],
-    )
     copy = dumps / "ledare/spec/merge/copy_test"
     whole = copy / "test_a_round_whose_work_is_done_writes_the_planners_bytes"
     for test in (
@@ -398,17 +308,6 @@ def convert(dumps: Path, checkout: Path, source: str) -> None:
         ],
     )
     local = dumps / "ledare/signoff/local_pool_test"
-    _write(
-        checkout / "ledare/signoff/testdata/local_pool_mirror_35_samples.txtpb",
-        _pools({"mirror_35": local / "stages/mirror_35"}),
-        [
-            "The stages that the Python catalog planned (calibration.py's",
-            "`catalog`, `plan` of 35 samples) of local_pool_test.py's mirror,",
-            f"of ngspice's results, {recorded_at} before step 8 of",
-            "proposals/done/measurement_api.md deleted it: don't edit it, record it",
-            "again (ledare/signoff/record_python.py).",
-        ],
-    )
     for name in ("mirror", "mirror_unbiased"):
         _write(
             checkout

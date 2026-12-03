@@ -13,7 +13,7 @@ instance of its type's class, as its program answers each file of calls
 with an instance of its own (decisions/specs.md, "A measurement type holds
 no state between calls, ..."), compiled through the Rust deck compiler's
 `compile_bytes`, and each simulation simulated alone through
-`session_cache.execute`. A spec check's report is its pool's targets'
+`kernel.execute`. A spec check's report is its pool's targets'
 (ledare/spec/simulation.bzl), which a sweep's variant's are too
 (`ledare_sweep`).
 """
@@ -29,7 +29,7 @@ from google.protobuf.message import Message
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
-from ledare.sim import session_cache
+from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
 from ledare.spec import _runner, data_spec_pb2
 from ledare.spec.conditions import nominal
@@ -186,7 +186,7 @@ def answered_alone(
     planned by an advance of the stage before, from its results and its
     state, by a fresh instance too, at the plan's condition, until an
     advance ends it, as the runner advances it; each simulation simulated
-    alone, unmerged, through the session cache with the models that
+    alone, unmerged, through the kernel with the models that
     its session takes (`PreparedSession.mismatch_models`), and held, as the
     pool holds it, to what ngspice read back of Ledare's estimate of each
     finger's stress, by the PDK's coefficients of it, of every seed that its
@@ -222,14 +222,14 @@ def answered_alone(
         response: protocol_pb2.Response,
     ) -> list[protocol_pb2.SimulationResult]:
         """The decoded results of `response`'s planned simulations, in their
-        order, each simulated alone through the session cache."""
+        order, each simulated alone through the kernel."""
         return sessions.simulated(
             response.planned.simulations,
             compile_inputs.fixtures[request.fixture],
             pdk,
             compile_inputs.pdk if compile_inputs.HasField("pdk") else None,
             response.id,
-            execute=session_cache.execute,
+            execute=kernel.execute,
             timeout=timeout,
         )
 

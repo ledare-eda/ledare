@@ -1013,12 +1013,12 @@ py_test(
     srcs = ["combined_test.py"],
     data = [
         "testdata/source_updates.txtpb",
+        "//ledare/spec/merge:preparation_merge",
         "//third_party/ngspice",
     ],
     python_version = PYTHON_VERSION,
     deps = [
         ":conditions",
-        ":preparation",
         ":preparation_py_pb2",
         ":recorded_plans",
         ":runner_extension",
@@ -1036,33 +1036,29 @@ py_test(
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:protocol",
+        "@rules_python//python/runfiles",
     ],
 )
 
-# A pool's stage merged by the merge tool, and a session's read-back held to
-# Ledare's estimate of each finger's stress (preparation.py), which the loop
-# of a pool's stages and a sweep's and a test's spec calls take.
+# A session's read-back held to Ledare's estimate of each finger's stress
+# (preparation.py), which sessions simulated in process take.
 py_library(
     name = "preparation",
     srcs = ["preparation.py"],
-    # The merge tool, which `merge` runs.
-    data = ["//ledare/spec/merge:preparation_merge"],
     deps = [
         ":preparation_py_pb2",
         ":readback_extension",
-        "//ledare:runfiles",
         "//ledare/sim:readback",
         "//ledare/sim:stress",
-        "@rules_python//python/runfiles",
     ],
 )
 
 # The check of what ngspice read back of Ledare's estimate of each finger's
 # stress, the runner's crate's `readback`, as `ledare.spec._readback`, which
-# only preparation.py imports: an extension of its own, not the sweep's
-# `_runner`, so that the in-process loops that take preparation.py load none
-# of the runner's other steps (decisions/pdks_and_tools.md, "Ledare's Rust
-# reaches Python through PyO3 extensions, ...").
+# only preparation.py imports: an extension of its own, not `_runner`, so
+# that in-process callers of preparation.py load none of the runner's other
+# steps (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through
+# PyO3 extensions, ...").
 pyo3_module(
     name = "readback_extension",
     srcs = ["readback_extension.rs"],
@@ -1090,28 +1086,9 @@ py_test(
     ],
 )
 
-# A pool's stages run in process, as a pool's actions run them: the loop of
-# planning, merging and simulating that a sweep's spec check (data_run.py)
-# and sign-off's pools (ledare/signoff/local_pool.py) share.
-py_library(
-    name = "stages",
-    srcs = ["stages.py"],
-    data = ["//third_party/ngspice"],
-    deps = [
-        ":preparation",
-        ":preparation_py_pb2",
-        "//ledare:parallel",
-        "//ledare/pdk",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_cache",
-        "//ledare/sim:session_py_pb2",
-    ],
-)
-
 # Pools' stages as the Python catalog planned them, recorded before step 8
-# of proposals/done/measurement_api.md deleted it, which the tests of the loop of
-# a pool's stages and of the planning round's tool replay
-# (recorded_plans.py).
+# of proposals/done/measurement_api.md deleted it, which `combined_test`
+# and `merge/copy_test` read (recorded_plans.py).
 proto_library(
     name = "recorded_plans_proto",
     testonly = True,
@@ -1134,47 +1111,9 @@ py_library(
     srcs = ["recorded_plans.py"],
     deps = [
         ":recorded_plans_py_pb2",
-        ":stages",
         "//ledare/sim:kernel_lib",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# The merge tool's wrapper (preparation_test.py).
-py_test(
-    name = "preparation_test",
-    size = "small",
-    srcs = ["preparation_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":preparation",
-        ":preparation_py_pb2",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
-    ],
-)
-
-# The loop of a pool's stages on stages that the Python catalog planned,
-# recorded, and the recording's refusals (stages_test.py).
-py_test(
-    name = "stages_test",
-    size = "small",
-    srcs = ["stages_test.py"],
-    data = ["testdata/stages.txtpb"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":measurement_py_pb2",
-        ":preparation_py_pb2",
-        ":recorded_plans",
-        ":recorded_plans_py_pb2",
-        ":stages",
-        "//ledare:runfiles",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/sim:session_testing",
     ],
 )
 
@@ -1196,9 +1135,10 @@ pyo3_module(
     ],
 )
 
-# ledare.spec._runner, which data_run.py imports: the runner's steps of a
-# spec check of data in process, which a sweep runs for each variant. The
-# sweep's alone, so that an edit of the runner reruns no check's program.
+# ledare.spec._runner, which data_run.py and combined_test.py import: the
+# runner's first-round planning, spec queries, and stage-result lookup in
+# process. No check's program imports it, so an edit of the runner reruns no
+# check's program.
 pyo3_module(
     name = "runner_extension",
     srcs = ["runner_extension.rs"],
@@ -1206,12 +1146,9 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/spec/format",
-        "//ledare/spec/merge",
-        "//ledare/spec/merge:preparation_rust_proto",
         "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",
-        "@rrprd//:prost",
     ],
 )
 
@@ -1263,7 +1200,7 @@ py_library(
         ":runner_extension",
         "//ledare/pdk",
         "//ledare/quantity",
-        "//ledare/sim:session_cache",
+        "//ledare/sim:kernel_lib",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements",
@@ -1297,7 +1234,6 @@ py_test(
         ":data_run",
         ":data_spec",
         ":data_spec_py_pb2",
-        ":runner_extension",
         ":spec_report_py_pb2",
         "//ledare:units",
         "//ledare/pdk",
@@ -1309,6 +1245,7 @@ py_test(
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/sim:kernel_lib",
         "//ledare/spec/dut",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements",
