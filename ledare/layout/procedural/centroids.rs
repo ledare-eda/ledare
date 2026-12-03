@@ -127,7 +127,12 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
                     }
                 }
                 Some(Native::CapacitorUnits(row)) => {
-                    for place in row.places.iter().filter(|p| *p != EMPTY_PLACE) {
+                    for place in row
+                        .places
+                        .iter()
+                        .chain(row.right.iter().flatten())
+                        .filter(|p| *p != EMPTY_PLACE)
+                    {
                         *counts.entry(place.clone()).or_insert(0) += 1;
                     }
                 }

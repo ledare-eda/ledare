@@ -697,7 +697,10 @@ fn cut_of(
                 cut.axis |= r.right.is_some();
             }
             Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
-            Native::CapacitorUnits(u) => cut.devices.extend(items(u.names())),
+            Native::CapacitorUnits(u) => {
+                cut.devices.extend(items(u.names()));
+                cut.axis |= u.right.is_some();
+            }
             Native::Diodes(d) => cut.devices.extend(items(d.names.clone())),
             Native::Instances(cells) => {
                 // Its cells, the subcells among them each a call of the

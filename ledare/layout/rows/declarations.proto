@@ -195,8 +195,8 @@ message Diodes {
 // row's `legs` side, or nothing (`-`), every place at one pitch
 // (docs/layout.md, "Rows of capacitor units").
 message CapacitorUnits {
-  // Its places, left to right: a capacitor's name, or "-" for an empty
-  // place.
+  // Its places, left to right: the whole row, or a mirrored row's left half;
+  // a capacitor's name, or "-" for an empty place.
   repeated string places = 1;
   Value name = 2;
   // The side that its units' legs leave from, as given: "down" or "up".
@@ -207,6 +207,9 @@ message CapacitorUnits {
   // turned so about its own centre, its leg on the row's `legs` side
   // whatever the turn.
   repeated Turn turned = 5;
+  // A mirrored row's right half, as many places as `places`, an empty place
+  // mirroring an empty place; unset where it has no axis.
+  Names right = 6;
 }
 
 // A row of cells (Stick's `cells`): the schematic's instances, by name,

@@ -264,6 +264,7 @@ mod _placement {
     fn read_capacitor_units(obj: &Bound<'_, PyAny>) -> PyResult<CapacitorUnits> {
         Ok(CapacitorUnits {
             places: strs(obj, "places")?,
+            right: obj.getattr("right")?.extract()?,
             name: attribute(obj, "name")?,
             legs: attribute(obj, "legs")?,
             turned: obj.getattr("turned")?.extract()?,
@@ -504,6 +505,11 @@ mod _placement {
         /// A row of capacitor units as the code that makes it.
         fn capacitor_units_code(&self, row: &Bound<'_, PyAny>) -> PyResult<String> {
             Ok(declared::capacitor_units_repr(&read_capacitor_units(row)?))
+        }
+
+        /// Each capacitor of a mirrored row of units and its mirror image.
+        fn unit_images(&self, row: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
+            Ok(declared::unit_images(&read_capacitor_units(row)?))
         }
 
         /// The sides of `instances(names, name=..., ...)`, written at

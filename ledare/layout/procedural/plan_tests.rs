@@ -491,3 +491,16 @@ fn a_blocks_own_layout_states_the_same_metal_of_a_group_whole() {
          only a subcell's drawing states it of part of one, the members that it draws"
     );
 }
+
+#[test]
+fn a_mirrored_row_of_capacitor_units_gives_its_subcell_an_axis() {
+    let text = "def cap():\n    \"\"\"C0 as two mirrored units.\"\"\"\n    \
+                place_rows([capacitor_units(\"caps\", \"C0 | C0\", legs = \"down\")])\n\n\
+                def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", \
+                sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \
+                \"up\"), resistors(\"bias\", \"R0 R1 R2\"), cells(\"sub\", cap)])\n";
+    assert_eq!(
+        shown(text, 1),
+        "1 cap: devices [\"C0\"], instances [], subcells [], ports [\"bias\", \"vss\"], axis true\n"
+    );
+}

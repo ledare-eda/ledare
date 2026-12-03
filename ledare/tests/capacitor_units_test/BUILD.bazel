@@ -5,7 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -234,6 +234,108 @@ py_test(
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Capacitor unit pairs fixtures (docs/proposals/capacitor_pairs.md, step 2):
+# mirrored rows of capacitor units (`|`), drawn through DRC, LVS and matching
+# on both PDKs.
+ledare_exceptions(
+    name = "pair_units_shared_exceptions",
+    src = "pair_units_exceptions.txtpb",
+    targets = [
+        ":pair_single",
+        ":pair_double",
+        ":pair_centroid",
+    ],
+)
+
+_PAIR_PDKS = ("gf180mcuD", "sky130A")
+
+fixture_block(
+    name = "pair_single",
+    exceptions = ":pair_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "pair_units.stk.star",
+    layout_golden = "pair_single_layout_golden.txtpb",
+    parameters = {pdk: {
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 | C2",
+        "upper_legs": "down",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "pair_double",
+    exceptions = ":pair_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "pair_units.stk.star",
+    layout_golden = "pair_double_layout_golden.txtpb",
+    parameters = {pdk: {
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 C1 | C2 C2",
+        "upper_legs": "down",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "pair_centroid",
+    exceptions = ":pair_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "pair_units.stk.star",
+    layout_golden = "pair_centroid_layout_golden.txtpb",
+    parameters = {pdk: {
+        "lower": "C2 C1 | C2 C1",
+        "lower_legs": "down",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 C2 | C1 C2",
+        "upper_legs": "up",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+# Script-level refusals for mirrored rows of units on both PDKs.
+# Small: each case stops at declaration or placement.
+py_test(
+    name = "pair_refusals_test",
+    size = "small",
+    srcs = ["pair_refusals_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--descriptors=$(rlocationpath :pair_single_parameters_descriptors)",
+        "--script=$(rlocationpath pair_units.stk.star)",
+    ],
+    data = [
+        "pair_units.stk.star",
+        ":pair_single_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":pair_single_description",
+        ":units_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:errors",
         "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",

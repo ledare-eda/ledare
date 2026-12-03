@@ -78,10 +78,19 @@ either side before the bound, which drew through DRC too. Building them showed a
 limit of the lowering's beside this proposal: two rows of transistors whose
 sources a rail between them takes from both sides are refused, as no proof
 separates the two straps at one x; the fixtures give each row a rail of its own.
-Step 2 isn't built. The code was read at main `71196c897`; no build was run and
-nothing was prototyped for the other steps, so what they cost is an estimate
-from reading. What is marked *reported* is that project's own run, not repeated
-here.
+
+Step 2 (part A) is built: a row of capacitor units takes at most one `|` for an
+axis (`CapacitorUnits.right` in `declarations.proto`, Rust/Python readers and
+mirrors, `units.rs` mirror and grid checks, `inputs.rs` unified unit-image,
+evidence-based plates check and axis handling, `procedural/rows.rs`, `plan.rs`,
+`centroids.rs`, and `view/layout/scene/`). Three drawn fixtures (`pair_single`,
+`pair_double`, `pair_centroid`) and `pair_refusals_test` in
+`ledare/tests/capacitor_units_test` pass DRC, LVS, matching (including common
+centroid on `pair_centroid`), and layout goldens on both PDKs; all existing
+layouts remain byte-identical. Open question 2 was decided following the
+proposal's leaning (refuse, for the user to confirm). A script's statement for
+row images (step 2, part B) follows next. What is marked *reported* is that
+project's own run, not repeated here.
 
 ## What
 
@@ -597,9 +606,10 @@ Each entry is rewritten by the step that changes it, not by this proposal.
    `frame(name, rows, gaps = ..., images = [("upper", "lower")])`, is nearest to
    what the declarations hold and to a diagram's frame. Leaning: that, with a
    `kind` where a half turn is meant.
-2. **A unit's leg off the axis's grid.** Refuse the row, as proposed, or snap
-   the right half's legs the other way so that the halves mirror. Leaning:
-   refuse, until a block's sizes ask for it.
+2. **A unit's leg off the axis's grid (decided in step 2, following the
+   proposal's leaning, for the user to confirm).** Implemented as refusing the
+   row naming the unit width and grid (rather than snapping the right half's
+   legs the other way).
 3. **A statement whose `nets` don't map the capacitors' nets.** A bare
    `mirror_y()` pairs the rows and makes each net its own partner. The rows are
    images as drawn and the pair is the schematic's, so the placement accepts it;
@@ -637,9 +647,10 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 - **One axis across frames**, as composition.md designs it.
 - **A pair of rows of a capacitor in a subcell.** A subcell's cut carries one
   axis, across at its x = 0, which its parent's pairs check credits with every
-  pair that the part owns, where a row with a `|` gives the part one; a pair
-  pictured top to bottom inside it needs the cut to carry each pair's axis, so
-  until then the front end refuses the statement that would picture one there.
+  pair that the part owns, where a row with a `|` (a mirrored row of capacitor
+  units included, step 2) gives the part one; a pair pictured top to bottom
+  inside it needs the cut to carry each pair's axis, so until then the front end
+  refuses the statement that would picture one there.
 - **A pair among transistor rows with proximity.** One `exclude_fill` over both
   would cover the rows between with NDMY, so such a pair stands in a frame of
   its own, or at least 20 µm apart. The downstream project's first stage has

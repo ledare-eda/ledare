@@ -388,6 +388,41 @@ fn a_capacitors_contacts_and_units_legs_are_one_of_their_words() {
         words(&declarations),
         "rows[0]'s legs is 'left', not 'down' or 'up'"
     );
+    // Mirrored row of units round-trips with `right`, and refuses unequal halves.
+    declarations.frames[0].rows[0] = row(R::CapacitorUnits(Box::new(message::CapacitorUnits {
+        places: vec!["C1".to_string(), "-".to_string()],
+        right: buffa::MessageField::some(message::Names {
+            names: vec!["-".to_string(), "C2".to_string()],
+            ..Default::default()
+        }),
+        name: v(s("u")),
+        legs: v(s("up")),
+        ..Default::default()
+    })));
+    let round = declared(&declarations).expect("mirrored capacitor units read");
+    let Some(R::CapacitorUnits(units)) = &round.frames[0].rows[0].row else {
+        panic!("rows[0] is capacitor units");
+    };
+    assert_eq!(units.places, vec!["C1", "-"]);
+    assert_eq!(
+        units.right.as_option().map(|r| r.names.as_slice()),
+        Some(&["-".to_string(), "C2".to_string()][..])
+    );
+    declarations.frames[0].rows[0] = row(R::CapacitorUnits(Box::new(message::CapacitorUnits {
+        places: vec!["C1".to_string(), "C1".to_string()],
+        right: buffa::MessageField::some(message::Names {
+            names: vec!["C2".to_string()],
+            ..Default::default()
+        }),
+        name: v(s("u")),
+        legs: v(s("up")),
+        ..Default::default()
+    })));
+    assert!(
+        words(&declarations).contains("it has 2 places left of the axis and 1 right of it"),
+        "{}",
+        words(&declarations)
+    );
 }
 
 #[test]

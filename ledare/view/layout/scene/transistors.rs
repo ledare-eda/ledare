@@ -515,8 +515,18 @@ pub(super) fn collect_row_devices(
                     }
                     Some(declared_row::Row::CapacitorUnits(cu)) => {
                         if let Some(name) = decl_str(cu.name.as_option()) {
-                            let mut devs: Vec<String> =
-                                cu.places.iter().filter(|p| *p != "-").cloned().collect();
+                            let mut devs: Vec<String> = cu
+                                .places
+                                .iter()
+                                .chain(
+                                    cu.right
+                                        .as_option()
+                                        .into_iter()
+                                        .flat_map(|r| r.names.iter()),
+                                )
+                                .filter(|p| *p != "-")
+                                .cloned()
+                                .collect();
                             dedup_preserve(&mut devs);
                             map.insert(name, devs);
                         }

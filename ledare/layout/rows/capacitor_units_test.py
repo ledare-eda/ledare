@@ -149,6 +149,27 @@ class PlacementTest(unittest.TestCase):
                     "capacitor units; a capacitor is drawn whole or as units",
                 )
 
+    def test_mirrored_row_of_units_places_through_the_request(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                row = native.CapacitorUnits(
+                    ("C1", "-"), "caps", "down", right=("-", "C1")
+                )
+                self.assertEqual(row.images(), {"C1": "C1"})
+                self.assertEqual(
+                    repr(row),
+                    "capacitor_units('C1 - | - C1', name='caps', legs='down')",
+                )
+                result = _place(tech, (row,))
+                self.assertEqual(dict(result.plates), {"C1": 2})
+                (placed,) = result.rows
+                a0 = placed.terminal("C1", "a.0")
+                a1 = placed.terminal("C1", "a.1")
+                assert a0 is not None and a1 is not None
+                self.assertEqual(a0.shape.rect.x0, -a1.shape.rect.x1)
+                self.assertEqual(a0.shape.rect.x1, -a1.shape.rect.x0)
+
 
 if __name__ == "__main__":
     unittest.main()

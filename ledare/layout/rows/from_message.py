@@ -198,6 +198,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             _str(units.name, f"{where}'s name"),
             _legs(units.legs, where),
             tuple((t.instance, t.degrees) for t in units.turned),
+            tuple(units.right.names) if units.HasField("right") else None,
             source=units.source or None,
         )
     if kind == "diodes":
