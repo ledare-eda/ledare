@@ -1804,23 +1804,28 @@ tracks are half-turn images). Nothing checks the drawn geometry against the
 flag: mirroring keeps fill off the union of real shapes and their images, so a
 stray flag cannot put fill on metal, but where the drawing is neither kind of
 image it can drop fill squares (down to none on a small top-to-bottom asymmetric
-block) and causes the fill action to refuse a connected group of shapes on a
-measured boundary layer (such as a well or thick-oxide layer) that crosses the
-middle row when any drawn shape in the group isn't a rectangle or ends at or
-below the middle row (a single rectangle crossing the middle row, even unevenly,
-or overlapping rectangles that each extend above it, are allowed). When the top
-cell's fill is mirrored across the middle, a separate counting action
+block). With the fill mirrored across the middle, the fill action must know how
+each well or thick-oxide boundary that a fill rule measures continues across the
+middle row, and refuses a layout where it can't be sure, naming the layer, the
+shape, and how to fix it (redraw the boundary as one rectangle across the row or
+overlapping rectangles past it, or stop requesting fill mirrored across the
+middle when the layout isn't top-to-bottom symmetric). That refusal does not
+depend on whether the drawing is symmetric, and is separate from the unchanged
+refusal about the axis: for example, a single rectangle across the middle row
+fills (even unevenly), whereas two mirrored rectangles meeting at the middle row
+or a non-rectangular shape crossing it are refused. When the top cell's fill is
+mirrored across the middle, a separate counting action
 (`<block>_<pdk>_fill_mirrored.binpb`, the `fill_mirrored` output group of
 `<block>_<pdk>_layout`, consumed only by sign-off) counts the top cell's own
 fill polygons (excluding placed children's fill) against mirroring across the
-axis alone, by fill layer; if the axis-only comparison run fails, the counting
-action still succeeds and records why beside the top cell's actual count so it
-never blocks the filled GDS or downstream checks (such as DRC). The sign-off
-table lists the result as an ungraded `Note` line "Fill mirrored across the
-middle" (left out of the Rules pass tally; a layout whose top cell's fill isn't
-mirrored across the middle, including a parent whose only flagged cell is a
-placed child, has no such line). The render (`<block>_<pdk>_render`) hides the
-marks.
+axis alone, by fill layer; if the axis-only comparison generator fails, the
+counting action still succeeds and records a fixed reason beside the top cell's
+actual count so it never blocks the filled GDS or downstream checks (such as
+DRC). The sign-off table lists the result as an ungraded `Note` line "Fill
+mirrored across the middle" (left out of the Rules pass tally; a layout whose
+top cell's fill isn't mirrored across the middle, including a parent whose only
+flagged cell is a placed child, has no such line). The render
+(`<block>_<pdk>_render`) hides the marks.
 
 A parent fills its blocks first, as each fills itself, and then its own area
 around them. It routes over a block on any of `m1` to `m5`, the metals that

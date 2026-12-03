@@ -57,7 +57,7 @@ use pdk_rust_proto::ledare::{Fill, FillBoundary, FillLayer};
 
 use crate::region_rects::{parts, union};
 use crate::{
-    BoxNm, Failure, FillError, Key, Placed, Polygon, Run, canonical, corners, failed, gds_layer,
+    BoxNm, FillError, Key, Placed, Polygon, Run, RunError, canonical, corners, failed, gds_layer,
     gdstk_real, holds_a_path, open_points, placements,
 };
 
@@ -582,7 +582,7 @@ pub(crate) fn filled(
     run: &Run<'_>,
     library: &Library,
     workdir: &Path,
-) -> Result<BTreeSet<Key>, Failure> {
+) -> Result<BTreeSet<Key>, RunError> {
     let (x0, y0, x1, y1) = run.box_nm;
     let plan = run.plan;
     let half = (-x0).min(x1);
@@ -597,12 +597,12 @@ pub(crate) fn filled(
     for flat in &flats {
         let (layer, datatype, points) = &flat.shape;
         let (right, above) = imaged(flat, factor, middle, plan.across_middle).map_err(|line| {
-            failed(format!(
+            RunError::Refused(failed(format!(
                 "{}'s mirrored fill: a shape on {layer}/{datatype} ends on {line}, where whether \
                  the Python fill imaged it rests on floating point that gdstk's builds \
                  compute otherwise, which the fill doesn't choose between: {points:?}",
                 run.cell
-            ))
+            )))
         })?;
         if right {
             images.push((*layer, *datatype, flipped(points, middle, true, false)));
@@ -614,7 +614,7 @@ pub(crate) fn filled(
             images.push((*layer, *datatype, flipped(points, middle, true, true)));
         }
     }
-    let hidden = hidden_rings(
+    let hidden = hidden_rings_checked(
         run.spec,
         run.cell,
         &shapes,
@@ -727,14 +727,14 @@ pub(crate) fn filled(
 /// mirrored one way, where the union takes them inside it. The images are of
 /// the merged region's parts, each as a whole, so that a seam between two
 /// shapes that touch is no boundary.
-fn hidden_rings(
+fn hidden_rings_checked(
     spec: &Fill,
     cell: &str,
     shapes: &[Polygon],
     images: &[Polygon],
     middle: i64,
     across_middle: bool,
-) -> Result<Vec<Polygon>, FillError> {
+) -> Result<Vec<Polygon>, RunError> {
     let mut found = Vec::new();
     let mut flips = vec![(true, false)];
     if across_middle {
@@ -764,14 +764,14 @@ fn hidden_rings(
                 } else {
                     ""
                 };
-                return Err(failed(format!(
+                return Err(RunError::Refused(failed(format!(
                     "{cell}'s mirrored fill: a shape on {}/{}, a boundary that a fill rule \
                      measures, {why}, joined to shapes across {across}, which gdstk may cut into \
                      polygons otherwise than at their parts, and the fill doesn't read which it \
                      mirrored{asked}; draw each shape there as a rectangle that reaches past the \
                      line, one across it or two that overlap past it: {points:?}",
                     key.0, key.1
-                )));
+                ))));
             }
             let sized = |region: &Region| {
                 ring(region, boundary).ok_or_else(|| {
@@ -823,6 +823,24 @@ fn hidden_rings(
         }
     }
     Ok(found)
+}
+
+#[cfg(test)]
+fn hidden_rings(
+    spec: &Fill,
+    cell: &str,
+    shapes: &[Polygon],
+    images: &[Polygon],
+    middle: i64,
+    across_middle: bool,
+) -> Result<Vec<Polygon>, FillError> {
+    hidden_rings_checked(spec, cell, shapes, images, middle, across_middle).map_err(|err| match err
+    {
+        RunError::Generator(_, fill)
+        | RunError::Refused(fill)
+        | RunError::Fatal(crate::Failure::Fill(fill)) => fill,
+        RunError::Fatal(crate::Failure::Raised(raised)) => failed(raised.to_string()),
+    })
 }
 
 /// A shape's points that `unsure` refuses, why, across what, and whether the

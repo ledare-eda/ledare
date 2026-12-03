@@ -161,12 +161,71 @@ impl fmt::Display for Failure {
     }
 }
 
+/// Fixed, deterministic reason recorded in `FillMirrored.comparison_error`
+/// when the axis-only comparison run fails in a way that should not block
+/// downstream checks. Every variant maps to a static sentence — never a path,
+/// timestamp, PID, or log excerpt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DegradedReason {
+    KlayoutFailed,
+    MagicFailed,
+    KlayoutWroteNothing,
+    MagicWroteNothing,
+    KlayoutInvalidOutput,
+    MagicInvalidOutput,
+    MirroredRefused,
+}
+
+impl DegradedReason {
+    fn message(self) -> &'static str {
+        match self {
+            Self::KlayoutFailed => "KLayout exited unsuccessfully",
+            Self::MagicFailed => "Magic exited unsuccessfully",
+            Self::KlayoutWroteNothing => "KLayout wrote no output GDS",
+            Self::MagicWroteNothing => "Magic wrote no output GDS",
+            Self::KlayoutInvalidOutput => "KLayout wrote an invalid fill GDS",
+            Self::MagicInvalidOutput => "Magic wrote an invalid fill GDS",
+            Self::MirroredRefused => "the mirrored fill refused the layout for the axis-only run",
+        }
+    }
+}
+
+/// Outcome error of a single fill run (`Run::filled`, `Run::generated`,
+/// `mirrored::filled`): explicitly separates downgradeable comparison
+/// generator/refusal failures from fatal setup, missing-tool, input,
+/// tech-file, and I/O faults. Default `From<FillError>` maps to `Fatal` so
+/// only explicitly tagged generator/refusal failures can ever be downgraded.
+pub(crate) enum RunError {
+    Generator(DegradedReason, FillError),
+    Refused(FillError),
+    Fatal(Failure),
+}
+
+impl From<FillError> for RunError {
+    fn from(error: FillError) -> RunError {
+        RunError::Fatal(Failure::Fill(error))
+    }
+}
+
+impl From<RunError> for Failure {
+    fn from(error: RunError) -> Failure {
+        match error {
+            RunError::Generator(_, fill) | RunError::Refused(fill) => Failure::Fill(fill),
+            RunError::Fatal(failure) => failure,
+        }
+    }
+}
+
 /// A generator's failure, `failure`, of the run that `words` names: a
-/// tool's, as a FillError; what Python raised, as it raised it.
-fn tool_failure(failure: eda::Failure, words: &str) -> Failure {
+/// tool that started and exited unsuccessfully (`eda::Failure::Tool`) is
+/// tagged with its deterministic `DegradedReason`; a tool that could not be
+/// found/started or a scratch I/O failure (`eda::Failure::Raised`) stays fatal.
+fn tool_run_error(failure: eda::Failure, reason: DegradedReason, words: &str) -> RunError {
     match failure {
-        eda::Failure::Tool(error) => Failure::Fill(failed(format!("{words} failed: {error}"))),
-        eda::Failure::Raised(raised) => Failure::Raised(raised),
+        eda::Failure::Tool(error) => {
+            RunError::Generator(reason, failed(format!("{words} failed: {error}")))
+        }
+        eda::Failure::Raised(raised) => RunError::Fatal(Failure::Raised(raised)),
     }
 }
 
@@ -510,51 +569,37 @@ pub fn fill(
     })
 }
 
-/// Brief single-line summary of a comparison-run failure recorded in
-/// `FillMirrored.comparison_error` so a broken generator pass never blocks
-/// downstream checks (DRC, sign-off) while staying readable in a Markdown
-/// sign-off table cell.
-fn brief_failure(failure: &Failure) -> String {
-    const LIMIT: usize = 240;
-    let raw = match failure {
-        Failure::Fill(FillError(words)) => words.clone(),
-        Failure::Raised(raised) => format!("{}: {}", raised.class, raised.words),
-    };
-    let collapsed: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.is_empty() {
-        return "comparison generator failed".to_string();
-    }
-    if collapsed.chars().count() <= LIMIT {
-        return collapsed;
-    }
-    let truncated: String = collapsed.chars().take(LIMIT - 3).collect();
-    format!("{truncated}...")
+/// Result of [`count_mirrored`]: the deterministic `FillMirrored` record plus
+/// any non-deterministic diagnostic text (for stderr before cleanup) when the
+/// comparison run degraded cleanly.
+#[derive(Debug, Clone)]
+pub struct Counted {
+    pub mirrored: FillMirrored,
+    pub diagnostic: Option<String>,
 }
 
 /// Runs the axis-only comparison fill pass for `top` (filling placed child
 /// blocks bottom up first without pruning when `order.len() > 1` so `top` sees
 /// the same child fill and marks as [`fill`] gave it).
+///
+/// Setup faults (such as `magic_tech`) are validated by [`count_mirrored`]
+/// before calling this function; inside it, only generator run failures and
+/// mirrored-fill refusals return `RunError::Generator` / `RunError::Refused`,
+/// while missing-tool, input, and scratch I/O faults return `RunError::Fatal`.
 #[allow(clippy::too_many_arguments)]
 fn axis_comparison(
     library: &mut Library,
     order: &[String],
     top: &str,
-    top_box: Option<BoxNm>,
+    top_box: BoxNm,
     top_plan: &Plan,
     pdk: &Pdk,
     spec: &Fill,
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
-) -> Result<BTreeSet<Key>, Failure> {
-    let Some(found) = top_box else {
-        return Ok(BTreeSet::new());
-    };
-    let tech = if let Some(style) = magic(spec) {
-        magic_tech(&places.pdk_root, style, &places.workdir)?
-    } else {
-        PathBuf::new()
-    };
+    tech: &Path,
+) -> Result<BTreeSet<Key>, RunError> {
     // Fill any placed child blocks bottom up (without pruning) so the top cell
     // sees the same child fill and marks as `fill` gave it. Leaf layouts have
     // `order.len() == 1`, so this loop runs zero times for them.
@@ -575,7 +620,7 @@ fn axis_comparison(
                 spec,
                 tools,
                 places,
-                tech: &tech,
+                tech,
                 over: &[],
             };
             let generated = run.filled(library, &places.workdir.join(k.to_string()))?;
@@ -616,13 +661,13 @@ fn axis_comparison(
     };
     let axis_run = Run {
         cell: top,
-        box_nm: found,
+        box_nm: top_box,
         plan: &axis_plan,
         pdk,
         spec,
         tools,
         places,
-        tech: &tech,
+        tech,
         over: &[],
     };
     axis_run.filled(library, &places.workdir.join("axis"))
@@ -641,12 +686,15 @@ fn axis_comparison(
 /// `FillMirrored` without running any generator when the top cell's plan does
 /// not set `across_middle`.
 ///
-/// Input faults (unreadable or invalid GDS, missing `<top>_fill`, missing fill
-/// generator in the descriptor, cyclic hierarchy) return `Err`. If the
-/// axis-only comparison run itself fails, returns `Ok` with `across_middle`
-/// true, the top cell's actual counts from `filled_gds` in `layers`, and a
-/// brief reason in `comparison_error` so downstream checks (DRC, sign-off) are
-/// never blocked.
+/// Setup, missing-tool, input, tech-file, and I/O faults (unreadable or
+/// invalid GDS, missing `<top>_fill`, missing fill generator in the
+/// descriptor, cyclic hierarchy, unreadable Magic tech file, missing or
+/// unexecutable tool, scratch I/O) return `Err`. Only when the comparison's
+/// generator ran and failed (or the axis-only mirrored fill refused the
+/// layout) does it return `Ok` with `across_middle` true, the top cell's
+/// actual counts from `filled_gds` in `layers`, and a fixed deterministic
+/// `comparison_error` sentence (no paths, timestamps, PIDs, or log text),
+/// plus the detailed diagnostic in [`Counted::diagnostic`] for stderr.
 #[allow(clippy::too_many_arguments)]
 pub fn count_mirrored(
     drawn: &[u8],
@@ -657,7 +705,7 @@ pub fn count_mirrored(
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
-) -> Result<FillMirrored, Failure> {
+) -> Result<Counted, Failure> {
     let read = gds::read(drawn).map_err(|error| failed(format!("{drawn_name}: {error}")))?;
     let mut library = as_gdstk_wrote(read, drawn_name)?;
     let tops: Vec<String> = library.tops().iter().map(|s| s.name.clone()).collect();
@@ -667,7 +715,10 @@ pub fn count_mirrored(
     let top = top.clone();
     let top_plan = planned.get(&top).cloned().unwrap_or_default();
     if !top_plan.across_middle {
-        return Ok(FillMirrored::default());
+        return Ok(Counted {
+            mirrored: FillMirrored::default(),
+            diagnostic: None,
+        });
     }
     let spec: &Fill = &pdk.verification.fill;
     if klayout(spec).is_none() && magic(spec).is_none() {
@@ -704,7 +755,34 @@ pub fn count_mirrored(
         .filter(|cell| *cell != top)
         .collect();
     let order = bottom_up(&library, &top, &blocks, drawn_name)?;
-    let top_box = bounding_box(&library, &top)?;
+    let Some(top_box) = bounding_box(&library, &top)? else {
+        let mut mirrored = FillMirrored {
+            across_middle: true,
+            ..Default::default()
+        };
+        for (name, on) in fill_layers {
+            let across_middle = middle_counts.get(&on).copied().unwrap_or(0);
+            if across_middle > 0 {
+                mirrored.layers.push(MirroredLayer {
+                    layer: name.to_string(),
+                    across_middle,
+                    across_axis: 0,
+                    ..Default::default()
+                });
+            }
+        }
+        return Ok(Counted {
+            mirrored,
+            diagnostic: None,
+        });
+    };
+    // Prepare Magic's tech file before entering the comparison catch so an
+    // unreadable or invalid PDK tech file stays fatal.
+    let tech = if let Some(style) = magic(spec) {
+        magic_tech(&places.pdk_root, style, &places.workdir)?
+    } else {
+        PathBuf::new()
+    };
     match axis_comparison(
         &mut library,
         &order,
@@ -716,6 +794,7 @@ pub fn count_mirrored(
         tools,
         planned,
         places,
+        &tech,
     ) {
         Ok(axis_filled) => {
             let mut mirrored = FillMirrored {
@@ -737,12 +816,15 @@ pub fn count_mirrored(
                     });
                 }
             }
-            Ok(mirrored)
+            Ok(Counted {
+                mirrored,
+                diagnostic: None,
+            })
         }
-        Err(failure) => {
+        Err(RunError::Generator(reason, detail)) => {
             let mut mirrored = FillMirrored {
                 across_middle: true,
-                comparison_error: brief_failure(&failure),
+                comparison_error: reason.message().to_string(),
                 ..Default::default()
             };
             for (name, on) in fill_layers {
@@ -756,8 +838,34 @@ pub fn count_mirrored(
                     });
                 }
             }
-            Ok(mirrored)
+            Ok(Counted {
+                mirrored,
+                diagnostic: Some(detail.0),
+            })
         }
+        Err(RunError::Refused(detail)) => {
+            let mut mirrored = FillMirrored {
+                across_middle: true,
+                comparison_error: DegradedReason::MirroredRefused.message().to_string(),
+                ..Default::default()
+            };
+            for (name, on) in fill_layers {
+                let across_middle = middle_counts.get(&on).copied().unwrap_or(0);
+                if across_middle > 0 {
+                    mirrored.layers.push(MirroredLayer {
+                        layer: name.to_string(),
+                        across_middle,
+                        across_axis: 0,
+                        ..Default::default()
+                    });
+                }
+            }
+            Ok(Counted {
+                mirrored,
+                diagnostic: Some(detail.0),
+            })
+        }
+        Err(RunError::Fatal(failure)) => Err(failure),
     }
 }
 
@@ -1625,7 +1733,7 @@ struct Run<'r> {
 
 impl Run<'_> {
     /// The block's fill, as its plan says, with `over` in view.
-    fn filled(&self, library: &Library, workdir: &Path) -> Result<BTreeSet<Key>, Failure> {
+    fn filled(&self, library: &Library, workdir: &Path) -> Result<BTreeSet<Key>, RunError> {
         let (x0, y0, x1, y1) = self.box_nm;
         if !self.plan.mirrored {
             let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
@@ -1669,7 +1777,7 @@ impl Run<'_> {
         extra: &[Polygon],
         view: &[Polygon],
         exclude: Option<BoxNm>,
-    ) -> Result<BTreeSet<Key>, Failure> {
+    ) -> Result<BTreeSet<Key>, RunError> {
         std::fs::create_dir_all(workdir)
             .map_err(|error| failed(format!("{}: {error}", workdir.display())))?;
         let cell_box = bounding_box(library, self.cell)?;
@@ -1773,6 +1881,7 @@ impl Run<'_> {
             _ => {}
         }
         let words = format!("{}'s fill of {}", self.pdk.name, self.cell);
+        let is_klayout = klayout(self.spec).is_some();
         let before = if let Some(klayout) = klayout(self.spec) {
             // The paths' bytes as they are, as Python gave KLayout them.
             let mut variables: BTreeMap<String, OsString> = (klayout.variables.iter())
@@ -1790,7 +1899,7 @@ impl Run<'_> {
                 &variables,
                 workdir,
             )
-            .map_err(|failure| tool_failure(failure, &words))?;
+            .map_err(|failure| tool_run_error(failure, DegradedReason::KlayoutFailed, &words))?;
             keys(&flat(&alone, "ledare_fill_run", Some(&layers))?, &layers)
         } else {
             // The script as Python wrote it, the paths' bytes as they are.
@@ -1817,28 +1926,52 @@ impl Run<'_> {
                 &script,
                 workdir,
             )
-            .map_err(|failure| tool_failure(failure, &words))?;
+            .map_err(|failure| tool_run_error(failure, DegradedReason::MagicFailed, &words))?;
             // The style writes the fill alone.
             BTreeSet::new()
         };
+        let wrote_nothing = if is_klayout {
+            DegradedReason::KlayoutWroteNothing
+        } else {
+            DegradedReason::MagicWroteNothing
+        };
+        let invalid_output = if is_klayout {
+            DegradedReason::KlayoutInvalidOutput
+        } else {
+            DegradedReason::MagicInvalidOutput
+        };
         if !result.exists() {
-            return Err(failed(format!("{words} wrote nothing; see {}", workdir.display())).into());
+            return Err(RunError::Generator(
+                wrote_nothing,
+                failed(format!("{words} wrote nothing; see {}", workdir.display())),
+            ));
         }
         let written = std::fs::read(&result)
             .map_err(|error| failed(format!("{}: {error}", result.display())))?;
-        let filled = gds::read(&written).map_err(|error| failed(format!("{words}: {error}")))?;
+        let filled = gds::read(&written).map_err(|error| {
+            RunError::Generator(invalid_output, failed(format!("{words}: {error}")))
+        })?;
         let nanometre = filled.units.metres_per_database_unit.to_f64();
         if nanometre != 1e-9 {
-            return Err(failed(format!(
-                "{words} wrote a GDS of {nanometre} m a unit, not 1 nm"
-            ))
-            .into());
+            return Err(RunError::Generator(
+                invalid_output,
+                failed(format!(
+                    "{words} wrote a GDS of {nanometre} m a unit, not 1 nm"
+                )),
+            ));
         }
         let tops: Vec<String> = filled.tops().iter().map(|s| s.name.clone()).collect();
         let [top] = &tops[..] else {
-            return Err(failed(format!("{words} wrote {} top cells, not one", tops.len())).into());
+            return Err(RunError::Generator(
+                invalid_output,
+                failed(format!("{words} wrote {} top cells, not one", tops.len())),
+            ));
         };
-        let found = keys(&flat(&filled, top, Some(&layers))?, &layers);
+        let found = keys(
+            &flat(&filled, top, Some(&layers))
+                .map_err(|error| RunError::Generator(invalid_output, error))?,
+            &layers,
+        );
         Ok(found.difference(&before).cloned().collect())
     }
 }

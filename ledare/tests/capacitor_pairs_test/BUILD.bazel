@@ -185,8 +185,10 @@ _OTHER_CHECKS = (
     "voltages",
 )
 
-# A failing mirrored-fill comparison run must never block DRC or any other
-# check of a flagged layout (`one_frame`), while input faults stay fatal
+# Exercises the fill-count, sign-off report, check, and view binaries directly
+# via rewritten argument files (not the Bazel build graph) to verify that an
+# exiting-1 comparison generator degrades cleanly and deterministically on
+# `one_frame`, while missing tools and corrupt inputs stay fatal
 # (count_failure_test.py). Small: runs only Rust binaries and a stub failing
 # generator script against `one_frame`'s already-built artifacts.
 py_test(

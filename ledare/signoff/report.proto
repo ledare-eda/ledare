@@ -126,9 +126,10 @@ message MirroredFill {
   // `across_axis` unused), in the descriptor's order; empty where none were
   // placed.
   repeated MirroredFillLayer layers = 1;
-  // Empty when the axis-only comparison run succeeded. When it failed, a brief
-  // one-line reason why the count with the top cell's fill mirrored across its
-  // axis alone couldn't be made.
+  // Empty when the axis-only comparison run succeeded. When the comparison's
+  // generator ran and failed (or the axis-only mirrored fill refused the
+  // layout), a fixed, deterministic sentence naming the kind of failure (no
+  // paths, timestamps, PIDs, or log text).
   string comparison_error = 2;
 }
 

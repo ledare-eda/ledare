@@ -23,7 +23,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fill_testing::{
-    Box4, Drawn, Plan, Rect, descriptor, filled, filled_all, filled_and_counted,
+    Box4, CountTools, Drawn, Plan, Rect, descriptor, filled, filled_all, filled_and_counted,
     gds_layer as layer, holder, nm, nm_box, polygons,
 };
 use pdk_rust_proto::ledare::{FillBoundary, Pdk};
@@ -443,14 +443,18 @@ fn a_compound_boundary() {
 
 #[test]
 fn middle_row_boundary_crossings_allowed_and_refused() {
-    // Across BOUNDARY_BOX's middle row (y = 70 um) on a measured boundary
-    // layer (`FillLayer.boundaries`), with `across_middle = true`:
+    // Across the middle row on a measured boundary layer (`FillLayer.boundaries`),
+    // with `across_middle = true`:
     // 1) A single rectangle crossing the middle row unevenly (-5 to +20 um
-    //    about y = 70 um) is allowed;
-    // 2) An L-shaped polygon staying entirely below the middle row is allowed;
-    // 3) An L-shaped polygon reaching across the middle row is refused;
-    // 4) Two joined rectangles reaching across the middle row where the lower
-    //    one ends below the middle row are refused.
+    //    about y = 70 um) fills;
+    // 2) Two mirrored rectangles meeting at y = 70 um are refused;
+    // 3) An L-shaped polygon staying strictly below y = 70 um fills;
+    // 4) An L-shaped polygon reaching across y = 70 um is refused;
+    // 5) Two joined rectangles reaching across y = 70 um where the lower ends
+    //    below y = 70 um are refused;
+    // 6) An L-shaped polygon starting 0.5 nm below an odd-height middle row
+    //    (y = 70_002 nm vs middle row 70_002.5 nm) fills, because `unsure` tests
+    //    `group.y0 + 1` (every positive-area polygon has top >= group.y0 + 1).
     let pdk = descriptor();
     let spec = &pdk.verification.fill;
     let Some(boundary) = spec.layers.iter().flat_map(|f| &f.boundaries).next() else {
@@ -471,7 +475,24 @@ fn middle_row_boundary_crossings_allowed_and_refused() {
         "uneven crossing rectangle still gets fill"
     );
 
-    // 2) Non-rectangular L-shape strictly right of x = 0 and below y = 70 um:
+    // 2) Two mirrored rectangles meeting at the middle row y = 70 um: refused
+    //    even though the drawing is top-to-bottom symmetric.
+    let meet_err = boundary_fill(
+        &pdk,
+        boundary,
+        &[(-20.0, 50.0, 20.0, 70.0), (-20.0, 70.0, 20.0, 90.0)],
+        &plan,
+    )
+    .expect_err("two mirrored rectangles meeting at the middle row are refused");
+    assert!(
+        meet_err.contains("which ends at or below the middle row, joined to shapes across it"),
+        "unexpected refusal: {meet_err:?}"
+    );
+    assert!(
+        meet_err.contains("`mirror_y` without `within`") && meet_err.contains("`top_to_bottom()`")
+    );
+
+    // 3) Non-rectangular L-shape strictly right of x = 0 and below y = 70 um:
     //    allowed (neither crosses the axis nor the middle row).
     let mut below_l = block(&pdk, "blk", BOUNDARY_BOX);
     below_l.polygons.push((
@@ -489,7 +510,7 @@ fn middle_row_boundary_crossings_allowed_and_refused() {
         .expect("non-rectangular boundary staying below the middle row is allowed");
     assert!(!squares(&pdk, &below_ok).is_empty());
 
-    // 3) Non-rectangular L-shape strictly right of x = 0 reaching across
+    // 4) Non-rectangular L-shape strictly right of x = 0 reaching across
     //    y = 70 um: refused across the middle row.
     let mut crossing_l = block(&pdk, "blk", BOUNDARY_BOX);
     crossing_l.polygons.push((
@@ -511,7 +532,7 @@ fn middle_row_boundary_crossings_allowed_and_refused() {
     );
     assert!(l_err.contains("`mirror_y` without `within`") && l_err.contains("`top_to_bottom()`"));
 
-    // 4) Lower rectangle ending below y = 70 um overlapping an upper crossing
+    // 5) Lower rectangle ending below y = 70 um overlapping an upper crossing
     //    rectangle (both strictly right of x = 0): refused across the middle row.
     let lower_err = boundary_fill(
         &pdk,
@@ -528,6 +549,26 @@ fn middle_row_boundary_crossings_allowed_and_refused() {
         lower_err.contains("`mirror_y` without `within`")
             && lower_err.contains("`top_to_bottom()`")
     );
+
+    // 6) Non-rectangular L-shape strictly right of x = 0 starting 0.5 nm below
+    //    the middle row (box y = 0..140_005 nm -> middle row 70_002.5 nm;
+    //    L-shape y0 = 70_002 nm -> y0 + 1 = 70_003 nm > 70_002.5 nm): allowed.
+    let odd_box = (-90.0, 0.0, 90.0, 140.005);
+    let mut half_nm_l = block(&pdk, "blk", odd_box);
+    half_nm_l.polygons.push((
+        on,
+        vec![
+            (5_000, 70_002),
+            (25_000, 70_002),
+            (25_000, 80_000),
+            (15_000, 80_000),
+            (15_000, 90_000),
+            (5_000, 90_000),
+        ],
+    ));
+    let half_nm_ok = filled_alone(half_nm_l, plan)
+        .expect("L-shape starting 0.5 nm below the middle row is allowed");
+    assert!(!squares(&pdk, &half_nm_ok).is_empty());
 }
 
 #[test]
@@ -1202,14 +1243,30 @@ fn a_boundary_wound_both_ways_cancels_no_other_shapes_metal() {
 
 #[test]
 fn counting_failure_does_not_block_the_filled_gds() {
-    // A broken generator path in the separate counting action does not fail
-    // the build: `fill_program` still writes the valid filled GDS, and
-    // `fill_mirrored_program` still exits 0 and writes a `FillMirrored` record
-    // carrying the top cell's actual counts from the filled GDS beside
-    // `comparison_error` so downstream checks (sign-off, DRC) are never
-    // blocked. For an unflagged layout, the counting action doesn't invoke any
-    // generator and writes an empty record cleanly.
+    // 1) A comparison generator that starts and exits non-zero degrades
+    //    cleanly: `fill_program` still writes the valid filled GDS, and
+    //    `fill_mirrored_program` exits 0, dumps tool diagnostics to stderr
+    //    before cleanup, and writes a byte-for-byte deterministic
+    //    `FillMirrored` record carrying the top cell's actual counts beside a
+    //    fixed `comparison_error` sentence (no paths, timestamps, or PIDs).
+    // 2) A missing generator binary stays a fatal error in
+    //    `fill_mirrored_program` (setup/missing-tool faults are not
+    //    downgraded), while `fill_program` still writes the valid filled GDS.
+    // 3) For an unflagged layout, `fill_mirrored_program` does not invoke any
+    //    generator and writes an empty record cleanly even when tools are
+    //    missing.
     let pdk = descriptor();
+    let expected_reason = if pdk
+        .verification
+        .fill
+        .generator
+        .as_ref()
+        .is_some_and(|g| matches!(g, pdk_rust_proto::ledare::fill::Generator::Klayout(_)))
+    {
+        "KLayout exited unsuccessfully"
+    } else {
+        "Magic exited unsuccessfully"
+    };
     let mut flagged = BTreeMap::new();
     flagged.insert(
         "blk".to_string(),
@@ -1218,21 +1275,62 @@ fn counting_failure_does_not_block_the_filled_gds() {
             across_middle: true,
         },
     );
-    let (library, _, mirrored) =
-        filled_and_counted(&[block(&pdk, "blk", BOX)], "blk", &flagged, true)
-            .expect("fill_program still writes the GDS when counting fails");
-    let found = squares(&pdk, &polygons(holder(&library, "blk")));
-    assert!(!found.is_empty());
-    let degraded = mirrored.expect("counting action degrades cleanly on broken comparison tools");
-    assert!(degraded.across_middle);
-    assert!(
-        !degraded.comparison_error.is_empty(),
-        "comparison_error records why the axis-only run couldn't be made"
-    );
-    let recorded_total: u64 = degraded.layers.iter().map(|l| l.across_middle).sum();
-    assert_eq!(recorded_total, found.len() as u64);
-    assert!(degraded.layers.iter().all(|l| l.across_axis == 0));
 
+    // 1) Exiting-1 comparison generator: degrades cleanly and deterministically
+    //    across repeated runs.
+    let (library_1, _, mirrored_1) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFail,
+    )
+    .expect("fill_program still writes the GDS when comparison generator fails");
+    let found = squares(&pdk, &polygons(holder(&library_1, "blk")));
+    assert!(!found.is_empty());
+    let first = mirrored_1.expect("counting action degrades cleanly on exiting-1 generator");
+    assert!(first.record.across_middle);
+    assert_eq!(first.record.comparison_error, expected_reason);
+    assert!(
+        first.stderr.contains("injected generator failure"),
+        "generator log must be printed to stderr before cleanup: {:?}",
+        first.stderr
+    );
+    let recorded_total: u64 = first.record.layers.iter().map(|l| l.across_middle).sum();
+    assert_eq!(recorded_total, found.len() as u64);
+    assert!(first.record.layers.iter().all(|l| l.across_axis == 0));
+
+    let (_, _, mirrored_2) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFail,
+    )
+    .expect("second fill_program run writes the GDS");
+    let second = mirrored_2.expect("second counting run degrades cleanly");
+    assert_eq!(
+        first.raw, second.raw,
+        "degraded FillMirrored bytes must be deterministic across repeated runs"
+    );
+
+    // 2) Missing generator binary: stays fatal in `fill_mirrored_program`
+    //    (not downgraded), while `fill_program` still writes the GDS.
+    let (library_missing, _, mirrored_missing) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::Missing,
+    )
+    .expect("fill_program still writes the GDS when counting tools are missing");
+    assert!(!squares(&pdk, &polygons(holder(&library_missing, "blk"))).is_empty());
+    let missing_err =
+        mirrored_missing.expect_err("missing generator binary must remain a fatal error");
+    assert!(
+        missing_err.contains("no-such-"),
+        "expected missing tool diagnostic, got: {missing_err:?}"
+    );
+
+    // 3) Unflagged layout: counting action runs no generator even when tools
+    //    are missing.
     let mut unflagged = BTreeMap::new();
     unflagged.insert(
         "blk".to_string(),
@@ -1241,13 +1339,19 @@ fn counting_failure_does_not_block_the_filled_gds() {
             across_middle: false,
         },
     );
-    let (library_unflagged, _, mirrored_unflagged) =
-        filled_and_counted(&[block(&pdk, "blk", BOX)], "blk", &unflagged, true)
-            .expect("fill_program writes the GDS");
+    let (library_unflagged, _, mirrored_unflagged) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &unflagged,
+        CountTools::Missing,
+    )
+    .expect("fill_program writes the GDS");
     assert!(!squares(&pdk, &polygons(holder(&library_unflagged, "blk"))).is_empty());
-    let record = mirrored_unflagged.expect("unflagged count runs no generator");
+    let output = mirrored_unflagged.expect("unflagged count runs no generator");
     assert!(
-        !record.across_middle && record.layers.is_empty() && record.comparison_error.is_empty()
+        !output.record.across_middle
+            && output.record.layers.is_empty()
+            && output.record.comparison_error.is_empty()
     );
 }
 

@@ -108,18 +108,18 @@ fn read(path: &OsStr) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|error| format!("{}: {error}", Path::new(path).display()))
 }
 
-/// The generators' logs under `workdir`, each `<workdir>/<run>/<tool>.log`,
-/// in their paths' order.
+/// Every generator log (`*.log`) anywhere under `workdir`, in sorted path
+/// order (including nested `<workdir>/axis/band/*.log` and
+/// `<workdir>/axis/beyond/*.log`).
 fn logs(workdir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    for run in std::fs::read_dir(workdir).into_iter().flatten().flatten() {
-        for log in std::fs::read_dir(run.path())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let path = log.path();
-            if path.extension().is_some_and(|e| e == "log") {
+    let mut stack = vec![workdir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "log") {
                 found.push(path);
             }
         }
@@ -197,7 +197,19 @@ fn run() -> Result<(), Stop> {
         &places,
     );
     let outcome = match counted {
-        Ok(mirrored) => write_file(&given["mirrored"], &mirrored.encode_to_vec()),
+        Ok(counted) => {
+            if !counted.mirrored.comparison_error.is_empty() {
+                if let Some(detail) = &counted.diagnostic {
+                    eprintln!("FillError: {detail}");
+                }
+                for log in logs(&workdir) {
+                    let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default())
+                        .into_owned();
+                    eprintln!("{}:\n{text}", log.display());
+                }
+            }
+            write_file(&given["mirrored"], &counted.mirrored.encode_to_vec())
+        }
         Err(Failure::Fill(error)) => {
             for log in logs(&workdir).into_iter().filter(|_| !kept) {
                 let text =

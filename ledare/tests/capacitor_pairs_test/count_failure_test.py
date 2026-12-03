@@ -1,12 +1,17 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Verifies that a failing mirrored-fill comparison run never blocks DRC or any
-other check of a flagged layout (`one_frame`), while input faults stay fatal.
+"""Verifies that a failing mirrored-fill comparison generator degrades cleanly
+and deterministically through the report, check, and view binaries on
+`one_frame`, while setup/missing-tool and input faults stay fatal.
 
-For both PDKs (`gf180mcuD`, `sky130A`), runs `fill_mirrored_program` with
-failing generator tools on `one_frame`'s drawn and filled GDS, feeds the
-resulting degraded `FillMirrored` into `signoff:report`, and runs:
+This test exercises the binaries and report readers directly via rewritten
+argument files (it does not drive the Bazel build graph). For both PDKs
+(`gf180mcuD`, `sky130A`), it runs `fill_mirrored_program` twice with an
+exiting-1 stub generator on `one_frame`'s drawn and filled GDS, verifies
+byte-for-byte identical degraded `FillMirrored` and `SignoffReport` outputs
+with the fixed reason string and stub stderr diagnostics, checks that missing
+tools and corrupt inputs stay fatal, and runs:
   - `drc` and `signoff` (`answers_reading`) against the degraded `SignoffReport`
   - every other layout check target (`lvs`, `matching`, `symmetry`,
     `diode_bias`, `electromigration`, `high_voltage_wells`, `hot_carriers`,
@@ -14,7 +19,8 @@ resulting degraded `FillMirrored` into `signoff:report`, and runs:
     `resistor_currents`, `voltages`) via `reading`, verifying none read
     `signoff_report` or `fill_mirrored`
   - `signoff_table`, `signoff_data`, and `signoff_view`, verifying the degraded
-    `Note` line, the `Note` legend, and unchanged Rules pass/fail tallies.
+    `Note` line with the fixed reason, the `Note` legend, and unchanged Rules
+    pass/fail tallies.
 """
 
 from __future__ import annotations
@@ -35,6 +41,10 @@ from ledare.signoff import report_pb2
 
 _PDKS = ("gf180mcuD", "sky130A")
 _EXPECTED_MIDDLE_COUNTS = {"gf180mcuD": 0, "sky130A": 32}
+_EXPECTED_REASONS = {
+    "gf180mcuD": "KLayout exited unsuccessfully",
+    "sky130A": "Magic exited unsuccessfully",
+}
 _OTHER_CHECKS = (
     "diode_bias",
     "electromigration",
@@ -148,10 +158,12 @@ class CountFailureTest(unittest.TestCase):
                 removed = _located(removed_by_pdk[pdk])
                 answers = _located(answers_by_pdk[pdk])
 
-                # 1. Comparison generator failure: fill_mirrored_program exits 0
-                #    and writes actual top-cell counts beside comparison_error.
-                mirrored_out = work / f"{pdk}_fill_mirrored.binpb"
-                _run_checked(
+                # 1. Comparison generator failure: fill_mirrored_program exits 0,
+                #    prints stub diagnostics to stderr before cleanup, and writes
+                #    byte-for-byte identical FillMirrored outputs across runs.
+                mirrored_out = work / f"{pdk}_fill_mirrored_1.binpb"
+                mirrored_out_2 = work / f"{pdk}_fill_mirrored_2.binpb"
+                first_run = _run_checked(
                     [
                         str(fill_mirrored_bin),
                         f"--drawn={drawn}",
@@ -163,16 +175,63 @@ class CountFailureTest(unittest.TestCase):
                         f"--magic={fail_tool}",
                         f"--mirrored={mirrored_out}",
                     ],
-                    what=f"fill_mirrored_program ({pdk})",
+                    what=f"fill_mirrored_program run 1 ({pdk})",
+                )
+                second_run = _run_checked(
+                    [
+                        str(fill_mirrored_bin),
+                        f"--drawn={drawn}",
+                        f"--filled={filled}",
+                        f"--cells={cells}",
+                        f"--circuit={circuit}",
+                        f"--pdk={pdk}",
+                        f"--klayout={fail_tool}",
+                        f"--magic={fail_tool}",
+                        f"--mirrored={mirrored_out_2}",
+                    ],
+                    what=f"fill_mirrored_program run 2 ({pdk})",
+                )
+                self.assertIn("injected generator failure", first_run.stderr, pdk)
+                self.assertIn("injected generator failure", second_run.stderr, pdk)
+                mirrored_bytes = mirrored_out.read_bytes()
+                self.assertEqual(
+                    mirrored_bytes,
+                    mirrored_out_2.read_bytes(),
+                    f"degraded FillMirrored must be deterministic ({pdk})",
                 )
                 mirrored = fill_mirrored_pb2.FillMirrored()
-                mirrored.ParseFromString(mirrored_out.read_bytes())
+                mirrored.ParseFromString(mirrored_bytes)
                 self.assertTrue(mirrored.across_middle, pdk)
-                self.assertTrue(mirrored.comparison_error, pdk)
+                self.assertEqual(mirrored.comparison_error, _EXPECTED_REASONS[pdk], pdk)
                 total_middle = sum(layer.across_middle for layer in mirrored.layers)
                 self.assertEqual(total_middle, _EXPECTED_MIDDLE_COUNTS[pdk], pdk)
                 self.assertTrue(
                     all(layer.across_axis == 0 for layer in mirrored.layers), pdk
+                )
+
+                # Setup/missing-tool faults stay fatal errors (not downgraded).
+                missing_tool = work / "no_such_tool"
+                missing = subprocess.run(
+                    [
+                        str(fill_mirrored_bin),
+                        f"--drawn={drawn}",
+                        f"--filled={filled}",
+                        f"--cells={cells}",
+                        f"--circuit={circuit}",
+                        f"--pdk={pdk}",
+                        f"--klayout={missing_tool}",
+                        f"--magic={missing_tool}",
+                        f"--mirrored={work / f'{pdk}_missing.binpb'}",
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    env=os.environ.copy(),
+                )
+                self.assertNotEqual(
+                    missing.returncode,
+                    0,
+                    f"missing generator binary must stay fatal ({pdk})",
                 )
 
                 # Input faults (corrupt GDS) stay fatal errors.
@@ -199,28 +258,40 @@ class CountFailureTest(unittest.TestCase):
                     bad.returncode, 0, f"corrupt drawn.gds must stay fatal ({pdk})"
                 )
 
-                # 2. SignoffReport succeeds and carries the degraded record.
-                signoff_out = work / f"{pdk}_signoff_report.binpb"
-                _run_checked(
-                    [
-                        str(signoff_report_bin),
-                        "report",
-                        f"--cells={cells}",
-                        f"--circuit={circuit}",
-                        f"--pdk={pdk}",
-                        f"--answers={answers}",
-                        f"--fill_removed={removed}",
-                        f"--fill_mirrored={mirrored_out}",
-                        f"--report={signoff_out}",
-                    ],
-                    what=f"signoff report ({pdk})",
+                # 2. SignoffReport succeeds, carries the fixed degraded reason,
+                #    and is byte-for-byte identical across the two runs.
+                signoff_out = work / f"{pdk}_signoff_report_1.binpb"
+                signoff_out_2 = work / f"{pdk}_signoff_report_2.binpb"
+                for mirrored_in, report_dest, label in (
+                    (mirrored_out, signoff_out, "run 1"),
+                    (mirrored_out_2, signoff_out_2, "run 2"),
+                ):
+                    _run_checked(
+                        [
+                            str(signoff_report_bin),
+                            "report",
+                            f"--cells={cells}",
+                            f"--circuit={circuit}",
+                            f"--pdk={pdk}",
+                            f"--answers={answers}",
+                            f"--fill_removed={removed}",
+                            f"--fill_mirrored={mirrored_in}",
+                            f"--report={report_dest}",
+                        ],
+                        what=f"signoff report {label} ({pdk})",
+                    )
+                signoff_bytes = signoff_out.read_bytes()
+                self.assertEqual(
+                    signoff_bytes,
+                    signoff_out_2.read_bytes(),
+                    f"degraded SignoffReport must be deterministic ({pdk})",
                 )
                 report = report_pb2.SignoffReport()
-                report.ParseFromString(signoff_out.read_bytes())
+                report.ParseFromString(signoff_bytes)
                 self.assertEqual(len(report.mirrored_fill), 1, pdk)
                 self.assertEqual(
                     report.mirrored_fill[0].comparison_error,
-                    mirrored.comparison_error,
+                    _EXPECTED_REASONS[pdk],
                     pdk,
                 )
                 self.assertEqual(
@@ -329,7 +400,7 @@ class CountFailureTest(unittest.TestCase):
                     f"| Fill mirrored across the middle: Note | "
                     f"the top cell's own fill mirrored across the middle: "
                     f"{expected_n} squares; the count with the fill mirrored across "
-                    f"its axis alone couldn't be made:"
+                    f"its axis alone couldn't be made: {_EXPECTED_REASONS[pdk]} |"
                 )
                 self.assertIn(expected_phrase, degraded_md, pdk)
 
@@ -361,6 +432,7 @@ class CountFailureTest(unittest.TestCase):
                 )
                 html = html_out.read_text(encoding="utf-8")
                 self.assertIn("an ungraded observation", html, pdk)
+                self.assertIn(_EXPECTED_REASONS[pdk], html, pdk)
                 self.assertRegex(
                     html,
                     re.compile(

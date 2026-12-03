@@ -336,12 +336,29 @@ pub fn filled_with(
     Ok((library, removed))
 }
 
-/// Runs both `:fill_program` (writing the filled GDS and `FillRemoved`) and
-/// `:fill_mirrored_program` (the separate counting action writing
-/// `FillMirrored`), as Bazel's `LedareFill` and `LedareFillMirrored` actions
-/// do. Returns the filled GDS and `FillRemoved` separately from the counting
-/// action's `Result<FillMirrored, String>` when `bad_count_tools` is true so a
-/// test can verify a counting failure never blocks the filled GDS.
+/// Which generator tools `filled_and_counted` passes to `fill_mirrored_program`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountTools {
+    /// The real PDK generators.
+    Real,
+    /// Nonexistent binary paths (must remain a fatal error).
+    Missing,
+    /// An executable stub that prints a diagnostic to stderr and exits 1 (must
+    /// degrade cleanly with a deterministic `comparison_error`).
+    ExitingFail,
+}
+
+/// Output of `fill_mirrored_program` when it exits 0: decoded message, raw
+/// serialized bytes (for determinism checks), and captured stderr diagnostics.
+#[derive(Debug, Clone)]
+pub struct CountOutput {
+    pub record: FillMirrored,
+    pub raw: Vec<u8>,
+    pub stderr: String,
+}
+
+/// `drawn` filled as `filled_with` fills it, plus the separate counting action
+/// (`fill_mirrored_program`) writing `FillMirrored` (fill_mirrored.proto).
 ///
 /// # Errors
 ///
@@ -351,13 +368,14 @@ pub fn filled_all(
     top: &str,
     planned: &BTreeMap<String, Plan>,
 ) -> Result<(Library, FillRemoved, FillMirrored), String> {
-    let (library, removed, mirrored) = filled_and_counted(drawn, top, planned, false)?;
-    Ok((library, removed, mirrored?))
+    let (library, removed, mirrored) = filled_and_counted(drawn, top, planned, CountTools::Real)?;
+    Ok((library, removed, mirrored?.record))
 }
 
 /// Like [`filled_all`], returning the separate counting action's outcome so a
-/// test can inject broken generator paths into `fill_mirrored_program` alone
-/// and verify that `fill_program` still writes the filled GDS.
+/// test can inject missing or exiting-fail generator tools into
+/// `fill_mirrored_program` alone and verify that `fill_program` still writes
+/// the filled GDS.
 ///
 /// # Errors
 ///
@@ -366,8 +384,8 @@ pub fn filled_and_counted(
     drawn: &[Drawn],
     top: &str,
     planned: &BTreeMap<String, Plan>,
-    break_count_tools: bool,
-) -> Result<(Library, FillRemoved, Result<FillMirrored, String>), String> {
+    count_tools: CountTools,
+) -> Result<(Library, FillRemoved, Result<CountOutput, String>), String> {
     let at = directory();
     let (cells, package) = stated(drawn, top, planned);
     std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
@@ -398,15 +416,21 @@ pub fn filled_and_counted(
         &std::fs::read(at.join("removed.binpb")).expect("what the fill removed"),
     )
     .expect("what the fill removed decodes");
-    let klayout = if break_count_tools {
-        at.join("no-such-klayout")
-    } else {
-        runfile("KLAYOUT")
-    };
-    let magic = if break_count_tools {
-        at.join("no-such-magic")
-    } else {
-        runfile("MAGIC")
+    let (klayout, magic) = match count_tools {
+        CountTools::Real => (runfile("KLAYOUT"), runfile("MAGIC")),
+        CountTools::Missing => (at.join("no-such-klayout"), at.join("no-such-magic")),
+        CountTools::ExitingFail => {
+            use std::os::unix::fs::PermissionsExt;
+            let stub = at.join("fail_tool.sh");
+            std::fs::write(
+                &stub,
+                "#!/bin/sh\necho 'injected generator failure' >&2\nexit 1\n",
+            )
+            .expect("write stub tool");
+            std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod stub tool");
+            (stub.clone(), stub)
+        }
     };
     let count_done = Command::new(runfile("FILL_MIRRORED_PROGRAM"))
         .arg(format!("--drawn={}", at.join("drawn.gds").display()))
@@ -422,11 +446,17 @@ pub fn filled_and_counted(
         ))
         .output()
         .expect("the mirrored-fill count program runs");
+    let stderr = String::from_utf8_lossy(&count_done.stderr).into_owned();
     let mirrored = if count_done.status.success() {
         let raw = std::fs::read(at.join("mirrored.binpb")).expect("mirrored fill counts");
-        Ok(FillMirrored::decode_from_slice(&raw).expect("mirrored fill counts decode"))
+        let record = FillMirrored::decode_from_slice(&raw).expect("mirrored fill counts decode");
+        Ok(CountOutput {
+            record,
+            raw,
+            stderr,
+        })
     } else {
-        Err(String::from_utf8_lossy(&count_done.stderr).into_owned())
+        Err(stderr)
     };
     Ok((library, removed, mirrored))
 }
