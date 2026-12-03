@@ -3,13 +3,15 @@
 
 """Renders spec reports as a datasheet, combining any check shards.
 
-    bazel run //ledare/spec:datasheet -- --sweep-variant base \\
-        scratch/mirror_qualification/{sky130A,gf180mcuD}/report.txtpb
+    bazel run //ledare/spec:datasheet -- --sweep-variant wn1p2um_wp3p0um \\
+        bazel-bin/scratch/sweeps/inverter/widths_all.txtpb
 
-prints the datasheet of a sweep's variant from its SweepReports, or with
---output writes it to a file, which --check with --output checks without
-writing. Without --sweep-variant it prints the datasheet of SpecReports.
-Relative paths are taken from the directory `bazel run` was started in.
+prints the datasheet of a sweep's variant from its SweepReports, one a
+PDK: each a `ledare_sweep`'s record, `<name>_all.txtpb`, or an in-process
+sweep's `report.txtpb` that an earlier revision saved. With --output it
+writes it to a file, which --check with --output checks without writing.
+Without --sweep-variant it prints the datasheet of SpecReports. Relative
+paths are taken from the directory `bazel run` was started in.
 
 It writes no file of SpecReports: a block's qualification table is rendered
 from the reports that its spec checks' actions wrote, by its own binary,
@@ -228,8 +230,24 @@ def render(
     return "\n".join(lines) + "\n"
 
 
+def _variant_block(
+    report: sweep_pb2.SweepReport, variant: sweep_pb2.VariantReport
+) -> str:
+    """The block that the spec reports of `variant`, of the sweep's record
+    `report`, must name: the variant's own target, which a `ledare_sweep`'s
+    record names (`VariantReport.target`), or, of an in-process sweep's
+    record, which names none, the sweep's block, as it checked its variants
+    as the block."""
+    return variant.target or report.block
+
+
 def render_variant(reports: Sequence[sweep_pb2.SweepReport], name: str) -> str:
-    """A sweep point's checks and electrical results, across its PDKs."""
+    """A sweep point's checks and electrical results, across its PDKs.
+
+    Each spec report of the variant must name it on the record's PDK
+    (`_variant_block`); a `ledare_sweep`'s, of the variant's own target,
+    render under the swept block, as an in-process sweep's did, so that the
+    columns of its PDKs, each of a sweep of its own, are one block's."""
     if len({report.pdk for report in reports}) != len(reports):
         raise ValueError("supply one SweepReport per PDK")
     specs: list[spec_report_pb2.SpecReport] = []
@@ -287,16 +305,26 @@ def render_variant(reports: Sequence[sweep_pb2.SweepReport], name: str) -> str:
             raise ValueError(
                 f"{report.pdk}/{name}: variant has errors or undeclared children; inspect its SweepReport"
             )
+        block = _variant_block(report, variant)
         for field in ("schematic", "extracted"):
             if variant.HasField(field):
                 spec = spec_report_pb2.SpecReport()
                 spec.CopyFrom(getattr(variant, field))
-                if spec.block != report.block or spec.pdk != report.pdk:
+                if (spec.block, spec.pdk) != (block, report.pdk):
                     raise ValueError(
-                        f"{report.pdk}/{name}: spec identity differs from sweep"
+                        f"{report.pdk}/{name}: spec identity differs from sweep: "
+                        f"its {field} report is of {spec.block} on "
+                        f"{spec.pdk or 'no PDK'}, not {block} on {report.pdk}"
+                        + (
+                            ""
+                            if variant.target
+                            else " (a ledare_sweep's record names each variant's "
+                            "target; build again one that names none)"
+                        )
                     )
                 if field == "extracted" and spec.lvs != variant.lvs:
                     raise ValueError(f"{report.pdk}/{name}: inconsistent LVS reports")
+                spec.block = report.block
                 specs.append(spec)
     lines.extend(
         [

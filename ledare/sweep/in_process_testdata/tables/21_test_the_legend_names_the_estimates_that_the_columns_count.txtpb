@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's
+# TableTest.test_the_legend_names_the_estimates_that_the_columns_count: a record
+# that sweep.table rendered (README.md).
+
+variants {
+  name: "a"
+  matching {
+    estimated {
+      estimate: "estimated_matched_sizes"
+      phrase: "matched sizes"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+    }
+  }
+  signoff {
+    estimated {
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA"
+      held: 4
+    }
+  }
+  voltages {
+    estimated {
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+    estimated {
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+  }
+  hot_carriers {
+    estimated {
+      estimate: "estimated_hot_carriers"
+      phrase: "hot carriers\' high V_DS"
+      firmness: "Ledare\'s rough estimate"
+      basis: "a rule of thumb"
+      source: "half of the class\'s most |V_DS|"
+      missing: "GF180MCU\'s 14.1.4.1 a gives no V_DS"
+      held: 3
+    }
+  }
+}
+variants {
+  name: "b"
+  matching {
+    estimated {
+      estimate: "estimated_matched_sizes"
+      phrase: "matched sizes"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+    }
+  }
+  signoff {
+    estimated {
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA"
+      held: 4
+    }
+  }
+  voltages {
+    estimated {
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+    estimated {
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+  }
+  hot_carriers {
+    estimated {
+      estimate: "estimated_hot_carriers"
+      phrase: "hot carriers\' high V_DS"
+      firmness: "Ledare\'s rough estimate"
+      basis: "a rule of thumb"
+      source: "half of the class\'s most |V_DS|"
+      missing: "GF180MCU\'s 14.1.4.1 a gives no V_DS"
+      held: 3
+    }
+  }
+}

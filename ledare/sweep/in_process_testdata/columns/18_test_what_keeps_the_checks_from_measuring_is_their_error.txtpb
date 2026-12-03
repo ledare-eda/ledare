@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's
+# SignoffTest.test_what_keeps_the_checks_from_measuring_is_their_error: a
+# variant whose signoff column sweep.py showed (README.md).
+
+name: "v"
+signoff {
+  cell: "no_such_module"
+  pdk: "gf180mcuD"
+  errors {
+    reason: "Traceback (most recent call last):\n  File \"ledare/sweep/sweep.py\", line 1165, in circuit_signoff\n    return measuring.measure_circuit(package, pdk)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"ledare/signoff/measuring.py\", line 196, in measure_circuit\n    found = programs.run(PROGRAM, _arguments(\"circuit\", files), files, [\"report\"])\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"ledare/signoff/programs.py\", line 261, in run\n    ran(program, [argument.format(**paths) for argument in arguments])\n  File \"ledare/signoff/programs.py\", line 275, in ran\n    raise raised(written)\nKeyError: \'no_such_module\'\n"
+  }
+}

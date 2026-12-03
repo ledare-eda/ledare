@@ -5,6 +5,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare:spec_check_test.bzl", "spec_measures_nothing_report_test", "spec_measures_nothing_test")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -52,26 +53,26 @@ ledare_block(
     ],
 )
 
-# The block's sweep, of one variant at its own parameters, through layout,
-# DRC, LVS and its spec before and after layout, whose tests measure nothing
-# but the cell's area, so that the sweep plans no simulation for them
-# (measured_sweep_test.py). Small: one cell of a transistor, through
-# extraction, in about 2 s.
+# The block's sweep (`ledare_sweep`), of one variant at its own parameters,
+# through layout, DRC, LVS and its spec before and after layout, whose tests
+# measure nothing but the cell's area, so that its checks plan no
+# simulation for them (measured_sweep_test.py; the in-process sweep's case,
+# ported). Small: it reads the build's outputs.
+ledare_sweep(
+    name = "measured_as_is",
+    block = ":measured",
+    pdk = "gf180mcuD",
+    variants = {"as_is": json.encode({})},
+)
+
 py_test(
     name = "measured_sweep_test",
     size = "small",
     srcs = ["measured_sweep_test.py"],
-    args = ["$(rlocationpath :measured_sweep_arguments)"],
-    data = [
-        ":measured_sweep",
-        ":measured_sweep_arguments",
-    ],
+    args = ["$(rlocationpaths :measured_as_is_all)"],
+    data = [":measured_as_is_all"],
     python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare/sweep",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
-    ],
+    deps = ["//ledare/tests:sweep_record"],
 )
 
 # Its spec measures nothing, so each check's planning checks its files and

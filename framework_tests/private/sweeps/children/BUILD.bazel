@@ -53,12 +53,54 @@ py_test(
     ],
 )
 
+# The buffer on sky130A drawing no layout (`layout = False`), its static
+# levels' test alone: a variant whose second stage is wider than
+# `inverter_x3`, whose child variant the sweep makes, and the buffer at its
+# own parameters, each with the sign-off checks that need no layout, the
+# electromigration check's pool simulated from the circuit for those that
+# read it (the in-process sweep's case, framework_tests/private/
+# sweep_buffer_test.py's, ported; proposals/bazel_sweeps.md, step 3).
+ledare_sweep(
+    name = "circuit",
+    block = "//blocks/buffer",
+    children = {"second": "//blocks/buffer:inverter_x3"},
+    layout = False,
+    pdk = "sky130A",
+    tests = ["test_static_levels"],
+    variants = {
+        "base": json.encode({}),
+        "second_wide": json.encode({"second": {
+            "wn": {"um": 3.0},
+            "wp": {"um": 7.5},
+        }}),
+    },
+)
+
+# Its record and its table. Small: it reads the build's outputs.
+py_test(
+    name = "circuit_test",
+    size = "small",
+    srcs = ["circuit_test.py"],
+    data = [":circuit_all"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
 # That each sweep here declares the targets whose names its variants' are
 # checked against when the BUILD file loads (`sweep_problem`), and no other
 # (ledare/sweep/sweep_targets_test.bzl).
-sweep_targets_test(
-    name = "stages_targets_test",
-    sweep = "stages",
-)
+[
+    sweep_targets_test(
+        name = sweep + "_targets_test",
+        sweep = sweep,
+    )
+    for sweep in [
+        "stages",
+        "circuit",
+    ]
+]
 
 license_check(name = "license_query")

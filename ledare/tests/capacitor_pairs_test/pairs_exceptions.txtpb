@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "beside"
+target: "one_frame"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the rows' pairs, which simulates nothing: it has no "
+       "spec, and so no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "beside"
+  target: "one_frame"
+  why: "each stands alone in its row with a source at each end, where the "
+       "rows could butt a tap; the pair's sources are tied to their body by "
+       "a rail of each row's own instead, as the fixture of the rows' pairs "
+       "draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+}

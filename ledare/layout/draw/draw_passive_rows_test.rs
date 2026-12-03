@@ -808,8 +808,9 @@ fn capacitor_schematics_pairs_are_mirrored() {
         assert!(
             err.contains(
                 "capacitors('C1', name='c1', contacts='left'): the \
-                 schematic pairs C1 with C2, but a row of a capacitor has no \
-                 axis, so it mirrors no pair"
+                 schematic pairs C1 with C2, but nothing makes their rows each \
+                 other's images: a row of a capacitor has no axis, so its frame \
+                 must make its row the image of the row that draws C2"
             ),
             "unexpected refusal: {err}"
         );

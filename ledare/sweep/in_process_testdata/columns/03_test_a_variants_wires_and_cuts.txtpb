@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's ElectromigrationTest.test_a_variants_wires_and_cuts: a variant
+# whose em column sweep.py showed (README.md).
+
+name: "v"
+electromigration {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  error: "//t:inverter on gf180mcuD: its requirements don\'t set lifetime, the junction temperature at which its use\'s chip runs for its lifetime and the supplies that it runs at, which the electromigration and voltage checks need"
+  no_activity: "the inverter held midway, biased at DC"
+  declared: "the DC state midway"
+}

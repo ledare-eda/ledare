@@ -128,6 +128,7 @@ def _asked(family: str, name: str, pdk_name: str) -> Asked:
             align=declared.align,
             meets=declared.meets,
             fill_groups=declared.fill_groups,
+            images=declared.images,
         )
         expanded_path = work / "expanded.binpb"
         diagram.expand(programs, stick, variant, rows_path, expanded_path)

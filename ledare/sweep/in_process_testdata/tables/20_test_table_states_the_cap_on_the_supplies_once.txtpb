@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_table_states_the_cap_on_the_supplies_once: a
+# record that sweep.table rendered (README.md).
+
+variants {
+  name: "a"
+  schematic {
+    pdk: "sky130A"
+    supply_cap {
+      device_class: "core"
+      nominal: 1.8
+      highest: 1.95
+      scale: 1.0833333333333333
+      kind: MODEL_VALIDITY
+      source: "the models"
+    }
+  }
+}

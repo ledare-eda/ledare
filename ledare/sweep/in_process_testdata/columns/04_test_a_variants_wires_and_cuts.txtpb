@@ -1,0 +1,508 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's ElectromigrationTest.test_a_variants_wires_and_cuts: a variant
+# whose em column sweep.py showed (README.md).
+
+name: "v"
+electromigration {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  temperature_c: 125.0
+  limits_c: 125.0
+  conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+  states: "midway"
+  nets {
+    net: "vdd"
+    amperes: 0.0003509829547467118
+    layers {
+      layer: "m1"
+      worst {
+        value_ma: 1.1811926851668157
+        limit_ma: 0.67
+        ratio: 1.7629741569653965
+        width_um: 0.26
+        x_um: -0.4
+        y_um: 5.335
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        shapes: "(-0.53, 5.055)-(-0.27, 8.685) um"
+        shapes: "(-0.53, 5.045)-(-0.27, 5.405) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 1.1811926851668157
+        limit_ma: 0.67
+        ratio: 1.7629741569653965
+        width_um: 0.26
+        x_um: -0.4
+        y_um: 5.335
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        shapes: "(-0.53, 5.055)-(-0.27, 8.685) um"
+        shapes: "(-0.53, 5.045)-(-0.27, 5.405) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "m2"
+      worst {
+        value_ma: 5.595882180570346e-15
+        limit_ma: 0.67
+        ratio: 8.352062956075142e-15
+        width_um: 0.31
+        x_um: -0.855
+        y_um: 9.44
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        shapes: "(-0.985, 9.3)-(-0.465, 9.58) um"
+        shapes: "(-0.985, 9.285)-(-0.465, 9.3) um"
+        shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        figure: "average"
+        judged_value_ma: 3.469446951953614e-13
+        judged_limit_ma: 0.67
+        judged_ratio: 5.178279032766588e-13
+      }
+    }
+    layers {
+      layer: "m3"
+      worst {
+        value_ma: 3.5601970734332864e-14
+        limit_ma: 0.67
+        ratio: 5.3137269752735614e-14
+        width_um: 9.94
+        x_um: -0.865
+        y_um: 4.81
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        shapes: "(-0.865, -0.16)-(-0.585, 9.78) um"
+        shapes: "(-0.865, 9.25)-(-0.585, 9.63) um"
+        shapes: "(-0.88, -0.16)-(-0.865, 9.78) um"
+        shapes: "(-0.88, 9.25)-(-0.865, 9.63) um"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        figure: "average"
+        judged_value_ma: 1.3351774882840846e-11
+        judged_limit_ma: 0.67
+        judged_ratio: 1.992802221319529e-11
+      }
+    }
+    layers {
+      layer: "contact"
+      worst {
+        value_ma: 0.3071100981432999
+        limit_ma: 0.18
+        ratio: 1.706167211907222
+        cuts: 1
+        below: "diff"
+        x_um: -0.4
+        y_um: 5.225
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 0.3071100981432999
+        limit_ma: 0.18
+        ratio: 1.706167211907222
+        cuts: 1
+        below: "diff"
+        x_um: -0.4
+        y_um: 5.225
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "via1"
+      worst {
+        value_ma: 2.5722696542218593e-14
+        limit_ma: 0.18
+        ratio: 1.4290386967899218e-13
+        cuts: 1
+        below: "m1"
+        x_um: -0.725
+        y_um: 9.44
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        figure: "average"
+        judged_value_ma: 3.915325095388278e-12
+        judged_limit_ma: 0.18
+        judged_ratio: 2.1751806085490433e-11
+      }
+    }
+    layers {
+      layer: "via2"
+      worst {
+        value_ma: 4.7271214720367993e-14
+        limit_ma: 0.18
+        ratio: 2.626178595576e-13
+        cuts: 1
+        below: "m2"
+        x_um: -0.725
+        y_um: 9.44
+        state: "midway"
+        resistances: "typical"
+        exit: "no pin, so what enters it leaves through its other terminals"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        figure: "average"
+        judged_value_ma: 3.712308238590367e-12
+        judged_limit_ma: 0.18
+        judged_ratio: 2.0623934658835375e-11
+      }
+    }
+  }
+  nets {
+    net: "vss"
+    amperes: 0.00035098295475618466
+    layers {
+      layer: "m1"
+      worst {
+        value_ma: 1.376403739964886
+        limit_ma: 0.67
+        ratio: 2.0543339402460985
+        width_um: 0.255
+        x_um: -0.3975
+        y_um: 0.37
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        shapes: "(-0.58, -0.01)-(0.58, 0.37) um"
+        shapes: "(-0.515, 0.14)-(-0.285, 1.105) um"
+        shapes: "(-0.525, 0.14)-(-0.515, 1.105) um"
+        shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 1.376403739964886
+        limit_ma: 0.67
+        ratio: 2.0543339402460985
+        width_um: 0.255
+        x_um: -0.3975
+        y_um: 0.37
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        shapes: "(-0.58, -0.01)-(0.58, 0.37) um"
+        shapes: "(-0.515, 0.14)-(-0.285, 1.105) um"
+        shapes: "(-0.525, 0.14)-(-0.515, 1.105) um"
+        shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 0.9236393532189935
+        limit_ma: 0.67
+        ratio: 1.3785661988343185
+        width_um: 0.38
+        x_um: -0.125
+        y_um: 0.18
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        shapes: "(-0.58, -0.01)-(0.58, 0.37) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+        judged_value_ma: 0.9236393546201616
+        judged_limit_ma: 0.67
+        judged_ratio: 1.378566200925614
+      }
+    }
+    layers {
+      layer: "m2"
+      worst {
+        value_ma: 0.0025987089274894337
+        limit_ma: 0.67
+        ratio: 0.003878670041029005
+        width_um: 0.55
+        x_um: 0.95
+        y_um: 0.18
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        shapes: "(0.63, 0.04)-(1.53, 0.32) um"
+        shapes: "(0.63, 0.025)-(1.53, 0.04) um"
+        shapes: "(0.63, 0.32)-(1.53, 0.335) um"
+        shapes: "(0.62, 0.025)-(1.02, 0.335) um"
+        shapes: "(0.62, 0.025)-(1.02, 0.335) um"
+        shapes: "(0.63, -0.095)-(1.01, 0.455) um"
+        shapes: "(0.63, -0.095)-(1.01, 0.455) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "m3"
+      worst {
+        value_ma: 1.1322030798574632
+        limit_ma: 0.67
+        ratio: 1.6898553430708405
+        width_um: 0.31
+        x_um: 1.08
+        y_um: 0.49
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        shapes: "(0.94, -0.16)-(1.22, 9.78) um"
+        shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+        shapes: "(1.22, -0.16)-(1.235, 9.78) um"
+        shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+        shapes: "(1.15, -0.13)-(1.53, 0.49) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 1.1322030798574632
+        limit_ma: 0.67
+        ratio: 1.6898553430708405
+        width_um: 0.31
+        x_um: 1.08
+        y_um: 0.49
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        shapes: "(0.94, -0.16)-(1.22, 9.78) um"
+        shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+        shapes: "(1.22, -0.16)-(1.235, 9.78) um"
+        shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+        shapes: "(1.15, -0.13)-(1.53, 0.49) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "contact"
+      worst {
+        value_ma: 0.08774573842285527
+        limit_ma: 0.18
+        ratio: 0.48747632457141815
+        cuts: 1
+        below: "diff"
+        x_um: -0.4
+        y_um: 2.455
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "via1"
+      worst {
+        value_ma: 0.1769350503201945
+        limit_ma: 0.18
+        ratio: 0.9829725017788583
+        cuts: 1
+        below: "m1"
+        x_um: 0.82
+        y_um: 0.18
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "via2"
+      worst {
+        value_ma: 0.17550576040998267
+        limit_ma: 0.18
+        ratio: 0.9750320022776815
+        cuts: 1
+        below: "m2"
+        x_um: 0.82
+        y_um: 0.18
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+  }
+  nets {
+    net: "y"
+    amperes: 0.0003509829547561847
+    layers {
+      layer: "m1"
+      worst {
+        value_ma: 1.0124508309998503
+        limit_ma: 0.67
+        ratio: 1.5111206432833586
+        width_um: 0.26
+        x_um: 0.4
+        y_um: 5.86
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        shapes: "(0.27, 5.055)-(0.53, 8.685) um"
+        shapes: "(0.27, 5.02)-(0.53, 5.92) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 1.0124508309998503
+        limit_ma: 0.67
+        ratio: 1.5111206432833586
+        width_um: 0.26
+        x_um: 0.4
+        y_um: 5.86
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        shapes: "(0.27, 5.055)-(0.53, 8.685) um"
+        shapes: "(0.27, 5.02)-(0.53, 5.92) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 0.6749672206830034
+        limit_ma: 0.67
+        ratio: 1.0074137622134378
+        width_um: 0.26
+        x_um: 0.4
+        y_um: 1.625
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        shapes: "(0.27, 0.875)-(0.53, 2.625) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "m2"
+      worst {
+        value_ma: 0.008412074899200083
+        limit_ma: 0.67
+        ratio: 0.012555335670447884
+        width_um: 0.4
+        x_um: 0.4
+        y_um: 5.34
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        shapes: "(0.21, 5.07)-(0.59, 5.87) um"
+        shapes: "(0.21, 5.07)-(0.59, 5.87) um"
+        shapes: "(0.2, 5.065)-(0.6, 5.41) um"
+        shapes: "(0.2, 5.065)-(0.6, 5.41) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "m3"
+      worst {
+        value_ma: 1.1322030798557
+        limit_ma: 0.67
+        ratio: 1.6898553430682086
+        width_um: 0.31
+        x_um: 0.4
+        y_um: 2.54
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        shapes: "(0.26, 2.01)-(0.54, 9.78) um"
+        shapes: "(0.26, 1.7)-(0.54, 2.6) um"
+        shapes: "(0.245, 1.7)-(0.26, 2.6) um"
+        shapes: "(0.54, 1.7)-(0.555, 2.6) um"
+        shapes: "(0.245, 2.01)-(0.26, 9.78) um"
+        shapes: "(0.54, 2.01)-(0.555, 9.78) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+      over {
+        value_ma: 1.1322030798557
+        limit_ma: 0.67
+        ratio: 1.6898553430682086
+        width_um: 0.31
+        x_um: 0.4
+        y_um: 2.54
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        shapes: "(0.26, 2.01)-(0.54, 9.78) um"
+        shapes: "(0.26, 1.7)-(0.54, 2.6) um"
+        shapes: "(0.245, 1.7)-(0.26, 2.6) um"
+        shapes: "(0.54, 1.7)-(0.555, 2.6) um"
+        shapes: "(0.245, 2.01)-(0.26, 9.78) um"
+        shapes: "(0.54, 2.01)-(0.555, 9.78) um"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "contact"
+      worst {
+        value_ma: 0.08774573868910399
+        limit_ma: 0.18
+        ratio: 0.4874763260505777
+        cuts: 1
+        below: "diff"
+        x_um: 0.4
+        y_um: 2.455
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "via1"
+      worst {
+        value_ma: 0.17657466766470034
+        limit_ma: 0.18
+        ratio: 0.9809703759150019
+        cuts: 1
+        below: "m1"
+        x_um: 0.4
+        y_um: 5.73
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+    layers {
+      layer: "via2"
+      worst {
+        value_ma: 0.17777311704198767
+        limit_ma: 0.18
+        ratio: 0.9876284280110427
+        cuts: 1
+        below: "m2"
+        x_um: 0.4
+        y_um: 5.21
+        state: "midway"
+        resistances: "typical"
+        exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+        condition: "ff, 125 °C, vdd 3.63 V"
+        figure: "average"
+      }
+    }
+  }
+  error: "midway at tt, 125 °C, vdd 2.97 V: -160.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, 125 °C, vdd 3.3 V: -213.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, 125 °C, vdd 3.63 V: -271.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives ll, 125 °C, vdd 2.97 V: -160.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives ll, 125 °C, vdd 3.3 V: -213.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives ll, 125 °C, vdd 3.63 V: -271.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives hh, 125 °C, vdd 2.97 V: -160.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives hh, 125 °C, vdd 3.3 V: -213.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives hh, 125 °C, vdd 3.63 V: -271.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives hl, 125 °C, vdd 2.97 V: -160.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives hl, 125 °C, vdd 3.3 V: -213.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives hl, 125 °C, vdd 3.63 V: -271.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives lh, 125 °C, vdd 2.97 V: -160.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives lh, 125 °C, vdd 3.3 V: -213.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at tt, passives lh, 125 °C, vdd 3.63 V: -271.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, 125 °C, vdd 2.97 V: -222 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, 125 °C, vdd 3.3 V: -284.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, 125 °C, vdd 3.63 V: -351 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives ll, 125 °C, vdd 2.97 V: -222 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives ll, 125 °C, vdd 3.3 V: -284.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives ll, 125 °C, vdd 3.63 V: -351 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives hh, 125 °C, vdd 2.97 V: -222 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives hh, 125 °C, vdd 3.3 V: -284.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives hh, 125 °C, vdd 3.63 V: -351 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives hl, 125 °C, vdd 2.97 V: -222 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives hl, 125 °C, vdd 3.3 V: -284.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives hl, 125 °C, vdd 3.63 V: -351 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives lh, 125 °C, vdd 2.97 V: -222 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives lh, 125 °C, vdd 3.3 V: -284.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ff, passives lh, 125 °C, vdd 3.63 V: -351 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, 125 °C, vdd 2.97 V: -111.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, 125 °C, vdd 3.3 V: -155.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, 125 °C, vdd 3.63 V: -204.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives ll, 125 °C, vdd 2.97 V: -111.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives ll, 125 °C, vdd 3.3 V: -155.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives ll, 125 °C, vdd 3.63 V: -204.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives hh, 125 °C, vdd 2.97 V: -111.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives hh, 125 °C, vdd 3.3 V: -155.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives hh, 125 °C, vdd 3.63 V: -204.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives hl, 125 °C, vdd 2.97 V: -111.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives hl, 125 °C, vdd 3.3 V: -155.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives hl, 125 °C, vdd 3.63 V: -204.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives lh, 125 °C, vdd 2.97 V: -111.6 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives lh, 125 °C, vdd 3.3 V: -155.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at ss, passives lh, 125 °C, vdd 3.63 V: -204.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, 125 °C, vdd 2.97 V: -125.7 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, 125 °C, vdd 3.3 V: -173.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, 125 °C, vdd 3.63 V: -225.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives ll, 125 °C, vdd 2.97 V: -125.7 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives ll, 125 °C, vdd 3.3 V: -173.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives ll, 125 °C, vdd 3.63 V: -225.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives hh, 125 °C, vdd 2.97 V: -125.7 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives hh, 125 °C, vdd 3.3 V: -173.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives hh, 125 °C, vdd 3.63 V: -225.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives hl, 125 °C, vdd 2.97 V: -125.7 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives hl, 125 °C, vdd 3.3 V: -173.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives hl, 125 °C, vdd 3.63 V: -225.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives lh, 125 °C, vdd 2.97 V: -125.7 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives lh, 125 °C, vdd 3.3 V: -173.1 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at fs, passives lh, 125 °C, vdd 3.63 V: -225.4 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, 125 °C, vdd 2.97 V: -177.8 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, 125 °C, vdd 3.3 V: -229.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, 125 °C, vdd 3.63 V: -283.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives ll, 125 °C, vdd 2.97 V: -177.8 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives ll, 125 °C, vdd 3.3 V: -229.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives ll, 125 °C, vdd 3.63 V: -283.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives hh, 125 °C, vdd 2.97 V: -177.8 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives hh, 125 °C, vdd 3.3 V: -229.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives hh, 125 °C, vdd 3.63 V: -283.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives hl, 125 °C, vdd 2.97 V: -177.8 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives hl, 125 °C, vdd 3.3 V: -229.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives hl, 125 °C, vdd 3.63 V: -283.5 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives lh, 125 °C, vdd 2.97 V: -177.8 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives lh, 125 °C, vdd 3.3 V: -229.3 uA enters a piece of vdd\'s metal that no pin leads out of\nmidway at sf, passives lh, 125 °C, vdd 3.63 V: -283.5 uA enters a piece of vdd\'s metal that no pin leads out of"
+  no_activity: "the inverter held midway, biased at DC"
+  declared: "the DC state midway"
+}

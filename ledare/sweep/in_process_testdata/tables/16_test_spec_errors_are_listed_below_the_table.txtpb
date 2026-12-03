@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_spec_errors_are_listed_below_the_table: a
+# record that sweep.table rendered (README.md).
+
+variants {
+  name: "base"
+  schematic {
+    errors {
+      test: "test_offset"
+      message: "test_offset/offset is recorded in mV and in V: a label\'s measurements are in one unit at every condition, its limit\'s"
+    }
+    errors {
+      test: "test_offset"
+      message: "test_offset/offset is recorded in mV and in V: a label\'s measurements are in one unit at every condition, its limit\'s"
+    }
+  }
+}
+variants {
+  name: "wide"
+  schematic {
+    errors {
+      test: "test_offset"
+      message: "test_offset/offset is recorded in mV and in V: a label\'s measurements are in one unit at every condition, its limit\'s"
+    }
+    errors {
+      test: "test_offset"
+      message: "test_offset/offset is recorded in mV and in V: a label\'s measurements are in one unit at every condition, its limit\'s"
+    }
+  }
+}

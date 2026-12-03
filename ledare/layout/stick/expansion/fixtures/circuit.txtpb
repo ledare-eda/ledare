@@ -8,7 +8,8 @@
 # one finger beside it (shared_too_near.stk), their loads M3 and
 # M4, resistors R1 from outp to mid and R2 from mid to vss, and R3, R1's
 # image, from outn to mid (passive_pair_mirror_x.stk), a MIM capacitor
-# C1 from outp to vss, an N+ diode D1 from vss, the substrate, to mid
+# C1 from outp to vss and its image under the pairs' nets, C2, from outn to
+# vss (capacitor_pair_*.stk), an N+ diode D1 from vss, the substrate, to mid
 # (diode.stk), and three matched pairs of NMOS from outp and outn to
 # vss, the centroids' fixtures', which ask for a common centroid (MA, MB),
 # for equal second moments (MC, MD) and for neither (ME, MF); the pair,
@@ -46,6 +47,18 @@ modules {
       name: "C1"
       pdk_capacitor {
         a: "outp"
+        b: "vss"
+        cell: "cap_mim_2f0fF"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "C2"
+      pdk_capacitor {
+        a: "outn"
         b: "vss"
         cell: "cap_mim_2f0fF"
         device_class: "mim"

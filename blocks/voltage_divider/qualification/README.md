@@ -50,55 +50,41 @@ every pin and finishes, and that a leg without units is refused by name.
 
 The other points below are sweep points, which no target declares and
 `bazel test //...` doesn't check. The pictures draw the targets' chains only, so
-the sweep varies the units' length. Rerun it after a change that could affect
-them; from the repository root, using the pinned Bazel version via bazelisk:
-
-```sh
-for pdk in gf180mcuD sky130A; do
-  timeout -k 60 -s INT 1800 bazel run //blocks/voltage_divider:voltage_divider_sweep -- \
-    blocks/voltage_divider/qualification/$pdk.txtpb \
-    --out scratch/divider_qualification/$pdk
-done
-```
+the sweep varied the units' length. The sweep files, `qualification/<pdk>.txtpb`
+and `qualification/<pdk>_procedural.txtpb`, and their sweep went with the
+in-process sweep (proposals/bazel_sweeps.md, step 3); git keeps them, and the
+figures below are of their runs, on the dates given. To check the points again,
+write a `ledare_sweep` of them, of `voltage_divider` or of
+`voltage_divider_procedural`, in a package of your own
+([Sweeps](../../../docs/sweeps.md)).
 
 The pictures' sweeps were refreshed on 2026-11-05, after `vss`'s single cuts
 were stated by their vias, and the authored construction's on 2026-11-20, on its
-row of resistors, both with `--jobs=2 --workers=4`. Each directory contains
-`report.txtpb` (`ledare.SweepReport`), each variant's complete parameters, GDS,
-extracted SPICE and verification logs. The sweeps run the complete spec (ratio
-and current over corners and temperatures, the ratio's spread over Monte Carlo
-samples, total resistance and area) before and after extraction, with DRC, LVS
-and the electromigration check.
+row of resistors. The sweeps ran the complete spec (ratio and current over
+corners and temperatures, the ratio's spread over Monte Carlo samples, total
+resistance and area) before and after extraction, with DRC, LVS and the
+electromigration check.
 
 The authored construction's figures beside the pictures', in "Nominal
 measurements" below and the README's "Layout", which its procedural layout's
 cells keep, come from the same sweeps of `<pdk>_procedural.txtpb`, the two
-qualified variants on each PDK, using `voltage_divider_procedural`'s sweep
-target:
-
-```sh
-for pdk in gf180mcuD sky130A; do
-  timeout -k 60 -s INT 1800 bazel run //blocks/voltage_divider:voltage_divider_procedural_sweep -- \
-    blocks/voltage_divider/qualification/${pdk}_procedural.txtpb \
-    --out scratch/divider_qualification/${pdk}_procedural
-done
-```
+qualified variants on each PDK, of `voltage_divider_procedural`.
 
 The 2026-11-02 refresh ran all five spec tests, including the 64-sample spread,
 and the physical checks on both constructions and both PDKs. It also regenerated
 the spec and sign-off tables, then in the source tree, and read the shape counts
-from the committed goldens. Render each sweep point's datasheet with the tool in
-writing_a_block.md, "Qualification tables", for example:
+from the committed goldens. Render each sweep point's datasheet from a sweep's
+record with the tool in writing_a_block.md, "Qualification tables", for example:
 
 ```sh
 timeout -k 60 -s INT 1800 bazel run //ledare/spec:datasheet -- \
   --sweep-variant base --output scratch/divider_qualification/base.md \
-  scratch/divider_qualification/{gf180mcuD,sky130A}/report.txtpb
+  $PWD/bazel-bin/scratch/divider/points_all.txtpb
 ```
 
-Use `units2_2` for the other chain, and the `_procedural` reports for the
-authored construction. To refresh area alone after a change that can move no
-other measurement, append `--tests=test_area` to the sweep command.
+Use `units2_2` for the other chain, and a sweep of `voltage_divider_procedural`
+for the authored construction. To refresh area alone after a change that can
+move no other measurement, give the sweep `tests = ["test_area"]`.
 
 ## Construction and interface
 

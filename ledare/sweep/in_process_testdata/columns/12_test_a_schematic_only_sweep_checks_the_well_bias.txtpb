@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's SignoffTest.test_a_schematic_only_sweep_checks_the_well_bias:
+# a variant whose signoff column sweep.py showed (README.md).
+
+name: "v"
+signoff {
+  cell: "inverter_f4c9e43976c3"
+  pdk: "sky130A"
+  unchecked {
+    hazard: "poly_currents"
+    reason: "SkyWater publishes no current limit for poly: periphery rule x.4 leaves electromigration to electrical design rules that it doesn\'t publish, and its standard cells\' tech LEF, the source of its metals\' limits, has no poly layer"
+  }
+  unchecked {
+    hazard: "narrow_poly"
+    reason: "SkyWater\'s published rules state no guideline on narrow poly whose DC drop is critical"
+  }
+  unchecked {
+    hazard: "hot_carriers"
+    reason: "SkyWater\'s published rules state no guideline on a least-length FET\'s hot carriers"
+  }
+  unchecked {
+    hazard: "butted_taps"
+    reason: "SkyWater publishes no guideline on butted taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+  }
+  unchecked {
+    hazard: "guard_rings"
+    reason: "SkyWater publishes no guideline on a guard ring\'s contacts or width: its rules name guard rings only for its BJTs, and its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+  }
+  unchecked {
+    hazard: "u_shaped_diffusion"
+    reason: "SkyWater publishes no rule or guideline on U-shaped diffusion"
+  }
+  unchecked {
+    hazard: "source_tap_distance"
+    reason: "SkyWater publishes no guideline on a source\'s distance to its taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+  }
+  unchecked {
+    hazard: "aging"
+    reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its models don\'t age"
+  }
+  unchecked {
+    hazard: "stress_migration"
+    reason: "SkyWater publishes no rules for stress migration"
+  }
+  unchecked {
+    hazard: "density_gradients"
+    reason: "SkyWater has no rule for density gradients"
+  }
+  unchecked {
+    hazard: "self_heating"
+    reason: "SkyWater gives no thermal resistances"
+  }
+  unchecked {
+    hazard: "substrate_injection"
+    reason: "SkyWater publishes no data on injection into the substrate"
+  }
+  checked: "well_bias"
+  checked: "device_sizes"
+  checked: "mos_capacitor_area"
+  checked: "speed_critical_fanout"
+  estimated {
+    hazard: "well_bias"
+    estimate: "estimated_well_bias"
+    phrase: "well bias"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s rule"
+    source: "GF180MCU\'s LU.9 and LU.10"
+    missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+    held: 2
+  }
+  estimated {
+    hazard: "mos_capacitor_area"
+    estimate: "estimated_mos_capacitor_area"
+    phrase: "MOS capacitors\' gate area"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "a rule of thumb"
+    source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+    missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+  }
+  estimated {
+    hazard: "speed_critical_fanout"
+    estimate: "estimated_speed_critical_fanout"
+    phrase: "speed-critical fanout"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "another PDK\'s rule"
+    source: "GF180MCU\'s 14.1.4.1 c"
+    missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+  }
+}

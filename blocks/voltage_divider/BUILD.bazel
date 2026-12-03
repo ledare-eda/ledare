@@ -91,8 +91,8 @@ ledare_block(
 # writes for each chain. On sky130A its units are 14 um, where the parameter files' are
 # 19 um, so that each carries at most SKY130's preferred 100 uA per um, a
 # guideline, as four units of a length carry less current than three
-# (README.md, "Resistor current"). Its whole suite has 28 tests; the
-# qualification sweep reruns the other points on demand
+# (README.md, "Resistor current"). Its whole suite has 28 tests; a sweep of
+# the other points (`ledare_sweep`) checks them on demand
 # (qualification/README.md).
 # The even chain's parameters, which voltage_divider_units2_2_procedural
 # shares (parameters/units2_2/).

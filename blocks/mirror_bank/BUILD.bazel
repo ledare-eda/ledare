@@ -202,10 +202,8 @@ ledare_block(
 
 # Other sizes are sweep points rather than declared variants, as each variant's
 # spec, with its 100-sample Monte Carlo on both PDKs, would take about 6400 s
-# of simulation; the sweep checks them through DRC, LVS and the whole spec on
-# demand (qualification/README.md):
-#   bazel run //blocks/mirror_bank:mirror_bank_sweep -- \
-#     blocks/mirror_bank/qualification/<pdk>.txtpb
+# of simulation; a sweep of them (`ledare_sweep`) checks them through DRC, LVS
+# and the whole spec on demand (qualification/README.md).
 
 # The bench's output step simulated through OutputStep on both PDKs, its
 # instance as its spec's test calls it (`data_run.call`), up and down,

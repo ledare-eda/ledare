@@ -1,25 +1,36 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Diagnostic changes must preserve other elements and discard provenance."""
+"""Diagnostic changes must preserve other elements and discard provenance,
+and a baseline is a sweep's variant's verified files."""
 
 from __future__ import annotations
 
+import hashlib
+import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
 from blocks.current_dac.characterize import (
+    VariantFiles,
+    _variant,
     coupling,
     short_vss_returns,
     verify_extraction,
     without_control_bias_caps,
 )
+from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ledare.circuit import circuit_pb2
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 from ledare.signoff import reports_pb2
+from ledare.sweep import sweep_pb2
 
 _PDK = pdk_lib.load("gf180mcuD")
 
@@ -130,6 +141,100 @@ class CharacterizeTest(unittest.TestCase):
         self.assertAlmostEqual(measured["controls->ibias"], 3.5)
         self.assertAlmostEqual(measured["controls->outp"], 4)
         self.assertAlmostEqual(measured["a->n_ibias"], 7)
+
+
+def _built(variable: str) -> Path:
+    """The block's own output that the test's `variable` names by its path
+    in the runfiles."""
+    files = runfiles.Create()
+    found = files.Rlocation(os.environ[variable]) if files is not None else None
+    if found is None:
+        raise FileNotFoundError(os.environ[variable])
+    return Path(found)
+
+
+class BaselineTest(unittest.TestCase):
+    """A baseline's parameters, GDS and extraction, of a `ledare_sweep`'s
+    variant's files or of a directory that an in-process sweep saved, held
+    to its record's passing LVS report: here the block's own on gf180mcuD,
+    which a variant at its parameters would build alike."""
+
+    def setUp(self) -> None:
+        self.files = VariantFiles(
+            _built("PARAMETERS"), _built("GDS"), _built("EXTRACTED")
+        )
+        self.report = sweep_pb2.SweepReport(
+            block="//blocks/current_dac:current_dac", pdk="gf180mcuD"
+        )
+        variant = self.report.variants.add(name="centroid")
+        variant.lvs.ParseFromString(_built("LVS").read_bytes())
+        # The digest of its parameters that a `ledare_sweep`'s record holds.
+        variant.parameters_sha256 = hashlib.sha256(
+            self.files.parameters.read_bytes()
+        ).hexdigest()
+
+    def test_a_ledare_sweeps_variant_is_its_files(self) -> None:
+        found = _variant(
+            self.report, Path("no_such_directory"), "centroid", _PDK, self.files
+        )
+        self.assertEqual(
+            found.parameters,
+            CurrentDacParameters.FromString(self.files.parameters.read_bytes()),
+        )
+        self.assertEqual(found.extracted.name, found.schematic.name + "_extracted")
+        self.assertEqual(found.lvs, self.report.variants[0].lvs)
+
+    def test_a_saved_sweeps_directory_is_its_records_parameters_and_folder(
+        self,
+    ) -> None:
+        built = _variant(self.report, Path("."), "centroid", _PDK, self.files)
+        self.report.variants[0].parameters = text_format.MessageToString(
+            built.parameters
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory, "centroid")
+            folder.mkdir()
+            shutil.copyfile(self.files.gds, folder / "layout.gds")
+            shutil.copyfile(self.files.extracted, folder / "extracted.spice")
+            saved = _variant(self.report, Path(directory), "centroid", _PDK)
+        self.assertEqual(saved.schematic.name, built.schematic.name)
+        self.assertEqual(saved.extracted.name, built.extracted.name)
+
+    def test_another_variants_parameters_are_refused(self) -> None:
+        """Parameters of another variant, of twice the reference current,
+        which the bench reads, with the variant's own GDS, extraction and
+        LVS report, which bind those but not the parameters: refused by the
+        record's digest of the variant's, or, of an in-process sweep's
+        report, by the parameters that it embeds."""
+        params = CurrentDacParameters.FromString(self.files.parameters.read_bytes())
+        params.reference_current.value *= 2
+        variant = self.report.variants[0]
+        with tempfile.TemporaryDirectory() as directory:
+            doubled = Path(directory, "doubled.binpb")
+            doubled.write_bytes(params.SerializeToString(deterministic=True))
+            other = VariantFiles(doubled, self.files.gds, self.files.extracted)
+            with self.assertRaisesRegex(
+                ValueError, "isn't that of the variant 'centroid'"
+            ):
+                _variant(self.report, Path("."), "centroid", _PDK, other)
+            built = _variant(self.report, Path("."), "centroid", _PDK, self.files)
+            variant.parameters_sha256 = ""
+            variant.parameters = text_format.MessageToString(built.parameters)
+            with self.assertRaisesRegex(ValueError, "which its report embeds"):
+                _variant(self.report, Path("."), "centroid", _PDK, other)
+        _variant(self.report, Path("."), "centroid", _PDK, self.files)
+        variant.parameters = ""
+        with self.assertRaisesRegex(ValueError, "neither the variant 'centroid'"):
+            _variant(self.report, Path("."), "centroid", _PDK, self.files)
+
+    def test_files_that_the_record_doesnt_hold_are_refused(self) -> None:
+        other = VariantFiles(
+            self.files.parameters, self.files.extracted, self.files.extracted
+        )
+        with self.assertRaisesRegex(extracted.UnverifiedError, "GDS sha256"):
+            _variant(self.report, Path("."), "centroid", _PDK, other)
+        with self.assertRaisesRegex(ValueError, "records no parameters"):
+            _variant(self.report, Path("."), "centroid", _PDK)
 
 
 if __name__ == "__main__":

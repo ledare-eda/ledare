@@ -527,30 +527,34 @@ fn cli_variant_clear() {
         "ledare.parameters_test.Size",
         r#"w { um: 7 } fingers: 2"#,
     );
+    let variant_of =
+        |file: &Path, clears: &[&str], exposed: bool, child: bool, out: &Path| -> Output {
+            let mut args = vec![
+                "--kind=parameters".to_owned(),
+                format!("--descriptor-set={}", fds.display()),
+                "--message=ledare.parameters_test.Parameters".to_owned(),
+                "--source=//v:var on pdk".to_owned(),
+                format!("--file-binpb={}", file.display()),
+                "--file-path=v/var.txtpb".to_owned(),
+                format!("--base-binpb={}", base_bin.display()),
+                "--base-path=a/base.binpb".to_owned(),
+                "--variant-of=//a:block".to_owned(),
+            ];
+            if exposed {
+                args.push("--exposed-by=//a:block".to_owned());
+            }
+            if child {
+                args.push(format!(
+                    "--child=input|//c:input|ledare.parameters_test.Size|{}",
+                    child_bin.display()
+                ));
+            }
+            args.extend(clears.iter().map(|path| format!("--clear={path}")));
+            args.push(format!("--out-binpb={}", out.display()));
+            run_cli(&args)
+        };
     let variant = |clears: &[&str], exposed: bool, child: bool, out: &Path| -> Output {
-        let mut args = vec![
-            "--kind=parameters".to_owned(),
-            format!("--descriptor-set={}", fds.display()),
-            "--message=ledare.parameters_test.Parameters".to_owned(),
-            "--source=//v:var on pdk".to_owned(),
-            format!("--file-binpb={}", var_bin.display()),
-            "--file-path=v/var.txtpb".to_owned(),
-            format!("--base-binpb={}", base_bin.display()),
-            "--base-path=a/base.binpb".to_owned(),
-            "--variant-of=//a:block".to_owned(),
-        ];
-        if exposed {
-            args.push("--exposed-by=//a:block".to_owned());
-        }
-        if child {
-            args.push(format!(
-                "--child=input|//c:input|ledare.parameters_test.Size|{}",
-                child_bin.display()
-            ));
-        }
-        args.extend(clears.iter().map(|path| format!("--clear={path}")));
-        args.push(format!("--out-binpb={}", out.display()));
-        run_cli(&args)
+        variant_of(&var_bin, clears, exposed, child, out)
     };
 
     // A sub-field, a repeated field and a singular one, which a file can't
@@ -569,6 +573,40 @@ fn cli_variant_clear() {
         r#"input { w { um: 2 } fingers: 3 } tail { w { um: 5 } } name: "x""#,
     );
     assert_eq!(fs::read(&out).unwrap(), fs::read(&expected).unwrap());
+
+    // A required message, which no variant can clear, cleared and set
+    // again (docs/sweeps.md, "The variants"): its fields that the variant's
+    // file leaves unset cleared, so that the merge keeps none of the base's
+    // `input`, whose `w` the file replaces.
+    let input_bin = compile_txtpb(
+        &dir,
+        "input_var",
+        "ledare.parameters_test.Parameters",
+        r#"input { w { um: 9 } }"#,
+    );
+    let input_out = dir.join("input.binpb");
+    let ok = variant_of(&input_bin, &["input.fingers"], false, false, &input_out);
+    assert!(
+        ok.status.success(),
+        "required message's clear failed: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let expected = compile_txtpb(
+        &dir,
+        "input_expected",
+        "ledare.parameters_test.Parameters",
+        r#"input { w { um: 9 } } tail { w { um: 1 } fingers: 4 } pins { port: "a" } dummies: true name: "x""#,
+    );
+    assert_eq!(fs::read(&input_out).unwrap(), fs::read(&expected).unwrap());
+    // Without the clear, the merge keeps the base's fingers.
+    let kept_out = dir.join("kept.binpb");
+    let ok = variant_of(&input_bin, &[], false, false, &kept_out);
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert_ne!(fs::read(&kept_out).unwrap(), fs::read(&expected).unwrap());
 
     // In another package, an exposed field's path, but no other.
     let exposed_out = dir.join("exposed.binpb");

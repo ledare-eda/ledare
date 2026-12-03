@@ -6,12 +6,11 @@ them: every file of its readings targets,
 `:<block>_<pdk>_electromigration_readings` and
 `:<block>_<pdk>_symmetry_readings` (through their aliases
 `..._baseline`), each the bytes that the Python wrote of the same pools,
-as recorded on x86 (python_baselines.txtpb), and no file beyond them.
-On other CPUs the in-process test compares these files to live outputs. Those
-actions run the Python programs until steps 7f and 7g swap them for the
-Rust ones, which the same recording then holds, so that a rule that drops
-one of their arguments fails here, where python_baselines_test, which runs
-the programs in process, doesn't see it.
+as recorded on x86 (python_baselines.txtpb), and no file beyond them,
+on x86 alone, where the recording was made. Those actions ran the Python
+programs until steps 7f and 7g swapped them for the Rust ones, which the
+same recording then held, so that a rule that drops one of their arguments
+fails here.
 
     python_baselines_actions_test <block> <pdk> <rlocation of the recording>
         <rlocation of each readings file>...
@@ -42,8 +41,7 @@ class ActionsTest(unittest.TestCase):
             _BLOCK, _PDK, [python_baselines.located(path) for path in _FILES]
         )
         self.assertCountEqual([name for name, _ in found], python_baselines.required())
-        # The in-process test compares these files to live outputs on every
-        # CPU; the historical byte hashes were recorded on x86.
+        # The historical byte hashes were recorded on x86.
         if platform.machine().lower() in ("x86_64", "amd64"):
             self.assertEqual(python_baselines.differences(pool, found), [])
 

@@ -12,29 +12,21 @@ limits and parasitic tolerances are those of the spec.
 ## Reproduce
 
 `bazel test //...` checks the parameter files' bank, not the sweep points below,
-which the bank's 100-sample Monte Carlo makes costly to declare as variants.
-Rerun the sweeps after a change that could affect them; from the repository
-root, using the pinned Bazel version via bazelisk:
-
-```sh
-for pdk in gf180mcuD sky130A; do
-  timeout -k 60 -s INT 2400 bazelisk run //blocks/mirror_bank:mirror_bank_sweep -- \
-    blocks/mirror_bank/qualification/$pdk.txtpb \
-    --out scratch/bank_qualification/$pdk
-done
-```
-
-Append `--tests=test_ratios,test_output_range` to run only the two tests that
+which the bank's 100-sample Monte Carlo makes costly to declare as variants. The
+sweep files of the points, `qualification/<pdk>.txtpb`, and their sweep went
+with the in-process sweep (proposals/bazel_sweeps.md, step 3); git keeps them,
+and the figures below are of their runs, on the dates given. To check the points
+again, write a `ledare_sweep` of them, each a variant of its own, in a package
+of your own ([Sweeps](../../../docs/sweeps.md));
+`tests = ["test_ratios", "test_output_range"]` runs only the two tests that
 state the supply, as the SKY130 points' last run did at the cap (below).
 
-Each directory contains `report.txtpb` (`ledare.SweepReport`), each variant's
-complete parameters, GDS, extracted SPICE, and DRC and LVS outputs. The sweeps
-run the complete spec before and after layout: all PVT ratio and output-range
-conditions, 100-sample Monte Carlo at each of five matching conditions, all
-signed gradient cases, area, coupling and both nominal output step directions.
-They also check the matched groups' geometric and parasitic requirements. A
-completed sweep is not a claim that every variant passed: inspect its symmetry
-and matching reports as well as its expectations.
+The sweeps ran the complete spec before and after layout: all PVT ratio and
+output-range conditions, 100-sample Monte Carlo at each of five matching
+conditions, all signed gradient cases, area, coupling and both nominal output
+step directions. They also check the matched groups' geometric and parasitic
+requirements. A completed sweep is not a claim that every variant passed:
+inspect its symmetry and matching reports as well as its expectations.
 
 `bazel test //...` checks the nominal block through the standard block tests on
 both PDKs: DRC, LVS, matching, parasitics, the schematic and post-layout spec,

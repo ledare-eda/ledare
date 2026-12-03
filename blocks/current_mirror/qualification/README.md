@@ -9,23 +9,16 @@ The default uses `Layout.place_rows` and the public routing-construction API.
 
 ## Reproduce
 
-From the repository root, using the pinned Bazel version via bazelisk:
-
-```sh
-for pdk in gf180mcuD sky130A; do
-  timeout 1200s bazelisk run //blocks/current_mirror:current_mirror_sweep -- \
-    blocks/current_mirror/qualification/$pdk.txtpb \
-    --out scratch/mirror_qualification/$pdk
-done
-```
-
-Each directory contains `report.txtpb` (`ledare.SweepReport`), each variant's
-complete parameters, GDS, extracted SPICE, and verification logs. Inspect the
-report's failed expectations and matching rules; a completed sweep is not a
-claim that every variant passed. The sweeps run the complete existing spec,
-including corners, temperatures, input-current conditions and 40-sample mismatch
-Monte Carlo, before and after extraction. They also check DRC, LVS and the
-matched group's geometric and parasitic requirements.
+The sweep files of the points, `qualification/<pdk>.txtpb`, and their sweep went
+with the in-process sweep (proposals/bazel_sweeps.md, step 3); git keeps them,
+and the figures below are of their runs, on the dates given. To check the points
+again, write a `ledare_sweep` of them, each a variant of its own, in a package
+of your own ([Sweeps](../../../docs/sweeps.md)). Inspect a sweep's record's
+failed expectations and matching rules; a completed sweep is not a claim that
+every variant passed. The sweeps ran the complete existing spec, including
+corners, temperatures, input-current conditions and 40-sample mismatch Monte
+Carlo, before and after extraction. They also check DRC, LVS and the matched
+group's geometric and parasitic requirements.
 
 Normal `bazel test //...` checks the nominal block and the five
 [declared variants](../README.md#variants) through the standard block tests on

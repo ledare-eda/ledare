@@ -2044,3 +2044,56 @@ fn own_tracks(v: &Variant, band: Id) -> Option<(&[Id], &[Id])> {
         _ => None,
     }
 }
+
+/// What a subcell's layout, `variant`, can't state yet: two rows of a
+/// capacitor that a `mirror_y`, or a `half_turn` without `about`, of its
+/// frame makes each other's images, which the rows' placement takes as a
+/// pair pictured top to bottom (stick_declarations' `DeclaredFrame.images`):
+/// a subcell's part carries one axis, across at its x = 0, which its
+/// parent's pairs' check credits with every pair that the part owns, so
+/// that a pair pictured top to bottom inside it would pass as one mirrored
+/// about that axis, where a row with a `|` gives the part one
+/// (proposals/capacitor_pairs.md, "Left for later"). Each refused at the
+/// statement, once for each two rows; a row that a statement pairs with
+/// itself is its capacitor's own image, which a part holds alike.
+pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {
+    let capacitor = |id: Id| matches!(variant.thing(id).def, Def::Capacitors(_));
+    let label = |id: Id| {
+        variant
+            .thing(id)
+            .label
+            .clone()
+            .unwrap_or_else(|| "a row".to_string())
+    };
+    let mut found = Vec::new();
+    for &frame in &variant.frames {
+        for s in &variant.frame(frame).symmetry {
+            let pictures = match s.kind {
+                SymmetryKind::MirrorY => true,
+                SymmetryKind::HalfTurn => s.about.is_none(),
+                SymmetryKind::MirrorX => false,
+            };
+            if !pictures {
+                continue;
+            }
+            for &(a, b) in &s.judged.lines {
+                if a != b && capacitor(a) && capacitor(b) {
+                    found.push(Diagnostic::new(
+                        s.range,
+                        format!(
+                            "this `{}` makes the rows of a capacitor `{}` and `{}` each other's \
+                             images in a subcell, which can't picture a pair of them yet: a \
+                             subcell's cut carries one axis, across at its x = 0, which its \
+                             parent credits with every pair that it owns, not each pair's top \
+                             to bottom; draw the two rows in the block's own layout",
+                            s.kind.word(),
+                            label(a),
+                            label(b)
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    found
+}

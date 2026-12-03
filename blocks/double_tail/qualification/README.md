@@ -263,35 +263,27 @@ run the spec.
 
 ## Reproduce
 
-Use the pinned Bazel version through bazelisk, with a finite timeout. The sweeps
-run every test of the spec, before and after extraction, and keep each variant's
-parameters, GDS, SPICE, verification logs and the complete `ledare.SweepReport`
-textproto:
-
-```sh
-for pdk in gf180mcuD sky130A; do
-  timeout -k 60 -s INT 1500 bazel run //blocks/double_tail:double_tail_sweep -- \
-    blocks/double_tail/qualification/$pdk.txtpb \
-    --out=scratch/double_tail_$pdk
-done
-```
-
-Sweep the procedural layout with its block's sweep,
-`//blocks/double_tail:double_tail_procedural_sweep`, on the same files (until
-its port, these records' variants set `routing: AUTHORED`, and until commit
-509770f16 their commands appended
+The sweeps of the points ran every test of the spec, before and after
+extraction, of the sweep files here, `<pdk>.txtpb`, with the block's sweep
+(`double_tail_sweep`) and the procedural layout's block's
+(`double_tail_procedural_sweep`; until its port, these records' variants set
+`routing: AUTHORED`, and until commit 509770f16 their commands appended
 `--layout=blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`,
-a layout generator of its own then). `parameters_gf180mcuD.txtpb` runs the full
-spec at the five GF180 points above, `switches_sky130A.txtpb` at the four SKY130
+a layout generator of its own then): `parameters_gf180mcuD.txtpb` the full spec
+at the five GF180 points above, `switches_sky130A.txtpb` at the four SKY130
 switch sizes, `crossing_sky130A.txtpb` DRC, LVS and the symmetry test at two
 more (with either layout), and `timing_sky130A.txtpb` and `latch_sky130A.txtpb`
 the SKY130 sizing screens (area, decisions, coupling and the offset without
-mismatch; they don't qualify Monte Carlo or gradients).
-`--tests=test_decisions,test_late_clkb` runs only the tests that state the
-supply, as the first table's SKY130 decisions at the cap ran, of
-`switches_sky130A.txtpb`'s `one_finger` with either layout and its `base` with
-the authored construction. A completed sweep can contain failed expectations or
-errors; read its report.
+mismatch; they don't qualify Monte Carlo or gradients), each its run's `--tests`
+(the first table's SKY130 decisions at the cap ran only the tests that state the
+supply, `test_decisions` and `test_late_clkb`, of `switches_sky130A.txtpb`'s
+`one_finger` with either layout and its `base` with the authored construction).
+The sweep files and the sweep went with the in-process sweep
+(proposals/bazel_sweeps.md, step 3); git keeps them, and the figures here are of
+their runs, on the dates given. To check the points again, write a
+`ledare_sweep` of them, of `double_tail` or of `double_tail_procedural`, with
+its `tests`, in a package of your own ([Sweeps](../../../docs/sweeps.md)). A
+completed sweep can contain failed expectations or errors; read its record.
 
 Update the goldens after a change meant to draw something else, every one
 (`bazel run //ledare/layout:golden_update`) or the block's two and their size

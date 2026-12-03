@@ -1,0 +1,9 @@
+variant  size µm  DRC  LVS  sym  match  em  signoff  volts
+base     -        -    -    -    -      -   -        -
+wide     -        -    -    -    -      -   -        -
+
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.
+
+Spec errors:
+  base, schematic: test_offset: test_offset/offset is recorded in mV and in V: a label's measurements are in one unit at every condition, its limit's
+  wide, schematic: test_offset: test_offset/offset is recorded in mV and in V: a label's measurements are in one unit at every condition, its limit's

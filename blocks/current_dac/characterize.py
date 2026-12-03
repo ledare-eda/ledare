@@ -3,9 +3,13 @@
 
 """Characterize current-DAC sweep artifacts and explicitly unverified what-ifs.
 
-The physical baseline is a selected variant of a SweepReport. Its actual
-GDS must match the report's passing LVS result and the extracted netlist's
-origin before simulation. Diagnostic circuit copies remove that origin and
+The physical baseline is a selected variant of a SweepReport, with its
+parameters, GDS and extracted netlist: a `ledare_sweep`'s variant's own
+outputs, which `--parameters`, `--gds` and `--extracted` give, or, without
+them, of a directory that an in-process sweep saved, the report's
+parameters and the variant's folder beside it. Its actual GDS must match
+the report's passing LVS result and the extracted netlist's origin before
+simulation. Diagnostic circuit copies remove that origin and
 use a different module name; their results never establish physical acceptance.
 Each process runs one simulator at a time.
 
@@ -24,6 +28,7 @@ at most 20 ps a step.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from collections import defaultdict
 from collections.abc import Collection
@@ -33,6 +38,7 @@ from typing import Literal
 
 import numpy as np
 from google.protobuf import text_format
+from google.protobuf.message import DecodeError
 
 from blocks.current_dac import bench_calls
 from blocks.current_dac.current_dac_pb2 import (
@@ -204,6 +210,18 @@ def verify_extraction(
 
 
 @dataclass(frozen=True)
+class VariantFiles:
+    """A `ledare_sweep`'s variant's own outputs, which its record doesn't
+    hold: its parameters, `<sweep>_<variant>_<pdk>_parameters.binpb`, its
+    GDS, `<sweep>_<variant>_<pdk>.gds`, and its extracted netlist,
+    `<sweep>_<variant>_<pdk>_extracted.spice`."""
+
+    parameters: Path
+    gds: Path
+    extracted: Path
+
+
+@dataclass(frozen=True)
 class PhysicalVariant:
     name: str
     parameters: CurrentDacParameters
@@ -213,23 +231,94 @@ class PhysicalVariant:
     lvs: reports_pb2.LvsReport
 
 
+def _parameters_of(data: bytes, path: Path) -> CurrentDacParameters:
+    """The parameters in `data`, the bytes of the file `path`, as
+    `parameters.read_file` reads that file: deterministic binary
+    (`.binpb`), every required field set, every bounded number within its
+    range and every quantity whole and of its field's dimension
+    (`parameters.check_fields`), or textproto (`parameters.parse`)."""
+    source = str(path)
+    if path.suffix != ".binpb":
+        return parameters.parse(data.decode(), CurrentDacParameters, source)
+    params = CurrentDacParameters()
+    try:
+        params.ParseFromString(data)
+    except DecodeError as error:
+        raise parameters.ParameterError(f"{source}: {error}") from error
+    parameters.check_fields(params, source)
+    return params
+
+
+def variants_parameters(
+    variant: sweep_pb2.VariantReport, path: Path
+) -> CurrentDacParameters:
+    """The parameters in the file `path`, which must be `variant`'s, a
+    report's: of a `ledare_sweep`'s record, the file whose SHA-256 the
+    record holds (`parameters_sha256`); of an in-process sweep's, the
+    parameters that it embeds. Raises ValueError where they aren't, as the
+    report's LVS report binds the GDS and the extraction but not the
+    parameters, whose reference current the bench reads too."""
+    # One read of the file, whose bytes are both hashed and parsed, so that
+    # the parameters measured are those whose digest is held.
+    data = path.read_bytes()
+    params = _parameters_of(data, path)
+    if variant.parameters_sha256:
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != variant.parameters_sha256:
+            raise ValueError(
+                f"{path}: its sha256 {digest} isn't that of the variant "
+                f"{variant.name!r}'s parameters, {variant.parameters_sha256}, "
+                "which its record holds"
+            )
+    elif variant.parameters:
+        if parameters.parse(variant.parameters, CurrentDacParameters) != params:
+            raise ValueError(
+                f"{path}: not the parameters of the variant {variant.name!r}, "
+                "which its report embeds"
+            )
+    else:
+        raise ValueError(
+            f"the report holds neither the variant {variant.name!r}'s "
+            "parameters nor their digest: build its sweep's record again"
+        )
+    return params
+
+
 def _variant(
-    report: sweep_pb2.SweepReport, directory: Path, name: str, pdk: pdk_lib.Pdk
+    report: sweep_pb2.SweepReport,
+    directory: Path,
+    name: str,
+    pdk: pdk_lib.Pdk,
+    files: VariantFiles | None = None,
 ) -> PhysicalVariant:
+    """The variant `name` of `report`, whose parameters the report holds
+    (`variants_parameters`) and whose GDS bytes and extraction its passing
+    LVS report holds (`verify_extraction`): of `files`, a
+    `ledare_sweep`'s variant's, or, of none, of the in-process sweep's
+    directory `directory`, the report's parameters and the variant's folder
+    in it, its `layout.gds` and `extracted.spice`."""
     found = next((v for v in report.variants if v.name == name), None)
     if found is None:
         choices = ", ".join(v.name for v in report.variants)
         raise ValueError(f"no variant {name!r}; available variants: {choices}")
     if found.error:
         raise ValueError(f"variant {name}: {found.error}")
-    if Path(name).name != name or name in (".", ".."):
-        raise ValueError(f"variant name must be one directory name: {name!r}")
-    params = parameters.parse(found.parameters, CurrentDacParameters)
+    if files is not None:
+        params = variants_parameters(found, files.parameters)
+        gds, spice = files.gds, files.extracted
+    else:
+        if not found.parameters:
+            raise ValueError(
+                f"variant {name!r} records no parameters, as a ledare_sweep's "
+                "record holds none: give its --parameters, --gds and --extracted"
+            )
+        if Path(name).name != name or name in (".", ".."):
+            raise ValueError(f"variant name must be one directory name: {name!r}")
+        params = parameters.parse(found.parameters, CurrentDacParameters)
+        folder = directory / name
+        gds, spice = folder / "layout.gds", folder / "extracted.spice"
     schematic = current_dac(params, pdk)
-    folder = directory / name
-    block = verify_extraction(
-        schematic, folder / "extracted.spice", folder / "layout.gds", found.lvs, pdk
-    )
+    block = verify_extraction(schematic, spice, gds, found.lvs, pdk)
     # The block's choice of Ledare's estimate of the stress, as the sweep's
     # post-layout spec simulated it, which the diagnostics' copies keep.
     block = dut_block.with_recorded_stress(block, found.extracted)
@@ -501,6 +590,17 @@ def main() -> None:
     parser.add_argument(
         "--variant", default="centroid", help="baseline variant in the report"
     )
+    for flag, output in (
+        ("--parameters", "_parameters.binpb"),
+        ("--gds", ".gds"),
+        ("--extracted", "_extracted.spice"),
+    ):
+        parser.add_argument(
+            flag,
+            type=Path,
+            help=f"of a ledare_sweep's variant, its <sweep>_<variant>_<pdk>{output}, "
+            "with the other two of --parameters, --gds and --extracted",
+        )
     parser.add_argument(
         "--spec",
         required=True,
@@ -514,11 +614,18 @@ def main() -> None:
         help="restrict costly transient work, for example --updates 4:3",
     )
     args = parser.parse_args()
-    report_path = Path(os.environ.get("BUILD_WORKING_DIRECTORY", ".")) / args.report
+    root = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
+    given = (args.parameters, args.gds, args.extracted)
+    files = None
+    if any(given):
+        if not all(given):
+            parser.error("--parameters, --gds and --extracted go together")
+        files = VariantFiles(*(root / path for path in given))
+    report_path = root / args.report
     report = text_format.Parse(report_path.read_text(), sweep_pb2.SweepReport())
     pdk = pdk_lib.load(report.pdk)
     found = data_spec.found_of(args.spec)
-    base = _variant(report, report_path.parent, args.variant, pdk)
+    base = _variant(report, report_path.parent, args.variant, pdk, files)
     label = report.pdk + ":" + base.name
     need = Use.of(CURRENT_DAC.requirements(report.pdk, CurrentDacRequirements))
     print(

@@ -23,8 +23,8 @@
 //! and the frame, then their alignment. The declarations, their frames,
 //! rows, values and gaps are written again of what Python read of them, as
 //! its request was, so that a field that the schema doesn't know is left
-//! out; the meets and the fill groups are copied whole, as Python copied
-//! them. A declaration's source given as "" is none, as from_message.py
+//! out; the meets, the fill groups and each frame's row images are copied
+//! whole, as Python copied them. A declaration's source given as "" is none, as from_message.py
 //! reads it too.
 
 use crate::Error;
@@ -88,7 +88,7 @@ pub fn declared(declarations: &message::Declarations) -> Read<message::Declarati
 }
 
 /// `frame` as Python made it (`Frame`, or `place_rows`'s rows): its name,
-/// its rows and its gaps, read in turn.
+/// its rows and its gaps, read in turn, and its row images, copied whole.
 fn made_frame(frame: &message::DeclaredFrame) -> Read<message::DeclaredFrame> {
     let rows = rows(frame)?;
     let gaps = frame_gaps(frame)?;
@@ -96,6 +96,7 @@ fn made_frame(frame: &message::DeclaredFrame) -> Read<message::DeclaredFrame> {
         name: frame.name.clone(),
         rows,
         gaps,
+        images: frame.images.clone(),
         ..Default::default()
     })
 }

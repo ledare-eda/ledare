@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A symmetric pair of capacitors, C1 on outp and C2 on outn, in rows of one contacts side about a
+    substrate tie, under the frame's `mirror_y`: the statement makes the two rows each other's
+    images, which the rows' placement holds, and pairs the straps' joins on their terminals, the
+    gaps to the tie kept alike.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                p_col := column("outp", to = "top", pin = "top"),
+                n_col := column("outn", to = "bottom", pin = "bottom"),
+                left_end(c1, tie, c2),
+                right_end(c1, tie, c2),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                tie := rail("vss", vss_col),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("outp", p_col, contacts(c1, "outp"), layer = "m5"),
+                strap("vss", contacts(c1, "vss"), vss_col, layer = "m5"),
+                strap("outn", n_col, contacts(c2, "outn"), layer = "m5"),
+                strap("vss", contacts(c2, "vss"), vss_col, layer = "m5"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)

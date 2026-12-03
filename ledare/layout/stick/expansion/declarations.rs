@@ -60,6 +60,21 @@
 //!   placement keeps no fill marker's space between, as the drawing merges
 //!   their fill exclusions over the gaps between them
 //!   (`Expanded.fill_exclusions`).
+//! - Each two rows of a capacitor that a frame's `mirror_y`, or its
+//!   `half_turn` about the frame's axis, makes each other's images, as the
+//!   front end judges the statement's lines (`Judged.lines`: the bands
+//!   between its `first` and `last` pair off in reverse order), are a
+//!   `RowImage` of the frame's (`DeclaredFrame.images`), by their places
+//!   among its rows, each two once in the order of the statements and
+//!   their lines, a row that a statement pairs with itself its own image,
+//!   across under a `half_turn`. The rows' placement holds them to be
+//!   mirror images as drawn, and the rows' pairs' check takes their
+//!   capacitors as pictured. A `half_turn` with a written `about` writes
+//!   none, as it turns about the midpoint of two contacts, which the text
+//!   can't place on the frame's axis, about which a row of a capacitor is
+//!   centred; nor does a `mirror_x`, under which every band is its own
+//!   image; nor a band of another kind (decisions/routing.md, "Everything
+//!   in a stick diagram is written out, ...").
 //!
 //! Each declaration is made by the rows' crate's own parsers and checked
 //! by its own checks (rows/declarations.rs), as Python's constructors make
@@ -79,15 +94,15 @@ use std::collections::BTreeSet;
 use buffa::MessageField;
 use placement_rust_proto::ledare::rows as message;
 use rows::declarations::{
-    self as rows_declarations, Capacitors, CellRow, Diodes, Instances, Item, Resistors, Taps,
-    Transistors, Wrong,
+    self as rows_declarations, Capacitors, CellRow, Diodes, Instances, Item, Resistors, RowImage,
+    Taps, Transistors, Wrong,
 };
 use rows::declarations::{Half as PinsHalf, Meet, Pins};
-use rows::messages::{gap_message, meet_message, row_message, value_message};
+use rows::messages::{gap_message, image_message, meet_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
 use stick_frontend::variant::{
-    ContactSet, Def, Half, Id, Landing, Side, StatementKind, StrapJoin, Variant,
+    ContactSet, Def, Half, Id, Landing, Side, StatementKind, StrapJoin, SymmetryKind, Variant,
 };
 use stick_frontend::{Diagnostic, Span};
 
@@ -181,6 +196,7 @@ impl Expansion<'_> {
                 name,
                 rows: rows.rows.iter().map(row_message).collect(),
                 gaps: gaps.iter().map(stated_gap).collect(),
+                images: self.images(frame, rows).iter().map(image_message).collect(),
                 ..Default::default()
             });
         }
@@ -521,6 +537,39 @@ impl Expansion<'_> {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The rows of a capacitor of frame `frame`, of `rows`, that its
+    /// symmetry statements make each other's images top to bottom
+    /// (`DeclaredFrame.images`): of each `mirror_y`, and of each
+    /// `half_turn` without a written `about`, across, the pairs of its lines
+    /// (`Judged.lines`) that are both rows of a capacitor, by their places
+    /// among `rows`, each two once.
+    fn images(&self, frame: Id, rows: &Rows) -> Vec<RowImage> {
+        let variant = self.variant;
+        let at = |band: Id| {
+            rows.bands
+                .iter()
+                .position(|&b| b == band)
+                .filter(|&k| matches!(rows.rows[k], Native::Capacitors(_)))
+        };
+        let mut found: Vec<RowImage> = Vec::new();
+        for statement in &variant.frame(frame).symmetry {
+            let across = match statement.kind {
+                SymmetryKind::MirrorY => false,
+                SymmetryKind::HalfTurn if statement.about.is_none() => true,
+                _ => continue,
+            };
+            for &(upper, lower) in &statement.judged.lines {
+                if let (Some(a), Some(b)) = (at(upper), at(lower)) {
+                    let image = RowImage { a, b, across };
+                    if !found.contains(&image) {
+                        found.push(image);
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// Each `exclude_fill`, in the order written, as declarations.proto's

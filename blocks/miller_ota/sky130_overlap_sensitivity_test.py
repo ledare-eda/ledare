@@ -5,20 +5,12 @@
 
 from __future__ import annotations
 
-import hashlib
-import tempfile
 import unittest
-from pathlib import Path
-from unittest.mock import patch
-
-from google.protobuf import text_format
 
 from blocks.miller_ota import sky130_overlap_sensitivity as tool
 from ledare.circuit import external_spice
 from ledare.layout import extracted_marks
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
-from ledare.sweep import sweep_pb2
 
 _MIM = "XMIM n out sky130_fd_pr__cap_mim_m3_1 w=19.5 l=19.5"
 
@@ -75,29 +67,6 @@ class OverlapSensitivityTest(unittest.TestCase):
         self.assertEqual(lines, ["C1 n out 2f"])
         with self.assertRaises(ValueError):
             tool.without_overlap(_parsed(_MIM, "C1 n out 2f"), units=2)
-
-    def test_changed_gds_is_rejected_before_loading_the_netlist(self) -> None:
-        pdk = pdk_lib.Pdk(pdk_pb2.Pdk(name="sky130A"))
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            directory = root / "chosen"
-            directory.mkdir()
-            gds = directory / "layout.gds"
-            gds.write_bytes(b"verified layout")
-            report = sweep_pb2.SweepReport(pdk="sky130A")
-            variant = report.variants.add(name="chosen")
-            variant.drc.SetInParent()
-            variant.lvs.netlists_match = variant.lvs.properties_match = True
-            variant.lvs.gds_sha256 = hashlib.sha256(gds.read_bytes()).hexdigest()
-            path = root / "report.txtpb"
-            path.write_text(text_format.MessageToString(report))
-            gds.write_bytes(b"another layout")
-            with (
-                patch.object(tool.extracted, "block") as make_block,
-                self.assertRaisesRegex(ValueError, "GDS does not match"),
-            ):
-                tool.verified_source(path, "chosen", pdk)
-            make_block.assert_not_called()
 
 
 if __name__ == "__main__":

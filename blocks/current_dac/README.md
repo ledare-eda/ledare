@@ -674,36 +674,64 @@ symmetry statement leaves without an image
 units' and the switches' lengths, which it draws, and at other finger counts,
 which it refuses (`current_dac_size_variants_golden`).
 
-The layout runs through DRC, LVS, extraction, matching and the selected spec
-tests in a sweep of the parameter files' design, whose report the
-characterization tool reads:
-
-```sh
-bazel run //blocks/current_dac:current_dac_sweep -- blocks/current_dac/sweeps/gf180mcuD_layout.txtpb --jobs=2 --workers=4
-bazel run //blocks/current_dac:current_dac_sweep -- blocks/current_dac/sweeps/sky130A_layout.txtpb --jobs=2 --workers=4
-```
-
-These sweeps select area and gradient measurements; the rows engine's
-alternatives that they compared have no parameters now (Layout). Run the entire
-selected design's electrical and physical acceptance with
-`bazel test //blocks/current_dac/...`. Build the manual
-`current_dac_<pdk>_render` targets to inspect the layouts, and
+The layout ran through DRC, LVS, extraction, matching and the selected spec
+tests in an in-process sweep of the parameter files' design, of the sweep files
+`sweeps/gf180mcuD_layout.txtpb` and `sweeps/sky130A_layout.txtpb`, which
+selected area and gradient measurements; the rows engine's alternatives that
+they compared have no parameters now (Layout). The sweep files and the sweep
+went at proposals/bazel_sweeps.md's step 3; git keeps them, and the figures here
+are of their runs. A `ledare_sweep` of the same variants checks them again
+([Sweeps](../../docs/sweeps.md)). Run the entire selected design's electrical
+and physical acceptance with `bazel test //blocks/current_dac/...`. Build the
+manual `current_dac_<pdk>_render` targets to inspect the layouts, and
 `current_dac_<pdk>_stick` to read the diagram's declarations and expansion on
 each PDK. Experimental netlist perturbations are diagnostic circuit copies; the
 untouched extracted netlists are the physical acceptance.
 
-The retained characterization tool reads a physical sweep's report and its
-sibling variant directories. It checks the actual GDS fingerprint against
-passing LVS and the extraction's origin before running the nominal measurements,
-the bench's instances as the spec's tests call them at the nominal condition.
-Diagnostic copies get new module names and lose that origin; helper tests ensure
-that the selected interventions preserve all other circuit elements and cannot
-be reused as verified extraction.
+The retained characterization tool reads a physical sweep's record and its
+baseline variant's parameters, GDS and extracted netlist, which the record
+doesn't hold: a `ledare_sweep`'s variant's own outputs, here of a sweep of the
+design at the block's parameters, whose variant, `centroid`, is the tool's
+default baseline, in `scratch/sweeps/current_dac/BUILD.bazel` (see
+[Sweeps](../../docs/sweeps.md)):
+
+```python
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+
+[ledare_sweep(
+    name = "layout_" + pdk,
+    block = "//blocks/current_dac",
+    pdk = pdk,
+    variants = {"centroid": json.encode({})},
+) for pdk in ("gf180mcuD", "sky130A")]
+```
+
+It checks the actual GDS fingerprint against passing LVS and the extraction's
+origin before running the nominal measurements, the bench's instances as the
+spec's tests call them at the nominal condition. Diagnostic copies get new
+module names and lose that origin; helper tests ensure that the selected
+interventions preserve all other circuit elements and cannot be reused as
+verified extraction.
 
 ```sh
-timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_gf180mcuD_layout/report.txtpb --phase diagnostics --updates 4:3
-timeout 3600s bazel run //blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_sky130A_layout/report.txtpb --phase diagnostics --updates 4:3
+s=//scratch/sweeps/current_dac:layout_gf180mcuD
+v=${s}_centroid_gf180mcuD
+bazel build ${s}_all ${v}_parameters.binpb ${v}.gds ${v}_extracted.spice
+o=bazel-bin/scratch/sweeps/current_dac/layout_gf180mcuD
+timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- \
+  ${o}_all.txtpb \
+  --parameters=${o}_centroid_gf180mcuD_parameters.binpb \
+  --gds=${o}_centroid_gf180mcuD.gds \
+  --extracted=${o}_centroid_gf180mcuD_extracted.spice \
+  --phase diagnostics --updates 4:3
 ```
+
+On sky130A, the same with `layout_sky130A` and `timeout 3600s`. Without
+`--parameters`, `--gds` and `--extracted`, the tool reads a directory that an
+in-process sweep saved, of the sweep files above, which a revision before
+proposals/bazel_sweeps.md's step 3 ran: its report `report.txtpb`, with each
+variant's parameters, and each variant's `layout.gds` and `extracted.spice`
+beside it.
 
 Use a completed report for the full comparison. `--variant` selects its
 baseline, defaulting to `centroid`; `--phase static` measures its complete

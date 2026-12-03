@@ -1,0 +1,7 @@
+variant  size µm  DRC  LVS  sym  match  em  signoff  volts
+a        -        -    -    -    -      -   -        -
+b        -        -    -    -    -      -   -        -
+
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.
+
+On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is capped there, the highest that sky130A's voltage figures allow them, where its models of them are valid (the models): speed states 1.1 of nominal.

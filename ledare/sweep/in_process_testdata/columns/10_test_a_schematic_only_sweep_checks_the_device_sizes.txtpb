@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's
+# SignoffTest.test_a_schematic_only_sweep_checks_the_device_sizes: a variant
+# whose signoff column sweep.py showed (README.md).
+
+name: "v"
+signoff {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  findings {
+    hazard: "device_sizes"
+    item: "MN"
+    source: "GF180MCU\'s models: the bins of the cells\' models"
+    context: "its fingers, 2 um wide and 60 um long, are in no bin of nfet_03v3\'s models, whose 16 bins hold fingers from 0.22 um to 100.001 um wide and from 0.28 um to 50.001 um long"
+    devices: "MN"
+  }
+  findings {
+    hazard: "device_sizes"
+    item: "MP"
+    source: "GF180MCU\'s models: the bins of the cells\' models"
+    context: "its fingers, 4 um wide and 60 um long, are in no bin of pfet_03v3\'s models, whose 16 bins hold fingers from 0.22 um to 100.001 um wide and from 0.28 um to 50.001 um long"
+    devices: "MP"
+  }
+  unchecked {
+    hazard: "preferred_resistor_currents"
+    reason: "GF180MCU\'s design manual states no preferred current for its resistors, only PRES.8\'s and HRES.11\'s limit of 1 mA per um, which the resistor current line holds"
+  }
+  unchecked {
+    hazard: "high_voltage_wells"
+    reason: "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well\'s voltage"
+  }
+  unchecked {
+    hazard: "routing_over_resistors"
+    reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+  }
+  unchecked {
+    hazard: "aging"
+    reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn\'t published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn\'t quantify (14.1), so the voltages hold every time point to the DC maximum; its models don\'t age"
+  }
+  unchecked {
+    hazard: "stress_migration"
+    reason: "GF180MCU publishes no rules for stress migration"
+  }
+  unchecked {
+    hazard: "density_gradients"
+    reason: "GF180MCU has no rule for density gradients"
+  }
+  unchecked {
+    hazard: "self_heating"
+    reason: "GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C"
+  }
+  unchecked {
+    hazard: "substrate_injection"
+    reason: "GF180MCU publishes no data on injection into the substrate"
+  }
+  checked: "well_bias"
+  checked: "device_sizes"
+  checked: "mos_capacitor_area"
+  checked: "speed_critical_fanout"
+  estimated {
+    hazard: "mos_capacitor_area"
+    estimate: "estimated_mos_capacitor_area"
+    phrase: "MOS capacitors\' gate area"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "a rule of thumb"
+    source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+    missing: "GF180MCU\'s 5.3 item 5 recommends limiting MOS decoupling area. The manual gives neither an area limit nor an oxide defect density."
+  }
+}

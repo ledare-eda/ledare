@@ -445,7 +445,7 @@ sections that they refer to, 168 kB in each of its requests, which would
 then differ between the two copies); a library of each corner's sections
 alone, which a build action extracts (a section's includes are relative to
 its library, so only a directory that holds the models can hold it, and a
-descriptor that a tool changes, as the Miller OTA's passive sweep does,
+descriptor that a tool changes, as the Miller OTA's passive sweep did,
 would name sections that it lacks); keeping `.lib` for a library whose
 sections include no files, GF180MCU's (a rule per library, under which one
 that came to include them would load slowly without a word); patching
@@ -1530,12 +1530,12 @@ finger's stress, the seed's read-back of it, which reads the circuit again with
 every dealt value negated, runs once after them, whose outputs are every
 member's (`CombinedSession.shared_outputs`). The plans name the session with its
 requests, each stage's with the earlier stages' (`Preparation.combined`), by
-which planning and readers read a request's result from its session's, and a
-sweep's pools, in process, merge with the same tool ("Merging is a Rust program,
-..."; "A pool's stages run in process through one loop, ..."). A request's
-results are those of its request simulated alone, to the bit, as ngspice carries
-nothing from one request's analyses to the next's that moves them
-(combined_test.py, on both PDKs, with Monte Carlo seeds and without). So a
+which planning and readers read a request's result from its session's, and the
+pools that tests run in process merge with the same tool ("Merging is a Rust
+program, ..."; "A pool's stages run in process through one loop, ..."). A
+request's results are those of its request simulated alone, to the bit, as
+ngspice carries nothing from one request's analyses to the next's that moves
+them (combined_test.py, on both PDKs, with Monte Carlo seeds and without). So a
 measurement of each figure under Monte Carlo costs no session more, two
 measurements' analyses of a chunk taking 28 to 51 % less time together than
 apart (the OTAs' chunks of 8 seeds, an operating point and an AC analysis a
@@ -1601,7 +1601,7 @@ stored entry of a pool of a check of a layout, signoff.md's "A sign-off pool of
 a check of a layout plans, simulates and reads one stored entry ...", and the
 spec runner's), and the stage's `LedareMerge` action merges its plan ("Merging
 is a Rust program, ..."), as the loop of a pool's stages in process plans and
-merges a sweep's ("A pool's stages run in process through one loop, ..."). The
+merges a test's ("A pool's stages run in process through one loop, ..."). The
 StrongARM and the double tail planned in 16 batches a stage, and each batch took
 about as long as a round that only copied finished work, as long as their
 variant's one action a round that planned all of it: the batches bought no time,
@@ -1662,10 +1662,10 @@ standard library, at some 600 actions of a sign-off rebuild; compiled, it takes
 milliseconds on most stages (the merge request that made the change measured
 both). The loop of a pool's stages in process (ledare/spec/stages.py) and the
 tests merge by running the same binary (`preparation.merge`, found in the
-runfiles), so a sweep's sessions are the pool's. What it writes is in every
-solver action's key, so a change of a byte reruns every simulation of every
-block: its encoding is prost's, which is protobuf's deterministic one for these
-messages (no maps; prost writes a message's fields in the order of their
+runfiles), so a test's sessions in process are the pool's. What it writes is in
+every solver action's key, so a change of a byte reruns every simulation of
+every block: its encoding is prost's, which is protobuf's deterministic one for
+these messages (no maps; prost writes a message's fields in the order of their
 numbers, and packs repeated numbers, as proto3 does, which copy_test.py holds to
 Python's, as recorded), a deck's shared length counts characters, as Python's
 `str` did, and merge_test.py pins the digests of what it writes for a stage that
@@ -1680,35 +1680,38 @@ made faster (imports trimmed or a zipapp still start the interpreter and link
 its standard library in every action's sandbox); a persistent worker (a protocol
 and a process to keep for a tool that, compiled, takes milliseconds); the Rust
 tool for the pool and Python for the stages in process (two implementations of
-one byte format to keep in step, whose drift would make a sweep's sessions and
-results differ from the pool's); merging in the planner's last batch, when
-stages planned in several (merging read every batch, which planned in parallel).
+one byte format to keep in step, whose drift would make the in-process sweep's
+sessions and results, as they were, differ from the pool's); merging in the
+planner's last batch, when stages planned in several (merging read every batch,
+which planned in parallel).
 
 **A pool's stages run in process through one loop, ledare/spec/stages.py, as a
-pool's actions run them: each stage planned by its caller into its plan and
-requests, merged by the pool's merge tool and, but the last, its sessions
-simulated through the run's session cache, under the pool's names; a sweep's
-spec checks plan by the runner's steps (data_run.py), and a sweep's sign-off
-pools by the Rust planners and readers that their actions run
-(ledare/signoff/local_pool.py).** The sign-off checks' fixtures' pools, which
-ran here too, are the pool rules' targets (signoff.md, "A sign-off check's test
-fixture's pools are the pool rules' targets, ..."), and the loop goes with the
-in-process sweep (proposals/bazel_sweeps.md, steps 3 and 4). So a sweep's pools
-are their blocks' pools, request for request and reading for reading, and the
-loop of planning, merging and simulating, which names a failed session's
-invocations and keeps a session's deadline, is written once
-(proposals/done/measurement_api.md, step 7e). The driver takes a block alone, as
-a sweep's pools always did: it gives the programs no child's declarations, so
-that a parent's electromigration readings map no instance to a child's target,
-and the whole spec of data where an action gives its hooks' bundle, so that a
-pool's identity may differ from its action's. *Rejected:* a loop of the Rust
-planners' own beside data_run.py's (two implementations of one lifecycle, whose
-drift would make a sweep's sign-off pools differ from its specs');
-`preparation.local` extended to run the Rust programs (its planning was the
-Python catalog's, which step 8 deleted with the Python planners, and after step
-7e nothing but that code and its own tests called it); the sign-off planners in
-process through an extension (each planner's crates linked into Python, where a
-sweep needs only their programs' files, as a pool's actions do).
+pool's actions run them, for the tests of the Rust planners and readers that
+sign-off's pools run (ledare/signoff/local_pool.py) and of the recorded plans
+(recorded_plans.py) alone, until proposals/bazel_sweeps.md's step 4 deletes
+them: each stage planned by its caller into its plan and requests, merged by the
+pool's merge tool and, but the last, its sessions simulated through the session
+cache, under the pool's names.** The in-process sweep ran its spec checks
+through it by the runner's steps (data_run.py's `run`) and its sign-off pools by
+the planners and readers, and went at the proposal's step 3, its pools now its
+variants' targets; the sign-off checks' fixtures' pools, which ran here too, are
+the pool rules' targets (signoff.md, "A sign-off check's test fixture's pools
+are the pool rules' targets, ..."). So the pools that ran in process were their
+blocks' pools, request for request and reading for reading, and the loop of
+planning, merging and simulating, which names a failed session's invocations and
+keeps a session's deadline, is written once (proposals/done/measurement_api.md,
+step 7e). The driver takes a block alone, as a sweep's pools always did: it
+gives the programs no child's declarations, so that a parent's electromigration
+readings map no instance to a child's target, and the whole spec of data where
+an action gives its hooks' bundle, so that a pool's identity may differ from its
+action's. *Rejected:* a loop of the Rust planners' own beside data_run.py's (two
+implementations of one lifecycle, whose drift would make a sweep's sign-off
+pools differ from its specs'); `preparation.local` extended to run the Rust
+programs (its planning was the Python catalog's, which step 8 deleted with the
+Python planners, and after step 7e nothing but that code and its own tests
+called it); the sign-off planners in process through an extension (each
+planner's crates linked into Python, where a sweep needs only their programs'
+files, as a pool's actions do).
 
 **A simulation pool's actions and a spec check's report actions have no deadline
 of their own.** Planning, merging, solver and report actions run until they
@@ -1720,18 +1723,18 @@ value), so the deadline was the kernel's and a launcher's; on a loaded machine a
 session that took about 200 s on a quiet one exceeded its 300 s, and its spec's
 test failed to build with the cause only in the build's output. In-process
 simulation keeps its deadline: `kernel.execute` takes one from each caller, the
-loop of a pool's stages in process (a sweep's pools and local_pool.py's own
-tests) and a call answered alone (data_run.py, and measured.py's for the tests),
-and gives it to the kernel (`--timeout-s`), which a solver action's command
-line, and so its key, has none of ("A solver action runs the kernel alone,
-..."). The report actions of a layout's checks have none either (signoff.md, "A
-report action has no deadline of its own, ..."). *Rejected:* deadlines measured
-per block (the deadline is in every action's key, so changing it reruns the
-block's simulations, and a heavier load still exceeds it); one generous fixed
-deadline (in every action's key too, and the outer timeout already stops a
-hang); reporting a timed-out simulation as a timeout (a build action that fails
-fails its test to build, whatever ends it); writing a result that says so, for
-the test to report (it would cache the failure).
+loop of a pool's stages in process (local_pool.py's own tests) and a call
+answered alone (data_run.py, and measured.py's for the tests), and gives it to
+the kernel (`--timeout-s`), which a solver action's command line, and so its
+key, has none of ("A solver action runs the kernel alone, ..."). The report
+actions of a layout's checks have none either (signoff.md, "A report action has
+no deadline of its own, ..."). *Rejected:* deadlines measured per block (the
+deadline is in every action's key, so changing it reruns the block's
+simulations, and a heavier load still exceeds it); one generous fixed deadline
+(in every action's key too, and the outer timeout already stops a hang);
+reporting a timed-out simulation as a timeout (a build action that fails fails
+its test to build, whatever ends it); writing a result that says so, for the
+test to report (it would cache the failure).
 
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one
@@ -1924,28 +1927,28 @@ launchers set `RAYON_NUM_THREADS=1`, rustc gets `codegen_units=1`, LLD
 `--threads=1` in the target and exec configurations, and the Rust tests,
 including the merge tool's and the solver kernel's, `--test-threads=1`. A new
 action, test or tool is capped alike, and a test that needs more declares it
-with `parallel_py_test` (next entry). The sweep's program, which runs outside
-Bazel's scheduler with the environment that `bazel run` gives it, holds BLAS and
-OpenMP to one thread itself: its main module, ledare/sweep/main.py, sets their
-variables and only then imports the sweep (`threads.run`), as the libraries read
-them when they load, and its worker processes, which it spawns, inherit them;
-without, a folded cascode sweep's workers took 47 to 78 threads each in numpy's
-and scipy's libraries, at a load of 62 to 68 on a shared machine (2026-10-31).
-So do the binaries of a block's checks whose programs numpy or scipy reaches at
-run time, which an agent runs by hand with `bazel run`, where one took up to 31
-threads (commit 7a7faac7a): the matching check's, those of the checks that read
-the electromigration check's pool, and the children test's; the symmetry check's
-are Rust (proposals/done/measurement_api.md, step 7). Each one's main module is
-its program's `<program>_run`, which ledare/threads.bzl's `threads_main` writes
-from one template, and a new such binary is made so; the program keeps its name
-in its usage and errors. A test that calls a program's `main` in its own
-process, as the programs' own tests in ledare do, is held by .bazelrc under
-`bazel test` alone. *Rejected:* tools' default thread counts (each would claim
-the whole machine); larger test sizes or timeouts to absorb oversubscription
-(they don't fix the accounting); the variables in a binary's `env` (they hold
-`bazel run` alone, not the binary run from `bazel-bin`); set in the program's
-`main` (numpy has loaded by then, with its threads); a hand-written main module
-for each check's program, as the sweep's (the same lines a dozen times).
+with `parallel_py_test` (next entry). The in-process sweep's program, which ran
+outside Bazel's scheduler with the environment that `bazel run` gave it, held
+BLAS and OpenMP to one thread itself, its main module setting their variables
+before it imported the sweep (`threads.run`), as the libraries read them when
+they load; without, a folded cascode sweep's workers took 47 to 78 threads each
+in numpy's and scipy's libraries, at a load of 62 to 68 on a shared machine
+(2026-10-31). So do the binaries of a block's checks whose programs numpy or
+scipy reaches at run time, which an agent runs by hand with `bazel run`, where
+one took up to 31 threads (commit 7a7faac7a): the matching check's, those of the
+checks that read the electromigration check's pool, and the children test's; the
+symmetry check's are Rust (proposals/done/measurement_api.md, step 7). Each
+one's main module is its program's `<program>_run`, which ledare/threads.bzl's
+`threads_main` writes from one template, and a new such binary is made so; the
+program keeps its name in its usage and errors. A test that calls a program's
+`main` in its own process, as the programs' own tests in ledare do, is held by
+.bazelrc under `bazel test` alone. *Rejected:* tools' default thread counts
+(each would claim the whole machine); larger test sizes or timeouts to absorb
+oversubscription (they don't fix the accounting); the variables in a binary's
+`env` (they hold `bazel run` alone, not the binary run from `bazel-bin`); set in
+the program's `main` (numpy has loaded by then, with its threads); a
+hand-written main module for each check's program, as the sweep's (the same
+lines a dozen times).
 
 **In-process worker pools share a bounded CPU budget.**
 `parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's CPU

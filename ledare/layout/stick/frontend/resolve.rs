@@ -74,6 +74,7 @@ pub fn resolve(
                 &exports,
             );
             diagnostics.extend(refused);
+            diagnostics.extend(symmetry::subcell_capacitor_pairs(&variant));
             variant
         } else {
             diagnostics.extend(found.refused.iter().cloned());
@@ -348,6 +349,7 @@ pub fn resolve_derived(
                 &exports,
             );
             diagnostics.extend(ungiven(&variant, &exports));
+            diagnostics.extend(symmetry::subcell_capacitor_pairs(&variant));
             // Its `same_metal`'s devices: its own rows' alone; and the
             // blocks whose groups its statements name by path: those that
             // it places, itself or through its callees.
