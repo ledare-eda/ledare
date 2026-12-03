@@ -31,23 +31,30 @@ pull requests:
 - **#71 and #72 (step 2):** a row of capacitor units takes an axis (`|`,
   `CapacitorUnits.right`, #71), and a procedural layout states top-to-bottom row
   images with `images` on `frame` or single-frame `place_rows` (#72).
-- **#83:** where a passive row's bound beyond its neighbour raises a row with no
-  gap stated, and the rows as placed satisfy every least and bound (and the
-  lowering's floors don't already hold every bound of the frame), the lowering
-  receives each unmet bound itself (`Rows.beyond`) and the neighbours-only
-  leasts; otherwise the frame keeps its gaps as placed, as before. Each bound
-  that the floors leave unmet and that has two rows or more between its two rows
-  gets an objective level (`Objective.rows_between`) keeping those interior rows
-  together, so the passive rows' own gaps take the slack (without a symmetry
-  statement, chosen in review in place of forcing the slack into one gap, it
-  stands in the bound's two edge gaps, divided as the later objective levels
-  decide; `beside`, with one row between, gets no level). Before #83, a gap
-  widened by the stacking's fold and tied by a symmetry statement (or `alike`)
-  to another gap doubled the bound (bottom plates 2.02 µm on gf180mcuD and 2.08
-  µm on sky130A across a tie; `ndmy` 36.53 µm in `one_frame`).
-- **#82:** narrows `top_to_bottom` to a request for the fill to be mirrored
-  across the drawn box's middle row as well as its axis (`x = 0`), with no
-  geometric check against the drawing, keeping its names and behaviour
+- **#83:** the lowering gets a passive row's bound beyond its neighbour itself.
+  Where no such bound raises a row with no gap stated, `least_apart` gives the
+  zero-gap leasts and no bound, as before. Where one does, the rows as placed
+  hold every neighbours-only least and every bound, and the lowering's floors
+  (the leasts with the stated and pinned gaps) leave one bound at least unmet,
+  it gives the neighbours-only leasts and every bound that those leasts alone
+  don't hold (`Rows.beyond`), one that the floors hold among them, as the
+  lowering's discovery holds the leasts alone; otherwise the frame keeps each
+  gap as placed, as before. Each bound that the floors leave unmet and that has
+  two rows or more between its two rows gets an objective level
+  (`Objective.rows_between`) keeping those interior rows together, so the
+  passive rows' own gaps take the slack (`beside`, with one row between, gets no
+  level). Without a symmetry statement the slack stands in the bound's two edge
+  gaps, divided as the later objective levels decide: a choice made in the
+  implementation's review, in place of forcing the slack into one gap, and
+  reported to the user. Before #83, a symmetry statement (or `alike`) that tied
+  another gap to the gap that the stacking's fold had widened duplicated the
+  widening (bottom plates 2.02 µm on gf180mcuD and 2.08 µm on sky130A across a
+  tie; `ndmy` 36.53 µm in `one_frame`).
+- **#82:** narrows `top_to_bottom` to a request that the mirrored fill also be
+  mirrored across the drawn box's middle row, with no geometric check against
+  the drawing: the fill is mirrored across both the axis (`x = 0`) and the
+  middle row inside the band about the axis that both sides of the box share,
+  and across the middle row alone beyond it, keeping its names and behaviour
   unchanged; adds an ungraded `Note` line in the sign-off table ("Fill mirrored
   across the middle", outside the Rules heading's tally), counted by a separate
   action (`LedareFillMirrored`) for the top cell's own fill
@@ -686,13 +693,16 @@ Each entry is rewritten by the step that changes it, not by this proposal.
    `DeclaredFrame.images` from `Judged.lines` whatever `statement.nets` says,
    and the two rows still have to pass the placement's mirror check, the
    schematic's pairs check, and the plates' check. For the wiring, nets not
-   named in `nets` are their own partners: the front end lists points without an
-   image and refuses a statement that compares points and pairs none
-   (`ledare/layout/stick/frontend/symmetry.rs`); the expansion refuses a
-   correspondence that pairs no drawn node
-   (`ledare/layout/stick/expansion/symmetry.rs`); the expansion's list of
-   unmatched pins is for rows of cells alone. No separate decision entry records
-   a rule for it.
+   named in `nets` are their own partners. The front end lists the ordinary
+   points that it compares and that no statement gives an image, refuses a free
+   end without an image, and refuses a statement that compares points and pairs
+   none (`ledare/layout/stick/frontend/symmetry.rs`). Where the expansion pairs
+   no drawn node of a statement, it refuses the statement unless something else
+   of it shows: no pair in the text, a point that is its own image, a request
+   for the fill to be mirrored across the middle row, or a cell's pin that it
+   lists as unmatched (`ledare/layout/stick/expansion/symmetry.rs`); that list
+   of unmatched pins is for rows of cells alone. No separate decision entry
+   records a rule for it.
 
 ## Not chosen
 
