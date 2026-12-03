@@ -245,7 +245,7 @@ py_test(
     ],
 )
 
-# Capacitor unit pairs fixtures (docs/proposals/capacitor_pairs.md, step 2):
+# Capacitor unit pairs fixtures (docs/proposals/done/capacitor_pairs.md, step 2):
 # mirrored rows of capacitor units (`|`), drawn through DRC, LVS and matching
 # on both PDKs.
 ledare_exceptions(

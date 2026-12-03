@@ -154,16 +154,16 @@ inside it would pass as one mirrored about that axis; both Stick's front end
 (symmetry.rs's `subcell_capacitor_pairs`) and a script's `images`
 (procedural/frames.rs's `images_in`) refuse the statement that pictures it in a
 subcell's layout, until a cut carries each pair's axis
-(proposals/capacitor_pairs.md, "Left for later"). A row of cells is checked as a
-row of resistors: an instance that the schematic pairs stands in a row with an
-axis, its image the other of its pair, and is refused in one without, whatever
-the other rows; instances that a row mirrors and the schematic doesn't pair are
-to be declared, as transistors are (routing.md, "A mirrored row of cells' halves
-are mirror images about the axis, ..."). *Rejected:* filling in a row's right
-half from the pairs (a row is a drawing of the layout, to be read); allowing
-undeclared mirroring where it is no symmetry, as the first version did (nothing
-was compared for such rows); refusing a device in a passive row only where
-another row has an axis, as the check first did (commit edfb989bf's
+(proposals/done/capacitor_pairs.md, "Left for later"). A row of cells is checked
+as a row of resistors: an instance that the schematic pairs stands in a row with
+an axis, its image the other of its pair, and is refused in one without,
+whatever the other rows; instances that a row mirrors and the schematic doesn't
+pair are to be declared, as transistors are (routing.md, "A mirrored row of
+cells' halves are mirror images about the axis, ..."). *Rejected:* filling in a
+row's right half from the pairs (a row is a drawing of the layout, to be read);
+allowing undeclared mirroring where it is no symmetry, as the first version did
+(nothing was compared for such rows); refusing a device in a passive row only
+where another row has an axis, as the check first did (commit edfb989bf's
 `capacitor_terminals_test` added a mirrored row of transistors to see the
 refusal): the condition for a pair of capacitors is a statement over both rows,
 not another row's axis; accepting two alike rows of a capacitor without a
@@ -179,8 +179,8 @@ rejections, several capacitors in a row, routing.md, and several names in a row
 of a capacitor's pattern, "A row of capacitor units draws ...", and a
 capacitor's drawing isn't its own image across x, its cuts on one side, so its
 right half would be drawn mirrored, which no row is;
-proposals/capacitor_pairs.md, "Not chosen"); a capacitor's plates held by the
-map with the mirrored pairs alone, a net without an image taken as agreement
+proposals/done/capacitor_pairs.md, "Not chosen"); a capacitor's plates held by
+the map with the mirrored pairs alone, a net without an image taken as agreement
 (equal resistors declared mirrored across outn and outp leave the two nets
 without images there, where the symmetric pairs still exchange them, and a
 mirrored pair of resistors from vss to q and from r to q leaves vss without one
@@ -413,32 +413,32 @@ units turned a quarter both or neither (refused at declaration), its drawn
 netted shapes (conductors and cuts with a net, markers aside) held to be their
 own mirror images about x = 0 by the placement's mirror check (rows/units.rs),
 which refuses a row whose axis or whose units' plates' middles are off the grid
-so a leg can't stand centred on the grid (proposals/capacitor_pairs.md, open
-question 2); a capacitor named in several places and several rows, its units
-together as many as its multiplier, in rows of units of one frame alone, which
-the placement checks against the rows that it takes (rows/units.rs, native.rs's
-`units_counted`; `place_frames` refuses any passive device in two frames), and
-`finish` counts as it counts a capacitor row's plates (`NativeRows.plates`); a
-row's units of one capacitor class, which one rule draws. A tie beside passive
-rows alone stands on the frame's axis, as far either side of it as their farther
-edge, as a passive row is centred by its places or plates, not its box; beside
-rows of cells, it spans their cells as before, whatever passive row stands by.
-Each unit's leg is as wide as a via's pad of one cut between the bottom plate's
-metal and the metal above, centred under the unit, on the `legs` side, and as
-long as the descriptor's `plate_reach_nm` less the bottom plate's enclosure of
-the top plate, at least as long as it is wide: 0.46 um on gf180mcuD, whose decks
-take the plate as the top plate grown by 1.06 um within the metal that touches
-it (MIMTM.1), and 0.32 um, its width, on sky130A, whose decks don't grow it
-(`units::leg`); a shorter leg is refused. Its terminals are each unit's pad over
-its top plate, `a`, and its leg's foot, `b`, a window as wide as the leg and as
-long, at its end, `<row>.<C>.<a or b>.<k>`, k counting C's units in the row from
-the left. Its bound is the box of its conductors and cuts, the legs among them,
-so it ends at the feet, and keeps the plate's space on the plate's layer as a
-capacitor row's bound does: the feet stand where the decks' plate ends or
-beyond, so a pad that an order holds the bound's space beyond the bound stands
-the space from the decks' plate, whatever its net, which the lowering, taking a
-pad and its plate as one conductor, proves nothing of
-(proposals/done/expressivity_gaps.md, R66). The probe on a placed row
+so a leg can't stand centred on the grid (proposals/done/capacitor_pairs.md,
+open question 2); a capacitor named in several places and several rows, its
+units together as many as its multiplier, in rows of units of one frame alone,
+which the placement checks against the rows that it takes (rows/units.rs,
+native.rs's `units_counted`; `place_frames` refuses any passive device in two
+frames), and `finish` counts as it counts a capacitor row's plates
+(`NativeRows.plates`); a row's units of one capacitor class, which one rule
+draws. A tie beside passive rows alone stands on the frame's axis, as far either
+side of it as their farther edge, as a passive row is centred by its places or
+plates, not its box; beside rows of cells, it spans their cells as before,
+whatever passive row stands by. Each unit's leg is as wide as a via's pad of one
+cut between the bottom plate's metal and the metal above, centred under the
+unit, on the `legs` side, and as long as the descriptor's `plate_reach_nm` less
+the bottom plate's enclosure of the top plate, at least as long as it is wide:
+0.46 um on gf180mcuD, whose decks take the plate as the top plate grown by 1.06
+um within the metal that touches it (MIMTM.1), and 0.32 um, its width, on
+sky130A, whose decks don't grow it (`units::leg`); a shorter leg is refused. Its
+terminals are each unit's pad over its top plate, `a`, and its leg's foot, `b`,
+a window as wide as the leg and as long, at its end, `<row>.<C>.<a or b>.<k>`, k
+counting C's units in the row from the left. Its bound is the box of its
+conductors and cuts, the legs among them, so it ends at the feet, and keeps the
+plate's space on the plate's layer as a capacitor row's bound does: the feet
+stand where the decks' plate ends or beyond, so a pad that an order holds the
+bound's space beyond the bound stands the space from the decks' plate, whatever
+its net, which the lowering, taking a pad and its plate as one conductor, proves
+nothing of (proposals/done/expressivity_gaps.md, R66). The probe on a placed row
 (draw/lowering_cases/capacitor_units_tests.rs) draws a channel of two nets'
 tracks between shields below the row, clean on both PDKs, and on gf180mcuD the
 shortest leg with its pad at the bound's space, of units upright and of units 5

@@ -2025,7 +2025,8 @@ fn apart(offsets: &[i64]) -> Vec<i64> {
 fn two_capacitors_keep_their_rules_across_a_thin_row_between_them() {
     // Two MIM capacitors one above the other, a substrate tie 0.3 um tall
     // between them, which shares no layer and no rule with them, as
-    // capacitor_pairs.md's pair stands about a rail on its frame's axis:
+    // proposals/done/capacitor_pairs.md's pair stands about a rail on its
+    // frame's axis:
     // its neighbours' gaps alone left them as near each other as its height
     // (0.38 um on gf180mcuD, 0.32 um on sky130A, as Stick draws them), under
     // the plates' 1.2 um (MIMTM.1; capm.2a, capm.2b and m3.3cd) and, on

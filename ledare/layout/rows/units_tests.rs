@@ -795,7 +795,7 @@ fn given_whole(found: &Placement, pdk: &str) {
 #[test]
 fn rows_of_a_capacitor_across_a_tie_keep_their_rules_from_each_other() {
     // Two rows of a capacitor about a substrate tie, as
-    // proposals/capacitor_pairs.md draws a pair about the rail on its
+    // proposals/done/capacitor_pairs.md draws a pair about the rail on its
     // frame's axis: the tie shares no layer and no rule with them, and its
     // neighbours' gaps alone left the capacitors as near each other as its
     // height, 0.38 um on gf180mcuD and 0.32 um on sky130A, under the
