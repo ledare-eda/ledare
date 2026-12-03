@@ -1587,3 +1587,138 @@ fn a_gaps_statement_is_its_first_requests_between_the_same_two_rows() {
         )
     );
 }
+
+/// Two passive rows, c1 over c2, each 1 um tall, and three rows between
+/// them, ra 0.1 um, mid 1 um and rb 0.1 um, top to bottom, of one frame:
+/// as the placement gives them where c2's bound beyond its neighbour asks
+/// c1 at least 4 um above c2's top (5 um between their offsets), which the
+/// leasts, each envelope gap at 0, don't hold (rows/stacking.rs's
+/// `least_apart`). The gaps between the rows between are stated at least
+/// 0.2 um, as the routing would need them; the placement folded the
+/// bound's slack into the gap below c1, 2.4 um, where its stacking puts
+/// it. Each row's offset is its envelope's bottom.
+fn bounded_rows() -> placed_rust_proto::ledare::rows::Rows {
+    let row = |name: &str, y0: i64, height: i64| placed_rust_proto::ledare::rows::Row {
+        name: name.into(),
+        offset: y0,
+        envelope: buffa::MessageField::some(rect(-500, y0, 500, y0 + height)),
+        ..Default::default()
+    };
+    placed_rust_proto::ledare::rows::Rows {
+        rows: vec![
+            row("c1", 5000, 1000),
+            row("ra", 2500, 100),
+            row("mid", 1300, 1000),
+            row("rb", 1000, 100),
+            row("c2", 0, 1000),
+        ],
+        least: vec![100, 1000, 100, 1000],
+        stated: vec![gap(0, true), gap(200, true), gap(200, true), gap(0, true)],
+        beyond: vec![placed_rust_proto::ledare::rows::Apart {
+            lower: "c2".into(),
+            upper: "c1".into(),
+            least: 5000,
+            reason: "the plates' space".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The envelope gaps, top to bottom, at which the decision stands
+/// `given`'s rows, each set of `alike` equal: the rows' span the least, then
+/// the rows between a passive row's bound as near each other as they stand
+/// (`InSolve::between`, unless `without_between`), then each row as low as
+/// it can stand from the bottom up, as a decide pass breaks the ties after
+/// its lengths.
+fn bounded_gaps(
+    given: placed_rust_proto::ledare::rows::Rows,
+    alike: &[Vec<usize>],
+    without_between: bool,
+) -> Vec<i128> {
+    let (mut c, in_solve) = placed_constraints(given.clone(), alike, false).expect("constraints");
+    let mut levels = in_solve.spans.clone();
+    if !without_between {
+        levels.extend(in_solve.between.iter().cloned());
+    }
+    let solved: std::collections::HashMap<String, i128> = c
+        .decide(&levels, &[], &in_solve.ties, false)
+        .expect("a decision")
+        .into_iter()
+        .collect();
+    given
+        .rows
+        .windows(2)
+        .map(|w| {
+            let height = |r: &placed_rust_proto::ledare::rows::Row| {
+                i128::from(r.envelope.y1 - r.envelope.y0)
+            };
+            // The bottom row stays where it stands, no variable of the solve's.
+            let at = |r: &placed_rust_proto::ledare::rows::Row| {
+                solved
+                    .get(&format!("$row.{}", r.name))
+                    .copied()
+                    .unwrap_or(i128::from(r.offset))
+            };
+            at(&w[0]) - at(&w[1]) - height(&w[1])
+        })
+        .collect()
+}
+
+#[test]
+fn a_passive_rows_bound_is_the_lowerings_and_its_slack_stands_beside_the_passive_rows() {
+    // The bound itself, between c1's and c2's offsets, with each gap at
+    // least its least and its stated least, not as placed, which folded
+    // the slack into one gap: the gaps may trade, and their sum holds the
+    // bound, 2.8 um of envelope gaps among the four. The rows between stand
+    // as near each other as the routing lets them, their stated 0.2 um, and
+    // the passive rows' own gaps take the rest. Under a statement that
+    // holds the mirrored gaps equal (a frame's mirror_y about mid), the
+    // slack splits evenly, 1.2 um each side, where the gaps as placed would
+    // hold both at 2.4 um; with none, the rows each as low as they can stand
+    // put all of it below the upper passive row, where the stacking folds
+    // it.
+    let given = bounded_rows();
+    let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
+    assert_eq!(placed.bounded(), [true, true, true, true]);
+    let floors: Vec<i128> = (0..4).map(|k| placed.floor(k, true, true)).collect();
+    assert_eq!(floors, [100, 1200, 300, 1000]);
+    // A gap pinned, or of no bound, stays at least as placed.
+    assert_eq!(placed.floor(0, false, true), 2500);
+    assert_eq!(placed.floor(0, true, false), 2500);
+    let alike = vec![vec![0, 3], vec![1, 2]];
+    assert_eq!(
+        bounded_gaps(given.clone(), &alike, false),
+        [1200, 200, 200, 1200]
+    );
+    assert_eq!(bounded_gaps(given.clone(), &[], false), [2400, 200, 200, 0]);
+    // The level is what keeps the slack there: the rows' span alone, then
+    // each row as low as it can stand from the bottom up, would put the
+    // mirrored slack between the rows between, mid 2.8 um further from its
+    // neighbours.
+    assert_eq!(
+        bounded_gaps(given.clone(), &alike, true),
+        [0, 1400, 1400, 0]
+    );
+    // The level's terms: the row below c1 less the row above c2.
+    let (_, in_solve) = placed_constraints(given.clone(), &alike, false).expect("constraints");
+    assert_eq!(
+        in_solve.between,
+        [(
+            "the rows between a passive row's bound".to_string(),
+            vec![("$row.ra".to_string(), 1), ("$row.rb".to_string(), -1)]
+        )]
+    );
+    // A thin row alone between the two passive rows gives no term, and no
+    // bound none.
+    let mut thin = given.clone();
+    thin.rows.drain(1..3);
+    thin.least = vec![100, 1000];
+    thin.stated = vec![gap(0, true), gap(0, true)];
+    let (_, in_solve) = placed_constraints(thin, &[], false).expect("constraints");
+    assert!(in_solve.between.is_empty());
+    let mut none = given;
+    none.beyond.clear();
+    let (_, in_solve) = placed_constraints(none, &[], false).expect("constraints");
+    assert!(in_solve.between.is_empty());
+}

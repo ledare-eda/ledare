@@ -112,6 +112,7 @@ class RowsMessagesTest(unittest.TestCase):
                     ),
                 ),
                 least=(5, 0),
+                beyond=(Apart("low", "up", 2000, "the plates' space"),),
                 stated=(auto, AtLeast(500), 0, 700),
                 frame_gaps=(AtLeast(3),),
                 align=align,

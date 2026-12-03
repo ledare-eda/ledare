@@ -1015,6 +1015,10 @@ fn solve_choices(
 /// place of the rows' span (`spans`), which the single-cut pass (`dry`)
 /// keeps before the wire length and which then fixes the rows where it put
 /// them, with the variables of its own that place them (`own_variables`);
+/// and, where a passive row's bound beyond its neighbour is given, the rows
+/// between its two rows as near each other as they stand (`between`,
+/// `row_places::rows_in_solve`), a level before the lengths, after the
+/// rows' span in the single-cut pass;
 /// else each choice's one option. A decide pass ends at its solve, which breaks the
 /// coordinates' ties too, after the sides', so that its point is final,
 /// with what it decided and that point (`Chosen::Decided`, `decided_pass`,
@@ -1026,6 +1030,7 @@ fn decide<S: Solver + Clone>(
     choices: &[CutChoice],
     decision: &via_rows::Decision,
     spans: &[(String, Vec<(String, i64)>)],
+    between: &[(String, Vec<(String, i64)>)],
     opened: &Opened,
     order_ties: &[String],
     row_ties: &[String],
@@ -1079,7 +1084,15 @@ fn decide<S: Solver + Clone>(
         // gives the rooms' targets and chooses nothing that a later pass
         // reads.
         levels.extend(spans.iter().cloned());
-    } else if !constraints.cell_box.is_empty() && own_variables.iter().any(|v| v == "$floor") {
+    }
+    // The rows between a passive row's bound as near each other as they
+    // stand, before the lengths, whose wire would otherwise draw the
+    // bound's slack between them where a column runs to a passive row:
+    // the bound is the passive rows' rule, and their own gaps take what it
+    // asks beyond what the rows between need. None where no such bound is
+    // given, which leaves every other solve as it was.
+    levels.extend(between.iter().cloned());
+    if !dry && !constraints.cell_box.is_empty() && own_variables.iter().any(|v| v == "$floor") {
         // A decide pass reads the cell's box in the lengths' level in place
         // of the rows' span (`Constraints::lengths`), and the frames'
         // floor, which only the span held from below, stands at least at
@@ -1321,7 +1334,12 @@ fn solved<S: Solver + Clone>(
     orders: &Orders,
     how: &How<'_>,
 ) -> Result<Result<Solved, Box<Decided>>, Error> {
-    let InSolve { spans, ties, own } = &discovery.in_solve;
+    let InSolve {
+        spans,
+        between,
+        ties,
+        own,
+    } = &discovery.in_solve;
     // The shapes drawn before the routing as the sides read them, where a
     // statement, a decided side or a choice reads them.
     let stating = !how.dry && (stating_sides(read) || !how.sides.is_empty());
@@ -1407,6 +1425,7 @@ fn solved<S: Solver + Clone>(
         how.choices,
         &decision,
         spans,
+        between,
         &orders.opened,
         &orders.ties,
         ties,

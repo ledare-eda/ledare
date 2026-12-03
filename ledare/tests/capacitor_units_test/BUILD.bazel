@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//ledare/tests/assisted_pair:lowered.bzl", "lowered")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -259,6 +260,9 @@ ledare_exceptions(
 
 _PAIR_PDKS = ("gf180mcuD", "sky130A")
 
+# The unit pairs about a tie, by `images` or by `alike` alone.
+_TIE_GAPS_FIXTURES = ("pair_imaged_single", "pair_imaged", "pair_half_turn", "pair_centroid")
+
 fixture_block(
     name = "pair_single",
     exceptions = ":pair_units_shared_exceptions",
@@ -509,6 +513,40 @@ py_test(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The rows that the unit pairs' layout actions drew on, on each PDK: the two
+# rows of units' bottom plates the plates' 1.2 um apart, 0.41 or 0.44 um
+# either side of the tie, the pair by `images` or by `alike` alone
+# (tie_gaps_test.py). Small: it reads eight files.
+[
+    lowered(
+        name = "%s_%s_lowered" % (fixture, pdk),
+        layout = ":%s_%s_layout" % (fixture, pdk),
+    )
+    for fixture in _TIE_GAPS_FIXTURES
+    for pdk in _PAIR_PDKS
+]
+
+py_test(
+    name = "tie_gaps_test",
+    size = "small",
+    srcs = ["tie_gaps_test.py"],
+    args = [
+        "$(rlocationpaths :%s_%s_lowered)" % (fixture, pdk)
+        for fixture in _TIE_GAPS_FIXTURES
+        for pdk in _PAIR_PDKS
+    ],
+    data = [
+        ":%s_%s_lowered" % (fixture, pdk)
+        for fixture in _TIE_GAPS_FIXTURES
+        for pdk in _PAIR_PDKS
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout/rows:placed_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

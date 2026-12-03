@@ -606,6 +606,11 @@ pub struct Placement {
     pub least: Vec<i64>,
     pub edges: ByShape<Edges>,
     pub stepped: Vec<Stepped>,
+    /// The bounds that passive rows keep beyond their neighbours, which the
+    /// gaps' leasts don't hold, each a least between two rows' offsets that
+    /// the lowering keeps (placed.proto's `Rows.beyond`,
+    /// `stacking::least_apart`); none where no such bound raises a row.
+    pub beyond: Vec<Apart>,
 }
 
 fn moved(shape: &Shape, dx: i64, dy: i64) -> Shape {
@@ -3347,7 +3352,29 @@ fn place_frame(
             ),
         );
     }
-    let least = stacking::least_apart(tech, given.least, &built, &offsets, &abutted, &groups)?;
+    let (least, bounds) =
+        stacking::least_apart(tech, given.least, &built, &offsets, &abutted, &groups)?;
+    // Each bound by its rows' names; `built` is bottom up, `rows` top down.
+    let beyond: Vec<Apart> = bounds
+        .into_iter()
+        .map(|b| {
+            let (lower, upper) = (
+                rows[rows.len() - 1 - b.lower].name(),
+                rows[rows.len() - 1 - b.upper].name(),
+            );
+            let reason = format!(
+                "row {upper} at least {} um above row {lower}: the rules that a passive row \
+                 keeps beyond its neighbour",
+                format_g(true_divide(b.least, 1000))
+            );
+            Apart {
+                lower,
+                upper,
+                least: b.least,
+                reason,
+            }
+        })
+        .collect();
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);
@@ -3387,6 +3414,7 @@ fn place_frame(
         least: least.into_iter().rev().collect(),
         edges,
         stepped,
+        beyond,
     })
 }
 
@@ -4506,6 +4534,10 @@ fn merged(
         stepped: placed
             .iter()
             .flat_map(|n| n.stepped.iter().cloned())
+            .collect(),
+        beyond: placed
+            .iter()
+            .flat_map(|n| n.beyond.iter().cloned())
             .collect(),
     })
 }

@@ -543,6 +543,9 @@ pub fn check_pairs_for(
                 let own_rows = &drawn_rows[device];
                 own_rows.len() == 1 && own_rows == other_rows
             });
+            // The partner drawn in no row of the layout, which no advice to
+            // pair two rows fits: there is one row.
+            let undrawn = !drawn.contains_key(paired);
             let why = if let Some(part) = owner {
                 if part.axis {
                     format!(
@@ -553,6 +556,38 @@ pub fn check_pairs_for(
                     format!(
                         "{device} is in the subcell {}, which has no axis",
                         part.name
+                    )
+                }
+            } else if undrawn && matches!(listed[k], Native::Capacitors(_)) {
+                if in_subcell {
+                    format!(
+                        "{paired} isn't drawn in the layout, a row of a capacitor has no axis, \
+                         and a subcell can't picture two capacitor rows top to bottom: draw \
+                         {device} and {paired} in one frame of the block's own layout, each in a \
+                         row that the frame makes the other's image"
+                    )
+                } else {
+                    format!(
+                        "{paired} isn't drawn in the layout, and a row of a capacitor has no \
+                         axis: draw {paired} first, in a row of this frame that the frame makes \
+                         this row's image (in a stick diagram, a mirror_y, or a half_turn \
+                         without about, of the frame whose band order pairs the two rows; in a \
+                         script, `images` on `frame` or single-frame `place_rows`)"
+                    )
+                }
+            } else if undrawn && matches!(listed[k], Native::CapacitorUnits(_)) {
+                if in_subcell {
+                    format!(
+                        "{paired} isn't drawn in the layout: draw it first, in this row with an \
+                         axis (`|`), its units opposite {device}'s; a subcell can't pair two \
+                         different capacitor rows with `images`"
+                    )
+                } else {
+                    format!(
+                        "{paired} isn't drawn in the layout: draw it first, in this row with an \
+                         axis (`|`), its units opposite {device}'s, or in a row of this frame \
+                         that the frame makes this row's image (`images` on `frame` or \
+                         single-frame `place_rows`)"
                     )
                 }
             } else if matches!(listed[k], Native::Capacitors(_)) {

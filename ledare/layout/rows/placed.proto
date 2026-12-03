@@ -49,10 +49,11 @@ message Rows {
   // Each gap's least, for each gap of `stated`, in their order: how far
   // above the lower row's offset the upper row's stands at least, as
   // placement places them with no gap stated; or as placed, where a row of
-  // cells keeps the rules from a row beyond its neighbour, or a passive row's
-  // bound beyond its neighbour raises a row as they stand with no gap stated,
-  // so that no sum of gaps that held a bound between two rows narrows
-  // (rows/stacking.rs's `least_apart`).
+  // cells keeps the rules from a row beyond its neighbour, so that no sum of
+  // gaps that held a bound between two rows narrows; or, where a passive
+  // row's bound beyond its neighbour raises a row as they stand with no gap
+  // stated, as its neighbours alone place each row, that bound given whole
+  // in `beyond` (rows/stacking.rs's `least_apart`).
   repeated int64 least = 10;
   // The gaps between the rows as the layout stated them, each frame's in
   // turn, top to bottom.
@@ -80,6 +81,15 @@ message Rows {
   // terminals isn't taken for that MOSFET. A subcell's own channels are the
   // layout's, and none of these.
   repeated PlacedChannels placed_channels = 16;
+  // The bounds that passive rows keep beyond their neighbours, which the
+  // gaps' leasts don't hold: each row `upper`'s offset at least `least` nm
+  // above row `lower`'s, two rows of one frame that aren't neighbours, which
+  // the lowering keeps beside the leasts; and, where any is given, a free gap
+  // between a bound's two rows at least its least and its stated gap, not as
+  // placed, which folds the bound into one gap (rows/stacking.rs's
+  // `least_apart`). None where no such bound raises a row as the rows stand
+  // with no gap stated.
+  repeated Apart beyond = 17;
 }
 
 // A placed block's matched group (`Rows.matched_groups`).

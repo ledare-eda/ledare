@@ -1199,6 +1199,17 @@ fn placed_message(p: &Placement) -> message::Placed {
             })
             .collect(),
         least: p.least.clone(),
+        beyond: p
+            .beyond
+            .iter()
+            .map(|a| view::Apart {
+                lower: a.lower.clone(),
+                upper: a.upper.clone(),
+                least: a.least,
+                reason: a.reason.clone(),
+                ..Default::default()
+            })
+            .collect(),
         stated: p.stated.iter().map(gap_view).collect(),
         frame_gaps: p.frame_gaps.iter().map(gap_view).collect(),
         align: match &p.align {

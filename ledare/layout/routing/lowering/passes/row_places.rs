@@ -409,6 +409,8 @@ fn frame_rows<S: Solver + Clone>(
 /// (`Rows.least`), as placement places the rows with no statement, or as
 /// placed where a row of cells keeps the rules from a row beyond its
 /// neighbour, which no pass narrows, the single-cut one among them; each
+/// bound that a passive row keeps beyond its neighbour, which the leasts
+/// don't hold, between its two rows' offsets (`Rows.beyond`); each
 /// transistor row within the latch-up distance of the tap rows that hold
 /// it, measured with every gap at its least (`Rows.reaches`); each set of
 /// `alike` equal (`held_alike`).
@@ -442,6 +444,16 @@ fn gap_rows<S: Solver + Clone>(
             "",
         )?;
     }
+    for apart in &placed.beyond {
+        constraints.add(
+            &format!("$row.{}", apart.lower),
+            &format!("$row.{}", apart.upper),
+            i128::from(apart.least),
+            &apart.reason,
+            &[],
+            "",
+        )?;
+    }
     Ok(held_alike(constraints, placed, names, alike)?)
 }
 
@@ -454,8 +466,46 @@ fn gap_rows<S: Solver + Clone>(
 /// after the discovery is [`later`].
 pub struct InSolve {
     pub spans: Vec<(String, Vec<(String, i64)>)>,
+    pub between: Vec<(String, Vec<(String, i64)>)>,
     pub ties: Vec<String>,
     pub own: Vec<String>,
+}
+
+/// The level of the objective that holds the rows between the two rows of
+/// each bound that a passive row keeps beyond its neighbour (`Rows.beyond`)
+/// as near each other as they can stand (`between`), the terms of `names`,
+/// the rows' offsets: for each bound, the offset of the row below its upper
+/// row less that of the row above its lower row, summed, where two rows or
+/// more stand between; none where no bound is given or a thin row alone
+/// stands between, which no term moves. The bound is the passive rows'
+/// rule, so their own gaps take what it asks beyond what the rows between
+/// need, which the routing sets; the lengths after it, by which a column
+/// that runs to a passive row would draw the bound's slack between the rows
+/// between, can't trade it there (decisions/routing.md, "A passive row's
+/// bound beyond its neighbour is the lowering's, ...").
+fn between(placed: &Rows, names: &[String]) -> Vec<(String, Vec<(String, i64)>)> {
+    let at = |name: &str| placed.rows.iter().position(|r| r.name == name);
+    let mut terms: Ordered<String, i64> = Ordered::new();
+    for bound in &placed.beyond {
+        let (Some(upper), Some(lower)) = (at(&bound.upper), at(&bound.lower)) else {
+            continue;
+        };
+        // The rows top to bottom: the upper row's index below the lower's.
+        if upper + 2 >= lower {
+            continue;
+        }
+        *terms.setdefault(names[upper + 1].clone(), || 0) += 1;
+        *terms.setdefault(names[lower - 1].clone(), || 0) -= 1;
+    }
+    let terms: Vec<(String, i64)> = terms
+        .iter()
+        .filter(|(_, k)| **k != 0)
+        .map(|(n, k)| (n.clone(), *k))
+        .collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    vec![("the rows between a passive row's bound".into(), terms)]
 }
 
 /// The rows' span in the solve, its ties and its own variables; what joins
@@ -468,6 +518,7 @@ pub fn rows_in_solve<S: Solver + Clone>(
     let Some(placed) = placed else {
         return Ok(InSolve {
             spans: Vec::new(),
+            between: Vec::new(),
             ties: Vec::new(),
             own: Vec::new(),
         });
@@ -484,6 +535,7 @@ pub fn rows_in_solve<S: Solver + Clone>(
     };
     Ok(InSolve {
         spans: vec![("the rows' span".into(), vec![(names[0].clone(), 1)])],
+        between: between(placed, rows),
         ties,
         own: Vec::new(),
     })
@@ -646,8 +698,12 @@ fn reached(reach: &Reach) -> Wide {
 
 /// The bounds that the layout's statements give the gaps between the rows'
 /// offsets, `names`, after the discovery: each gap at least as placed,
-/// which holds its stated least, and as placed where the layout pins it;
-/// none in the single-cut pass (`dry`), which frees every gap.
+/// which holds its stated least, but a free gap between the two rows of a
+/// bound that a passive row keeps beyond its neighbour at least its least
+/// and its stated least (`Rows::floor`), so that the gaps between them may
+/// trade where the bound itself holds their sum (`gap_rows`); and as placed
+/// where the layout pins it; none in the single-cut pass (`dry`), which
+/// frees every gap.
 fn stated_gaps<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     placed: &Rows,
@@ -664,17 +720,17 @@ fn stated_gaps<S: Solver + Clone>(
         free = vec![false; adjacent.len()];
     }
     assert_eq!(adjacent.len(), free.len(), "a statement of each gap");
-    for (&(u, v), &loose) in adjacent.iter().zip(&free) {
+    let bounded = placed.bounded();
+    for (k, (&(u, v), &loose)) in adjacent.iter().zip(&free).enumerate() {
         let apart = i128::from(rows[u].offset) - i128::from(rows[v].offset);
         let between = format!("{} above {}", rows[u].name, rows[v].name);
-        constraints.add(
-            &names[v],
-            &names[u],
-            apart,
-            &format!("{between} at least as far as placed"),
-            &[],
-            "",
-        )?;
+        let floor = placed.floor(k, loose, bounded[k]);
+        let why = if floor == apart {
+            format!("{between} at least as far as placed")
+        } else {
+            format!("{between} at least as far as the rules and its statement ask")
+        };
+        constraints.add(&names[v], &names[u], floor, &why, &[], "")?;
         if !loose {
             constraints.add(
                 &names[u],
@@ -1295,6 +1351,7 @@ fn frames_span<S: Solver + Clone>(
                 vec![(format!("$frame.{}", last.name), 1)],
             ),
         ],
+        between: between(placed, names),
         ties,
         own: extra,
     })

@@ -18,7 +18,7 @@ use buffa::{EnumValue, Message, MessageField};
 use graph_rust_proto::ledare::routing::{Correspondence, Pair, Width};
 use lowered_rows::{Edges, Kind, Role};
 use lowering::cut_choice::Way as W;
-use placed::{Gap, Reach};
+use placed::{Apart, Gap, Reach};
 use results::{
     AccessBound, BoundSide, Choices, DecidedBounds, DecidedLevels, FrameGapTaken, GapTaken,
     LandingBound, OrderTaken, RoomMode, RoomTaken, RoomVia, SideTaken,
@@ -569,6 +569,16 @@ fn the_first_request_refuses_rows_that_the_lowering_would_misread() {
                 })
             }),
             "request.placed.native_rows.stepped[0].steps[0]: 'no' names no row",
+        ),
+        (
+            Box::new(|m| {
+                rows(m).beyond.push(view::Apart {
+                    lower: "no".into(),
+                    upper: "upper".into(),
+                    ..Default::default()
+                })
+            }),
+            "request.placed.native_rows.beyond[0]: 'no' names no row",
         ),
         (
             Box::new(|m| rows(m).least.push(100)),
@@ -2004,7 +2014,17 @@ fn the_written_drawing_request_gives_its_every_value() {
 
 #[test]
 fn the_written_rows_give_their_every_value() {
-    let r = rows_messages::rows_of_message(&written_rows()).expect("the written rows");
+    // With a passive row's bound beyond its neighbour, which the written
+    // rows, read by the passes' tests that solve them, don't hold.
+    let mut written = written_rows();
+    written.beyond.push(view::Apart {
+        lower: "cc".into(),
+        upper: "upper".into(),
+        least: 2000,
+        reason: "the plates' space".into(),
+        ..Default::default()
+    });
+    let r = rows_messages::rows_of_message(&written).expect("the written rows");
     let names: Vec<(&str, &str, i64)> = r
         .rows
         .iter()
@@ -2102,6 +2122,15 @@ fn the_written_rows_give_their_every_value() {
         .collect();
     assert_eq!(steps, [(15000, 0), (20000, 1)]);
     assert_eq!(r.least, [340, 0]);
+    assert_eq!(
+        r.beyond,
+        [Apart {
+            lower: "cc".into(),
+            upper: "upper".into(),
+            least: 2000,
+            reason: "the plates' space".into()
+        }]
+    );
     assert_eq!(
         r.stated,
         [Gap::AtLeast(0), Gap::Pinned(500), Gap::AtLeast(250)]

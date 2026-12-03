@@ -127,6 +127,12 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
             for s in rows.stepped
         ],
         least=rows.least,
+        beyond=[
+            placed_pb2.Apart(
+                lower=a.lower, upper=a.upper, least=a.least, reason=a.reason
+            )
+            for a in rows.beyond
+        ],
         stated=[gap_message(g) for g in rows.stated],
         frame_gaps=[gap_message(g) for g in rows.frame_gaps],
         align=_align(rows.align),
@@ -241,6 +247,9 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
             for s in message.stepped
         ),
         least=tuple(message.least),
+        beyond=tuple(
+            Apart(a.lower, a.upper, a.least, a.reason) for a in message.beyond
+        ),
         stated=tuple(gap_of_message(g) for g in message.stated),
         frame_gaps=tuple(gap_of_message(g) for g in message.frame_gaps),
         align=_align_of(message) if message.HasField("align") else None,

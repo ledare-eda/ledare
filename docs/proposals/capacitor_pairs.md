@@ -59,25 +59,26 @@ stand, pairs the straps' other joins and keeps the gaps to a tie alike (the
 expansion's `capacitor_pair_*` fixtures). The two-frame shape, `c1`, `tie`, `c2`
 under one `exclude_fill` beside the transistors' frame, aligned at their ties,
 passes DRC, LVS, the symmetry test and its capacitors' `minimal_match`, their
-nearest plates 3.22 µm apart on gf180mcuD and 2.36 µm on sky130A. Without the
+nearest plates 2.4 µm apart on gf180mcuD and 1.48 µm on sky130A. Without the
 `exclude_fill` it draws and passes DRC and LVS on both, but on gf180mcuD its
-plates stand 40.8 µm apart, past the match's 20 µm proximity, and in two frames
+plates stand 21.2 µm apart, past the match's 20 µm proximity, and in two frames
 the fill isn't mirrored top to bottom ([Risks](#risks)): on sky130A the two
 outputs coupled to vss 3.774 and 3.907 fF, which the symmetry test refuses. The
 one-frame shape passes DRC, LVS and the symmetry test on both, its capacitors'
 exclusions kept apart on gf180mcuD across the transistors' rows, which no
-`exclude_fill` over them should merge. The fixtures showed what the bound costs
-under a symmetry statement: the gap that it opens on one side of the pair is
-held on the other side too. Across the tie the bottom plates stand 2.02 µm apart
-on gf180mcuD, 0.82 µm either side of the tie, where step 1a's bare
-`[c1, tie, c2]` stands them MIMTM.1's 1.2 µm apart; in one frame the capacitors'
-`ndmy` stand 36.53 µm apart, 12.75 µm from the transistors' rails on each side,
-where DE.4 asks 20 µm and the same frame without a symmetry statement stands
-them 23.78 µm apart, and the frame is 15.5 µm taller than with the 5 µm stated
-either side before the bound, which drew through DRC too. Building them showed a
-limit of the lowering's beside this proposal: two rows of transistors whose
-sources a rail between them takes from both sides are refused, as no proof
-separates the two straps at one x; the fixtures give each row a rail of its own.
+`exclude_fill` over them should merge. Each draws the bound and no more: across
+the tie the bottom plates stand MIMTM.1's 1.2 µm apart, 0.41 µm either side on
+gf180mcuD and 0.44 µm on sky130A, and in one frame the capacitors' `ndmy` stand
+DE.4's 20 µm apart, the slack split between the capacitors' own gaps, the
+transistors' rows where the routing alone stands them. The fixtures first drew
+the bound twice (2.02 µm, 36.53 µm), as the lowering held each gap at least as
+placed, where the stacking folds the bound into one gap, and the symmetry held
+its image as wide; the lowering now keeps the bound itself between the two rows
+(decisions/routing.md, "A passive row's bound beyond its neighbour is the
+lowering's, ..."). Building them showed a limit of the lowering's beside this
+proposal: two rows of transistors whose sources a rail between them takes from
+both sides are refused, as no proof separates the two straps at one x; the
+fixtures give each row a rail of its own.
 
 Step 2 is built: a row of capacitor units takes at most one `|` for an axis
 (`CapacitorUnits.right` in `declarations.proto`, Rust/Python readers and
@@ -613,7 +614,7 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   symmetry test passes on both PDKs, which is tested; without the statement,
   measured once, sky130A's test refuses the two outputs' coupling to vss, 3.774
   against 3.907 fF, and on gf180mcuD the fill makes no difference to the
-  extraction but the top plates stand 40.8 µm apart, past the match's proximity.
+  extraction but the top plates stand 21.2 µm apart, past the match's proximity.
   So a pair in a frame among several states its `exclude_fill`, as the docs say.
 - **Step 2 lands without a block that asks for it.** Its fixtures show that it
   draws and checks, not that it routes well.

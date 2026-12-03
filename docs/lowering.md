@@ -543,20 +543,22 @@ where they ask for more than the gap stated (160 nm between the supply's tap and
 the loads, for a 0), so that the rows' placement given them places the rows
 there; each that widens is given with what it is placed at. They are the
 constraints solved again with the rows' offsets free: each gap at least as wide
-as placed, which keeps the rows as far apart as the rules between them want, and
-each transistor row within the latch-up distance of the tap rows that hold it,
-as every step of its limit holds it, the one rule that keeps rows together; an
-access's bound by native metal in its lane holds unless the relations prove its
-landing clear wherever the rows move. Of the gaps that hold, the rows' span is
-the least, then each row as low as it can be, from the bottom up. That is the
-least for the relations that this lowering states before its choices, every via
-at one cut's room, with, where frames stand side by side, the orders that the
-client leaves one relation, which the lowering finds whatever the gaps; it holds
-none of the solve's choices, a via's second cut or an order's side, so the
-layout may need more. Where no gaps would let the constraints hold, such as a
-via ordered beyond its own row's bound, the error says that more room wouldn't,
-and which of them can't hold whatever the gaps, every row's order and x kept,
-each that moves with a row from its row's offset
+as placed, which keeps the rows as far apart as the rules between them want (but
+a gap between the two rows of a passive row's bound beyond its neighbour at
+least its own least and its stated least, the bound itself held between the two
+rows), and each transistor row within the latch-up distance of the tap rows that
+hold it, as every step of its limit holds it, the one rule that keeps rows
+together; an access's bound by native metal in its lane holds unless the
+relations prove its landing clear wherever the rows move. Of the gaps that hold,
+the rows' span is the least, then each row as low as it can be, from the bottom
+up. That is the least for the relations that this lowering states before its
+choices, every via at one cut's room, with, where frames stand side by side, the
+orders that the client leaves one relation, which the lowering finds whatever
+the gaps; it holds none of the solve's choices, a via's second cut or an order's
+side, so the layout may need more. Where no gaps would let the constraints hold,
+such as a via ordered beyond its own row's bound, the error says that more room
+wouldn't, and which of them can't hold whatever the gaps, every row's order and
+x kept, each that moves with a row from its row's offset
 (`$row.tail >= pin.y + 0.315 um`); a conflict along the rows alone (x) says
 nothing of them. Where the room can't be determined, as where the least gaps
 that the solve finds hold only with some coordinate beyond half its box, which
@@ -935,7 +937,9 @@ diffusion and m1, is stated whole.
 
 The lowering draws, of the layouts that the IR and the block's statements allow,
 the best by one objective: the fewest connections by one cut, then the fewest
-line ends at the vias' rooms, then the least lengths,
+line ends at the vias' rooms, then, where a passive row keeps a bound beyond its
+neighbour (two rows of a capacitor about a thin tie, say), the rows between its
+two rows as near each other as they stand, then the least lengths,
 `K × (the cell's box's height + its width) + the wire length` with K = 100, then
 the least reach of the cell's bounded edges, then the fewest choices other than
 their preferred options, then the graph's order. The lengths are one level, so a
@@ -972,7 +976,7 @@ the problem.
 
 | Kind | Default | Statements |
 | -- | -- | -- |
-| A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire | `least_gap(a, b, n)` or `exact_gap(a, b, n)` (leaving a gap out is open/`auto`; in a script, `place_rows(..., gaps = [...])`); in a script, `alike([(upper, lower), ...], why = ...)` holds gaps equal (a stick diagram's symmetry statements derive the same `Alike`), which the sign-off table lists |
+| A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire; a passive row's bound beyond its neighbour bounds the sum of the gaps between its two rows, whose slack stands in the passive rows' own gaps, split evenly where `alike` holds them equal | `least_gap(a, b, n)` or `exact_gap(a, b, n)` (leaving a gap out is open/`auto`; in a script, `place_rows(..., gaps = [...])`); in a script, `alike([(upper, lower), ...], why = ...)` holds gaps equal (a stick diagram's symmetry statements derive the same `Alike`), which the sign-off table lists |
 | A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `least_gap(a, b, n)` or `exact_gap(a, b, n)` on neighbouring frames or bands; in a script, `place_rows([frame(..., gaps = [...]), ...], gaps = [...])` |
 | A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike; never two across the two of a via stacked on it at its point, where either keeps its end pads' room on the metal between | For one cut: in Stick, `single_cuts(nets)` or `cuts = "one"` on a join; in a procedural layout, the block's `ledare.SingleCuts` parameters (IR `SingleCuts`, `statements.py` helper `single_cuts(nets, at=..., why=...)`), the realization drawing as many cuts as its shapes then hold. For two cuts: in Stick, `cuts = "two_x"` or `"two_y"` on a join; in a procedural layout, `cuts = "two_x"` or `"two_y"` on a via word (IR `TwoCuts`, `statements.py` helper `two_cuts(at, along=...)`). `cut_choices("heuristic")` narrows each group to one cut or two along the preferred axis: the line that it lands on where the PDK asks for end pads, else its wires', else x |
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |

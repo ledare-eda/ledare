@@ -1879,6 +1879,10 @@ fn rows_of(message: &view::Rows, field: &str) -> Result<Rows, String> {
             }
         }
     }
+    for (i, a) in message.beyond.iter().enumerate() {
+        named.push((format!("beyond[{i}]"), &a.lower));
+        named.push((format!("beyond[{i}]"), &a.upper));
+    }
     if let (false, Some(Align::Named(aligned))) = (frames.is_empty(), &rows.align) {
         for (k, n) in aligned.iter().take(rows.frames.len()).enumerate() {
             named.push((format!("align.rows[{k}]"), n));

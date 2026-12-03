@@ -66,6 +66,7 @@ fn rows(
         reaches: Vec::new(),
         stepped: Vec::new(),
         least: Vec::new(),
+        beyond: Vec::new(),
         stated,
         frame_gaps,
         align,

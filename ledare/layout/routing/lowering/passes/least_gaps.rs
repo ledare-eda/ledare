@@ -287,9 +287,11 @@ fn gap_held(between: &str, value: i128) -> Result<i64, Failed> {
 /// where no frames stand, which are one frame (`framing`): each frame's
 /// rows' offsets freed but its aligned row's, held where it stands, and
 /// each frame's offset across freed but the first's; each gap between the
-/// rows and between the frames at least as wide as placed and, with
-/// `hold`, those that the layout pins as they are; and each transistor row
-/// within the latch-up distance of the tap rows that hold it. The least
+/// rows and between the frames at least as wide as placed, but a free gap
+/// between a passive row's bound's two rows at least its least and its
+/// stated least, the bound itself held (`Rows.beyond`), and, with `hold`,
+/// those that the layout pins as they are; and each transistor row within
+/// the latch-up distance of the tap rows that hold it. The least
 /// gaps: the frames' span the least, then their width, then each row in
 /// turn, from its frame's aligned row on, as near it as it can be, then
 /// each frame as far left as it can be; of one stack, its top row as low
@@ -474,18 +476,21 @@ fn gaps_held<S: Solver + Clone>(
     }
     let adjacent = placed.adjacent();
     let free = stated_free(placed);
-    for (&(u, v), &loose) in adjacent.iter().zip(&free) {
+    let bounded = placed.bounded();
+    for (k, (&(u, v), &loose)) in adjacent.iter().zip(&free).enumerate() {
         let (upper, lower) = (&rows[u], &rows[v]);
         let apart = i128::from(upper.offset) - i128::from(lower.offset);
         let between = format!("{} above {}", upper.name, lower.name);
-        freed.add(
-            &names[v],
-            &names[u],
-            apart,
-            &format!("{between} at least as far as placed"),
-            &[],
-            "",
-        )?;
+        // As the solve floors it (row_places.rs's `stated_gaps`): as
+        // placed, but a free gap between a passive row's bound's two rows,
+        // whose bound itself holds below.
+        let floor = placed.floor(k, loose, bounded[k]);
+        let why = if floor == apart {
+            format!("{between} at least as far as placed")
+        } else {
+            format!("{between} at least as far as the rules and its statement ask")
+        };
+        freed.add(&names[v], &names[u], floor, &why, &[], "")?;
         if hold && !loose {
             freed.add(
                 &names[u],
@@ -542,6 +547,18 @@ fn gaps_held<S: Solver + Clone>(
             &format!("$row.{}", reach.lower),
             -i128::from(reach.most),
             &reach.reason,
+            &[],
+            "",
+        )?;
+    }
+    // The bounds that passive rows keep beyond their neighbours, which
+    // the floors above don't hold (row_places.rs's `gap_rows`).
+    for apart in &placed.beyond {
+        freed.add(
+            &format!("$row.{}", apart.lower),
+            &format!("$row.{}", apart.upper),
+            i128::from(apart.least),
+            &apart.reason,
             &[],
             "",
         )?;
