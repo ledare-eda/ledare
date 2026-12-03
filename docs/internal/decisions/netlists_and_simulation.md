@@ -1301,13 +1301,14 @@ replaced by `.arrow`, which the kernel writes a batch of points at a time from
 ngspice's raw plot, holding the batch that it reads and the batch that it
 writes, about two batches of 8 MiB of values and never a whole plot. It writes a
 session's files, each under its final name, in a directory of its own beside the
-session's, `.<pid>-<n>.writing`, which names no output and whose mode is its
-own, and once every one is written renames that directory to the session's, by
-the one rename that is atomic: onto a session's directory that is absent or an
-empty directory, as Bazel makes the parent of an action's outputs. A session's
-directory that is anything else, a directory with entries or a file, it refuses
-as its caller's mistake before ngspice runs (exit 2, a `ValueError` of
-`kernel.execute`), and touches nothing; it never replaces one, and each
+session's, `.<pid>-<n>.writing`, which names no output, whose mode is its own,
+and whose name is never the session's directory's own (it takes the next number
+where it would be), and once every one is written renames that directory to the
+session's, by the one rename that is atomic: onto a session's directory that is
+absent or an empty directory, as Bazel makes the parent of an action's outputs.
+A session's directory that is anything else, a directory with entries or a file,
+it refuses as its caller's mistake before ngspice runs (exit 2, a `ValueError`
+of `kernel.execute`), and touches nothing; it never replaces one, and each
 in-process caller gives it a fresh directory of each execution (decode.py's
 `_owned`, of each simulation of sessions.py's `simulated`, which data_run.py and
 measured.py call, and of testing.py's; and a test's own). So a session's
@@ -1362,9 +1363,21 @@ in the directory that it writes, which is new and its own: a name found taken is
 one that the filesystem equates with another of the session's, and the session
 fails as the machine's (exit 4, an `OSError` of `kernel.execute`, which no cache
 keeps as the session's failure, as it is the filesystem's where the kernel runs
-and not the request's), naming both, publishing nothing. So a kernel that exits
-0 has published, at exactly the paths that it was given, every file that it was
-asked for, each written once. It fails where the Python kernel failed, with its
+and not the request's), naming both, publishing nothing. A flag given more than
+once is a wrong command line too (exit 2), where the kernel took the last,
+except `--plot`, whose repeats are checked as above, and `--env`, of which each
+name is given once. The kernel's command line is an internal interface of two
+callers, the solver's action (`_solve`) and kernel.py, and what the kernel
+promises of any command line is what it checks itself before it exits 0, not
+what follows from reasoning about every filesystem: a session's directory
+appears whole by one rename, whatever its destination, as the directory that it
+writes is never named as the session's; and after the rename each file that it
+was asked for, the protobuf and every plot, opens at exactly the path that it
+was given. One that doesn't, as a path too long to open whose directory was
+short enough to rename, fails the session as the machine's (exit 4), in words
+that name the path and the error, and leaves the directory published as it is,
+whole, since removing it could fail as the open did and the caller, told of the
+failure, reads none of it. It fails where the Python kernel failed, with its
 messages, reading a plot's header with Python's semantics (`int`, `repr`,
 `splitlines`), and a variable's line of no name besides, which no plot of
 ngspice's has; its plots hold ngspice's values bit for bit:

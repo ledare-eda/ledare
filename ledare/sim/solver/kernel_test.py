@@ -733,6 +733,52 @@ class KernelTest(unittest.TestCase):
                     (2, expected + "\n"),
                 )
 
+    def test_a_flag_given_more_than_once_is_a_wrong_command_line(self) -> None:
+        """Each flag but `--plot` and `--env` is given once, and each name
+        that `--env` gives once: a second, whatever the first, exits with
+        status 2, of a wrong command line, before ngspice runs and writing
+        nothing, where the kernel took the last and published there."""
+        request = _request(_CASES["operating point"])
+        path = self.directory / "request.binpb"
+        path.write_bytes(request.SerializeToString(deterministic=True))
+        marker = self.directory / "ran"
+        ngspice = self.stand_in(f"#!/bin/sh\ntouch {marker}\n")
+        session, *plots = kernel.files(request, self.session)
+        other = self.directory / "other"
+        given = [
+            f"--request={path}",
+            f"--output={session}",
+            *(f"--plot={plot}" for plot in plots),
+            f"--model-root={self.directory}",
+            f"--ngspice={ngspice}",
+            "--env=PATH=/usr/bin:/bin",
+            "--timeout-s=60",
+        ]
+        listed = sorted(found.name for found in self.directory.iterdir())
+        for again, expected in (
+            (f"--request={path}", "--request is given more than once"),
+            (f"--output={other / kernel.SESSION}", "--output is given more than once"),
+            (f"--model-root={other}", "--model-root is given more than once"),
+            (f"--ngspice={ngspice}", "--ngspice is given more than once"),
+            ("--timeout-s=30", "--timeout-s is given more than once"),
+            ("--env=PATH=/bin", "--env gives PATH more than once"),
+        ):
+            with self.subTest(again=again):
+                completed = subprocess.run(
+                    [_kernel(), *given, again],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    (completed.returncode, completed.stderr.decode()),
+                    (2, expected + "\n"),
+                )
+                self.assertFalse(marker.exists())
+                self.assertEqual(list(self.session.iterdir()), [])
+                self.assertEqual(
+                    sorted(found.name for found in self.directory.iterdir()), listed
+                )
+
     def test_without_its_ngspice_the_kernel_says_why(self) -> None:
         """Given no ngspice, as a solver action gives none, the kernel runs
         the ngspice of its runfiles, which its launcher finds in a directory

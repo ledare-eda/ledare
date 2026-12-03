@@ -855,6 +855,52 @@ fn a_solver_action_gives_ngspice_no_deadline() {
     }
 }
 
+#[test]
+fn a_flag_given_more_than_once_is_a_wrong_command_line() {
+    // Each flag but `--plot` and `--env` is taken once, and each name that
+    // `--env` gives once: a second is refused, whatever the first, so that
+    // no value given is dropped for another.
+    let words = |line: &str| line.split(' ').map(OsString::from).collect::<Vec<_>>();
+    let base = "--request=r --output=s/session.binpb --plot=s/0_0.arrow --model-root=m \
+                --ngspice=n --env=A=b --timeout-s=17";
+    assert!(arguments(words(base).into_iter()).is_ok());
+    for (again, expected) in [
+        ("--request=q", "--request is given more than once"),
+        (
+            "--output=t/session.binpb",
+            "--output is given more than once",
+        ),
+        (
+            "--output=s/session.binpb",
+            "--output is given more than once",
+        ),
+        ("--model-root=l", "--model-root is given more than once"),
+        ("--ngspice=o", "--ngspice is given more than once"),
+        ("--timeout-s=18", "--timeout-s is given more than once"),
+        ("--env=A=c", "--env gives A more than once"),
+    ] {
+        assert_eq!(
+            arguments(words(&format!("{base} {again}")).into_iter()),
+            Err(expected.to_string()),
+            "{again}"
+        );
+        assert_eq!(
+            arguments(words(&format!("{again} {base}")).into_iter()),
+            Err(expected.to_string()),
+            "{again} first"
+        );
+    }
+    // Another name's `--env`, and another `--plot`, whose repeats the
+    // kernel checks against the request (`Files::of`), are taken.
+    let given =
+        arguments(words(&format!("{base} --env=C=d --plot=s/0_0.arrow")).into_iter()).unwrap();
+    assert_eq!(
+        given.environment,
+        vec![("A".into(), "b".into()), ("C".into(), "d".into())]
+    );
+    assert_eq!(given.files.plots.len(), 2);
+}
+
 /// A directory with an executable stand-in for ngspice, `script`.
 fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
     let directory = scratch(name);
@@ -1286,6 +1332,40 @@ fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_not
     // naming both, publishes nothing, and its directory is gone.
     let directory = scratch("kernel-taken");
     let _ = fs::remove_dir_all(&directory);
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+    for taken in ["0_1.arrow", SESSION] {
+        let session = Session::create(&target).unwrap();
+        fs::write(session.file(OsStr::new(taken)), b"another").unwrap();
+        let found = outputs(&given, &ran, &targets, "", &session)
+            .and_then(|result| published(session, &result, &files, |path| File::open(path)))
+            .unwrap_err();
+        let path = target.join(taken);
+        assert_eq!(
+            found,
+            Error::Io(format!(
+                "{} and {}, two of the session's files, are one file on this filesystem",
+                path.display(),
+                path.display()
+            ))
+        );
+        assert!(!target.exists());
+        assert_eq!(beside(), Vec::<String>::new());
+    }
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+/// A request of two plots, `0_0.raw` and `0_1.raw`, which a directory
+/// `ran` in `directory` holds as ngspice wrote them; and their files in the
+/// session's directory `session` in `directory`.
+fn two_plots(directory: &Path) -> (SessionRequest, PathBuf, Files) {
     let ran = directory.join("ran");
     fs::create_dir_all(&ran).unwrap();
     fs::write(ran.join("0_0.raw"), plot_of("Operating Point", 1.5)).unwrap();
@@ -1304,31 +1384,92 @@ fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_not
         session: target.join(SESSION),
         plots: vec![target.join("0_0.arrow"), target.join("0_1.arrow")],
     };
+    (given, ran, files)
+}
+
+#[test]
+fn a_published_file_that_doesnt_open_where_it_was_asked_for_fails_the_session_as_the_machines() {
+    // The kernel opens each file that it was asked for at the path given
+    // once it has published them; the test fails one open of its own, as a
+    // path too long for the filesystem to open would. The session fails as
+    // the machine's (exit 4), naming the path and the error, and its
+    // directory is left whole.
+    let directory = scratch("kernel-unopened");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
     let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let simulated = |open: &dyn Fn(&Path) -> io::Result<File>| {
+        let _ = fs::remove_dir_all(&target);
+        let session = Session::create(&target).unwrap();
+        outputs(&given, &ran, &targets, "", &session)
+            .and_then(|result| published(session, &result, &files, open))
+    };
+    let whole = ["0_0.arrow", "0_1.arrow", "session.binpb"];
     let beside = || -> Vec<String> {
         listed(&directory)
             .into_iter()
             .filter(|name| name.starts_with('.'))
             .collect()
     };
-    for taken in ["0_1.arrow", SESSION] {
-        let session = Session::create(&target).unwrap();
-        fs::write(session.file(OsStr::new(taken)), b"another").unwrap();
-        let found = outputs(&given, &ran, &targets, "", &session)
-            .and_then(|result| published(session, &result))
-            .unwrap_err();
-        let path = target.join(taken);
+    assert_eq!(simulated(&|path| File::open(path)), Ok(()));
+    assert_eq!(listed(&target), whole);
+    for unopened in [&files.session, &files.plots[1]] {
+        let open = |path: &Path| {
+            if path == unopened.as_path() {
+                Err(io::Error::other("refused by the test"))
+            } else {
+                File::open(path)
+            }
+        };
         assert_eq!(
-            found,
-            Error::Io(format!(
-                "{} and {}, two of the session's files, are one file on this filesystem",
-                path.display(),
-                path.display()
-            ))
+            simulated(&open),
+            Err(Error::Io(format!(
+                "can't open {}, where the kernel published it: refused by the test",
+                unopened.display()
+            )))
         );
-        assert!(!target.exists());
+        assert_eq!(listed(&target), whole);
         assert_eq!(beside(), Vec::<String>::new());
     }
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_session_named_as_the_directory_that_the_kernel_would_write_is_published_by_its_rename() {
+    // The session's directory is named as the first directory that the
+    // kernel would write beside it: it writes the next, and the session's
+    // appears only by the rename.
+    let directory = scratch("kernel-named");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let process = std::process::id();
+    let first = format!(".{process}-0.writing");
+    let target = directory.join(&first);
+    let (given, ran, _) = two_plots(&directory);
+    let files = Files {
+        session: target.join(SESSION),
+        plots: vec![target.join("0_0.arrow"), target.join("0_1.arrow")],
+    };
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let mut numbers = 0..;
+    let session = Session::numbered(&target, || numbers.next().unwrap()).unwrap();
+    let next = directory.join(format!(".{process}-1.writing"));
+    assert_eq!(session.written, next);
+    assert!(!target.exists());
+    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    assert!(!target.exists());
+    assert_eq!(listed(&next), ["0_0.arrow", "0_1.arrow"]);
+    published(session, &result, &files, |path| File::open(path)).unwrap();
+    assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect::<Vec<_>>(),
+        [first]
+    );
     fs::remove_dir_all(&directory).unwrap();
 }
 

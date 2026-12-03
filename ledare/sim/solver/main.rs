@@ -11,11 +11,13 @@
 //! `kernel.execute` raise `SimulationError` (1) for a failed session,
 //! `SimulationTimeout` (3) for an ngspice deadline, or `OSError` (4) if
 //! the kernel could not create the session, write files, start ngspice, or
-//! find it in the runfiles, or where two of the session's files are one
-//! file on its filesystem. A bad command line exits 2, and so do files to
-//! write at other paths than those that the kernel derives, two of their
-//! names equal ignoring ASCII case, and a session's directory that isn't
-//! absent or empty (`solver_kernel::Arguments`).
+//! find it in the runfiles, where two of the session's files are one file
+//! on its filesystem, or where a file that it published doesn't open at the
+//! path that it was given. A bad command line exits 2, and so do a flag
+//! given more than once (but `--plot` and `--env`, whose names are each
+//! given once), files to write at other paths than those that the kernel
+//! derives, two of their names equal ignoring ASCII case, and a session's
+//! directory that isn't absent or empty (`solver_kernel::Arguments`).
 
 use std::ffi::OsString;
 use std::path::PathBuf;

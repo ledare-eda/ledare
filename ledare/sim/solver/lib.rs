@@ -784,7 +784,8 @@ enum PlotError {
 
 /// A session's directory as the kernel writes it: a directory of its own
 /// beside the session's, under a short name of this process's that holds
-/// no output's name, `.<pid>-<n>.writing`, which holds each of the
+/// no output's name and isn't the session's directory's own name,
+/// `.<pid>-<n>.writing` ([`Session::numbered`]), which holds each of the
 /// session's files under its final name, and which it renames to the
 /// session's directory once every one is written ([`Session::publish`]), by
 /// the one rename that is atomic: onto a directory that is absent or empty
@@ -841,10 +842,24 @@ impl Session {
     }
 
     /// The session whose directory is `target`, written beside it, in a
-    /// directory of its own mode.
+    /// directory of its own mode, numbered by this process's count.
     fn create(target: &Path) -> Result<Session, Error> {
-        let n = NAMED.fetch_add(1, Ordering::Relaxed);
-        let written = target.with_file_name(format!(".{}-{n}.writing", std::process::id()));
+        Session::numbered(target, || NAMED.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// The session whose directory is `target`, written beside it in a
+    /// directory of its own mode, `.<pid>-<n>.writing`, `n` the first of the
+    /// numbers that `next` gives whose name isn't `target`'s own: so that the
+    /// directory that it writes is never the session's, which then appears
+    /// whole by the rename ([`Session::publish`]) whatever its name.
+    fn numbered(target: &Path, mut next: impl FnMut() -> u64) -> Result<Session, Error> {
+        let process = std::process::id();
+        let written = loop {
+            let name = OsString::from(format!(".{process}-{}.writing", next()));
+            if target.file_name() != Some(name.as_os_str()) {
+                break target.with_file_name(name);
+            }
+        };
         fs::DirBuilder::new()
             .mode(0o755)
             .create(&written)
@@ -1412,13 +1427,23 @@ pub fn execute(
     }
     let session = Session::create(files.directory())?;
     let result = outputs(request, directory, &targets, &log, &session)?;
-    published(session, &result)
+    published(session, &result, files, |path| File::open(path))
 }
 
 /// Writes `result`, the session's protobuf, into the directory that
 /// `session` writes, created as each of its files is
-/// ([`Session::create_file`]), and publishes the session.
-fn published(session: Session, result: &SessionResult) -> Result<(), Error> {
+/// ([`Session::create_file`]), publishes the session, and then checks what
+/// the kernel promises of a session that it completes: that each file that
+/// it was asked for, `files`, the protobuf and every plot, opens (`open`,
+/// `File::open` but in a test) at exactly the path that it was given. One
+/// that doesn't fails the session as the machine's (`Error::Io`, exit 4),
+/// in words that name the path and the error.
+fn published(
+    session: Session,
+    result: &SessionResult,
+    files: &Files,
+    open: impl Fn(&Path) -> io::Result<File>,
+) -> Result<(), Error> {
     let name = OsStr::new(SESSION);
     session
         .create_file(name)?
@@ -1429,7 +1454,23 @@ fn published(session: Session, result: &SessionResult) -> Result<(), Error> {
                 session.target.join(name).display()
             ))
         })?;
-    session.publish()
+    session.publish()?;
+    // Where a file doesn't open, the directory published is left as it
+    // is, whole: removing it could fail as the open did, the path being the
+    // one that failed (as one too long for the filesystem to open, though
+    // the rename beside it took a shorter one), and a caller that the
+    // failure tells reads none of it, as Bazel keeps no output of a failed
+    // action and an in-process caller gives each execution a fresh
+    // directory.
+    for path in std::iter::once(&files.session).chain(&files.plots) {
+        open(path).map_err(|cause| {
+            Error::Io(format!(
+                "can't open {}, where the kernel published it: {cause}",
+                path.display()
+            ))
+        })?;
+    }
+    Ok(())
 }
 
 /// The session's protobuf of `request`'s outputs in `directory`, where
@@ -1495,11 +1536,21 @@ fn outputs(
 /// one `/`, then the output's name with `.raw` replaced by `.arrow`; each
 /// once, every such path given, and no other; and no two of the session's
 /// files' names, the protobuf's among them, equal ignoring ASCII case
-/// ([`Files`]). Files given otherwise are a wrong command line, refused
-/// before ngspice runs (exit 2). The kernel creates each file of the
-/// session exclusively, so that where a filesystem takes two of its names
-/// for one, the session fails as the machine's (exit 4), publishing
-/// nothing ([`Session::create_file`]). A solver action
+/// ([`Files`]). Each flag but `--plot` and `--env` is given at most once,
+/// and each name that `--env` gives once. A command line otherwise is
+/// wrong, refused before ngspice runs (exit 2). The kernel creates each
+/// file of the session exclusively, so that where a filesystem takes two of
+/// its names for one, the session fails as the machine's (exit 4),
+/// publishing nothing ([`Session::create_file`]).
+///
+/// The command line is an interface of the kernel's two callers, the
+/// solver's action and `kernel.execute`. What the kernel promises of any
+/// command line is what it checks itself before it exits 0: the session's
+/// directory appears whole, by one rename of the directory that it wrote,
+/// whose name is never the session's ([`Session`]); and, published, each
+/// file that it was asked for opens at exactly the path that it was given,
+/// where one that doesn't fails it as the machine's (exit 4), its
+/// directory left whole ([`published`]). A solver action
 /// gives these and the models alone, each path a file that its template
 /// declares, and the kernel runs the ngspice of its runfiles with their
 /// environment; an in-process caller (`kernel.execute`) gives its ngspice
@@ -1519,6 +1570,14 @@ pub struct Arguments {
 pub fn arguments(given: impl Iterator<Item = OsString>) -> Result<Arguments, String> {
     let mut found = Arguments::default();
     let (mut request, mut output, mut model_root) = (None, None, None);
+    // Each flag but `--plot` and `--env` is taken once, and each name that
+    // `--env` gives once, so that no value given is dropped for another.
+    fn once<T>(slot: &mut Option<T>, value: T, flag: &str) -> Result<(), String> {
+        match slot.replace(value) {
+            Some(_) => Err(format!("{flag} is given more than once")),
+            None => Ok(()),
+        }
+    }
     for argument in given {
         let argument = argument
             .into_string()
@@ -1527,25 +1586,27 @@ pub fn arguments(given: impl Iterator<Item = OsString>) -> Result<Arguments, Str
             return Err(format!("{argument} needs a value: {argument}=..."));
         };
         match flag {
-            "--request" => request = Some(PathBuf::from(value)),
-            "--output" => output = Some(PathBuf::from(value)),
+            "--request" => once(&mut request, PathBuf::from(value), flag)?,
+            "--output" => once(&mut output, PathBuf::from(value), flag)?,
             "--plot" => found.files.plots.push(PathBuf::from(value)),
-            "--model-root" => model_root = Some(PathBuf::from(value)),
-            "--ngspice" => found.ngspice = Some(PathBuf::from(value)),
+            "--model-root" => once(&mut model_root, PathBuf::from(value), flag)?,
+            "--ngspice" => once(&mut found.ngspice, PathBuf::from(value), flag)?,
             "--env" => {
                 let (name, value) = value
                     .split_once('=')
                     .ok_or_else(|| format!("--env needs <name>=<value>, not {value}"))?;
+                if found.environment.iter().any(|(other, _)| other == name) {
+                    return Err(format!("--env gives {name} more than once"));
+                }
                 found.environment.push((name.into(), value.into()));
             }
             "--timeout-s" => {
-                found.deadline = Some(
-                    value
-                        .parse()
-                        .ok()
-                        .filter(|&seconds| seconds > 0)
-                        .ok_or_else(|| format!("--timeout-s needs whole seconds, not {value}"))?,
-                );
+                let seconds = value
+                    .parse()
+                    .ok()
+                    .filter(|&seconds| seconds > 0)
+                    .ok_or_else(|| format!("--timeout-s needs whole seconds, not {value}"))?;
+                once(&mut found.deadline, seconds, flag)?;
             }
             _ => return Err(format!("unknown argument {flag}")),
         }
