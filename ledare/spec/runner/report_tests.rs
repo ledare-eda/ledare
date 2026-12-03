@@ -1499,7 +1499,7 @@ fn a_test_that_states_no_expectation_records_so() {
     )
     .expect("a report");
     assert!(
-        found.errors[0].message.contains("has no layout generator"),
+        found.errors[0].message.contains("has no layout cells"),
         "{}",
         found.errors[0].message
     );

@@ -4520,12 +4520,11 @@ fn verify_execution_log(
         } else {
             action.spawn_digest.as_str()
         };
+        matched_executed += 1;
         let count = executed.entry(exec_key).or_insert(0);
         *count += 1;
         if *count > 1 {
             duplicate_paths.insert(action.request_path.clone());
-        } else {
-            matched_executed += 1;
         }
     }
 

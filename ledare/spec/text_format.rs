@@ -199,10 +199,11 @@ impl Writer<'_> {
                 .strip_prefix('.')?,
         };
         let mut parts = local.split('.');
+        let first = parts.next()?;
         let mut declared: &DescriptorProto = file
             .message_type
             .iter()
-            .find(|message| message.name.as_deref() == parts.next())?;
+            .find(|message| message.name.as_deref() == Some(first))?;
         for part in parts {
             declared = declared
                 .nested_type

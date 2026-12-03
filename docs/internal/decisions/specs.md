@@ -5106,20 +5106,20 @@ didn't say"). An error's words are the runner's, not Python's: a refused call
 records its id and its extraction's error, the type's own or the runner's
 refusal of its results, where Python recorded the traceback of the reader that
 raised; an expectation's error, its place in the spec and why, where Python
-recorded the traceback of the method; and a block without a layout says
-"<module> has no layout generator, ...", where Python's traceback ended in that
-RuntimeError. So a report that recorded an error wasn't the Python's to the
-byte; one that recorded none was, as the OTA's twelve reports were at the switch
-(proposals/done/measurements.md, step 5), and `//ledare/spec/runner:runner_test`
-holds the chosen mismatches of the same plan to the records that the Python
-check's `record_chosen` made, written down when it went
-(`//ledare/spec/dut:chosen_records` writes the plans). *Rejected:* the report
-written in Python from the runner's figures (the expectation core's crates are
-the runner's, so that both runners share one implementation); the report written
-by the pool's last action, `collect` (the pool would read the spec, so that an
-edit of a limit reruns its actions); each expectation reading its calls as it
-needs them, a refused one failing it alone (a Python case failed before its
-method ran).
+recorded the traceback of the method; and a block without layout cells (no
+layout, or a `layout = False` sweep) says "<module> has no layout cells, ...",
+where Python's traceback ended in a RuntimeError. So a report that recorded an
+error wasn't the Python's to the byte; one that recorded none was, as the OTA's
+twelve reports were at the switch (proposals/done/measurements.md, step 5), and
+`//ledare/spec/runner:runner_test` holds the chosen mismatches of the same plan
+to the records that the Python check's `record_chosen` made, written down when
+it went (`//ledare/spec/dut:chosen_records` writes the plans). *Rejected:* the
+report written in Python from the runner's figures (the expectation core's
+crates are the runner's, so that both runners share one implementation); the
+report written by the pool's last action, `collect` (the pool would read the
+spec, so that an edit of a limit reruns its actions); each expectation reading
+its calls as it needs them, a refused one failing it alone (a Python case failed
+before its method ran).
 
 **The checks read a spec of data's DC states and activities through the runner's
 crate `spec_fixtures`, which builds each hook's testbench from the bench's
@@ -5769,13 +5769,12 @@ wildcard's included, which builds a sweep's targets that aren't manual. Its spec
 check before layout is `spec_simulations` with `without_cells`, whose block
 under test, written with no `--cells`, has no area and no fingers' places, so
 that a test that reads `layout().area` or `.width` is the runner's error in its
-report, as of a block without a layout; the words are that error's, "has no
-layout generator", as others would change the runner's binary and rerun every
-spec pool's runner actions; the table lists it under "Spec errors", where
-`schematic_only` drew the layout for it. The circuit-only sign-off reads the
-circuit from the schematic, `name_<pdk>_schematic_circuit`, which returns
-`LedareCircuitInfo` (ledare/layout/layout.bzl), whose block, process and circuit
-are LedareLayoutInfo's fields of the same names: the circuit's sign-off
+report, as of a block without a layout ("has no layout cells", accurate for both
+cases); the table lists it under "Spec errors", where `schematic_only` drew the
+layout for it. The circuit-only sign-off reads the circuit from the schematic,
+`name_<pdk>_schematic_circuit`, which returns `LedareCircuitInfo`
+(ledare/layout/layout.bzl), whose block, process and circuit are
+LedareLayoutInfo's fields of the same names: the circuit's sign-off
 (`circuit_signoff`, the sign-off program's `circuit`, as `schematic_only`'s
 `circuit_signoff` ran it), and each check of `_POOL_CHECKS` whose traits state
 `cells = False` (`_circuit_checks`), with the electromigration check's pool and
@@ -5838,22 +5837,21 @@ the `em`, `sym`, `match`, `signoff` and `volts` columns by the tests' programs,
 run as processes on a file of each report, as the Python did, so that it links
 no check's judge. It reads the spec reports' shards and the manifest in the text
 format by a reader of its own over sweep.proto's descriptors, which writes the
-message's wire bytes, and writes the record by `reports::text_format`, with each
-map's entry an ordinary message, written in its keys' order: that writer finds a
-map's entry type only in its file's first message (`entry_type`). Its tests are
-the Python's cases, and the readers' and the tables' bytes were held to the
-Python's on every fixture sweep, the attribution fixture's event file and the
-unit tests' events before the Python went. sweep.py's `table` went with the
-in-process sweep at the proposal's step 3: each record that its tests rendered,
-with the table that it wrote, each column that they read, each quantity's words
-and each count's, recorded from the Python, are the crate's cases
-(in_process_tests.rs), the bytes and words that it gave. *Rejected:* linking the
-judging crates (a judge's every change would rerun every sweep's table action,
-and the table would carry what the tests' programs keep apart); buffa's `text`
-feature for the text format (it rebuilds every crate of buffa's, and with them
-every Rust action); fixing `entry_type` in `reports` now (it rebuilds the
-runner, whose crate it is, and reruns every spec pool's runner actions, which a
-change of the sweep's table needn't).
+message's wire bytes, and writes the record directly by `reports::text_format`
+over those same descriptors (`POOL`), once `entry_type` was fixed to find map
+entries in messages past the first message in a file (replacing step 3a's
+temporary plain-message `TEXT_POOL` workaround with byte-for-byte identical
+sweep records). Its tests are the Python's cases, and the readers' and the
+tables' bytes were held to the Python's on every fixture sweep, the attribution
+fixture's event file and the unit tests' events before the Python went.
+sweep.py's `table` went with the in-process sweep at the proposal's step 3: each
+record that its tests rendered, with the table that it wrote, each column that
+they read, each quantity's words and each count's, recorded from the Python, are
+the crate's cases (in_process_tests.rs), the bytes and words that it gave.
+*Rejected:* linking the judging crates (a judge's every change would rerun every
+sweep's table action, and the table would carry what the tests' programs keep
+apart); buffa's `text` feature for the text format (it rebuilds every crate of
+buffa's, and with them every Rust action).
 
 **A sweep of Bazel targets' record names each variant's own target and the
 digest of its parameters, by which a reader holds what it is given to the

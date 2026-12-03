@@ -314,10 +314,10 @@ after layout, and nothing of it draws. Each variant's spec check before layout
 plans without the layout's cells, so a test that reads the layout, as the
 inverter's `test_area` reads `layout().area`, is an error in its report, which
 the table lists under "Spec errors": the runner's words for a block under test
-without a layout's cells, "... has no layout generator, so its spec can't
-measure its layout". Leave such a test out (`tests`, or a `verification` without
-it), or keep the layout. Each variant has a circuit-only sign-off of its circuit
-from its schematic: the circuit's sign-off,
+without a layout's cells, "... has no layout cells, so its spec can't measure
+its layout". Leave such a test out (`tests`, or a `verification` without it), or
+keep the layout. Each variant has a circuit-only sign-off of its circuit from
+its schematic: the circuit's sign-off,
 `<name>_<variant>_<pdk>_circuit_signoff_report`, the well bias, the device
 sizes, the MOS capacitors' gate area and the speed-critical fanout, which the
 table shows as `signoff` (on sky130A, which answers the well bias unchecked,
@@ -335,7 +335,7 @@ variant  signoff  volts  delay   energy  energy_budget  output_high  output_low 
 base     ok       2      64.5ps  169fJ   170fJ          3.63V        485nV       13.4V/V    1.3V
 
 Spec errors:
-  base, schematic: test_area: blocks/inverter/inverter.spec:74:31: inverter_319030bd2adb has no layout generator, so its spec can't measure its layout
+  base, schematic: test_area: blocks/inverter/inverter.spec:74:31: inverter_319030bd2adb has no layout cells, so its spec can't measure its layout
 ```
 
 ## Children
