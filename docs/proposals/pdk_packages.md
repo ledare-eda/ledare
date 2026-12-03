@@ -17,35 +17,45 @@ Revised again on 2026-12-03, as three pieces of work have landed since:
   and `ledare_variant` symbolic macros, whose attributes are typed. The dict of
   Starlark structs that this proposal had every block pass, `pdks = PDKS`, can't
   be such an attribute.
-- [bazel_sweeps.md](bazel_sweeps.md) made sweeps Bazel targets. It deleted the
-  in-process sweep, `local_pool.py` and `stages.py`, kept `session_cache.py` as
-  `testonly` for three tests, made every sweep's target `testonly`, and keyed a
-  solver session by its request's content: through `sessions_solve`, one
-  configuration per pool stage, and path mapping. Its gate M, PR #75, not merged
-  at this revision, has a downstream module build and sweep a block of its own.
+- [bazel_sweeps.md](done/bazel_sweeps.md) made sweeps Bazel targets. It deleted
+  the in-process sweep, `local_pool.py` and `stages.py`, kept `session_cache.py`
+  as `testonly` for three tests, made every sweep's target `testonly`, and keyed
+  a solver session by its request's content: through `sessions_solve`, one
+  configuration per pool stage, and path mapping. Its gate M (#75) has a
+  downstream module build and sweep a block of its own
+  (`framework_tests/downstream_sweep/check.sh`).
 - [arrow_waveforms.md](arrow_waveforms.md) makes a session's results a directory
   of a `session.binpb` and an Arrow file for each plot, which the kernel writes.
-  Its steps 1 and 2 landed, step 3 is PR #74, and step 4 follows. Its format is
-  much of the container of Ledare's that [The simulator](#the-simulator) asked
-  for.
+  Its steps 1 to 3 landed, step 3 (#74) the results' directory, and step 4,
+  readings that name a result's rows, follows. Its format is much of the
+  container of Ledare's that [The simulator](#the-simulator) asked for.
 
-The revision records the user's decisions 11 to 17, of 2026-12-03: blocks stay
+The revision records the user's decisions 11 to 20, of 2026-12-03: blocks stay
 multi-PDK; the design is rule-oriented, a block's targets by stage, so that
 nothing of a PDK's is read when BUILD files load; Ledare's tests may depend on a
 real PDK; the PDKs' packages are `pdks/<pdk>`, under Apache-2.0; the toolbox is
 `ledare/toolbox/<tool>`; a block is given its project's table of PDKs, `pdks`, a
 dict from a short name to a label, and keeps the short names everywhere else;
-and a pool that a PDK doesn't list is declared and makes no action. It rewrites
-[How a block names its PDKs](#how-a-block-names-its-pdks),
+and a pool that a PDK doesn't list is declared and makes no action. A later
+revision the same day records decisions 18 to 20, that the PDK's compile program
+decides which simulations share a session, that the solve program renames its
+outputs to Ledare's names, and that `project_template/` turns the `pdk_names`
+aspect's PDKs on; and it answers Sol's review of `9b023579b`: an acyclic source
+of a variant's PDKs for shared exceptions, sweeps' entries kept apart, the
+sources of the keys that each validator reads, the solver's two model roles kept
+until step 6, and the estimates made conditional on what they assume. It
+rewrites [How a block names its PDKs](#how-a-block-names-its-pdks),
 [The checks](#the-checks), [The simulator](#the-simulator) and the
 [Steps](#steps) for them, adds
 [A block's targets on a PDK](#a-blocks-targets-on-a-pdk), and moves what wasn't
 chosen to [Not chosen](#not-chosen).
 [Where the code stands](#where-the-code-stands) is recounted at main
-`aa9f748c4`, with `git grep` over the tracked files and `bazel query` of `//...`
-and of `//blocks/inverter:all`, the only measurements made. Nothing was built or
-prototyped, so each step's cost is an estimate from reading the code. The first
-two versions' figures were counted at `79865681c` and `a150faf0e`.
+`30a446840`, with `git grep` over the tracked files and `bazel query` of `//...`
+and of `//blocks/inverter:all`, the only measurements made; at `aa9f748c4`,
+before #74 and #75, they were the same but for `//...`'s 49,486 targets, which
+the review reproduced. Nothing was built or prototyped, so each step's cost is
+an estimate from reading the code. The first two versions' figures were counted
+at `79865681c` and `a150faf0e`.
 
 ## What
 
@@ -85,8 +95,8 @@ one target and its provider:
 
 - **Adoption.** The aim is that someone can pull in Ledare, bring a PDK that
   Ledare has never heard of, and write blocks. A downstream module can load
-  Ledare and sweep a block of its own on one of Ledare's PDKs (gate M, PR #75),
-  but a new PDK is still added by editing `ledare/pdk`, `ledare/listing.bzl`,
+  Ledare and sweep a block of its own on one of Ledare's PDKs (gate M, #75), but
+  a new PDK is still added by editing `ledare/pdk`, `ledare/listing.bzl`,
   `third_party/pdk`, `third_party/drc` and `MODULE.bazel`.
 - **"A new PDK is added by data alone" holds only for PDKs shaped like the two
   that exist.** The descriptor states how Ledare rewrites a PDK's model text:
@@ -117,7 +127,7 @@ two PDKs moved behind it, the toolbox, and the formats and tools that cross it.
 Out of scope:
 
 - **Loading Ledare from another Bazel module.** Gate M of
-  [bazel_sweeps.md](bazel_sweeps.md) (PR #75) shows it: a module of its own,
+  [bazel_sweeps.md](done/bazel_sweeps.md) (#75) shows it: a module of its own,
   made from `project_template/`, with Ledare by `local_path_override`, declares
   a block on gf180mcuD and sweeps it, which
   `framework_tests/downstream_sweep/check.sh` builds by hand. This proposal
@@ -134,7 +144,7 @@ Out of scope:
 
 ## Where the code stands
 
-Counted at main `aa9f748c4` with `git grep` over the tracked files.
+Counted at main `30a446840` with `git grep` over the tracked files.
 
 | Tie | Where | Size |
 | -- | -- | -- |
@@ -182,13 +192,13 @@ What is in place:
   "A solver session is keyed by its request: ..."). So a step that plans again
   and writes the same requests reruns no simulation: each solver action is a
   cache hit by its request's bytes.
-- **Results are leaving protobuf.** arrow_waveforms.md's step 3 makes a
-  session's plots Arrow files that the kernel writes, and its step 4 makes the
-  readings name their rows.
+- **Results are leaving protobuf.** arrow_waveforms.md's step 3 made a session's
+  plots Arrow files that the kernel writes, and its step 4 makes the readings
+  name their rows.
 
 ### A block's targets by PDK
 
-`bazel query //blocks/inverter:all`, at `aa9f748c4`: 300 targets, 116 on each of
+`bazel query //blocks/inverter:all`, at `30a446840`: 300 targets, 116 on each of
 its two PDKs and 68 of the block's own, 23 of them its suites of the families of
 checks (`inverter_<check>_tests`). Of each PDK's 116:
 
@@ -202,12 +212,28 @@ checks (`inverter_<check>_tests`). Of each PDK's 116:
   filegroups, the extraction, the pools' readings and answers, the spec checks'
   programs and tests, and 15 views.
 
-`bazel query //...`: 49,486 targets. Among them 2,822 tests of the 11 families
+`bazel query //...`: 49,490 targets. Among them 2,822 tests of the 11 families
 that a PDK would list (the 9 of the pool, DRC's and the sign-off program's) with
 as many arguments and reports, which 262 pairs of a block or variant and a PDK
-declare; 254 answers files of the electromigration check's; 1,801 suites of
-those families but the sign-off program's; and 4,555 pools' rounds and stages'
-results.
+declare, 252 with a layout and 10 of sweeps' variants that draw none; 254
+answers files of the electromigration check's; 1,801 suites of those families
+but the sign-off program's; and 4,555 pools' rounds and stages' results. The
+filters, over `bazel query //... --output=label_kind`, a line a target:
+
+```shell
+P='(gf180mcuD|sky130A)'
+C='(drc|signoff|electromigration|voltages|resistor_currents|preferred_resistor_currents|high_voltage_wells|poly_currents|narrow_poly|hot_carriers|diode_bias)'
+S='(drc|electromigration|voltages|resistor_currents|preferred_resistor_currents|high_voltage_wells|poly_currents|narrow_poly|hot_carriers|diode_bias)'
+grep -E '^_reading_test ' all.txt | grep -cE "_${P}_${C}\$"            # tests
+grep -E '^(_drc_arguments|_signoff_arguments|_pool_arguments) ' all.txt |
+  grep -cE "_${P}_${C}_arguments\$"                                     # arguments
+grep -E '^(layout_drc|layout_signoff|_pool_report) ' all.txt |
+  grep -cE "_${P}_${C}_report\$"                                        # reports
+grep -E '^_planned_answers ' all.txt | grep -c '_electromigration_answers$'
+grep -E '^test_suite ' all.txt | grep -cE ":.*_${S}_tests\$"            # suites
+grep -E '^_reading_test ' all.txt | grep -cE "_${P}_voltages\$"         # pairs
+grep -cE '^(_stage_results|_spec_round|_symmetry_round|_electromigration_round|_channel_round) ' all.txt
+```
 
 ### How the descriptor is tied to ngspice
 
@@ -382,12 +408,36 @@ ledare_block(
   `values`, a sweep's `pdk`, exceptions files, the reports' and the tables'
   words, and the targets' names, `<block>_<pdk>_...`.
 - **Only `ledare_block` takes `pdks`.** A variant's PDKs' names come from its
-  own files' keys and its `processes`, when its BUILD file loads, as today;
-  their `PdkInfo` come from its block's provider at analysis, as
-  `LedareBlockInfo` carries each name's `PdkInfo`, and `_block` holds each of
-  the variant's names to one of its block's. A `ledare_values` and a sweep are
-  checked the same way, by the block that reads them. So variants, values and
-  sweeps don't restate `pdks`.
+  own files' keys and its `processes`, when its BUILD file loads, as today, and
+  their `PdkInfo` from its block's facts at analysis (below). So variants,
+  values and sweeps don't restate `pdks`.
+- **The map of a target's PDKs is on its facts, which depend on no exceptions.**
+  Every block and variant declares `name_facts` today, `_FactsInfo`, which
+  depends on nothing, so that a shared `ledare_exceptions` can read every
+  reader's facts while each reader's extraction depends on the shared target,
+  and the reader's `LedareBlockInfo` on its extraction. A variant can't take its
+  PDKs from its block's `LedareBlockInfo`: where a block and its variant share
+  one exceptions target, as the StrongARM and `strongarm_four_tracks` do, the
+  variant's facts would depend on the block's provider, which depends on the
+  shared exceptions, which depend on the variant's facts. So the map from each
+  name to its `PdkInfo` is on the facts: a block's facts depend on its `pdks`'
+  targets, which depend on no block, and a variant's on its block's facts,
+  `<block>_facts`, a label that it derives as it derives `<block>_schematic`
+  today, with its own names, each held to one of its block's. `LedareBlockInfo`
+  forwards the map from the facts, and every later rule of the target reads it
+  there.
+- **A shared exceptions file is validated by reader and process.** Two readers
+  of one file may mean two PDKs by one name, as two blocks of a package may be
+  given two tables. The shared extraction validates each reader's entries on
+  each of its processes against the list of the `PdkInfo` that that reader's
+  facts give for the process, not against one map of the file's.
+- **`ledare_values` has two forms, checked in two places.** A variant's, with
+  `block` and `kind`, depends on its block's `LedareBlockInfo` already, and
+  holds its names to the block's map there. A block's own, with `message` and
+  `deps`, is an input of the block, which it can't depend on; so the block that
+  names one of its files under a key holds that file's process to the key, which
+  the values' provider (`LedareValuesInfo`) comes to state. A sweep's `pdk` is
+  held to its block's map by the sweep's rules, which read the block's provider.
 - **A PDK's target may have any name,** `{"tsmc180": "@foundry//tsmc180:pdk"}`,
   as the short name is the table's key
   ([A PDK's package](#a-pdks-package-and-pdkinfo)).
@@ -399,23 +449,29 @@ ledare_block(
   child's cells drawn on another PDK without a word. Two `ledare_pdk` targets of
   one name, as a project's own list over Ledare's files, are different PDKs to
   it.
-- **Every loading-time reader of the names reads the keys:** `processes_of`,
-  `ledare_values`' check of its keys, which reads its block's at analysis, the
+- **Every loading-time reader of the names reads the keys:** `processes_of`, the
   exceptions' rule's known PDKs, and the fixtures that loop over `PDKS`, which
-  loop over a table of Ledare's tests' own. `ledare/pdk/pdks.bzl` goes.
+  loop over a table of Ledare's tests' own. `ledare_values`' check against
+  `PDKS` goes to analysis, in the two places above. `ledare/pdk/pdks.bzl` goes.
 - **The `pdk_names` aspect** can't read a block's attribute. Its PDKs become a
-  label flag, whose value is one target, a rule of Ledare's that names PDK
-  targets and gives their compiled descriptors, from which the aspect's action
-  reads the names and the families, as it reads `//ledare/pdk:descriptors`
-  today. The project's `.bazelrc` sets it beside the line that applies the
-  aspect. Its default is an empty target of `ledare`'s, with which the aspect
-  checks nothing.
+  label flag, whose value is one target, a filegroup of PDKs' compiled
+  descriptors, from which the aspect's action reads the names and the families,
+  as it reads `//ledare/pdk:descriptors` today
+  ([The user's decisions](#the-users-decisions), 20). The flag is optional, so
+  that Ledare's module loads without it: its default is an empty filegroup of
+  `ledare`'s, with which the aspect makes no action, as the scanner refuses a
+  call with no descriptor today (`ledare/lint/pdk_names.py`'s `names`).
+  `project_template/` turns it on by default: a filegroup of its PDKs'
+  descriptors and a `.bazelrc` line, not commented out, that points the flag at
+  it, beside the line that applies the aspect. This repository's `.bazelrc` does
+  the same with a filegroup of `pdks/`' descriptors, so its own build runs the
+  scanner over a populated catalogue, as a new project's does.
 - **The test that a program carries no PDK's files** reads the forbidden labels
-  from the `PdkInfo` of the target's PDKs (`installed`), at analysis: that the
-  programs of a block's checks carry no PDK's installed tree and no copy of its
-  models, which `PDKS`, `REPOSITORIES` and built labels name today. Today it
-  forbids every PDK's; a block's test now forbids its own PDKs', and the
-  repository's blocks together cover every PDK that they use.
+  from the `PdkInfo` of the target's PDKs (`installed`), from its facts' map, at
+  analysis: that the programs of a block's checks carry no PDK's installed tree
+  and no copy of its models, which `PDKS`, `REPOSITORIES` and built labels name
+  today. Today it forbids every PDK's; a block's test now forbids its own PDKs',
+  and the repository's blocks together cover every PDK that they use.
 
 `ledare` depends on a PDK's package only from tests, which use the two real PDKs
 as specimens ([The user's decisions](#the-users-decisions), 13). A dependency
@@ -459,12 +515,15 @@ those of the sign-off:
 The 34 that the sign-off folds are the test, the arguments and the report of
 each of the 11 families that a PDK lists, and the electromigration check's
 answers file. The block's suites of 10 families go with them
-([Suites and tags](#suites-and-tags)). So the inverter's 300 targets become 226:
-84 on each PDK and 58 of its own. Over `//...` that is 8,466 tests, arguments
-and reports, 254 answers files and 1,801 suites, less 2 for each of 262 pairs of
-a block and a PDK: about 10,000 of 49,486 targets, a fifth. These are counts of
-today's targets, at `aa9f748c4`, of which the design folds those named; no query
-of the step's result was made, which step 2 makes.
+([Suites and tags](#suites-and-tags)). So the inverter's 300 targets would
+become 226: 84 on each PDK and 58 of its own. Over `//...` that is 8,466 tests,
+arguments and reports, 254 answers files and 1,801 suites, less 2 for each of
+262 pairs of a block and a PDK: about 10,000 of 49,490 targets, a fifth. These
+are projections: counts of today's targets by the filters of
+[A block's targets by PDK](#a-blocks-targets-by-pdk), at `30a446840`, less those
+that the design folds, plus those that it adds. No target of the design exists
+to count; step 2 measures them once they do. A sweep keeps its entries
+([Sweeps](#sweeps)), so its count is today's.
 
 The decision's table put "by stage" at about 15 to 25 targets on a PDK. The
 count here keeps what decision 12 lists as declared, stage targets, invariants,
@@ -497,7 +556,7 @@ rule of the block's instead.
 repository, so a test of Ledare's may name one. A `testonly` helper in `ledare`,
 which depends on the real PDKs' packages, gives a test a PDK's files by its
 name, as `pdk.load` does today, so that most of the 209 tests, fixtures and
-helpers that load a PDK by name change an import (counted at `aa9f748c4`: 224
+helpers that load a PDK by name change an import (counted at `30a446840`: 224
 Python files call `pdk.load` or `pdk_lib.load`, 183 tests, 26 tests' fixtures
 and helpers, and 15 others, which take the manifest). Each PDK's package
 declares the `testonly` library that the helper depends on, beside its
@@ -542,9 +601,15 @@ both tools take.
 A PDK lists its checks, each a target of `ledare_check`. Each entry states:
 
 - its key, by which a block's exceptions file names it, and its words for the
-  sign-off table. The key is the entry's name; `ledare_pdk` refuses one that
-  begins with `_`, which Bazel hides as an output group, or that is an output
-  group that Ledare's rules and aspects give (`pdk_names`, `gate_artifacts`);
+  sign-off table. The key is the entry's name. `ledare_pdk` refuses a key that
+  Ledare owns: its invariants' (`symmetry`, `drops`, `matching`, `postlayout`),
+  the keys that the rules index takes beside them (`lvs`, `extraction`,
+  `Layout.finish`), and `spec` and `signoff`, which name a block's spec checks
+  and the sign-off test; one that begins with `_`, which Bazel hides as an
+  output group; and one that is an output group that Ledare's rules and aspects
+  give (`pdk_names`, `gate_artifacts`). A key may be a declared pool's opt-out
+  key only where the entry is the check that plans that pool, as
+  `electromigration` is today;
 - what `CHECKS` states of a check today: whether it holds a figure, so that an
   accepted shortfall states a ratio to it; whether it reads a layout, and
   whether it reads the spec's reports; whether a block may opt out of it, and
@@ -613,13 +678,17 @@ lists:
   and makes an action of each run of a tool that the PDK's list names.
 - **`<block>_<pdk>_signoff`,** a test of them all.
 
-**A run is an action.** The entries that name one tool target are answered by
-one run of it, as the DRC package's decks answer `drc` and `antenna` in one
-action today, and the sign-off program fourteen hazards in another. Each run's
-report is its own action's output, cached on its own: an edit of one tool's
-configuration reruns that run alone. A run's inputs are what its tool's target
-says that it reads. Today's 25 entries of the two PDKs are 11 runs on each, as
-they are 11 actions today ([Open questions](#open-questions), 1).
+**A run is an action, or a few.** The entries that name one configured tool
+target are answered by one run of it, as the DRC package's decks answer `drc`
+and `antenna` in one action today, and the sign-off program fourteen hazards in
+another. Each run's report is its own actions' output, cached on its own: an
+edit of one tool's configuration reruns that run alone. A run's inputs are what
+its tool's target says that it reads. A tool may state its run as more than one
+action, each explicit in the action graph: DRC's is two, as `layout_drc` has
+them today (`ledare/layout/layout.bzl`), the DRC package's run of its decks,
+`LedareDrc`, and Ledare's adaptation of that run's output into the report, which
+the table and the test read. Today's 25 entries of the two PDKs are 11 runs on
+each, as they are 11 reports today ([Open questions](#open-questions), 1).
 
 **An output group of each entry,** named by its key, holds the report of the run
 that answers it, so that
@@ -645,21 +714,26 @@ of a check is today, since it reads reports and runs nothing. Its tag stays
 `ledare_check_signoff`, so `//blocks:signoff_tests` runs every block's.
 
 **`--test_filter`** reaches a test as `TESTBRIDGE_TEST_ONLY`. The test reads it
-as check keys, separated by commas, a key with a leading `-` left out, as
-`--test_tag_filters` reads tags, and judges the others as skipped. A key that
-the PDK doesn't list judges nothing there and says so in the log, so that one
-filter runs across blocks whose PDKs list different checks
-([Open questions](#open-questions), 2). Bazel gives the filter to every test of
-the invocation, so a run of one check across blocks names the sign-off tests
-alone:
+as check keys, separated by commas, as `--test_tag_filters` reads tags: the keys
+without a `-` are the entries that it judges, and a key with a leading `-` is
+one that it doesn't. A filter of `-` keys alone, `--test_filter=-drc`, judges
+every entry but those. The entries that it doesn't judge are skipped cases. A
+key that the PDK doesn't list judges nothing there, so that one filter runs
+across blocks whose PDKs list different checks
+([Open questions](#open-questions), 2). A run that judges no entry passes, and
+says so where a user looks: its log's last line, "judged none of the 25 entries
+of gf180mcuD: the filter `drc` names no entry that it lists", and its
+`test.xml`, whose suite counts every case skipped. Bazel gives the filter to
+every test of the invocation, so a run of one check across blocks names the
+sign-off tests alone:
 
 ```shell
 bazel test //blocks:signoff_tests --test_filter=drc
 ```
 
-**Two targets, not one.** The tables, the views and a sweep's table read the
-reports' target, as they read each report's target today, and none of them
-depends on a test; the test's runfiles are the reports and their arguments.
+**Two targets, not one.** The tables, the views and a sweep's entries read the
+reports' target's provider, as they read each report's target today, and none of
+them depends on a test; the test's runfiles are the reports and their arguments.
 
 **The name.** `<block>_<pdk>_signoff` is today the test of the sign-off
 program's fourteen hazards. It becomes the test of every entry that the PDK
@@ -675,7 +749,10 @@ of its opt-out. A tool names the pool whose readings it reads. So a PDK may list
 the voltage check and the electromigration pool without the electromigration
 check, and a list whose tool reads a pool that it doesn't name is refused at
 analysis, by `ledare_pdk`. The opt-out's key stays `electromigration`, which
-exceptions files name today.
+exceptions files name today, whether or not the PDK lists the electromigration
+check: a block on the PDK of the voltage check alone still opts out of the pool
+by `electromigration`
+([Where each reader's keys come from](#where-each-readers-keys-come-from)).
 
 A pool's stages must be targets declared when BUILD files load: each stage is a
 configuration of the solver target, reached by a dependency edge from a round of
@@ -700,17 +777,69 @@ states: ..."). A PDK's list is read at analysis. So:
   at analysis, `pool_0`, `pool_1`: the same need, for each slot's stages.
 
 The symmetry check's pool and the spec's pools are Ledare's, declared as today.
+So are the layout pools of a sweep's variant that draws no layout
+(`ledare_sweep`'s `layout = False`), which `_circuit_checks` declares today,
+planned from the schematic's circuit: the electromigration and channel pools,
+their readings and their answers stay declared for every PDK, under today's
+names, and the variant's circuit-only sign-off target reads them.
 
-#### What reads the list at analysis
+#### Sweeps
 
-- **The exceptions' extraction** takes the `PdkInfo` of the target's PDKs, from
-  the block's `pdks` or its block's provider, and reads each PDK's list file as
-  an input: it validates each process's entries against that PDK's list and
-  Ledare's invariants' keys, where it reads `CHECKS`' arguments today, and gives
-  a guideline's basis by item from the list, where `GUIDELINE_CHECKS` and
-  `GUIDELINE_MATCHING_RULES` give it today. A `ledare_exceptions` file whose
-  readers are on different PDKs is validated by process, each against its PDK's
-  list.
+A sweep's table needs each report's result apart from the others'. Today each of
+a sweep's entries, `<sweep>_<variant>_<check>_entry`, is a test whose default
+outputs are one report's files, so that the sweep's suite expands into a
+top-level target of each report, and the build's events say which entry built
+and which failed (`_sweep_entry_test` in `ledare/ledare.bzl`). An entry that
+asked for the sign-off target's default outputs would fail with any of its runs,
+and the build's events would give none of the reports that its other runs wrote.
+So the entries stay:
+
+- **An entry for each key that a sweep tabulates,** each projecting its key's
+  files from the sign-off reports' target's provider: the report of the run that
+  answers it. Two entries of keys that one run answers project the same report.
+  Under `--keep_going`, two projections of one target's outputs get completion
+  events of their own when one of the target's actions fails (shown on Bazel
+  9.3.3 by the review of this proposal), so a failed run fails the entries of
+  its keys alone.
+- **The keys that a sweep tabulates** are named when its BUILD file loads, as
+  its entries are targets: Ledare's invariants', the keys that the toolbox's
+  tools answer, which are today's, and any that the sweep's `checks` adds, as of
+  a PDK's own program. A key that the PDK lists and that has no entry is named
+  in the sweep's manifest, which a rule writes at analysis from `PdkInfo`, and
+  the table says that it isn't tabulated.
+- **An entry of a key that the PDK doesn't list,** or lists as unimplemented,
+  builds a small file of its own that says so, with the PDK's reason where it
+  gives one. The table reads it as no result, never as a pass or a failure.
+- **A sweep that draws no layout** keeps its circuit-only entries, of the
+  circuit's sign-off and of the checks that read the layout pools and no cells,
+  projected from its circuit-only sign-off target, and the pools above.
+
+#### Where each reader's keys come from
+
+The PDK's list alone doesn't give every reader its keys: Ledare's invariants are
+keys of no PDK's list, the matching check's items are classified by the PDK, and
+a pool's opt-out outlives a check that a list drops. Each reader takes its keys
+from stated sources:
+
+- **The exceptions' extraction** takes each reader's PDKs from the reader's
+  facts' map and reads each PDK's list file as an input, where it reads
+  `CHECKS`' arguments today. On each process it validates an entry against:
+
+  - the PDK's implemented entries, their metadata and their items' basis, where
+    `GUIDELINE_CHECKS` gives the basis today; a shortfall of an unimplemented
+    entry is refused;
+  - Ledare's invariants' keys and their items' metadata, which Ledare states,
+    with the PDK's classification of the matching check's items, which the PDK's
+    matching configuration states, as `GUIDELINE_MATCHING_RULES` and the
+    sign-off file's `matching.guideline_rules` do today;
+  - the opt-out keys of the pools that the PDK declares, so that a block on a
+    PDK that lists the electromigration pool without its check opts out by
+    `electromigration`.
+
+  A `ledare_exceptions` file is validated by reader and process, each against
+  the PDK that that reader's facts give for the process
+  ([How a block names its PDKs](#how-a-block-names-its-pdks)).
+
 - **Estimates.** The extraction validates a block's `estimate_decline` and
   `estimate_override` entries against the PDK's estimates, from the list file,
   where it reads `ESTIMATES` today. Its files of what a block takes are declared
@@ -719,18 +848,27 @@ The symmetry check's pool and the spec's pools are Ledare's, declared as today.
   the tables', and the sign-off test's, which reads the reasons of every
   estimate of its checks' figures where today each check's test reads its own
   ([Estimates](#estimates)).
+
 - **`unfinished`** stays an attribute of the block, as it decides whether `name`
   is usable, which is chosen when BUILD files load. The extraction holds it to
   the exceptions file by the list's entries whose listed shortfall marks a block
   unfinished, where it holds it by `CHECKS`' today. `postlayout` marks a block
   unfinished on every PDK, as Ledare's invariant.
+
 - **The sign-off table and the sign-off view** read the sign-off reports'
   target's provider: each entry's key, words, report or reason, and the items'
   basis. Their lines are the PDK's entries, in the list's order, then the
   invariants', whose reports they find by the targets' fixed names. The
   qualification table reads the spec's reports and the spec's file of reasons,
   as today.
-- **The rules index's validator** reads the PDK's list, not `CHECKS`.
+
+- **The rules index's validator** takes the PDK's implemented entries' keys and
+  Ledare's own keys, the invariants' and those that its `check_keys` adds today
+  (`lvs`, `extraction`, `Layout.finish`), where it parses `CHECKS` today. So
+  gf180mcuD's index, whose references name `matching` 25 times and `postlayout`
+  4, still validates, and a reference to an unimplemented entry is refused, as
+  nothing checks it.
+
 - **The `pdk_names` aspect** reads the PDKs of its label flag
   ([How a block names its PDKs](#how-a-block-names-its-pdks)).
 
@@ -749,6 +887,20 @@ families that the sign-off test now judges go: `drc`, `electromigration`,
 What replaces running one check across blocks: `--test_filter` on the sign-off
 tests, which judges it, and `--output_groups` on any targets, which builds its
 runs without judging them (above).
+
+Two callers of the DRC suite move with it:
+
+- **The framework's inventories of layouts.** `framework_tests/private`'s
+  `gds_layouts` and `blocks_missing_layout_goldens` find every block's layout
+  through `deps(//blocks:drc_tests)`, as every layout has a DRC test today. A
+  layout whose PDK lists no DRC would escape them. They query
+  `deps(//blocks:lvs_tests)` instead: LVS is Ledare's invariant, so every layout
+  has its test on every PDK.
+- **The public command** of `docs/writing_a_block.md`,
+  `bazel test //blocks:drc_tests //blocks:lvs_tests`, becomes
+  `bazel test //blocks:signoff_tests --test_filter=drc` and
+  `bazel test //blocks:lvs_tests`, and layout_library.md's decision that cites
+  the DRC suite cites the LVS suite.
 
 #### What it loses, and what it gains
 
@@ -844,7 +996,7 @@ A simulator is two programs, run by Ledare's rules:
 
 | Program | In | Out | Run by |
 | -- | -- | -- | -- |
-| Compile | A session in Ledare's format | A solver request, opaque to Ledare, and the names of the plots that solving it writes | The planning of a pool's round |
+| Compile | A stage's simulations in Ledare's format | Their sessions, each a solver request, opaque to Ledare, with its members and the names of the plots that solving it writes | The planning of a pool's round |
 | Solve | The solver request | A session's results in Ledare's files | `sessions_solve`'s template, an action a session |
 
 Compile and solve are apart so that an edit of a translator reruns the
@@ -870,47 +1022,66 @@ of its own breaks the sharing of sessions across pools and stages, which
 [Conformance](#conformance) tests, as the sharing test holds it of the kernel
 today (`ledare/sim/sessions/sharing_test`).
 
-**The models' sets.** A simulator names its sets of models, each a directory;
-the ngspice simulator has two, the ordinary copy and the one that deals mismatch
-by device. `sessions_solve` has the two as fixed directories today, `requests`
-and `mismatch_requests` with their results; it comes to have a pair of each set
-that the simulator names, `<set>_requests` and `<set>_results`, chosen at
-analysis from `PdkInfo`. A compile program writes each request into the
-directory of the set that it reads, as the merge writes two today, so that Bazel
-gives each solver action its set alone without reading a request.
+**The models' sets.** The ngspice simulator reads two sets of models, each a
+directory: the ordinary copy and the one that deals mismatch by device. Two
+fixed roles carry them through the solver's wiring today: the merge tool's
+command line (`--requests-output` and `--mismatch-requests-output`,
+`ledare/spec/merge/main.rs`), the stage's providers (`results` and
+`mismatch_results` of `_SessionsInfo`, `_SolvedInfo` and `_StageResultsInfo`),
+the solver target's directories (`requests`, `mismatch_requests` and their
+results) and every reader's arguments (`--results`, `--mismatch-results`). Step
+4 keeps the two roles and their paths, as it keeps the programs' interfaces: a
+PDK's simulator then reads two sets, ordinary and mismatch, which is what the
+ngspice simulator needs. A map of sets that a simulator names, `<set>_requests`
+and `<set>_results` chosen at analysis from `PdkInfo`, is step 5's to design and
+step 6's to migrate to, with the merge's, the providers' and the readers' roles.
+Either way a compile program writes each request into the directory of the set
+that it reads, as the merge writes two today, so that Bazel gives each solver
+action its set alone without reading a request.
 
-**The compile program behind the planning.** Today a measurement type's round
-plans in data, the deck compiler (`ledare/sim/compile`) compiles the plans in an
-action of its own (`LedareMeasurementCompile`, `_compiled` in simulation.bzl),
-the runner writes the requests, and the merge tool (`LedareMerge`) gathers a
-stage's requests into sessions, named by their digests. Sign-off's planners
-compile their decks in their own processes, linking the compiler's crate. The
-PDK's compile program takes the deck compiler's place in the first, and the
-planners give it their sessions instead of linking it. It writes, beside each
-request, the names of the plots that solving it writes, which the solver
-target's template declares before the solve program runs; the merge tool writes
-them today, from the decks, which it reads (`plots/<digest>/`,
-arrow_waveforms.md's [Results](arrow_waveforms.md#results)).
+**The compile program behind the planning, deciding the sessions.** Today a
+measurement type's round plans in data, the deck compiler (`ledare/sim/compile`)
+compiles the plans in an action of its own (`LedareMeasurementCompile`,
+`_compiled` in simulation.bzl), the runner writes the requests, and the merge
+tool (`LedareMerge`) groups a stage's requests into sessions, named by their
+digests, by comparing the regions of the decks that the compiler marks
+(`PreparedSession.shared` and `seams`). Sign-off's planners compile their decks
+in their own processes, linking the compiler's crate. The PDK's compile program
+takes the deck compiler's and the grouping's place: it is given a stage's
+simulations in Ledare's format and returns them grouped into sessions, each a
+request with its members ([The user's decisions](#the-users-decisions), 18). The
+planners give it their simulations instead of linking it. The ngspice
+simulator's compile program keeps today's grouping, so what shares a session
+doesn't change. A simulator of another kind may return one simulation per
+session. The compile program also writes, beside each request, the names of the
+plots that solving it writes, which the solver target's template declares before
+the solve program runs; the merge tool writes them today, from the decks, which
+it reads (`plots/<digest>/`, arrow_waveforms.md's
+[Results](arrow_waveforms.md#results)).
 
-**The results: what Arrow's format already gives.** From arrow_waveforms.md's
-step 3, a session's results are a directory: `<digest>/session.binpb`, with the
-request's digest and the text outputs, and `<digest>/<plot>.arrow` for each
-plot, which the kernel writes a batch at a time. A plot's columns are float64, a
-complex vector two of them, each with its vector's name and kind in its
-metadata, the plot's name and the format's version in the schema's; the writer's
-options and version fix the bytes; and two crates alone name an Arrow type, the
-writer, which the kernel links, and the reader, which it doesn't, so that an
-edit of the reader reruns no simulation. A session of several members names each
-member's outputs `m<position>_...`. That is the container's layout and encoding,
-and it holds the two rules that this proposal asked of the container, as it
-holds only named vectors of numbers and text, and states no meaning. What it
-doesn't give, which step 5 designs:
+**The results: what Arrow's format already gives.** Since arrow_waveforms.md's
+step 3 (#74), a session's results are a directory: `<digest>/session.binpb`,
+with the request's digest and the text outputs, and `<digest>/<plot>.arrow` for
+each plot that the merge marked, which the kernel writes a batch at a time. A
+plot's columns are float64, a complex vector two of them, each with its vector's
+name and kind in its metadata, the plot's name and the format's version in the
+schema's; the writer's options and version fix the bytes; and two crates alone
+name an Arrow type, the writer, which the kernel links, and the reader, which it
+doesn't, so that an edit of the reader reruns no simulation. A session of
+several members names each member's outputs `m<position>_...`. That is the
+container's layout and encoding, and it holds the two rules that this proposal
+asked of the container, as it holds only named vectors of numbers and text, and
+states no meaning. What it doesn't give:
 
-- **Ledare's names.** The vectors carry ngspice's names, `v(...)`, `i(...)` and
-  a device's `@m...[...]`, which Ledare's readers parse. The compile program
-  knows which of the simulator's outputs each probe and each device's quantity
-  is, and writes that table into the request; the solve program names each
-  column by Ledare's name from it, and reads nothing else of what it converts.
+- **Ledare's names.** A column's metadata holds its vector's name as ngspice
+  writes it, in lower case, `v(out)`, `i(vmeter)` or a device's `@m...[...]`,
+  and its kind as ngspice writes it, `voltage`
+  (`ledare/sim/waveforms/write.rs`), which Ledare's readers parse. The compile
+  program knows which of the simulator's outputs each probe and each device's
+  quantity is, and writes that table into the request; the solve program names
+  each column by Ledare's name from it, and reads nothing else of what it
+  converts ([The user's decisions](#the-users-decisions), 19). It does so at
+  step 6, which changes the solve program anyway.
 - **Units,** which a column's metadata doesn't state: in the table, by a kind of
   Ledare's.
 - **The read-back's record.** Ledare's readers read the stress read-back from
@@ -921,6 +1092,9 @@ doesn't give, which step 5 designs:
   which the plans name today.
 - **Which plots a request writes,** stated by the compile program, as above.
 
+Step 5 designs these, with the compile program's batch interface and the map of
+model sets.
+
 So a new quantity is a new vector that a request asks for, which changes the
 request, and a simulation runs again only for that. The solve program's closure
 holds its conversion, and an edit of the conversion reruns every simulation of
@@ -928,13 +1102,13 @@ the PDK; the table and the container's two rules keep that edit rare. If edits
 of a conversion turn out to rerun simulations often, the decoding moves
 ([Not chosen](#not-chosen) gives the two other places).
 
-**The session's format** is mostly what the deck compiler reads today
+**The simulations' format** is mostly what the deck compiler reads today
 (`ledare/sim/compile/compile.proto`): the fixture's circuit with what its blocks
 carry beside it (the fingers' places, an extracted block's units, its scale of
 the stress), the condition (corner, temperature, supplies, a gradient), and each
-simulation's analyses, probes and drives. It gains what makes a session: the
-members that share one reading of the circuit, each with its seed and its
-sources' values.
+simulation's analyses, probes and drives, with its seed and its sources' values.
+What the compile program returns adds what makes a session: the members that
+share one reading of the circuit.
 
 **The results' format** holds what the runner decodes today, by Ledare's names
 and in stated units, each result with its member and seed:
@@ -952,7 +1126,9 @@ and in stated units, each result with its member and seed:
 **The toolbox's ngspice simulator** is today's code, as a package,
 `ledare/toolbox/ngspice`:
 
-- **its compile program** is the deck compiler, from `ledare/sim/compile`;
+- **its compile program** is the deck compiler, from `ledare/sim/compile`, with
+  the merge tool's grouping of a stage's decks into sessions, from
+  `ledare/spec/merge`;
 - **its solve program** is the kernel, from `ledare/sim/solver`, with the Arrow
   writer that it links, and, at step 6, the renaming by the table and the
   read-back;
@@ -1000,13 +1176,15 @@ differ only in their testbenches' DC values are merged into one session: the
 deck compiler says which decks may share one, operating points and AC analyses
 alone, and marks the regions of each deck that a session's members must have
 alike (`PreparedSession.shared` and `seams`); the merge tool compares those
-regions. With an opaque request, what is merged into a session is decided on the
-plans' data, before compilation, and the compile program is given the session
-with its members. This is the largest redesign of the proposal, and step 5
-details it before building it: which simulations may share a session (today
-those whose marked regions agree, on one copy of the models), how a member's
-results are found in a session's, and how a later round of an adaptive check
-reuses an earlier round's sessions.
+regions. With an opaque request, the PDK's compile program decides it, as it
+groups a stage's simulations into sessions, and the ngspice simulator's keeps
+today's comparison of the marked regions, so step 6 redesigns nothing of what
+shares a session. What step 5 designs of it is the interface: how the compile
+program is given a stage's simulations and returns their sessions, how a
+member's results are found in a session's, and how a later round of an adaptive
+check finds an earlier round's sessions. A library of Ledare's that helps
+another simulator group its sessions, under `ledare/toolbox`, waits for a second
+simulator; it would add to the interface and break none of it.
 
 **In-process callers.** Tests and tools still simulate in their own process
 through `kernel.execute` (`ledare/sim/kernel.py`), which arrow_waveforms.md's
@@ -1021,8 +1199,10 @@ step 3 has write a session's directory where its caller says:
 - `ledare/spec/measurements/framework/sessions.py` with `session_cache.py`,
   `testonly`, for the conformance, stress subcircuits and Monte Carlo tests,
   which share sessions within their process;
-- twelve test files that call it directly, the kernel's, the decoder's and the
-  deck tests among them.
+- `ledare/sim/session_testing.py`, which Arrow's step 3 added, for tests that
+  read ngspice's own plots beside the kernel's files;
+- nine test files that call it directly, the kernel's, the conformance and the
+  measurement library's tests among them (counted at `30a446840`).
 
 The sweeps proposal kept them in process for now (its decision 3). At step 6
 they run the PDK's two programs, compile and then solve, as processes, through
@@ -1083,7 +1263,12 @@ Each step leaves `bazel test //...` and `bazel test //framework_tests/...`
 green, and is one merge request or a few. A step that moves a file that every
 action reads reruns everything once; no step is shaped to avoid that. With
 sessions keyed by content, a step that plans again and writes the same requests
-reruns no simulation: each solver action is a cache hit.
+can rerun no simulation: each solver action is a cache hit where its request's
+bytes are the same and its other inputs, the models, the kernel and its
+environment, keep their bytes and their mapped paths. A step that reruns a
+simulation and gets the same results reruns no reader of them where the results
+keep their paths and the reader's other inputs stay as they were. Each step's
+reruns below say which of those it keeps; its gate shows them.
 
 The order: step 1 waits until arrow_waveforms.md's step 4 has merged, as both
 edit the pool rules and step 1 reruns every simulation once by moving the PDK's
@@ -1097,21 +1282,27 @@ Steps 4 to 6 are written on Arrow's results.
    `SPDX_DIRECTORIES` and LICENSING.md gain `pdks`. `ledare_block` takes `pdks`,
    which every block's call passes, from `blocks/pdks.bzl` here, from a table of
    Ledare's tests' own in a fixture, and from `project_template/` in a new
-   project; `LedareBlockInfo` carries each name's `PdkInfo`, from which a
-   variant, a `ledare_values` and a sweep take theirs. Every loading-time reader
-   of the PDKs' names reads the keys of `pdks`, and `ledare/pdk/pdks.bzl` goes.
-   Every label built from a PDK's name goes: the rules take the PDK's target, or
-   the block's provider, and read `PdkInfo`. What `listing.bzl` holds by PDK,
-   `GUIDELINE_CHECKS`, `GUIDELINE_MATCHING_RULES` and which estimates each PDK
-   has, moves into `PdkInfo` in today's shapes, attributes of `ledare_pdk`.
-   `CHECKS`, which is keyed by no PDK, and the per-check targets stay as they
-   are until step 2. The `pdk_names` aspect reads its label flag. Every program
-   outside tests takes the manifest or its files, and the tests that load a PDK
-   by name take the `testonly` helper
+   project. A target's facts carry each of its names' `PdkInfo`, a block's from
+   its `pdks` and a variant's from its block's facts, and `LedareBlockInfo`
+   forwards them, so that a shared exceptions target still depends on no
+   reader's provider; a shared file is validated by reader and process, and a
+   block holds the process of a `ledare_values` file that it names to its key.
+   Every loading-time reader of the PDKs' names reads the keys of `pdks`, and
+   `ledare/pdk/pdks.bzl` goes. Every label built from a PDK's name goes: the
+   rules take the PDK's target, or the target's facts, and read `PdkInfo`. What
+   `listing.bzl` holds by PDK, `GUIDELINE_CHECKS`, `GUIDELINE_MATCHING_RULES`
+   and which estimates each PDK has, moves into `PdkInfo` in today's shapes,
+   attributes of `ledare_pdk`. `CHECKS`, which is keyed by no PDK, and the
+   per-check targets stay as they are until step 2. The `pdk_names` aspect reads
+   its label flag, makes no action of an empty catalogue, and runs on a
+   populated one in this repository's build and, by default, in
+   `project_template/`'s. Every program outside tests takes the manifest or its
+   files, and the tests that load a PDK by name take the `testonly` helper
    ([How a program finds its PDK's files](#how-a-program-finds-its-pdks-files)).
    Gate M's module passes its block
    `pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"}`. Reruns every action that
-   reads a PDK's file, every simulation among them, once.
+   reads a PDK's file, every simulation among them, once: the models' copies
+   move.
 2. **The PDK's list of checks, and the sign-off by stage.** `ledare_check`,
    `ledare_check_tool`, `ledare_pool` and `ledare_estimate`; each PDK's list,
    with its pools; each toolbox check's configuration from its tool's target;
@@ -1119,64 +1310,81 @@ Steps 4 to 6 are written on Arrow's results.
    groups, JUnit cases and `--test_filter`; the 11 families' per-check targets,
    the electromigration check's answers target, and 10 families' tags and suites
    go; the layout pools declared for every PDK and planning nothing where
-   unlisted; the exceptions' validation, `unfinished`, the tables, the sign-off
-   view, the rules index's validator and a sweep's table read the list; the
-   catalogue and its test go. The toolbox's sign-off checks, with the planners
-   and the readings' program of its pool kinds, move to
+   unlisted, and kept for a sweep that draws no layout; a sweep's entries, each
+   projecting its key's report from the sign-off target ([Sweeps](#sweeps)); the
+   exceptions' validation, `unfinished`, the tables, the sign-off view and the
+   rules index's validator on the sources of
+   [Where each reader's keys come from](#where-each-readers-keys-come-from); the
+   framework's inventories of layouts on `//blocks:lvs_tests`, and the guide's
+   command; the catalogue and its test go. The toolbox's sign-off checks, with
+   the planners and the readings' program of its pool kinds, move to
    `ledare/toolbox/signoff`. A deck's entry runs the DRC package's check by the
    PDK's name, as today, until step 3 gives it the runner with the PDK's
    configuration. Reruns every report of the PDK's checks, whose outputs move
    into the sign-off target, whose figures move from the catalogue into the
    tools' configurations and whose programs move; every planning round of the
    layout pools, whose answers and planners move; the readings, the tables and
-   the views. No simulation: the planning writes the same requests.
+   the views. No simulation, where the planning writes the same requests: the
+   step moves no model, kernel or path of a solver action.
 3. **The layout tools.** The DRC package's runner apart from the PDKs' deck
    configurations; extraction, LVS and fill named by `PdkInfo`, and moved to
    `ledare/toolbox/extraction`, `lvs` and `fill`; `ledare/toolbox/drc`, the
-   alias of the runner and Ledare's DRC logic; the tools' part of `Verification`
-   out of `pdk.proto`; the extraction's result as a typed message, and its
-   readers on it. The fill tool's interface is what
+   alias of the runner and Ledare's DRC logic, DRC's run kept two actions, the
+   decks' run and its adaptation; the tools' part of `Verification` out of
+   `pdk.proto`; the extraction's result as a typed message, and its readers on
+   it. The fill tool's interface is what
    [fill_under_parents.md](done/fill_under_parents.md) builds, which is built
    first. Reruns DRC, LVS, extraction and fill, every reader of an extraction,
-   and the deck compilations; no simulation, as the decks keep their bytes.
+   and the deck compilations. No simulation, where the decks keep their bytes,
+   as the step moves no model, kernel or path of a solver action.
 4. **The ngspice simulator as a package, behind `PdkInfo`.** The deck compiler,
-   the kernel and the models' rules move to `ledare/toolbox/ngspice`, and
-   `Simulation`, the cell devices and the models' copies become its
-   configuration, with the estimates of mismatch and stress;
+   the merge tool, the kernel and the models' rules move to
+   `ledare/toolbox/ngspice`, and `Simulation`, the cell devices and the models'
+   copies become its configuration, with the estimates of mismatch and stress;
    `kernel_closure_test` pins the kernel's new paths. `PdkInfo` names its
    compile program, the deck compiler, and its solve program, the kernel: the
    compile actions run the first, and `sessions_solve`'s template the second,
-   which a round takes from its PDK ([The simulator](#the-simulator)), with a
-   pair of directories for each set of models that the simulator names. No
-   interface changes: the programs are today's. Until step 6, three of Ledare's
-   planners still read the package's configuration or link its compiler: the
-   conditions and the symmetry calibration, for the samples in a session and the
-   length's unit, and sign-off's planners, which compile their decks in their
-   own processes. These depend on the toolbox's ngspice package, not on a PDK's
-   package, which `ledare` uses from tests alone from step 1 on. The test that
-   the framework doesn't depend on the toolbox names the three as its
-   exceptions, and step 6 removes them. The step also mends a known transient
-   error of the solver's wiring, which waits for a change of the solver's rule:
-   in a fresh output base with Build without the Bytes, a pool's "Removing stale
-   results" action and the solver's template expansion both fetch the pool's
-   `requests_<n>` directory, the one directly and the other through the solver
-   target's `requests` link to it; the two downloads write the same files under
-   two names, one fails with `Permission denied`, and Bazel reports a remote
-   cache error and retries, which succeeds and overwrites the failed attempt's
-   execution log. Gate M's downstream run and the Arrow waveforms work saw it on
-   main. The mend is for both to read one artifact, which changes the solver's
-   rule in `ledare/spec/simulation.bzl`. Reruns every simulation once, by the
-   accounts of those who saw the error, for the mend; the compile actions where
-   the compiler's path or its configuration's changes; and no reader of a
-   result, whose bytes don't change.
+   which a round takes from its PDK ([The simulator](#the-simulator)). The two
+   roles of models, ordinary and mismatch, and their paths stay as they are, in
+   the merge's command line, the stage's providers, the solver target and the
+   readers. No interface changes: the programs are today's. Until step 6, three
+   of Ledare's planners still read the package's configuration or link its
+   compiler: the conditions and the symmetry calibration, for the samples in a
+   session and the length's unit, and sign-off's planners, which compile their
+   decks in their own processes. These depend on the toolbox's ngspice package,
+   not on a PDK's package, which `ledare` uses from tests alone from step 1 on.
+   The test that the framework doesn't depend on the toolbox names the three as
+   its exceptions, and step 6 removes them. The step also mends a known
+   transient error of the solver's wiring: in a fresh output base with Build
+   without the Bytes, a pool's "Removing stale results" action and the solver's
+   template expansion both fetch the pool's `requests_<n>` directory, the one
+   directly and the other through the solver target's `requests` link to it; the
+   two downloads write the same files under two names, one fails with
+   `Permission denied`, and Bazel reports a remote cache error and retries,
+   which succeeds and overwrites the failed attempt's execution log. Gate M's
+   downstream run and the Arrow waveforms work saw it on main. The mend is for
+   both to read one artifact; where only the stale results' removal changes its
+   input, to the solver target's link, the solver's action key stays as it was.
+   Reruns every simulation once, as the kernel moves, which changes its path in
+   every solver action's key; the compile and merge actions, whose programs
+   move; and no reader of a result, where the results keep their bytes and their
+   paths and the reader's other inputs stay as they were.
 5. **Detail step 6**, as a section here, on arrow_waveforms.md's results: the
-   session's and the results' formats, with everything that
-   [The simulator](#the-simulator) lists of them and what Arrow's format leaves
-   to them, and how sessions are merged on the plans' data. Reruns nothing.
+   compile program's batch interface, how it is given a stage's simulations and
+   returns their sessions, with how a member's results are found in a session's
+   and how a later round finds an earlier round's sessions; the simulations' and
+   the results' formats, with Ledare's names, units, the read-back's record,
+   seeds and plots that [The simulator](#the-simulator) lists; and the map of
+   model sets that replaces the two fixed roles. What shares a session isn't
+   redesigned: the ngspice simulator's compile program keeps today's grouping.
+   Reruns nothing.
 6. **The simulator's two programs.** Compile and solve behind `PdkInfo`, the
-   solve program writing Ledare's names, units and read-back into the session's
-   directory; the runner and the sign-off checks' pools on them, the in-process
-   callers too, and step 4's three exceptions gone. It waited for
+   compile program grouping a stage's simulations into sessions and the solve
+   program renaming its outputs to Ledare's names by the request's table and
+   writing their units and the read-back into the session's directory; the map
+   of model sets in the merge's, the providers' and the readers' places; the
+   runner and the sign-off checks' pools on them, the in-process callers too,
+   and step 4's three exceptions gone. It waited for
    [measurement_api.md](done/measurement_api.md)'s steps 7 and 8, which have
    since left one deck compiler, so it waits only for steps 4 and 5. Reruns
    every simulation and every reader of a result.
@@ -1188,7 +1396,12 @@ Steps 4 to 6 are written on Arrow's results.
   tables of every block, rendered before and after, are the same.
   `framework_tests/downstream_sweep/check.sh` passes, its block given
   `pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"}` and its sweep's `pdk` still
-  `"gf180mcuD"`.
+  `"gf180mcuD"`. The StrongARM and `strongarm_four_tracks`, which share one
+  exceptions target, build; a fixture's shared file read by two blocks given two
+  PDKs under one name is validated against each one's; and a block that names
+  another process's `ledare_values` file under a key is refused. The `pdk_names`
+  aspect makes no action under the flag's default, and scans Ledare's Python in
+  this repository's build.
 - **After each of steps 2 to 4 and 6,** the rendered tables are the same but for
   what the step says it changes: step 2 drops the lines of hazards that a PDK
   doesn't list, and the estimates' words change with their owner.
@@ -1198,22 +1411,34 @@ Steps 4 to 6 are written on Arrow's results.
     tool reads a pool that it doesn't name is refused at analysis; and a PDK
     that lists no layout pool has pools that make no action;
   - the sign-off test writes a JUnit case for each entry, passed, failed or
-    skipped, judges only the checks that `--test_filter` names, and passes a
-    filter of a key that its PDK doesn't list; `--output_groups=<key>` builds
-    that entry's run alone;
+    skipped, judges only the checks that `--test_filter` names, every check but
+    those of a filter of `-` keys alone, and passes a filter of a key that its
+    PDK doesn't list, saying in its log that it judged none;
+    `--output_groups=<key>` builds that entry's run alone;
+  - a sweep's attribution fixture, with a run that fails under `--keep_going`,
+    records the failure in the entries of its keys alone and the other entries'
+    reports; an entry of a key that the PDK doesn't list reads as such; and the
+    sweeps that draw no layout plan their pools and tabulate their circuit-only
+    checks as before;
+  - `gds_layouts` and `blocks_missing_layout_goldens` find the layouts that they
+    found, through `//blocks:lvs_tests`;
   - every solver action of the step's build is a cache hit;
-  - the step records `bazel query //...`'s count of targets, and a new server's
-    loading and analysis of `//blocks/...`, before and after;
+  - the step records `bazel query //...`'s count of targets by the filters of
+    [A block's targets by PDK](#a-blocks-targets-by-pdk), and a new server's
+    loading and analysis of `//blocks/...`, before and after, in place of this
+    proposal's projections;
   - gate M's module declares a `ledare_pdk` of its own over Ledare's gf180mcuD
     files, with a list that leaves out a check, and its block on it builds and
     passes its sign-off test, with no edit of Ledare's for it.
 - **After step 3,** every deck that the compiler writes of an extracted block
   has the bytes that it had before, so nothing is simulated again for it.
-- **After step 4,** every session's results are the bytes that they were, though
-  every solver action ran again; a fresh output base with Build without the
-  Bytes builds a pool with no remote cache error.
-- **Step 5** is done when its section, the formats and the merging, is reviewed
-  and merged into this proposal.
+- **After step 4,** every session's results are the bytes that they were, at the
+  paths that they had, though every solver action ran again, and no reader of a
+  result ran again; a fresh output base with Build without the Bytes builds a
+  pool with no remote cache error.
+- **Step 5** is done when its section, the compile program's batch interface,
+  the formats and the map of model sets, is reviewed and merged into this
+  proposal.
 - **After step 6,** `pdk.proto` names no tool, and no format of Ledare's holds
   SPICE text. Beside the tables, the step shows the same results for: an
   adaptive check that reaches a late round; a Monte Carlo session that its
@@ -1229,10 +1454,11 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | -- | -- | -- |
 | [decisions.md](../internal/decisions.md), "Ledare's reusable framework logic and tools live in `ledare`; ..." | Adds that a PDK is a package of its own, `pdks/<pdk>`, a target with a provider, which `ledare` uses only from tests; and that the tools that a PDK may use are the toolbox, `ledare/toolbox/<tool>`, which the framework's packages don't depend on | 1, 2 to 4 |
 | [LICENSING.md](../../LICENSING.md) and `SPDX_DIRECTORIES` | `pdks/` is Apache-2.0, as `blocks/` is | 1 |
-| "Ledare's Python names no PDK." | Its rule stands. Its reason, that a new PDK is added by data alone, is replaced: a new PDK is a package, with data and the tools that it names. `ledare/pdk`'s BUILD file holds no PDK's targets, and the aspect reads the names from its label flag | 1 |
+| "Ledare's Python names no PDK." | Its rule stands. Its reason, that a new PDK is added by data alone, is replaced: a new PDK is a package, with data and the tools that it names. `ledare/pdk`'s BUILD file holds no PDK's targets, and the aspect reads the names from its label flag, optional and empty by default, which this repository's and `project_template/`'s `.bazelrc` set | 1 |
 | [pdks_and_tools.md](../internal/decisions/pdks_and_tools.md), "PDK selection per target, not a global flag." | Stands: a block supports the PDKs that its parameter files are keyed by, each a name of its project's table, `pdks` | 1 |
-| [blocks.md](../internal/decisions/blocks.md), "`ledare_block` states a block's loading-time facts, and makes its checks from its target." | A block is given its project's table of PDKs; a variant's come from its block's provider; what a PDK lists is decided at analysis, inside the sign-off's target, and decides no target | 1, 2 |
+| [blocks.md](../internal/decisions/blocks.md), "`ledare_block` states a block's loading-time facts, and makes its checks from its target." | A block is given its project's table of PDKs, whose `PdkInfo` its facts carry; a variant's come from its block's facts; what a PDK lists is decided at analysis, inside the sign-off's target, and decides no target | 1, 2 |
 | blocks.md, "Generated checks have a tag per check and aggregate suites over the real blocks and their variants." | The checks that a PDK lists have no tag or suite of their own: one sign-off test per block and PDK, tagged `ledare_check_signoff`, judges them, and one check across blocks is `--test_filter` on `//blocks:signoff_tests`. The invariants' and the framework's tags and suites stand | 2 |
+| [layout_library.md](../internal/decisions/layout_library.md), "A block's golden test is opt-in via `layout_golden`, ..." | The layouts that must opt in are found through `//blocks:lvs_tests`, not `//blocks:drc_tests` | 2 |
 | "Every PDK answers every hazard of `Signoff`: ..." | Replaced: a PDK lists its checks, and may list one as unimplemented with a reason. The second sentence, on figures that the foundry didn't publish, stands | 2 |
 | [signoff.md](../internal/decisions/signoff.md), "Every check of a layout is a build action that writes its report, whether or not the layout passes, and a test that reads it." | For a PDK's checks: a run of each tool is an action of the block's sign-off target, in an output group of each entry that it answers, and one test reads them all. Ledare's invariants keep a test each | 2 |
 | signoff.md, "A block that lists what a foundry or its use rejects is unfinished: ..." | The PDK's list says which checks' shortfalls mark a block unfinished; an unimplemented check marks none. A shortfall of `postlayout` does on every PDK, as Ledare's invariant | 2 |
@@ -1242,14 +1468,14 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | "A check's accepted shortfalls and opt-outs live in the target's exceptions file; ..." | Stands. The file is validated against its PDK's list, process by process, not `CHECKS` | 2 |
 | [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md), "A pool's stages are declared by the number that its block or its variant states: ..." | Stands. The toolbox's layout pools are declared for every PDK, and plan nothing where the PDK lists none | 2 |
 | "What a PDK doesn't publish, Ledare estimates ..." | The estimates are the PDK package's, targets of its own, and results name them so | 2, 4 |
-| netlists_and_simulation.md, "A solver session is keyed by its request: ..." | The solver target runs the PDK's solve program, with a pair of directories for each set of models that its simulator names | 4 |
+| netlists_and_simulation.md, "A solver session is keyed by its request: ..." | The solver target runs the PDK's solve program, with the two roles of models at step 4, and a pair of directories for each set of models that its simulator names at step 6 | 4, 6 |
 | "A solver action runs the kernel alone, ..." | Runs the PDK's solve program alone, the kernel the ngspice simulator's | 4, 6 |
 | "Stale results are removed from a pool's results' directories by a workaround ..." | The removal and the solver read one artifact of a round's requests | 4 |
 | "Ledare writes the external SPICE that ngspice reads, ..." | The ngspice simulator's. The circuit holds structured devices | 3, 6 |
 | "A simulated series is an Arrow IPC file, ..." | The solve program writes it, its columns named by Ledare's names from the request's table | 6 |
 | "What holds Ledare's estimate of each finger's stress is what ngspice simulated: ..." | The ngspice simulator computes it and writes it into the results; the runner still refuses a round on it and the report keeps it, as a record that Ledare doesn't interpret | 6 |
-| [specs.md](../internal/decisions/specs.md), "The runner plans a spec check as calls on its types' programs: ..." | The deck compilation is the PDK's compile program, of a session, after what shares it is decided | 6 |
-| netlists_and_simulation.md, "Requests that differ only in their testbenches' own sources' DC values ..." | What is merged into a session is decided on the plans' data, not on the decks' lines | 6 |
+| [specs.md](../internal/decisions/specs.md), "The runner plans a spec check as calls on its types' programs: ..." | The deck compilation and the merge are the PDK's compile program, given a stage's simulations and returning their sessions | 6 |
+| netlists_and_simulation.md, "Requests that differ only in their testbenches' own sources' DC values ..." | The PDK's compile program decides what shares a session; this rule becomes the ngspice simulator's, which keeps it | 4, 6 |
 | "Results are reproducible, including mismatch and extraction." | Stands, and becomes part of the simulator's contract, which conformance holds | 6 |
 
 The area entries that these summarize, in
@@ -1268,11 +1494,12 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
   attempt at formats that name no tool, and what a later PDK or tool shows of
   them is fixed then ([The user's decisions](#the-users-decisions), 10). A third
   PDK, which would show them sooner, is [left for later](#left-for-later).
-- **The session merging's redesign.** It moves a decision from the decks' text
-  to the plans' data, and the merge tool's and the runner's code with it. If the
-  merged sessions come out differently, their requests' bytes differ, every
+- **The compile program's batch interface.** Step 6 puts the deck compiler and
+  the merge behind one interface, given a stage's simulations and returning
+  their sessions. The ngspice simulator keeps today's grouping, so the sessions
+  should come out as they do; if its requests' bytes differ all the same, every
   result is simulated again, and the spec reports may move within their solver
-  tolerances.
+  tolerances. Step 6 holds every merged request's bytes to what they were.
 - **`ledare.bzl` is 11,153 lines of macros keyed by a PDK's name.** Steps 1 and
   2 touch most of it. The rendered tables and the layout goldens are what holds
   that nothing moved.
@@ -1286,11 +1513,16 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
 - **Analysis does more.** Each sign-off target dispatches the PDK's entries at
   analysis, where today's targets each make one action. Fewer targets should
   load and analyse faster, but nothing was timed; step 2 measures both.
-- **A sweep's table attributes a failure by its report's target today,** which
-  names the check. With a PDK's checks' runs inside one target, a failed run
-  fails the target, and the reader attributes it by the failed action's outputs
-  in the build's events, which it keys causes by already. Step 2 holds the
-  attribution fixture's records.
+- **A sweep's entries rest on Bazel's completion events of a projection.** Each
+  entry projects its key's report from the sign-off target, and a failed run
+  fails the entries of its keys alone only because Bazel 9.3.3 gives each
+  projection of a target's outputs a completion event of its own under
+  `--keep_going`, which the review showed. A Bazel that changed that would fail
+  every entry of a variant with one run. Step 2's attribution fixture holds it.
+- **The figures here are projections.** The targets that the design removes and
+  adds are counted from today's by name; the caches' reuse assumes that a
+  request's or a result's other inputs and paths stay as they are. Each step's
+  gate measures what it claims.
 - **A PDK's entries' attributes and its textprotos can disagree.** An estimate's
   figures are named in its target's attributes for the extraction and in its
   file for actions. A test of the PDK's package holds the two to each other, as
@@ -1299,9 +1531,6 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
   output base with Build without the Bytes reports a remote cache error and
   retries; the retry succeeds, but overwrites the failed attempt's execution
   log, which a measurement that reads one must allow for.
-- **Links to the sweeps proposal move.** This proposal links `bazel_sweeps.md`,
-  which PR #75 moves to `done/`; whichever merges second updates the other's
-  links.
 
 ## Open questions
 
@@ -1407,6 +1636,22 @@ toolbox lives, were decided on 2026-12-03
   check is not Ledare's to list, and a PDK that thinks a check matters says so,
   as unimplemented.
 
+- **What shares a session decided on the plans' data, before compilation,** as
+  this proposal's first versions had it. It is a redesign of what shares, which
+  would move results within their tolerances and rerun every simulation, for no
+  simulator but ngspice, whose decks' marked regions decide it today. And **no
+  sharing within a stage**, a session for each simulation: every Monte Carlo
+  sample's session and every DC sweep's would run alone, and every result would
+  be simulated again. The user chose the compile program's grouping
+  ([The user's decisions](#the-users-decisions), 18).
+
+- **The `pdk_names` aspect's flag required,** so that every module that uses
+  Ledare names its PDKs to it: Ledare's module wouldn't load without a line of
+  the project's. And **the template's line commented out,** which leaves a new
+  project's Python unchecked until someone turns it on. The user chose a flag
+  that is optional and that the template sets
+  ([The user's decisions](#the-users-decisions), 20).
+
 - **The stress read-back failing the solver action.** The spec report would not
   be written for a session that fails, where today the runner refuses the round
   and the report records what the read-back found.
@@ -1465,7 +1710,7 @@ toolbox lives, were decided on 2026-12-03
 
 ## The user's decisions
 
-All of 2026-11-30, but 9 and 10, of 2026-12-01, and 11 to 17, of 2026-12-03.
+All of 2026-11-30, but 9 and 10, of 2026-12-01, and 11 to 20, of 2026-12-03.
 
 01. **A rule and a provider, not toolchain resolution.** "Maybe just a
     ledare_pdk rule making a PdkInfo is basically all I want/need here."
@@ -1569,3 +1814,27 @@ All of 2026-11-30, but 9 and 10, of 2026-12-01, and 11 to 17, of 2026-12-03.
 17. **The toolbox's pool kinds are declared for every PDK, and those that a PDK
     doesn't list make no action.** "Sgtm, this sounds like something that's
     likely to work and if it breaks in the future we can fix it then."
+
+Of three more points that the orchestrating agent raised, with its
+recommendations, the user said "everything you say here sgtm", and added to
+each:
+
+18. **The PDK's compile program decides which simulations share a session.** It
+    is given a stage's simulations and returns them grouped into sessions. The
+    ngspice simulator's keeps today's grouping, by the decks' marked regions, so
+    step 6 redesigns nothing of what shares; a simulator of another kind may
+    return one simulation per session. "I think this sounds reasonable. Ledare
+    could provide a Rust library under ledare/toolbox with logic to help other
+    PDKs do this also. But for now that seems unnecessary since only ngspice is
+    used, and if we add another simulator (say VACASK) we could handle that then
+    without breaking any API." Not chosen: the decision on the plans' data, and
+    no sharing.
+19. **The results use Ledare's names.** The solve program renames its outputs by
+    a table that the compile program writes into the request, at step 6, which
+    changes the solve program anyway, as this proposal had it.
+20. **The `pdk_names` aspect's flag is optional, and `project_template/` sets
+    it.** Ledare's module loads without it; the template gains a filegroup of
+    its PDKs' descriptors and a `.bazelrc` line, not commented out, that points
+    the flag at it. "Ok. I don't like .bazelrc lines but I don't see a way to do
+    without this so I'll accept it. Even though it is optional I would still
+    have it on by default in the project_template if possible."
