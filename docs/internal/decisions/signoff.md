@@ -7179,6 +7179,36 @@ counts in the Spec line (the fill isn't the spec's); the counts by layout alone
 layout that places no block, or whose blocks' fill gave nothing up, would carry
 a line that says nothing).
 
+**A layout whose fill is mirrored across its middle row has a line of Rules
+after "Fill under the parent's metal", "Fill mirrored across the middle": OK
+where the fill is mirrored across the middle, and Unlisted where it isn't.** The
+fill action runs the top cell's fill mirrored across the axis alone beside its
+mirrored-across-the-middle run (for flagged layouts alone, costing one extra
+generator run only where `across_middle` is true) and writes both counts by fill
+layer (`<layout>_fill_mirrored.binpb`; layout_library.md, "A layout's fill
+action writes its mirrored-across-middle polygon counts ..."). The sign-off
+report action copies it into `SignoffReport.mirrored_fill` only when
+`across_middle` is true (so unflagged layouts' sign-off reports keep identical
+bytes), and `fill_mirrored_line` (ledare/signoff/table/fill.rs,
+`Family::FILL_MIRRORED`, key `"fill_mirrored"`) formats the totals and every
+layer where either run placed squares — for example
+`"72 squares mirrored across the middle, against 78 across the axis alone: 44 on m4 (against 46) and 28 on m5 (against 32)"`,
+or `"0 squares mirrored across the middle, against 0 across the axis alone"`
+when both runs place none — with one item per non-empty layer so a reviewer sees
+immediately if the flag wiped out a layout's fill (as on the OTA on sky130A, 0
+against 18). The sign-off table has five ratings (`OK`, `Not OK`,
+`Not followed`, `Unchecked`, `Unsupported`) and no separate informational
+rating; this line uses `OK` when present, as "Fill under the parent's metal"
+does, because mirroring across the middle is what the layout asked for, no rule
+sets a fill square count, and DRC and extraction check what the layout holds
+after it. *Rejected:* adding a sixth informational rating (touches every table
+heading and introduction for a count line that already matches "Fill under the
+parent's metal"); omitting flagged layouts where both runs place 0 squares (the
+reviewer couldn't tell from the table that the layout had `across_middle` set);
+running the axis-only pass for unflagged layouts (extra generator cost with no
+line to show); listing only layers where the two counts differ (hides unchanged
+fill layers that confirm fill survived).
+
 ## The tap distance
 
 **The tap distance is the furthest point's: each point of a transistor's

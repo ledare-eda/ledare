@@ -323,7 +323,7 @@ class ProgramTest(unittest.TestCase):
         )
         everything = (
             f"usage: signoff report [-h] --cells=<path> {report} "
-            "[--fill_removed=<path>]\n"
+            "[--fill_removed=<path>] [--fill_mirrored=<path>]\n"
             f"       signoff circuit [-h] {report}\n"
             "       signoff cells [-h] --cells=<path> --circuit=<path>\n"
         )
@@ -347,7 +347,8 @@ class ProgramTest(unittest.TestCase):
         report = (
             "usage: signoff report [-h] --cells=<path> --circuit=<path> "
             "(--pdk=<name> | --descriptor=<path>) --answers=<path> "
-            "--report=<path> [--bins=<path>] [--fill_removed=<path>]\n"
+            "--report=<path> [--bins=<path>] [--fill_removed=<path>] "
+            "[--fill_mirrored=<path>]\n"
         )
         main = "usage: signoff [-h] {report,circuit,cells} ...\n"
         for argv, words in (

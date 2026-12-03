@@ -301,3 +301,54 @@ fn a_placements_removed_fill_is_reported_by_its_path_and_none_that_gave_nothing_
     let refused = with_removed_fill(&mut report, b"\xff").expect_err("refused");
     assert_eq!(refused.class, "google.protobuf.message.DecodeError");
 }
+
+#[test]
+fn mirrored_fill_is_reported_only_when_across_middle_is_true() {
+    use fill_mirrored_rust_proto::ledare::fill::{FillMirrored, MirroredLayer};
+    let mut report = SignoffReport::default();
+    let off = FillMirrored::default();
+    with_mirrored_fill(&mut report, &off.encode_to_vec()).expect("reads empty");
+    assert!(report.mirrored_fill.is_empty());
+
+    // across_middle=true with 0 squares in both runs still records one entry.
+    let zero = FillMirrored {
+        across_middle: true,
+        layers: Vec::new(),
+        ..Default::default()
+    };
+    with_mirrored_fill(&mut report, &zero.encode_to_vec()).expect("reads zero");
+    assert_eq!(report.mirrored_fill.len(), 1);
+    assert!(report.mirrored_fill[0].layers.is_empty());
+
+    // across_middle=true with layer counts keeps each layer in order.
+    let mut counted = SignoffReport::default();
+    let on = FillMirrored {
+        across_middle: true,
+        layers: vec![
+            MirroredLayer {
+                layer: "m4".into(),
+                across_middle: 44,
+                across_axis: 46,
+                ..Default::default()
+            },
+            MirroredLayer {
+                layer: "m5".into(),
+                across_middle: 28,
+                across_axis: 32,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    with_mirrored_fill(&mut counted, &on.encode_to_vec()).expect("reads counts");
+    assert_eq!(counted.mirrored_fill.len(), 1);
+    let layers: Vec<(&str, u64, u64)> = counted.mirrored_fill[0]
+        .layers
+        .iter()
+        .map(|l| (l.layer.as_str(), l.across_middle, l.across_axis))
+        .collect();
+    assert_eq!(layers, [("m4", 44, 46), ("m5", 28, 32)]);
+
+    let refused = with_mirrored_fill(&mut counted, b"\xff").expect_err("refused");
+    assert_eq!(refused.class, "google.protobuf.message.DecodeError");
+}

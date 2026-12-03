@@ -118,6 +118,8 @@ enum Family {
   SPEC_HELD = 22;          // `_resistor_size_line`, `_supply_wiring_line`
   FILL_REMOVED = 23;       // `fill_removed_line`, the blocks' fill that
                            // gave way under the layout's metal
+  FILL_MIRRORED = 24;      // `fill_mirrored_line`, fill mirrored across the
+                           // middle row against across the axis alone
 }
 
 message Line {

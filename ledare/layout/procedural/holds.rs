@@ -18,10 +18,10 @@
 //!   against where it passes a row's contacts or stands on a cell's pin,
 //!   so that an order names a cell's pin that only `export` takes, which
 //!   is no node of the graph.
-//! - `top_to_bottom`: `Expanded.top_to_bottom`, the drawing its own image
-//!   top to bottom as a whole, which Stick's expansion sets where a
-//!   diagram's one frame states `mirror_y` without `within`, so that the
-//!   block's fill is mirrored across its middle row too.
+//! - `top_to_bottom`: `Expanded.top_to_bottom`, asking for the block's fill
+//!   to be mirrored across its drawn box's middle row as well as its axis,
+//!   which Stick's expansion sets where a diagram's one frame states
+//!   `mirror_y` without `within`.
 //! - `alike`: the layout's statement `Alike`, gaps between rows held
 //!   equal, which Stick's expansion states of each set of gaps that a
 //!   diagram's symmetry statements keep each other's images, after the
@@ -631,10 +631,11 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
         Ok(handle(&thing, eval.heap()))
     }
 
-    /// States that the drawing is its own image top to bottom as a whole
-    /// (`Expanded.top_to_bottom`), as a diagram's one frame does by
-    /// `mirror_y` without `within`: the drawing marks the cell so, and the
-    /// block's fill is mirrored across its middle row too.
+    /// Asks for the block's fill to be mirrored across its drawn box's middle
+    /// row as well as across its axis (`Expanded.top_to_bottom`, copied to
+    /// `Cell.top_to_bottom`), as a one-frame stick diagram does by `mirror_y`
+    /// without `within`. Suits a drawing that is its own image top to bottom
+    /// or by a half turn; nothing checks the drawing against it.
     fn top_to_bottom<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,

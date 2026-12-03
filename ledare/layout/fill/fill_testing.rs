@@ -26,6 +26,7 @@ use std::process::Command;
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Library as Cells, Placement, cell};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, Package, SymmetryPair, intent, module};
+use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
 use fill_removed_rust_proto::ledare::fill::FillRemoved;
 use gds::{Boundary, Element, ElementKind, Library, Point, Property, Reference, Structure};
 use pdk_rust_proto::ledare::Pdk;
@@ -302,6 +303,21 @@ pub fn filled_with(
     top: &str,
     planned: &BTreeMap<String, Plan>,
 ) -> Result<(Library, FillRemoved), String> {
+    filled_all(drawn, top, planned).map(|(library, removed, _)| (library, removed))
+}
+
+/// `drawn` filled as `filled` fills it, with both what the fill removed of
+/// each placement (fill_removed.proto) and the mirrored-across-middle counts
+/// (fill_mirrored.proto).
+///
+/// # Errors
+///
+/// What the program wrote to stderr where it failed.
+pub fn filled_all(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+) -> Result<(Library, FillRemoved, FillMirrored), String> {
     let at = directory();
     let (cells, package) = stated(drawn, top, planned);
     std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
@@ -316,6 +332,10 @@ pub fn filled_with(
         .arg(format!("--magic={}", runfile("MAGIC").display()))
         .arg(format!("--gds={}", at.join("out.gds").display()))
         .arg(format!("--removed={}", at.join("removed.binpb").display()))
+        .arg(format!(
+            "--mirrored={}",
+            at.join("mirrored.binpb").display()
+        ))
         .output()
         .expect("the fill's program runs");
     if !done.status.success() {
@@ -332,7 +352,11 @@ pub fn filled_with(
         &std::fs::read(at.join("removed.binpb")).expect("what the fill removed"),
     )
     .expect("what the fill removed decodes");
-    Ok((library, removed))
+    let mirrored = FillMirrored::decode_from_slice(
+        &std::fs::read(at.join("mirrored.binpb")).expect("mirrored fill counts"),
+    )
+    .expect("mirrored fill counts decode");
+    Ok((library, removed, mirrored))
 }
 
 /// The cell of `library` named `name` exactly, the one of that name.

@@ -5,15 +5,19 @@
 //! block whose schematic declares mirror images gets fill that is its own image
 //! across its axis, x = 0: the fill of the side left of the axis, mirrored,
 //! over the band that its box spans on both sides, and the generator's own
-//! beyond it; one whose drawing is also its own image top to bottom
-//! (`Plan::across_middle`) gets fill that is its own image across its box's
-//! middle row too. The generator fills that part with the images of the rest
-//! standing beside it, so that its squares, mirrored, keep its spaces from what
-//! stands there, and the images never hide a boundary that a rule measures from
-//! either side: where an image's union with the shapes, or with another image,
-//! takes such a boundary inside it, around which the generator keeps nothing,
-//! the fill blocks the part of that boundary's ring that it misses
-//! (decisions/layout_library.md, "A block carries its own fill, ...").
+//! beyond it; one that asks for the fill to be mirrored across its box's middle
+//! row too (`Plan::across_middle`, from `Cell.top_to_bottom`) gets fill
+//! mirrored into four quadrants (across x = 0 and y = middle/2, so also by a
+//! half turn about the centre), suiting a drawing that is its own image top to
+//! bottom or by a half turn — nothing checks the drawing against the flag. The
+//! generator fills that part with the images of the rest standing beside it, so
+//! that its squares, mirrored, keep its spaces from what stands there (so the
+//! flag can drop squares where the drawing isn't its own image, but can never
+//! put fill on metal), and the images never hide a boundary that a rule
+//! measures from either side: where an image's union with the shapes, or with
+//! another image, takes such a boundary inside it, around which the generator
+//! keeps nothing, the fill blocks the part of that boundary's ring that it
+//! misses (decisions/layout_library.md, "A block carries its own fill, ...").
 //!
 //! The rings are regions of rectangles, as the generator reads only their
 //! region: a boundary's shapes grown by its outside space less them shrunk by
@@ -746,13 +750,22 @@ fn hidden_rings(
                 continue;
             }
             let region = Region::of(rectangles_of(&drawn, cell, key)?);
-            if let Some((points, why, across)) = unsure(&drawn, &region, middle, across_middle) {
+            if let Some((points, why, across, on_middle)) =
+                unsure(&drawn, &region, middle, across_middle)
+            {
+                let asked = if on_middle {
+                    "; the layout asked for its fill to be mirrored across the middle (by a \
+                     `mirror_y` without `within` in a one-frame stick diagram, or \
+                     `top_to_bottom()` in a script)"
+                } else {
+                    ""
+                };
                 return Err(failed(format!(
                     "{cell}'s mirrored fill: a shape on {}/{}, a boundary that a fill rule \
                      measures, {why}, joined to shapes across {across}, which gdstk may cut into \
                      polygons otherwise than at their parts, and the fill doesn't read which it \
-                     mirrored; draw each shape there as a rectangle that reaches past the line, \
-                     one across it or two that overlap past it: {points:?}",
+                     mirrored{asked}; draw each shape there as a rectangle that reaches past the \
+                     line, one across it or two that overlap past it: {points:?}",
                     key.0, key.1
                 )));
             }
@@ -808,8 +821,9 @@ fn hidden_rings(
     Ok(found)
 }
 
-/// A shape's points that `unsure` refuses, why, and across what.
-type Unsure<'a> = (&'a [(i64, i64)], &'static str, &'static str);
+/// A shape's points that `unsure` refuses, why, across what, and whether the
+/// refusal is across the middle row (as opposed to the axis).
+type Unsure<'a> = (&'a [(i64, i64)], &'static str, &'static str, bool);
 
 /// A shape of `drawn`, a boundary's whose shapes cover `region`, that may make
 /// the Python fill's selection of gdstk's polygons other than that of their
@@ -886,18 +900,18 @@ fn unsure<'a>(
         let above = |y: i64| above_row(INVSCALING * y as f64, middle);
         if !right(group.x0.saturating_add(1)) && right(group.x1) {
             match rectangle {
-                None => return Some((points, "which isn't a rectangle", "the axis")),
+                None => return Some((points, "which isn't a rectangle", "the axis", false)),
                 Some(r) if !right(r.x1) => {
-                    return Some((points, "which ends at or left of the axis", "it"));
+                    return Some((points, "which ends at or left of the axis", "it", false));
                 }
                 Some(_) => {}
             }
         }
         if across_middle && !above(group.y0.saturating_add(1)) && above(group.y1) {
             match rectangle {
-                None => return Some((points, "which isn't a rectangle", "the middle row")),
+                None => return Some((points, "which isn't a rectangle", "the middle row", true)),
                 Some(r) if !above(r.y1) => {
-                    return Some((points, "which ends at or below the middle row", "it"));
+                    return Some((points, "which ends at or below the middle row", "it", true));
                 }
                 Some(_) => {}
             }

@@ -2327,12 +2327,14 @@ What follows from the statements:
   its own image under it. A subcell's layout pictures no pair: its cut carries
   one axis, across, which its parent credits with every pair that it owns, so
   each variant refuses a statement there that pairs two rows of capacitors.
-- A `mirror_y` without `within` in a layout of one frame says that the drawing
-  is its own image top to bottom as a whole: the drawn cell is marked so
-  (`Cell.top_to_bottom`), and a block whose schematic declares mirror images
-  gets its fill mirrored across the cell's middle row as well as across its
-  axis. One with `within`, or one of a frame among several, says nothing of the
-  whole.
+- A `mirror_y` without `within` in a layout of one frame asks for the block's
+  fill to be mirrored across the drawn box's middle row as well as across its
+  axis (`Cell.top_to_bottom`), for a block whose schematic declares mirror
+  images: four-quadrant fill (so also invariant under a half turn about the
+  centre). It suits a drawing that is its own image top to bottom or by a half
+  turn; nothing checks the drawn geometry against it (see
+  [layout.md, Fill](layout.md#fill)). One with `within`, or one of a frame among
+  several, asks nothing of the fill.
 
 ### Other statements
 

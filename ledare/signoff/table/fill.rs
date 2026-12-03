@@ -1,19 +1,24 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The line of the blocks' fill that gave way under the layout's metal
-//! (`fill_removed_line`): each placement of a block below the layout's top
-//! cell whose fill gave up squares to the metal that its placers draw over
-//! it, by its way down from the top, with its block's cell and how many
-//! squares of each fill layer it gave up, as the layout's fill action
-//! counted them (ledare/layout/fill/fill_removed.proto) and the sign-off
-//! report carries them (`SignoffReport.removed_fill`;
-//! proposals/done/fill_under_parents.md, "What the results say"). A layout that
-//! places no block, or whose blocks' fill gave nothing up, has no such
-//! line: it is Unlisted, as the gaps held equal are where nothing states
-//! them.
+//! The sign-off table's fill lines:
+//! - `fill_removed_line` ("Fill under the parent's metal"): each placement of a
+//!   block below the layout's top cell whose fill gave up squares to the metal
+//!   that its placers draw over it, by its way down from the top, with its
+//!   block's cell and how many squares of each fill layer it gave up, as the
+//!   layout's fill action counted them (ledare/layout/fill/fill_removed.proto)
+//!   and the sign-off report carries them (`SignoffReport.removed_fill`;
+//!   proposals/done/fill_under_parents.md, "What the results say"). Unlisted
+//!   where no placement gave anything up.
+//! - `fill_mirrored_line` ("Fill mirrored across the middle"): where the
+//!   layout's fill was mirrored across its box's middle row as well as across
+//!   its axis (`Cell.top_to_bottom`), how many fill squares the layout holds
+//!   against how many it would hold mirrored across the axis alone, by fill
+//!   layer (ledare/layout/fill/fill_mirrored.proto,
+//!   `SignoffReport.mirrored_fill`). Unlisted where the fill wasn't mirrored
+//!   across the middle.
 
-use report_rust_proto::ledare::{RemovedFill, SignoffReport};
+use report_rust_proto::ledare::{MirroredFillLayer, RemovedFill, SignoffReport};
 use signoff_table_rust_proto::ledare::signoff::table::{Family, Item, Line, Place, Rating};
 
 use crate::words::{UNLISTED, and, line, note, single};
@@ -106,5 +111,77 @@ pub fn fill_removed_line(report: &SignoffReport) -> Line {
     keyed(Line {
         items,
         ..line(TITLE, BY, vec![note(words)], Rating::OK)
+    })
+}
+
+/// The title of the mirrored-across-middle fill line.
+pub const MIRRORED_TITLE: &str = "Fill mirrored across the middle";
+
+/// What checked the mirrored-across-middle fill line.
+const MIRRORED_BY: &str = "The layout's fill action, which mirrors the fill across the drawn \
+                           box's middle row as well as across its axis (`Cell.top_to_bottom`) and \
+                           counts its polygons against mirroring across the axis alone, by fill \
+                           layer (`<layout>_fill_mirrored.binpb`)";
+
+/// One layer's mirrored-fill words: "44 on m4 (against 46)".
+fn mirrored_layer_words(layer: &MirroredFillLayer) -> String {
+    format!(
+        "{} on {} (against {})",
+        layer.across_middle, layer.layer, layer.across_axis
+    )
+}
+
+/// The line of a layout whose fill was mirrored across its box's middle row
+/// as well as across its axis (`SignoffReport.mirrored_fill`): rated OK
+/// (informational — the table has no separate informational rating, no rule
+/// sets a fill square count, and mirroring across the middle is what the
+/// layout asked for, as with `fill_removed_line`), listing the total and each
+/// fill layer where either run placed squares; Unlisted where the fill wasn't
+/// mirrored across the middle.
+pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
+    let keyed = |made: Line| Line {
+        family: Family::FILL_MIRRORED.into(),
+        key: "fill_mirrored".to_string(),
+        ..made
+    };
+    let Some(mirrored) = report.mirrored_fill.first() else {
+        return keyed(single(MIRRORED_TITLE, "", note(""), UNLISTED));
+    };
+    let total_middle: u64 = mirrored.layers.iter().map(|l| l.across_middle).sum();
+    let total_axis: u64 = mirrored.layers.iter().map(|l| l.across_axis).sum();
+    let items: Vec<Item> = mirrored
+        .layers
+        .iter()
+        .map(|l| Item {
+            item: l.layer.clone(),
+            quantity: "squares".to_string(),
+            value: l.across_middle as f64,
+            unit: "squares".to_string(),
+            detail: format!(
+                "{} across the middle, against {} across the axis alone",
+                squares(l.across_middle),
+                l.across_axis
+            ),
+            ..Item::default()
+        })
+        .collect();
+    let words = if mirrored.layers.is_empty() {
+        format!(
+            "{} mirrored across the middle, against {} across the axis alone",
+            squares(0),
+            0
+        )
+    } else {
+        let counts: Vec<String> = mirrored.layers.iter().map(mirrored_layer_words).collect();
+        format!(
+            "{} mirrored across the middle, against {} across the axis alone: {}",
+            squares(total_middle),
+            total_axis,
+            and(&counts)
+        )
+    };
+    keyed(Line {
+        items,
+        ..line(MIRRORED_TITLE, MIRRORED_BY, vec![note(words)], Rating::OK)
     })
 }

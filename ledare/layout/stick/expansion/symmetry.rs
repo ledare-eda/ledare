@@ -175,13 +175,12 @@ struct Paired {
 /// cell's pin without an image ([`Expander::refuse_idle`]): the front end
 /// gives its points images, so it isn't one that a variant's `when` leaves
 /// with no point, which is accepted; it holds no point that is its own
-/// image; and it doesn't itself mark the drawing its own image top to
-/// bottom for the fill ([`marks_fill`]), as only a `mirror_y` without
-/// `within` in a layout of one frame does: one in a frame among several, or
-/// with `within` beside one that marks it, marks nothing, and is refused as
-/// any other. As the front end refuses a statement that pairs
-/// none in the text (decisions/routing.md, "Everything in a stick diagram
-/// is written out, ...").
+/// image; and it doesn't itself ask for fill mirrored across the middle
+/// ([`marks_fill`]), as only a `mirror_y` without `within` in a layout of one
+/// frame does: one in a frame among several, or with `within` beside one that
+/// marks it, marks nothing, and is refused as any other. As the front end
+/// refuses a statement that pairs none in the text (decisions/routing.md,
+/// "Everything in a stick diagram is written out, ...").
 fn idle(variant: &Variant, s: &Symmetry) -> bool {
     let images = &s.judged.images;
     let own = images.iter().any(|(a, b)| a == b);
@@ -267,12 +266,13 @@ fn pin_words(contact: &str, net: &str) -> String {
     }
 }
 
-/// Whether the variant's drawing is its own image top to bottom as a
-/// whole, which its fill is then too, across the cell's middle row
-/// (expansion.proto's `Expanded.top_to_bottom`): a layout of one frame,
-/// one of whose symmetry statements is a `mirror_y` without `within`. A
-/// layout of several frames is never so, as no statement speaks of all of
-/// them.
+/// Whether the variant asks for its fill to be mirrored across the drawn box's
+/// middle row as well as across its axis (expansion.proto's
+/// `Expanded.top_to_bottom`, copied to `Cell.top_to_bottom`): a layout of one
+/// frame, one of whose symmetry statements is a `mirror_y` without `within`.
+/// A layout of several frames never sets it. Nothing checks the drawn geometry
+/// against the flag; it suits a drawing that is its own image top to bottom or
+/// by a half turn.
 pub(super) fn top_to_bottom(variant: &Variant) -> bool {
     variant
         .frames
@@ -281,10 +281,9 @@ pub(super) fn top_to_bottom(variant: &Variant) -> bool {
         .any(|s| marks_fill(variant, s))
 }
 
-/// Whether statement `s` of `variant` marks the drawing its own image top
-/// to bottom, for the fill ([`top_to_bottom`]): a `mirror_y` without
-/// `within` in a layout of one frame. One with `within`, or in a frame
-/// among several, marks nothing.
+/// Whether statement `s` of `variant` asks for fill mirrored across the middle
+/// row ([`top_to_bottom`]): a `mirror_y` without `within` in a layout of one
+/// frame. One with `within`, or in a frame among several, marks nothing.
 fn marks_fill(variant: &Variant, s: &Symmetry) -> bool {
     variant.frames.len() == 1 && s.kind == SymmetryKind::MirrorY && s.within.is_none()
 }

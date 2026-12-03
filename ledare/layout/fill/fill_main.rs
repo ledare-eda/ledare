@@ -8,11 +8,13 @@
 //!     fill_program --drawn=<path> --cells=<path> --circuit=<path>
 //!         (--pdk=gf180mcuD | --descriptor=<path>) --klayout=<strmrun>
 //!         --magic=<path> --gds=<out.gds> [--removed=<out.binpb>]
-//!         [--workdir=<path>]
+//!         [--mirrored=<out.binpb>] [--workdir=<path>]
 //!
 //! `--removed` is where it writes what each placement of a block's fill left
-//! out (fill_removed.proto), in binary, as the action gives it; a sweep,
-//! which reads none, gives none.
+//! out (fill_removed.proto), in binary, as the action gives it; `--mirrored`
+//! is where it writes the polygon counts of a layout whose fill is mirrored
+//! across the middle row against across its axis alone (fill_mirrored.proto);
+//! a sweep, which reads neither, gives neither.
 //!
 //! The PDK's descriptor is the file `--descriptor`, as a sweep gives the
 //! one that it holds, or `--pdk`'s in the runfiles,
@@ -50,7 +52,7 @@ fn arguments(
     given: impl IntoIterator<Item = OsString>,
 ) -> Result<BTreeMap<String, OsString>, String> {
     let names = ["drawn", "cells", "circuit", "klayout", "magic", "gds"];
-    let optional = ["pdk", "descriptor", "workdir", "removed"];
+    let optional = ["pdk", "descriptor", "workdir", "removed", "mirrored"];
     let mut found = BTreeMap::new();
     for argument in given {
         let bytes = argument.as_bytes();
@@ -191,6 +193,7 @@ fn run() -> Result<(), Stop> {
         &tools,
         &planned,
         &places,
+        given.contains_key("mirrored"),
     );
     let write = |given: &OsStr, bytes: &[u8]| {
         let out = eda::absolute(Path::new(given));
@@ -198,10 +201,15 @@ fn run() -> Result<(), Stop> {
             .map_err(|error| Stop::Other(format!("{}: {error}", out.display())))
     };
     let outcome = match filled {
-        Ok(done) => write(&given["gds"], &done.gds).and_then(|()| match given.get("removed") {
-            Some(path) => write(path, &done.removed.encode_to_vec()),
-            None => Ok(()),
-        }),
+        Ok(done) => write(&given["gds"], &done.gds)
+            .and_then(|()| match given.get("removed") {
+                Some(path) => write(path, &done.removed.encode_to_vec()),
+                None => Ok(()),
+            })
+            .and_then(|()| match given.get("mirrored") {
+                Some(path) => write(path, &done.mirrored.encode_to_vec()),
+                None => Ok(()),
+            }),
         Err(Failure::Fill(error)) => {
             for log in logs(&workdir).into_iter().filter(|_| !kept) {
                 let text =
@@ -274,13 +282,14 @@ mod tests {
         let mut both = refs.clone();
         both.push(b"--descriptor=d.binpb");
         assert_eq!(given(&both), refused);
-        // Where the action writes what the fill removed, as given.
+        // Where the action writes what the fill removed and the mirrored counts, as given.
         let mut removed = refs.clone();
         removed.push(b"--removed=r.binpb");
-        assert_eq!(
-            given(&removed).expect("read")["removed"].as_bytes(),
-            b"r.binpb"
-        );
+        removed.push(b"--mirrored=m.binpb");
+        let with_records = given(&removed).expect("read");
+        assert_eq!(with_records["removed"].as_bytes(), b"r.binpb");
+        assert_eq!(with_records["mirrored"].as_bytes(), b"m.binpb");
         assert!(!found.contains_key("removed"));
+        assert!(!found.contains_key("mirrored"));
     }
 }

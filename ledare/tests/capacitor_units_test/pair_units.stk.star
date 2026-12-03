@@ -14,7 +14,9 @@ both PDKs.
   symmetric columns (`bn` outer-left and inner-right; `bp` inner-left and
   outer-right) joined by symmetric pairs of top and bottom bridges (`mirror_x`
   for the channels and columns, `mirror_y` for the channel heights, and
-  `half_turn` for the bridges).
+  `half_turn` for the bridges). Calls `top_to_bottom()` to mirror the fill
+  into four quadrants (so also by a half turn about the centre, suiting the
+  half-turn bridges and balancing `bn`/`bp` fill coupling on sky130A).
 """
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
@@ -416,6 +418,10 @@ def layout():
     place_rows(rows)
 
     if has_lower:
+        # Ask for four-quadrant fill (across both x = 0 and the cell's middle
+        # row, hence also invariant under a half turn), suiting the half-turn
+        # bridges and keeping sky130A `bn`/`bp` fill coupling symmetric.
+        top_to_bottom()
         _route_centroid()
     else:
         _route_single()

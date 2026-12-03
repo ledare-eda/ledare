@@ -39,7 +39,9 @@
 //! polygons, its labels' positions and what it places, an array's of its
 //! cell's box at its corners (`bounding_box`). What each placement's fill
 //! left out, by fill layer, is the fill's data beside the GDS
-//! (fill_removed.proto).
+//! (fill_removed.proto); and where the top cell's fill is mirrored across its
+//! middle row, its polygon counts against mirroring across the axis alone are
+//! written beside it too (fill_mirrored.proto).
 //!
 //! What the fill doesn't read as gdstk did, it refuses, each in its own
 //! words, none of which a layout that Ledare draws reaches: a drawn GDS of
@@ -60,6 +62,7 @@ use std::path::{Path, PathBuf};
 
 use cell_rust_proto::ledare::{Cell, Geometry, Library as Cells, cell};
 use circuit_rust_proto::ledare::{Package, module};
+use fill_mirrored_rust_proto::ledare::fill::{FillMirrored, MirroredLayer};
 use fill_removed_rust_proto::ledare::fill::{FillRemoved, LayerCount, PlacedFill};
 use gds::{
     Boundary, Element, ElementKind, Library, Point, Real, Reference, Structure, Text, Transform,
@@ -107,7 +110,8 @@ pub struct Tools {
 }
 
 /// How a block's cell is filled: whether its fill is mirrored across its
-/// axis, and across its middle row too.
+/// axis, and across its middle row too (four quadrants, as `Cell.top_to_bottom`
+/// asks for, without checking the drawing against it).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
     pub mirrored: bool,
@@ -260,12 +264,15 @@ pub struct Places {
     pub runfiles: Vec<(OsString, OsString)>,
 }
 
-/// A filled layout: the file's bytes, and what each placement of a block's
-/// fill left out (fill_removed.proto).
+/// A filled layout: the file's bytes, what each placement of a block's
+/// fill left out (fill_removed.proto), and, where asked (`count_mirrored`)
+/// and the top cell's fill was mirrored across the middle, its polygon counts
+/// against mirroring across the axis alone (fill_mirrored.proto).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Filled {
     pub gds: Vec<u8>,
     pub removed: FillRemoved,
+    pub mirrored: FillMirrored,
 }
 
 /// `drawn`, a block's GDS as its layout drew it, of the file `name`, with
@@ -273,7 +280,11 @@ pub struct Filled {
 /// it places bottom up and then its top cell, each placement of a block
 /// pruned under the metal that its placers draw over it (pruned.rs), in the
 /// hierarchy that the module's documentation describes, and the marks that
-/// are stripped taken off every fill cell but the top's.
+/// are stripped taken off every fill cell but the top's. Where
+/// `count_mirrored` is true and the top cell's plan sets `across_middle`,
+/// also runs the generator for the top cell mirrored across its axis alone so
+/// `Filled.mirrored` records both counts by fill layer; leaves the GDS
+/// untouched.
 pub fn fill(
     drawn: &[u8],
     name: &str,
@@ -281,6 +292,7 @@ pub fn fill(
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
+    count_mirrored: bool,
 ) -> Result<Filled, Failure> {
     let spec: &Fill = &pdk.verification.fill;
     if klayout(spec).is_none() && magic(spec).is_none() {
@@ -317,6 +329,8 @@ pub fn fill(
     let mut own: BTreeMap<String, BTreeSet<Key>> = BTreeMap::new();
     let mut over: Vec<Vec<Vec<Key>>> = vec![Vec::new(); ways.len()];
     let mut seen: BTreeMap<(String, Vec<Key>), BTreeSet<Key>> = BTreeMap::new();
+    let mut mirrored = FillMirrored::default();
+    let top_index = order.len() - 1;
     for (k, cell) in order.iter().enumerate() {
         let plan = planned.get(cell).cloned().unwrap_or_default();
         let mut holder = Structure {
@@ -326,6 +340,10 @@ pub fn fill(
             elements: Vec::new(),
         };
         let mut filled = BTreeSet::new();
+        let measure_mirrored = k == top_index && plan.across_middle && count_mirrored;
+        if measure_mirrored {
+            mirrored.across_middle = true;
+        }
         if let Some(found) = bounding_box(&library, cell)? {
             let run = Run {
                 cell,
@@ -339,6 +357,34 @@ pub fn fill(
                 over: &[],
             };
             filled = run.filled(&library, &places.workdir.join(k.to_string()))?;
+            if measure_mirrored {
+                let axis_plan = Plan {
+                    mirrored: plan.mirrored,
+                    across_middle: false,
+                };
+                let axis_run = Run {
+                    plan: &axis_plan,
+                    ..run
+                };
+                let axis_filled =
+                    axis_run.filled(&library, &places.workdir.join(format!("{k}-axis")))?;
+                for layer in &spec.layers {
+                    let on = (gds_layer(layer.gds.layer)?, gds_layer(layer.gds.datatype)?);
+                    let count = |squares: &BTreeSet<Key>| {
+                        (squares.iter()).filter(|(l, d, _)| (*l, *d) == on).count() as u64
+                    };
+                    let across_middle = count(&filled);
+                    let across_axis = count(&axis_filled);
+                    if across_middle > 0 || across_axis > 0 {
+                        mirrored.layers.push(MirroredLayer {
+                            layer: layer.layer.clone(),
+                            across_middle,
+                            across_axis,
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
             // The cell's fill with each view of its placers' metal, which the
             // generator sees with the same input as its own run, before its
             // own fill is placed in it.
@@ -501,6 +547,7 @@ pub fn fill(
             .write()
             .map_err(|error| failed(format!("{name}: {error}")))?,
         removed,
+        mirrored,
     })
 }
 

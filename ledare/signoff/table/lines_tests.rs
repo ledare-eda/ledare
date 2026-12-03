@@ -179,6 +179,7 @@ fn a_blocks_lines_in_order() {
             Family::DECK,
             Family::GAPS_ALIKE,
             Family::FILL_REMOVED,
+            Family::FILL_MIRRORED,
             Family::G13,
             Family::ROWS,
             Family::SIGNOFF,

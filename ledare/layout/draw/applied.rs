@@ -507,8 +507,8 @@ pub fn said(
 }
 
 /// What the expansion says of the drawn cell beside its graph (as the Python
-/// drawing's `mark` did): a drawing that is its own image top to bottom marks the cell
-/// so.
+/// drawing's `mark` did): copies the fill-mirroring flag (`top_to_bottom`) to
+/// the cell when requested.
 fn mark(drawing: &mut Drawing, expanded: &Expanded) {
     if expanded.top_to_bottom {
         drawing.cell.top_to_bottom = true;

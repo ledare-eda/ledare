@@ -257,8 +257,9 @@ pub(crate) struct Recorder {
     /// The terminals that `export` passed through, by their index among
     /// the routing's things, which the checks after the run take as met.
     pub exported: BTreeSet<usize>,
-    /// The call of `top_to_bottom`, where the script states that its
-    /// drawing is its own image top to bottom (`Expanded.top_to_bottom`).
+    /// The call of `top_to_bottom`, where the script asks for its fill to be
+    /// mirrored across the drawn box's middle row as well as across its axis
+    /// (`Expanded.top_to_bottom`).
     pub top_to_bottom: Option<Place>,
     /// The net of each `export`, of a segment or of a cell's pin, at its
     /// call, in their order: a subcell's pins, which its cut's check holds

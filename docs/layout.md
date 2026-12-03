@@ -1788,10 +1788,24 @@ of its neighbours; and the box then gets the PDK's marks, which keep a parent's
 fill and a chip's off it (SkyWater's waffle drops; GF180MCU's `Metal1_BLK` to
 `MetalT_BLK`, `PR_bndry` and two blockages of its diffusion and poly fill,
 `COMP_BLK` and `Poly2_BLK`). A block whose schematic declares mirror images gets
-fill that is its own image across its axis, and across its middle row too where
-its stick diagram is its own image top to bottom as a whole (`mirror_y` without
-`within`, of a diagram's one frame). The render (`<block>_<pdk>_render`) hides
-the marks.
+fill that is its own image across its axis, x = 0. Where the layout also asks
+for fill mirrored across the middle (`Cell.top_to_bottom`: a `mirror_y` without
+`within` in a one-frame stick diagram, or `top_to_bottom()` in a procedural
+layout), the fill is mirrored into four quadrants about x = 0 and the drawn
+box's middle row, so it is invariant under a half turn about the centre too.
+That suits a drawing that is its own image top to bottom or by a half turn (for
+example, a bank whose crossing tracks are half-turn images). Nothing checks the
+drawn geometry against the flag: mirroring keeps fill off the union of real
+shapes and their images, so a stray flag cannot put fill on metal, but where the
+drawing is neither kind of image it can drop fill squares (down to none on a
+small top-to-bottom asymmetric block) and causes the fill action to refuse a
+well or oxide boundary that crosses the middle unevenly. When the fill is
+mirrored across the middle, the fill action also counts the polygons the layout
+would hold mirrored across its axis alone and writes both by fill layer beside
+the GDS (`<block>_<pdk>_fill_mirrored.binpb`, the `fill_mirrored` output group
+of `<block>_<pdk>_layout`), and the sign-off table lists them in its line "Fill
+mirrored across the middle" (a layout whose fill isn't mirrored across the
+middle has no such line). The render (`<block>_<pdk>_render`) hides the marks.
 
 A parent fills its blocks first, as each fills itself, and then its own area
 around them. It routes over a block on any of `m1` to `m5`, the metals that

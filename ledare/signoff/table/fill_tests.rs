@@ -79,3 +79,104 @@ fn each_placement_that_gave_squares_up_is_listed_by_its_path_and_layers() {
         ["7 squares of unit", "1 square of unit", "1 square of leaf"]
     );
 }
+
+#[test]
+fn a_layout_not_mirrored_across_the_middle_has_no_mirrored_fill_line() {
+    let line = fill_mirrored_line(&SignoffReport::default());
+    assert_eq!(line.rating.as_known(), Some(UNLISTED));
+    assert_eq!(line.family.as_known(), Some(Family::FILL_MIRRORED));
+    assert_eq!(line.key, "fill_mirrored");
+}
+
+#[test]
+fn mirrored_fill_with_zero_squares_in_both_runs_is_still_listed() {
+    use report_rust_proto::ledare::MirroredFill;
+    let report = SignoffReport {
+        mirrored_fill: vec![MirroredFill::default()],
+        ..Default::default()
+    };
+    let line = fill_mirrored_line(&report);
+    assert_eq!(line.rating.as_known(), Some(Rating::OK));
+    assert_eq!(line.check, MIRRORED_TITLE);
+    assert_eq!(
+        line.result,
+        "0 squares mirrored across the middle, against 0 across the axis alone"
+    );
+    assert!(line.items.is_empty());
+}
+
+#[test]
+fn mirrored_fill_lists_each_layer_against_across_the_axis_alone() {
+    use report_rust_proto::ledare::{MirroredFill, MirroredFillLayer};
+    let layer = |name: &str, across_middle: u64, across_axis: u64| MirroredFillLayer {
+        layer: name.into(),
+        across_middle,
+        across_axis,
+        ..Default::default()
+    };
+    let report = SignoffReport {
+        mirrored_fill: vec![MirroredFill {
+            layers: vec![layer("m4", 0, 14), layer("m5", 0, 4)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let line = fill_mirrored_line(&report);
+    assert_eq!(line.rating.as_known(), Some(Rating::OK));
+    assert_eq!(
+        line.result,
+        "0 squares mirrored across the middle, against 18 across the axis alone: 0 on m4 (against \
+         14) and 0 on m5 (against 4)"
+    );
+    let items: Vec<(&str, &str, f64, &str, &str)> = line
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.item.as_str(),
+                i.quantity.as_str(),
+                i.value,
+                i.unit.as_str(),
+                i.detail.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        items,
+        [
+            (
+                "m4",
+                "squares",
+                0.0,
+                "squares",
+                "0 squares across the middle, against 14 across the axis alone"
+            ),
+            (
+                "m5",
+                "squares",
+                0.0,
+                "squares",
+                "0 squares across the middle, against 4 across the axis alone"
+            ),
+        ]
+    );
+    assert!(line.items.iter().all(|i| !i.over && i.places.is_empty()));
+
+    // Singular "1 square" when total or a layer holds 1.
+    let single_report = SignoffReport {
+        mirrored_fill: vec![MirroredFill {
+            layers: vec![layer("m4", 1, 2)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let single_line = fill_mirrored_line(&single_report);
+    assert_eq!(
+        single_line.result,
+        "1 square mirrored across the middle, against 2 across the axis alone: 1 on m4 (against 2)"
+    );
+    assert_eq!(
+        single_line.items[0].detail,
+        "1 square across the middle, against 2 across the axis alone"
+    );
+}

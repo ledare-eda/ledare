@@ -5,8 +5,8 @@
 //! generator, run as the layout's fill action runs it (fill_testing.rs): a
 //! block's fill stands inside its ring and gets the PDK's marks over its
 //! box; a mirrored fill is its own
-//! image across the axis, and across the middle row too where the drawing is
-//! its own image top to bottom; a mirrored fill keeps each boundary that it
+//! image across the axis, and across the middle row too where the layout asks
+//! for it (`Cell.top_to_bottom`); a mirrored fill keeps each boundary that it
 //! measures from either side (`FillLayer.boundaries`) where the boundary's
 //! image would hide it, and fills as before where the drawing is its own
 //! image, in two shapes or one; a parent's fill keeps out of the blocks
@@ -23,7 +23,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fill_testing::{
-    Box4, Drawn, Plan, Rect, descriptor, filled, gds_layer as layer, holder, nm, nm_box, polygons,
+    Box4, Drawn, Plan, Rect, descriptor, filled, filled_all, gds_layer as layer, holder, nm,
+    nm_box, polygons,
 };
 use pdk_rust_proto::ledare::{FillBoundary, Pdk};
 
@@ -174,18 +175,21 @@ fn inside_its_ring_and_marked() {
 fn mirrored() {
     // The fill is its own image across the axis, and none of it stands on
     // LEFT's image; across the middle row too where the plan says, none of
-    // it on LOW's image either.
+    // it on LOW's image either, and `--mirrored` records the polygon counts
+    // against mirroring across the axis alone.
     let pdk = descriptor();
     let spec = &pdk.verification.fill;
+    let mut by_plan = Vec::new();
     for across_middle in [false, true] {
         let plan = Plan {
             mirrored: true,
             across_middle,
         };
-        let found = squares(
-            &pdk,
-            &filled_alone(block(&pdk, "blk", BOX), plan).expect("filled"),
-        );
+        let mut planned = BTreeMap::new();
+        planned.insert("blk".to_string(), plan);
+        let (library, _, mirrored) =
+            filled_all(&[block(&pdk, "blk", BOX)], "blk", &planned).expect("filled");
+        let found = squares(&pdk, &polygons(holder(&library, "blk")));
         assert!(!found.is_empty(), "across the middle: {across_middle}");
         let across_axis: BTreeSet<Key> = found.iter().map(|&k| image(k, true, false)).collect();
         assert_eq!(across_axis, found, "across the middle: {across_middle}");
@@ -218,7 +222,34 @@ fn mirrored() {
                 );
             }
         }
+        by_plan.push((found, mirrored));
     }
+    let (axis_squares, axis_record) = &by_plan[0];
+    assert!(!axis_record.across_middle && axis_record.layers.is_empty());
+    let (mid_squares, mid_record) = &by_plan[1];
+    assert!(mid_record.across_middle);
+    let expected: Vec<(&str, u64, u64)> = spec
+        .layers
+        .iter()
+        .filter_map(|f| {
+            let on = (f.gds.layer as u16, f.gds.datatype as u16);
+            let m = mid_squares
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            let a = axis_squares
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            (m > 0 || a > 0).then_some((f.layer.as_str(), m, a))
+        })
+        .collect();
+    let recorded: Vec<(&str, u64, u64)> = mid_record
+        .layers
+        .iter()
+        .map(|l| (l.layer.as_str(), l.across_middle, l.across_axis))
+        .collect();
+    assert_eq!(recorded, expected);
 }
 
 #[test]
@@ -389,6 +420,16 @@ fn a_compound_boundary() {
             assert!(
                 words.contains(refusal),
                 "{what}: refused in the words {words:?}"
+            );
+            assert_eq!(
+                words.contains("`mirror_y` without `within`"),
+                *across_middle,
+                "{what}: middle-row hint mismatch in {words:?}"
+            );
+            assert_eq!(
+                words.contains("`top_to_bottom()`"),
+                *across_middle,
+                "{what}: top_to_bottom hint mismatch in {words:?}"
             );
             assert!(
                 (kept.iter())
