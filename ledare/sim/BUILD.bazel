@@ -178,7 +178,8 @@ rust_test(
 # The operating point that every simulation keeps, read for the tools that
 # show it (the spec views' Schematic tab): its plot, its device listing and a
 # noise analysis's totals (op_point.rs; docs/simulations.md, "What every
-# simulation keeps of its operating point"). Never the kernel's.
+# simulation keeps of its operating point"), each plot of its Arrow file.
+# Never the kernel's.
 rust_library(
     name = "op_point",
     srcs = [
@@ -187,7 +188,7 @@ rust_library(
     ],
     crate_name = "op_point",
     edition = RUST_EDITION,
-    deps = [":raw_plot"],
+    deps = ["//ledare/sim/waveforms:reader"],
 )
 
 # A session's real outputs of the operating point, of the OTA's noise
@@ -211,6 +212,7 @@ rust_test(
     compile_data = [":op_point_testdata"],
     crate = ":op_point",
     edition = RUST_EDITION,
+    deps = [":session_testing_rust"],
 )
 
 # Prints a raw file's values, for raw_plot_test.
@@ -229,6 +231,46 @@ py_library(
     testonly = True,
     srcs = ["raw_testing.py"],
     deps = ["@pypi//numpy"],
+)
+
+# Sessions' results for the tests, against ngspice's own raw plots
+# (session_testing.py): a request's outputs as ngspice wrote them, replayed
+# through the kernel into a session's files; a session's plot as the reader
+# reads it; and a session's files of outputs that a test makes.
+py_library(
+    name = "session_testing",
+    testonly = True,
+    srcs = ["session_testing.py"],
+    data = [
+        "//ledare/sim/waveforms:waveforms_dump",
+        "//ledare/sim/waveforms:waveforms_from_raw",
+        "//third_party/ngspice",
+    ],
+    deps = [
+        ":kernel_lib",
+        ":raw_testing",
+        ":session_py_pb2",
+        "//ledare:runfiles",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Sessions' results for the Rust tests of their readers, written as the
+# kernel writes them of outputs that a test makes (session_testing.rs).
+rust_library(
+    name = "session_testing_rust",
+    testonly = True,
+    srcs = ["session_testing.rs"],
+    crate_name = "session_testing",
+    edition = RUST_EDITION,
+    deps = [
+        ":raw_plot",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/sim/waveforms:writer",
+        "@crates//:buffa",
+    ],
 )
 
 # raw_plot and the tests' own reader read ngspice's own plots alike, value

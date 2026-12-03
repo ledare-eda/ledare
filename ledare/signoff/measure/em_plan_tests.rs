@@ -735,19 +735,12 @@ fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
     for (digest, request) in &stage.requests {
         let path = scratch.0.join(format!("{digest}.request.binpb"));
         std::fs::write(&path, request).expect("the request");
-        let output = std::process::Command::new(runfile_path("KERNEL"))
-            .arg(format!("--request={}", path.display()))
-            .arg(format!(
-                "--output={}",
-                results.join(format!("{digest}.binpb")).display()
-            ))
-            .arg(format!(
-                "--model-root={}",
-                runfile_path("GF180MCUD_MODELS").display()
-            ))
-            .arg("--timeout-s=600")
-            .output()
-            .expect("the kernel");
+        let output = session_testing::simulate(
+            &runfile_path("KERNEL"),
+            &path,
+            &results.join(digest),
+            &runfile_path("GF180MCUD_MODELS"),
+        );
         assert!(
             output.status.success(),
             "the kernel of {digest}: {}: {}",

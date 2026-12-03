@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
@@ -18,14 +18,15 @@ use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
     CombinedSession, Preparation, PreparedSession, StressedModule, StressedSession, WorkflowState,
 };
-use session_buffa_proto::ledare::sim::{Output, SessionRequest, SessionResult, Waveform};
+use session_buffa_proto::ledare::sim::{Output, SessionRequest};
+use session_testing::write_session;
 use sha2::{Digest, Sha256};
 use spec_format::{FileDescriptorSet, MeasurementType};
 
 use crate::compile;
 use crate::lookup::{StagePlans, fixture_view};
 use crate::protocol::{self, request::Call, response::Outcome};
-use crate::results::{Results, Unread, member_result};
+use crate::results::{Results, Unread};
 use crate::rounds::{EXCEEDED, First, advances, collected, extractions, gathered};
 
 fn kind(name: &str, search: bool) -> MeasurementType {
@@ -350,20 +351,14 @@ fn results(name: &str, plan: &Preparation) -> (PathBuf, Results) {
         .flat_map(|i| &i.sessions)
         .enumerate()
     {
-        let result = SessionResult {
-            request_digest: session.digest.clone(),
-            waveforms: vec![Waveform {
-                name: format!("{}_0.raw", session.seed),
-                raw: op_raw(1.5 + 0.25 * index as f64, -1e-3),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        std::fs::write(
-            directory.join(format!("{}.binpb", session.digest)),
-            result.encode_to_vec(),
-        )
-        .expect("a result");
+        write_session(
+            &directory.join(&session.digest),
+            &session.digest,
+            &[(
+                &format!("{}_0.raw", session.seed),
+                &op_raw(1.5 + 0.25 * index as f64, -1e-3),
+            )],
+        );
     }
     let found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
     (directory, found)
@@ -625,35 +620,26 @@ fn complete(name: &str) -> (First, StagePlans, Preparation, PathBuf) {
 /// that deals mismatch has a result of each under its one digest, each in
 /// its models' directory; read with the PDK's models, then the copy's, then
 /// the PDK's again through one `Results`, each read is its own models'
-/// result, kept (`result`) or not (`result_uncached`).
+/// result.
 #[test]
 fn one_digest_is_read_of_each_models() {
     let directory =
         std::env::temp_dir().join(format!("rounds_tests_both_models_{}", std::process::id()));
     let (plain, dealt) = (directory.join("plain"), directory.join("dealt"));
-    for (place, raw) in [(&plain, b"plain"), (&dealt, b"dealt")] {
-        std::fs::create_dir_all(place).expect("a directory");
-        let result = SessionResult {
-            request_digest: "d".to_string(),
-            waveforms: vec![Waveform {
-                name: "0_0.raw".to_string(),
-                raw: raw.to_vec(),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        std::fs::write(place.join("d.binpb"), result.encode_to_vec()).expect("a result");
+    for (place, text) in [(&plain, b"plain"), (&dealt, b"dealt")] {
+        write_session(&place.join("d"), "d", &[("0_0.show", text)]);
     }
-    let raw =
-        |found: Result<SessionResult, Unread>| found.expect("a result").waveforms[0].raw.clone();
-    let mut found = Results::new(vec![plain.clone()], vec![dealt.clone()], &[]);
-    assert_eq!(raw(found.result("d", false)), b"plain");
-    assert_eq!(raw(found.result("d", true)), b"dealt");
-    assert_eq!(raw(found.result("d", false)), b"plain");
-    let mut found = Results::new(vec![plain], vec![dealt], &[]);
-    assert_eq!(raw(found.result_uncached("d", false)), b"plain");
-    assert_eq!(raw(found.result_uncached("d", true)), b"dealt");
-    assert_eq!(raw(found.result_uncached("d", false)), b"plain");
+    let text = |found: Result<crate::results::SessionFiles, Unread>| {
+        found
+            .expect("a result")
+            .text("0_0.show")
+            .expect("its text")
+            .to_vec()
+    };
+    let found = Results::new(vec![plain.clone()], vec![dealt.clone()], &[]);
+    assert_eq!(text(found.result("d", false)), b"plain");
+    assert_eq!(text(found.result("d", true)), b"dealt");
+    assert_eq!(text(found.result("d", false)), b"plain");
     std::fs::remove_dir_all(directory).expect("removed");
 }
 
@@ -662,10 +648,10 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     // A directory where the probes' result is, which no data puts there.
     let (first, plans, plan, directory) = complete("unread");
     let digest = plan.invocations[0].sessions[0].digest.clone();
-    let path = directory.join(format!("{digest}.binpb"));
+    let path = directory.join(&digest).join("session.binpb");
     std::fs::remove_file(&path).expect("removed");
     std::fs::create_dir(&path).expect("a directory in its place");
-    let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+    let found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
     assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
     let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
     let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
@@ -680,7 +666,7 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     // don't hold, as root, it reads.
     let (first, plans, plan, directory) = complete("unreadable");
     let digest = plan.invocations[1].sessions[0].digest.clone();
-    let path = directory.join(format!("{digest}.binpb"));
+    let path = directory.join(&digest).join("session.binpb");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("its mode");
     if std::fs::read(&path).is_err() {
         let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
@@ -697,39 +683,39 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
 
 #[test]
 fn a_member_reads_its_own_of_its_sessions_outputs() {
-    let session = SessionResult {
-        request_digest: "s".to_string(),
-        waveforms: ["m0_0_0.raw", "m1_0_0.raw", "stress_3.show", "other"]
-            .map(|name| Waveform {
-                name: name.to_string(),
-                raw: name.as_bytes().to_vec(),
-                ..Default::default()
-            })
-            .to_vec(),
-        ..Default::default()
-    };
-    let own = member_result(&session, 1, "b", &["stress_3.show".to_string()]);
-    assert_eq!(own.request_digest, "b");
-    let names: Vec<&str> = own.waveforms.iter().map(|w| w.name.as_str()).collect();
-    assert_eq!(names, ["0_0.raw", "stress_3.show"]);
-    assert_eq!(own.waveforms[0].raw, b"m1_0_0.raw");
-    // Read through a combined session's file.
+    // Read through a combined session's files.
     let directory =
         std::env::temp_dir().join(format!("rounds_tests_member_{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory");
-    std::fs::write(
-        Path::new(&directory).join("s.binpb"),
-        session.encode_to_vec(),
-    )
-    .expect("written");
+    let (first, second) = (op_raw(1.0, -1e-3), op_raw(2.0, -2e-3));
+    write_session(
+        &directory.join("s"),
+        "s",
+        &[
+            ("m0_0_0.raw", &first),
+            ("m1_0_0.raw", &second),
+            ("stress_3.show", b"stress_3.show"),
+            ("other", b"other"),
+        ],
+    );
     let combined = CombinedSession {
         digest: "s".to_string(),
         members: vec!["a".to_string(), "b".to_string()],
         shared_outputs: vec!["stress_3.show".to_string()],
         ..Default::default()
     };
-    let mut found = Results::new(vec![directory.clone()], Vec::new(), &[combined]);
-    assert_eq!(found.result("b", false), Ok(own));
+    let found = Results::new(vec![directory.clone()], Vec::new(), &[combined]);
+    let own = found.result("b", false).expect("b's files");
+    assert_eq!(own.digest(), "b");
+    assert_eq!(
+        own.names(),
+        Ok(vec!["0_0.raw".to_string(), "stress_3.show".to_string()])
+    );
+    assert_eq!(
+        own.plot_path("0_0.raw"),
+        Ok(Some(directory.join("s").join("m1_0_0.arrow")))
+    );
+    assert_eq!(own.text("stress_3.show"), Some(&b"stress_3.show"[..]));
+    assert_eq!(own.text("other"), None);
     assert_eq!(
         found.result("b", true).err(),
         Some(Unread::Data(

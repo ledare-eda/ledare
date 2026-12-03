@@ -142,7 +142,8 @@ def _simulated(
 ) -> None:
     """Each session of a merged stage, `sessions` by whether it simulates
     with the models that deal mismatch, simulated with the models in `roots`,
-    its result in `out` under its request's name. A session of several
+    its files in `out`, in a directory named by its request's digest, as the
+    solver's actions write them. A session of several
     requests, which the merged plan's `combined` names but the stage's plan
     `planned` doesn't, as it carries the earlier stages', fails naming each
     invocation of each of them once, each request by its digest and its
@@ -175,9 +176,16 @@ def _simulated(
         request = session_pb2.SessionRequest.FromString(
             (sessions[dealt] / name).read_bytes()
         )
+        directory = out[dealt] / name.removesuffix(".binpb")
+        directory.mkdir()
         try:
-            result = session_cache.execute(
-                request, roots[dealt], ngspice, environment, timeout=timeout
+            session_cache.execute(
+                request,
+                roots[dealt],
+                ngspice,
+                environment,
+                timeout=timeout,
+                directory=directory,
             )
         except kernel.SimulationTimeout:
             raise
@@ -192,6 +200,5 @@ def _simulated(
                 f"a session of {len(members)} requests failed, which fails "
                 f"each of them: {', '.join(ids)}; {error}"
             ) from error
-        (out[dealt] / name).write_bytes(result.SerializeToString(deterministic=True))
 
     map_conditions(simulate, session_cache.spread(work))

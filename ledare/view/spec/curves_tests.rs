@@ -10,7 +10,6 @@ use buffa::Message;
 use preparation_rust_proto::ledare::spec::{
     CombinedSession, Preparation, PreparedInvocation, PreparedSession,
 };
-use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 
 use crate::curves::{Call, Pool, kept, read, summed};
 use crate::proto::series::Values;
@@ -84,24 +83,14 @@ fn directory(name: &str) -> PathBuf {
     found
 }
 
+/// The session `digest`'s files in `directory`, as the kernel writes them,
+/// of its outputs `waveforms`.
 fn write(directory: &Path, digest: &str, waveforms: Vec<(&str, Vec<u8>)>) {
-    let result = SessionResult {
-        request_digest: digest.to_string(),
-        waveforms: waveforms
-            .into_iter()
-            .map(|(name, raw)| Waveform {
-                name: name.to_string(),
-                raw,
-                ..Default::default()
-            })
-            .collect(),
-        ..Default::default()
-    };
-    std::fs::write(
-        directory.join(format!("{digest}.binpb")),
-        result.encode_to_vec(),
-    )
-    .expect("a result");
+    let given: Vec<(&str, &[u8])> = waveforms
+        .iter()
+        .map(|(name, raw)| (*name, raw.as_slice()))
+        .collect();
+    session_testing::write_session(&directory.join(digest), digest, &given);
 }
 
 fn call(test: &str, condition: u32, measure: &str) -> Call {
@@ -364,15 +353,13 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
         ],
         vec![("good", vec![("0_0.raw", transient(10, 1.0))])],
     );
-    std::fs::write(
-        std::path::Path::new(
-            &std::env::var("TEST_TMPDIR")
-                .unwrap_or_else(|_| std::env::temp_dir().display().to_string()),
-        )
-        .join("curves_missing/bad.binpb"),
-        b"\xff\xff not a result",
+    let bad = std::path::Path::new(
+        &std::env::var("TEST_TMPDIR").unwrap_or_else(|_| std::env::temp_dir().display().to_string()),
     )
-    .expect("a malformed result");
+    .join("curves_missing/bad");
+    std::fs::create_dir_all(&bad).expect("a session's directory");
+    std::fs::write(bad.join("session.binpb"), b"\xff\xff not a result")
+        .expect("a malformed result");
     let calls = [call("t", 0, "m"), call("t", 1, "m"), call("t", 2, "m")];
     let found = read(&pool, &calls, &BTreeSet::new(), usize::MAX);
     assert_eq!(found.calls[0].error, "");
@@ -380,7 +367,7 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
     assert_eq!(found.calls[1].error, "the pool holds no result of gone");
     assert!(found.calls[1].analyses.is_empty());
     assert!(
-        found.calls[2].error.contains("bad.binpb: "),
+        found.calls[2].error.contains("bad/session.binpb: "),
         "{}",
         found.calls[2].error
     );

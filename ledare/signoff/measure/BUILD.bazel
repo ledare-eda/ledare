@@ -101,7 +101,10 @@ rust_test(
         "LOADED_SPEC": "$(rlocationpath //ledare/tests/data_spec_test:loaded.spec)",
         "OPERATING_POINT_DESCRIPTION": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
     },
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ledare/sim:session_testing_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The crate `signoff_prepared` (prepared.rs): a sign-off pool's stages, the
@@ -165,6 +168,7 @@ rust_test(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim:raw_plot",
+        "//ledare/sim:session_testing_rust",
         "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
@@ -246,6 +250,7 @@ _LAYOUT_POOLS_TEST_DATA = {
 
 _LAYOUT_POOLS_TEST_DEPS = [
     "//ledare:parameters_rust_proto",
+    "//ledare/sim:session_testing_rust",
     "@crates//:sha2",
     "@rules_rust//rust/runfiles",
 ]
@@ -358,6 +363,7 @@ _SYMMETRY_MEASURE_TEST_DEPS = [
     "//ledare:parameters_rust_proto",
     "//ledare/signoff/symmetry:symmetry_report_rust_proto",
     "//ledare/sim:raw_plot",
+    "//ledare/sim:session_testing_rust",
     "//ledare/sim/compile:session_buffa_proto",
     "@rules_rust//rust/runfiles",
 ]

@@ -7,12 +7,14 @@
 //!
 //! A call is named `<test>/<index>/<measure>/<sample>`; the pool's last plan
 //! (`SimulationsInfo.manifest`, a `Preparation`) gives each call its last
-//! stage's sessions, and each session's analyses are its outputs
+//! stage's sessions, and each session's analyses are its plot outputs
 //! `<seed>_<analysis>.raw` of its result, its own of a session of several
-//! (`spec_runner::results`). Of each analysis that swept something, AC, a DC
-//! sweep, a transient or noise, its plot (`raw_plot`) gives one curve of
-//! each of its vectors: an AC vector its magnitude in dB and its phase in
-//! degrees, a noise density itself and its rms summed up to each frequency.
+//! (`spec_runner::results`), each the Arrow file of its session's directory.
+//! Of each analysis that swept something, AC, a DC sweep, a transient or
+//! noise, its plot (`waveforms_read`) gives one curve of each of its vectors
+//! but its first, the x axis, by their positions: an AC vector its magnitude
+//! in dB and its phase in degrees, a noise density itself and its rms summed
+//! up to each frequency.
 //! An operating point gives none. Sampled calls give none: a statistic's
 //! samples are its own tab.
 //!
@@ -24,8 +26,8 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
-use session_buffa_proto::ledare::sim::SessionResult;
-use spec_runner::results::{member_result, raw_analyses};
+use spec_runner::results::{SESSION, SessionFiles, analysis_plots};
+use waveforms_read::{Values, Waveforms};
 
 use crate::proto;
 
@@ -565,13 +567,12 @@ pub fn calls(
     (all, first)
 }
 
-/// Reads sessions' results from a pool's directories, one file at a time.
+/// Reads sessions' results from a pool's directories, each session's files.
 pub(crate) struct Reader<'a> {
     directories: &'a [PathBuf],
     // A member of a session of several: its session, its position, and the
     // outputs that its members share.
     members: HashMap<String, (String, usize, Vec<String>)>,
-    last: Option<(String, SessionResult)>,
 }
 
 impl<'a> Reader<'a> {
@@ -593,44 +594,29 @@ impl<'a> Reader<'a> {
         Reader {
             directories,
             members,
-            last: None,
         }
     }
 
-    fn file_ref(&mut self, digest: &str) -> Result<&SessionResult, String> {
-        let cached = matches!(&self.last, Some((found, _)) if found == digest);
-        if !cached {
-            let mut loaded = None;
-            for directory in self.directories {
-                let path = directory.join(format!("{digest}.binpb"));
-                let bytes = match std::fs::read(&path) {
-                    Ok(bytes) => bytes,
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(error) => return Err(format!("{}: {error}", path.display())),
-                };
-                let result = SessionResult::decode_from_slice(&bytes)
-                    .map_err(|error| format!("{}: {error}", path.display()))?;
-                loaded = Some(result);
-                break;
+    /// The files of the session `digest`, of the first directory that has
+    /// them.
+    fn file(&self, digest: &str) -> Result<SessionFiles, String> {
+        for directory in self.directories {
+            let session = directory.join(digest);
+            let path = session.join(SESSION);
+            match std::fs::metadata(&path) {
+                Ok(_) => return SessionFiles::read(&session).map_err(|why| why.to_string()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(format!("{}: {error}", path.display())),
             }
-            let Some(result) = loaded else {
-                return Err(format!("the pool holds no result of {digest}"));
-            };
-            self.last = Some((digest.to_string(), result));
         }
-        Ok(&self.last.as_ref().expect("just cached").1)
-    }
-
-    fn file(&mut self, digest: &str) -> Result<SessionResult, String> {
-        self.file_ref(digest).cloned()
+        Err(format!("the pool holds no result of {digest}"))
     }
 
     /// The result of `session`, its own where a session of several ran it.
-    pub(crate) fn result(&mut self, session: &PreparedSession) -> Result<SessionResult, String> {
-        match self.members.get(&session.digest).cloned() {
+    pub(crate) fn result(&mut self, session: &PreparedSession) -> Result<SessionFiles, String> {
+        match self.members.get(&session.digest) {
             Some((whole, position, shared)) => {
-                let result = self.file(&whole)?;
-                Ok(member_result(&result, position, &session.digest, &shared))
+                Ok(self.file(whole)?.member(*position, &session.digest, shared))
             }
             None => self.file(&session.digest),
         }
@@ -638,7 +624,7 @@ impl<'a> Reader<'a> {
 
     /// Whether `session` saved at least one swept analysis (`ac`, `dc`, `tran`
     /// or `noise` with at least two variables and two points), checked from
-    /// `.raw` headers without cloning or decoding sample vectors.
+    /// its plots' files' metadata without reading their values.
     fn has_swept_analysis(&mut self, session: &PreparedSession) -> bool {
         if session.commands.len() != session.plot_prefixes.len() || session.commands.is_empty() {
             return false;
@@ -654,43 +640,30 @@ impl<'a> Reader<'a> {
         {
             return false;
         }
-        let member = self.members.get(&session.digest).cloned();
-        let digest = member
-            .as_ref()
-            .map_or(session.digest.as_str(), |(whole, _, _)| whole.as_str());
-        let Ok(result) = self.file_ref(digest) else {
+        let Ok(files) = self.result(session) else {
             return false;
         };
-        if member.is_none() && result.request_digest != session.digest {
+        if files.digest() != session.digest {
             return false;
         }
-        let mut raws: Vec<(&str, &[u8])> = Vec::with_capacity(session.commands.len());
+        let mut plots: Vec<(&str, Option<Waveforms>)> =
+            Vec::with_capacity(session.commands.len());
         for (index, command) in session.commands.iter().enumerate() {
             let name = format!("{}_{index}.raw", session.seed);
-            let wave = match &member {
-                Some((_, position, shared)) => {
-                    let prefixed = format!("m{position}_{name}");
-                    result.waveforms.iter().rev().find(|w| {
-                        w.name == prefixed || (w.name == name && shared.contains(&w.name))
-                    })
-                }
-                None => result.waveforms.iter().rev().find(|w| w.name == name),
-            };
-            let Some(wave) = wave else {
-                return false;
-            };
-            raws.push((command.as_str(), wave.raw.as_slice()));
-        }
-        for (command, raw) in raws {
-            if let Ok(headers) = raw_plot::headers(raw)
-                && headers.iter().any(|h| {
-                    h.variables >= 2 && h.points >= 2 && kind_of(&h.name, command).is_some()
-                })
-            {
-                return true;
+            match files.plot(&name) {
+                Ok(None) => return false,
+                Ok(Some(plot)) => plots.push((command.as_str(), Some(plot))),
+                // A file that doesn't read gives no curve.
+                Err(_) => plots.push((command.as_str(), None)),
             }
         }
-        false
+        plots.into_iter().any(|(command, plot)| {
+            plot.is_some_and(|plot| {
+                plot.vectors().len() >= 2
+                    && plot.points() >= 2
+                    && kind_of(plot.plot(), command).is_some()
+            })
+        })
     }
 }
 
@@ -1028,13 +1001,13 @@ fn call_curves(
         return found;
     };
     for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
-        let analyses = reader
-            .result(session)
-            .and_then(|result| raw_analyses(session, &result));
+        let analyses = reader.result(session).and_then(|result| {
+            analysis_plots(session, &result).map_err(|why| why.to_string())
+        });
         match analyses {
             Ok(analyses) => {
                 for analysis in &analyses {
-                    match curves_of(&analysis.command, &analysis.raw, axes) {
+                    match curves_of(&analysis.command, &analysis.plot, axes) {
                         Ok(curves) => found.analyses.extend(curves),
                         Err(why) => found.error = why,
                     }
@@ -1205,101 +1178,118 @@ fn kind_of(plot: &str, command: &str) -> Option<(&'static str, String)> {
     }
 }
 
-/// The curves of one analysis's output, `raw`, run by `command`.
+/// The real values of the vector at `index` of `plot`, of a complex plot
+/// its real parts; or of a complex vector, its real and imaginary parts.
+fn values_of(plot: &Waveforms, index: usize) -> Result<Result<Vec<f64>, Vec<(f64, f64)>>, String> {
+    Ok(match plot.vector(index).map_err(|e| e.to_string())? {
+        Values::Real(series) => Ok(series.to_vec()),
+        Values::Complex { real, imaginary } => {
+            Err(real.to_vec().into_iter().zip(imaginary.to_vec()).collect())
+        }
+    })
+}
+
+/// The curves of one analysis's plot, `plot`, run by `command`: of each
+/// vector after its first by its position, its first the x axis.
 fn curves_of(
     command: &str,
-    raw: &[u8],
+    plot: &Waveforms,
     axes: &mut Axes,
 ) -> Result<Vec<proto::AnalysisCurve>, String> {
-    let plots = raw_plot::read(raw).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    for plot in &plots {
-        let Some((kind, title)) = kind_of(&plot.name, command) else {
-            continue;
-        };
-        if plot.variables.len() < 2 || plot.points < 2 {
-            continue;
-        }
-        let x = plot.real(&plot.variables[0].name).unwrap_or_default();
-        let (x_name, x_unit) = match kind {
-            "dc" => (
-                title.trim_start_matches("DC sweep of ").to_string(),
-                unit_of(&plot.variables[0].kind).to_string(),
-            ),
-            "tran" => ("time".to_string(), "s".to_string()),
-            _ => ("frequency".to_string(), "Hz".to_string()),
-        };
-        // Each vector's columns as stored, before thinning.
-        let mut columns: Vec<(String, String, String, Vec<f64>, bool)> = Vec::new();
-        for (index, variable) in plot.variables.iter().enumerate().skip(1) {
-            match plot.vector(index) {
-                raw_plot::Vector::Complex(values) => {
-                    let unit = unit_of(&variable.kind).to_string();
-                    let db: Vec<f64> = values
-                        .iter()
-                        .map(|(re, im)| 20.0 * re.hypot(*im).max(1e-30).log10())
-                        .collect();
-                    columns.push((
-                        variable.name.clone(),
-                        format!("dB{unit}"),
-                        "db".into(),
-                        db,
-                        false,
-                    ));
-                    columns.push((
-                        variable.name.clone(),
-                        "°".into(),
-                        "phase".into(),
-                        unwrapped(&values),
-                        false,
-                    ));
-                }
-                raw_plot::Vector::Real(values) if kind == "noise" => {
-                    columns.push((
-                        variable.name.clone(),
-                        "V/Hz^(1/2)".into(),
-                        String::new(),
-                        values.clone(),
-                        true,
-                    ));
-                    columns.push((
-                        variable.name.clone(),
-                        "V".into(),
-                        "sum".into(),
-                        summed(&x, &values),
-                        true,
-                    ));
-                }
-                raw_plot::Vector::Real(values) => {
-                    columns.push((
-                        variable.name.clone(),
-                        unit_of(&variable.kind).to_string(),
-                        String::new(),
-                        values,
-                        false,
-                    ));
-                }
+    let Some((kind, title)) = kind_of(plot.plot(), command) else {
+        return Ok(out);
+    };
+    let vectors = plot.vectors();
+    if vectors.len() < 2 || plot.points() < 2 {
+        return Ok(out);
+    }
+    // The x axis, the first vector of its name, its real parts.
+    let x = match plot.first(&vectors[0].name) {
+        Some(index) => match values_of(plot, index)? {
+            Ok(values) => values,
+            Err(values) => values.into_iter().map(|(re, _)| re).collect(),
+        },
+        None => Vec::new(),
+    };
+    let (x_name, x_unit) = match kind {
+        "dc" => (
+            title.trim_start_matches("DC sweep of ").to_string(),
+            unit_of(&vectors[0].kind).to_string(),
+        ),
+        "tran" => ("time".to_string(), "s".to_string()),
+        _ => ("frequency".to_string(), "Hz".to_string()),
+    };
+    // Each vector's columns as stored, before thinning.
+    let mut columns: Vec<(String, String, String, Vec<f64>, bool)> = Vec::new();
+    for (index, variable) in vectors.iter().enumerate().skip(1) {
+        match values_of(plot, index)? {
+            Err(values) => {
+                let unit = unit_of(&variable.kind).to_string();
+                let db: Vec<f64> = values
+                    .iter()
+                    .map(|(re, im)| 20.0 * re.hypot(*im).max(1e-30).log10())
+                    .collect();
+                columns.push((
+                    variable.name.clone(),
+                    format!("dB{unit}"),
+                    "db".into(),
+                    db,
+                    false,
+                ));
+                columns.push((
+                    variable.name.clone(),
+                    "°".into(),
+                    "phase".into(),
+                    unwrapped(&values),
+                    false,
+                ));
+            }
+            Ok(values) if kind == "noise" => {
+                columns.push((
+                    variable.name.clone(),
+                    "V/Hz^(1/2)".into(),
+                    String::new(),
+                    values.clone(),
+                    true,
+                ));
+                columns.push((
+                    variable.name.clone(),
+                    "V".into(),
+                    "sum".into(),
+                    summed(&x, &values),
+                    true,
+                ));
+            }
+            Ok(values) => {
+                columns.push((
+                    variable.name.clone(),
+                    unit_of(&variable.kind).to_string(),
+                    String::new(),
+                    values,
+                    false,
+                ));
             }
         }
-        let all: Vec<Vec<f64>> = columns.iter().map(|c| c.3.clone()).collect();
-        let points = kept(&all, x.len(), MOST_POINTS);
-        let pick = |values: &[f64]| points.iter().map(|&i| values[i]).collect::<Vec<f64>>();
-        let axis = axes.add(&pick(&x));
-        out.push(proto::AnalysisCurve {
-            kind: kind.to_string(),
-            title,
-            x_name,
-            x_unit,
-            axis,
-            series: columns
-                .iter()
-                .map(|(vector, unit, part, values, exact)| {
-                    series(vector, unit, part, &pick(values), *exact)
-                })
-                .collect(),
-            ..Default::default()
-        });
     }
+    let all: Vec<Vec<f64>> = columns.iter().map(|c| c.3.clone()).collect();
+    let points = kept(&all, x.len(), MOST_POINTS);
+    let pick = |values: &[f64]| points.iter().map(|&i| values[i]).collect::<Vec<f64>>();
+    let axis = axes.add(&pick(&x));
+    out.push(proto::AnalysisCurve {
+        kind: kind.to_string(),
+        title,
+        x_name,
+        x_unit,
+        axis,
+        series: columns
+            .iter()
+            .map(|(vector, unit, part, values, exact)| {
+                series(vector, unit, part, &pick(values), *exact)
+            })
+            .collect(),
+        ..Default::default()
+    });
     Ok(out)
 }
 

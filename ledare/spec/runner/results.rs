@@ -3,25 +3,49 @@
 
 //! The results of a pool's sessions, as a check reads them (as the retired
 //! preparation.py's `Results` did): each request's by its digest and its
-//! models, from the directories that the solver's actions wrote, and of a
-//! request that a session of several simulated, its own of its session's
-//! (`member_result`); and a planned simulation's
-//! results decoded with `raw_plot` into `protocol::SimulationResult`
+//! models, from the directories that the solver's actions wrote, each a
+//! session's directory of files ([`SessionFiles`]), and of a request that a
+//! session of several simulated, its own of its session's (`member`); and a
+//! planned simulation's results, each analysis's plot read from its Arrow
+//! file with `waveforms_read`, decoded into `protocol::SimulationResult`
 //! (`simulation_result`), given the simulation's [`Lookup`]. A result that the
 //! data doesn't give is apart from one that the filesystem failed to read
 //! (`Unread`).
+//!
+//! A session's directory, as the kernel writes it (ledare/sim/solver), is
+//! its protobuf, `session.binpb`, of the request's digest and its text
+//! outputs, and each plot's Arrow file, its output's name with `.raw`
+//! replaced by `.arrow`. A plot is read through a map of its file, which
+//! assumes, as every reader here does, that nothing modifies or truncates a
+//! session's files while anything read of them lives: a solver action's
+//! outputs, which no build changes while it reads them, and the directory
+//! that an in-process caller gives the kernel and keeps until it has
+//! decoded it (ledare/sim/kernel.py, `execute`).
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use buffa::{Message, MessageField};
 use preparation_rust_proto::ledare::spec::{CombinedSession, PreparedSession};
 use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
+use waveforms_read::{Values, Waveforms};
 
 use crate::lookup::Lookup;
 use crate::protocol;
+
+/// The file of a session's protobuf in its directory (the kernel's
+/// `SESSION`).
+pub const SESSION: &str = "session.binpb";
+
+/// The name of the file of the plot output `name` in its session's
+/// directory: `name` with `.raw` replaced by `.arrow`, as the kernel names
+/// it (its `plot_file`); none of a name that doesn't end with `.raw`, which
+/// no plot's does.
+pub fn plot_file(name: &str) -> Option<String> {
+    name.strip_suffix(".raw").map(|stem| format!("{stem}.arrow"))
+}
 
 /// The `plot_prefix` of a `Noise` analysis (the deck compiler's
 /// `Analysis::plot_prefix`), whose plot holds `onoise_spectrum` and
@@ -53,18 +77,204 @@ impl fmt::Display for Unread {
 /// digest, its position there, and the outputs that its members share.
 type Member = (String, usize, Vec<String>);
 
+/// A session's files, as the kernel wrote them in its directory: its
+/// protobuf, of the request's digest and its text outputs, and each plot's
+/// Arrow file; or the files of a request that a session of several
+/// simulated, its own outputs of its session's under their own names, and
+/// those that its session's members share under theirs, as `member` makes
+/// it, which copies nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SessionFiles {
+    directory: PathBuf,
+    /// The request's digest: of a member, its own.
+    digest: String,
+    /// The session's text outputs, by their names in the session.
+    texts: Vec<Waveform>,
+    /// Of a member, the prefix of its outputs' names in the session,
+    /// `m<position>_`, and the outputs that its session's members share.
+    member: Option<(String, Vec<String>)>,
+}
+
+impl SessionFiles {
+    /// The session's files in `directory`, which holds its protobuf
+    /// ([`SESSION`]) and its plots' files: of the data, a protobuf that
+    /// doesn't decode, or of another request than `digest`; of the machine,
+    /// what the filesystem fails to give.
+    pub fn open(directory: &Path, digest: &str) -> Result<SessionFiles, Unread> {
+        let found = SessionFiles::read(directory)?;
+        if found.digest != digest {
+            return Err(Unread::Data(format!(
+                "result identity mismatch for {digest}"
+            )));
+        }
+        Ok(found)
+    }
+
+    /// The session's files in `directory`, of whichever request its
+    /// protobuf says, as `open` reads them.
+    pub fn read(directory: &Path) -> Result<SessionFiles, Unread> {
+        let path = directory.join(SESSION);
+        let bytes = std::fs::read(&path)
+            .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
+        let result = SessionResult::decode_from_slice(&bytes)
+            .map_err(|error| Unread::Data(format!("{}: {error}", path.display())))?;
+        Ok(SessionFiles {
+            directory: directory.to_path_buf(),
+            digest: result.request_digest,
+            texts: result.waveforms,
+            member: None,
+        })
+    }
+
+    /// The files of `digest`, the request at `position` of this session of
+    /// several, its own outputs under their own names, and the outputs that
+    /// the members' shared lines wrote for them all, `shared`, under theirs.
+    pub fn member(&self, position: usize, digest: &str, shared: &[String]) -> SessionFiles {
+        SessionFiles {
+            directory: self.directory.clone(),
+            digest: digest.to_string(),
+            texts: self.texts.clone(),
+            member: Some((format!("m{position}_"), shared.to_vec())),
+        }
+    }
+
+    /// The request's digest.
+    pub fn digest(&self) -> &str {
+        &self.digest
+    }
+
+    /// The session's directory.
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+
+    /// The name in the session of the output that is this request's `name`,
+    /// where it can be: of a member, its own, prefixed, or a shared one.
+    fn in_session(&self, name: &str) -> Vec<String> {
+        match &self.member {
+            None => vec![name.to_string()],
+            Some((prefix, shared)) => {
+                let mut names = vec![format!("{prefix}{name}")];
+                if shared.iter().any(|found| found == name) {
+                    names.push(name.to_string());
+                }
+                names
+            }
+        }
+    }
+
+    /// The bytes of the text output `name`, where the request has it.
+    pub fn text(&self, name: &str) -> Option<&[u8]> {
+        let names = self.in_session(name);
+        self.texts
+            .iter()
+            .rev()
+            .find(|text| names.contains(&text.name))
+            .map(|text| text.raw.as_slice())
+    }
+
+    /// The request's text outputs, each by its own name.
+    pub fn texts(&self) -> BTreeMap<String, Vec<u8>> {
+        self.texts
+            .iter()
+            .filter_map(|text| Some((self.own(&text.name)?, text.raw.clone())))
+            .collect()
+    }
+
+    /// This request's name of the session's output `name`, where it is its
+    /// own or a shared one.
+    fn own(&self, name: &str) -> Option<String> {
+        match &self.member {
+            None => Some(name.to_string()),
+            Some((prefix, shared)) => match name.strip_prefix(prefix.as_str()) {
+                Some(own) => Some(own.to_string()),
+                None if shared.iter().any(|found| found == name) => Some(name.to_string()),
+                None => None,
+            },
+        }
+    }
+
+    /// The names of the request's outputs, its text outputs' and its plots',
+    /// each by its own name, `<seed>_<index>.raw` of a plot, sorted; or what
+    /// the filesystem fails to give of the session's directory.
+    pub fn names(&self) -> Result<Vec<String>, Unread> {
+        let machine =
+            |error: std::io::Error| Unread::Io(format!("{}: {error}", self.directory.display()));
+        let mut names: Vec<String> = self.texts().into_keys().collect();
+        for entry in std::fs::read_dir(&self.directory).map_err(machine)? {
+            let entry = entry.map_err(machine)?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if let Some(own) = name
+                .strip_suffix(".arrow")
+                .and_then(|stem| self.own(&format!("{stem}.raw")))
+            {
+                names.push(own);
+            }
+        }
+        names.sort();
+        names.dedup();
+        Ok(names)
+    }
+
+    /// The path of the Arrow file of the plot output `name`, where the
+    /// request has it; or what the filesystem fails to say of it.
+    pub fn plot_path(&self, name: &str) -> Result<Option<PathBuf>, Unread> {
+        let mut found = None;
+        for file in self.in_session(name).iter().filter_map(|own| plot_file(own)) {
+            let path = self.directory.join(file);
+            match std::fs::metadata(&path) {
+                Ok(_) => found = Some(path),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(Unread::Io(format!("{}: {error}", path.display()))),
+            }
+        }
+        Ok(found)
+    }
+
+    /// The plot output `name`, its Arrow file mapped and checked whole but
+    /// its values (`Waveforms::open`), where the request has it: of the
+    /// data, a file that isn't one that the kernel writes, in words that
+    /// name the plot and the request and no path, so that a report or a
+    /// reading that records them is the same wherever it is made; of the
+    /// machine, what the filesystem fails to give.
+    pub fn plot(&self, name: &str) -> Result<Option<Waveforms>, Unread> {
+        let Some(path) = self.plot_path(name)? else {
+            return Ok(None);
+        };
+        // What the filesystem fails to give is the machine's, apart from a
+        // file that the reader refuses.
+        std::fs::File::open(&path)
+            .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
+        // SAFETY: a session's files are a solver action's outputs, which no
+        // build modifies or truncates while it reads them, or the directory
+        // that an in-process caller gave the kernel, which it keeps as it
+        // was until it has decoded it (the module's account).
+        let found = unsafe { Waveforms::open(&path) }.map_err(|error| {
+            // The reader names the path where the filesystem fails it, as
+            // where it can't map the file, and never in what it says of a
+            // file's contents.
+            if error.0.contains(&path.display().to_string()) {
+                Unread::Io(error.0)
+            } else {
+                Unread::Data(format!(
+                    "{name} of {} doesn't read as a plot: {}",
+                    self.digest, error.0
+                ))
+            }
+        })?;
+        Ok(Some(found))
+    }
+}
+
 /// A pool's results: in `directories` those simulated with the PDK's
 /// models, in `mismatch` those with the copy that deals mismatch by device,
-/// each named by its session's digest. `result` keeps each session's result
-/// that it read, for the rounds that read one again; `result_uncached`, for
-/// a reader of many long transients, keeps none but the last session of
-/// several whose member it read.
+/// each a session's directory named by its session's digest. It keeps none
+/// of what it reads: a session's protobuf is small, and a plot mapped twice
+/// is read from the page cache.
 pub struct Results {
     directories: Vec<PathBuf>,
     mismatch: Vec<PathBuf>,
     members: BTreeMap<(String, bool), Member>,
-    read: BTreeMap<(String, bool), SessionResult>,
-    last_combined: Option<((String, bool), SessionResult)>,
 }
 
 impl Results {
@@ -92,121 +302,41 @@ impl Results {
             directories,
             mismatch,
             members,
-            read: BTreeMap::new(),
-            last_combined: None,
         }
     }
 
-    /// The result of the request `digest` with the models that
+    /// The files of the request `digest` with the models that
     /// `mismatch_models` says, its own where a session of several
-    /// simulated it; or why there is none, in `Results.read`'s words.
-    pub fn result(&mut self, digest: &str, mismatch_models: bool) -> Result<SessionResult, Unread> {
+    /// simulated it; or why there are none, in `Results.read`'s words.
+    pub fn result(&self, digest: &str, mismatch_models: bool) -> Result<SessionFiles, Unread> {
         let key = (digest.to_string(), mismatch_models);
-        match self.members.get(&key).cloned() {
-            Some((session, position, shared)) => {
-                let whole = self.file(&session, mismatch_models)?;
-                Ok(member_result(&whole, position, digest, &shared))
-            }
-            None => self.file(digest, mismatch_models),
+        match self.members.get(&key) {
+            Some((session, position, shared)) => Ok(self
+                .session(session, mismatch_models)?
+                .member(*position, digest, shared)),
+            None => self.session(digest, mismatch_models),
         }
     }
 
-    /// The result of the request `digest` with the models that
-    /// `mismatch_models` says, as `result` gives it, but kept by none of
-    /// `result`'s reads: a request's own session's result is read and given
-    /// whole, and of a request that a session of several simulated, its
-    /// session's result is read once for its members in turn, the last such
-    /// session alone kept, which reading any other session's result drops
-    /// first. So a reader that reads a session of several's members together
-    /// decodes it once, and holds at most it between reads.
-    pub fn result_uncached(
-        &mut self,
-        digest: &str,
-        mismatch_models: bool,
-    ) -> Result<SessionResult, Unread> {
-        let key = (digest.to_string(), mismatch_models);
-        let Some((session, position, shared)) = self.members.get(&key).cloned() else {
-            self.last_combined = None;
-            return self.unkept(digest, mismatch_models);
-        };
-        let parent = (session, mismatch_models);
-        if self
-            .last_combined
-            .as_ref()
-            .is_none_or(|(kept, _)| *kept != parent)
-        {
-            self.last_combined = None;
-            let whole = self.unkept(&parent.0, mismatch_models)?;
-            self.last_combined = Some((parent, whole));
-        }
-        let (_, whole) = self
-            .last_combined
-            .as_ref()
-            .expect("the session's result kept above");
-        Ok(member_result(whole, position, digest, &shared))
-    }
-
-    /// The raw plot of each analysis that `session` plans, as
-    /// `raw_analyses` gives it, of its result read by `result_uncached`,
-    /// which this keeps no more than that does.
-    pub fn raw_analyses_uncached(
-        &mut self,
-        session: &PreparedSession,
-    ) -> Result<Vec<RawAnalysis>, Unread> {
-        let result = self.result_uncached(&session.digest, session.mismatch_models)?;
-        raw_analyses(session, &result).map_err(Unread::Data)
-    }
-
-    /// Whether `result` keeps no session's result, and how many sessions of
-    /// several `result_uncached` keeps: none or one.
-    #[cfg(test)]
-    pub(crate) fn kept(&self) -> (bool, usize) {
-        (
-            self.read.is_empty(),
-            usize::from(self.last_combined.is_some()),
-        )
-    }
-
-    /// The result named `digest` in the directories of its models, which
-    /// `result`'s reads keep.
-    fn file(&mut self, digest: &str, mismatch_models: bool) -> Result<SessionResult, Unread> {
-        let key = (digest.to_string(), mismatch_models);
-        if let Some(found) = self.read.get(&key) {
-            return Ok(found.clone());
-        }
-        let result = self.unkept(digest, mismatch_models)?;
-        self.read.insert(key, result.clone());
-        Ok(result)
-    }
-
-    /// The result named `digest` in the directories of its models, kept
-    /// nowhere: in the first that has it, where each that lacks it says so,
-    /// and anything else that the filesystem says of it, as a directory in
+    /// The files of the session `digest` in the directories of its models:
+    /// in the first that has its directory, where each that lacks it says
+    /// so, and anything else that the filesystem says of it, as a file in
     /// its place, is the machine's.
-    fn unkept(&self, digest: &str, mismatch_models: bool) -> Result<SessionResult, Unread> {
+    fn session(&self, digest: &str, mismatch_models: bool) -> Result<SessionFiles, Unread> {
         let directories = if mismatch_models {
             &self.mismatch
         } else {
             &self.directories
         };
         for directory in directories {
-            let path = directory.join(format!("{digest}.binpb"));
-            let machine =
-                |error: std::io::Error| Unread::Io(format!("{}: {error}", path.display()));
+            let session = directory.join(digest);
+            let path = session.join(SESSION);
             match std::fs::metadata(&path) {
                 Err(error) if error.kind() == ErrorKind::NotFound => continue,
-                Err(error) => return Err(machine(error)),
+                Err(error) => return Err(Unread::Io(format!("{}: {error}", path.display()))),
                 Ok(_) => {}
             }
-            let bytes = std::fs::read(&path).map_err(machine)?;
-            let result = SessionResult::decode_from_slice(&bytes)
-                .map_err(|error| Unread::Data(format!("{}: {error}", path.display())))?;
-            if result.request_digest != digest {
-                return Err(Unread::Data(format!(
-                    "result identity mismatch for {digest}"
-                )));
-            }
-            return Ok(result);
+            return SessionFiles::open(&session, digest);
         }
         Err(Unread::Data(format!(
             "missing simulation result {digest}{}",
@@ -219,79 +349,36 @@ impl Results {
     }
 }
 
-/// The prefix of the names of the outputs of the request at `position` of
-/// a session of several, as the merge tool writes them.
-fn member(position: usize) -> String {
-    format!("m{position}_")
-}
-
-/// The result of `digest`, the request at `position` of a session of
-/// several, from `result`, the session's: its outputs under their own
-/// names, and those that the members' shared lines wrote for them all,
-/// `shared`, as `member_result` gives it.
-pub fn member_result(
-    result: &SessionResult,
-    position: usize,
-    digest: &str,
-    shared: &[String],
-) -> SessionResult {
-    let prefix = member(position);
-    SessionResult {
-        request_digest: digest.to_string(),
-        waveforms: result
-            .waveforms
-            .iter()
-            .filter_map(|wave| match wave.name.strip_prefix(&prefix) {
-                Some(own) => Some(Waveform {
-                    name: own.to_string(),
-                    raw: wave.raw.clone(),
-                    ..Default::default()
-                }),
-                None if shared.contains(&wave.name) => Some(wave.clone()),
-                None => None,
-            })
-            .collect(),
-        ..Default::default()
-    }
-}
-
-/// `result`'s outputs by their names.
-pub fn outputs(result: &SessionResult) -> BTreeMap<String, Vec<u8>> {
-    result
-        .waveforms
-        .iter()
-        .map(|wave| (wave.name.clone(), wave.raw.clone()))
-        .collect()
-}
-
-/// One analysis's raw binary plot extracted from a solver [`SessionResult`],
-/// used apart from the decoded measurement protocol by tools that render every
-/// saved vector directly (such as the spec view's saved-vectors tab in
+/// One analysis's plot of a solver session's files, used apart from the
+/// decoded measurement protocol by tools that render every saved vector
+/// directly (such as the spec view's saved-vectors tab in
 /// `ledare/view/spec/curves.rs`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RawAnalysis {
+#[derive(Debug)]
+pub struct AnalysisPlot {
     pub command: String,
     pub plot_prefix: String,
-    pub raw: Vec<u8>,
+    pub plot: Waveforms,
 }
 
-/// The raw plot bytes of each analysis that `session` plans, from `result`:
-/// the output named `<seed>_<index>.raw` for the session's seed and each
-/// analysis's index.
-pub fn raw_analyses(
+/// The plot of each analysis that `session` plans, of `files`, its
+/// request's: the plot output named `<seed>_<index>.raw` for the session's
+/// seed and each analysis's index.
+pub fn analysis_plots(
     session: &PreparedSession,
-    result: &SessionResult,
-) -> Result<Vec<RawAnalysis>, String> {
-    if result.request_digest != session.digest {
-        return Err(format!(
+    files: &SessionFiles,
+) -> Result<Vec<AnalysisPlot>, Unread> {
+    if files.digest() != session.digest {
+        return Err(Unread::Data(format!(
             "the result of {}, where {}'s is expected",
-            result.request_digest, session.digest
-        ));
+            files.digest(),
+            session.digest
+        )));
     }
     if session.commands.len() != session.plot_prefixes.len() {
-        return Err("a session whose commands and plots don't pair".to_string());
+        return Err(Unread::Data(
+            "a session whose commands and plots don't pair".to_string(),
+        ));
     }
-    let raw = outputs(result);
     let mut found = Vec::with_capacity(session.commands.len());
     for (index, (command, prefix)) in session
         .commands
@@ -300,53 +387,47 @@ pub fn raw_analyses(
         .enumerate()
     {
         let name = format!("{}_{index}.raw", session.seed);
-        let Some(bytes) = raw.get(&name) else {
-            return Err(format!("{} has no output {name}", session.digest));
+        let Some(plot) = files.plot(&name)? else {
+            return Err(Unread::Data(format!(
+                "{} has no output {name}",
+                session.digest
+            )));
         };
-        found.push(RawAnalysis {
+        found.push(AnalysisPlot {
             command: command.clone(),
             plot_prefix: prefix.clone(),
-            raw: bytes.clone(),
+            plot,
         });
     }
     Ok(found)
 }
 
-/// The variable at `index` in `plot` as a [`protocol::Series`]: real only for
-/// real plots, real and imaginary for complex plots.
-fn series(plot: &raw_plot::Plot, index: usize) -> protocol::Series {
-    match plot.vector(index) {
-        raw_plot::Vector::Real(real) => protocol::Series {
-            real,
+/// The values of the vector at `index` of `plot` as a [`protocol::Series`]:
+/// real only of a real plot, real and imaginary of a complex one.
+fn series(plot: &Waveforms, index: usize) -> Result<protocol::Series, String> {
+    Ok(match plot.vector(index).map_err(|error| error.0)? {
+        Values::Real(real) => protocol::Series {
+            real: real.to_vec(),
             imaginary: Vec::new(),
             ..Default::default()
         },
-        raw_plot::Vector::Complex(values) => {
-            let mut real = Vec::with_capacity(values.len());
-            let mut imaginary = Vec::with_capacity(values.len());
-            for (re, im) in values {
-                real.push(re);
-                imaginary.push(im);
-            }
-            protocol::Series {
-                real,
-                imaginary,
-                ..Default::default()
-            }
-        }
-    }
+        Values::Complex { real, imaginary } => protocol::Series {
+            real: real.to_vec(),
+            imaginary: imaginary.to_vec(),
+            ..Default::default()
+        },
+    })
 }
 
-/// The last variable index in `plot` matching `name` (case-insensitively),
-/// the later of two of a name, as a plot's vectors by name hold it,
-/// without altering `raw_plot::Plot::index` for its other callers.
-fn last_index(plot: &raw_plot::Plot, name: &str) -> Option<usize> {
-    let lower = name.to_ascii_lowercase();
-    plot.variables.iter().rposition(|v| v.name == lower)
+/// The position of the last vector of `plot` named `name` in lower case, as
+/// ngspice writes its vectors' names and the kernel keeps them: the later of
+/// two of a name, as a plot's vectors by name hold it.
+fn last_index(plot: &Waveforms, name: &str) -> Option<usize> {
+    plot.last(&name.to_ascii_lowercase())
 }
 
-fn missing_vector_error(plot: &raw_plot::Plot, vector: &str, command: &str) -> String {
-    let known: Vec<&str> = plot.variables.iter().map(|v| v.name.as_str()).collect();
+fn missing_vector_error(plot: &Waveforms, vector: &str, command: &str) -> String {
+    let known: Vec<&str> = plot.vectors().iter().map(|v| v.name.as_str()).collect();
     format!(
         "the result of {} has no vector {} (it has: {})",
         ledare_literals::quoted(command),
@@ -356,24 +437,23 @@ fn missing_vector_error(plot: &raw_plot::Plot, vector: &str, command: &str) -> S
 }
 
 fn required_series(
-    plot: &raw_plot::Plot,
+    plot: &Waveforms,
     vector: &str,
     command: &str,
 ) -> Result<protocol::Series, String> {
     let Some(index) = last_index(plot, vector) else {
         return Err(missing_vector_error(plot, vector, command));
     };
-    Ok(series(plot, index))
+    series(plot, index)
 }
 
-/// Decodes one analysis's raw plot `raw` (of `command` and expected
+/// Decodes one analysis's plot `plot` (of `command` and expected
 /// `plot_prefix`) using `lookup`:
 ///
-/// - Checks that `raw` parses as a single plot whose lowercased name starts
-///   with `plot_prefix` and has at least one variable.
-/// - Takes `sweep` from the last variable sharing `plot.variables[0].name`,
-///   as a result's sweep has been read, and preserves both real and
-///   imaginary components on complex plots.
+/// - Checks that the plot's lowercased name starts with `plot_prefix`.
+/// - Takes `sweep` from the last vector sharing the first vector's name, as
+///   a result's sweep has been read, and preserves both real and imaginary
+///   components on complex plots.
 /// - For a `Noise` analysis (`plot_prefix == NOISE_PLOT_PREFIX`), decodes
 ///   `sweep`, `output_noise` (`onoise_spectrum`) and `input_noise`
 ///   (`inoise_spectrum`) and sets `ground = lookup.ground`, leaving
@@ -387,34 +467,29 @@ fn required_series(
 ///   noise-total and operating-point capture vectors, which are not decoded
 ///   here), so every vector in `lookup` is required regardless of length and
 ///   refused if missing, while any extra vectors in the plot are omitted.
+///
+/// It reads the vectors that it decodes alone.
 pub fn decode_analysis(
     command: &str,
     plot_prefix: &str,
-    raw: &[u8],
+    plot: &Waveforms,
     lookup: &Lookup,
 ) -> Result<protocol::AnalysisResult, String> {
-    let plots = raw_plot::read(raw).map_err(|error| {
-        format!(
-            "the result of {} doesn't decode as a raw plot: {error}",
-            ledare_literals::quoted(command)
-        )
-    })?;
-    if plots.len() != 1 || !plots[0].name.to_ascii_lowercase().starts_with(plot_prefix) {
+    if !plot.plot().to_ascii_lowercase().starts_with(plot_prefix) {
         return Err(format!(
             "the result of {} isn't one plot of {}",
             ledare_literals::quoted(command),
             ledare_literals::quoted(plot_prefix)
         ));
     }
-    let plot = &plots[0];
-    if plot.variables.is_empty() {
+    let Some(first) = plot.vectors().first() else {
         return Err(format!(
             "the result of {} has no variables",
             ledare_literals::quoted(command)
         ));
-    }
-    let sweep_index = last_index(plot, &plot.variables[0].name).unwrap_or(0);
-    let sweep = series(plot, sweep_index);
+    };
+    let sweep_index = last_index(plot, &first.name).unwrap_or(0);
+    let sweep = series(plot, sweep_index)?;
     if plot_prefix == NOISE_PLOT_PREFIX {
         let output_noise = required_series(plot, "onoise_spectrum", command)?;
         let input_noise = required_series(plot, "inoise_spectrum", command)?;
@@ -466,22 +541,61 @@ pub fn decode_analysis(
     })
 }
 
-/// The decoded results of the simulation that `session` plans, from `result`,
-/// its request's, decoded with `raw_plot` using `lookup`.
+/// The decoded results of the simulation that `session` plans, from
+/// `files`, its request's, each analysis's plot read with `waveforms_read`
+/// and decoded using `lookup`.
 pub fn simulation_result(
     session: &PreparedSession,
-    result: &SessionResult,
+    files: &SessionFiles,
     lookup: &Lookup,
-) -> Result<protocol::SimulationResult, String> {
-    let analyses = raw_analyses(session, result)?;
+) -> Result<protocol::SimulationResult, Unread> {
+    let analyses = analysis_plots(session, files)?;
     let mut found = protocol::SimulationResult::default();
     for analysis in &analyses {
-        found.analyses.push(decode_analysis(
-            &analysis.command,
-            &analysis.plot_prefix,
-            &analysis.raw,
-            lookup,
-        )?);
+        found.analyses.push(
+            decode_analysis(
+                &analysis.command,
+                &analysis.plot_prefix,
+                &analysis.plot,
+                lookup,
+            )
+            .map_err(Unread::Data)?,
+        );
     }
     Ok(found)
+}
+
+/// The plot `plot` in memory, as `raw_plot` holds a raw file's plot: its
+/// name, whether it is complex, its vectors' names and kinds, and every
+/// value of every vector at every point, for the readers that read a plot
+/// whole (sign-off's measurements, ledare/signoff/measure/extract.rs).
+pub fn raw_plot_of(plot: &Waveforms) -> Result<raw_plot::Plot, String> {
+    let columns = plot.columns().len();
+    let points = plot.points();
+    let mut values = vec![0.0; points * columns];
+    for column in 0..columns {
+        let series = plot.column(column).map_err(|error| error.0)?;
+        let mut point = 0;
+        for slice in series.slices() {
+            for value in slice {
+                values[point * columns + column] = *value;
+                point += 1;
+            }
+        }
+    }
+    let variables = plot
+        .vectors()
+        .iter()
+        .map(|vector| raw_plot::Variable {
+            name: vector.name.clone(),
+            kind: vector.kind.clone(),
+        })
+        .collect();
+    Ok(raw_plot::Plot::new(
+        plot.plot().to_string(),
+        plot.complex(),
+        variables,
+        points,
+        values,
+    ))
 }

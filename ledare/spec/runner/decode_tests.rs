@@ -4,7 +4,8 @@
 //! Tests of `lookup.rs` and `results.rs`: the probe walk (including dotted
 //! nets and multi-level extracted SPICE blocks), ground handling, missing
 //! vector refusal, Noise spectra decoding, complex AC decoding,
-//! `StagePlans`, and `Results`' uncached reader.
+//! `StagePlans`, and `Results`' sessions' files, each plot written as the
+//! kernel writes it (ledare/sim/session_testing.rs).
 
 use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{
@@ -12,7 +13,7 @@ use circuit_rust_proto::ledare::{
     Package, Port, SourceValue, VoltageSource, device, module, port,
 };
 use preparation_rust_proto::ledare::spec::PreparedSession;
-use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
+use session_testing::{plot, write_session};
 
 use crate::compile;
 use crate::lookup::{
@@ -20,7 +21,9 @@ use crate::lookup::{
     probed,
 };
 use crate::protocol::{self, response::Outcome};
-use crate::results::{NOISE_PLOT_PREFIX, decode_analysis, raw_analyses, simulation_result};
+use crate::results::{
+    NOISE_PLOT_PREFIX, SessionFiles, analysis_plots, decode_analysis, simulation_result,
+};
 
 /// Builds a binary ngspice raw plot with `variables` (`(name, kind)`) and
 /// `values` (point-major f64s, 2 per variable when `flags` contains "complex").
@@ -223,7 +226,7 @@ fn ground_has_no_voltage_series_and_lookup_names_ground() {
         &[1.0, 0.5, -1e-3, 42.0],
         1,
     );
-    let decoded = decode_analysis("op", "operating point", &raw, &lookup).expect("decoded");
+    let decoded = decode_analysis("op", "operating point", &plot(&raw), &lookup).expect("decoded");
     assert_eq!(decoded.ground, "vss");
     assert_eq!(decoded.sweep.real, vec![1.0]);
     assert!(decoded.sweep.imaginary.is_empty());
@@ -268,7 +271,7 @@ fn missing_expected_vector_is_refused() {
         &[1.0, -1e-3, 0.6],
         1,
     );
-    let err = decode_analysis("op", "operating point", &missing_net, &lookup)
+    let err = decode_analysis("op", "operating point", &plot(&missing_net), &lookup)
         .expect_err("missing net refused");
     assert!(err.contains("v(out)"), "{err}");
 
@@ -284,7 +287,7 @@ fn missing_expected_vector_is_refused() {
         &[1.0, 0.5, 0.6],
         1,
     );
-    let err = decode_analysis("op", "operating point", &missing_current, &lookup)
+    let err = decode_analysis("op", "operating point", &plot(&missing_current), &lookup)
         .expect_err("missing current refused");
     assert!(err.contains("i(vIN)"), "{err}");
 
@@ -300,12 +303,12 @@ fn missing_expected_vector_is_refused() {
         &[1.0, 0.5, -1e-3],
         1,
     );
-    let err = decode_analysis("op", "operating point", &missing_probe, &lookup)
+    let err = decode_analysis("op", "operating point", &plot(&missing_probe), &lookup)
         .expect_err("missing probe refused");
     assert!(err.contains("v(xDUT.R1.b)"), "{err}");
 
     // Wrong plot prefix is refused.
-    let wrong_prefix = decode_analysis("op", "dc transfer characteristic", &missing_probe, &lookup)
+    let wrong_prefix = decode_analysis("op", "dc transfer characteristic", &plot(&missing_probe), &lookup)
         .expect_err("wrong prefix refused");
     assert!(wrong_prefix.contains("isn't one plot of"), "{wrong_prefix}");
 }
@@ -329,7 +332,7 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
         &[10.0, 1e-9, 2e-9, 100.0, 3e-9, 4e-9],
         2,
     );
-    let decoded = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &raw, &lookup).expect("noise");
+    let decoded = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &lookup).expect("noise");
     assert_eq!(decoded.sweep.real, vec![10.0, 100.0]);
     assert!(decoded.sweep.imaginary.is_empty());
     assert_eq!(decoded.output_noise.real, vec![2e-9, 4e-9]);
@@ -343,7 +346,7 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
     let vss_fixture = fixture_of(bench_with_dut("vss", "halves", vec![schematic_halves()]));
     let vss_lookup = Lookup::for_fixture(&vss_fixture, None, &[]).expect("vss lookup");
     let vss_decoded =
-        decode_analysis("noise ...", NOISE_PLOT_PREFIX, &raw, &vss_lookup).expect("vss noise");
+        decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &vss_lookup).expect("vss noise");
     assert_eq!(vss_decoded.ground, "vss");
 
     // A Noise plot missing one spectrum is refused.
@@ -354,7 +357,7 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
         &[10.0, 2e-9],
         1,
     );
-    let err = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &incomplete, &lookup)
+    let err = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&incomplete), &lookup)
         .expect_err("missing inoise refused");
     assert!(err.contains("inoise_spectrum"), "{err}");
 }
@@ -459,15 +462,9 @@ fn probes_inside_extracted_block_at_multiple_levels() {
         plot_prefixes: vec!["operating point".to_string()],
         ..Default::default()
     };
-    let result = SessionResult {
-        request_digest: "abc".to_string(),
-        waveforms: vec![Waveform {
-            name: "2_0.raw".to_string(),
-            raw,
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let directory = scratch("decode_tests_probes").join("abc");
+    write_session(&directory, "abc", &[("2_0.raw", &raw)]);
+    let result = SessionFiles::open(&directory, "abc").expect("the session's files");
     let sim = simulation_result(&session, &result, &lookup).expect("decoded simulation");
     assert_eq!(sim.analyses.len(), 1);
     let analysis = &sim.analyses[0];
@@ -525,7 +522,7 @@ fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
         ],
         2,
     );
-    let decoded = decode_analysis("ac dec 1 1e3 1e6", "ac analysis", &raw, &lookup).expect("ac");
+    let decoded = decode_analysis("ac dec 1 1e3 1e6", "ac analysis", &plot(&raw), &lookup).expect("ac");
     // Complex sweep preserves both real and imaginary components so Python can
     // compute `np.real(real + 1j * imag)`, whose bits decode_test.py holds.
     assert_eq!(decoded.sweep.real.len(), 2);
@@ -543,34 +540,69 @@ fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
     assert_eq!(v_out.imaginary[1].to_bits(), 0.125_f64.to_bits());
 }
 
+/// A directory of the test's own, `name`, made empty.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let path = std::path::PathBuf::from(base).join(format!("{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).expect("a directory");
+    path
+}
+
+/// An operating point's raw plot of one vector, `v(<name>)`, of `value`.
+fn point(name: &str, value: f64) -> Vec<u8> {
+    raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[(&format!("v({name})"), "voltage")],
+        &[value],
+        1,
+    )
+}
+
 #[test]
-fn raw_analyses_matches_seed_and_checks_digest() {
+fn analysis_plots_match_seed_and_check_digest() {
     let session = PreparedSession {
         digest: "abc".to_string(),
         seed: 3,
-        commands: vec!["op".to_string(), "ac".to_string()],
+        commands: vec!["op".to_string(), "op".to_string()],
         plot_prefixes: vec!["o".to_string(), "a".to_string()],
         ..Default::default()
     };
-    let result = SessionResult {
-        request_digest: "abc".to_string(),
-        waveforms: ["3_1.raw", "4_0.raw", "3_0.raw", "readback_3"]
-            .into_iter()
-            .map(|name| Waveform {
-                name: name.to_string(),
-                raw: name.as_bytes().to_vec(),
-                ..Default::default()
-            })
-            .collect(),
-        ..Default::default()
-    };
-    let found = raw_analyses(&session, &result).expect("raw analyses");
+    let directory = scratch("decode_tests_analyses").join("abc");
+    let (first, second, other) = (point("a", 1.0), point("b", 2.0), point("c", 3.0));
+    write_session(
+        &directory,
+        "abc",
+        &[
+            ("3_1.raw", &second),
+            ("4_0.raw", &other),
+            ("3_0.raw", &first),
+            ("readback_3", b"text"),
+        ],
+    );
+    let files = SessionFiles::open(&directory, "abc").expect("the session's files");
+    let found = analysis_plots(&session, &files).expect("the analyses' plots");
     assert_eq!(
         found
             .iter()
-            .map(|a| (a.command.as_str(), a.plot_prefix.as_str(), a.raw.as_slice()))
+            .map(|a| (
+                a.command.as_str(),
+                a.plot_prefix.as_str(),
+                a.plot.vectors()[0].name.as_str()
+            ))
             .collect::<Vec<_>>(),
-        vec![("op", "o", &b"3_0.raw"[..]), ("ac", "a", &b"3_1.raw"[..])]
+        vec![("op", "o", "v(a)"), ("op", "a", "v(b)")]
+    );
+    let other_request = PreparedSession {
+        digest: "abd".to_string(),
+        ..session.clone()
+    };
+    assert_eq!(
+        analysis_plots(&other_request, &files).map(|_| ()),
+        Err(crate::results::Unread::Data(
+            "the result of abc, where abd's is expected".to_string()
+        ))
     );
 }
 
@@ -658,7 +690,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, 0.5, -1e-3, -2e-3, 0.25, 0.1, 0.9],
         1,
     );
-    let decoded = decode_analysis("op", "operating point", &complete, &lookup).expect("decoded");
+    let decoded = decode_analysis("op", "operating point", &plot(&complete), &lookup).expect("decoded");
     assert_eq!(
         decoded
             .voltages
@@ -694,7 +726,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, -1e-3, -2e-3, 0.25],
         1,
     );
-    let err = decode_analysis("op", "operating point", &missing_long_net, &lookup)
+    let err = decode_analysis("op", "operating point", &plot(&missing_long_net), &lookup)
         .expect_err("missing >500-char net must be refused");
     assert!(err.contains(&long_net), "{err}");
 
@@ -710,7 +742,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, 0.5, -1e-3, 0.25],
         1,
     );
-    let err = decode_analysis("op", "operating point", &missing_long_source, &lookup)
+    let err = decode_analysis("op", "operating point", &plot(&missing_long_source), &lookup)
         .expect_err("missing >500-char source must be refused");
     assert!(err.contains(&long_source), "{err}");
 
@@ -726,7 +758,7 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, 0.5, -1e-3, -2e-3],
         1,
     );
-    let err = decode_analysis("op", "operating point", &missing_long_probe, &lookup)
+    let err = decode_analysis("op", "operating point", &plot(&missing_long_probe), &lookup)
         .expect_err("missing >500-char probe must be refused");
     assert!(err.contains(&long_probe_vec), "{err}");
 }
@@ -758,7 +790,7 @@ fn duplicate_raw_vectors_and_sweep_pick_last_column() {
         ],
         2,
     );
-    let decoded = decode_analysis("ac dec 1 1 2", "ac analysis", &raw, &lookup).expect("decoded");
+    let decoded = decode_analysis("ac dec 1 1 2", "ac analysis", &plot(&raw), &lookup).expect("decoded");
     assert_eq!(decoded.sweep.real, vec![100.0, 200.0]);
     assert_eq!(decoded.voltages[0].values.real, vec![20.0, 21.0]);
     assert_eq!(decoded.currents[0].values.real, vec![-1e-3, -2e-3]);
@@ -840,158 +872,140 @@ fn fixture_view_refuses_invalid_probe_or_missing_ground() {
     assert!(err.contains("must have one GROUND port"), "{err}");
 }
 
-fn session_result(digest: &str, outputs: &[&str]) -> SessionResult {
-    SessionResult {
-        request_digest: digest.to_string(),
-        waveforms: outputs
-            .iter()
-            .map(|name| Waveform {
-                name: (*name).to_string(),
-                raw: format!("{digest}:{name}").into_bytes(),
-                ..Default::default()
-            })
-            .collect(),
-        ..Default::default()
-    }
-}
-
-/// The uncached reader of a pool's results, as sign-off's readers of long
-/// transients read them: a session's own result kept by no read, and of
-/// sessions of several, the last alone, which any other read drops first;
-/// each as `result` gives it, and why one isn't given apart, of the data or
-/// of the machine.
+/// A pool's results, each a session's files, as `Results` gives them: a
+/// session's own, of its digest; a member of a session of several, its own
+/// outputs under their own names and the shared ones under theirs, of the
+/// session's files, which nothing copies; and why one isn't given apart, of
+/// the data or of the machine.
 #[test]
-fn uncached_reads_keep_no_result_but_the_last_session_of_severals() {
-    use buffa::Message;
+fn results_give_a_sessions_files_and_a_members_own() {
     use preparation_rust_proto::ledare::spec::CombinedSession;
 
-    use crate::results::{RawAnalysis, Results, Unread, member_result};
+    use crate::results::{Results, Unread};
 
-    let directory =
-        std::env::temp_dir().join(format!("decode_tests_uncached_{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory");
-    let write = |result: &SessionResult, name: &str| {
-        std::fs::write(
-            directory.join(format!("{name}.binpb")),
-            result.encode_to_vec(),
-        )
-        .expect("written");
+    let directory = scratch("decode_tests_results");
+    let mismatch = scratch("decode_tests_results_mismatch");
+    let (a, b, c) = (point("a", 1.0), point("b", 2.0), point("c", 3.0));
+    write_session(
+        &directory.join("t"),
+        "t",
+        &[("0_0.raw", &a), ("0_1.raw", &b), ("0_devices.show", b"listed")],
+    );
+    write_session(
+        &directory.join("s"),
+        "s",
+        &[
+            ("m0_0_0.raw", &a),
+            ("m1_0_0.raw", &b),
+            ("m1_0_devices.show", b"of b"),
+            ("0_shared.raw", &c),
+            ("stress_0.show", b"shared"),
+        ],
+    );
+    write_session(&mismatch.join("t"), "t", &[("0_0.raw", &c)]);
+    write_session(&directory.join("y"), "z", &[]);
+    std::fs::create_dir_all(directory.join("x")).expect("a directory");
+    std::fs::write(directory.join("x").join("session.binpb"), b"\xff").expect("written");
+    std::fs::create_dir_all(directory.join("d").join("session.binpb")).expect("a directory");
+    let combined = [CombinedSession {
+        digest: "s".to_string(),
+        members: vec!["a".to_string(), "b".to_string()],
+        shared_outputs: vec!["0_shared.raw".to_string(), "stress_0.show".to_string()],
+        ..Default::default()
+    }];
+    let found = Results::new(vec![directory.clone()], vec![mismatch.clone()], &combined);
+    let value = |files: &SessionFiles, name: &str| -> Option<f64> {
+        let plot = files.plot(name).expect("a plot")?;
+        match plot.vector(0).expect("its vector") {
+            waveforms_read::Values::Real(series) => Some(series.to_vec()[0]),
+            waveforms_read::Values::Complex { .. } => None,
+        }
     };
-    let own = session_result("t", &["0_0.raw", "0_1.raw"]);
-    let several = session_result("s", &["m0_0_0.raw", "m1_0_0.raw", "shared.show"]);
-    let other = session_result("u", &["m0_0_0.raw"]);
-    write(&own, "t");
-    write(&several, "s");
-    write(&other, "u");
-    write(&session_result("z", &[]), "y");
-    std::fs::write(directory.join("x.binpb"), b"\xff").expect("written");
-    std::fs::create_dir_all(directory.join("d.binpb")).expect("a directory in its place");
-    let combined = [
-        CombinedSession {
-            digest: "s".to_string(),
-            members: vec!["a".to_string(), "b".to_string()],
-            shared_outputs: vec!["shared.show".to_string()],
-            ..Default::default()
-        },
-        CombinedSession {
-            digest: "u".to_string(),
-            members: vec!["c".to_string()],
-            ..Default::default()
-        },
-    ];
-    let mut found = Results::new(vec![directory.clone()], Vec::new(), &combined);
-    let shared = ["shared.show".to_string()];
 
-    // A session's own result, kept nowhere.
-    assert_eq!(found.result_uncached("t", false), Ok(own.clone()));
-    assert_eq!(found.kept(), (true, 0));
-    // A member of a session of several, whose session is kept, and read
-    // once for its members: gone from the disk, its other member is given.
+    // A session's own files.
+    let own = found.result("t", false).expect("t's files");
+    assert_eq!(own.digest(), "t");
+    assert_eq!(value(&own, "0_0.raw"), Some(1.0));
+    assert_eq!(value(&own, "0_9.raw"), None);
+    assert_eq!(own.text("0_devices.show"), Some(&b"listed"[..]));
     assert_eq!(
-        found.result_uncached("a", false),
-        Ok(member_result(&several, 0, "a", &shared))
+        own.names(),
+        Ok(vec![
+            "0_0.raw".to_string(),
+            "0_1.raw".to_string(),
+            "0_devices.show".to_string()
+        ])
     );
-    assert_eq!(found.kept(), (true, 1));
-    std::fs::remove_file(directory.join("s.binpb")).expect("removed");
-    assert_eq!(
-        found.result_uncached("b", false),
-        Ok(member_result(&several, 1, "b", &shared))
-    );
-    assert_eq!(found.kept(), (true, 1));
-    // Another session of several drops it first, so that it is read again.
-    assert_eq!(
-        found.result_uncached("c", false),
-        Ok(member_result(&other, 0, "c", &[]))
-    );
-    assert_eq!(found.kept(), (true, 1));
-    assert_eq!(
-        found.result_uncached("a", false),
-        Err(Unread::Data("missing simulation result s".to_string()))
-    );
-    assert_eq!(found.kept(), (true, 0));
-    // As does a session's own.
-    found.result_uncached("c", false).expect("read again");
-    assert_eq!(found.kept(), (true, 1));
-    assert_eq!(found.result_uncached("t", false), Ok(own.clone()));
-    assert_eq!(found.kept(), (true, 0));
+    // With the models that deal mismatch, those of their own directories.
+    let dealt = found.result("t", true).expect("t's files with mismatch");
+    assert_eq!(value(&dealt, "0_0.raw"), Some(3.0));
 
-    // Why one isn't given, as `result` says it.
+    // A member's own, without their prefix, and the shared ones.
+    let second = found.result("b", false).expect("b's files");
+    assert_eq!(second.digest(), "b");
+    assert_eq!(second.directory(), directory.join("s"));
+    assert_eq!(value(&second, "0_0.raw"), Some(2.0));
+    assert_eq!(value(&second, "0_shared.raw"), Some(3.0));
+    assert_eq!(second.text("0_devices.show"), Some(&b"of b"[..]));
+    assert_eq!(second.text("stress_0.show"), Some(&b"shared"[..]));
     assert_eq!(
-        found.result_uncached("t", true),
+        second.names(),
+        Ok(vec![
+            "0_0.raw".to_string(),
+            "0_devices.show".to_string(),
+            "0_shared.raw".to_string(),
+            "stress_0.show".to_string()
+        ])
+    );
+    let first = found.result("a", false).expect("a's files");
+    assert_eq!(value(&first, "0_0.raw"), Some(1.0));
+    assert_eq!(first.text("0_devices.show"), None);
+    assert_eq!(
+        first.texts().into_keys().collect::<Vec<_>>(),
+        vec!["stress_0.show".to_string()]
+    );
+
+    // Why one isn't given.
+    assert_eq!(
+        found.result("u", true),
         Err(Unread::Data(
-            "missing simulation result t with the models that deal mismatch".to_string()
+            "missing simulation result u with the models that deal mismatch".to_string()
         ))
     );
     assert_eq!(
-        found.result_uncached("y", false),
+        found.result("y", false),
         Err(Unread::Data("result identity mismatch for y".to_string()))
     );
     assert!(matches!(
-        found.result_uncached("x", false),
-        Err(Unread::Data(why)) if why.starts_with(&format!("{}: ", directory.join("x.binpb").display()))
+        found.result("x", false),
+        Err(Unread::Data(why)) if why.starts_with(&format!("{}: ", directory.join("x").join("session.binpb").display()))
     ));
-    assert!(matches!(
-        found.result_uncached("d", false),
-        Err(Unread::Io(_))
-    ));
-    assert_eq!(found.kept(), (true, 0));
+    assert!(matches!(found.result("d", false), Err(Unread::Io(_))));
+    // A plot's file that isn't one that the kernel writes is the data's,
+    // in words that name no path.
+    std::fs::write(directory.join("t").join("0_1.arrow"), b"ARROW1").expect("written");
+    assert_eq!(
+        own.plot("0_1.raw").map(|_| ()),
+        Err(Unread::Data(
+            "0_1.raw of t doesn't read as a plot: the file is 6 bytes, too short for an \
+             Arrow file: cut short?"
+                .to_string()
+        ))
+    );
 
-    // Each analysis's raw plot of a planned session, as `raw_analyses`
-    // gives it.
+    // Each analysis's plot of a planned session, as `analysis_plots` gives
+    // it, and its refusal of a seed that the session didn't save.
     let session = PreparedSession {
         digest: "t".to_string(),
-        seed: 0,
-        commands: vec!["op".to_string(), "ac dec 1 1 10".to_string()],
-        plot_prefixes: vec!["operating point".to_string(), "ac analysis".to_string()],
+        seed: 3,
+        commands: vec!["op".to_string()],
+        plot_prefixes: vec!["operating point".to_string()],
         ..Default::default()
     };
     assert_eq!(
-        found.raw_analyses_uncached(&session),
-        Ok(vec![
-            RawAnalysis {
-                command: "op".to_string(),
-                plot_prefix: "operating point".to_string(),
-                raw: b"t:0_0.raw".to_vec(),
-            },
-            RawAnalysis {
-                command: "ac dec 1 1 10".to_string(),
-                plot_prefix: "ac analysis".to_string(),
-                raw: b"t:0_1.raw".to_vec(),
-            },
-        ])
-    );
-    let unsaved = PreparedSession {
-        seed: 3,
-        ..session.clone()
-    };
-    assert_eq!(
-        found.raw_analyses_uncached(&unsaved),
+        analysis_plots(&session, &own).map(|_| ()),
         Err(Unread::Data("t has no output 3_0.raw".to_string()))
     );
-    assert_eq!(found.kept(), (true, 0));
-
-    // `result` keeps what it reads, as before.
-    assert_eq!(found.result("t", false), Ok(own));
-    assert_eq!(found.kept(), (false, 0));
     std::fs::remove_dir_all(directory).expect("removed");
+    std::fs::remove_dir_all(mismatch).expect("removed");
 }

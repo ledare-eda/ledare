@@ -12,8 +12,10 @@ exposing Ledare's internal simulator, PDK, or deck-compiler packages directly.
 
 from __future__ import annotations
 
+import tempfile as _tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path as _Path
 
 from google.protobuf.message import Message
 
@@ -165,27 +167,34 @@ def simulate(
     timeout: int = 60,
 ) -> list[_protocol_pb2.SimulationResult]:
     """Simulates `simulations` on `testbench` with ngspice and decodes each
-    into a `SimulationResult`."""
+    into a `SimulationResult`, each session's files in a directory of its
+    own, removed once they are decoded."""
     loaded = _pdk_lib.load(pdk)
     ngspice, environment = _kernel.ngspice()
     proto = _fixture_proto(testbench)
     models = _pdk_lib.models_root(loaded)
-    return [
-        _simulation_result(
-            simulation.session,
+    found = []
+    for simulation in simulations:
+        with _tempfile.TemporaryDirectory(prefix="ledare-session-") as temporary:
+            directory = _Path(temporary)
             _kernel.execute(
                 simulation.request,
                 models,
                 ngspice,
                 environment,
                 timeout=timeout,
-            ),
-            proto,
-            loaded.descriptor,
-            simulation.probes,
-        )
-        for simulation in simulations
-    ]
+                directory=directory,
+            )
+            found.append(
+                _simulation_result(
+                    simulation.session,
+                    directory,
+                    proto,
+                    loaded.descriptor,
+                    simulation.probes,
+                )
+            )
+    return found
 
 
 def simulate_plans(

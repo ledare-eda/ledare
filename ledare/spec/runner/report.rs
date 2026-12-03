@@ -31,7 +31,7 @@ use crate::evaluation::Evaluation;
 use crate::figures::Extracted;
 use crate::plan::simulated;
 use crate::readback::{self, Checked, Coefficients};
-use crate::results::{Results, Unread, outputs};
+use crate::results::{Results, Unread};
 use crate::scope::Messages;
 
 /// How many of a check's problems of its read-backs its report keeps, the
@@ -371,21 +371,22 @@ fn record_read_back(
                 continue;
             }
             sessions += 1;
+            let words = |unread: Unread| match unread {
+                Unread::Data(why) | Unread::Io(why) => why,
+            };
             let result = results
                 .result(&session.digest, session.mismatch_models)
-                .map_err(|unread| match unread {
-                    Unread::Data(why) | Unread::Io(why) => why,
-                })?;
-            let outputs = outputs(&result);
+                .map_err(words)?;
+            let names = result.names().map_err(words)?;
             let scales: Vec<f64> = session
                 .modules
                 .iter()
                 .flat_map(|module| module.scales.iter().copied())
                 .collect();
             let mut checked = readback::checked(
-                &outputs,
+                &result.texts(),
                 &session.read_back,
-                &readback::seeds(outputs.keys()),
+                &readback::seeds(names.iter()),
                 session.mismatch_models,
                 &scales,
                 cells,

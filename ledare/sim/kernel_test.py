@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """`kernel.execute`, which runs the Rust kernel (ledare/sim/solver,
-whose kernel_test holds it to the Python kernel's bytes) for in-process
-callers: what it gives the kernel and ngspice, and what it raises; and
+whose kernel_test holds its plots to ngspice's raw plots and its failures to
+the Python kernel's words) for in-process callers: what it gives the kernel
+and ngspice, where it writes a session's files, and what it raises; and
 `kernel.ngspice`, where those callers find ngspice."""
 
 from __future__ import annotations
@@ -62,6 +63,8 @@ class KernelTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
         (self.directory / "plot.raw").write_bytes(_raw())
+        self.out = self.directory / "out"
+        self.out.mkdir()
 
     def stand_in(self, script: str) -> str:
         ngspice = self.directory / "ngspice"
@@ -69,11 +72,13 @@ class KernelTest(unittest.TestCase):
         ngspice.chmod(0o755)
         return str(ngspice)
 
-    def test_execution_substitutes_paths_and_normalizes_outputs(self) -> None:
+    def test_execution_substitutes_paths_and_writes_where_it_is_told(self) -> None:
         """The kernel gives ngspice the deck with its placeholders
         substituted, the session's directory as `.`, where ngspice runs, the
         caller's environment and the session's directory as its HOME, and
-        returns its plots without their volatile lines."""
+        writes the session's files in the caller's directory: its protobuf,
+        of its digest and no text output, which `execute` returns, and its
+        plot's Arrow file."""
         ngspice = self.stand_in(
             '#!/bin/sh\nset -e\ncp "$2" "$WHERE/deck"\n'
             'echo "$HOME $MODEL_FLAG" > "$WHERE/seen"\n'
@@ -85,13 +90,20 @@ class KernelTest(unittest.TestCase):
             "WHERE": str(self.directory),
         }
         request = _request()
+        written = self.directory / "session"
+        written.mkdir()
         result = kernel.execute(
-            request, Path("/models"), ngspice, environment, timeout=17
+            request, Path("/models"), ngspice, environment, timeout=17, directory=written
         )
         self.assertEqual(result.request_digest, kernel.digest(request))
+        self.assertEqual(list(result.waveforms), [])
         self.assertEqual(
-            [(wave.name, wave.raw) for wave in result.waveforms],
-            [("point.raw", _HEADER + struct.pack("<d", 1.25))],
+            sorted(path.name for path in written.iterdir()),
+            ["point.arrow", "session.binpb"],
+        )
+        self.assertEqual(
+            kernel.files(request, written),
+            [written / "session.binpb", written / "point.arrow"],
         )
         home, flag = (self.directory / "seen").read_text().split()
         self.assertEqual(flag, "value")
@@ -104,13 +116,18 @@ class KernelTest(unittest.TestCase):
     def test_a_failed_session_raises_with_the_kernels_message(self) -> None:
         ngspice = self.stand_in("#!/bin/sh\necho 'Error: no such model'\nexit 1\n")
         with self.assertRaises(kernel.SimulationError) as raised:
-            kernel.execute(_request(), self.directory, ngspice, {}, timeout=None)
+            kernel.execute(
+                _request(), self.directory, ngspice, {}, timeout=None, directory=self.out
+            )
         self.assertNotIsInstance(raised.exception, kernel.SimulationTimeout)
         self.assertEqual(str(raised.exception), "ngspice failed:\nError: no such model")
+        self.assertEqual(list(self.out.iterdir()), [])
         request = _request()
         request.outputs[0].name = "../escape.raw"
         with self.assertRaisesRegex(kernel.SimulationError, "basenames"):
-            kernel.execute(request, self.directory, ngspice, {}, timeout=None)
+            kernel.execute(
+                request, self.directory, ngspice, {}, timeout=None, directory=self.out
+            )
 
     def test_the_kernels_own_io_failure_raises_os_error(self) -> None:
         """Where the kernel's own I/O fails, not the session, as where
@@ -118,7 +135,9 @@ class KernelTest(unittest.TestCase):
         raised it, which session_cache doesn't keep, not SimulationError."""
         missing = str(self.directory / "missing")
         with self.assertRaises(OSError) as raised:
-            kernel.execute(_request(), self.directory, missing, {}, timeout=None)
+            kernel.execute(
+                _request(), self.directory, missing, {}, timeout=None, directory=self.out
+            )
         self.assertNotIsInstance(raised.exception, kernel.SimulationError)
         self.assertEqual(
             str(raised.exception),
@@ -134,7 +153,14 @@ class KernelTest(unittest.TestCase):
         stopped.chmod(0o755)
         with mock.patch.object(kernel, "_kernel", return_value=str(stopped)):
             with self.assertRaises(OSError) as raised:
-                kernel.execute(_request(), self.directory, "ngspice", {}, timeout=None)
+                kernel.execute(
+                    _request(),
+                    self.directory,
+                    "ngspice",
+                    {},
+                    timeout=None,
+                    directory=self.out,
+                )
         self.assertNotIsInstance(raised.exception, kernel.SimulationError)
         self.assertEqual(str(raised.exception), "the kernel was stopped by SIGTERM")
 
@@ -157,7 +183,12 @@ class KernelTest(unittest.TestCase):
             started = time.time_ns()
             with self.assertRaises(kernel.SimulationTimeout) as raised:
                 kernel.execute(
-                    _request(), self.directory, ngspice, environment, timeout=deadline
+                    _request(),
+                    self.directory,
+                    ngspice,
+                    environment,
+                    timeout=deadline,
+                    directory=self.out,
                 )
             written = pid.read_text() if pid.is_file() else ""
             if written.endswith("\n"):

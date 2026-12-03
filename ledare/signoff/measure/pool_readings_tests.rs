@@ -957,7 +957,11 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
         }
     );
     let found = read(
-        &|directory| std::fs::write(directory.join("s0.binpb"), b"\xff\xff").expect("a result"),
+        &|directory| {
+            std::fs::create_dir_all(directory.join("s0")).expect("a session's directory");
+            std::fs::write(directory.join("s0").join("session.binpb"), b"\xff\xff")
+                .expect("a result")
+        },
         "",
     )
     .expect("the readings");
@@ -1392,21 +1396,26 @@ fn the_programs_files_and_what_fails_them() {
         "Error parsing message with type 'ledare.spec.Preparation'",
     );
     let unparsed = Program::new("corrupt_channel_result");
-    std::fs::write(unparsed.at("channel_results/s0.binpb"), b"\xff\xff").expect("a result");
+    std::fs::write(unparsed.at("channel_results/s0/session.binpb"), b"\xff\xff").expect("a result");
     hot_failed(
         &unparsed,
         "DecodeError",
         "Error parsing message with type 'ledare.sim.SessionResult'",
     );
     // A result that parses, of a plot that doesn't: the plot's reader's
-    // words (a RawFileError's, which the readings record by its class).
+    // words, a ValueError, which name no path.
     let malformed = Program::new("malformed_channel_plot");
     write_result(
         &malformed.at("channel_results"),
         "s0",
         &[("0_0.raw", b"malformed plot".to_vec())],
     );
-    hot_failed(&malformed, "RawFileError", "unterminated header");
+    hot_failed(
+        &malformed,
+        "ValueError",
+        "0_0.raw of s0 doesn't read as a plot: the file is 14 bytes, too short for an \
+         Arrow file: cut short?",
+    );
     let mut ungiven = Program::new("no_channels");
     ungiven
         .argv
@@ -1437,10 +1446,10 @@ fn the_programs_files_and_what_fails_them() {
     // channels, so that a pool of channels that would fail too changes no
     // file.
     let dc_failed = Program::new("dc_failed");
-    std::fs::write(dc_failed.at("results/s0.binpb"), b"\xff\xff").expect("a result");
+    std::fs::write(dc_failed.at("results/s0/session.binpb"), b"\xff\xff").expect("a result");
     let dc_files = dc_failed.written();
     let both = Program::new("dc_and_channels_failed");
-    std::fs::write(both.at("results/s0.binpb"), b"\xff\xff").expect("a result");
+    std::fs::write(both.at("results/s0/session.binpb"), b"\xff\xff").expect("a result");
     std::fs::write(both.at("channels.binpb"), b"\xff").expect("a manifest");
     assert_eq!(both.written(), dc_files);
     let carried = HotCarriersReadings::decode_from_slice(&dc_files[3]).expect("the hot carriers'");
@@ -1787,7 +1796,7 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
 
     // 2. Failed reading in the EM pool (activity fails after DC state already
     // spooled into `currents`) and missing result on entry 0.
-    for remove in ["s0.binpb", "s1.binpb"] {
+    for remove in ["s0", "s1"] {
         let hooks = Fixed::of(&["rest"], &["cycling"]);
         let run_case = |use_spool: bool, label: &str| -> Vec<Vec<u8>> {
             let scratch = Scratch::new(label);
@@ -1806,7 +1815,7 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 },
                 |entries| {
                     let planned = pool_of(&entries, "pool", &results);
-                    std::fs::remove_file(results.join(remove)).expect("remove result");
+                    std::fs::remove_dir_all(results.join(remove)).expect("remove result");
                     Pool {
                         planned,
                         results: Results::new(vec![results.clone()], Vec::new(), &[]),

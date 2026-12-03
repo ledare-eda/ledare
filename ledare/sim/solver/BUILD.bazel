@@ -21,6 +21,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         "//ledare/sim:session_rust_proto",
+        "//ledare/sim/waveforms:writer",
         "@crates//:sha2",
         "@rrprd//:prost",
     ],
@@ -58,11 +59,13 @@ rust_binary(
     ],
 )
 
-# That the kernel writes the bytes that the Python kernel that it replaced
-# wrote, and fails where it failed, with its messages; with a stand-in for
-# ngspice. The three deadline cases wait for their 1 s deadlines, and on a
-# loaded machine each retries with deadlines of 2, 4, 8 and 16 s
-# (kernel_test.py, `_DEADLINES`): medium, as all of them would take 93 s.
+# That the kernel writes each plot's Arrow file of the values of ngspice's raw
+# plot, bit for bit, as the tests' own reader of raw plots reads them, and
+# fails where the Python kernel that it replaced failed, with its messages;
+# with a stand-in for ngspice. The three deadline cases wait for their 1 s
+# deadlines, and on a loaded machine each retries with deadlines of 2, 4, 8
+# and 16 s (kernel_test.py, `_DEADLINES`): medium, as all of them would take
+# 93 s.
 py_test(
     name = "kernel_test",
     size = "medium",
@@ -78,7 +81,10 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/sim:kernel_lib",
+        "//ledare/sim:raw_testing",
         "//ledare/sim:session_py_pb2",
+        "//ledare/sim:session_testing",
+        "@pypi//numpy",
         "@rules_python//python/runfiles",
     ],
 )

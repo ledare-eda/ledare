@@ -30,7 +30,7 @@ use crate::compile;
 use crate::lookup::{LookupCache, StagePlans};
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback::{self, Coefficients};
-use crate::results::{Results, Unread, outputs, simulation_result};
+use crate::results::{Results, Unread, simulation_result};
 
 /// The error that the last round gives where a measurement isn't done or a
 /// stage is planned, as the Python pools' planning gave it (preparation.py,
@@ -174,7 +174,8 @@ impl First {
 
 /// The decoded results of `invocation`'s last stage's sessions, each held
 /// first to what it read back of each finger's stress, by `cells`, as
-/// `data_of` holds them, and decoded with `raw_plot` using the simulation's
+/// `data_of` holds them, and each plot read from its Arrow file and decoded
+/// using the simulation's
 /// fixture and planned probes (`plans`); or why they can't be given, in
 /// `data_of`'s words: the data's, or the machine's, which no call's refusal
 /// may hold.
@@ -206,7 +207,7 @@ pub fn stage_results(
                 .flat_map(|module| module.scales.iter().copied())
                 .collect();
             let checked = readback::checked(
-                &outputs(&result),
+                &result.texts(),
                 &session.read_back,
                 &[session.seed],
                 session.mismatch_models,
@@ -224,7 +225,7 @@ pub fn stage_results(
         let lookup = lookups
             .lookup(type_name, fixture_name, fixture, pdk, probes)
             .map_err(Unread::Data)?;
-        found.push(simulation_result(session, &result, &lookup).map_err(Unread::Data)?);
+        found.push(simulation_result(session, &result, &lookup)?);
     }
     Ok(found)
 }

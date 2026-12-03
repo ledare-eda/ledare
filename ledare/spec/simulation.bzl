@@ -441,6 +441,10 @@ that deals mismatch by device, which `mismatch_requests` simulate with.""",
 sessions that simulate with `mismatch_models`.""",
         "models": """The File of Ledare's copy of the PDK's models, which
 `requests` simulate with.""",
+        "plots": """The directory of the markers of every session's plots,
+`<digest>/<output's name>`, of either models, which the merge writes
+(ledare/spec/merge), and by which the solver's template declares each
+plot's file.""",
         "requests": "The directory of the requests of the other sessions.",
     },
 )
@@ -456,20 +460,40 @@ _SolvedInfo = provider(
 # A solver action runs the kernel alone, a Rust program
 # (ledare/sim/solver): a change to anything in its key (the kernel's
 # closure, which //ledare/sim:kernel_closure_test pins) reruns every
-# simulation. It gives the kernel no deadline. Each path is a File of its
-# arguments, which path mapping maps.
+# simulation. It gives the kernel no deadline. A session's result is a
+# directory of its own, named by its request's digest, of files that the
+# template declares one by one, as Bazel 9.3.3's template has no
+# `declare_subdirectory` (proposals/arrow_waveforms.md, "Results"): its
+# protobuf, `<digest>/session.binpb`, and of each plot that the merge marked
+# (`plots/<digest>/<name>.raw`, the request's outputs that aren't text) its
+# Arrow file, `<digest>/<name>.arrow`, in the markers' names' order. Each
+# path is a File of its arguments, which path mapping maps; a spawn's
+# inputs are its request and the models alone, not the markers, so that a
+# request that changes reruns its own action alone.
 def _solve(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     models = additional_inputs["models"]
+    results = output_directories["results"]
+    plots = {}
+    for marker in input_directories["plots"].children:
+        # <plots>/<digest>/<name>: the session is the marker's directory.
+        plots.setdefault(marker.dirname.rpartition("/")[2], []).append(marker.basename)
     for request in input_directories["requests"].children:
-        output = template_ctx.declare_file(request.basename, directory = output_directories["results"])
+        digest = request.basename.removesuffix(".binpb")
+        session = template_ctx.declare_file(digest + "/session.binpb", directory = results)
+        files = []
+        for name in sorted(plots.get(digest, [])):
+            if not name.endswith(".raw"):
+                fail("%s: the plot %s of session %s isn't named <name>.raw" % (additional_params["round"], name, digest))
+            files.append(template_ctx.declare_file("%s/%s.arrow" % (digest, name.removesuffix(".raw")), directory = results))
         args = template_ctx.args()
         args.add(request, format = "--request=%s")
-        args.add(output, format = "--output=%s")
+        args.add(session, format = "--output=%s")
+        args.add_all(files, format_each = "--plot=%s")
         args.add_all([models], expand_directories = False, format_each = "--model-root=%s")
         template_ctx.run(
             executable = tools["kernel"],
             inputs = [request, models],
-            outputs = [output],
+            outputs = [session] + files,
             arguments = [args],
             progress_message = "Simulating %s: %s" % (additional_params["round"], request.basename),
         )
@@ -478,6 +502,10 @@ def _sessions_solve_impl(ctx):
     if _SessionsInfo not in ctx.attr.round:
         fail("%s solves a pool's round in the configuration that names it (`which`), which the pool's `<pool>_results_<stage>` enters: build a pool, not this target" % ctx.label)
     sessions = ctx.attr.round[_SessionsInfo]
+    # The markers of the round's sessions' plots, of either models, linked
+    # as the requests are, a directory that the merge always writes.
+    plots = ctx.actions.declare_directory(ctx.label.name + "/plots")
+    ctx.actions.symlink(output = plots, target_file = sessions.plots)
     solved = []
     for kind, requests, models in (
         ("", sessions.requests, sessions.models),
@@ -491,7 +519,7 @@ def _sessions_solve_impl(ctx):
         ctx.actions.symlink(output = linked, target_file = requests)
         result = ctx.actions.declare_directory(ctx.label.name + "/" + kind + "results")
         ctx.actions.map_directory(
-            input_directories = {"requests": linked},
+            input_directories = {"plots": plots, "requests": linked},
             output_directories = {"results": result},
             tools = {"kernel": sessions.kernel},
             additional_inputs = {"models": models},
@@ -515,7 +543,8 @@ def _sessions_solve_impl(ctx):
 # action a session (`LedareSimulate`), the kernel with the round's copy of
 # the models, under paths that name no pool and no stage, `requests` and
 # `results`, and `mismatch_requests` and `mismatch_results` of the sessions
-# that deal mismatch by device.
+# that deal mismatch by device, each session's result a directory of its
+# files (`_solve`), which the markers in `plots` name.
 sessions_solve = rule(
     implementation = _sessions_solve_impl,
     attrs = {
@@ -685,20 +714,23 @@ def _merged_stage(ctx, round, manifest, requests):
       that simulate with the copy of the models that deals mismatch by
       device, `<pool>/mismatch_requests_<stage>`, which the plans name
       (`PreparedSession.mismatch_models`), so that the other requests'
-      solver actions don't depend on it.
+      solver actions don't depend on it; and of the markers of each
+      session's plots, of either models, `<pool>/plots_<stage>`, which the
+      merge always writes, though it be empty.
     """
     merged = ctx.actions.declare_file(round.name + "/stage_%d.binpb" % round.stage)
     unique = ctx.actions.declare_directory(round.name + "/requests_%d" % round.stage)
     dealt = ctx.actions.declare_directory(round.name + "/mismatch_requests_%d" % round.stage)
+    plots = ctx.actions.declare_directory(round.name + "/plots_%d" % round.stage)
     single_cpu_action(
         ctx,
         runner = ctx.attr._merge[DefaultInfo].files_to_run,
-        args = ["--manifest=" + manifest.path, "--requests=" + requests.path, "--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path],
+        args = ["--manifest=" + manifest.path, "--requests=" + requests.path, "--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path, "--plots-output=" + plots.path],
         inputs = [manifest, requests],
-        outputs = [merged, unique, dealt],
+        outputs = [merged, unique, dealt, plots],
         mnemonic = "LedareMerge",
     )
-    return merged, unique, dealt
+    return merged, unique, dealt, plots
 
 def _planned(ctx, round, manifest, requests, runner = None):
     """A round's merge, and its providers.
@@ -719,7 +751,7 @@ def _planned(ctx, round, manifest, requests, runner = None):
       as the pool's readers read them, and its `gate_artifacts`
       (docs/internal/simulations.md, "Comparing pools across commits").
     """
-    merged, unique, dealt = _merged_stage(ctx, round, manifest, requests)
+    merged, unique, dealt, plots = _merged_stage(ctx, round, manifest, requests)
     manifests = round.manifests + [merged]
     request_dirs = round.request_dirs + [unique]
     mismatch_request_dirs = round.mismatch_request_dirs + [dealt]
@@ -747,6 +779,7 @@ def _planned(ctx, round, manifest, requests, runner = None):
             label = "%s, stage %d" % (round.label, round.stage),
             models = ctx.file.models,
             mismatch_models = ctx.file.mismatch_models,
+            plots = plots,
             requests = unique,
             mismatch_requests = dealt,
         ),

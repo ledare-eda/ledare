@@ -160,13 +160,7 @@ fn staged(
 /// result to `output`, of the models under `models`, as a `LedareSimulate`
 /// action runs it.
 fn kernel(request: &Path, output: &Path, models: &Path) -> Output {
-    std::process::Command::new(located("KERNEL"))
-        .arg(format!("--request={}", request.display()))
-        .arg(format!("--output={}", output.display()))
-        .arg(format!("--model-root={}", models.display()))
-        .arg("--timeout-s=600")
-        .output()
-        .unwrap()
+    session_testing::simulate(&located("KERNEL"), request, output, models)
 }
 
 /// What a unit's samples ran as: as it was planned (`staged`), and its
@@ -199,7 +193,7 @@ fn ran(
         let path = here.join(format!("{digest}.request.binpb"));
         std::fs::write(&path, request).unwrap();
         let started = Instant::now();
-        let output = kernel(&path, &results.join(format!("{digest}.binpb")), &models);
+        let output = kernel(&path, &results.join(digest), &models);
         assert!(
             output.status.success(),
             "the kernel of {digest}: {}: {}",
@@ -370,7 +364,7 @@ fn physics_a_failed_solver_invocation_fails_its_action() {
     let (digest, request) = staged.stage.requests.iter().next().unwrap();
     let path = here.join("request.binpb");
     std::fs::write(&path, request).unwrap();
-    let result = here.join(format!("{digest}.binpb"));
+    let result = here.join(digest);
     let output = kernel(&path, &result, &empty);
     let said = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{said}");
@@ -382,7 +376,7 @@ fn physics_a_failed_solver_invocation_fails_its_action() {
         )),
         "{said}"
     );
-    assert!(!result.exists());
+    assert!(!result.join(spec_decode::results::SESSION).exists());
 }
 
 /// A gf180mcuD MOSFET's session, simulated with Ledare's estimate of each

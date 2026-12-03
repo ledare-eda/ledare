@@ -43,11 +43,20 @@ fn raw(plot: &str, values: &[(&str, f64)]) -> Vec<u8> {
     bytes
 }
 
-fn outputs(files: &[(&str, Vec<u8>)]) -> BTreeMap<String, Vec<u8>> {
-    files
+fn outputs(files: &[(&str, Vec<u8>)]) -> SessionFiles {
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let directory = std::path::PathBuf::from(base).join(format!(
+        "op_tests_{}_{}",
+        std::process::id(),
+        COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let given: Vec<(&str, &[u8])> = files
         .iter()
-        .map(|(name, bytes)| (name.to_string(), bytes.clone()))
-        .collect()
+        .map(|(name, bytes)| (*name, bytes.as_slice()))
+        .collect();
+    session_testing::write_session(&directory, "d", &given);
+    SessionFiles::open(&directory, "d").expect("a session's files")
 }
 
 /// A listing block of MOSFETs, each `(name, id, vds, vdsat)`.
@@ -910,7 +919,7 @@ fn inside_an_instance_its_devices_noise_shares_by_their_paths() {
         ["a", "mid", "y", "vdd", "vss"],
     )
     .with_modules("buffer", buffer_modules());
-    let totals = op_point::noise_totals(BUFFER_NOISE).unwrap();
+    let totals = op_point::noise_totals(&session_testing::plot(BUFFER_NOISE)).unwrap();
     let shares = noise_shares(&totals, "xdut", &join);
     let power = |part: &str| {
         shares

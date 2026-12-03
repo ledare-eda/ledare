@@ -205,14 +205,22 @@ mod _runner {
         Results::new(paths(found), paths(mismatch), &plan.combined)
     }
 
+    /// What a request's result holds.
+    type StageResult<'py> = (
+        String,
+        BTreeMap<String, Bound<'py, PyBytes>>,
+        BTreeMap<String, String>,
+    );
+
     /// The result of the request `digest` of a pool's stage, as the runner
     /// reads it (`Results::result`): of `plan`, the stage's merged plan, a
     /// `Preparation`'s bytes, whose sessions of several it names, from the
     /// directories of the stage's results, `found` and `mismatch`, with the
     /// models that `mismatch_models` says; its own outputs and those that
     /// its session's members share, where a session of several simulated
-    /// it; as a `SessionResult`'s bytes. Refused, in `Results.read`'s words,
-    /// where there is none.
+    /// it: the request's digest, each text output's bytes and the path of
+    /// each plot's Arrow file, by its own name. Refused, in `Results.read`'s
+    /// words, where there is none.
     #[pyfunction]
     fn stage_result<'py>(
         py: Python<'py>,
@@ -221,12 +229,24 @@ mod _runner {
         mismatch: Vec<String>,
         digest: &str,
         mismatch_models: bool,
-    ) -> PyResult<Bound<'py, PyBytes>> {
+    ) -> PyResult<StageResult<'py>> {
         let plan: Preparation = decoded(plan, "the plan")?;
-        let result = results(&plan, &found, &mismatch)
+        let unread = |why: spec_runner::results::Unread| refused(why.to_string());
+        let files = results(&plan, &found, &mismatch)
             .result(digest, mismatch_models)
-            .map_err(|unread| refused(unread.to_string()))?;
-        Ok(PyBytes::new(py, &result.encode_to_vec()))
+            .map_err(unread)?;
+        let texts = files
+            .texts()
+            .into_iter()
+            .map(|(name, bytes)| (name, PyBytes::new(py, &bytes)))
+            .collect();
+        let mut plots = BTreeMap::new();
+        for name in files.names().map_err(unread)? {
+            if let Some(path) = files.plot_path(&name).map_err(unread)? {
+                plots.insert(name, path.to_string_lossy().into_owned());
+            }
+        }
+        Ok((files.digest().to_string(), texts, plots))
     }
 
     /// Each type's calls, as bytes, by its name.

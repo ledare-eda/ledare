@@ -256,6 +256,15 @@ def _written(root: Path) -> dict[str, bytes]:
     return found
 
 
+def _marked(root: Path) -> list[str]:
+    """The plots' markers that a merge wrote, `<digest>/<name>`, sorted."""
+    return sorted(
+        str(path.relative_to(root / "plots"))
+        for path in (root / "plots").rglob("*")
+        if path.is_file()
+    )
+
+
 def _rust(case: _Case, root: Path) -> _Outcome:
     manifest, directory = case.write(root)
     completed = subprocess.run(
@@ -270,6 +279,7 @@ def _rust(case: _Case, root: Path) -> _Outcome:
                 if case.mismatch
                 else []
             ),
+            f"--plots-output={root / 'plots'}",
         ],
         capture_output=True,
         check=False,
@@ -329,6 +339,17 @@ class MergeTest(unittest.TestCase):
     def test_a_stage_merges_to_the_bytes_that_the_python_wrote(self) -> None:
         found = self._merge("stage", _stage())
         self.assertEqual(found.error, "")
+        # Each session's plots marked, by its digest and its outputs' names,
+        # of either models; no text output.
+        expected = sorted(
+            f"{name.split('/')[1].removesuffix('.binpb')}/{output.name}"
+            for name, payload in found.files.items()
+            if name != "plan.binpb"
+            for output in session_pb2.SessionRequest.FromString(payload).outputs
+            if not output.text
+        )
+        self.assertTrue(expected)
+        self.assertEqual(_marked(self.root / "stage"), sorted(set(expected)))
         plan = found.files.pop("plan.binpb")
         self.assertEqual(hashlib.sha256(plan).hexdigest(), _PLAN)
         self.assertEqual(sorted(found.files), [f"{name}.binpb" for name in _WRITTEN])

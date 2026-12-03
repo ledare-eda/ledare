@@ -1,28 +1,36 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The solver kernel: a session's instructions and models in, its raw plots
-//! out. Every solver action runs it alone (ledare/spec/simulation.bzl),
-//! so its binary and its runfiles are in every solver action's key, and a
-//! change to a byte of it reruns every simulation of every block
+//! The solver kernel: a session's instructions and models in, its
+//! directory of results out (proposals/arrow_waveforms.md, "Results"). Every
+//! solver action runs it alone (ledare/spec/simulation.bzl), so its binary
+//! and its runfiles are in every solver action's key, and a change to a
+//! byte of it reruns every simulation of every block
 //! (//ledare/sim:kernel_closure_test pins its closure). Keep it
 //! independent of circuits, benches, specs and waveform analysis.
 //!
-//! It writes the Python kernel's bytes and errors (kernel_test.py). Prost
-//! encodes results deterministically with no maps or packed fields and each
-//! message's fields in number order. The raw plot header fields that Python
-//! read with Python's `int`, `repr` and `splitlines` semantics are read the
-//! same way here.
+//! A session's directory holds its protobuf, `session.binpb` ([`SESSION`]):
+//! the request's digest and its text outputs; and an Arrow file of each of
+//! its plots, the output's name with `.raw` replaced by `.arrow`
+//! ([`plot_file`]), which the crate `waveforms_write` writes a batch of
+//! points at a time from ngspice's raw plot, so that the kernel holds about
+//! two batches of a plot and never a whole one. It links the writer and no
+//! reader (decisions/netlists_and_simulation.md, "ngspice's raw plots are
+//! read ..."). It checks a plot's header as the Python kernel did, and
+//! fails with its words (kernel_test.py), reading the header's fields with
+//! Python's `int`, `repr` and `splitlines` semantics. Prost encodes the
+//! protobuf deterministically, with no maps or packed fields and each
+//! message's fields in number order.
 //!
 //! It returns UTF-8 text unchanged (`Output.text`) and fails a session if
 //! ngspice printed an error, even if ngspice exited 0 and wrote its outputs
 //! (`reported_error`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::fmt;
-use std::fs;
-use std::io::{self, Read};
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -34,6 +42,7 @@ use std::time::{Duration, Instant};
 use prost::Message;
 use session_proto::ledare::sim::{SessionRequest, SessionResult, Waveform};
 use sha2::{Digest, Sha256};
+use waveforms_write::{Plot, Vector, write_points};
 
 #[cfg(test)]
 mod tests;
@@ -58,6 +67,25 @@ pub const WRITTEN_TO: &str = ".";
 /// a script prints for each of its circuit's cards.
 const NO_SUCH_COMMAND: &str = "no such command available in ngspice";
 
+/// The file of a session's protobuf in its directory: the request's digest
+/// and its text outputs, a `SessionResult`.
+pub const SESSION: &str = "session.binpb";
+
+/// The end of a plot output's name, which its file's name replaces with
+/// [`ARROW`].
+const RAW: &str = ".raw";
+
+/// The end of a plot's file's name.
+const ARROW: &str = ".arrow";
+
+/// The name of the file of the plot output `name` in its session's
+/// directory: `name` with `.raw` replaced by `.arrow`, `m0_7_0.arrow` of
+/// `m0_7_0.raw`; none where it doesn't end with `.raw`, which no plot output's
+/// name does.
+pub fn plot_file(name: &str) -> Option<String> {
+    name.strip_suffix(RAW).map(|stem| format!("{stem}{ARROW}"))
+}
+
 /// Why a session failed, which the kernel prints.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -72,14 +100,21 @@ pub enum Error {
     /// it wrote (`OSError`, as the Python kernel raised, which a sweep's
     /// shared results don't keep).
     Io(String),
+    /// The files that its caller gave it to write aren't the request's: a
+    /// plot file of no plot output, or a plot output without its file, or a
+    /// plot's file outside the session's directory. The template that
+    /// declares a session's files and the kernel disagree, which no session
+    /// is the cause of.
+    Usage(String),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Failed(message) | Error::Timeout(message) | Error::Io(message) => {
-                f.write_str(message)
-            }
+            Error::Failed(message)
+            | Error::Timeout(message)
+            | Error::Io(message)
+            | Error::Usage(message) => f.write_str(message),
         }
     }
 }
@@ -226,18 +261,37 @@ fn python_repr(text: &str) -> String {
     written
 }
 
-/// Validates one binary plot and removes its volatile headers (its date and
-/// command line), so that its bytes are the same wherever and whenever it
-/// was simulated.
-pub fn normalize_raw(data: &[u8], prefix: &str) -> Result<Vec<u8>, String> {
-    const BINARY: &[u8] = b"Binary:\n";
-    let at = data
-        .windows(BINARY.len())
-        .position(|window| window == BINARY)
-        .ok_or("ngspice did not write a binary raw plot")?;
-    let (header, payload) = (&data[..at], &data[at + BINARY.len()..]);
+/// The line that ends a binary raw plot's header, before its values.
+const BINARY: &[u8] = b"Binary:\n";
+
+/// A raw plot's header, the bytes before its first `Binary:\n`, read from
+/// `input` a line at a time, which it leaves at the plot's first value; none
+/// where the file has no `Binary:\n`, as ngspice's text plots haven't.
+fn read_header(input: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
+    let mut header = Vec::new();
+    loop {
+        // `Binary:\n` ends at a newline, so its first occurrence is where
+        // the header first ends with it after a line is read.
+        if input.read_until(b'\n', &mut header)? == 0 {
+            return Ok(None);
+        }
+        if header.ends_with(BINARY) {
+            header.truncate(header.len() - BINARY.len());
+            return Ok(Some(header));
+        }
+    }
+}
+
+/// The plot that a binary raw plot's `header` describes, as the Python
+/// kernel checked it, and its points, of a plot whose values are `payload`
+/// bytes and whose name begins with `prefix` in lower case: its name, its
+/// flags, and its vectors, each of a line of the header that begins with a
+/// tab or a space, its name the line's second word in lower case and its
+/// kind its third, as ngspice writes them ("\t0\tv(out)\tvoltage", the kind
+/// maybe followed by "dims=1" or "grid=3"), as `raw_plot` reads them. A
+/// later line's field replaces an earlier one's, as in a Python dict.
+pub fn plot_header(header: &[u8], payload: u64, prefix: &str) -> Result<(Plot, usize), String> {
     let lines = byte_lines(header);
-    // A later line's field replaces an earlier one's, as in a Python dict.
     let mut fields: HashMap<&[u8], &[u8]> = HashMap::new();
     for line in &lines {
         if let Some(colon) = line.iter().position(|&byte| byte == b':') {
@@ -266,24 +320,136 @@ pub fn normalize_raw(data: &[u8], prefix: &str) -> Result<Vec<u8>, String> {
     let length = (count as u128)
         .checked_mul(points as u128)
         .and_then(|values| values.checked_mul(width));
-    if length != Some(payload.len() as u128) {
+    if length != Some(u128::from(payload)) {
         return Err("raw plot has an invalid binary payload length".to_string());
     }
-    let variables = lines
-        .iter()
+    let variables: Vec<&[u8]> = lines
+        .into_iter()
         .filter(|line| line.starts_with(b"\t") || line.starts_with(b" "))
-        .count();
-    if variables as i128 != count {
+        .collect();
+    if variables.len() as i128 != count {
         return Err("raw plot has an invalid variable count".to_string());
     }
-    let stable: Vec<&[u8]> = lines
-        .into_iter()
-        .filter(|line| !line.starts_with(b"Date:") && !line.starts_with(b"Command:"))
-        .collect();
-    let mut normalized = stable.join(&b"\n"[..]);
-    normalized.extend_from_slice(b"\nBinary:\n");
-    normalized.extend_from_slice(payload);
-    Ok(normalized)
+    let mut vectors = Vec::with_capacity(variables.len());
+    for line in variables {
+        let line = String::from_utf8_lossy(line);
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [_, name, rest @ ..] = words.as_slice() else {
+            return Err("raw plot has an invalid variable line".to_string());
+        };
+        vectors.push(Vector {
+            name: name.to_ascii_lowercase(),
+            kind: rest.first().copied().unwrap_or("").to_string(),
+        });
+    }
+    // The payload's length, which a file holds, bounds the points.
+    let points = usize::try_from(points).map_err(|_| invalid())?;
+    Ok((
+        Plot {
+            name,
+            complex,
+            vectors,
+        },
+        points,
+    ))
+}
+
+/// Checks the binary raw plot at `path` (`plot_header`), whose name begins
+/// with `prefix`, and writes its Arrow file at `target`, a batch of its
+/// points at a time (`waveforms_write::write_points`), holding its header,
+/// the batch that it reads and the batch that it writes. A plot that
+/// doesn't check fails the session, in the Python kernel's words; what the
+/// file system fails to give or take is the kernel's.
+fn convert(path: &Path, prefix: &str, target: &Path) -> Result<(), PlotError> {
+    let file = File::open(path).map_err(PlotError::Io)?;
+    let length = file.metadata().map_err(PlotError::Io)?.len();
+    let mut input = BufReader::new(file);
+    let header = read_header(&mut input)
+        .map_err(PlotError::Io)?
+        .ok_or_else(|| PlotError::Failed("ngspice did not write a binary raw plot".to_string()))?;
+    let payload = length.saturating_sub(header.len() as u64 + BINARY.len() as u64);
+    let (plot, points) = plot_header(&header, payload, prefix).map_err(PlotError::Failed)?;
+    let output = File::create(target).map_err(|cause| {
+        PlotError::Io(io::Error::new(
+            cause.kind(),
+            format!("can't write {}: {cause}", target.display()),
+        ))
+    })?;
+    write_points(&plot, points, input.take(payload), output)
+        .map(drop)
+        .map_err(|error| PlotError::Io(io::Error::other(error.0)))
+}
+
+/// Why a plot wasn't written: it doesn't check, or the file system failed.
+enum PlotError {
+    Failed(String),
+    Io(io::Error),
+}
+
+/// The files that the kernel has written of a session, which it removes
+/// where the session fails after it wrote them, so that a session that
+/// fails leaves none.
+struct Written(Vec<PathBuf>);
+
+impl Written {
+    /// Removes what it holds.
+    fn remove(&mut self) {
+        for path in self.0.drain(..) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+/// Where the kernel writes a session's files, as its caller gives them: the
+/// session's protobuf ([`SESSION`]), and an Arrow file of each plot output
+/// of its request, in the protobuf's directory, named by [`plot_file`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Files {
+    pub session: PathBuf,
+    pub plots: Vec<PathBuf>,
+}
+
+impl Files {
+    /// The files of the request's plots, by their outputs' names, where
+    /// `self.plots` are those of the request's plot outputs, `plots`, each
+    /// once, every one in the session's directory, and no other.
+    fn of(&self, plots: &[&str]) -> Result<HashMap<String, PathBuf>, Error> {
+        let directory = self.session.parent();
+        let mut given: HashMap<String, PathBuf> = HashMap::new();
+        for path in &self.plots {
+            let name = path.file_name().map(|name| name.to_string_lossy());
+            match name {
+                Some(name) if path.parent() == directory => {
+                    if given.insert(name.to_string(), path.clone()).is_some() {
+                        return Err(Error::Usage(format!("{} is given twice", path.display())));
+                    }
+                }
+                _ => {
+                    return Err(Error::Usage(format!(
+                        "{} isn't in the session's directory, {}'s",
+                        path.display(),
+                        self.session.display()
+                    )));
+                }
+            }
+        }
+        let wanted: BTreeSet<String> = plots.iter().filter_map(|name| plot_file(name)).collect();
+        let found: BTreeSet<String> = given.keys().cloned().collect();
+        if wanted != found {
+            let list = |names: &BTreeSet<String>| {
+                names.iter().cloned().collect::<Vec<_>>().join(", ")
+            };
+            return Err(Error::Usage(format!(
+                "the plots' files given, [{}], aren't the request's, [{}]",
+                list(&found),
+                list(&wanted)
+            )));
+        }
+        Ok(plots
+            .iter()
+            .filter_map(|name| Some((name.to_string(), given[&plot_file(name)?].clone())))
+            .collect())
+    }
 }
 
 /// What a process wrote, as text, as Python's text mode decodes it: UTF-8,
@@ -561,13 +727,18 @@ fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
     })
 }
 
-/// Simulates `request` with the models in `model_root`, and returns its
-/// outputs, each validated and normalized (`normalize_raw`).
+/// Simulates `request` with the models in `model_root`, and writes its
+/// session's files where `files` says: each plot output's Arrow file, its
+/// raw plot checked (`plot_header`), a batch of its points at a time
+/// (`convert`), and then the protobuf of its digest and its text outputs,
+/// so that a session's protobuf is there only where its plots are. A
+/// session that fails leaves none of them.
 pub fn execute(
     request: &SessionRequest,
     model_root: &Path,
     solver: &Solver,
-) -> Result<SessionResult, Error> {
+    files: &Files,
+) -> Result<(), Error> {
     if request.outputs.is_empty() {
         return failed("a simulation must request at least one output");
     }
@@ -592,6 +763,16 @@ pub fn execute(
             output.name
         ));
     }
+    let plots: Vec<&str> = request
+        .outputs
+        .iter()
+        .filter(|output| !output.text)
+        .map(|output| output.name.as_str())
+        .collect();
+    if let Some(name) = plots.iter().find(|name| plot_file(name).is_none()) {
+        return failed(format!("{name} is a plot, whose output's name ends with .raw"));
+    }
+    let targets = files.of(&plots)?;
     let failure = |what: &str, cause: io::Error| Error::Io(format!("{what}: {cause}"));
     let scratch = Scratch::create("ledare-sim-")
         .map_err(|cause| failure("can't create a directory", cause))?;
@@ -632,6 +813,31 @@ pub fn execute(
     if let Some(line) = reported_error(&written) {
         return failed(format!("ngspice reported an error: {line}\n{log}"));
     }
+    let mut written = Written(Vec::new());
+    let found = outputs(request, directory, &targets, &log, &mut written).and_then(|result| {
+        written.0.push(files.session.clone());
+        fs::write(&files.session, result.encode_to_vec()).map_err(|cause| {
+            Error::Io(format!("can't write {}: {cause}", files.session.display()))
+        })
+    });
+    if found.is_err() {
+        written.remove();
+    }
+    found
+}
+
+/// The session's protobuf of `request`'s outputs in `directory`, where
+/// ngspice wrote them, in the request's order: each text output's bytes,
+/// where they are UTF-8, and each plot's Arrow file written at its target
+/// in `targets`, which `written` records; or why the session fails, `log`
+/// the end of what ngspice printed.
+fn outputs(
+    request: &SessionRequest,
+    directory: &Path,
+    targets: &HashMap<String, PathBuf>,
+    log: &str,
+    written: &mut Written,
+) -> Result<SessionResult, Error> {
     let mut result = SessionResult {
         request_digest: digest(request),
         waveforms: Vec::new(),
@@ -641,42 +847,52 @@ pub fn execute(
         if !path.is_file() {
             return failed(format!("missing {}:\n{log}", output.name));
         }
-        let data = fs::read(&path).map_err(|cause| failure(&output.name, cause))?;
-        let raw = if output.text {
+        let io = |cause: io::Error| Error::Io(format!("{}: {cause}", output.name));
+        if output.text {
+            let data = fs::read(&path).map_err(io)?;
             if std::str::from_utf8(&data).is_err() {
                 return failed(format!("{} is not UTF-8 text:\n{log}", output.name));
             }
-            data
-        } else {
-            normalize_raw(&data, &output.plot_prefix)
-                .map_err(|error| Error::Failed(format!("{}: {error}\n{log}", output.name)))?
-        };
-        result.waveforms.push(Waveform {
-            name: output.name.clone(),
-            raw,
-        });
+            result.waveforms.push(Waveform {
+                name: output.name.clone(),
+                raw: data,
+            });
+            continue;
+        }
+        let target = &targets[&output.name];
+        written.0.push(target.clone());
+        convert(&path, &output.plot_prefix, target).map_err(|error| match error {
+            PlotError::Failed(error) => Error::Failed(format!("{}: {error}\n{log}", output.name)),
+            PlotError::Io(cause) => io(cause),
+        })?;
     }
     Ok(result)
 }
 
 /// The kernel's command line:
 ///
-///     kernel --request=<path> --output=<path> --model-root=<directory>
+///     kernel --request=<path> --output=<directory>/session.binpb
+///         [--plot=<directory>/<name>.arrow ...] --model-root=<directory>
 ///         [--ngspice=<path> [--env=<name>=<value>] ...] [--timeout-s=<seconds>]
 ///
-/// A solver action gives the first three alone, and the kernel runs the
-/// ngspice of its runfiles with their environment; an in-process caller
-/// (`kernel.execute`) gives its ngspice and environment, and a deadline.
+/// `--output` is the session's protobuf, and each `--plot` the Arrow file of
+/// one of the request's plot outputs, beside it ([`Files`]). A solver action
+/// gives these and the models alone, each path a file that its template
+/// declares, and the kernel runs the ngspice of its runfiles with their
+/// environment; an in-process caller (`kernel.execute`) gives its ngspice
+/// and environment, and a deadline.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Arguments {
     pub request: PathBuf,
-    pub output: PathBuf,
+    pub files: Files,
     pub model_root: PathBuf,
     pub ngspice: Option<PathBuf>,
     pub environment: Vec<(OsString, OsString)>,
     pub deadline: Option<u64>,
 }
 
+/// The kernel's arguments of its command line, `given`, without the
+/// program's name; or why they are wrong.
 pub fn arguments(given: impl Iterator<Item = OsString>) -> Result<Arguments, String> {
     let mut found = Arguments::default();
     let (mut request, mut output, mut model_root) = (None, None, None);
@@ -690,6 +906,7 @@ pub fn arguments(given: impl Iterator<Item = OsString>) -> Result<Arguments, Str
         match flag {
             "--request" => request = Some(PathBuf::from(value)),
             "--output" => output = Some(PathBuf::from(value)),
+            "--plot" => found.files.plots.push(PathBuf::from(value)),
             "--model-root" => model_root = Some(PathBuf::from(value)),
             "--ngspice" => found.ngspice = Some(PathBuf::from(value)),
             "--env" => {
@@ -715,7 +932,7 @@ pub fn arguments(given: impl Iterator<Item = OsString>) -> Result<Arguments, Str
     }
     let required = |value: Option<PathBuf>, flag: &str| value.ok_or(format!("{flag} is required"));
     found.request = required(request, "--request")?;
-    found.output = required(output, "--output")?;
+    found.files.session = required(output, "--output")?;
     found.model_root = required(model_root, "--model-root")?;
     Ok(found)
 }

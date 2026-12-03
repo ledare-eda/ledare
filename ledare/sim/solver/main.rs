@@ -4,13 +4,15 @@
 //! Simulates one solver session (`solver_kernel::execute`) for
 //! `LedareSimulate` (ledare/spec/simulation.bzl) and `kernel.execute`
 //! (ledare/sim/kernel.py). See `solver_kernel::Arguments` for the command
-//! line. It reads a SessionRequest and writes a SessionResult.
+//! line. It reads a SessionRequest and writes the session's files: a
+//! SessionResult of its digest and text outputs, and each plot's Arrow file.
 //!
 //! On failure it prints the reason to stderr. Its exit status lets
 //! `kernel.execute` raise `SimulationError` (1) for a failed session,
 //! `SimulationTimeout` (3) for an ngspice deadline, or `OSError` (4) if
 //! the kernel could not create the session, write files, start ngspice, or
-//! find it in the runfiles. A bad command line exits 2.
+//! find it in the runfiles. A bad command line exits 2, and so do files to
+//! write that aren't the request's.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -80,16 +82,15 @@ fn run() -> Result<(), (Error, u8)> {
         let message = format!("can't decode {}: {cause}", given.request.display());
         (Error::Failed(message), FAILED)
     })?;
-    let result = solver_kernel::execute(&request, &given.model_root, &solver).map_err(|error| {
+    solver_kernel::execute(&request, &given.model_root, &solver, &given.files).map_err(|error| {
         let status = match error {
             Error::Failed(_) => FAILED,
             Error::Timeout(_) => TIMEOUT,
             Error::Io(_) => IO,
+            Error::Usage(_) => USAGE,
         };
         (error, status)
-    })?;
-    std::fs::write(&given.output, result.encode_to_vec())
-        .map_err(|cause| io(format!("can't write {}: {cause}", given.output.display())))
+    })
 }
 
 fn main() -> ExitCode {

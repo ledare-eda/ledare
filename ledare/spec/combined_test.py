@@ -132,8 +132,19 @@ def _requests(
     return found
 
 
-def _waveforms(result: session_pb2.SessionResult) -> dict[str, bytes]:
-    return {wave.name: wave.raw for wave in result.waveforms}
+def _outputs(
+    request: session_pb2.SessionRequest,
+    result: session_pb2.SessionResult,
+    directory: Path,
+) -> dict[str, bytes]:
+    """Each output of `request`'s session, simulated into `directory`, by
+    its name: a text output's bytes, and a plot's Arrow file's, which the
+    kernel writes the same of the same values."""
+    found = {wave.name: wave.raw for wave in result.waveforms}
+    for output in request.outputs:
+        if not output.text:
+            found[output.name] = (directory / kernel.plot_file(output.name)).read_bytes()
+    return found
 
 
 def _merged(
@@ -272,27 +283,38 @@ class CombineTest(unittest.TestCase):
             session = session_pb2.SessionRequest.FromString(
                 (directory / sessions / f"{combined.digest}.binpb").read_bytes()
             )
-            together = kernel.execute(session, root, ngspice, environment, timeout=600)
             results = {False: directory / "results", True: directory / "mismatch"}
-            results[dealt].mkdir()
-            (results[dealt] / f"{combined.digest}.binpb").write_bytes(
-                together.SerializeToString(deterministic=True)
+            for found in results.values():
+                found.mkdir()
+            (results[dealt] / combined.digest).mkdir()
+            kernel.execute(
+                session,
+                root,
+                ngspice,
+                environment,
+                timeout=600,
+                directory=results[dealt] / combined.digest,
             )
             for digest in combined.members:
-                own = session_pb2.SessionResult.FromString(
-                    _runner.stage_result(
-                        merged.SerializeToString(deterministic=True),
-                        [str(results[False])],
-                        [str(results[True])],
-                        digest,
-                        dealt,
-                    )
+                own_digest, texts, plots = _runner.stage_result(
+                    merged.SerializeToString(deterministic=True),
+                    [str(results[False])],
+                    [str(results[True])],
+                    digest,
+                    dealt,
                 )
-                alone = kernel.execute(
-                    requests[digest][0], root, ngspice, environment, timeout=600
+                own = dict(texts)
+                own.update(
+                    (name, Path(path).read_bytes()) for name, path in plots.items()
                 )
-                self.assertEqual(own.request_digest, digest)
-                self.assertEqual(_waveforms(own), _waveforms(alone))
+                request = requests[digest][0]
+                alone = directory / f"alone_{digest}"
+                alone.mkdir()
+                result = kernel.execute(
+                    request, root, ngspice, environment, timeout=600, directory=alone
+                )
+                self.assertEqual(own_digest, digest)
+                self.assertEqual(own, _outputs(request, result, alone))
         return list(combined.members), session, tuple(combined.shared_outputs)
 
     def _check_alike(

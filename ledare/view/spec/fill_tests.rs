@@ -425,7 +425,6 @@ fn omitted_saved_curves_do_not_exhaust_budget_unless_saved_curves_requested() {
     use buffa::{Message, MessageField};
     use figure_rust_proto::ledare::measurements::{Axis, Curve, FieldPlace, Figure, Panel, Side};
     use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
-    use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
     use spec_fixtures::protocol::{Response, Responses, response::Outcome};
     use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
     use std::path::PathBuf;
@@ -487,17 +486,7 @@ spec(
     let mut invocations = Vec::new();
     for i in 0..9u32 {
         let digest = format!("s{i}");
-        let res = SessionResult {
-            request_digest: digest.clone(),
-            waveforms: vec![Waveform {
-                name: "0_0.raw".to_string(),
-                raw: raw_bytes.clone(),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        std::fs::write(dir.join(format!("{digest}.binpb")), res.encode_to_vec())
-            .expect("write session result");
+        session_testing::write_session(&dir.join(&digest), &digest, &[("0_0.raw", &raw_bytes)]);
         invocations.push(PreparedInvocation {
             id: format!("response/{i}/gain/0"),
             sessions: vec![PreparedSession {

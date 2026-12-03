@@ -380,25 +380,22 @@ fn sky130_samples_are_three_complete_sessions() {
     let _ = std::fs::remove_dir_all(&results);
     std::fs::create_dir_all(&results).unwrap();
     for (digest, first) in &firsts {
-        let result = session_buffa_proto::ledare::sim::SessionResult {
-            request_digest: digest.to_string(),
-            waveforms: (*first..first + 32)
-                .map(|seed| session_buffa_proto::ledare::sim::Waveform {
-                    name: format!("{seed}_0.raw"),
-                    raw: raw(
+        let outputs: Vec<(String, Vec<u8>)> = (*first..first + 32)
+            .map(|seed| {
+                (
+                    format!("{seed}_0.raw"),
+                    raw(
                         "Operating Point",
                         &[("v(g1)", &[gate(seed)]), ("v(g2)", &[0.5])],
                     ),
-                    ..Default::default()
-                })
-                .collect(),
-            ..Default::default()
-        };
-        std::fs::write(
-            results.join(format!("{digest}.binpb")),
-            result.encode_to_vec(),
-        )
-        .unwrap();
+                )
+            })
+            .collect();
+        let given: Vec<(&str, &[u8])> = outputs
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+            .collect();
+        session_testing::write_session(&results.join(digest), digest, &given);
     }
     let sessions = data_of(
         invocation,

@@ -9,6 +9,12 @@ action runs alone (ledare/spec/simulation.bzl), so whatever it holds is
 in every solver action's key: kernel_closure_test pins that. `execute` runs
 the same binary, so that a sweep's results are the pool's to the byte. The
 action gives it no deadline; `execute`'s is for in-process callers.
+
+A session's result is a directory: its protobuf, `session.binpb`
+(`SESSION`), of the request's digest and its text outputs, and each plot's
+Arrow file, its output's name with `.raw` replaced by `.arrow`
+(`plot_file`), which the runner's decoder reads (ledare/spec/measurements/
+framework/decode.py); no Python reads a plot.
 """
 
 from __future__ import annotations
@@ -37,6 +43,10 @@ _NGSPICE = "third_party/ngspice/ngspice"
 _TIMEOUT = 3
 _IO = 4
 
+# The file of a session's protobuf in its directory (solver/lib.rs,
+# `SESSION`).
+SESSION = "session.binpb"
+
 
 class SimulationError(RuntimeError):
     """A failed solver invocation or invalid solver output."""
@@ -48,6 +58,27 @@ class SimulationTimeout(SimulationError):
 
 def digest(request: session_pb2.SessionRequest) -> str:
     return hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+
+
+def plot_file(name: str) -> str:
+    """The name of the file of the plot output `name` in its session's
+    directory, `name` with `.raw` replaced by `.arrow` (solver/lib.rs,
+    `plot_file`); raises SimulationError of a name that doesn't end with
+    `.raw`, which no plot output's does."""
+    if not name.endswith(".raw"):
+        raise SimulationError(f"{name} is a plot, whose output's name ends with .raw")
+    return name.removesuffix(".raw") + ".arrow"
+
+
+def files(request: session_pb2.SessionRequest, directory: Path) -> list[Path]:
+    """The files of `request`'s session in `directory`, as the kernel writes
+    them: its protobuf, and each plot output's Arrow file, in the request's
+    order."""
+    return [directory / SESSION] + [
+        directory / plot_file(output.name)
+        for output in request.outputs
+        if not output.text
+    ]
 
 
 @functools.cache
@@ -95,24 +126,30 @@ def execute(
     environment: Mapping[str, str],
     *,
     timeout: int | None,
+    directory: Path,
 ) -> session_pb2.SessionResult:
-    """Simulates `request` with the models in `model_root`: the kernel runs
-    `ngspice` in `environment` and the session's directory, its HOME, and,
-    given a `timeout` in seconds, kills it past that and raises
-    SimulationTimeout; it raises SimulationError where the session fails,
+    """Simulates `request` with the models in `model_root` into
+    `directory`, its caller's, which exists and which it keeps until it has
+    read what it needs of the session's files (`files`): the kernel runs
+    `ngspice` in `environment` and a directory of the session's own, its
+    HOME, which it removes as it returns, and, given a `timeout` in seconds,
+    kills it past that and raises SimulationTimeout; it raises
+    SimulationError where the session fails, which leaves none of its files,
     and OSError where the kernel's own I/O does (a full disk, too many open
     files, no temporary directory), as the Python kernel did, or a signal
     stops the kernel (an interrupted sweep), which say nothing of the
-    session, so that session_cache doesn't keep them."""
+    session, so that session_cache doesn't keep them. Returns the session's
+    protobuf: its digest and its text outputs."""
+    written = files(request, directory)
     with tempfile.TemporaryDirectory(prefix="ledare-kernel-") as temporary:
-        directory = Path(temporary)
-        given, written = directory / "request.binpb", directory / "result.binpb"
+        given = Path(temporary) / "request.binpb"
         given.write_bytes(request.SerializeToString(deterministic=True))
         completed = subprocess.run(
             [
                 _kernel(),
                 f"--request={given}",
-                f"--output={written}",
+                f"--output={written[0]}",
+                *(f"--plot={plot}" for plot in written[1:]),
                 f"--model-root={model_root}",
                 f"--ngspice={ngspice}",
                 *(f"--env={name}={value}" for name, value in environment.items()),
@@ -121,15 +158,15 @@ def execute(
             capture_output=True,
             check=False,
         )
-        if completed.returncode < 0:
-            raise OSError(f"the kernel was stopped by {_signal(-completed.returncode)}")
-        if completed.returncode:
-            message = completed.stderr.decode(errors="replace").removesuffix("\n")
-            if completed.returncode == _TIMEOUT:
-                raise SimulationTimeout(message)
-            if completed.returncode == _IO:
-                raise OSError(message)
-            raise SimulationError(
-                message or f"the kernel failed with status {completed.returncode}"
-            )
-        return session_pb2.SessionResult.FromString(written.read_bytes())
+    if completed.returncode < 0:
+        raise OSError(f"the kernel was stopped by {_signal(-completed.returncode)}")
+    if completed.returncode:
+        message = completed.stderr.decode(errors="replace").removesuffix("\n")
+        if completed.returncode == _TIMEOUT:
+            raise SimulationTimeout(message)
+        if completed.returncode == _IO:
+            raise OSError(message)
+        raise SimulationError(
+            message or f"the kernel failed with status {completed.returncode}"
+        )
+    return session_pb2.SessionResult.FromString(written[0].read_bytes())

@@ -18,8 +18,9 @@ result of another kernel, ngspice or models is read. It is bounded
 (`LIMIT_BYTES`), and best-effort: what it can't keep or read is simulated,
 so it never fails a run. Only `share` turns it on, which nothing in a Bazel
 action's program calls; a call site whose sessions no variant repeats
-simulates them `alone`. A result read is the kernel's bytes, so a variant's
-report is the same whatever it read.
+simulates them `alone`. A result read is the kernel's files, copied into the
+directory that its caller gives, so a variant's report is the same whatever
+it read.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ import contextvars
 import fcntl
 import hashlib
 import os
+import shutil
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -104,30 +106,37 @@ def execute(
     environment: Mapping[str, str],
     *,
     timeout: int | None,
+    directory: Path,
 ) -> session_pb2.SessionResult:
     """`kernel.execute`, or where results are shared and its context isn't
     `alone`, the result shared for the request and `model_root`, which the
     first process or thread to ask simulates and keeps while the others wait
-    for it. A failure of ngspice's is kept as well, and raised to every
-    asker, but not a timeout, which a busy machine may make, nor the
-    kernel's own I/O failure, an OSError (a full disk, too many open
+    for it; either way the session's files in `directory`, the caller's,
+    which exists and is empty. A failure of ngspice's is kept as well, and
+    raised to every asker, but not a timeout, which a busy machine may make,
+    nor the kernel's own I/O failure, an OSError (a full disk, too many open
     files), which says nothing of the session."""
 
     def simulate() -> session_pb2.SessionResult:
         return kernel.execute(
-            request, model_root, ngspice, environment, timeout=timeout
+            request,
+            model_root,
+            ngspice,
+            environment,
+            timeout=timeout,
+            directory=directory,
         )
 
-    directory = _directory
-    if directory is None or _alone.get():
+    shared = _directory
+    if shared is None or _alone.get():
         return simulate()
     name = key(request, model_root)
-    path, failed = directory / f"{name}.binpb", directory / f"{name}.failed"
-    found = _kept(path, failed)
+    path, failed = shared / name, shared / f"{name}.failed"
+    found = _kept(path, failed, directory)
     if found is not None:
         return found
     try:
-        lock = (directory / f"{name}.lock").open("w")
+        lock = (shared / f"{name}.lock").open("w")
     except OSError:
         return simulate()
     with lock:
@@ -135,23 +144,32 @@ def execute(
             fcntl.flock(lock, fcntl.LOCK_EX)
         except OSError:
             return simulate()
-        found = _kept(path, failed)
+        found = _kept(path, failed, directory)
         if found is not None:
             return found
         try:
             result = simulate()
         except kernel.SimulationError as error:
             if not isinstance(error, kernel.SimulationTimeout):
-                _keep(failed, str(error).encode())
+                _keep_failure(failed, str(error).encode())
             raise
-        _keep(path, result.SerializeToString(deterministic=True))
-        _evict(directory)
+        _keep(directory, path)
+        _evict(shared)
         return result
 
 
-def _kept(path: Path, failed: Path) -> session_pb2.SessionResult | None:
-    """The result kept at `path`, raising the failure kept at `failed`, or
-    None where neither is, or what is can't be read."""
+def _emptied(directory: Path) -> None:
+    """`directory` without the files that a read that failed copied."""
+    for found in directory.iterdir():
+        found.unlink()
+
+
+def _kept(
+    path: Path, failed: Path, directory: Path
+) -> session_pb2.SessionResult | None:
+    """The result kept in the directory `path`, its files copied into
+    `directory`, raising the failure kept at `failed`, or None where neither
+    is, or what is can't be read, which leaves `directory` empty."""
     try:
         message = failed.read_text()
     except OSError:
@@ -159,8 +177,12 @@ def _kept(path: Path, failed: Path) -> session_pb2.SessionResult | None:
     else:
         raise kernel.SimulationError(message)
     try:
-        data = path.read_bytes()
+        for found in sorted(path.iterdir()):
+            shutil.copyfile(found, directory / found.name)
+        data = (directory / kernel.SESSION).read_bytes()
     except OSError:
+        with contextlib.suppress(OSError):
+            _emptied(directory)
         return None
     # Used, so that the least recently used go first (`_evict`).
     with contextlib.suppress(OSError):
@@ -168,7 +190,22 @@ def _kept(path: Path, failed: Path) -> session_pb2.SessionResult | None:
     return session_pb2.SessionResult.FromString(data)
 
 
-def _keep(path: Path, payload: bytes) -> None:
+def _keep(source: Path, path: Path) -> None:
+    """The session's files in `source` kept as the directory `path`, whole
+    or not at all, where the disk allows."""
+    try:
+        temporary = Path(tempfile.mkdtemp(dir=path.parent, suffix=".tmp"))
+    except OSError:
+        return
+    try:
+        for found in sorted(source.iterdir()):
+            shutil.copyfile(found, temporary / found.name)
+        os.replace(temporary, path)
+    except OSError:
+        shutil.rmtree(temporary, ignore_errors=True)
+
+
+def _keep_failure(path: Path, payload: bytes) -> None:
     """`payload` at `path`, whole or not at all, where the disk allows."""
     try:
         handle, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
@@ -186,15 +223,18 @@ def _evict(directory: Path) -> None:
     """The least recently used results of `directory` removed until what is
     left is within `LIMIT_BYTES`."""
     kept = []
-    for path in directory.glob("*.binpb"):
+    for path in directory.iterdir():
+        if not path.is_dir() or path.suffix == ".tmp":
+            continue
         try:
             status = path.stat()
+            size = sum(found.stat().st_size for found in path.iterdir())
         except OSError:
             continue
-        kept.append((status.st_mtime, status.st_size, path))
+        kept.append((status.st_mtime, size, path))
     total = sum(size for _, size, _ in kept)
     for _, size, path in sorted(kept):
         if total <= LIMIT_BYTES:
             break
-        path.unlink(missing_ok=True)
+        shutil.rmtree(path, ignore_errors=True)
         total -= size

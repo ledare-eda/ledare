@@ -1,22 +1,22 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Standalone Python interface to the runner's Rust raw-plot decoder,
-fixture-view builder and probe walk (`ledare/spec/runner/results.rs` and
-`lookup.rs`), used by `data_run.answered_alone`, `measured.py`, and tests
+"""Standalone Python interface to the runner's Rust decoder of a session's
+files, fixture-view builder and probe walk (`ledare/spec/runner/results.rs`
+and `lookup.rs`), used by `data_run.answered_alone`, `measured.py`, and tests
 without pulling the decoder into measurement types' own programs."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from google.protobuf import symbol_database
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
-from ledare.sim import session_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
@@ -61,20 +61,21 @@ def packed_bound_probes(packed: protocol_pb2.Packed) -> list[str]:
 
 def simulation_result(
     session: preparation_pb2.PreparedSession,
-    result: session_pb2.SessionResult,
+    result: Path,
     fixture: compile_pb2.Fixture,
     pdk: pdk_pb2.Pdk | None = None,
     probes: Sequence[str] = (),
 ) -> protocol_pb2.SimulationResult:
     """The decoded results of the simulation that `session` plans, from the
-    solver's result `result`, decoded by the runner's Rust decoder (`raw_plot`)
-    using `fixture`, `pdk` and `probes`; raises `ProtocolError` where the
-    result is another request's, lacks an output or expected vector, or
-    doesn't decode."""
+    solver's result, the session's files in the directory `result`, where the
+    kernel wrote them (`kernel.execute`), which the caller keeps as they are
+    until this returns, decoded by the runner's Rust decoder using `fixture`,
+    `pdk` and `probes`; raises `ProtocolError` where the result is another
+    request's, lacks an output or expected vector, or doesn't decode."""
     try:
         raw = _decode.simulation_result(
             session.SerializeToString(deterministic=True),
-            result.SerializeToString(deterministic=True),
+            result,
             fixture.SerializeToString(deterministic=True),
             pdk.SerializeToString(deterministic=True) if pdk is not None else None,
             list(probes),

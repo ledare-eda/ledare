@@ -10,6 +10,7 @@ simulate a call's plan without a pool."""
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
@@ -24,9 +25,10 @@ from ledare.spec.measurements.framework.decode import simulation_result
 
 
 class Execute(Protocol):
-    """How a session is simulated: `kernel.execute`, or
-    `session_cache.execute`, which shares its result within a run, as a
-    sweep's variants and a test's Monte Carlo samples share theirs."""
+    """How a session is simulated into the directory that its caller gives:
+    `kernel.execute`, or `session_cache.execute`, which shares its result
+    within a run, as a sweep's variants and a test's Monte Carlo samples
+    share theirs."""
 
     def __call__(
         self,
@@ -36,6 +38,7 @@ class Execute(Protocol):
         environment: Mapping[str, str],
         *,
         timeout: int | None,
+        directory: Path,
     ) -> session_pb2.SessionResult: ...
 
 
@@ -52,7 +55,8 @@ def simulated(
     """The decoded results of `planned`'s simulations, one call's, in their
     order: each simulated alone by `execute` within `timeout` seconds, on
     `pdk`'s models or on the copy of them that deals mismatch where its
-    session's plan says so (`PreparedSession.mismatch_models`); held, as the
+    session's plan says so (`PreparedSession.mismatch_models`), into a
+    directory of its own, which is removed once it is decoded; held, as the
     pool holds a session before a measurement reads it, to what ngspice read
     back of Ledare's estimate of each finger's stress, of every seed that the
     session simulated, as its outputs name them (`preparation.
@@ -67,28 +71,36 @@ def simulated(
     ]
     results = []
     for simulation in planned:
-        result = execute(
-            simulation.request,
-            pdk_lib.mismatch_root(pdk)
-            if simulation.session.mismatch_models
-            else pdk_lib.models_root(pdk),
-            ngspice,
-            environment,
-            timeout=timeout,
-        )
-        preparation.check_read_back(
-            simulation.session,
-            stressed,
-            {wave.name: wave.raw for wave in result.waveforms},
-            lambda: stress_estimates.coefficients(pdk),
-            invocation,
-            seeds=preparation.seeds(
-                [output.name for output in simulation.request.outputs]
-            ),
-        )
-        results.append(
-            simulation_result(
-                simulation.session, result, fixture, descriptor, simulation.probes
+        with tempfile.TemporaryDirectory(prefix="ledare-session-") as temporary:
+            directory = Path(temporary)
+            result = execute(
+                simulation.request,
+                pdk_lib.mismatch_root(pdk)
+                if simulation.session.mismatch_models
+                else pdk_lib.models_root(pdk),
+                ngspice,
+                environment,
+                timeout=timeout,
+                directory=directory,
             )
-        )
+            # Its text outputs, which its read-backs are.
+            preparation.check_read_back(
+                simulation.session,
+                stressed,
+                {wave.name: wave.raw for wave in result.waveforms},
+                lambda: stress_estimates.coefficients(pdk),
+                invocation,
+                seeds=preparation.seeds(
+                    [output.name for output in simulation.request.outputs]
+                ),
+            )
+            results.append(
+                simulation_result(
+                    simulation.session,
+                    directory,
+                    fixture,
+                    descriptor,
+                    simulation.probes,
+                )
+            )
     return results
