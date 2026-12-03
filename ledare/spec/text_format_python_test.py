@@ -349,6 +349,25 @@ class TextFormatPythonTest(unittest.TestCase):
 
         self._hold(make, _written("Edition"), seed=4)
 
+    def test_maps_in_later_messages_match_python(self) -> None:
+        proto3 = text_format_test_pb2.LaterProto3()
+        proto3.string_strings[""] = ""
+        proto3.string_strings["b"] = "two"
+        proto3.string_strings["a"] = "one"
+        proto3.nested.string_ints[""] = 0
+        proto3.nested.string_ints["k"] = 3
+        self.assertEqual(
+            _written("LaterProto3")(proto3),
+            text_format.MessageToString(proto3),
+        )
+        edition = text_format_editions_test_pb2.LaterEdition()
+        edition.string_ints[""] = 0
+        edition.string_ints["k"] = 3
+        self.assertEqual(
+            _written("LaterEdition")(edition),
+            text_format.MessageToString(edition),
+        )
+
     def test_a_closed_enums_unknown_number_is_left_out_as_python_leaves_it(
         self,
     ) -> None:

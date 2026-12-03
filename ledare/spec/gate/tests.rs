@@ -4920,9 +4920,49 @@ fn execution_log_execute_once_keys_by_spawn_digest() {
     )
     .unwrap();
     assert!(!dup.passed());
-    assert_eq!(
-        dup.execution_log.as_ref().unwrap().duplicate_paths,
-        vec![p1.clone()]
+    let dup_log = dup.execution_log.as_ref().unwrap();
+    assert_eq!(dup_log.duplicate_paths, vec![p1.clone()]);
+    assert_eq!(dup_log.matched_cache_hits, 0);
+    assert_eq!(dup_log.matched_executed, 3);
+    let dup_report = dup.format_report();
+    assert!(
+        dup_report.contains(
+            "2 expected request path(s), 3 matched spawn(s) (0 cache_hit, 3 executed), 0 unexpected, 0 missing, 1 duplicate, 0 target mismatch."
+        ),
+        "{dup_report}"
+    );
+
+    // 2b. Every matching spawn is counted in the matched-spawn total even when
+    //     a spawn digest executes twice alongside a cache hit (4 matching
+    //     spawns: 1 cache_hit + 3 executed, 1 duplicate).
+    let same_digest_with_hit = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action_with_digest(&p1, solver, false, "digest-models-a"),
+            sim_action_with_digest(&p1, solver, false, "digest-models-a"),
+            sim_action_with_digest(&p1, solver, true, "digest-models-a"),
+            sim_action_with_digest(&p2, solver, false, "digest-p2"),
+        ],
+    );
+    let dup_with_hit = compare_listings(
+        &before,
+        &same_digest_with_hit,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!dup_with_hit.passed());
+    let dup_with_hit_log = dup_with_hit.execution_log.as_ref().unwrap();
+    assert_eq!(dup_with_hit_log.duplicate_paths, vec![p1.clone()]);
+    assert_eq!(dup_with_hit_log.matched_cache_hits, 1);
+    assert_eq!(dup_with_hit_log.matched_executed, 3);
+    let dup_with_hit_report = dup_with_hit.format_report();
+    assert!(
+        dup_with_hit_report.contains(
+            "2 expected request path(s), 4 matched spawn(s) (1 cache_hit, 3 executed), 0 unexpected, 0 missing, 1 duplicate, 0 target mismatch."
+        ),
+        "{dup_with_hit_report}"
     );
 
     // 3. Parsing Bazel's execution log JSON extracts `digest.hash` for two

@@ -781,7 +781,7 @@ impl Scope<'_> {
                         quantity(given(
                             found,
                             &format!(
-                                "{module} has no layout generator, so its spec can't measure its layout"
+                                "{module} has no layout cells, so its spec can't measure its layout"
                             ),
                         ))
                     }
