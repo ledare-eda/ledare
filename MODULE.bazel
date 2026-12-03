@@ -88,7 +88,10 @@ source_files(
 source_files(
     name = "license_sources",
     dev_dependency = True,
-    exclude = ["project_template"],
+    exclude = [
+        "framework_tests/downstream_sweep",
+        "project_template",
+    ],
     filenames = [
         "BUILD",
         "BUILD.bazel",

@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: gates/inverter.proto
+# proto-message: gates.InverterParameters
+
+wn { um: 1.0 }
+wp { um: 2.5 }
+l { um: 0.28 }

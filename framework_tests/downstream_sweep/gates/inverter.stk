@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+well_tap = p().well_tap_between_rows
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a_pin := column("a", to = ["top", "bottom"], pin = True),
+                left_end(vdd, pmos, well, nmos, vss),
+                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                y_pin := column("y", to = "top", pin = "top"),
+                right_end(vdd, pmos, well, nmos, vss),
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),
+                pmos := row(
+                    "MP",
+                    below = [
+                        t_y_pmos := track(wire("y", [contacts(pmos, "y"), y_pin])),
+                        t_a_pmos := track(wire("a", a_pin, gate(pmos, "a")), when = well_tap),
+                    ],
+                    sd = "up",
+                ),
+                t_a := track(
+                    wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a")),
+                    when = not well_tap,
+                ),
+                well := rail("vdd", vdd_pin, to = ["left", "right"], when = well_tap),
+                nmos := row(
+                    "MN",
+                    above = [t_a_nmos := track(wire("a", a_pin, gate(nmos, "a")), when = well_tap)],
+                    below = [t_y_nmos := track(wire("y", [contacts(nmos, "y"), y_pin]))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(nmos, "vss"), vss_pin, to = ["left", "right"]),
+            ],
+        ),
+    ],
+    statements = [
+        abut("left", "right"),
+        single_cuts(["vdd"]),
+    ],
+)

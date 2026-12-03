@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A sweep of the inverter at its own parameters that draws no layout
-(`ledare_sweep`'s `layout = False`; proposals/bazel_sweeps.md, step 1): its
+(`ledare_sweep`'s `layout = False`; proposals/done/bazel_sweeps.md, step 1): its
 spec check before layout, planned without the layout's cells, measures each
 test that reads no cells as the block's own check before layout does, and
 `test_area`, which reads `layout().area`, is the runner's error, which the

@@ -517,7 +517,7 @@ rendered_table_test(
     table = ":transistor_signoff_table_launcher",
 )
 
-# A variant's and a sweep's options for sweeps (proposals/bazel_sweeps.md,
+# A variant's and a sweep's options for sweeps (proposals/done/bazel_sweeps.md,
 # step 1), on the resistor and its parent, which simulate in seconds.
 
 # A variant that inherits what its block takes of Ledare's estimates

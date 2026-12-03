@@ -5,11 +5,16 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: sweeps as Bazel targets, their sessions keyed by their requests
 
-Status: proposed on 2026-12-01, rewritten the same day around the lead's
-decisions on its first draft, which proposed a driver of the build's programs
-for the in-process path ([Not chosen](#not-chosen) says why it went), and
-revised after Sol's three reviews of the rewrite. It is the later proposal that
-[measurement_api.md](done/measurement_api.md)'s "What stays open" names for the
+Status: implemented on 2026-12-03: steps 0 to 4 landed, step 5's proposal is its
+own, gate M passed on 2026-12-03 (below), and step R is not done, by the lead's
+decision of 2026-12-03: no remote execution has been tried for anything in
+Ledare, so the proposal is done without it, and RBE's qualification is left to a
+future proposal, once a remote executor is chosen. It was proposed on
+2026-12-01, rewritten the same day around the lead's decisions on its first
+draft, which proposed a driver of the build's programs for the in-process path
+([Not chosen](#not-chosen) says why it went), and revised after Sol's three
+reviews of the rewrite. It is the later proposal that
+[measurement_api.md](measurement_api.md)'s "What stays open" names for the
 Python that its step 8 kept. Steps 0, 1 and 2 are built (below); a prototype,
 uncommitted, shows the parts that the design rests on
 ([The prototype](#the-prototype)). Figures were measured on 2026-12-01 at main
@@ -62,11 +67,11 @@ sessions run once each, 1,494 disk-cache hits and 141 deduplicated in flight of
 run; every plan, request, result, readings file and report the same bytes as
 main's; a second build ran no session.
 
-Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
-made `ledare_block` and `ledare_variant` symbolic macros. What that changes
-here, each step adjusts as it lands: `ledare_sweep` is a symbolic macro too,
-which names every target that it makes `<name>` or `<name>_...`, so a variant's
-values are `<name>_values_<variant>`, not `values_<name>_<variant>`; the private
+Since it was written, [symbolic_block_macros.md](symbolic_block_macros.md) made
+`ledare_block` and `ledare_variant` symbolic macros. What that changes here,
+each step adjusts as it lands: `ledare_sweep` is a symbolic macro too, which
+names every target that it makes `<name>` or `<name>_...`, so a variant's values
+are `<name>_values_<variant>`, not `values_<name>_<variant>`; the private
 constructor is a private symbolic macro of ledare.bzl that shares
 `ledare_variant`'s implementation and tags the variant's tests `manual` itself,
 as the public macro takes no `tags`; a sweep's variant needn't declare the
@@ -243,7 +248,7 @@ implementation untouched, for the three in-process tests that share sessions
 (`conformance_test.py`, `stress_subcircuits_test.py`, and
 `monte_carlo_test.py`), rather than duplicating multi-threaded single-flight
 memoization into each test or colliding with
-[arrow_waveforms.md](arrow_waveforms.md)'s step 3, which adapts
+[arrow_waveforms.md](../arrow_waveforms.md)'s step 3, which adapts
 `session_cache.py` for directory-backed session results. Its gate: `pool_gate`
 found 0 differences across 1,320 pools, 3,515 stages, and 13,099 requests, with
 only `Rustc` on `//ledare/spec/merge:preparation_merge` (producing the
@@ -256,6 +261,48 @@ byte-for-byte; all 56 `tests(rdeps(//..., //ledare/sim:kernel_lib))` passed; all
 their before-change SHA-256s byte-for-byte; and the three session-sharing tests
 simulated each distinct shared request once (0 duplicate `kernel.execute`
 calls).
+
+Gate M passed on 2026-12-03 (blocks.md, "A sweep's targets are `testonly`,
+..."), by framework_tests/downstream_sweep/check.sh, run by hand: it makes a
+module from project_template/ as the template's quick start does, its files as
+they are, with Ledare by a `local_path_override` to the checkout in place of the
+`git_override`, the one step of the quick start that changes, and with the
+fixture's packages, `gates`, a copy of the inverter on gf180mcuD, and `explore`,
+which sweeps it, a 2 x 2 grid of its widths, its area and delay tests alone; and
+builds them in a temporary directory with an output base of its own, which it
+expunges. The block's 28 tests pass, its spec, sign-off, DRC and LVS among them;
+the sweep builds with `--keep_going`; its reader's table, from the build's event
+file, has each variant with its size, DRC 0, LVS `ok` and the spec's columns,
+`wn1p2um_wp3p0um  3.5x8.1  0  ok ... 58.4ps / 65.6ps`; and the module's `//...`
+builds. The module needs no line beyond the template's: its `.bazelrc` and its
+MODULE.bazel, which since this proposal was written register the LLVM toolchain
+and Python 3.12 as the default, as copied; and ledare.bzl's load visibility is
+public. The first build took 7 minutes, building Ledare's tools under
+external/ledare+/; a run after, about a minute, mostly from the disk cache.
+Where it departs from the gate as written: the sweep of the module's at the
+package path and name of Ledare's //ledare/tests/estimates_test:parent_swept,
+placing that sweep's child variant, is refused by `placements`' check of its
+caller's repository when the file loads, not by the comparison of the sweeps'
+whole labels at analysis (`_swept_children`), which no module that uses Ledare
+can reach, which the lead accepted on 2026-12-03 as the gate. Since step 1's
+first part, `ledare_sweep`'s `children` makes a variant of the child that it
+names, which its own variant places, rather than placing that child; so a
+module's sweep can write the placement only with `rules_for_tests.sweep`'s
+`placements`, the test-only means of Ledare's own tests, which
+`_of_ledare_tests` refuses outside //ledare/tests/ of Ledare's repository,
+naming the module's sweep, @@//ledare/tests/estimates_test:parent_swept, and
+"the packages of Ledare's own tests alone (//ledare/tests/ in Ledare's
+repository)". And the script's second case, a public `ledare_sweep` there whose
+`children` names that child variant, is refused at analysis by the visibility of
+Ledare's test targets, "target
+'@@ledare+//ledare/tests/estimates_test:parent_swept_own_child_resistor-' is not
+visible from ...", and, with them made visible in a trial, by the check of a
+variant's block, `_swept_base`, which refuses any sweep's variant, wherever the
+sweep is: "its block, ..., is a variant that the sweep
+@@ledare+//ledare/tests/estimates_test:parent_swept made, which no variant can
+be a variant of". The repository comparison guards placements within one
+repository; no public fixture was added to reach `_swept_base` past the
+visibility, as that would test that check, not the repository's.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 
@@ -275,12 +322,12 @@ The lead's decisions of 2026-12-01, which this proposal takes as given:
    git-ignored `scratch/` folder: that is this repository's convention, not
    Ledare's. No rule, macro, visibility, tool or check of Ledare's names a
    package for sweeps. A setting that this proposal needs is a line of
-   [project_template/.bazelrc](../../project_template/.bazelrc), the settings
+   [project_template/.bazelrc](../../../project_template/.bazelrc), the settings
    that a project adopting Ledare takes, which this MR adds, each marked
    required, without which Ledare's module doesn't load, or optional, which
    Ledare works without, at worst without a sharing. This MR records the
-   principle as a decision ([decisions.md](../internal/decisions.md), "Ledare is
-   a Bazel module that other projects use, so none of its tools, ...";
+   principle as a decision ([decisions.md](../../internal/decisions.md), "Ledare
+   is a Bazel module that other projects use, so none of its tools, ...";
    blocks.md, "All blocks"). That a module outside this repository can use
    Ledare at all waits on its packaging
    ([What this leaves open](#what-this-leaves-open)); until a downstream fixture
@@ -850,8 +897,9 @@ stage.
 
 **Settings.** What a module's `.bazelrc` carries for this, which this repository
 adds to its own at step 2, and which
-[project_template/.bazelrc](../../project_template/.bazelrc) carries commented
-out, for an adopting project to choose, with what they buy and what they cost:
+[project_template/.bazelrc](../../../project_template/.bazelrc) carries
+commented out, for an adopting project to choose, with what they buy and what
+they cost:
 
 ```text
 # Sessions keyed by their requests: path mapping, for the solver alone, so
@@ -1064,7 +1112,8 @@ by visibility. The rest is [left open](#what-this-leaves-open), and until it is
 done no package of another module can load ledare.bzl: the review's downstream
 module, which declared `//sizing`, couldn't (`INTERNAL`). So step 0 claims
 sweeps from any package of this repository, and a module's own sweeps wait on a
-downstream fixture module that builds one ([The steps](#the-steps)).
+downstream fixture module that builds one ([The steps](#the-steps)), which gate
+M's did on 2026-12-03, ledare.bzl's load visibility public by then.
 
 ## The prototype
 
@@ -1564,14 +1613,19 @@ It depends on the packaging that this proposal leaves open
 as the default interpreter, and the repository name in the template's labels.
 Until it passes, sweeps are claimed for any package of this repository. What it
 can stand on already: the template, copied as is, builds a C++ and a Python
-target of such a module, as the prototype's adopting module showed.
+target of such a module, as the prototype's adopting module showed. Passed on
+2026-12-03 (the head of this proposal says how, and how its last case departs
+from this).
 
 **Step R, RBE qualified,** when a remote executor is chosen: an execution
 platform and its image, with a glibc at least the sysroot's, bash and what the
 DRC, LVS, fill and extraction scripts take from `PATH`; the solver's sessions of
 every pool of one block per PDK run there, their results the same bytes as this
 machine's, and the remote cache's hits by content shown, as the review showed an
-HTTP cache's. Not scheduled.
+HTTP cache's. Not done, by the lead's decision of 2026-12-03: no remote
+execution has been tried for anything in Ledare, so the proposal is done without
+it, and RBE's qualification is left to a future proposal, once a remote executor
+is chosen.
 
 ## Decisions for the lead
 
@@ -1673,36 +1727,36 @@ options stay below as their record.
 
 Each in the step that makes it untrue:
 
-- [specs.md, Sweeps](../internal/decisions/specs.md#sweeps): "Sweeps run the
+- [specs.md, Sweeps](../../internal/decisions/specs.md#sweeps): "Sweeps run the
   block's own spec, through layout." (specs.md:5592), which rejected "a Bazel
   target per variant, which builds one at a time and can't be generated from a
   grid" (:5659); and "A sweep's variants share their sessions' results within a
   run, ..." (:5766), which rejected "the sweep's sessions as Bazel actions,
   through a nested `bazel build`" (:5799). Steps 0, 2 and 3.
-- [specs.md, The runner](../internal/decisions/specs.md#the-runner): "A sweep
+- [specs.md, The runner](../../internal/decisions/specs.md#the-runner): "A sweep
   runs a spec of data's tests through the runner's crate in process: ..."
   (:5136), which rejected "the sweep's own Bazel actions" (:5180), at step 3;
   "The runner's pool is the Python pool's rounds, ..." (:4931), whose solver
   actions' keys hold their pool's paths, at step 2.
-- [specs.md, Measurement types](../internal/decisions/specs.md#measurement-types):
+- [specs.md, Measurement types](../../internal/decisions/specs.md#measurement-types):
   "A measurement type is a program of its own, ..." (:1873), whose in-process
   callers of `_compile` are data_run.py and measured.py (:1903-1913), at step 3.
-- [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
+- [netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
   "A pool's stages run in process through one loop, ledare/spec/stages.py, ..."
   (:1290), narrowed to the sign-off fixtures' tests at step 3 and gone at step 4
   (Decision 5); "A solver action runs the kernel alone, ..." (:1032), its key,
   at step 2; "Merging is a Rust program, ..." (:1257), its stages.py, at step 3.
-- [signoff.md](../internal/decisions/signoff.md): "A symmetry calibration's
+- [signoff.md](../../internal/decisions/signoff.md): "A symmetry calibration's
   populations are reduced by original sample index, ..." (:2806), whose
   calibrations in process run in the loop of a pool's stages; and "The checks
   that read the electromigration check's pool, ..." (:603), "A sweep and a test
   write the same readings in process by the same programs" (:654-657). At step
   3\.
-- [schematics.md](../internal/decisions/schematics.md): "A variant states its
+- [schematics.md](../../internal/decisions/schematics.md): "A variant states its
   parameters as what differs from its block's, and outside the block's package
   only the fields that the block exposes." (:847), at step 1, for a sweep's
   variants, and its "no value unsets a field" (:872), with `clear`.
-- [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): a new
+- [blocks.md, All blocks](../../internal/decisions/blocks.md#all-blocks): a new
   entry at step 0, that a sweep's variant is placed only by its own sweep's
   variants, checked on its provider at each edge, and that `ledare_sweep` alone
   makes a variant a sweep's, with the alias that visibility didn't stop and the
@@ -1710,7 +1764,7 @@ Each in the step that makes it untrue:
   alternatives; rewritten at step 1's first part, "A sweep's targets are
   `testonly`, ...", the provider's checks then those of the edges between
   sweeps, and the aspect that followed a block's inputs rejected.
-- [blocks.md](../internal/decisions/blocks.md), at step 2, as the lead's
+- [blocks.md](../../internal/decisions/blocks.md), at step 2, as the lead's
   decision 5 makes a variant state its block's schedule: "A variant is made from
   its block's target: ..." (:847), whose "Its simulations' schedule, which is in
   the provider, is the block's unless it states its own" (:872) becomes that a
@@ -1720,41 +1774,42 @@ Each in the step that makes it untrue:
   targets now do; and "A block is its schematic, bench and spec, and its layout
   once drawn." (:71), whose variant may "state its own schedule (`simulations`)"
   (:107).
-- [Netlists and simulation, Running bench measurements in Bazel](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
+- [Netlists and simulation, Running bench measurements in Bazel](../../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
   a new entry at step 2, the lead's decision 5, that a variant states its pools'
   number of stages where its block's isn't Ledare's default and its analysis
   checks it, with the stages walked at analysis, its required experimental flag
   and its cost, as the rejected alternative.
-- [decisions.md](../internal/decisions.md)'s "Bench solver work is declared
+- [decisions.md](../../internal/decisions.md)'s "Bench solver work is declared
   before checks run. ... Canonical requests share solver actions across callers"
   (:207), which step 2 makes true across pools and stages.
 
 ## What this leaves open
 
 - **The rest of `project_template/`,** which the lead populates: its
-  [`.bazelrc`](../../project_template/.bazelrc), which this MR adds, carries the
-  settings that this proposal needs (the two path-mapping lines, optional, and
-  why `--spawn_strategy=local` can't run `LedareSimulate`), the disk cache as a
-  line to uncomment, and those of this repository's `.bazelrc` that a project
-  using Ledare needs or gains from, each marked required or optional, with what
-  it needs of the project's MODULE.bazel. Active, as safe in any project with
-  `bazel_dep(name = "ledare")`, which the prototype's adopting module showed by
-  building a C++ and a Python target with the file as copied: the isolated
-  extension usages, required; the macOS baseline; Python's packages; the runfile
-  links; and the tests' one CPU. Commented out, each with its condition: path
-  mapping, which acts on the project's own actions that opt into it, with what
-  it buys and costs; the C++ toolchain's detection turned off, which needs a
-  toolchain that the project registers; the Quantity fields' aspect and the
-  script bootstrap, which need Python 3.12 as the project's default and its own
-  `rules_python`; the linker's one thread, which needs a linker that takes
-  `--threads=N`, as LLD does and GNU gold doesn't; and rustc's, which needs its
-  own `rules_rust`. Gate M settles which of the untested ones Ledare needs. Its
-  head says that it assumes the packaging below and how to name Ledare's
-  repository otherwise than `@ledare`. Beside it, main has since given the
-  template a `.bazelversion`, this repository's, and a `.gitignore` that ignores
-  `/scratch/`, where a project's sweeps can live as this repository's do. A
-  `MODULE.bazel`, and a remote cache's or executor's configuration, are the
-  template's later.
+  [`.bazelrc`](../../../project_template/.bazelrc), which this MR adds, carries
+  the settings that this proposal needs (the two path-mapping lines, optional,
+  and why `--spawn_strategy=local` can't run `LedareSimulate`), the disk cache
+  as a line to uncomment, and those of this repository's `.bazelrc` that a
+  project using Ledare needs or gains from, each marked required or optional,
+  with what it needs of the project's MODULE.bazel. Active, as safe in any
+  project with `bazel_dep(name = "ledare")`, which the prototype's adopting
+  module showed by building a C++ and a Python target with the file as copied:
+  the isolated extension usages, required; the macOS baseline; Python's
+  packages; the runfile links; and the tests' one CPU. Commented out, each with
+  its condition: path mapping, which acts on the project's own actions that opt
+  into it, with what it buys and costs; the C++ toolchain's detection turned
+  off, which needs a toolchain that the project registers; the Quantity fields'
+  aspect and the script bootstrap, which need Python 3.12 as the project's
+  default and its own `rules_python`; the linker's one thread, which needs a
+  linker that takes `--threads=N`, as LLD does and GNU gold doesn't; and
+  rustc's, which needs its own `rules_rust`. Gate M settles which of the
+  untested ones Ledare needs: none beyond the template's, whose MODULE.bazel and
+  `.bazelrc` it took as copied. Its head says that it assumes the packaging
+  below and how to name Ledare's repository otherwise than `@ledare`. Beside it,
+  main has since given the template a `.bazelversion`, this repository's, and a
+  `.gitignore` that ignores `/scratch/`, where a project's sweeps can live as
+  this repository's do. A `MODULE.bazel`, and a remote cache's or executor's
+  configuration, are the template's later.
 - **Ledare's packaging as a module,** which gate M needs: ledare.bzl's load
   visibility, `INTERNAL`, and `_UNFINISHED_USERS` and the visibility lists that
   name `//scratch/...`, `//blocks/...` or `//framework_tests/...`, which a
@@ -1765,7 +1820,8 @@ Each in the step that makes it untrue:
 - **The in-process path of the tests,** to revisit once Bazel sweeps exist (the
   lead's decision 3); the sign-off fixtures' part of it is step 4 (the lead's
   decision 10).
-- **RBE's configuration** and step R.
+- **RBE's configuration** and step R, left to a future proposal (the lead's
+  decision of 2026-12-03).
 - **conditions.py and the block under test's program** (ledare/spec/dut, Python
   that 476 actions run, which carries conditions.py through
   framework/protocol.py): a proposal of ledare/spec's.
@@ -1775,24 +1831,24 @@ Each in the step that makes it untrue:
 
 ## How it relates to other work
 
-- **[decisions.md](../internal/decisions.md)'s "Ledare is a Bazel module that
+- **[decisions.md](../../internal/decisions.md)'s "Ledare is a Bazel module that
   other projects use, so none of its tools, ...",** which this MR adds with its
   full entry in blocks.md's "All blocks": the sweep's mechanisms are properties
   of their targets, not of a package's path, and its settings are
   project_template/.bazelrc's, the one that the module needs to load marked
   required, the others optional.
-- **[measurement_api.md](done/measurement_api.md):** its "The Python that step 8
+- **[measurement_api.md](measurement_api.md):** its "The Python that step 8
   kept" gave kernel.py's `execute` and session_cache.py, preparation.py's
   `merge`, stages.py, the spec classes and the sweep's launchers to later
   proposals; this one takes the sweep's part of them and leaves the tests'.
-- **[layout_in_rust.md](done/layout_in_rust.md)**'s Decided 18 kept the sweep
-  Python and running the checks' programs as processes; as targets, it runs them
-  as the build does, with no command line of its own.
-- **[cpython_shaped_helpers.md](cpython_shaped_helpers.md):** nothing moved here
-  reproduces CPython. Its Open question 3, the cell model's port, loses one of
-  its readers: the sweep draws no layout in process (sweep.py:912-924).
-- **[framework_feedback.md](framework_feedback.md):** "A sweep's report names no
-  commit" is answered by a build's outputs, which are the commit's; "A
+- **[layout_in_rust.md](layout_in_rust.md)**'s Decided 18 kept the sweep Python
+  and running the checks' programs as processes; as targets, it runs them as the
+  build does, with no command line of its own.
+- **[cpython_shaped_helpers.md](../cpython_shaped_helpers.md):** nothing moved
+  here reproduces CPython. Its Open question 3, the cell model's port, loses one
+  of its readers: the sweep draws no layout in process (sweep.py:912-924).
+- **[framework_feedback.md](../framework_feedback.md):** "A sweep's report names
+  no commit" is answered by a build's outputs, which are the commit's; "A
   `schematic_only` sweep fails every test of a variant whose layout doesn't
   draw" is answered by Decision 6, where the selected tests read no cells; "No
   tool says what a change reruns" is what step 2's gate measures; "The Miller
@@ -1871,8 +1927,8 @@ Each in the step that makes it untrue:
 ## The prototype's files
 
 The prototype predates step 2 of
-[symbolic_block_macros.md](done/symbolic_block_macros.md), which took the dicts
-from `ledare_block` and `ledare_variant`: its macro below states a variant's
+[symbolic_block_macros.md](symbolic_block_macros.md), which took the dicts from
+`ledare_block` and `ledare_variant`: its macro below states a variant's
 parameters as `parameters = {pdk: parameters}`, which now reach the variant as
 the file that a `ledare_values` writes, named in its `parameters_files`
 ([What the macro expands to](#what-the-macro-expands-to)).

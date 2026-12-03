@@ -67,7 +67,7 @@ did, so making a check an action changes no verdict. As of a spec check,
 own targets, the block's actions of each check, whose reports its table reads
 (specs.md, "Sweeps run the block's own spec, ..."); the in-process sweep, whose
 variants had no targets, called the functions that the actions call, and went at
-proposals/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
+proposals/done/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
 writing to the undeclared outputs (no other target can read a test's outputs, so
 the table could be checked only by hand, from `bazel-testlogs`, which keeps the
 last report that passed); a test that measures again what the action measured
@@ -397,7 +397,7 @@ programs that a block's readings' actions run, of the checks that its test
 names, its pool of channels where the hot carrier check is among them
 (signoff/fixture_pools.bzl). The tests and the recordings read the files
 (signoff/fixture_pools.py, recordings.py); the readings were the bytes that the
-pools run in process wrote when they moved (proposals/bazel_sweeps.md, the
+pools run in process wrote when they moved (proposals/done/bazel_sweeps.md, the
 lead's decision 10). *Why:* one implementation of a pool's lifecycle, Bazel's,
 so that the in-process pool code can go with the in-process sweep; and a
 fixture's simulations cached as a block's are, which no test reruns. *Rejected:*

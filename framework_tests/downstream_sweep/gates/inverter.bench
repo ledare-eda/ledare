@@ -1,0 +1,176 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+edge = q("20e-12 s")
+cycle = q("8e-9 s")
+
+transfer = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            at = (4, 16),
+            doc = "The input, which the transfer curve's DC analysis sweeps.",
+        ),
+        "DUT": dut(at = (18, 12)),
+        "CL": capacitor(q("0 F"), at = (28, 16), doc = "No load: the output unloaded."),
+    },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (10, 12), side = "top"),
+        label("out", at = (28, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = "The inverter's input at a source of 0 V, which its transfer curve sweeps.",
+)
+
+cycled = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("1e-9 s"),
+                rise = edge,
+                fall = edge,
+                width = q("4e-9 s"),
+                period = q("10e-9 s"),
+            ),
+            at = (4, 16),
+            doc = """
+                Ideal edges of edge from ground to the supply, rising at 1 ns and falling at 5 ns,
+                from which the requirements state the delay.
+            """,
+        ),
+        "DUT": dut(at = (22, 12)),
+        "CL": capacitor(r().load, at = (32, 16), doc = "The use's load."),
+    },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (12, 12), side = "top"),
+        label("out", at = (32, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = "The inverter driving the use's load, its input a source's ideal edges.",
+)
+
+cycling = fixture(
+    parameters = [period := parameter("s")],
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = period / 4,
+                rise = edge,
+                fall = edge,
+                width = period / 2 - edge,
+                period = period,
+            ),
+            at = (4, 18),
+            doc = """
+                The bench's ideal edges of edge, rising a quarter into each period and falling three
+                quarters in, without pause.
+            """,
+        ),
+        "XDRIVER": driver(
+            dut(),
+            at = (22, 12),
+            doc = """
+                Copies of the inverter, which the source's edges drive, so that the inverter sees a
+                gate's edge, the bench's stand-in for the driver that no use states.
+            """,
+        ),
+        "DUT": dut(at = (34, 12)),
+        "CL": capacitor(r().load, at = (44, 18), doc = "The use's load."),
+    },
+    wires = [
+        wire("insource", ["VIN.p", "XDRIVER.a"]),
+        wire("in", ["XDRIVER.y", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("insource", at = (11, 12), side = "top"),
+        label("in", at = (28, 12), side = "top"),
+        label("out", at = (44, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = """
+        The inverter driving the use's load, its input cycling without pause every period, driven by
+        copies of itself.
+    """,
+)
+
+bench(
+    measurements = {
+        "transfer_curve": logic_transfer(
+            transfer,
+            source = "VIN",
+            output = "out",
+            supply = condition().vdd,
+            points = 200,
+            inverting = True,
+            doc = """
+                The output's levels, the threshold where the output equals the input, and the
+                steepest gain, the input swept from ground to the supply in 200 steps.
+            """,
+        ),
+        "propagation_delay": propagation_delay(
+            cycled,
+            input = "in",
+            output = "out",
+            level = condition().vdd / 2,
+            inverting = True,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+            doc = "The delays driving the load, each edge timed at half the supply.",
+        ),
+        "energy_per_cycle": energy_per_cycle(
+            cycled,
+            source = "VDD",
+            supply = condition().vdd,
+            start = q("0 s"),
+            end = cycle,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+            doc = """
+                The energy that a cycle of the input, a rising and a falling edge, takes from the
+                supply, driving the load: the load's charge, and the inverter's own capacitance's
+                and the current through both transistors while the input passes between their
+                thresholds.
+            """,
+        ),
+    },
+)

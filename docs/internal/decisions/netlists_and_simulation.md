@@ -1506,9 +1506,9 @@ closure, the action's environment and command line, and the execution platform;
 not the pool, its stage, its block, its package or the configuration that names
 the stage. A session that one pool simulated is then a disk or remote cache hit,
 or deduplicated in flight, for every pool, stage, block and branch that asks for
-it (the lead's decision 6 of proposals/bazel_sweeps.md, its Decision 1, option
-B). The kernel and the copies of the models reach the solver target from the
-round, which its pool's rule gives them (`_SessionsInfo`), in the build's
+it (the lead's decision 6 of proposals/done/bazel_sweeps.md, its Decision 1,
+option B). The kernel and the copies of the models reach the solver target from
+the round, which its pool's rule gives them (`_SessionsInfo`), in the build's
 configuration, so that no round's setting reaches the exec configuration that
 builds the kernel, which a Starlark flag otherwise does, and the kernel, the
 models and the solver target's other inputs are built once (the lead's decision
@@ -1584,7 +1584,7 @@ counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
 check's two, the hot carrier check's one). //ledare/tests/scheduling_test's
 five-stage block, a variant of it and a variant of that variant each plan six
 rounds and solve five stages, and variants that state four and none fail to
-analyse, saying so (the lead's decision 5 of proposals/bazel_sweeps.md).
+analyse, saying so (the lead's decision 5 of proposals/done/bazel_sweeps.md).
 *Rejected:* the stages walked at analysis through the block's provider (it needs
 Bazel's dormant dependencies, `--experimental_dormant_deps`, a flag that every
 adopting project would set, and an experimental API may change in any release);

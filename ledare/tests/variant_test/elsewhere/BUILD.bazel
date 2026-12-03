@@ -211,7 +211,7 @@ refused_action_test(
 
 # A sweep's variant may set any field of the block's parameters, wherever
 # its package is, as only `ledare_sweep` makes a variant a sweep's (the
-# lead's decision 4 on proposals/bazel_sweeps.md): its values and its merge
+# lead's decision 4 on proposals/done/bazel_sweeps.md): its values and its merge
 # run without `--exposed-by`, so that the length, which
 # `values_refused_parameters` above may not set, is its (cleared_test).
 ledare_sweep(

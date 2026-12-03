@@ -116,7 +116,7 @@ fixture_variant(
 
 # A parent of five solve stages and its child of three, the chains' code,
 # each with a verification of its own, and a sweep of the parent that
-# states both counts (proposals/bazel_sweeps.md, step 2's gate): each of
+# states both counts (proposals/done/bazel_sweeps.md, step 2's gate): each of
 # its variants' spec check's pool plans six rounds and solves five stages,
 # and the variant that it makes of the child, of a variant that changes the
 # child's fields, four and three (deep_*_spec_simulations_test). Sweeps that

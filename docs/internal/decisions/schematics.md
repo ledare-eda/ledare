@@ -883,13 +883,13 @@ variant state its values otherwise, one by one, which is a proposal of its own
 singular field too, or a list or a map emptied, it names in `clear`, a path of
 field names joined by `.`, which `merge_parameters` clears of its block's built
 parameters before its own merge over them, as a sweep file's `clear` did
-(proposals/bazel_sweeps.md, step 1): it may clear what it may set, never a field
-that a child fills in, and no required field, which the merge would then find
-unset in the base that it checks. Step 2 found no variant whose built file that
-changed: each target's built parameters and requirements are the bytes that they
-were. A check holds each value to its field's kind and the keys to the fields'
-names, so that a misspelled or ill-typed field fails that build, naming the
-target, the process and the field's path. A dict reaches
+(proposals/done/bazel_sweeps.md, step 1): it may clear what it may set, never a
+field that a child fills in, and no required field, which the merge would then
+find unset in the base that it checks. Step 2 found no variant whose built file
+that changed: each target's built parameters and requirements are the bytes that
+they were. A check holds each value to its field's kind and the keys to the
+fields' names, so that a misspelled or ill-typed field fails that build, naming
+the target, the process and the field's path. A dict reaches
 `//ledare/params:write_values` as `json.encode` on its command line, an action's
 argument, not a file format, so the rule against JSON files stands. In the
 package of the block whose parameters message it is, which LedareBlockInfo's

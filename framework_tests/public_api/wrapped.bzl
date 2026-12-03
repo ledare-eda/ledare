@@ -3,7 +3,7 @@
 
 """A symbolic macro of a project's own that wraps `ledare_block` and
 `ledare_variant`, as a sweep's macro makes variants of a block
-(docs/proposals/bazel_sweeps.md): what a package outside
+(docs/proposals/done/bazel_sweeps.md): what a package outside
 `//ledare:internal` can do with the block macros' public API alone."""
 
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant")

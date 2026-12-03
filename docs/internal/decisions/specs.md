@@ -2040,13 +2040,13 @@ action, in a script, or after another call in the same process gives the same
 response, as an action's key holds its requests alone. The types that exist keep
 none. The in-process sweep answered each round's calls of a type with a fresh
 instance (`answered`), in a process that checked one variant after another,
-which a test held, until both went at proposals/bazel_sweeps.md's step 3. Module
-or class state that no call changes, as a type's messages or constants, is no
-state. *Rejected:* one instance for a sweep's whole run (a note that an instance
-kept would reach another round's or another variant's calls, where an action's
-never could); a fresh instance for each call (the program answers a file with
-one, and a type's constructor takes nothing, so the two can't differ but by
-state, which a type mustn't hold).
+which a test held, until both went at proposals/done/bazel_sweeps.md's step 3.
+Module or class state that no call changes, as a type's messages or constants,
+is no state. *Rejected:* one instance for a sweep's whole run (a note that an
+instance kept would reach another round's or another variant's calls, where an
+action's never could); a fresh instance for each call (the program answers a
+file with one, and a type's constructor takes nothing, so the two can't differ
+but by state, which a type mustn't hold).
 
 **A simulation drives its fixture's sources otherwise than the fixture only by
 its drives, each a source of the testbench's own module, by its element's name
@@ -5001,10 +5001,10 @@ its name, `<check>_simulations`, and with its directories (`stage_<n>_plan`,
 `requests_<n>`, `results_<n>`), so that its solver actions' keys were the
 Python's for the same requests, and the switch reran only the sessions whose
 requests changed, the loop's 15 of each OTA check. Since step 2 of
-proposals/bazel_sweeps.md, every pool's sessions are the solver target's, under
-paths that name no pool and no stage, so that a session's key is its request's
-bytes, the models', the kernel's closure and the action's environment, which
-every pool, stage, block and branch that asks for it shares
+proposals/done/bazel_sweeps.md, every pool's sessions are the solver target's,
+under paths that name no pool and no stage, so that a session's key is its
+request's bytes, the models', the kernel's closure and the action's environment,
+which every pool, stage, block and branch that asks for it shares
 (netlists_and_simulation.md, "A solver session is keyed by its request, ...");
 the pool keeps its name and its directories but its results', which are the
 solver target's. *Rejected:* the runner's pool simulating every session under
@@ -5186,13 +5186,13 @@ module that no longer exists).
 variant's too (`ledare_sweep`); in process, a test or a script makes and answers
 their calls one by one (`data_run.calls`, below), and a test that checks a spec
 on a block under test that no block's target writes declares a spec check of its
-own, whose program writes that block under test (proposals/bazel_sweeps.md, step
-3).** The in-process sweep ran a check's rounds in process through the runner's
-crate, `data_run.run`, each round merged and simulated by the loop of a pool's
-stages in process (`stages.py`, deleted at step 4) through the run's session
-cache, so that a variant's report was what the spec check of its parameters
-writes; it went with that sweep, whose variants are now the block's own
-targets'. Its other callers, which ran a spec on a circuit of their own, are
+own, whose program writes that block under test (proposals/done/bazel_sweeps.md,
+step 3).** The in-process sweep ran a check's rounds in process through the
+runner's crate, `data_run.run`, each round merged and simulated by the loop of a
+pool's stages in process (`stages.py`, deleted at step 4) through the run's
+session cache, so that a variant's report was what the spec check of its
+parameters writes; it went with that sweep, whose variants are now the block's
+own targets'. Its other callers, which ran a spec on a circuit of their own, are
 spec checks of their own: `rules_for_tests.spec_check_report` takes a test's own
 program of the block under test, `dut_module` with its library in `dut_deps`,
 which takes the arguments of ledare/spec/dut/dut.py's `main` and writes the
@@ -5620,11 +5620,11 @@ the reason for a choice, it stays, as above).
 
 **Sweeps run the block's own spec, through layout, as Bazel targets: a
 `ledare_sweep` makes a variant of the block for each of its variants, checked by
-the block's own targets (proposals/bazel_sweeps.md, the lead's decision 1 and
-its steps 0 to 3).** A sweep ([sweeps.md](../../sweeps.md)) checks variants of a
-block's parameters with the spec's tests at all their conditions, before and
-after layout, with DRC, LVS and the sign-off checks (next entry); a sweep of a
-block without a layout stops before layout, as the block's checks do. Each
+the block's own targets (proposals/done/bazel_sweeps.md, the lead's decision 1
+and its steps 0 to 3).** A sweep ([sweeps.md](../../sweeps.md)) checks variants
+of a block's parameters with the spec's tests at all their conditions, before
+and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep of
+a block without a layout stops before layout, as the block's checks do. Each
 report is its variant's check's, named, its block, PDK, module and netlist,
 before its records. Exploring the StrongARM by hand showed why each part
 matters: five hand-picked conditions missed the real worst one, so a change
@@ -5759,12 +5759,12 @@ joins `_POOL_CHECKS` would have to join it too).
 **A sweep of Bazel targets without layout, `ledare_sweep`'s `layout = False`,
 draws none of its variants' layouts: their spec checks before layout plan
 without the layout's cells, and each has a circuit-only sign-off of the circuit
-from its schematic (the lead's decision 11 on proposals/bazel_sweeps.md; its
-step 1).** It took the place of the in-process sweep file's `schematic_only`,
-which went at the proposal's step 3 (sweeps.md, "Without layout").
-`_sweep_variant`'s `layout` reaches `_block_checks` as `drawn`, which only a
-sweep's variant may set False: its variant of a block with a layout has none of
-the layout's targets nor those after it, so that no build of it draws, a
+from its schematic (the lead's decision 11 on proposals/done/bazel_sweeps.md;
+its step 1).** It took the place of the in-process sweep file's
+`schematic_only`, which went at the proposal's step 3 (sweeps.md, "Without
+layout"). `_sweep_variant`'s `layout` reaches `_block_checks` as `drawn`, which
+only a sweep's variant may set False: its variant of a block with a layout has
+none of the layout's targets nor those after it, so that no build of it draws, a
 wildcard's included, which builds a sweep's targets that aren't manual. Its spec
 check before layout is `spec_simulations` with `without_cells`, whose block
 under test, written with no `--cells`, has no area and no fingers' places, so
@@ -5806,14 +5806,14 @@ with its `error`.
 
 **A sweep of Bazel targets checks the spec's tests that its `tests` names alone,
 `test_<name>`, by the runner's `--test`, which its variants' spec checks' pools
-plan with and their reports report with (proposals/bazel_sweeps.md, step 2).**
-It took the place of a sweep file's `tests`: `_sweep_variant`'s `tests` reach
-`_block_checks`, which only a sweep's variant may give them, and the pool's
-`tests` (`spec_simulations`), whose first round's `spec_runner plan` takes
-`--test` for each, as does each shard's `spec_runner report`, from the pool's
-`RunnerPoolInfo`. The runner selects them after it reads and checks the bench
-and the spec, as `ledare.spec._runner`'s constructor does, refusing a name that
-the spec doesn't have with its tests' names; in its `main.rs` alone, as the
+plan with and their reports report with (proposals/done/bazel_sweeps.md, step
+2).** It took the place of a sweep file's `tests`: `_sweep_variant`'s `tests`
+reach `_block_checks`, which only a sweep's variant may give them, and the
+pool's `tests` (`spec_simulations`), whose first round's `spec_runner plan`
+takes `--test` for each, as does each shard's `spec_runner report`, from the
+pool's `RunnerPoolInfo`. The runner selects them after it reads and checks the
+bench and the spec, as `ledare.spec._runner`'s constructor does, refusing a name
+that the spec doesn't have with its tests' names; in its `main.rs` alone, as the
 crate's library is in sign-off's planners and readers, which a change of it
 would rerun. A pool that names none plans every test, with the same arguments as
 before. The sweep refuses a name that isn't `test_<name>`, or one given twice,
@@ -5827,10 +5827,10 @@ still be simulated).
 **A sweep of Bazel targets writes its table and its record with a Rust program,
 ledare/sweep/sweep_table.rs, the bytes that sweep.py's `table` and Python's
 protobuf write of the same record (decided by the user on 2026-12-02:
-proposals/bazel_sweeps.md, step 3).** `<name>_all`'s action and the reader,
+proposals/done/bazel_sweeps.md, step 3).** `<name>_all`'s action and the reader,
 `<name>_table`, run it; it assembles the record as the Python did, attributes a
-build's events by the same rules (proposals/bazel_sweeps.md, "The table"), and
-renders with the crates that sweep.py's helpers wrap: the words of the spec
+build's events by the same rules (proposals/done/bazel_sweeps.md, "The table"),
+and renders with the crates that sweep.py's helpers wrap: the words of the spec
 reports' records (`reading::words`), the merge of a check's shards
 (`reading::merges`), the prefixes of quantities and Python's formats. It counts
 the `em`, `sym`, `match`, `signoff` and `volts` columns by the tests' programs,
@@ -5855,42 +5855,42 @@ buffa's, and with them every Rust action).
 
 **A sweep of Bazel targets' record names each variant's own target and the
 digest of its parameters, by which a reader holds what it is given to the
-variant (the review of proposals/bazel_sweeps.md's step 3).** Each variant's
-`target` is its own label, `//<package>:<sweep>_<variant>`, which the macro
-gives `<name>_all` and the reader (`--target`) as the variant's `block`, the
-string that its spec reports name, so that the datasheet holds both spec reports
-to it exactly, and to the sweep's block in an in-process sweep's record, which
-names none. Its `parameters_sha256` is the SHA-256 of its merged parameters on
-the process, `<variant>_<pdk>_parameters.binpb`, the file that its checks were
-built from, which each variant's entry `parameters` gives the table program as
-it gives a report, so that `<name>_all`'s action and the reader of a build's
-events read it alike, and a failure of the merge stays the variant's own. The
-reader holds the bytes that it reads of the file to the digest and the length
-that the event file records of the build's (`parameters_files` in events.rs),
-and the record takes the SHA-256 of those bytes, so that a file that a later
-build replaced at its path is its entry's failure rather than another digest.
-Bazel writes the digest by the build's digest function, its startup option
-`--digest_function`, which the options' event names: of SHA-256, its default,
-the reader compares the digest and the length; of another, as BLAKE3, whose
-digest no crate of the reader's computes, the length alone, rather than refuse
-every file of such a build; `<name>_all`'s action hashes the file that Bazel
-gives it, and the reader of an event file that records no digest, the bytes at
-its path. The tools hash and parse one read of a given file. The entry is no
-report for the reader's rule of a variant that failed whole (`NOT_REPORTS` in
-events.rs), so that a variant whose parameters built but whose own target failed
-before any report did, its requirements' merge or its analysis, still fails
-whole, its error once; the StrongARM's and the current DAC's characterization
-tools hold a given `--parameters` to it before they measure, and to the
-parameters that an in-process sweep's record embeds, as the record's LVS report
-binds the GDS and the extraction but not the parameters, which the benches read
-too. The fields change only the sweeps' records, not their tables. *Rejected:*
-the variant's target by its name's suffix (an unrelated target of the variant's
-name passed); the parameters in the record as text, as the in-process sweep
-wrote them (every record would carry every variant's parameters, which its own
-targets hold); the parameters' files as the reader's data (`bazel run` of the
-reader would build them, and fail where a merge did, which the reader must run
-to report); a digest of the decoded message (a file's bytes are what a tool is
-given).
+variant (the review of proposals/done/bazel_sweeps.md's step 3).** Each
+variant's `target` is its own label, `//<package>:<sweep>_<variant>`, which the
+macro gives `<name>_all` and the reader (`--target`) as the variant's `block`,
+the string that its spec reports name, so that the datasheet holds both spec
+reports to it exactly, and to the sweep's block in an in-process sweep's record,
+which names none. Its `parameters_sha256` is the SHA-256 of its merged
+parameters on the process, `<variant>_<pdk>_parameters.binpb`, the file that its
+checks were built from, which each variant's entry `parameters` gives the table
+program as it gives a report, so that `<name>_all`'s action and the reader of a
+build's events read it alike, and a failure of the merge stays the variant's
+own. The reader holds the bytes that it reads of the file to the digest and the
+length that the event file records of the build's (`parameters_files` in
+events.rs), and the record takes the SHA-256 of those bytes, so that a file that
+a later build replaced at its path is its entry's failure rather than another
+digest. Bazel writes the digest by the build's digest function, its startup
+option `--digest_function`, which the options' event names: of SHA-256, its
+default, the reader compares the digest and the length; of another, as BLAKE3,
+whose digest no crate of the reader's computes, the length alone, rather than
+refuse every file of such a build; `<name>_all`'s action hashes the file that
+Bazel gives it, and the reader of an event file that records no digest, the
+bytes at its path. The tools hash and parse one read of a given file. The entry
+is no report for the reader's rule of a variant that failed whole (`NOT_REPORTS`
+in events.rs), so that a variant whose parameters built but whose own target
+failed before any report did, its requirements' merge or its analysis, still
+fails whole, its error once; the StrongARM's and the current DAC's
+characterization tools hold a given `--parameters` to it before they measure,
+and to the parameters that an in-process sweep's record embeds, as the record's
+LVS report binds the GDS and the extraction but not the parameters, which the
+benches read too. The fields change only the sweeps' records, not their tables.
+*Rejected:* the variant's target by its name's suffix (an unrelated target of
+the variant's name passed); the parameters in the record as text, as the
+in-process sweep wrote them (every record would carry every variant's
+parameters, which its own targets hold); the parameters' files as the reader's
+data (`bazel run` of the reader would build them, and fail where a merge did,
+which the reader must run to report); a digest of the decoded message (a file's
+bytes are what a tool is given).
 
 ## Area, power and delay
 

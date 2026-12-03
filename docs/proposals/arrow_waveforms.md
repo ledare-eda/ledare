@@ -163,7 +163,7 @@ All of the Rust read plots with the crate `raw_plot`, which
 [a decision](../internal/decisions/netlists_and_simulation.md) keeps out of the
 kernel's package so that an edit of the reader reruns no simulation.
 
-[The sweeps proposal](bazel_sweeps.md) deletes `stages.py`,
+[The sweeps proposal](done/bazel_sweeps.md) deletes `stages.py`,
 `ledare/signoff/local_pool.py` and what `stages.py` calls of `session_cache.py`
 at its step 4b, and keeps `kernel.py`, `sessions.py` and `decode.py` (its "Where
 the code stands", and its thread's account on 2026-12-03). Its step 2, sessions

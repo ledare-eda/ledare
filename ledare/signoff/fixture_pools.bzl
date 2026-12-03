@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The sign-off checks' test fixtures' pools, by the pool rules that a block's
-run (ledare/spec/simulation.bzl; proposals/bazel_sweeps.md, the lead's decision
+run (ledare/spec/simulation.bzl; proposals/done/bazel_sweeps.md, the lead's decision
 10): a fixture is a circuit that a test's Python builds, not a block, with its
 spec of data's hooks, its parameters and its use's requirements on a process,
 which a test-only generator writes as a build's action (pool_inputs.py,

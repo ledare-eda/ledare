@@ -44,8 +44,8 @@ MODULE.bazel, and this repository's `.bazelrc` carries both:
   Ledare needs, and says so beside it.
 - **Any other setting,** an optimization or a check of the project's own, which
   Ledare works without, at worst without what it buys, as path mapping for
-  sessions keyed by their requests (proposals/bazel_sweeps.md). No result of
-  Ledare's depends on one.
+  sessions keyed by their requests (proposals/done/bazel_sweeps.md). No result
+  of Ledare's depends on one.
 
 A tool takes the caller's target patterns (above). A mechanism that Ledare needs
 of a package, as that no block may use a sweep's variants, is a property of the
@@ -135,13 +135,13 @@ theirs. And a framework target that only the macros bind can be tightened to
 //ledare alone, and a generated target that no BUILD file names needs no
 visibility of its own, which comes after (the proposal's "Visibility"). A
 symbolic macro of a project's own can call them, as a sweep's will
-(proposals/bazel_sweeps.md; framework_tests/public_api's `wrapped_block`); under
-one, `native.package_default_visibility()` is still the BUILD file's package's,
-so the targets that take it export what the wrapper may leave private, which the
-user accepts for a sweep, whose targets are scratch (the proposal's "The user's
-decisions", 14). *Rejected:* making `//ledare:internal` itself
-`//visibility:public` (would expose every internal helper, test fixture and
-implementation detail, let `third_party/drc/` depend on Ledare, and remove
+(proposals/done/bazel_sweeps.md; framework_tests/public_api's `wrapped_block`);
+under one, `native.package_default_visibility()` is still the BUILD file's
+package's, so the targets that take it export what the wrapper may leave
+private, which the user accepts for a sweep, whose targets are scratch (the
+proposal's "The user's decisions", 14). *Rejected:* making `//ledare:internal`
+itself `//visibility:public` (would expose every internal helper, test fixture
+and implementation detail, let `third_party/drc/` depend on Ledare, and remove
 `framework_tests/public_api/`'s visibility boundary); keeping `ledare_block` and
 `ledare_variant` legacy macros, as they were until the proposal's step 9 (a
 legacy macro's targets are its package's, so every framework target that the
@@ -1134,52 +1134,52 @@ label).
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked
 on its provider where one sweep's target builds on another's; `ledare_sweep`
 alone makes a variant a sweep's (the lead's decision 4 on
-proposals/bazel_sweeps.md; its step 0; the user's decision of 2026-12-03 on the
-check of step 1's first part).** `ledare_sweep`, which ledare/sweep/sweep.bzl
-gives any package, makes each of its variants through `_sweep_variant`, a
-private symbolic macro of ledare.bzl that shares `ledare_variant`'s
-implementation, whose `name` is `_sweep_block`, `_block` with `sweep`, the
-sweep's whole label, `native.package_relative_label(name)`, its repository's
-name included, which LedareBlockInfo carries and an alias forwards. Every target
-that a sweep declares is `testonly`: each variant's and every target of its
-checks, which the implementation declares `testonly` where `sweep` is set, as
-`_sweep_variant` alone sets it (`_block_checks`' and `_layout_targets'`
-`testonly`; None, the package's default, for every other block and variant); its
-child variants' and their values; and the sweep's own, its variants' values, its
-exceptions' extraction and merge, its entries, its suite, its table, its
-manifest and its reader. `ledare_block` and `ledare_variant` take no `testonly`,
-as they inherit no common attribute, so Bazel refuses a sweep's target to every
-block and variant that no sweep made, and to every target of theirs, through any
-attribute at any depth, as it refuses a layout's edit ("One of Ledare's
-fixtures, under //ledare/tests, may edit what its stick diagram drew, ...",
-above): a block's code, its verification and what its checks read, a variant's
-parameters and values' files, and a schematic's or a layout's file, a genrule's
-of a sweep's among them, naming the first target that isn't `testonly` and the
-sweep's that it depends on. A label of a sweep's target's output file, as
-`<sweep>_<variant>_<pdk>_parameters.binpb`, is held so too where
-`--incompatible_check_testonly_for_output_files` is set, as this repository's
-.bazelrc sets it, which Bazel 9 leaves unset, and project_template/.bazelrc
-recommends: a project that adopts Ledare without it can still name a sweep's
-output file directly, from a target that isn't `testonly` (the review of
-`testonly` in step 1's first part, which named one from a variant's overlay, a
-filegroup and an alias). `testonly` targets may depend on each other, so the
-edges between sweeps are checked on the provider, naming the variant and its
-sweep: a child, of `_block`, `_block_parameters` and `generator_file`, refused
-but of a variant of the same sweep; and a variant's block, of `_block` and
-`_variant_block`, which the rules of a variant's parameters, their file and its
-requirements call, and of `ledare_values`, refused of any sweep, as a sweep
-makes each variant of the block itself, so that no target of a variant, built
-directly, reaches a sweep's variant around the check. The other edges between
-`testonly` targets are open: a block of a package whose targets default to
-`testonly`, as Ledare's fixtures' do ("Standalone fixture packages under
-`ledare/tests/` default to `testonly`.", above), may depend on a sweep's target
-through its code or its verification, and so may a sweep's own verification,
-which may be `testonly` as the sweep's targets are; no target that isn't
-`testonly` depends on either, so nothing kept builds on a sweep's variant. A
-sweep's tests are tagged `manual`, so that no wildcard runs them, and its
-variants declare no suite of a check ("Generated checks have a tag per check
-...", above). Membership can't be forged: the public `ledare_variant` has no
-`sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
+proposals/done/bazel_sweeps.md; its step 0; the user's decision of 2026-12-03 on
+the check of step 1's first part).** `ledare_sweep`, which
+ledare/sweep/sweep.bzl gives any package, makes each of its variants through
+`_sweep_variant`, a private symbolic macro of ledare.bzl that shares
+`ledare_variant`'s implementation, whose `name` is `_sweep_block`, `_block` with
+`sweep`, the sweep's whole label, `native.package_relative_label(name)`, its
+repository's name included, which LedareBlockInfo carries and an alias forwards.
+Every target that a sweep declares is `testonly`: each variant's and every
+target of its checks, which the implementation declares `testonly` where `sweep`
+is set, as `_sweep_variant` alone sets it (`_block_checks`' and
+`_layout_targets'` `testonly`; None, the package's default, for every other
+block and variant); its child variants' and their values; and the sweep's own,
+its variants' values, its exceptions' extraction and merge, its entries, its
+suite, its table, its manifest and its reader. `ledare_block` and
+`ledare_variant` take no `testonly`, as they inherit no common attribute, so
+Bazel refuses a sweep's target to every block and variant that no sweep made,
+and to every target of theirs, through any attribute at any depth, as it refuses
+a layout's edit ("One of Ledare's fixtures, under //ledare/tests, may edit what
+its stick diagram drew, ...", above): a block's code, its verification and what
+its checks read, a variant's parameters and values' files, and a schematic's or
+a layout's file, a genrule's of a sweep's among them, naming the first target
+that isn't `testonly` and the sweep's that it depends on. A label of a sweep's
+target's output file, as `<sweep>_<variant>_<pdk>_parameters.binpb`, is held so
+too where `--incompatible_check_testonly_for_output_files` is set, as this
+repository's .bazelrc sets it, which Bazel 9 leaves unset, and
+project_template/.bazelrc recommends: a project that adopts Ledare without it
+can still name a sweep's output file directly, from a target that isn't
+`testonly` (the review of `testonly` in step 1's first part, which named one
+from a variant's overlay, a filegroup and an alias). `testonly` targets may
+depend on each other, so the edges between sweeps are checked on the provider,
+naming the variant and its sweep: a child, of `_block`, `_block_parameters` and
+`generator_file`, refused but of a variant of the same sweep; and a variant's
+block, of `_block` and `_variant_block`, which the rules of a variant's
+parameters, their file and its requirements call, and of `ledare_values`,
+refused of any sweep, as a sweep makes each variant of the block itself, so that
+no target of a variant, built directly, reaches a sweep's variant around the
+check. The other edges between `testonly` targets are open: a block of a package
+whose targets default to `testonly`, as Ledare's fixtures' do ("Standalone
+fixture packages under `ledare/tests/` default to `testonly`.", above), may
+depend on a sweep's target through its code or its verification, and so may a
+sweep's own verification, which may be `testonly` as the sweep's targets are; no
+target that isn't `testonly` depends on either, so nothing kept builds on a
+sweep's variant. A sweep's tests are tagged `manual`, so that no wildcard runs
+them, and its variants declare no suite of a check ("Generated checks have a tag
+per check ...", above). Membership can't be forged: the public `ledare_variant`
+has no `sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
 `_sweep_block` are private to ledare.bzl, and `rules_for_tests.block`, `_block`,
 has no `sweep`; LedareBlockInfo's file loads from `//ledare/...` alone; two
 sweeps of one label are two targets of one name; and a sweep of the same name in
@@ -1222,24 +1222,40 @@ ledare/tests/ estimates_test holds the edges of a child variant, by
 own sweep, `_sweep_block` and `_sweep_parameters` directly, and so refuse a
 caller outside the packages of Ledare's own tests, //ledare/tests/..., compared
 by its label's repository too, as ledare.bzl is any module's to load (the review
-of step 1's first part, which declared them from a module of its own).
-*Rejected:* an aspect that followed each attribute through which a block's code
-and its verification reach a sweep's variant (`_swept`, of step 0 and step 1's
-first part), as `_depended_on`, through `deps` and `data`, had before it: four
-reviews each found inputs that it didn't follow, a filegroup's sources, a
-verification's libraries, a spec that a genrule wrote, then a variant's
-parameters and values' files, a schematic's and a layout's files that a genrule
-wrote of a sweep's, a descriptor's `option_deps`, a standalone verification and
-requirements, and a fixture's layout edit and golden notice; and it was applied
-to every block's code and verification, 3,835 applications in an analysis of
-`//...`, whose removal took it from 8.0 s to 7.6 s, the median of six; refusing
-a `testonly` block or verification (a project's fixtures' package may default to
-`testonly`, as Ledare's do); visibility, as a variant's `name` unusable and its
-library private, which an alias in the sweep's package re-exported (the
-proposal's review); a public `sweep` attribute of `ledare_variant`, by which any
-consumer could claim a sweep's label and place its variants; `sweep` on `_block`
-itself, which `rules_for_tests` gives every package that loads ledare.bzl; a
-sweep's variants by their package's path, as `scratch/`'s, a convention of this
+of step 1's first part, which declared them from a module of its own). So the
+comparison of the sweeps' whole labels in a child's check (`_swept_children`)
+guards placements within one repository, and no module that uses Ledare can
+reach it, as the proposal's gate M showed with a module of its own
+(framework_tests/downstream_sweep/check.sh): since step 1's first part,
+`ledare_sweep`'s `children` makes a variant of the child that it names, which
+its own variant places, rather than placing that child, so a sweep of the
+module's, at the package path and name of one of Ledare's, can write a placement
+of that sweep's child variant only with `placements`, which `_of_ledare_tests`
+refuses when the file loads, by its repository; and naming Ledare's child
+variant as `children`' child, which the sweep would make a variant of, is
+refused at analysis by the visibility of Ledare's test targets, and were they
+visible, by the check of a variant's block (`_swept_base`), which refuses any
+sweep's variant, wherever the sweep is. *Rejected* for the gate: a public
+fixture in Ledare's test packages, so that the module's case reached
+`_swept_base` past the visibility, which would test that check, not the
+repository's (the lead's decision of 2026-12-03). *Rejected:* an aspect that
+followed each attribute through which a block's code and its verification reach
+a sweep's variant (`_swept`, of step 0 and step 1's first part), as
+`_depended_on`, through `deps` and `data`, had before it: four reviews each
+found inputs that it didn't follow, a filegroup's sources, a verification's
+libraries, a spec that a genrule wrote, then a variant's parameters and values'
+files, a schematic's and a layout's files that a genrule wrote of a sweep's, a
+descriptor's `option_deps`, a standalone verification and requirements, and a
+fixture's layout edit and golden notice; and it was applied to every block's
+code and verification, 3,835 applications in an analysis of `//...`, whose
+removal took it from 8.0 s to 7.6 s, the median of six; refusing a `testonly`
+block or verification (a project's fixtures' package may default to `testonly`,
+as Ledare's do); visibility, as a variant's `name` unusable and its library
+private, which an alias in the sweep's package re-exported (the proposal's
+review); a public `sweep` attribute of `ledare_variant`, by which any consumer
+could claim a sweep's label and place its variants; `sweep` on `_block` itself,
+which `rules_for_tests` gives every package that loads ledare.bzl; a sweep's
+variants by their package's path, as `scratch/`'s, a convention of this
 repository's ("Ledare is a Bazel module that other projects use, ...", above);
 the sweep's package and name without its repository (a module's sweep at the
 same path would pass); for a sweep's values and merge, a public `sweep` of
@@ -1250,29 +1266,30 @@ whose values are `<name>_values_x_<pdk>` alone, and passed `x_facts` beside `x`.
 
 **A variant may put its own children and verification in place of its block's,
 clear fields of its block's parameters, and inherit what its block takes of
-Ledare's estimates, as a sweep's variants need them (proposals/bazel_sweeps.md,
-step 1).** `ledare_variant`'s `children`, a dict from a field of the block's
-children to the variant's child there, puts it in place of the block's, the
-block's other children staying: the variant's `name` and its parameters' merge
-take it (`_child_variants`), its parameters fill that field from it, its layout
-places its cell, from its `name_cells`, and its checks read it, as a parent's do
-its children. It must be in place of a child of the block's, of that child's
-code, its generator file the same File, as the block's generator file, which the
-variant shares, holds its child's generator; with a spec; and with a layout
-where the variant has one. `verification` names a `ledare_verification` whose
-spec of data, hooks and libraries the variant's `name` gives its checks in place
-of its block's (`_variant_verification`), of the block's parameters message and
-of its requirements message, as the variant's requirements merge over its
-block's; its `name_measurement_types` is then the verification's. `clear` names
-paths of fields of the block's parameters that `merge_parameters` clears of the
-block's built file before the variant's merges over it (schematics.md, "A
-variant states its parameters as what differs from its block's, ..."); the
-clearing is the merge binary's own, in merge_parameters.rs, so that the params
-crate, which the sign-off planners and the Python extension link, is unchanged,
-and the binary's change reran every parameters' merge once, with the same
-outputs. `inherit_estimates` gives the variant's LedareBlockInfo its block's
-extraction's files of what it takes of Ledare's estimates, of each kind and with
-their reasons, and of its figures for its devices' transients, on the variant's
+Ledare's estimates, as a sweep's variants need them
+(proposals/done/bazel_sweeps.md, step 1).** `ledare_variant`'s `children`, a
+dict from a field of the block's children to the variant's child there, puts it
+in place of the block's, the block's other children staying: the variant's
+`name` and its parameters' merge take it (`_child_variants`), its parameters
+fill that field from it, its layout places its cell, from its `name_cells`, and
+its checks read it, as a parent's do its children. It must be in place of a
+child of the block's, of that child's code, its generator file the same File, as
+the block's generator file, which the variant shares, holds its child's
+generator; with a spec; and with a layout where the variant has one.
+`verification` names a `ledare_verification` whose spec of data, hooks and
+libraries the variant's `name` gives its checks in place of its block's
+(`_variant_verification`), of the block's parameters message and of its
+requirements message, as the variant's requirements merge over its block's; its
+`name_measurement_types` is then the verification's. `clear` names paths of
+fields of the block's parameters that `merge_parameters` clears of the block's
+built file before the variant's merges over it (schematics.md, "A variant states
+its parameters as what differs from its block's, ..."); the clearing is the
+merge binary's own, in merge_parameters.rs, so that the params crate, which the
+sign-off planners and the Python extension link, is unchanged, and the binary's
+change reran every parameters' merge once, with the same outputs.
+`inherit_estimates` gives the variant's LedareBlockInfo its block's extraction's
+files of what it takes of Ledare's estimates, of each kind and with their
+reasons, and of its figures for its devices' transients, on the variant's
 processes, in place of its own (`_inherited_estimates`), read at analysis, as no
 macro can read them when BUILD files load; such a variant names no exceptions
 file of its own, which the macro refuses, as the block's would hide its declines
@@ -3292,7 +3309,7 @@ typical passives keeps the 15 typical-passive AC/OP sessions shared. Each spec
 pool grows from 67 to 307 sessions (75 merged AC/OP, 225 transients, 7 Monte
 Carlo batches; 4.58×, about 33 CPU-minutes across the four spec pools), which
 replaces the SKY130-only descriptor-patching tool `sky130_passive_sweep` before
-step 3 of proposals/bazel_sweeps.md deletes the in-process sweep;
+step 3 of proposals/done/bazel_sweeps.md deletes the in-process sweep;
 `sky130_overlap_sensitivity` drops its per-corner loop and runs the spec's AC
 tests once across all five passive corners. Naming the passive corners on the
 shared spec exposed a post-layout phase-margin shortfall on `gf180mcuD` at the

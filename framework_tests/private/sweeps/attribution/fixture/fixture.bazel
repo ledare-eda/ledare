@@ -6,7 +6,7 @@ load("//ledare:ledare.bzl", "rules_for_tests")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Sweeps of the inverter whose reports fail by stand-ins, to show how a
-# sweep's reader attributes each failure (proposals/bazel_sweeps.md, "The
+# sweep's reader attributes each failure (proposals/done/bazel_sweeps.md, "The
 # table"), which ../check.sh builds with --keep_going and checks: no test can
 # run a build, so it is run by hand, from the workspace's top. This file is
 # its package's BUILD.bazel for check.sh's run alone, so that no wildcard

@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: gates/inverter.proto
+# proto-message: gates.InverterRequirements
+#
+# What a use of the inverter requires on gf180mcuD: Ledare's own inverter's
+# (its blocks/inverter/requirements/gf180mcuD.txtpb, which says why each
+# figure is what it is), as this module's block is a copy of it.
+
+# The load of the delay test, 10 fF.
+load { value: 10e-15 unit: "F" }
+
+# The longest delay, the average of the rising and the falling one from a
+# 20 ps input edge.
+max_delay { value: 85.375e-12 unit: "s" }
+
+# A cycle's energy, in units of the load's C V^2.
+max_energy_per_load_cv2 { value: 2.0 unit: "1" }
+
+# The most area of the cell.
+max_area { value: 38.25e-12 unit: "m^2" }
+
+# How often the input cycles, a rising and a falling edge each, without
+# pause: the activity at which the electromigration check holds the
+# layout's wires and cuts, driving the load.
+rate { value: 200e6 unit: "Hz" }
+
+# Where the use's chip runs for its lifetime, at which the electromigration
+# check holds the layout's wires and cuts to the PDK's limits.
+lifetime {
+  temperature { value: 125 unit: "degC" }
+  supply_scales: [ 0.9, 1.0, 1.1 ]
+}

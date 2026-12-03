@@ -14,10 +14,10 @@ limits and parasitic tolerances are those of the spec.
 `bazel test //...` checks the parameter files' bank, not the sweep points below,
 which the bank's 100-sample Monte Carlo makes costly to declare as variants. The
 sweep files of the points, `qualification/<pdk>.txtpb`, and their sweep went
-with the in-process sweep (proposals/bazel_sweeps.md, step 3); git keeps them,
-and the figures below are of their runs, on the dates given. To check the points
-again, write a `ledare_sweep` of them, each a variant of its own, in a package
-of your own ([Sweeps](../../../docs/sweeps.md));
+with the in-process sweep (proposals/done/bazel_sweeps.md, step 3); git keeps
+them, and the figures below are of their runs, on the dates given. To check the
+points again, write a `ledare_sweep` of them, each a variant of its own, in a
+package of your own ([Sweeps](../../../docs/sweeps.md));
 `tests = ["test_ratios", "test_output_range"]` runs only the two tests that
 state the supply, as the SKY130 points' last run did at the cap (below).
 

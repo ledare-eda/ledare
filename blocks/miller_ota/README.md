@@ -413,9 +413,9 @@ two units as the parameters draw it, and ran the block's gain, operating-point,
 transient and area tests through layout. It, the sensitivity grid
 (`sweeps/sky130A_sensitivity.txtpb`), the spacing sweep and the passive sweep,
 with its `sky130_passive_sweep` tool, went with the in-process sweep
-(proposals/bazel_sweeps.md, step 3); git keeps them, and the figures here are of
-their runs, on the dates given. To sweep sizes again, write a `ledare_sweep` of
-the same variants (see [Sweeps](../../docs/sweeps.md)), with
+(proposals/done/bazel_sweeps.md, step 3); git keeps them, and the figures here
+are of their runs, on the dates given. To sweep sizes again, write a
+`ledare_sweep` of the same variants (see [Sweeps](../../docs/sweeps.md)), with
 `tests = ["test_frequency_response", "test_operating_point", "test_output_swing", "test_slewing", "test_area"]`
 for the candidate sweep's tests. Run the block's full tests — including all five
 passive corners on `frequency_response`, `output_swing` and `slewing`, and
