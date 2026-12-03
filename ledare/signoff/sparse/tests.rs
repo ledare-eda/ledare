@@ -860,3 +860,24 @@ fn solving_one_column_with_a_reused_workspace_matches_batch_solve_bit_for_bit() 
         Err(Error::Shape(_))
     ));
 }
+
+#[test]
+fn oversized_workspace_returns_out_of_memory_without_panicking() {
+    let small = factored(3, &[(0, 1, 1.0), (1, 2, 1.0)]);
+    assert_eq!(small.n(), 2);
+    for columns in [
+        usize::MAX,
+        isize::MAX as usize,
+        (isize::MAX as usize) / 8,
+        (isize::MAX as usize) / 64,
+    ] {
+        assert_eq!(
+            small.workspace(columns).err(),
+            Some(Error::OutOfMemory),
+            "columns={columns}"
+        );
+    }
+    // Zero-column workspace succeeds and works with an empty rhs slice.
+    let mut zero = small.workspace(0).unwrap();
+    small.solve_with(&mut [], 0, &mut zero).unwrap();
+}

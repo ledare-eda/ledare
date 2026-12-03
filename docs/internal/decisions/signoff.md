@@ -2859,14 +2859,16 @@ all 2,835. Its checks of the form and of ground take time: it solved them in
 s for the largest), against 0.28 for faer alone. SciPy itself gives other bits
 for 662 of the systems when their right-hand sides are solved one at a time
 rather than together, as the checks solve them. `Factored::workspace` and
-`Factored::solve_one_with` expose a reusable single-column scratch buffer so
-callers with many terminals can solve one right-hand side at a time without
-allocating a dense `rows × columns` buffer or reallocating scratch per column,
-bit-for-bit identical to `Factored::solve`. `em_network::solve::factor`
-assembles the lower-triangle CSC matrix with flat arrays and a two-pass counting
-sort by lower column (preserving edge order under per-column stable sort)
-instead of a `Vec<BTreeMap<usize, f64>>`, keeping the exact bits and error
-precedence while avoiding per-node heap allocations.
+`Factored::solve_one_with` expose a reusable single-column scratch buffer (with
+checked padded dimensions before entering faer) so callers with many terminals
+can solve one right-hand side at a time without allocating a dense
+`rows × columns` buffer or reallocating scratch per column, bit-for-bit
+identical to `Factored::solve`. `em_network::solve::factor` assembles the
+lower-triangle CSC matrix with flat fallibly reserved arrays, a two-pass
+counting sort by lower column, and a non-recursive stable merge sort over
+fallibly reserved scratch instead of a `Vec<BTreeMap<usize, f64>>`, keeping the
+exact bits and error precedence while avoiding per-node heap allocations and
+infallible sort scratch.
 
 **The tolerance that a port starts from:** a figure from a sparse solve is held
 within 1e-7 of its group's reference, or no farther from the exact figure than
@@ -3708,6 +3710,7 @@ places, the first is named, ..."):
   them: every member's gate, or one of every member's source and drain, a
   resistor's or a capacitor's a and b. A net that is every member's gate is
   compared as their gates', a diode's drain on it being another terminal.
+
 - A unit's wiring is its resistance to the net's node, through the
   electromigration check's network of the net's drawn metal and cuts, at the
   descriptor's typical resistances, and of its poly, meshed as the poly checks
@@ -3717,6 +3720,7 @@ places, the first is named, ..."):
   whole channel, however its poly is cut into shapes, and the poly outside the
   channels, as a bar that gates several fingers, is wiring: no model holds it,
   and the extraction extracts it.
+
 - A finger's source or drain enters at the contacts of its region of diffusion,
   as a MOSFET's model holds its diffusion's resistance, by nrs and nrd: meshing
   it would count it twice. A resistor's end enters over the whole of its head,
@@ -3730,11 +3734,13 @@ places, the first is named, ..."):
   joined, so that one member's unit isn't another's node. Other regions, as a
   tap row's diffusion, stay joined by their metal alone, as the network has
   them. A capacitor's current enters its plates where they face each other.
+
 - A member's wiring is its units' in parallel to the node, times their number,
   as the current shares them: their harmonic mean, n / sum(1 / R), so that a
   ratioed group is compared unit for unit, and a poorly wired unit weighs little
   beside a well-wired one (a member of one unit at 10 ohms and one of two at 1
   and 19 have the same mean, and 10 and 1.9 ohms per unit).
+
 - The node is the net's pins, where a parent joins it, as the drops take it; on
   a net without a pin, its other devices' terminals, and the members' own other
   terminals on it, but for a MOSFET's bulk and a resistor's body, which carry no
@@ -3745,6 +3751,7 @@ places, the first is named, ..."):
   regions join some units and not others is one that the network can't follow,
   which the rule reports as not measured, naming the units, and which fails it.
   The rule names what it didn't compare.
+
 - Resistance stands in for the widths and lengths that MP.6 names, and doesn't
   establish them: a wire twice as wide and twice as long has the same resistance
   and twice the area, and so another capacitance, and a contact's or a via's
@@ -3753,6 +3760,7 @@ places, the first is named, ..."):
   2.79 % apart where it is 46.9 % on gf180mcuD). The wiring's capacitance is the
   extraction's, which the symmetry test compares where a group asks for the same
   coupling or the module for parasitic symmetry.
+
 - 10 % is a tolerance of Ledare's own, and what supports it is what today's
   blocks measure, which leaves it a narrow margin, and none for some wiring that
   is unalike. Wiring that a layout mirrors or repeats unit for unit measures 0 %
@@ -3768,10 +3776,12 @@ places, the first is named, ..."):
   "increase the minimum line and space values by 10% to 20%", a rule about
   widening least widths, where the number comes from, not its evidence. The rule
   names the figure as Ledare's.
+
 - A placed block's group is compared by its own module's nets, so that its
   shortfall is the block's where its cell by itself falls as short ("A placed
   block's groups are measured in the parent, ..."): the CDAC's in the DAC
   comparator is the CDAC's.
+
 - The check builds the networks of the shared nets of the groups that ask for
   the rule, and a cell whose nets the electromigration check can't read, as a
   MIM's top plate over no bottom plate, has the report say why rather than
@@ -3781,17 +3791,37 @@ places, the first is named, ..."):
   identical), apart from what that check simulates, so that the matching check
   holds no simulator. To bound memory and runtime on large multi-group nets
   (such as a capacitor array's shared top-plate bus),
-  `matching_measures::wiring` collapses dead-end single-entry regions
-  unconditionally (regions disjoint from the grounded nodes and from every other
-  contact region, entered by at most one inlet, attached to the rest of the net
-  through at most one boundary vertex, and internally connected by finite
-  positive conductances, where KCL forces zero current whenever unexcited),
-  caches at most one sparse factorization per net keyed by
-  `(grounded, extra_whole)`, and solves one terminal column at a time with a
-  single reusable `rhs` and workspace rather than allocating a
-  `rows × terminals` potential matrix. The electromigration check's planner
-  links no network crate (`plan_crates_test`), so that an edit of the network
-  reruns no plan.
+  `matching_measures::wiring` applies three measures:
+
+  - It collapses dead-end single-entry regions unconditionally (regions of at
+    least two nodes, disjoint from the grounded nodes and from every other
+    contact region, entered by at most one inlet, attached to the rest of the
+    net through at most one boundary vertex with strictly positive finite
+    conductance, with finite sums of incident conductance magnitudes at every
+    vertex, and internally connected by finite positive conductances). In exact
+    arithmetic KCL forces zero current into an unexcited dead-end region so the
+    effective resistance matrix is unchanged; checking finite incident sums and
+    strictly positive finite boundary and internal conductances preserves
+    structural, non-positive-conductance, ungrounded-island, and non-finite or
+    overflowing-diagonal refusals. Contraction does not preserve floating-point
+    pivoting failures caused solely by extreme internal conductance ratios
+    inside an unexcited finite positive dead-end region, and sparse-solve
+    rounding moves resistances within the tolerance above (`TIES`/`NOISE`).
+  - It caches sparse factorizations in a bounded cross-net LRU cache keyed by
+    `(grounded, extra_whole)` (at most 4 nets and 250,000 combined unknown rows
+    across multiple nets; a single net larger than the multi-net node budget
+    still caches itself alone for repeated groups on that net), releasing any
+    stale factor on a key change and evicting LRU entries before preparing or
+    factoring a replacement.
+  - It solves one terminal column at a time with a single reusable `rhs` and
+    workspace rather than allocating a `rows × terminals` potential matrix,
+    deduplicating identical active unit contact sets, batching distinct dense
+    `m × m` unit blocks under a 16 MiB soft memory budget (with any larger
+    single unit solved in its own batch of one), and reserving dense block and
+    solve buffers fallibly.
+
+  The electromigration check's planner links no network crate
+  (`plan_crates_test`), so that an edit of the network reruns no plan.
 
 As intents are part of a module's content, the intent renames every module with
 a moderate or a precise group, whose simulations rerun, the cost that the user

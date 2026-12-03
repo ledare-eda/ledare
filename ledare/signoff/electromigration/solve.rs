@@ -142,7 +142,18 @@ fn assemble(
     }
     drop(within);
     drop(index);
-    // Stably sort each column by `high` and sum parallel entries in place.
+    // Stably sort each column by `high` using fallibly reserved scratch (never
+    // `slice::sort_by_key`'s infallible scratch allocation) and sum parallel
+    // entries in place in exact edge order.
+    let max_col = (0..size)
+        .map(|col| counts[col + 1] - counts[col])
+        .max()
+        .unwrap_or(0);
+    let mut sort_scratch = if max_col > MERGE_RUN {
+        filled(max_col, (0usize, 0.0f64))?
+    } else {
+        Vec::new()
+    };
     let mut nnz = 0usize;
     for col in 0..size {
         if has_diag[col] {
@@ -155,7 +166,7 @@ fn assemble(
             continue;
         }
         let slice = &mut off_diag[start..finish];
-        slice.sort_by_key(|&(high, _)| high);
+        stable_sort_by_row(slice, &mut sort_scratch);
         let mut write = 0usize;
         let mut read = 0usize;
         while read < slice.len() {
@@ -171,6 +182,7 @@ fn assemble(
         next[col] = start + write;
         nnz += write;
     }
+    drop(sort_scratch);
     let mut col_ptr = Vec::new();
     col_ptr
         .try_reserve_exact(size + 1)
@@ -277,6 +289,81 @@ pub fn python(error: &Error) -> (&'static str, String) {
             ),
         ),
         _ => ("RuntimeError", error.to_string()),
+    }
+}
+
+/// Run size below which `stable_sort_by_row` sorts in place without merge
+/// scratch.
+const MERGE_RUN: usize = 16;
+
+/// Non-recursive stable sort of `(row, conductance)` entries by `row`, using
+/// caller-provided `scratch` (at least `slice.len()` when `slice.len() >
+/// MERGE_RUN`) so no infallible allocation occurs inside the sort.
+fn stable_sort_by_row(slice: &mut [(usize, f64)], scratch: &mut [(usize, f64)]) {
+    type Entry = (usize, f64);
+    let len = slice.len();
+    if len <= 1 {
+        return;
+    }
+    // Insertion sort each run of length MERGE_RUN; strict `>` preserves order.
+    let mut start = 0;
+    while start < len {
+        let end = (start + MERGE_RUN).min(len);
+        for i in (start + 1)..end {
+            let item = slice[i];
+            let mut j = i;
+            while j > start && slice[j - 1].0 > item.0 {
+                slice[j] = slice[j - 1];
+                j -= 1;
+            }
+            slice[j] = item;
+        }
+        start = end;
+    }
+    if len <= MERGE_RUN {
+        return;
+    }
+    let buf = &mut scratch[..len];
+    let mut width = MERGE_RUN;
+    let mut from_slice = true;
+    while width < len {
+        let (src, dst): (&[Entry], &mut [Entry]) = if from_slice {
+            (&*slice, &mut *buf)
+        } else {
+            (&*buf, &mut *slice)
+        };
+        let mut lo = 0;
+        while lo < len {
+            let mid = lo.saturating_add(width).min(len);
+            let hi = mid.saturating_add(width).min(len);
+            if mid == hi {
+                dst[lo..hi].copy_from_slice(&src[lo..hi]);
+            } else {
+                let (mut l, mut r, mut out) = (lo, mid, lo);
+                while l < mid && r < hi {
+                    // `<=` preserves original edge order for equal rows.
+                    if src[l].0 <= src[r].0 {
+                        dst[out] = src[l];
+                        l += 1;
+                    } else {
+                        dst[out] = src[r];
+                        r += 1;
+                    }
+                    out += 1;
+                }
+                if l < mid {
+                    dst[out..out + (mid - l)].copy_from_slice(&src[l..mid]);
+                } else if r < hi {
+                    dst[out..out + (hi - r)].copy_from_slice(&src[r..hi]);
+                }
+            }
+            lo = hi;
+        }
+        from_slice = !from_slice;
+        width = width.saturating_mul(2);
+    }
+    if !from_slice {
+        slice.copy_from_slice(buf);
     }
 }
 
@@ -805,5 +892,79 @@ mod tests {
         factored.solve_one(&mut rhs).expect("solved");
         let expected = (nodes - 1) as f64;
         assert!((rhs[nodes - 2] - expected).abs() <= 1e-6 * expected);
+    }
+
+    /// A wide single column with thousands of interleaved parallel edges
+    /// spanning 16 orders of magnitude exercises the bottom-up merge sort
+    /// across multiple passes and preserves exact bit-for-bit summation order.
+    #[test]
+    fn wide_column_with_many_parallel_edges_matches_btree_reference_bit_for_bit() {
+        let mut random = Lcg(0x1234_5678);
+        let neighbors = 64usize;
+        // Node 0 = ground, node 1 = hub (column 0), nodes 2..=neighbors+1 = spokes.
+        let nodes = neighbors + 2;
+        let mut a = vec![0i64];
+        let mut b = vec![1i64];
+        let mut g = vec![1e4f64];
+        // 4,000 edges all incident to column 0 (node 1), mixing scales across
+        // 16 orders of magnitude and reversed directions so stability directly
+        // affects rounded bits while keeping the star well-conditioned.
+        for e in 0..4_000usize {
+            let spoke = 2 + (random.next() as usize % neighbors);
+            let value = match e % 5 {
+                0 => 1e6,
+                1 => 1.0 / 3.0,
+                2 => 1e-10 * (1 + (e % 7)) as f64,
+                3 => 0.1 + (random.next() % 97) as f64 / 13.0,
+                _ => 1e3 / (1 + (e % 11)) as f64,
+            };
+            if e % 2 == 0 {
+                a.push(1);
+                b.push(spoke as i64);
+            } else {
+                a.push(spoke as i64);
+                b.push(1);
+            }
+            g.push(value);
+        }
+        let piece: Vec<usize> = (0..nodes).collect();
+        let got = assemble(nodes, &a, &b, &piece, &[0], &g)
+            .expect("assembled")
+            .expect("unknowns");
+        let want = reference_assemble(nodes, &a, &b, &piece, &[0], &g)
+            .expect("ref assembled")
+            .expect("unknowns");
+        assert_eq!(got.size, want.size);
+        assert_eq!(got.node_of, want.node_of);
+        assert_eq!(got.col_ptr, want.col_ptr);
+        assert_eq!(got.row_idx, want.row_idx);
+        assert_eq!(
+            got.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            want.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+        );
+        assert_eq!(got.ground, want.ground);
+        // Confirm factoring and solving the assembled hub matches the reference
+        // bit for bit and obeys the star's ground conductance (1 A / 1e4 S).
+        let factored = factor(nodes, &a, &b, &piece, &[0], &g)
+            .expect("factored")
+            .expect("unknowns");
+        let ref_factored = Factored::new(
+            want.size,
+            &want.col_ptr,
+            &want.row_idx,
+            &want.values,
+            &want.ground,
+        )
+        .expect("ref factored");
+        let mut rhs = vec![0.0; nodes - 1];
+        rhs[0] = 1.0;
+        let mut ref_rhs = rhs.clone();
+        factored.solve_one(&mut rhs).expect("solved");
+        ref_factored.solve_one(&mut ref_rhs).expect("ref solved");
+        assert_eq!(
+            rhs.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            ref_rhs.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+        );
+        assert!((rhs[0] - 1e-4).abs() <= 1e-12);
     }
 }

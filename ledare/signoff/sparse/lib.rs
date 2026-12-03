@@ -615,12 +615,30 @@ impl Factored {
     /// Allocates reusable scratch memory for solving `columns` right-hand
     /// sides at a time against this factorization.
     pub fn workspace(&self, columns: usize) -> Result<Workspace, Error> {
-        let mem = MemBuffer::try_new(StackReq::any_of(&[solve_in_place_scratch::<usize, f64>(
-            self.n,
-            columns,
-            Par::Seq,
-        )]))
-        .map_err(|_| Error::OutOfMemory)?;
+        let req = if self.n == 0 || columns == 0 {
+            StackReq::EMPTY
+        } else {
+            // Validate padded matrix dimensions before calling into faer,
+            // whose `solve_in_place_scratch` panics on `checked_mul` overflow
+            // or sizes past `isize::MAX`.
+            let padded = self
+                .n
+                .checked_next_multiple_of(64)
+                .ok_or(Error::OutOfMemory)?;
+            let elems = padded.checked_mul(columns).ok_or(Error::OutOfMemory)?;
+            let bytes = elems
+                .checked_mul(std::mem::size_of::<f64>())
+                .ok_or(Error::OutOfMemory)?;
+            if bytes > (isize::MAX as usize) / 4 {
+                return Err(Error::OutOfMemory);
+            }
+            StackReq::any_of(&[solve_in_place_scratch::<usize, f64>(
+                self.n,
+                columns,
+                Par::Seq,
+            )])
+        };
+        let mem = MemBuffer::try_new(req).map_err(|_| Error::OutOfMemory)?;
         Ok(Workspace {
             n: self.n,
             columns,
