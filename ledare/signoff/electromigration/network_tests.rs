@@ -1929,3 +1929,306 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         sub_budget.steps_left
     );
 }
+
+/// Round-8 Finding 1 regression: sparse inverted-L rails whose staggered
+/// corners lie on separate arms and cannot see each other must not exhaust
+/// `DiagonalBudget` in either `CurrentDensity` or `KeepAllDiagonals`, with or
+/// without an extra real diagonal on the untabbed corner.
+#[test]
+fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
+    let build_inverted_l = |n: i64| -> (i64, Vec<Rect>) {
+        let v = 200 * n + 200;
+        let mut rects = Vec::with_capacity((2 * n + 3) as usize);
+        rects.push(rect(0, v, v + 100, v + 100));
+        rects.push(rect(v, 0, v + 100, v));
+        for k in 1..=n {
+            let t = 200 * k;
+            rects.push(rect(t, v + 100, t + 100, v + 200));
+            rects.push(rect(v + 100, t, v + 200, t + 100));
+        }
+        (v, rects)
+    };
+
+    // n = 500: both modes succeed with zero diagonals, and `networks` builds 3,005 nodes.
+    let (_, rects_500) = build_inverted_l(500);
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects_500,
+            100.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("inverted-L n=500 mode {mode:?} failed: {e:?}"));
+        assert!(raw.diagonals.is_empty(), "n=500 mode {mode:?}");
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            "n=500 mode {mode:?} spent too many steps: {} left",
+            budget.steps_left
+        );
+    }
+    let shapes_500: Vec<Shape> = rects_500.iter().map(|&r| shape("m1", r, "a")).collect();
+    let built_500 =
+        networks(&cell(shapes_500, Vec::new()), &rules(), 1.0, 3.0, None).expect("n=500 networks");
+    assert_eq!(built_500.len(), 1);
+    assert_eq!(built_500[0].nodes, 3_005);
+    assert!(
+        built_500[0]
+            .sections
+            .iter()
+            .all(|s| !matches!(s.span, Span::Diagonal { .. }))
+    );
+
+    // n = 4,100: both modes succeed with zero diagonals, and adding a real
+    // rising-diagonal pad `(v + 50, -50, v + 150, 50)` finds `(v + 50, 0) -> (v + 100, 50)`.
+    let (v, mut rects_4100) = build_inverted_l(4_100);
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects_4100,
+            100.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("inverted-L n=4100 mode {mode:?} failed: {e:?}"));
+        assert!(raw.diagonals.is_empty(), "n=4100 mode {mode:?}");
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            "n=4100 mode {mode:?} spent too many steps: {} left",
+            budget.steps_left
+        );
+    }
+
+    rects_4100.push(rect(v + 50, -50, v + 150, 50));
+    for (mode, expect_pruned_count) in [
+        (LayerSections::CurrentDensity(1.0), 1usize),
+        (LayerSections::KeepAllDiagonals, 4_101usize),
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects_4100,
+            100.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("inverted-L n=4100 + pad mode {mode:?} failed: {e:?}"));
+        let spans: Vec<(i64, i64, i64, i64, bool)> = raw
+            .diagonals
+            .iter()
+            .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
+            .collect();
+        assert_eq!(
+            spans.len(),
+            expect_pruned_count,
+            "n=4100 + pad mode {mode:?}"
+        );
+        assert!(
+            spans.contains(&(v + 50, 0, v + 100, 50, true)),
+            "missing real rising diagonal on n=4100 + pad mode {mode:?}"
+        );
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            "n=4100 + pad mode {mode:?} spent too many steps: {} left",
+            budget.steps_left
+        );
+    }
+}
+
+/// Exhaustive equivalence check: the horizontal trapezoidal visibility funnel
+/// (including degree-1 convex-hull chain compression) must emit the exact same
+/// visible diagonal set as brute-force `visible_falling`/`visible_rising` on
+/// all 65,536 `4 x 4` occupancy patterns plus multi-row corridors and holes.
+#[test]
+fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
+    for mask in 0u32..65_536 {
+        let mut rects = Vec::new();
+        for a in 0..4i64 {
+            for b in 0..4i64 {
+                if (mask & (1u32 << (a * 4 + b))) != 0 {
+                    rects.push(rect(a * 100, b * 100, (a + 1) * 100, (b + 1) * 100));
+                }
+            }
+        }
+        if rects.is_empty() {
+            continue;
+        }
+        let expected = mesh::brute_force_visible_diagonals(&rects, 1000.0, 100.0);
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects,
+            1000.0,
+            100.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut budget,
+        )
+        .expect("4x4 meshed_raw");
+        let mut actual: Vec<(i64, i64, i64, i64, bool)> = raw
+            .diagonals
+            .iter()
+            .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
+            .collect();
+        actual.sort_unstable();
+        assert_eq!(actual, expected, "mismatch on 4x4 mask {mask:#06x}");
+    }
+
+    // Multi-bend corridor + holes + non-uniform spacings exercising convex-hull
+    // chain compression (`chain_portals.len() >= 4`) in both rising and falling
+    // directions.
+    let xs_step = [0i64, 70, 210, 290, 500, 620, 900, 1100];
+    let ys_step = [0i64, 90, 170, 340, 410, 600, 770, 950];
+    let mut seed = 0x1234_5678_9abc_def0u64;
+    for trial in 0..256 {
+        let mut rects = Vec::new();
+        for a in 0..xs_step.len() - 1 {
+            for b in 0..ys_step.len() - 1 {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let occupied = if trial < 64 {
+                    (seed >> 62) != 0 // ~75% dense -> lots of holes
+                } else {
+                    (seed >> 63) != 0 // ~50% dense -> long corridors & bends
+                };
+                if occupied {
+                    rects.push(rect(xs_step[a], ys_step[b], xs_step[a + 1], ys_step[b + 1]));
+                }
+            }
+        }
+        if rects.is_empty() {
+            continue;
+        }
+        let expected = mesh::brute_force_visible_diagonals(&rects, 10_000.0, 100.0);
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects,
+            10_000.0,
+            100.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut budget,
+        )
+        .expect("7x7 meshed_raw");
+        let mut actual: Vec<(i64, i64, i64, i64, bool)> = raw
+            .diagonals
+            .iter()
+            .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
+            .collect();
+        actual.sort_unstable();
+        assert_eq!(actual, expected, "mismatch on 7x7 trial {trial}");
+    }
+}
+
+/// Round-8 Finding 2 regression: diagonal discovery must not allocate or
+/// binary-search edge maps with zero remaining step budget.
+#[test]
+fn diagonal_discovery_respects_zero_step_budget() {
+    let cuts: Vec<Rect> = (0..50_000i64)
+        .map(|i| rect(2 * i, 0, 2 * i + 1, 1))
+        .collect();
+    // 1D strip (`y_edges.len() == 2`): returns immediately without building
+    // either edge map or consuming steps.
+    let mut zero_1d = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    let raw_1d = mesh::meshed_raw(
+        &[rect(0, 0, 100_000, 1)],
+        100_000.0,
+        3.0,
+        &cuts,
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut zero_1d,
+    )
+    .expect("1D strip with zero steps");
+    assert!(raw_1d.diagonals.is_empty());
+    assert_eq!(zero_1d.steps_left, 0);
+
+    // 2D piece (`x_edges.len() >= 3` and `y_edges.len() >= 3`): `edge_grid`
+    // must fail immediately with `steps_left == 0` before allocating edge maps.
+    let mut zero_2d = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    let res_2d = mesh::meshed_raw(
+        &[rect(0, 0, 100_000, 2)],
+        100_000.0,
+        3.0,
+        &cuts,
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut zero_2d,
+    );
+    assert!(matches!(
+        res_2d,
+        Err(Raised::Memory(msg)) if msg.contains("steps")
+    ));
+}
+
+/// Round-8 Finding 3 regression: a fully buried rectangle whose edge rounds
+/// onto the same `f64` mesh line past `2^53` nm must not alter diagonal
+/// endpoints or reported diagonal width.
+#[test]
+fn buried_edge_past_2_to_53_does_not_change_diagonal_width() {
+    let b: i64 = 1_i64 << 53;
+    let base = [rect(b, 0, b + 8, 8), rect(b + 4, 4, b + 12, 12)];
+    let with_buried = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 12, 12),
+        rect(b, 1, b + 3, 2),
+    ];
+    let with_buried_in_ne = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 12, 12),
+        rect(b + 5, 4, b + 8, 12),
+    ];
+    let diag_spans = |rects: &[Rect], cuts: &[Rect]| -> Vec<Span> {
+        let m = meshed(rects, 100.0, f64::INFINITY, cuts, MOST_CELLS).expect("meshed");
+        m.sections
+            .iter()
+            .map(|s| s.span)
+            .filter(|s| matches!(s, Span::Diagonal { .. }))
+            .collect()
+    };
+    let expected = vec![Span::Diagonal {
+        x0: b + 4,
+        y0: 8,
+        x1: b + 8,
+        y1: 4,
+    }];
+    let base_diags = diag_spans(&base, &[]);
+    let buried_diags = diag_spans(&with_buried, &[]);
+    let ne_buried_diags = diag_spans(&with_buried_in_ne, &[]);
+    let cut_collided_diags = diag_spans(&base, &[rect(b, 1, b + 3, 2)]);
+    assert_eq!(base_diags, expected);
+    assert_eq!(buried_diags, expected);
+    assert_eq!(ne_buried_diags, expected);
+    assert_eq!(cut_collided_diags, expected);
+    assert_eq!(
+        buried_diags[0].length().to_bits(),
+        base_diags[0].length().to_bits()
+    );
+}
