@@ -22,8 +22,8 @@
 //! labels, each item named as the diagram names it (`SAME`): a column held
 //! within the rows that it crosses, a strap's landing at its rail's end and a
 //! column ordered against a row's contacts (procedural_comparisons/
-//! holds.stk.star); and whether the drawing is its own image top to bottom
-//! (procedural_comparisons/mirrored.stk.star).
+//! holds.stk.star); and whether the layout asks for fill mirrored across the
+//! middle row (procedural_comparisons/mirrored.stk.star).
 //!
 //! A case named after `--images`' prefix, `image_*`, is on that flag's
 //! circuit, Stick's expansion's fixtures', on each PDK, with the parameters'
@@ -973,7 +973,7 @@ fn compare(
     );
     assert_eq!(
         outputs.expanded.top_to_bottom, expanded.top_to_bottom,
-        "{label}: whether the drawing is its own image top to bottom differs from the diagram's"
+        "{label}: whether fill mirroring across the middle row is asked differs from the diagram's"
     );
     let (host, stick) = (
         unnamed(outputs.expanded.graph.as_option()),

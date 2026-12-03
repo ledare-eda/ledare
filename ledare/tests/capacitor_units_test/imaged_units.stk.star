@@ -8,19 +8,22 @@ a substrate tie to vss at equal distances (`alike`), with symmetric wiring
 
 - `pair_imaged_single` (`C1` over `C2`, `"mirror_y"`): pure `mirror_y` routing
   with `bn` to the top edge, `bp` to the bottom edge, `top` on the left, and
-  `vss` continuing the tie rail right along the midline; declares
-  `top_to_bottom()` because the drawing is its own top-to-bottom reflection.
+  `vss` continuing the tie rail right along the midline.
 - `pair_imaged` (`C1 C2` over `C2 C1`, `"mirror_y"`): four symmetric columns
   (`bn` outer-left and inner-right; `bp` inner-left and outer-right) joined by
   half-turn symmetric top and bottom bridge pairs (`mirror_x` channels/columns,
-  `mirror_y` channel heights, `half_turn` bridges); does not declare
-  `top_to_bottom()` because the bridges are half-turn images rather than
-  top-to-bottom reflections.
+  `mirror_y` channel heights, `half_turn` bridges).
 - `pair_half_turn` (`C1 C2` over `C1 C2`, `"half_turn"`): `bn` on the left and
   `bp` on the right in both rows, right side made as the exact `half_turn`
-  image of the left side with symmetric `top` and `vss` columns on both sides;
-  declares `top_to_bottom()` because the drawing is also its own top-to-bottom
-  reflection.
+  image of the left side with symmetric `top` and `vss` columns on both sides.
+
+All three are straddling-tie capacitor pairs; `pair_imaged_single` and
+`pair_half_turn` call `top_to_bottom()` to mirror their fill across the drawn
+box's middle row as well as across `x = 0` (inside the symmetric band
+`[-half, +half]`, so also invariant there under a half turn about the centre).
+`pair_imaged` leaves `top_to_bottom()` unset because measuring it on `sky130A`
+slightly widened `C(bn, vss)`/`C(bp, vss)` asymmetry (`0.0580x` limit with 72
+squares vs `0.0547x` limit with 64 squares without it).
 """
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
@@ -398,10 +401,16 @@ def layout():
     )
 
     if p().images == "half_turn":
+        # Ask for fill mirrored across the drawn box's middle row as well as
+        # across x = 0 (invariant under mirror_x, mirror_y, and a half turn
+        # inside the symmetric band, and across the middle row beyond it).
         top_to_bottom()
         _route_half_turn()
     elif len(p().upper.split()) == 1:
         top_to_bottom()
         _route_imaged_single()
     else:
+        # `top_to_bottom()` is omitted here: measured on sky130A, it slightly
+        # widened C(bn, vss)/C(bp, vss) asymmetry (0.0580x limit with 72 squares
+        # vs 0.0547x limit with 64 squares without it).
         _route_imaged_quad()

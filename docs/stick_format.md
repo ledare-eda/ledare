@@ -2327,12 +2327,15 @@ What follows from the statements:
   its own image under it. A subcell's layout pictures no pair: its cut carries
   one axis, across, which its parent credits with every pair that it owns, so
   each variant refuses a statement there that pairs two rows of capacitors.
-- A `mirror_y` without `within` in a layout of one frame says that the drawing
-  is its own image top to bottom as a whole: the drawn cell is marked so
-  (`Cell.top_to_bottom`), and a block whose schematic declares mirror images
-  gets its fill mirrored across the cell's middle row as well as across its
-  axis. One with `within`, or one of a frame among several, says nothing of the
-  whole.
+- A `mirror_y` without `within` in a layout of one frame asks for the block's
+  fill to be mirrored across the drawn box's middle row as well as across its
+  axis (`Cell.top_to_bottom`), for a block whose schematic declares mirror
+  images: across both x = 0 and the middle row inside the symmetric band
+  `[-half, +half]` (so invariant there under a half turn about the centre too),
+  and across the middle row alone beyond the band. It suits a drawing that is
+  its own image top to bottom or by a half turn; nothing checks the drawn
+  geometry against it (see [layout.md, Fill](layout.md#fill)). One with
+  `within`, or one of a frame among several, asks nothing of the fill.
 
 ### Other statements
 
@@ -2767,10 +2770,9 @@ refused at its place, with why:
   else of it shows: a cell's pin without an image that it lists
   (`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
   its own image, or a `mirror_y` without `within` in a layout of one frame,
-  which marks the drawing its own image top to bottom for the fill. Only a
-  layout of one frame is so marked, so one in a frame among several marks
-  nothing, nor does one with `within` beside one that marks the fill, and each
-  is refused.
+  which asks for fill mirrored across the middle row. Only a layout of one frame
+  is so marked, so one in a frame among several marks nothing, nor does one with
+  `within` beside one that marks the fill, and each is refused.
 
 A statement that compares no point, as a variant's `when` may leave it, is
 accepted.

@@ -4,9 +4,9 @@
 """The holds beside the orders, as Stick's expansion writes them of a
 diagram: a column held within the rows that it crosses by its points, a
 strap's landing flush with its rail's right end on m1, the column ordered
-of its own shapes against a contact's support, which no wire takes; the
-drawing its own image top to bottom; and the gaps of the rows about the
-pair held alike."""
+of its own shapes against a contact's support, which no wire takes;
+mirrored-across-middle fill (`top_to_bottom()`); and the gaps of the rows
+about the pair held alike."""
 
 def layout():
     """The rows, a strap on the ground rail, a column and the holds."""

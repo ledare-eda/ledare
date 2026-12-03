@@ -1593,7 +1593,7 @@ withins:
   within("column", "row.top", points = True): column within row.top, by its points, labelled within("column", "row.top", points = True)
 statements:
   alike loads-pair, pair-tail: the pair's gaps, alike above and below
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   strap.pin: holds.stk.star:20:11: the terminal `strap.pin`, at the rows' pin `ground.rail`
   strap_ground: holds.stk.star:21:15: the via `strap_ground`, m1 to m2, at `strap.pin`

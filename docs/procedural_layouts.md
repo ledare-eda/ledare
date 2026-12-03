@@ -1137,10 +1137,27 @@ script has run, and the drawing step states the statements together.
 **What a diagram's symmetry statements say of the drawing as a whole a script
 states itself,** as it states its images:
 
-- **`top_to_bottom()`** states that the drawing is its own image top to bottom
-  as a whole (`Expanded.top_to_bottom`), as a diagram's one frame does by
-  `mirror_y` without `within`: the drawing marks the cell so, and the block's
-  fill is mirrored across its middle row too. Stated twice is refused.
+- **`top_to_bottom()`** asks for the block's fill to be mirrored across the
+  drawn box's middle row as well as across its axis (`Expanded.top_to_bottom`,
+  `Cell.top_to_bottom`), as a one-frame stick diagram does by `mirror_y` without
+  `within`: for a block whose schematic declares mirror images, fill inside the
+  symmetric band `[-half, +half]` is mirrored across both x = 0 and the middle
+  row (so invariant there under a half turn about the centre too), while fill
+  beyond the band is mirrored across the middle row alone. It suits a drawing
+  that is its own image top to bottom or by a half turn; nothing checks the
+  drawing against it. Where the drawing is neither, mirroring across the middle
+  can drop fill squares (shown for the top cell's own fill in the sign-off
+  table's ungraded `Note` line "Fill mirrored across the middle"), though it
+  cannot put fill on metal. Separately from whether the drawing is symmetric,
+  the fill action also refuses a layout where it can't be sure how a measured
+  well or thick-oxide boundary continues across the middle row, naming the layer
+  and shape (for example, two mirrored rectangles meeting at a 70 µm middle row
+  or an L-shape spanning 60 to 90 µm across a 70 µm middle row are refused,
+  whereas a single rectangle across the row — even unevenly — or an L-shape
+  spanning 70.002 to 90 µm across a 70.0025 µm middle row, starting 0.5 nm below
+  the row, fills; the refusal about the axis is separate and unchanged — see
+  [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
+  is refused.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
   `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`

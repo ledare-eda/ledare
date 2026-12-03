@@ -413,3 +413,54 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
     .unwrap();
     assert!(fixed_no_layout.contains("data-fixed-height=\"1\""));
 }
+
+#[test]
+fn note_legend_is_emitted_in_rust_only_when_a_note_line_exists() {
+    let without_note = render(&sample_table(), "sky130A", &Options::default(), true).unwrap();
+    assert!(
+        !without_note.contains("an ungraded observation"),
+        "page without Rating::NOTE must emit no Note legend item"
+    );
+    assert!(
+        !without_note.contains("hasNotes") && !without_note.contains("has_notes"),
+        "page without Rating::NOTE must carry no hasNotes JS/JSON plumbing"
+    );
+
+    let mut with_note_table = sample_table();
+    with_note_table.processes[0].parts[0].lines.push(Line {
+        key: "fill_mirrored".to_owned(),
+        check: "Fill mirrored across the middle".to_owned(),
+        basis: Basis::RULE.into(),
+        rating: Rating::NOTE.into(),
+        result: "72 squares of the top cell's own fill mirrored across the middle".to_owned(),
+        joined: true,
+        by: "The layout's mirrored-fill count action".to_owned(),
+        sentences: vec![Sentence {
+            words: "72 squares of the top cell's own fill mirrored across the middle".to_owned(),
+            of: Some(sentence::Of::Note(Box::default())),
+            ..Sentence::default()
+        }],
+        ..Line::default()
+    });
+    let with_note = render(&with_note_table, "sky130A", &Options::default(), true).unwrap();
+    let static_start = with_note.find("<div class=\"static\">").unwrap();
+    let live_start = with_note.find("<template class=\"live\">").unwrap();
+    let json_start = with_note
+        .find("<script type=\"application/json\">")
+        .unwrap();
+    let static_part = &with_note[static_start..live_start];
+    let live_part = &with_note[live_start..json_start];
+    let needle = "<span class=\"rate quiet\">Note</span></dt><dd>an ungraded observation";
+    assert!(
+        static_part.contains(needle),
+        "static fallback must contain Note legend item when a Note line is present"
+    );
+    assert!(
+        live_part.contains(needle),
+        "live template must contain Note legend item when a Note line is present"
+    );
+    assert!(
+        !with_note.contains("hasNotes") && !with_note.contains("has_notes"),
+        "Rust-rendered Note legend needs no hasNotes JS/JSON"
+    );
+}

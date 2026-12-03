@@ -515,11 +515,13 @@ message Fill {
   // What the block's box gets once it is filled, each over the whole box.
   repeated FillMark marks = 4;
   // Whether a block whose schematic declares mirror images (symmetric or
-  // mirrored pairs) gets fill that is its own mirror image across its
-  // layout's axis, x = 0: the fill of the side left of the axis, mirrored,
-  // over the band that the box spans on both sides, and the generator's
-  // own beyond it; and, where its drawing is its own image top to bottom
-  // too (Cell.top_to_bottom), across its box's middle row as well.
+  // mirrored pairs) gets fill mirrored across its layout's axis, x = 0:
+  // mirrored left to right over the band [-half, +half] that the drawn box
+  // spans on both sides of x = 0, with the generator's own beyond it; and,
+  // where the layout also asks for fill mirrored across the middle
+  // (`Cell.top_to_bottom`, without checking the drawing against it), mirrored
+  // across the drawn box's middle row too — across both x = 0 and the middle
+  // row inside the band, and across the middle row alone beyond it.
   bool mirrored = 5;
   // The fill as the sign-off's Spec line names it: "squares of <this>"
   // ("GF180MCU's fill scripts").

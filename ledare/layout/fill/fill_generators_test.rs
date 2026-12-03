@@ -5,8 +5,8 @@
 //! generator, run as the layout's fill action runs it (fill_testing.rs): a
 //! block's fill stands inside its ring and gets the PDK's marks over its
 //! box; a mirrored fill is its own
-//! image across the axis, and across the middle row too where the drawing is
-//! its own image top to bottom; a mirrored fill keeps each boundary that it
+//! image across the axis, and across the middle row too where the layout asks
+//! for it (`Cell.top_to_bottom`); a mirrored fill keeps each boundary that it
 //! measures from either side (`FillLayer.boundaries`) where the boundary's
 //! image would hide it, and fills as before where the drawing is its own
 //! image, in two shapes or one; a parent's fill keeps out of the blocks
@@ -23,7 +23,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fill_testing::{
-    Box4, Drawn, Plan, Rect, descriptor, filled, gds_layer as layer, holder, nm, nm_box, polygons,
+    Box4, CountTools, Drawn, Plan, Rect, descriptor, filled, filled_all, filled_and_counted,
+    gds_layer as layer, holder, nm, nm_box, polygons,
 };
 use pdk_rust_proto::ledare::{FillBoundary, Pdk};
 
@@ -174,18 +175,21 @@ fn inside_its_ring_and_marked() {
 fn mirrored() {
     // The fill is its own image across the axis, and none of it stands on
     // LEFT's image; across the middle row too where the plan says, none of
-    // it on LOW's image either.
+    // it on LOW's image either, and `--mirrored` records the polygon counts
+    // against mirroring across the axis alone.
     let pdk = descriptor();
     let spec = &pdk.verification.fill;
+    let mut by_plan = Vec::new();
     for across_middle in [false, true] {
         let plan = Plan {
             mirrored: true,
             across_middle,
         };
-        let found = squares(
-            &pdk,
-            &filled_alone(block(&pdk, "blk", BOX), plan).expect("filled"),
-        );
+        let mut planned = BTreeMap::new();
+        planned.insert("blk".to_string(), plan);
+        let (library, _, mirrored) =
+            filled_all(&[block(&pdk, "blk", BOX)], "blk", &planned).expect("filled");
+        let found = squares(&pdk, &polygons(holder(&library, "blk")));
         assert!(!found.is_empty(), "across the middle: {across_middle}");
         let across_axis: BTreeSet<Key> = found.iter().map(|&k| image(k, true, false)).collect();
         assert_eq!(across_axis, found, "across the middle: {across_middle}");
@@ -218,7 +222,34 @@ fn mirrored() {
                 );
             }
         }
+        by_plan.push((found, mirrored));
     }
+    let (axis_squares, axis_record) = &by_plan[0];
+    assert!(!axis_record.across_middle && axis_record.layers.is_empty());
+    let (mid_squares, mid_record) = &by_plan[1];
+    assert!(mid_record.across_middle);
+    let expected: Vec<(&str, u64, u64)> = spec
+        .layers
+        .iter()
+        .filter_map(|f| {
+            let on = (f.gds.layer as u16, f.gds.datatype as u16);
+            let m = mid_squares
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            let a = axis_squares
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            (m > 0 || a > 0).then_some((f.layer.as_str(), m, a))
+        })
+        .collect();
+    let recorded: Vec<(&str, u64, u64)> = mid_record
+        .layers
+        .iter()
+        .map(|l| (l.layer.as_str(), l.across_middle, l.across_axis))
+        .collect();
+    assert_eq!(recorded, expected);
 }
 
 #[test]
@@ -390,6 +421,16 @@ fn a_compound_boundary() {
                 words.contains(refusal),
                 "{what}: refused in the words {words:?}"
             );
+            assert_eq!(
+                words.contains("`mirror_y` without `within`"),
+                *across_middle,
+                "{what}: middle-row hint mismatch in {words:?}"
+            );
+            assert_eq!(
+                words.contains("`top_to_bottom()`"),
+                *across_middle,
+                "{what}: top_to_bottom hint mismatch in {words:?}"
+            );
             assert!(
                 (kept.iter())
                     .flat_map(|on| one.get(on).into_iter().flatten())
@@ -398,6 +439,136 @@ fn a_compound_boundary() {
             );
         }
     }
+}
+
+#[test]
+fn middle_row_boundary_crossings_allowed_and_refused() {
+    // Across the middle row on a measured boundary layer (`FillLayer.boundaries`),
+    // with `across_middle = true`:
+    // 1) A single rectangle crossing the middle row unevenly (-5 to +20 um
+    //    about y = 70 um) fills;
+    // 2) Two mirrored rectangles meeting at y = 70 um are refused;
+    // 3) An L-shaped polygon staying strictly below y = 70 um fills;
+    // 4) An L-shaped polygon reaching across y = 70 um is refused;
+    // 5) Two joined rectangles reaching across y = 70 um where the lower ends
+    //    below y = 70 um are refused;
+    // 6) An L-shaped polygon starting 0.5 nm below an odd-height middle row
+    //    (y = 70_002 nm vs middle row 70_002.5 nm) fills, because `unsure` tests
+    //    `group.y0 + 1` (every positive-area polygon has top >= group.y0 + 1).
+    let pdk = descriptor();
+    let spec = &pdk.verification.fill;
+    let Some(boundary) = spec.layers.iter().flat_map(|f| &f.boundaries).next() else {
+        assert!(!spec.mirrored);
+        return;
+    };
+    let on = (boundary.gds.layer as u16, boundary.gds.datatype as u16);
+    let plan = Plan {
+        mirrored: true,
+        across_middle: true,
+    };
+
+    // 1) Single uneven rectangle: y = 65..90 um across middle row y = 70 um.
+    let uneven = boundary_fill(&pdk, boundary, &[(-20.0, 65.0, 20.0, 90.0)], &plan)
+        .expect("single uneven rectangle across the middle row is allowed");
+    assert!(
+        uneven.values().any(|s| !s.is_empty()),
+        "uneven crossing rectangle still gets fill"
+    );
+
+    // 2) Two mirrored rectangles meeting at the middle row y = 70 um: refused
+    //    even though the drawing is top-to-bottom symmetric.
+    let meet_err = boundary_fill(
+        &pdk,
+        boundary,
+        &[(-20.0, 50.0, 20.0, 70.0), (-20.0, 70.0, 20.0, 90.0)],
+        &plan,
+    )
+    .expect_err("two mirrored rectangles meeting at the middle row are refused");
+    assert!(
+        meet_err.contains("which ends at or below the middle row, joined to shapes across it"),
+        "unexpected refusal: {meet_err:?}"
+    );
+    assert!(
+        meet_err.contains("`mirror_y` without `within`") && meet_err.contains("`top_to_bottom()`")
+    );
+
+    // 3) Non-rectangular L-shape strictly right of x = 0 and below y = 70 um:
+    //    allowed (neither crosses the axis nor the middle row).
+    let mut below_l = block(&pdk, "blk", BOUNDARY_BOX);
+    below_l.polygons.push((
+        on,
+        vec![
+            (5_000, 40_000),
+            (25_000, 40_000),
+            (25_000, 60_000),
+            (15_000, 60_000),
+            (15_000, 65_000),
+            (5_000, 65_000),
+        ],
+    ));
+    let below_ok = filled_alone(below_l, plan.clone())
+        .expect("non-rectangular boundary staying below the middle row is allowed");
+    assert!(!squares(&pdk, &below_ok).is_empty());
+
+    // 4) Non-rectangular L-shape strictly right of x = 0 reaching across
+    //    y = 70 um: refused across the middle row.
+    let mut crossing_l = block(&pdk, "blk", BOUNDARY_BOX);
+    crossing_l.polygons.push((
+        on,
+        vec![
+            (5_000, 60_000),
+            (25_000, 60_000),
+            (25_000, 75_000),
+            (15_000, 75_000),
+            (15_000, 90_000),
+            (5_000, 90_000),
+        ],
+    ));
+    let l_err = filled_alone(crossing_l, plan.clone())
+        .expect_err("non-rectangular polygon crossing the middle row is refused");
+    assert!(
+        l_err.contains("which isn't a rectangle, joined to shapes across the middle row"),
+        "unexpected refusal: {l_err:?}"
+    );
+    assert!(l_err.contains("`mirror_y` without `within`") && l_err.contains("`top_to_bottom()`"));
+
+    // 5) Lower rectangle ending below y = 70 um overlapping an upper crossing
+    //    rectangle (both strictly right of x = 0): refused across the middle row.
+    let lower_err = boundary_fill(
+        &pdk,
+        boundary,
+        &[(5.0, 50.0, 20.0, 68.0), (10.0, 65.0, 25.0, 90.0)],
+        &plan,
+    )
+    .expect_err("crossing group with a rectangle ending below the middle row is refused");
+    assert!(
+        lower_err.contains("which ends at or below the middle row, joined to shapes across it"),
+        "unexpected refusal: {lower_err:?}"
+    );
+    assert!(
+        lower_err.contains("`mirror_y` without `within`")
+            && lower_err.contains("`top_to_bottom()`")
+    );
+
+    // 6) Non-rectangular L-shape strictly right of x = 0 starting 0.5 nm below
+    //    the middle row (box y = 0..140_005 nm -> middle row 70_002.5 nm;
+    //    L-shape y0 = 70_002 nm -> y0 + 1 = 70_003 nm > 70_002.5 nm): allowed.
+    let odd_box = (-90.0, 0.0, 90.0, 140.005);
+    let mut half_nm_l = block(&pdk, "blk", odd_box);
+    half_nm_l.polygons.push((
+        on,
+        vec![
+            (5_000, 70_002),
+            (25_000, 70_002),
+            (25_000, 80_000),
+            (15_000, 80_000),
+            (15_000, 90_000),
+            (5_000, 90_000),
+        ],
+    ));
+    let half_nm_ok = filled_alone(half_nm_l, plan)
+        .expect("L-shape starting 0.5 nm below the middle row is allowed");
+    assert!(!squares(&pdk, &half_nm_ok).is_empty());
 }
 
 #[test]
@@ -1068,4 +1239,324 @@ fn a_boundary_wound_both_ways_cancels_no_other_shapes_metal() {
             .collect();
         assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
     }
+}
+
+#[test]
+fn counting_failure_does_not_block_the_filled_gds() {
+    // 1) Exiting-1 comparison generator: degrades cleanly and deterministically
+    //    (printing tool diagnostics to stderr before cleanup).
+    // 2) Exiting-0 generator writing no output GDS: degrades cleanly.
+    // 3) Output behind an unsearchable directory (`try_exists` EACCES): fatal.
+    // 4) Generator ended by a signal (SIGTERM): fatal.
+    // 5) Missing generator binary: fatal.
+    // 6) Workdir removal error after a degraded run: reported on stderr
+    //    without changing exit status 0.
+    // 7) Unflagged layout: runs no generator even when tools are missing.
+    // In every case `fill_program` still writes the valid filled GDS.
+    let pdk = descriptor();
+    let is_klayout = pdk
+        .verification
+        .fill
+        .generator
+        .as_ref()
+        .is_some_and(|g| matches!(g, pdk_rust_proto::ledare::fill::Generator::Klayout(_)));
+    let expected_reason = if is_klayout {
+        "KLayout exited unsuccessfully"
+    } else {
+        "Magic exited unsuccessfully"
+    };
+    let expected_absent_reason = if is_klayout {
+        "KLayout wrote no output GDS"
+    } else {
+        "Magic wrote no output GDS"
+    };
+    let mut flagged = BTreeMap::new();
+    flagged.insert(
+        "blk".to_string(),
+        Plan {
+            mirrored: true,
+            across_middle: true,
+        },
+    );
+
+    // 1) Exiting-1 comparison generator: degrades cleanly and deterministically
+    //    across repeated runs.
+    let (library_1, _, mirrored_1) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFail,
+    )
+    .expect("fill_program still writes the GDS when comparison generator fails");
+    let found = squares(&pdk, &polygons(holder(&library_1, "blk")));
+    assert!(!found.is_empty());
+    let first = mirrored_1.expect("counting action degrades cleanly on exiting-1 generator");
+    assert!(first.record.across_middle);
+    assert_eq!(first.record.comparison_error, expected_reason);
+    assert!(
+        first.stderr.contains("injected generator failure"),
+        "generator log must be printed to stderr before cleanup: {:?}",
+        first.stderr
+    );
+    let recorded_total: u64 = first.record.layers.iter().map(|l| l.across_middle).sum();
+    assert_eq!(recorded_total, found.len() as u64);
+    assert!(first.record.layers.iter().all(|l| l.across_axis == 0));
+
+    let (_, _, mirrored_2) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFail,
+    )
+    .expect("second fill_program run writes the GDS");
+    let second = mirrored_2.expect("second counting run degrades cleanly");
+    assert_eq!(
+        first.raw, second.raw,
+        "degraded FillMirrored bytes must be deterministic across repeated runs"
+    );
+
+    // 2) Generator exiting 0 without writing output GDS: degrades cleanly.
+    let (_, _, mirrored_absent) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::AbsentOutput,
+    )
+    .expect("fill_program still writes the GDS when comparison writes nothing");
+    let absent = mirrored_absent.expect("genuinely absent output degrades cleanly");
+    assert!(absent.record.across_middle);
+    assert_eq!(absent.record.comparison_error, expected_absent_reason);
+    assert_eq!(
+        absent
+            .record
+            .layers
+            .iter()
+            .map(|l| l.across_middle)
+            .sum::<u64>(),
+        found.len() as u64
+    );
+
+    // 3) Output behind a directory without search permission: `try_exists`
+    //    returns an error and stays fatal (not downgraded as absent output).
+    let (library_unreadable, _, mirrored_unreadable) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::UnreadableOutput,
+    )
+    .expect("fill_program still writes the GDS");
+    assert!(!squares(&pdk, &polygons(holder(&library_unreadable, "blk"))).is_empty());
+    let unreadable_err =
+        mirrored_unreadable.expect_err("unreadable output lookup must remain a fatal error");
+    assert!(
+        unreadable_err.contains("filled.gds"),
+        "expected filled.gds lookup error, got: {unreadable_err:?}"
+    );
+
+    // 4) Generator terminated by a signal (SIGTERM): stays fatal so externally
+    //    interrupted comparisons cannot be cached as degraded.
+    let (library_sig, _, mirrored_sig) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::Signalled,
+    )
+    .expect("fill_program still writes the GDS");
+    assert!(!squares(&pdk, &polygons(holder(&library_sig, "blk"))).is_empty());
+    let sig_err = mirrored_sig.expect_err("signalled generator must remain a fatal error");
+    assert!(
+        sig_err.contains("failed; see "),
+        "expected tool failure diagnostic on signal, got: {sig_err:?}"
+    );
+
+    // 5) Missing generator binary: stays fatal in `fill_mirrored_program`
+    //    (not downgraded), while `fill_program` still writes the GDS.
+    let (library_missing, _, mirrored_missing) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::Missing,
+    )
+    .expect("fill_program still writes the GDS when counting tools are missing");
+    assert!(!squares(&pdk, &polygons(holder(&library_missing, "blk"))).is_empty());
+    let missing_err =
+        mirrored_missing.expect_err("missing generator binary must remain a fatal error");
+    assert!(
+        missing_err.contains("no-such-"),
+        "expected missing tool diagnostic, got: {missing_err:?}"
+    );
+
+    // 6) Cleanup failure after a degraded run is reported on stderr without
+    //    changing the 0 exit status or the deterministic record, even when
+    //    stderr is connected to a broken pipe.
+    let (_, _, mirrored_cleanup) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFailUnremovable,
+    )
+    .expect("fill_program still writes the GDS");
+    let cleanup = mirrored_cleanup.expect("cleanup failure must not change degraded exit status");
+    assert_eq!(cleanup.raw, first.raw);
+    assert!(
+        cleanup.stderr.contains("failed to remove "),
+        "expected cleanup failure diagnostic on stderr, got: {:?}",
+        cleanup.stderr
+    );
+    let (_, _, mirrored_epipe) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFailUnremovableBrokenPipe,
+    )
+    .expect("fill_program still writes the GDS");
+    let epipe = mirrored_epipe.expect("broken stderr pipe must not change degraded exit status");
+    assert_eq!(epipe.raw, first.raw);
+
+    // 7) Unflagged layout: counting action runs no generator even when tools
+    //    are missing.
+    let mut unflagged = BTreeMap::new();
+    unflagged.insert(
+        "blk".to_string(),
+        Plan {
+            mirrored: true,
+            across_middle: false,
+        },
+    );
+    let (library_unflagged, _, mirrored_unflagged) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &unflagged,
+        CountTools::Missing,
+    )
+    .expect("fill_program writes the GDS");
+    assert!(!squares(&pdk, &polygons(holder(&library_unflagged, "blk"))).is_empty());
+    let output = mirrored_unflagged.expect("unflagged count runs no generator");
+    assert!(
+        !output.record.across_middle
+            && output.record.layers.is_empty()
+            && output.record.comparison_error.is_empty()
+    );
+}
+
+#[test]
+fn flagged_parent_counts_only_its_own_fill_not_its_children() {
+    // A flagged parent whose placed children keep their own fill:
+    // 1) when the parent has room for its own fill, `FillMirrored` records
+    //    only the parent's own squares (against the parent's axis-only run),
+    //    excluding the children's squares;
+    // 2) when the parent has no room for own fill while its placed child keeps
+    //    many squares, `FillMirrored` records 0 own squares (empty `layers`),
+    //    not the child's;
+    // 3) when only a placed child is flagged and the parent is unflagged, the
+    //    parent's `FillMirrored` is empty (`across_middle == false`).
+    let pdk = descriptor();
+    let spec = &pdk.verification.fill;
+    let blk = block(&pdk, "blk", BOX);
+
+    // Case 1: flagged parent with two placed children and room of its own.
+    let top_with_room = Drawn {
+        name: "top".to_string(),
+        rects: vec![rect(layer(&pdk, "m3"), nm_box((-90.0, -40.0, 90.0, -39.0)))],
+        placed: vec![
+            ("blk".to_string(), -45000, 0),
+            ("blk".to_string(), 45000, 0),
+        ],
+        polygons: Vec::new(),
+    };
+    let both_mid = plans(&[
+        ("blk", Plan::default()),
+        (
+            "top",
+            Plan {
+                mirrored: true,
+                across_middle: true,
+            },
+        ),
+    ]);
+    let both_axis = plans(&[
+        ("blk", Plan::default()),
+        (
+            "top",
+            Plan {
+                mirrored: true,
+                across_middle: false,
+            },
+        ),
+    ]);
+    let (mid_lib, _, mid_record) =
+        filled_all(&[top_with_room.clone(), blk.clone()], "top", &both_mid)
+            .expect("flagged parent filled");
+    let (axis_lib, _, axis_record) =
+        filled_all(&[top_with_room, blk.clone()], "top", &both_axis).expect("axis parent filled");
+    assert!(mid_record.across_middle);
+    assert!(!axis_record.across_middle && axis_record.layers.is_empty());
+    let child_own = squares(&pdk, &polygons(holder(&mid_lib, "blk")));
+    assert!(!child_own.is_empty(), "children keep their fill");
+    let top_mid_own = squares(&pdk, &polygons(holder(&mid_lib, "top")));
+    let top_axis_own = squares(&pdk, &polygons(holder(&axis_lib, "top")));
+    assert!(!top_mid_own.is_empty(), "parent has own fill too");
+    let expected: Vec<(&str, u64, u64)> = spec
+        .layers
+        .iter()
+        .filter_map(|f| {
+            let on = (f.gds.layer as u16, f.gds.datatype as u16);
+            let m = top_mid_own
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            let a = top_axis_own
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            (m > 0 || a > 0).then_some((f.layer.as_str(), m, a))
+        })
+        .collect();
+    let recorded: Vec<(&str, u64, u64)> = mid_record
+        .layers
+        .iter()
+        .map(|l| (l.layer.as_str(), l.across_middle, l.across_axis))
+        .collect();
+    assert_eq!(recorded, expected);
+
+    // Case 2: flagged parent tightly wrapping one child — 0 own squares while
+    // the placed child keeps its fill.
+    let tight_top = Drawn {
+        name: "top".to_string(),
+        rects: Vec::new(),
+        placed: vec![("blk".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let (tight_lib, _, tight_record) =
+        filled_all(&[tight_top.clone(), blk.clone()], "top", &both_mid)
+            .expect("tight flagged parent filled");
+    assert!(
+        !squares(&pdk, &polygons(holder(&tight_lib, "blk"))).is_empty(),
+        "placed child keeps its fill"
+    );
+    assert!(
+        squares(&pdk, &polygons(holder(&tight_lib, "top"))).is_empty(),
+        "tight parent has no own fill"
+    );
+    assert!(tight_record.across_middle);
+    assert!(
+        tight_record.layers.is_empty(),
+        "tight parent counts 0 own squares, not its child's: {:?}",
+        tight_record.layers
+    );
+
+    // Case 3: unflagged parent placing a flagged child has no mirrored record.
+    let child_only_flagged = plans(&[
+        (
+            "blk",
+            Plan {
+                mirrored: true,
+                across_middle: true,
+            },
+        ),
+        ("top", Plan::default()),
+    ]);
+    let (_, _, parent_unflagged) =
+        filled_all(&[tight_top, blk], "top", &child_only_flagged).expect("child-only flagged");
+    assert!(!parent_unflagged.across_middle && parent_unflagged.layers.is_empty());
 }

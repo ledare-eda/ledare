@@ -260,7 +260,7 @@ fn unsure_of(
 ) -> Option<(usize, &'static str, &'static str)> {
     let drawn: Vec<&[(i64, i64)]> = shapes.iter().map(Vec::as_slice).collect();
     let region = Region::of(rectangles_of(&drawn, "c", (21, 0)).unwrap());
-    let (points, why, across) = unsure(&drawn, &region, middle, across_middle)?;
+    let (points, why, across, _) = unsure(&drawn, &region, middle, across_middle)?;
     let k = drawn.iter().position(|d| std::ptr::eq(*d, points)).unwrap();
     Some((k, why, across))
 }
@@ -386,6 +386,24 @@ fn the_reviews_wells_across_the_axis_are_refused() {
     assert_eq!(
         hidden_rings(&bounded(1_300, 1_300), "c", &shapes, &[], 0, false),
         refused("[(-12000, 0), (-8000, 0), (-8000, 4000), (-12000, 4000)]")
+    );
+    // Across the middle row: the refusal also says that the layout asked for
+    // mirrored fill across the middle and names where that is stated.
+    let mid_shapes = [
+        (21, 0, rect(-10_000, 10_000, 10_000, 20_000).points()),
+        (21, 0, rect(-10_000, 0, 10_000, 10_000).points()),
+    ];
+    let mid_err = hidden_rings(&bounded(1_300, 1_300), "c", &mid_shapes, &[], 20_000, true)
+        .expect_err("middle row refusal");
+    assert_eq!(
+        mid_err.0,
+        "c's mirrored fill: a shape on 21/0, a boundary that a fill rule measures, which ends at \
+         or below the middle row, joined to shapes across it, which gdstk may cut into polygons \
+         otherwise than at their parts, and the fill doesn't read which it mirrored; the layout \
+         asked for its fill to be mirrored across the middle (by a `mirror_y` without `within` in \
+         a one-frame stick diagram, or `top_to_bottom()` in a script); draw each shape there as a \
+         rectangle that reaches past the line, one across it or two that overlap past it: \
+         [(-10000, 0), (10000, 0), (10000, 10000), (-10000, 10000)]"
     );
     // The review's second: 33 squares with no corner where two diagonal
     // cells hold it, whose union gdstk cut along an edge, at two squares

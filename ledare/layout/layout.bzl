@@ -43,6 +43,10 @@ fingers in the cells.""",
 layout, a binary Drawing (ledare/layout/golden.proto), with what only a
 layout being drawn knows: what it drew of each device and its rows'
 description.""",
+        "fill_mirrored": """The File of fill polygon counts when the layout's
+fill is mirrored across its middle row against across its axis alone, a binary
+FillMirrored (ledare/layout/fill/fill_mirrored.proto), which the sign-off
+report lists; None of a layout that no fill action wrote.""",
         "fill_removed": """The File of what the fill left out of each
 placement of a block's fill under its placers' metal, a binary FillRemoved
 (ledare/layout/fill/fill_removed.proto), which the sign-off report lists;
@@ -1147,9 +1151,14 @@ def _block_layout_impl(ctx):
     _reference_netlist(ctx, drawn_circuit)
 
     # What the fill left out of each placement of a block's fill, beside the
-    # filled GDS (ledare/layout/fill/fill_removed.proto).
+    # filled GDS (ledare/layout/fill/fill_removed.proto), and a separate action
+    # that counts the top cell's own fill when mirrored across the middle
+    # against across the axis alone (fill_mirrored.proto), consumed only by
+    # sign-off so a failure there never blocks the filled GDS.
     fill_removed = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_removed.binpb")
     _fill(ctx, pdk, drawn, fill_removed)
+    fill_mirrored = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_mirrored.binpb")
+    _fill_mirrored(ctx, pdk, drawn, fill_mirrored)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
@@ -1161,6 +1170,9 @@ def _block_layout_impl(ctx):
         # `drawing_lines`: the manifest of the drawings' command lines, which
         # a test of a drawer's lines reads (`_drawing_lines`), and
         # `drawing_lines_files` every file of the lines.
+        # `fill_mirrored`: polygon counts where the layout's fill is mirrored
+        # across the middle against across the axis alone
+        # (ledare/layout/fill/fill_mirrored.proto), in binary.
         # `fill_removed`: what the fill left out of each placement of a
         # block's fill (ledare/layout/fill/fill_removed.proto), in binary.
         OutputGroupInfo(
@@ -1168,6 +1180,7 @@ def _block_layout_impl(ctx):
             drawing_lines = depset([lines.manifest]),
             drawing_lines_files = depset(lines.files),
             edit = depset([made.gds, made.cells, made.drawing] if info.layout_edit else []),
+            fill_mirrored = depset([fill_mirrored]),
             fill_removed = depset([fill_removed]),
             gds = depset([drawn, ctx.outputs.gds]),
             stick = depset(stick),
@@ -1178,6 +1191,7 @@ def _block_layout_impl(ctx):
             cells = ctx.outputs.cells,
             circuit = ctx.outputs.circuit,
             drawing = ctx.outputs.drawing,
+            fill_mirrored = fill_mirrored,
             fill_removed = fill_removed,
             gds = ctx.outputs.gds,
             pdk = pdk,
@@ -1274,6 +1288,39 @@ def _fill(ctx, pdk, drawn, fill_removed):
         progress_message = "Filling the layout of %{label} with its PDK's fill",
     )
 
+def _fill_mirrored(ctx, pdk, drawn, fill_mirrored):
+    """Counts the top cell's own fill when mirrored across the middle.
+
+    Runs in its own action (`LedareFillMirrored`), separate from `_fill` and
+    consumed only by sign-off (and the `fill_mirrored` output group). If the
+    axis-only comparison run fails, the program still succeeds and writes the
+    top cell's actual counts beside `comparison_error`, so a measurement
+    failure can never block the filled GDS or any downstream check (DRC, LVS,
+    sign-off). For layouts whose top cell doesn't mirror fill across the
+    middle, writes an empty record without running any generator.
+    """
+    klayout = ctx.attr._klayout[DefaultInfo].files_to_run
+    magic = ctx.attr._magic[DefaultInfo].files_to_run
+    ctx.actions.run(
+        executable = ctx.attr._fill_mirrored[DefaultInfo].files_to_run,
+        tools = [klayout, magic],
+        arguments = [
+            "--drawn=" + drawn.path,
+            "--filled=" + ctx.outputs.gds.path,
+            "--cells=" + ctx.outputs.cells.path,
+            "--circuit=" + ctx.outputs.circuit.path,
+            "--pdk=" + pdk,
+            "--klayout=" + klayout.executable.path,
+            "--magic=" + magic.executable.path,
+            "--mirrored=" + fill_mirrored.path,
+        ],
+        inputs = [drawn, ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.circuit],
+        outputs = [fill_mirrored],
+        use_default_shell_env = True,
+        mnemonic = "LedareFillMirrored",
+        progress_message = "Counting mirrored-across-middle fill of %{label}",
+    )
+
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn at its
 # parameters there by the framework's actions from its stick diagram
 # (`_stick_actions`) or its procedural layout (`_script_actions`), all of
@@ -1314,6 +1361,7 @@ block_layout = rule(
         # _script_actions).
         "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "exec"),
         "_fill": attr.label(default = "//ledare/layout/fill:fill_program", executable = True, cfg = "exec"),
+        "_fill_mirrored": attr.label(default = "//ledare/layout/fill:fill_mirrored_program", executable = True, cfg = "exec"),
         "_klayout": attr.label(default = "//third_party/klayout:strmrun", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
         # Stick's programs and the actions' own (_stick_actions).
@@ -1411,9 +1459,12 @@ def _layout_signoff_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.outputs.report
 
-    # What the fill left out of the blocks' fill, which the report lists.
+    # What the fill left out of the blocks' fill, and the counts where the
+    # layout's fill is mirrored across the middle, which the report lists.
     fill_removed = getattr(layout, "fill_removed", None)
     removed = [fill_removed] if fill_removed else []
+    fill_mirrored = getattr(layout, "fill_mirrored", None)
+    mirrored = [fill_mirrored] if fill_mirrored else []
     single_cpu_action(
         ctx,
         runner = ctx.attr._signoff[DefaultInfo].files_to_run,
@@ -1424,8 +1475,8 @@ def _layout_signoff_impl(ctx):
             "--pdk=" + layout.pdk,
             "--answers=" + ctx.file.answers.path,
             "--report=" + report.path,
-        ] + ["--fill_removed=" + f.path for f in removed],
-        inputs = [layout.cells, layout.circuit, ctx.file.answers] + removed,
+        ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
+        inputs = [layout.cells, layout.circuit, ctx.file.answers] + removed + mirrored,
         outputs = [report],
         mnemonic = "LedareSignoff",
         progress_message = "Checking the cells of %{label} for what sign-off checks",

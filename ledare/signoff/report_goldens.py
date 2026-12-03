@@ -174,6 +174,7 @@ RECORDS = frozenset(
         "unstated_least_widths",
         "end_pad_landings",
         "removed_fill",
+        "mirrored_fill",
     }
 )
 

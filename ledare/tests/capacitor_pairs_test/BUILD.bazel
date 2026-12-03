@@ -160,4 +160,102 @@ py_test(
     ],
 )
 
+# The fill_removed records of `one_frame`, for `count_failure_test`.
+[
+    filegroup(
+        name = "one_frame_%s_fill_removed" % pdk,
+        srcs = [":one_frame_%s_layout" % pdk],
+        output_group = "fill_removed",
+    )
+    for pdk in _PDKS
+]
+
+_OTHER_CHECKS = (
+    "diode_bias",
+    "electromigration",
+    "high_voltage_wells",
+    "hot_carriers",
+    "lvs",
+    "matching",
+    "narrow_poly",
+    "poly_currents",
+    "preferred_resistor_currents",
+    "resistor_currents",
+    "symmetry",
+    "voltages",
+)
+
+# Exercises the fill-count, sign-off report, check, and view binaries directly
+# via rewritten argument files (not the Bazel build graph) to verify that an
+# exiting-1 comparison generator degrades cleanly and deterministically on
+# `one_frame`, while missing tools and corrupt inputs stay fatal
+# (count_failure_test.py). Small: runs only Rust binaries and a stub failing
+# generator script against `one_frame`'s already-built artifacts.
+py_test(
+    name = "count_failure_test",
+    size = "small",
+    srcs = ["count_failure_test.py"],
+    args = [
+        "--fill-mirrored-program=$(rlocationpath //ledare/layout/fill:fill_mirrored_program)",
+        "--signoff-report-program=$(rlocationpath //ledare/signoff:report)",
+        "--answers-reading=$(rlocationpath //ledare/signoff/answers_tests:answers_reading)",
+        "--reading=$(rlocationpath //ledare/signoff/reading_tests:reading)",
+        "--signoff-table=$(rlocationpath //ledare/signoff/table:signoff_table)",
+        "--signoff-data=$(rlocationpath //ledare/signoff/table:signoff_data)",
+        "--signoff-view=$(rlocationpath //ledare/view/signoff:signoff_view)",
+        "--table-args=$(rlocationpath :one_frame_signoff_table_arguments)",
+    ] + [
+        arg
+        for pdk in _PDKS
+        for arg in (
+            "--gds-%s" % pdk,
+            "$(rlocationpaths :one_frame_%s_gds_files)" % pdk,
+            "--cells=%s=$(rlocationpath :one_frame_%s_cells.binpb)" % (pdk, pdk),
+            "--circuit=%s=$(rlocationpath :one_frame_%s_circuit.binpb)" % (pdk, pdk),
+            "--fill-removed=%s=$(rlocationpath :one_frame_%s_fill_removed)" % (pdk, pdk),
+            "--answers=%s=$(rlocationpath //ledare/pdk:%s_signoff_answers)" % (pdk, pdk),
+            "--drc-args=%s=$(rlocationpath :one_frame_%s_drc_arguments)" % (pdk, pdk),
+            "--signoff-args=%s=$(rlocationpath :one_frame_%s_signoff_arguments)" % (pdk, pdk),
+        )
+    ] + [
+        "--other-args=%s:%s=$(rlocationpath :one_frame_%s_%s_arguments)" % (pdk, check, pdk, check)
+        for pdk in _PDKS
+        for check in _OTHER_CHECKS
+    ],
+    data = [
+        ":one_frame_signoff_table_arguments",
+        "//ledare/layout/fill:fill_mirrored_program",
+        "//ledare/signoff:report",
+        "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/reading_tests:reading",
+        "//ledare/signoff/table:signoff_data",
+        "//ledare/signoff/table:signoff_table",
+        "//ledare/view/signoff:signoff_view",
+    ] + [
+        target
+        for pdk in _PDKS
+        for target in (
+            ":one_frame_%s_cells.binpb" % pdk,
+            ":one_frame_%s_circuit.binpb" % pdk,
+            ":one_frame_%s_drc_arguments" % pdk,
+            ":one_frame_%s_fill_removed" % pdk,
+            ":one_frame_%s_gds_files" % pdk,
+            ":one_frame_%s_signoff_arguments" % pdk,
+            "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            "//ledare/pdk:%s_signoff_answers" % pdk,
+            "//ledare/pdk:%s_signoff_binpb" % pdk,
+        )
+    ] + [
+        ":one_frame_%s_%s_arguments" % (pdk, check)
+        for pdk in _PDKS
+        for check in _OTHER_CHECKS
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout/fill:fill_mirrored_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 license_check(name = "license_query")

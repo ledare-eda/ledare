@@ -2821,9 +2821,9 @@ diagram's or a procedural layout's, by which a block left a layer open, with no
 squares and no mark there, and the rule that a block leaves open only what every
 block that it places leaves open too (`fill_exclusion::open_over_blocks`); the
 inverter, which left `m3` and `m4` open for the buffer, gained its marks there.
-Where a block declares mirror images, its fill is its own image across the axis,
-and across the middle row too where its layout is its own image top to bottom as
-a whole (`Fill.mirrored`, `Cell.top_to_bottom`): a stick diagram of one frame
+Where a block declares mirror images, its fill is mirrored across the axis (over
+the symmetric band), and across the middle row too where the layout asks for it
+(`Fill.mirrored`, `Cell.top_to_bottom`; below): a stick diagram of one frame
 with a `mirror_y` without `within`, or a script that states `top_to_bottom`,
 which its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
 program sets on the cell (draw/applied.rs), so that a block marks its cell alike
@@ -3155,6 +3155,106 @@ a placement's squares); text (only programs read it, and its printing is the
 sign-off's); counts of the whole layout alone (a parent's results say which
 placements gave way); the instance's name alone (an array's members, and the
 blocks below each, would share a path).
+
+**`Cell.top_to_bottom` asks for fill mirrored across the drawn box's middle row
+(without checking the drawing), and a separate action (`LedareFillMirrored`)
+counts the top cell's own squares against axis-only mirroring.** Given a drawn
+box `(x0, y0, x1, y1)` and `half = min(-x0, x1)`, mirrored fill (mirrored.rs)
+mirrors left to right over the symmetric band `[-half, +half]` and uses the
+generator's own beyond it; with `Cell.top_to_bottom` set (by a one-frame stick
+diagram's `mirror_y` without `within`, or a script's `top_to_bottom()`), fill
+inside `[-half, +half]` is mirrored across both x = 0 and `y = (y0 + y1) / 2`
+(so invariant there under `mirror_x`, `mirror_y` and a half turn about
+`(0, (y0 + y1) / 2)`), while fill beyond the band is mirrored across
+`y = (y0 + y1) / 2` alone (for example, on `sky130A`'s `mirror_bank`, the 240
+`m4` squares inside `[-33.37, +33.37]` µm have all four images while the 14
+`poly` and 8 `diff` squares beyond `+33.37` µm are mirrored across the middle
+row alone). Nothing checks the drawn geometry against the flag: it exists for
+the mirror bank's half-turn output crossing (without it, `mirror_bank` fails
+`sky130A` symmetry at 4.0× the limit, `C(outa,vss)`/`C(outb,vss)` 1.049/1.135 fF
+against 0.021 fF, and `C(ibias,outa)`/`C(ibias,outb)` at 1.14×; with it, every
+pair passes, worst 0.25×). The flag's effect on a given layout is to be measured
+rather than assumed — on the two half-turn capacitor fixtures on `sky130A`, it
+goes each way: on `pair_centroid` it cuts `C(bn,vss)`/`C(bp,vss)` asymmetry 60×
+(from `0.0646×` to `0.0011×` the limit, 100 squares against 116 across the axis
+alone), whereas on `pair_imaged` it slightly widens it (from `0.0547×` to
+`0.0580×` the limit, 72 squares against 64), so `pair_centroid` calls
+`top_to_bottom()` and `pair_imaged` does not. Where a flagged drawing is neither
+top-to-bottom nor half-turn symmetric, mirroring still cannot put fill on metal
+— the generator sees real shapes, their images and `hidden_rings` together — but
+phantom keep-outs and the midline band can drop squares (from 18 metal squares
+to 0 on `ota` on `sky130A` in the 2026-12-03 experiment). Separately from
+whether the drawing is symmetric, `mirrored.rs`'s `unsure` defines when the fill
+action refuses a measured boundary (`FillLayer.boundaries`) across the middle
+row (naming `mirror_y` without `within` and `top_to_bottom()` in its middle-row
+refusal, apart from the unchanged axis refusal). Tested cases on both PDKs
+(`fill_generators_test.rs::middle_row_boundary_crossings_allowed_and_refused`,
+`a_compound_boundary`): a single rectangle across the middle row, even unevenly
+(fills); two overlapping rectangles each extending past the middle row (fills);
+an L-shape starting 0.5 nm below a 70.0025 µm middle row (70.002 to 90 µm:
+fills, because `unsure` tests `group.y0 + 1` — every positive-area polygon of
+the group has top at least 1 nm past `group.y0` and is therefore already above
+the middle row, `mirrored.rs`); an L-shape staying strictly below a 70 µm middle
+row (fills); two mirrored rectangles meeting at a 70 µm middle row (refused); a
+non-rectangular L-shape spanning 60 to 90 µm across a 70 µm middle row
+(refused); and two joined rectangles crossing the middle row where the lower
+ends below it (refused). To expose lost fill without risking the filled GDS and
+without letting a comparison failure block downstream checks, a separate action
+`LedareFillMirrored` (`fill_mirrored_program`, ledare/layout/layout.bzl) writes
+`<layout>_fill_mirrored.binpb` (fill_mirrored.proto, `fill_mirrored` output
+group, consumed only by `LedareSignoff`), leaving `LedareFill`'s declared
+inputs, command line, outputs and `ActionKey` identical to `main`. Because
+`Cell.top_to_bottom` lives in runtime `cells.binpb` (not analysis attributes),
+the action is declared for every layout and staged with both GDS files and the
+shared tool runfiles (~2,471 input entries, ~95 MiB, mostly shared KLayout/Magic
+tools), which cannot be shrunk at analysis time; for unflagged top cells it
+reads only the descriptor, `cells.binpb` and `circuit.binpb` via `plans()` and
+writes a 0-byte `FillMirrored` without reading either GDS or spawning a
+generator (costing one short Rust process only when sign-off runs). For flagged
+top cells, it reads the top cell's own fill counts directly from `<top>_fill` in
+the filled GDS (excluding placed children's fill) and runs one axis-only
+generator pass for the top cell (filling placed child blocks bottom up first
+only when the flagged top cell places children). Because `<block>_<pdk>_drc`
+reads `SignoffReport` in its runfiles, a fatal failure in `LedareFillMirrored`
+would block DRC; therefore `RunError` in `fill.rs` explicitly distinguishes
+downgradeable comparison-run outcomes from fatal faults: only when the
+comparison's generator started and exited with a non-zero exit code
+(`eda::RunFailure::Tool` with `code.is_some()`), genuinely wrote no output GDS
+(`Path::try_exists` returning `Ok(false)`), or wrote an invalid fill GDS, or the
+axis-only mirrored fill refused the layout, does `LedareFillMirrored` exit 0,
+writing the top cell's actual counts beside a fixed, deterministic
+`FillMirrored.comparison_error` sentence (no paths, timestamps, PIDs or log
+text, so repeated runs produce byte-identical records and reports) while
+printing the tool's logs to stderr before workdir cleanup (and reporting any
+workdir removal error on stderr without changing the exit status). All other
+faults — a missing or unexecutable tool binary, a tool ended by a signal
+(`code.is_none()`, such as `SIGTERM`), an output lookup or read I/O error
+(`try_exists` / `read`), missing runfiles or descriptor, unreadable or corrupt
+`cells.binpb`/`circuit.binpb`/GDS, missing `<top>_fill`, unreadable or invalid
+Magic tech file, or scratch/output I/O errors — stay fatal (exiting non-zero)
+and can therefore still block a flagged layout's `LedareSignoff` and DRC test
+through its report (while leaving the filled GDS untouched), as each indicates a
+broken build, interrupted run, or unreadable file. *Rejected:* running the
+axis-only pass inside `LedareFill` (a measurement failure could prevent writing
+a valid GDS and block extraction, DRC and LVS); making comparison-run failures
+fatal in `LedareFillMirrored` (a comparison generator failure would block
+`LedareSignoff` and therefore `<block>_<pdk>_drc`, violating the rule that a
+comparison failure must not block a check); swallowing setup, missing-tool,
+signalled-tool, unreadable-output, tech-file or I/O faults into
+`comparison_error` (masks broken builds, interrupted runs, and unreadable files
+instead of failing loudly); copying temp-log paths or log excerpts into
+`comparison_error` (makes `FillMirrored` and `SignoffReport` non-deterministic
+across runs and points at deleted temp files); splitting DRC off `SignoffReport`
+into a second sign-off report without `fill_mirrored` (duplicates wiring and
+alters DRC's inputs when making comparison failures non-blocking protects every
+consumer); a geometric check refusing a flagged cell whose drawing isn't its own
+`mirror_y` reflection (would refuse the mirror bank — 62/44 unreflected crossing
+shapes and 4/6 unreflected pins — plus `py_test` fixtures, `mim_l_mk` markers
+and 5 nm implant seams); deriving the flag from drawn geometry (neither exact
+`mirror_y` nor global half turn holds of the mirror bank's crossing shapes,
+where 0/62 `gf180mcuD` and 18/44 `sky130A` match global half turn); renaming
+`Cell.top_to_bottom` or `top_to_bottom()` (churns every proto, test and user
+once the docs, `.stkexp` text and sign-off line state what the flag does).
 
 ## GDS and rendering
 

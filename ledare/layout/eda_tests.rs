@@ -782,3 +782,99 @@ fn a_path_is_resolved_as_pythons_resolve_resolves_it() {
         );
     }
 }
+
+#[test]
+fn a_signalled_tool_has_no_exit_code_while_a_nonzero_exit_keeps_its_code() {
+    let at = directory("signalled");
+    let workdir = at.join("run");
+    let exiting = fake(&at, 3);
+    let signalled = at.join("term.sh");
+    std::fs::write(&signalled, "#!/bin/sh\nkill -TERM $$\n").unwrap();
+    std::fs::set_permissions(&signalled, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Non-zero exit code keeps Some(3); run_klayout still maps to Failure::Tool unchanged.
+    assert_eq!(
+        run_klayout_exit(
+            &exiting,
+            &runfiles(),
+            Path::new("/pdk"),
+            Path::new("s.rb"),
+            &BTreeMap::new(),
+            &workdir,
+        ),
+        Err(RunFailure::Tool {
+            error: ToolError(format!(
+                "KLayout failed; see {}",
+                workdir.join("klayout.log").display()
+            )),
+            code: Some(3),
+        })
+    );
+    assert_eq!(
+        run_magic_with_tech_exit(
+            &exiting,
+            &runfiles(),
+            Path::new("/pdk"),
+            Path::new("t.tech"),
+            b"",
+            &workdir,
+        ),
+        Err(RunFailure::Tool {
+            error: ToolError(format!(
+                "magic failed; see {}",
+                workdir.join("magic.log").display()
+            )),
+            code: Some(3),
+        })
+    );
+
+    // Signal termination keeps code: None while preserving Failure::Tool for existing callers.
+    assert_eq!(
+        run_klayout_exit(
+            &signalled,
+            &runfiles(),
+            Path::new("/pdk"),
+            Path::new("s.rb"),
+            &BTreeMap::new(),
+            &workdir,
+        ),
+        Err(RunFailure::Tool {
+            error: ToolError(format!(
+                "KLayout failed; see {}",
+                workdir.join("klayout.log").display()
+            )),
+            code: None,
+        })
+    );
+    assert_eq!(
+        run_magic_with_tech_exit(
+            &signalled,
+            &runfiles(),
+            Path::new("/pdk"),
+            Path::new("t.tech"),
+            b"",
+            &workdir,
+        ),
+        Err(RunFailure::Tool {
+            error: ToolError(format!(
+                "magic failed; see {}",
+                workdir.join("magic.log").display()
+            )),
+            code: None,
+        })
+    );
+    assert_eq!(
+        run_klayout(
+            &signalled,
+            &runfiles(),
+            Path::new("/pdk"),
+            Path::new("s.rb"),
+            &BTreeMap::new(),
+            &workdir,
+        ),
+        Err(Failure::Tool(ToolError(format!(
+            "KLayout failed; see {}",
+            workdir.join("klayout.log").display()
+        ))))
+    );
+}

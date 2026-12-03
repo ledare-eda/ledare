@@ -37,7 +37,7 @@ use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scope
 use crate::diode_bias::diode_bias_line;
 use crate::drc::{deck_line, drc_line, drc_verdict};
 use crate::electromigration::electromigration_line;
-use crate::fill::fill_removed_line;
+use crate::fill::{fill_mirrored_line, fill_removed_line};
 use crate::heading::marked;
 use crate::high_voltage_wells::high_voltage_wells_line;
 use crate::hot_carriers::hot_carriers_line;
@@ -377,6 +377,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         if let Some(signoff) = &reports.signoff {
             found.push(Slot::line(gaps_alike_line(signoff)));
             found.push(Slot::line(fill_removed_line(signoff)));
+            found.push(Slot::line(fill_mirrored_line(signoff)));
         }
     } else {
         found.push(Slot::line(layout_line()));

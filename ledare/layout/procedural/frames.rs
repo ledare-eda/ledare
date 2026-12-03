@@ -616,8 +616,9 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
 
 /// Every failure of the checks after the run of what frames state, at its
 /// place: a frame that no `place_rows` takes, and `top_to_bottom` of
-/// frames side by side, whose drawing as a whole is no image of itself, as
-/// Stick's expansion marks it only of a layout of one frame.
+/// frames side by side, as fill mirroring across the middle row is asked
+/// only of a layout of one frame (as a diagram's `mirror_y` sets it of one
+/// frame alone).
 pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
     let mut failures = Vec::new();
     for frame in recorder.frames.iter().filter(|f| !f.taken) {
@@ -637,9 +638,9 @@ pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
     if let (true, Some(place)) = (several, &recorder.top_to_bottom) {
         failures.push(Diagnostic::at(
             place,
-            "`top_to_bottom` is stated of frames side by side: the drawing is its own image top \
-             to bottom as a whole only of one frame of rows, as a diagram's `mirror_y` marks it \
-             of one frame alone"
+            "`top_to_bottom` is stated of frames side by side: fill mirroring across the middle \
+             row is asked only of one frame of rows, as a diagram's `mirror_y` asks for it of one \
+             frame alone"
                 .to_string(),
         ));
     }

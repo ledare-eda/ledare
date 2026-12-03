@@ -1948,3 +1948,360 @@ fn a_pruning_run_fills_the_frame_of_the_blocks_own_run() {
     let band = m1_given("framed", "0-0/band");
     assert!(holds(&band, (20_000, 5100)), "the arm's image: {band:?}");
 }
+
+#[test]
+fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
+    use pdk_rust_proto::ledare::{FillBoundary, MagicFill};
+
+    let at = directory("count_errors");
+    let drawn = library(vec![structure(
+        "t",
+        vec![square(34, 0, -5000, 0, 5000, 10_000)],
+    )]);
+    let drawn_bytes = drawn.write().unwrap();
+    let filled_lib = library(vec![
+        structure("t", vec![square(34, 0, -5000, 0, 5000, 10_000)]),
+        structure(
+            "t_fill",
+            vec![
+                square(34, 4, 200, 200, 400, 400),
+                square(34, 4, -400, 200, -200, 400),
+            ],
+        ),
+    ]);
+    let filled_bytes = filled_lib.write().unwrap();
+    let planned = BTreeMap::from([(
+        "t".to_string(),
+        Plan {
+            mirrored: true,
+            across_middle: true,
+        },
+    )]);
+    let klayout_pdk = Pdk {
+        name: "gf180mcuD".to_string(),
+        verification: pdk_rust_proto::ledare::Verification {
+            fill: spec(vec![]).into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let write_stub = |name: &str, body: &str| -> PathBuf {
+        let path = at.join(name);
+        std::fs::write(&path, body).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+
+    // 1) Unreadable Magic tech file stays fatal.
+    let magic_pdk = Pdk {
+        name: "sky130A".to_string(),
+        verification: pdk_rust_proto::ledare::Verification {
+            fill: Fill {
+                generator: Some(generator::Generator::Magic(Box::new(MagicFill {
+                    tech: "missing.tech".to_string(),
+                    style: "gdsfill".to_string(),
+                    ..Default::default()
+                }))),
+                layers: spec(vec![]).layers,
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let noop = write_stub("noop.sh", "#!/bin/sh\nexit 0\n");
+    let magic_err = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &magic_pdk,
+        &Tools {
+            klayout: noop.clone(),
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_magic_tech"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect_err("unreadable Magic tech file must stay fatal");
+    assert!(
+        magic_err.to_string().contains("missing.tech"),
+        "unexpected error: {magic_err}"
+    );
+
+    // 2) Missing tool binary stays fatal.
+    let missing_err = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: at.join("no_such_klayout"),
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_missing_tool"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect_err("missing KLayout binary must stay fatal");
+    assert!(
+        missing_err.to_string().contains("no_such_klayout"),
+        "unexpected error: {missing_err}"
+    );
+
+    // 3) KLayout exits non-zero -> deterministic fixed sentence + actual counts.
+    let failing = write_stub("fail.sh", "#!/bin/sh\necho boom >&2\nexit 1\n");
+    let c1 = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: failing.clone(),
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_fail_1"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect("exiting-1 generator degrades cleanly");
+    let c2 = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: failing,
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_fail_2"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect("second exiting-1 generator degrades cleanly");
+    assert_eq!(
+        c1.mirrored.comparison_error,
+        "KLayout exited unsuccessfully"
+    );
+    assert_eq!(c1.mirrored, c2.mirrored);
+    assert_eq!(c1.mirrored.layers.len(), 1);
+    assert_eq!(c1.mirrored.layers[0].across_middle, 2);
+    assert_eq!(c1.mirrored.layers[0].across_axis, 0);
+    assert!(c1.diagnostic.is_some());
+
+    // 4) KLayout exits 0 without writing output GDS -> fixed sentence.
+    let silent = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: noop.clone(),
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_silent"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect("generator writing nothing degrades cleanly");
+    assert_eq!(
+        silent.mirrored.comparison_error,
+        "KLayout wrote no output GDS"
+    );
+
+    // 5) KLayout writes invalid GDS -> fixed sentence.
+    let bad_out = write_stub(
+        "bad_out.sh",
+        "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in output=*) printf 'garbage' > \
+         \"${a#output=}\";; esac; done\n",
+    );
+    let invalid = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: bad_out,
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_invalid"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect("invalid generator output degrades cleanly");
+    assert_eq!(
+        invalid.mirrored.comparison_error,
+        "KLayout wrote an invalid fill GDS"
+    );
+
+    // 6) Axis-only mirrored fill refusal -> fixed sentence.
+    let mut boundary_spec = spec(vec![]);
+    boundary_spec.layers[0].boundaries.push(FillBoundary {
+        name: "well".to_string(),
+        gds: GdsLayer {
+            layer: 64,
+            datatype: 20,
+            ..Default::default()
+        }
+        .into(),
+        outside_nm: 100,
+        inside_nm: 100,
+        ..Default::default()
+    });
+    let boundary_pdk = Pdk {
+        name: "gf180mcuD".to_string(),
+        verification: pdk_rust_proto::ledare::Verification {
+            fill: boundary_spec.into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let refused_drawn = library(vec![structure(
+        "t",
+        vec![
+            square(34, 0, -5000, 0, 5000, 10_000),
+            square(64, 20, -2000, 1000, 0, 5000),
+            square(64, 20, 0, 1000, 2000, 5000),
+        ],
+    )])
+    .write()
+    .unwrap();
+    let refused = count_mirrored(
+        &refused_drawn,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &boundary_pdk,
+        &Tools {
+            klayout: noop.clone(),
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_refused"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect("mirrored fill refusal degrades cleanly");
+    assert_eq!(
+        refused.mirrored.comparison_error,
+        "the mirrored fill refused the layout for the axis-only run"
+    );
+
+    // 7) Output behind a directory without search permission stays fatal in
+    //    `count_mirrored` (`try_exists` keeps the EACCES error instead of
+    //    treating it as absent), while the real fill (`fill::fill`) keeps
+    //    `main`'s exact `"wrote nothing"` message.
+    let locked = at.join("locked_out");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("out.gds"), b"").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = write_stub(
+        "unreadable.sh",
+        &format!(
+            "#!/bin/sh\nln -s '{}' filled.gds\nexit 0\n",
+            locked.join("out.gds").display()
+        ),
+    );
+    let real_unreadable_workdir = at.join("work_real_unreadable");
+    let real_unreadable_result = fill(
+        &drawn_bytes,
+        "drawn.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: unreadable.clone(),
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: real_unreadable_workdir.clone(),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    );
+    let unreadable_result = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: unreadable,
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_unreadable"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    );
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        real_unreadable_result,
+        Err(Failure::Fill(FillError(format!(
+            "gf180mcuD's fill of t wrote nothing; see {}",
+            real_unreadable_workdir.join("0/band").display()
+        ))))
+    );
+    let unreadable_err =
+        unreadable_result.expect_err("unreadable output lookup must remain a fatal error");
+    assert!(
+        unreadable_err.to_string().contains("filled.gds"),
+        "unexpected error: {unreadable_err}"
+    );
+
+    // 8) Generator terminated by a signal (SIGTERM) stays fatal.
+    let signalled = write_stub("signalled.sh", "#!/bin/sh\nkill -TERM $$\n");
+    let sig_err = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: signalled,
+            magic: noop,
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_signalled"),
+            pdk_root: at,
+            runfiles: Vec::new(),
+        },
+    )
+    .expect_err("signalled generator must remain a fatal error");
+    assert!(
+        sig_err.to_string().contains("failed; see "),
+        "unexpected error: {sig_err}"
+    );
+}

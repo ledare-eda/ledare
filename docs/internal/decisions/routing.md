@@ -7685,8 +7685,8 @@ two nets over two channels whose contacts, as placed, mirror onto the same net's
 (the front end compares sets by net, without places), unless something else of
 it shows: a cell's pin without an image that it lists (`Expanded.unpaired`),
 from its sets or from a `pass_through`, a point that is its own image, or a
-`mirror_y` without `within` in a layout of one frame, which marks the drawing
-its own image top to bottom for the fill: in a layout of one frame alone, as no
+`mirror_y` without `within` in a layout of one frame, which asks for fill
+mirrored across the middle row (`Cell.top_to_bottom`): in one frame alone, as no
 statement speaks of several frames as a whole (one in a frame among several, or
 one with `within` beside one that marks the fill, marks nothing itself, and is
 refused). A statement that compares no point, as a variant's `when` may leave
@@ -9829,8 +9829,8 @@ diagram.py's functions ran them (proposals/done/layout_in_rust.md, step 8c):
    which its errors name), whose rows of cells place each cell as an instance of
    the layout's cell; fails where they differ from step 2's; states the
    expansion's edges, pins and statements, lowers the graph once, running the
-   lowering's program, which it finds in its runfiles (draw/lowering.rs), marks
-   the cell as its own image top to bottom where the expansion says so
+   lowering's program, which it finds in its runfiles (draw/lowering.rs), copies
+   the expansion's fill-mirroring flag onto the cell where the expansion says so
    (`Expanded.top_to_bottom`), and finishes the layout, a run that draws afresh
    and writes nothing of a layout that a step refuses; then it writes what every
    layout action writes (draw/finishing_files.rs): the cells, the Drawing, the

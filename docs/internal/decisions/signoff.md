@@ -7179,6 +7179,63 @@ counts in the Spec line (the fill isn't the spec's); the counts by layout alone
 layout that places no block, or whose blocks' fill gave nothing up, would carry
 a line that says nothing).
 
+**A layout whose top cell's fill is mirrored across its drawn box's middle row
+has an ungraded `Note` line of Rules after "Fill under the parent's metal",
+"Fill mirrored across the middle": `Note` where the top cell's fill is mirrored
+across the middle (left out of the Rules heading's counts), and Unlisted where
+it isn't.** A separate counting action (`LedareFillMirrored`,
+`<layout>_fill_mirrored.binpb`; layout_library.md, "`Cell.top_to_bottom` asks
+for fill mirrored across the drawn box's middle row ...") compares the top
+cell's own fill polygons (excluding placed children's fill) against mirroring
+across the axis alone, leaving `LedareFill` and the filled GDS untouched. When
+the comparison's generator starts and exits with a non-zero exit code (not
+killed by a signal), genuinely writes no output GDS (`try_exists` returning
+`Ok(false)`), or writes an invalid fill GDS, or the axis-only mirrored fill
+refuses the layout, `LedareFillMirrored` still exits 0 and records the top
+cell's actual counts beside a fixed, deterministic `comparison_error` sentence
+(printing tool logs and any workdir cleanup error to stderr, with no paths,
+timestamps, PIDs or log text in the record), so neither `LedareSignoff` nor
+`<block>_<pdk>_drc` (which reads `SignoffReport` in its runfiles) is blocked by
+a comparison failure; setup, missing-tool, signalled-tool, unreadable-output,
+input, tech-file and I/O faults stay fatal and can still block a flagged
+layout's DRC test through its report (while leaving the filled GDS untouched).
+The sign-off report action copies the counts (and any `comparison_error`) into
+`SignoffReport.mirrored_fill` only when `across_middle` is true (so unflagged
+layouts' sign-off reports keep identical bytes), and `fill_mirrored_line`
+(ledare/signoff/table/fill.rs, `Family::FILL_MIRRORED`, key `"fill_mirrored"`)
+formats the top cell's own totals and every fill layer where either run placed
+squares — for example
+`"72 squares of the top cell's own fill mirrored across the middle, against 78 across the axis alone: 44 on m4 (against 46) and 28 on m5 (against 32)"`,
+`"0 squares of the top cell's own fill mirrored across the middle, against 0 across the axis alone"`
+when both runs place none, or
+`"the top cell's own fill mirrored across the middle: 72 squares; the count with the fill mirrored across its axis alone couldn't be made: <why>"`
+when the comparison run failed — so a reviewer sees immediately if the flag
+wiped out the top cell's fill (as on the OTA on `sky130A`, 0 against 18) or if
+the comparison count failed. Because the line judges no rule or threshold,
+rating it `OK` ("no issue found") and counting it in the Rules pass tally would
+make a wiped-out fill look like a passed rule; therefore `Rating::NOTE`
+(`signoff_table.proto`, rendered as `"Note"` in the markdown table and in muted
+`.rate.quiet` ink in the sign-off view, with a conditional `NOTE_INTRO`
+paragraph in Markdown and a Rust-rendered Legend entry in `html.rs` emitted only
+when `model.has_notes` is true so unflagged HTML pages stay byte-identical)
+models ungraded observations that `heading::summary` leaves out of
+`Part.summary` and `Part.counts`. The neighbouring line "Fill under the parent's
+metal" (`fill_removed_line`) predates `Rating::NOTE` and remains `OK` per its
+own decision above; moving it to `Note` is a separate choice. *Rejected:* rating
+"Fill mirrored across the middle" `OK` (turns a 0-against-18 measurement into a
+passed rule and inflates the Rules `OK` tally); adding a separate `Notes` part /
+`Basis` (splits a layout fill note away from the Rules fill context and requires
+every table consumer to learn a third `Basis`); omitting flagged layouts where
+both runs place 0 squares (the reviewer couldn't tell that the top cell had
+`across_middle` set); omitting the top-cell-only qualifier (a flagged parent
+with 0 own squares can still hold many squares in its placed children, and an
+unflagged parent with a flagged child has no line); listing only layers where
+the two counts differ (hides unchanged fill layers that confirm fill survived);
+making comparison-run failures fatal in `LedareFillMirrored` (blocks
+`LedareSignoff` and `<block>_<pdk>_drc`, violating the rule that a measurement
+must never block a check); embedding a live `x-if="hasNotes"` template and JS
+flag in every sign-off HTML page (changes unflagged pages' bytes).
+
 ## The tap distance
 
 **The tap distance is the furthest point's: each point of a transistor's

@@ -65,12 +65,13 @@ message Expanded {
   // (`expand_freeing`), its own mode, which no build takes; unset where
   // none was, as a build's expansion.
   Freed freed = 7;
-  // Whether the drawing is its own image top to bottom as a whole, which
-  // the caller sets on the drawn cell (`Cell.top_to_bottom`) once the graph
-  // is lowered, so that the block's fill is mirrored across its middle row
-  // too (ledare/layout/fill/fill.py): where the layout is one frame, one of
-  // whose symmetry statements is a `mirror_y` without `within`
-  // (decisions/layout_library.md, "A block carries its own fill, ...").
+  // Whether the layout asks for its fill to be mirrored across the drawn box's
+  // middle row as well as across its axis, copied to `Cell.top_to_bottom` once
+  // the graph is lowered (ledare/layout/fill/fill.rs, mirrored.rs): set where
+  // a stick diagram of one frame has a `mirror_y` without `within`, or where a
+  // procedural script calls `top_to_bottom()`. Suits a drawing that is its own
+  // image top to bottom or by a half turn; nothing checks the drawing against
+  // it (decisions/layout_library.md, "A block carries its own fill, ...").
   bool top_to_bottom = 8;
   // The layers that the cell left open for what placed it, which the
   // caller stated as a statement that went (decisions/layout_library.md,

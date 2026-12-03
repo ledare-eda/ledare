@@ -18,10 +18,13 @@ use buffa::{DecodeOptions, Message};
 use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::{Device, Package};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
 use fill_removed_rust_proto::ledare::fill::{FillRemoved, PathStep};
 use model_bins_rust_proto::ledare::ModelBins;
 use pdk_rust_proto::ledare::Pdk;
-use report_rust_proto::ledare::{RemovedFill, RemovedLayer, SignoffError, SignoffReport};
+use report_rust_proto::ledare::{
+    MirroredFill, MirroredFillLayer, RemovedFill, RemovedLayer, SignoffError, SignoffReport,
+};
 use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_cells::{Cells, Failure, python};
 use signoff_hazards::Answer;
@@ -121,6 +124,33 @@ pub fn with_removed_fill(report: &mut SignoffReport, removed: &[u8]) -> Result<(
             ..Default::default()
         });
     }
+    Ok(())
+}
+
+/// `report` with the layout's mirrored-across-middle fill counts from
+/// `mirrored` (ledare/layout/fill/fill_mirrored.proto), where `across_middle`
+/// is true (`SignoffReport.mirrored_fill`); leaves `report.mirrored_fill`
+/// empty where `across_middle` is false; refuses bytes that don't decode as
+/// `FillMirrored`.
+pub fn with_mirrored_fill(report: &mut SignoffReport, mirrored: &[u8]) -> Result<(), Raised> {
+    let found: FillMirrored = decoded(mirrored, "ledare.fill.FillMirrored")?;
+    if !found.across_middle {
+        return Ok(());
+    }
+    report.mirrored_fill.push(MirroredFill {
+        layers: found
+            .layers
+            .iter()
+            .map(|l| MirroredFillLayer {
+                layer: l.layer.clone(),
+                across_middle: l.across_middle,
+                across_axis: l.across_axis,
+                ..Default::default()
+            })
+            .collect(),
+        comparison_error: found.comparison_error,
+        ..Default::default()
+    });
     Ok(())
 }
 

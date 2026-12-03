@@ -85,10 +85,10 @@ fn render_rich(rich: &RichText) -> Markup {
 const NOT_LISTED_WORDS: &str = "What is the chip's (pads, ESD, I/O latch-up, the seal ring, fill and density, die corners), and checks the PDK can't support in what the block has.";
 
 /// Renders the page's concise legend definition list (only what explains the
-/// page's marks and words: ratings, Share, strip marks in live, `≈` when any
-/// line carries it, and own transients when any line holds transients to the
-/// block's own figure).
-fn legend_dl(static_flags: Option<(bool, bool)>) -> Markup {
+/// page's marks and words: ratings, Share, strip marks in live, `Note` when
+/// any line carries `Rating::NOTE`, `≈` when any line carries it, and own
+/// transients when any line holds transients to the block's own figure).
+fn legend_dl(static_flags: Option<(bool, bool)>, has_notes: bool) -> Markup {
     html! {
         dl.legend-dl {
             div.legend-item {
@@ -127,6 +127,12 @@ fn legend_dl(static_flags: Option<(bool, bool)>) -> Markup {
                             span x-text="ls.description" {}
                         }
                     }
+                }
+            }
+            @if has_notes {
+                div.legend-item {
+                    dt { span.rate.quiet { "Note" } }
+                    dd { "an ungraded observation (not a pass or failure), left out of the heading's counts." }
                 }
             }
             @match static_flags {
@@ -184,7 +190,7 @@ pub fn fallback(model: &PageModel) -> Markup {
                     }
                     span.title { "Legend" }
                 }
-                (legend_dl(Some((model.has_estimates, model.has_own_transients))))
+                (legend_dl(Some((model.has_estimates, model.has_own_transients)), model.has_notes))
             }
             div.frame.tframe {
                 table.lines.static-lines {
@@ -297,6 +303,10 @@ fn fallback_folded_member(member: &FoldedDeckLine) -> Markup {
 /// Root once Alpine is available.
 #[must_use]
 pub fn live() -> Markup {
+    live_with_notes(false)
+}
+
+fn live_with_notes(has_notes: bool) -> Markup {
     html! {
         template.live {
             div.signoff tabindex="0" x-bind:aria-label="label" x-data="$el.ledareSignoffView()"
@@ -349,7 +359,7 @@ pub fn live() -> Markup {
                         div.lpad {
                             template x-if="legendOpen" {
                                 div.legend-box.inspector tabindex="-1" role="region" aria-label="Legend" {
-                                    (legend_dl(None))
+                                    (legend_dl(None, has_notes))
                                 }
                             }
                         }
@@ -1194,7 +1204,7 @@ pub fn fragment(model: &PageModel, id: &str, options: &Options) -> String {
     let script = SCRIPT.trim();
     let shadow_body = html! {
         (fallback(model))
-        (live())
+        (live_with_notes(model.has_notes))
     };
     let light_extra = options.layout.as_deref().map(|layout| {
         html! {

@@ -26,6 +26,7 @@ use std::process::Command;
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Library as Cells, Placement, cell};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, Package, SymmetryPair, intent, module};
+use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
 use fill_removed_rust_proto::ledare::fill::FillRemoved;
 use gds::{Boundary, Element, ElementKind, Library, Point, Property, Reference, Structure};
 use pdk_rust_proto::ledare::Pdk;
@@ -333,6 +334,218 @@ pub fn filled_with(
     )
     .expect("what the fill removed decodes");
     Ok((library, removed))
+}
+
+/// Which generator tools `filled_and_counted` passes to `fill_mirrored_program`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountTools {
+    /// The real PDK generators.
+    Real,
+    /// Nonexistent binary paths (must remain a fatal error).
+    Missing,
+    /// An executable stub that prints a diagnostic to stderr and exits 1 (must
+    /// degrade cleanly with a deterministic `comparison_error`).
+    ExitingFail,
+    /// An executable stub that exits 0 without writing `filled.gds` (must
+    /// degrade cleanly with the "wrote no output GDS" sentence).
+    AbsentOutput,
+    /// An executable stub that points `filled.gds` into a directory without
+    /// search permission and exits 0 (lookup via `try_exists` fails with
+    /// `EACCES` and must remain a fatal error).
+    UnreadableOutput,
+    /// An executable stub that terminates itself with `SIGTERM` (must remain
+    /// a fatal error so interrupted comparisons cannot be cached as degraded).
+    Signalled,
+    /// An executable stub that leaves an unremovable subdirectory inside its
+    /// workdir, prints a diagnostic, and exits 1 (must still exit 0 with the
+    /// degraded record while reporting the workdir cleanup error on stderr).
+    ExitingFailUnremovable,
+    /// Same as [`Self::ExitingFailUnremovable`], with `fill_mirrored_program`'s
+    /// stderr connected to a closed pipe (broken pipe): best-effort stderr
+    /// writes must never panic or turn exit 0 into 101.
+    ExitingFailUnremovableBrokenPipe,
+}
+
+/// Output of `fill_mirrored_program` when it exits 0: decoded message, raw
+/// serialized bytes (for determinism checks), and captured stderr diagnostics.
+#[derive(Debug, Clone)]
+pub struct CountOutput {
+    pub record: FillMirrored,
+    pub raw: Vec<u8>,
+    pub stderr: String,
+}
+
+/// `drawn` filled as `filled_with` fills it, plus the separate counting action
+/// (`fill_mirrored_program`) writing `FillMirrored` (fill_mirrored.proto).
+///
+/// # Errors
+///
+/// What `fill_program` or `fill_mirrored_program` wrote to stderr on failure.
+pub fn filled_all(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+) -> Result<(Library, FillRemoved, FillMirrored), String> {
+    let (library, removed, mirrored) = filled_and_counted(drawn, top, planned, CountTools::Real)?;
+    Ok((library, removed, mirrored?.record))
+}
+
+/// Like [`filled_all`], returning the separate counting action's outcome so a
+/// test can inject missing or exiting-fail generator tools into
+/// `fill_mirrored_program` alone and verify that `fill_program` still writes
+/// the filled GDS.
+///
+/// # Errors
+///
+/// What `fill_program` wrote to stderr on failure.
+pub fn filled_and_counted(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+    count_tools: CountTools,
+) -> Result<(Library, FillRemoved, Result<CountOutput, String>), String> {
+    let at = directory();
+    let (cells, package) = stated(drawn, top, planned);
+    std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
+    std::fs::write(at.join("cells.binpb"), cells.encode_to_vec()).expect("the cells");
+    std::fs::write(at.join("circuit.binpb"), package.encode_to_vec()).expect("the circuit");
+    let done = Command::new(runfile("FILL_PROGRAM"))
+        .arg(format!("--drawn={}", at.join("drawn.gds").display()))
+        .arg(format!("--cells={}", at.join("cells.binpb").display()))
+        .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
+        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
+        .arg(format!("--magic={}", runfile("MAGIC").display()))
+        .arg(format!("--gds={}", at.join("out.gds").display()))
+        .arg(format!("--removed={}", at.join("removed.binpb").display()))
+        .output()
+        .expect("the fill's program runs");
+    if !done.status.success() {
+        return Err(String::from_utf8_lossy(&done.stderr).into_owned());
+    }
+    let bytes = std::fs::read(at.join("out.gds")).expect("the filled GDS");
+    let library = gds::read(&bytes).expect("the filled GDS reads");
+    assert_eq!(
+        gdstk_held::real(library.units.metres_per_database_unit),
+        1e-9,
+        "the filled GDS is of 1 nm"
+    );
+    let removed = FillRemoved::decode_from_slice(
+        &std::fs::read(at.join("removed.binpb")).expect("what the fill removed"),
+    )
+    .expect("what the fill removed decodes");
+    use std::os::unix::fs::PermissionsExt;
+    let write_stub = |name: &str, body: &str| -> PathBuf {
+        let stub = at.join(name);
+        std::fs::write(&stub, body).expect("write stub tool");
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod stub tool");
+        stub
+    };
+    let mut locked_dir: Option<PathBuf> = None;
+    let mut custom_tmpdir: Option<PathBuf> = None;
+    let (klayout, magic) = match count_tools {
+        CountTools::Real => (runfile("KLAYOUT"), runfile("MAGIC")),
+        CountTools::Missing => (at.join("no-such-klayout"), at.join("no-such-magic")),
+        CountTools::ExitingFail => {
+            let stub = write_stub(
+                "fail_tool.sh",
+                "#!/bin/sh\necho 'injected generator failure' >&2\nexit 1\n",
+            );
+            (stub.clone(), stub)
+        }
+        CountTools::AbsentOutput => {
+            let stub = write_stub("absent_tool.sh", "#!/bin/sh\nexit 0\n");
+            (stub.clone(), stub)
+        }
+        CountTools::UnreadableOutput => {
+            let locked = at.join("locked");
+            std::fs::create_dir_all(&locked).expect("make locked dir");
+            std::fs::write(locked.join("out.gds"), b"").expect("write target");
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+                .expect("lock dir");
+            let target = locked.join("out.gds");
+            let stub = write_stub(
+                "unreadable_tool.sh",
+                &format!(
+                    "#!/bin/sh\nln -s '{}' filled.gds\nexit 0\n",
+                    target.display()
+                ),
+            );
+            locked_dir = Some(locked);
+            (stub.clone(), stub)
+        }
+        CountTools::Signalled => {
+            let stub = write_stub("signalled_tool.sh", "#!/bin/sh\nkill -TERM $$\n");
+            (stub.clone(), stub)
+        }
+        CountTools::ExitingFailUnremovable | CountTools::ExitingFailUnremovableBrokenPipe => {
+            let scratch_tmp = at.join("tmp");
+            std::fs::create_dir_all(&scratch_tmp).expect("make scratch tmpdir");
+            custom_tmpdir = Some(scratch_tmp);
+            let stub = write_stub(
+                "unremovable_tool.sh",
+                "#!/bin/sh\nmkdir -p stuck\ntouch stuck/file\nchmod 000 stuck\necho 'injected generator failure' >&2\nexit 1\n",
+            );
+            (stub.clone(), stub)
+        }
+    };
+    let mut cmd = Command::new(runfile("FILL_MIRRORED_PROGRAM"));
+    cmd.arg(format!("--drawn={}", at.join("drawn.gds").display()))
+        .arg(format!("--filled={}", at.join("out.gds").display()))
+        .arg(format!("--cells={}", at.join("cells.binpb").display()))
+        .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
+        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!("--klayout={}", klayout.display()))
+        .arg(format!("--magic={}", magic.display()))
+        .arg(format!(
+            "--mirrored={}",
+            at.join("mirrored.binpb").display()
+        ));
+    if let Some(dir) = &custom_tmpdir {
+        cmd.env("TMPDIR", dir);
+    }
+    let count_done = if count_tools == CountTools::ExitingFailUnremovableBrokenPipe {
+        let (rx, tx) = std::io::pipe().expect("pipe for broken stderr");
+        drop(rx);
+        cmd.stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::from(tx))
+            .spawn()
+            .expect("the mirrored-fill count program spawns")
+            .wait_with_output()
+            .expect("the mirrored-fill count program finishes")
+    } else {
+        cmd.output().expect("the mirrored-fill count program runs")
+    };
+    if let Some(locked) = locked_dir {
+        let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700));
+    }
+    if let Some(dir) = custom_tmpdir {
+        // Restore permissions recursively so TEST_TMPDIR cleanup succeeds.
+        let mut stack = vec![dir];
+        while let Some(d) = stack.pop() {
+            let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+            for entry in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    stack.push(p);
+                }
+            }
+        }
+    }
+    let stderr = String::from_utf8_lossy(&count_done.stderr).into_owned();
+    let mirrored = if count_done.status.success() {
+        let raw = std::fs::read(at.join("mirrored.binpb")).expect("mirrored fill counts");
+        let record = FillMirrored::decode_from_slice(&raw).expect("mirrored fill counts decode");
+        Ok(CountOutput {
+            record,
+            raw,
+            stderr,
+        })
+    } else {
+        Err(stderr)
+    };
+    Ok((library, removed, mirrored))
 }
 
 /// The cell of `library` named `name` exactly, the one of that name.

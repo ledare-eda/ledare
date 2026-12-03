@@ -119,9 +119,13 @@ message Geometry {
   // its own fill, ...").
   reserved 15;
   reserved "open_layers";
-  // Whether the block's drawing is its own image top to bottom, as its
-  // picture declares as a whole (mirror_y without `within` or `frame`):
-  // its fill is too (ledare/layout/fill/fill.py).
+  // Whether the layout asks for its fill to be mirrored across the drawn box's
+  // middle row as well as across its axis (`ledare/layout/fill/fill.rs`,
+  // `mirrored.rs`), set by a one-frame stick diagram's `mirror_y` without
+  // `within` or a script's `top_to_bottom()`: mirrored across both x = 0 and
+  // the middle row inside the symmetric band `[-half, +half]`, and across the
+  // middle row alone beyond it. Suits a drawing that is its own image top to
+  // bottom or by a half turn; nothing checks the drawing against it.
   bool top_to_bottom = 16;
   // The rows' tap rows, each as the rows finally stand: the source's
   // distance to its taps' check rebuilds a tap of the rows as they draw it,

@@ -5,8 +5,8 @@
 
 MA's and MB's rows mirrored about the ground rail; the columns of vss and
 outp, each held within the rows that it crosses, as the diagram writes them
-between the rows' ends; the drawing its own image top to bottom, as the
-diagram's `mirror_y` marks it; and the gaps that the diagram's `mirror_y`
+between the rows' ends; fill mirrored across the middle row, as the
+diagram's `mirror_y` asks for it; and the gaps that the diagram's `mirror_y`
 keeps each other's images held alike, as Stick's expansion holds them, a to
 b with c to d and b to ground with ground to c. The comparison holds the
 statements, the withins and the mark to the diagram's; the tracks' wires to

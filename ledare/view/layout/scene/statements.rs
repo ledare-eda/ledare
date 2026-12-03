@@ -575,10 +575,12 @@ pub(super) fn build(
             id: "top-to-bottom".to_owned(),
             kind: "top_to_bottom".to_owned(),
             badge: "SYM".to_owned(),
-            title: "top_to_bottom symmetry".to_owned(),
+            title: "top_to_bottom fill mirroring".to_owned(),
             source: String::new(),
             why: String::new(),
-            detail: "Whole-cell mirror_y symmetry; dummy fill is mirrored across the middle row."
+            detail: "Asks for dummy fill mirrored across the drawn box's middle row (across both \
+                     x = 0 and the middle row inside the symmetric band, and across the middle \
+                     row alone beyond it; no check on the drawn geometry)."
                 .to_owned(),
             nets: Vec::new(),
             devices: Vec::new(),
