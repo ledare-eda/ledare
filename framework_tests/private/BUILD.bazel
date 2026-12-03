@@ -4140,6 +4140,9 @@ py_test(
         ":python_baselines",
         ":python_baselines_py_pb2",
         "//ledare/signoff:local_pool",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff:shared_readings",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
     ],
 )
 

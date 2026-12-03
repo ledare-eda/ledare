@@ -636,21 +636,58 @@ impl PoolPart {
     }
 }
 
+/// The position of the reading whose values `readings`' `index`th holds,
+/// of a repeated field of a file's readings, as every decoder reads it:
+/// its own, where it holds its own, or, where it shares an earlier
+/// reading's (readings.proto's `Reading.same_as`), as a later logical
+/// entry of a pool's group shares its own's, the position that it names,
+/// of a reading that holds its own. A ValueError where it names no earlier
+/// reading, or one that names another in turn, which no readings action
+/// writes.
+pub fn holder(readings: &[Reading], index: usize) -> Result<usize, Raised> {
+    let Some(Measured::SameAs(position)) = &readings[index].measured else {
+        return Ok(index);
+    };
+    let position = *position;
+    let at = usize::try_from(position).unwrap_or(usize::MAX);
+    match readings.get(at) {
+        Some(found) if at < index && !matches!(found.measured, Some(Measured::SameAs(_))) => Ok(at),
+        _ => Err(Raised::new(
+            Class::ValueError,
+            format!(
+                "reading {index} of the readings is the same as reading {position}, which isn't \
+                 an earlier reading of values"
+            ),
+        )),
+    }
+}
+
+/// The reading whose values `readings`' `index`th holds (`holder`).
+pub fn holding(readings: &[Reading], index: usize) -> Result<&Reading, Raised> {
+    holder(readings, index).map(|at| &readings[at])
+}
+
 /// `readings`, a file's voltages' or currents', as `PoolPart` keeps them,
-/// their periods' waveforms left in the file's message.
+/// their periods' waveforms left in the file's message, a reading that
+/// shares an earlier one's values given them (`holding`), so that a check
+/// reads every logical entry of a pool as it did before they shared; one
+/// that names none, a ValueError where the check reads it.
 fn part_readings(readings: &[Reading]) -> Vec<PartReading> {
     readings
         .iter()
-        .map(|reading| PartReading {
+        .enumerate()
+        .map(|(index, reading)| PartReading {
             state: reading.state.clone(),
             condition: reading.condition.clone(),
-            measured: match &reading.measured {
-                Some(Measured::Held(held)) => PartMeasured::Held(Voltages::of(held)),
-                Some(Measured::Cycled(cycled)) => PartMeasured::Cycled {
+            measured: match holding(readings, index).map(|found| &found.measured) {
+                Err(raised) => PartMeasured::Held(Err(raised)),
+                Ok(Some(Measured::Held(held))) => PartMeasured::Held(Voltages::of(held)),
+                Ok(Some(Measured::Cycled(cycled))) => PartMeasured::Cycled {
                     times: cycled.times.clone(),
                     devices: cycled.devices.iter().map(|d| d.name.clone()).collect(),
                 },
-                None => PartMeasured::Unset,
+                Ok(Some(Measured::SameAs(_))) => unreachable!("`holding` gives values"),
+                Ok(None) => PartMeasured::Unset,
             },
         })
         .collect()
@@ -659,7 +696,8 @@ fn part_readings(readings: &[Reading]) -> Vec<PartReading> {
 /// The waveforms of the `device`th device of `found`'s `reading`th
 /// reading of its voltages, a period's, by terminal, a later terminal of a
 /// name in an earlier one's place: the waveforms that `PoolPart::of` leaves
-/// in it.
+/// in it, of the reading whose values it shares where it shares one's
+/// (`holding`).
 pub fn device(found: &PoolReadings, reading: usize, device: usize) -> Dict<String, Vec<f64>> {
     cycled_device(&found.voltages, reading, device)
 }
@@ -674,8 +712,8 @@ pub fn current_device(
 }
 
 fn cycled_device(readings: &[Reading], reading: usize, device: usize) -> Dict<String, Vec<f64>> {
-    match &readings[reading].measured {
-        Some(Measured::Cycled(cycled)) => terminals(cycled.devices[device].clone()),
+    match holding(readings, reading).map(|found| &found.measured) {
+        Ok(Some(Measured::Cycled(cycled))) => terminals(cycled.devices[device].clone()),
         _ => Dict::new(),
     }
 }

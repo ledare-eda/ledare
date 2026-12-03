@@ -14,10 +14,13 @@ held to the check's own limits (`conditions`); the spec's block under test
 (`dut`); each DC state's and activity's currents (`currents`) or voltages
 (`voltages`), as the readings' program reads them of the pool
 (ledare/signoff/measure/pool_readings.rs); and the children of the electromigration check's
-parent (`children`). How each message part is written from the Python
-values is here too (`held`, `cycled`, `currents_part`, `voltages_part`), so
-that a file and an in-process reading are one encoding. It holds no spec
-and no bench, which the check's program then needn't load to read them."""
+parent (`children`). A file's reading that shares an earlier one's values
+(readings.proto's `Reading.same_as`), as a later logical entry of a pool's
+group does, is read as that one's (signoff/shared_readings.py's
+`holding`). How each message part is written from the Python values is here
+too (`held`, `cycled`, `currents_part`, `voltages_part`), so that a file and
+an in-process reading are one encoding. It holds no spec and no bench,
+which the check's program then needn't load to read them."""
 
 from __future__ import annotations
 
@@ -37,6 +40,7 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.shared_readings import holding
 from ledare.spec.conditions import Condition
 
 # What binding the pool's benches to its results, or reading them, may
@@ -417,14 +421,16 @@ class Readings:
         as `prepared` gives them. Raises ElectromigrationError where it
         raised."""
         found: dict[At, Measured] = {}
-        for reading in self._pool_part().currents:
+        readings = self._pool_part().currents
+        for index, reading in enumerate(readings):
             at = At(reading.state, reading.condition)
-            if reading.HasField("cycled"):
+            values = holding(readings, index)
+            if values.HasField("cycled"):
                 found[at] = Waveforms(
-                    _array(reading.cycled.times), _cycled_values(reading.cycled)
+                    _array(values.cycled.times), _cycled_values(values.cycled)
                 )
             else:
-                found[at] = _held_values(reading.held)
+                found[at] = _held_values(values.held)
         return found
 
     def voltages(self) -> VoltageReadings:
@@ -433,12 +439,14 @@ class Readings:
         ElectromigrationError where it raised."""
         states: dict[At, Voltages] = {}
         periods: dict[At, VoltageWaveforms] = {}
-        for reading in self._pool_part().voltages:
+        readings = self._pool_part().voltages
+        for index, reading in enumerate(readings):
             at = At(reading.state, reading.condition)
-            if reading.HasField("cycled"):
+            values = holding(readings, index)
+            if values.HasField("cycled"):
                 periods[at] = VoltageWaveforms(
-                    _array(reading.cycled.times), _cycled_values(reading.cycled)
+                    _array(values.cycled.times), _cycled_values(values.cycled)
                 )
             else:
-                states[at] = _held_values(reading.held)
+                states[at] = _held_values(values.held)
         return VoltageReadings(states, periods)

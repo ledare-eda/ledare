@@ -36,7 +36,7 @@ message ExecutionLog {
   // Sorted pool labels queried and built by the invocation.
   repeated string queried_pools = 2;
   // Every `LedareSimulate` action logged by the build, preserving multiplicity
-  // (sorted by `(request_path, target_label, cache_hit)`).
+  // (sorted by `(request_path, target_label, cache_hit, spawn_digest)`).
   repeated SimulateAction simulate_actions = 3;
 }
 
@@ -53,6 +53,12 @@ message SimulateAction {
   // another spawn of the same key in flight (its `runner` "deduplicated"),
   // rather than executing the solver kernel.
   bool cache_hit = 3;
+  // Spawn action digest identifying the exact action key for the execute-once
+  // check: Bazel's `SpawnExec.digest.hash` when logged, or a SHA-256 derived
+  // from the spawn's arguments (including mapped `--output`), environment and
+  // inputs when Bazel omits `digest` (e.g. a local build with no disk/remote
+  // cache).
+  string spawn_digest = 4;
 }
 
 message Pool {

@@ -251,11 +251,16 @@ pub fn check_read_back(
 
 /// The analyses of each session of `invocation`'s last stage, of its result
 /// in `results`, read once and held to its read-back of the stress before
-/// anything decodes it (`session_analyses`, preparation.py's `data_of`).
+/// anything decodes it (`session_analyses`, preparation.py's `data_of`),
+/// what fails the read-back naming the measurement `name`, as its catalog
+/// names it in words (`Measurement::named`): a pool of a check of a layout
+/// names a stored entry by its own logical entry, `bench/<n>`, whatever its
+/// invocation's id.
 pub fn data_of(
     invocation: &PreparedInvocation,
     results: &mut Results,
     cells: &Cells,
+    name: &str,
 ) -> Result<Vec<Vec<Analysis>>, Fault> {
     let mut sessions = Vec::with_capacity(invocation.sessions.len());
     for session in &invocation.sessions {
@@ -263,13 +268,11 @@ pub fn data_of(
         // back as its own error, kept as the check raised it.
         let mut held: Option<Fault> = None;
         let found = session_analyses(results, session, |result| {
-            check_read_back(session, &invocation.stressed, result, cells, &invocation.id).map_err(
-                |fault| {
-                    let raised = Raised::new(Class::RuntimeError, fault.to_string());
-                    held = Some(fault);
-                    raised
-                },
-            )
+            check_read_back(session, &invocation.stressed, result, cells, name).map_err(|fault| {
+                let raised = Raised::new(Class::RuntimeError, fault.to_string());
+                held = Some(fault);
+                raised
+            })
         });
         match found {
             Ok(analyses) => sessions.push(analyses),
@@ -360,6 +363,13 @@ pub enum Next {
 pub trait Measurement {
     /// The ids of its measurements, in the order in which it plans them.
     fn ids(&self) -> Vec<String>;
+
+    /// The name by which words name the measurement `id`: its id, unless
+    /// the catalog names it otherwise, as a pool of a check of a layout
+    /// names a stored entry by its own logical entry's id.
+    fn named(&self, id: &str) -> String {
+        id.to_string()
+    }
 
     /// How many stages the measurement `id` may take.
     fn max_stages(&self, id: &str) -> u32;
@@ -456,7 +466,8 @@ pub fn plan_stage(
         let most = catalog.max_stages(id);
         if most > stages {
             return Err(value_error(format!(
-                "{id} requires {most} stages; BUILD allocates {stages}"
+                "{} requires {most} stages; BUILD allocates {stages}",
+                catalog.named(id)
             )));
         }
     }
@@ -514,7 +525,7 @@ pub fn plan_stage(
             }
             Some(&found) => {
                 let mut invocation = found.clone();
-                let sessions = data_of(&invocation, results, cells)?;
+                let sessions = data_of(&invocation, results, cells, &catalog.named(id))?;
                 let state = invocation.state.as_option().cloned().unwrap_or_default();
                 match catalog.advance(id, &state, sessions)? {
                     Next::Done { state } => {
@@ -527,7 +538,8 @@ pub fn plan_stage(
                         let most = catalog.max_stages(id);
                         if invocation.stages >= most {
                             return Err(value_error(format!(
-                                "{id} exceeded its {most} stage budget"
+                                "{} exceeded its {most} stage budget",
+                                catalog.named(id)
                             )));
                         }
                         invocation.stages += 1;
@@ -540,7 +552,8 @@ pub fn plan_stage(
         };
         if simulations.is_empty() {
             return Err(value_error(format!(
-                "{id}: a measurement step must request simulations"
+                "{}: a measurement step must request simulations",
+                catalog.named(id)
             )));
         }
         for simulation in &simulations {

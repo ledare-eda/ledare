@@ -24,6 +24,20 @@ pub use crate::stage_testing::{
 };
 use crate::testing::{fed, mirror};
 
+/// gf180mcuD's descriptor without the passive corners `missing` beside its
+/// MOSFET corner "tt", as a PDK that lacks them.
+pub fn gf180_without(missing: &[&str]) -> pdk_rust_proto::ledare::Pdk {
+    let mut pdk = gf180();
+    for corner in &mut pdk.simulation.get_or_insert_default().corners {
+        if corner.name == "tt" {
+            corner
+                .passive_corners
+                .retain(|found| !missing.contains(&found.name.as_str()));
+        }
+    }
+    pdk
+}
+
 /// gf180mcuD's answers file of the pool's programs, its electromigration
 /// limits filled from Ledare's estimates.
 pub fn answers() -> DescriptorAnswers {

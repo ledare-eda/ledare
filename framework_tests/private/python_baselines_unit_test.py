@@ -19,11 +19,14 @@ import hashlib
 import os
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from pathlib import Path
 
 from framework_tests.private import python_baselines, python_baselines_pb2
-from ledare.signoff import local_pool
+from ledare.signoff import local_pool, shared_readings
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.signoff.readings_pb2 import PoolReadings
 
 _RECORDING = ""
 # The pools that the BUILD tests, each `<block>|<pdk>`.
@@ -222,6 +225,97 @@ class OfActionsTest(unittest.TestCase):
                 ("cdac_gf180mcuD_voltages_readings.binpb", paths[4]),
                 ("ota_gf180mcuD_voltages.txt", paths[5]),
             ],
+        )
+
+
+# A reading's values of 8 MiB, which four later readings share.
+_VALUES = 1 << 20
+_SHARING = 4
+
+
+def _shared(first: PoolReadings.Reading, offset: int) -> list[PoolReadings.Reading]:
+    """`first`, at the position `offset` of its field, and four later
+    readings of its state that share its values."""
+    return [first] + [
+        PoolReadings.Reading(state=first.state, condition=f"tt, {k}", same_as=offset)
+        for k in range(_SHARING)
+    ]
+
+
+def _held(offset: int) -> list[PoolReadings.Reading]:
+    """A DC state's values, of one device, at the position `offset` of its
+    field, and four later readings that share them (`_shared`)."""
+    held = PoolReadings.Reading(state="rest", condition="tt")
+    held.held.devices.add(name="M1", terminals=["d"], values=[1.5])
+    return _shared(held, offset)
+
+
+def _period(offset: int) -> list[PoolReadings.Reading]:
+    """A period of one device whose terminal d holds 8 MiB of doubles, at
+    the position `offset` of its field, and four later readings that share
+    it (`_shared`)."""
+    period = PoolReadings.Reading(state="cycling", condition="tt")
+    period.cycled.times.append(0.0)
+    device = period.cycled.devices.add(name="M1")
+    device.terminals.add(name="d", values=[float(k) for k in range(_VALUES)])
+    return _shared(period, offset)
+
+
+class WholeTest(unittest.TestCase):
+    """A readings file whose readings share values is hashed whole, as the
+    decoders give it, and streamed: what the comparison holds is no more
+    than a record's slices of the mapped file, whatever the readings that
+    share it, of a pool check's file and of the hot carrier check's, whose
+    pool's part is counted before it is hashed."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR"))
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_shared_readings_are_hashed_whole_in_a_records_memory(self) -> None:
+        for of, message in (
+            ("voltages", PoolReadings(read=True)),
+            ("hot_carriers", HotCarriersReadings(pool=PoolReadings(read=True))),
+        ):
+            with self.subTest(of=of):
+                if isinstance(message, HotCarriersReadings):
+                    message.pool.currents.extend(_held(0))
+                    message.channels.extend(_period(0))
+                else:
+                    # The period after the DC state's, as the voltages hold
+                    # them, its position past them.
+                    message.voltages.extend(_held(0) + _period(1 + _SHARING))
+                path = self.root / f"{of}.binpb"
+                path.write_bytes(message.SerializeToString(deterministic=True))
+                whole = shared_readings.resolved(message).SerializeToString(
+                    deterministic=True
+                )
+                expected = (hashlib.sha256(whole).hexdigest(), len(whole))
+                # Of 8 MiB, shared four times: 40 MiB whole.
+                self.assertGreater(len(whole), (_SHARING + 1) * 8 * _VALUES - 1)
+                del message, whole
+                tracemalloc.start()
+                try:
+                    found = python_baselines._whole(of, path)
+                    _, peak = tracemalloc.get_traced_memory()
+                finally:
+                    tracemalloc.stop()
+                self.assertEqual(found, expected)
+                print(f"{of}: peak {peak} bytes", file=sys.stderr)
+                self.assertLess(peak, 1 << 20)
+
+    def test_readings_that_share_nothing_are_their_own_bytes(self) -> None:
+        message = PoolReadings(read=True)
+        message.voltages.add(state="rest", condition="tt").held.devices.add(
+            name="M1", terminals=["d"], values=[1.5]
+        )
+        path = self.root / "plain.binpb"
+        data = message.SerializeToString(deterministic=True)
+        path.write_bytes(data)
+        self.assertEqual(
+            python_baselines._whole("voltages", path),
+            (hashlib.sha256(data).hexdigest(), len(data)),
         )
 
 

@@ -31,6 +31,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
+from ledare.signoff import shared_readings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
 
@@ -60,12 +61,18 @@ class Simulated:
         return Simulated(case, pdk, path)
 
     def readings(self, check: str) -> message_lib.Message:
-        """`check`'s readings that the file holds, of its kind (`kind`)."""
+        """`check`'s readings that the file holds, of its kind (`kind`),
+        whole: each reading that shares an earlier one's values given a copy
+        of them (shared_readings.py's `resolved`), so that a recording holds,
+        and is held to, every logical entry's values, as the decoders give
+        them."""
         files = runfiles.Create()
         found = files.Rlocation(self.path) if files is not None else None
         if found is None or not Path(found).exists():
             raise FileNotFoundError(f"{self.path} is not in the runfiles")
-        return kind(check).FromString(Path(found).read_bytes())
+        return shared_readings.resolved(
+            kind(check).FromString(Path(found).read_bytes())
+        )
 
 
 def kind(check: str) -> type[PoolReadings] | type[HotCarriersReadings]:

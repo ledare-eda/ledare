@@ -1213,18 +1213,20 @@ as another sweep's would be; the targets that aren't `testonly` that Bazel
 refuses, a block's code through each attribute that forwards it, its
 verification, a spec and a schematic that a genrule wrote of a sweep's, a
 variant's parameters and values whose file is a sweep's, and a sweep's output
-file named by its own label, from a variant's overlay, a filegroup and an alias;
-and the forgeries that fail when a file loads, the values' and the merge's
-`sweep` among them. ledare/tests/ estimates_test holds the edges of a child
-variant, by `rules_for_tests.sweep`'s `placements`, which declare parents of the
-fixture's own sweep, `_sweep_block` and `_sweep_parameters` directly, and so
-refuse a caller outside the packages of Ledare's own tests, //ledare/tests/...,
-compared by its label's repository too, as ledare.bzl is any module's to load
-(the review of step 1's first part, which declared them from a module of its
-own). *Rejected:* an aspect that followed each attribute through which a block's
-code and its verification reach a sweep's variant (`_swept`, of step 0 and step
-1's first part), as `_depended_on`, through `deps` and `data`, had before it:
-four reviews each found inputs that it didn't follow, a filegroup's sources, a
+file named by its own label, from a variant's overlay, a filegroup, and a
+filegroup that names it through an alias, which Bazel refuses at the filegroup's
+edge rather than the alias's, as the alias forwards the file; and the forgeries
+that fail when a file loads, the values' and the merge's `sweep` among them.
+ledare/tests/ estimates_test holds the edges of a child variant, by
+`rules_for_tests.sweep`'s `placements`, which declare parents of the fixture's
+own sweep, `_sweep_block` and `_sweep_parameters` directly, and so refuse a
+caller outside the packages of Ledare's own tests, //ledare/tests/..., compared
+by its label's repository too, as ledare.bzl is any module's to load (the review
+of step 1's first part, which declared them from a module of its own).
+*Rejected:* an aspect that followed each attribute through which a block's code
+and its verification reach a sweep's variant (`_swept`, of step 0 and step 1's
+first part), as `_depended_on`, through `deps` and `data`, had before it: four
+reviews each found inputs that it didn't follow, a filegroup's sources, a
 verification's libraries, a spec that a genrule wrote, then a variant's
 parameters and values' files, a schematic's and a layout's files that a genrule
 wrote of a sweep's, a descriptor's `option_deps`, a standalone verification and

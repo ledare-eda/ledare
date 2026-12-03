@@ -13,6 +13,13 @@ unpaired passive rows drawn through `stick_declarations`, `place_rows`,
   and PMNDMY over both rows' bounding box, the top plates stand within 20 um,
   and DRC and LVS pass; on sky130A all seven waffle-drop layers cover both
   rows' bounding box and DRC and LVS pass.
+- Two capacitor rows separated by a substrate-tie rail, which shares no layer
+  and no rule with them, no gap stated: the stacking keeps a passive row's
+  rules from the rows beyond its neighbour (rows/stacking.rs's
+  `beyond_passives`), so without `exclude_fill` their NDMY stand 20 um apart on
+  gf180mcuD and their bottom plates 1.2 um apart on sky130A, and under one
+  `exclude_fill(c1, c2, why = ...)` their bottom plates stand 1.2 um apart on
+  both, the stated box over both rows and the rail; DRC and LVS pass.
 - Two capacitor rows separated by a substrate-tie rail with explicit
   `least_gap` around the rail: under `exclude_fill(c1, c2)` the stated box
   covers both rows and the rail and DRC and LVS pass on both PDKs; on sky130A
@@ -325,6 +332,63 @@ class CapacitorFillExclusionTest(unittest.TestCase):
             space = drawn.tech.layer(rules.fill_exclusion).min_space_nm
             self.assertLess(_vertical_gap(tops[0], tops[1]), space)
             self.assertLess(_vertical_gap(bottoms[0], bottoms[1]), space)
+            self.assertIn(expected_box, _rects(drawn.cell, rules.fill_exclusion))
+        self.assertTrue(rules.stated_fill_exclusions)
+        for layer in rules.stated_fill_exclusions:
+            with self.subTest(layer=layer):
+                self.assertEqual(_rects(drawn.cell, layer), [expected_box])
+
+    def test_with_rail_between_without_exclude_fill(self) -> None:
+        # Without `exclude_fill` and with a substrate tie between the two
+        # capacitor rows, which shares no layer and no rule with them: the
+        # stacking keeps a passive row's rules from the rows beyond its
+        # neighbour (rows/stacking.rs's `beyond_passives`), so on gf180mcuD
+        # the two rows' NDMY stand DE.4's 20 um apart, as two neighbouring
+        # rows' do, where the tie alone left them 0.38 um apart, which
+        # `finish` refused; on sky130A, which draws no NDMY, the bottom
+        # plates stand the plates' 1.2 um apart, where 0.32 um broke capm.2a,
+        # capm.2b and m3.3cd. DRC and LVS pass on both.
+        pdk, block, drawn = _draw("rail_plain", with_rail=True, exclude=False)
+        _check_drc_and_lvs("rail_plain", pdk, block, drawn.cell)
+        tops, bottoms = _plates(drawn)
+        self.assertEqual((len(tops), len(bottoms)), (2, 2))
+        boxes = _row_boxes(drawn)
+        self.assertTrue(
+            bottoms[0].y1 <= boxes["tie"].y0 and boxes["tie"].y1 <= bottoms[1].y0
+        )
+        rules = pdk.descriptor.layout
+        (capacitor,) = rules.capacitors
+        for layer in rules.stated_fill_exclusions:
+            self.assertEqual(_rects(drawn.cell, layer), [])
+        if rules.fill_exclusion:
+            space = drawn.tech.layer(rules.fill_exclusion).min_space_nm
+            self.assertEqual(_vertical_gap(bottoms[0], bottoms[1]), space)
+            self.assertEqual(
+                _rects(drawn.cell, rules.fill_exclusion),
+                sorted(bottoms, key=lambda r: (r.x0, r.y0, r.x1, r.y1)),
+            )
+        else:
+            self.assertEqual(_vertical_gap(bottoms[0], bottoms[1]), capacitor.space_nm)
+
+    def test_with_rail_between_with_exclude_fill(self) -> None:
+        # With `exclude_fill(c1, c2)` over the bare `[c1, tie, c2]` frame,
+        # no gap stated: the stacking keeps the plates' 1.2 um between the
+        # bottom plates across the tie (MIMTM.1; capm.2a, capm.2b, m3.3cd),
+        # and no fill exclusion's space, which the statement merges over the
+        # rows and the tie between them; DRC and LVS pass on both PDKs.
+        pdk, block, drawn = _draw("rail_excluded", with_rail=True, exclude=True)
+        _check_drc_and_lvs("rail_excluded", pdk, block, drawn.cell)
+        tops, bottoms = _plates(drawn)
+        self.assertEqual((len(tops), len(bottoms)), (2, 2))
+        rules = pdk.descriptor.layout
+        (capacitor,) = rules.capacitors
+        self.assertEqual(_vertical_gap(bottoms[0], bottoms[1]), capacitor.space_nm)
+        boxes = _row_boxes(drawn)
+        expected_box = Rect.bounding([boxes["c1"], boxes["c2"]])
+        self.assertTrue(
+            expected_box.y0 <= boxes["tie"].y0 and boxes["tie"].y1 <= expected_box.y1
+        )
+        if rules.fill_exclusion:
             self.assertIn(expected_box, _rects(drawn.cell, rules.fill_exclusion))
         self.assertTrue(rules.stated_fill_exclusions)
         for layer in rules.stated_fill_exclusions:

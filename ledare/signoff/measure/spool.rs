@@ -46,8 +46,10 @@ fn creation_name(pid: u32, id: u64, seq: u64, tag: &str) -> String {
 ///
 /// Each file is opened with `create_new` and unlinked immediately while the
 /// open handle is kept, so no named file remains on disk outside that short
-/// window and closing the last handle lets the OS reclaim the inode on both
-/// success and failure.
+/// window, and after a successful unlink closing the last handle lets the
+/// OS reclaim the inode whether the action succeeds or fails. A failed
+/// unlink (`remove_file`) leaves the empty named file and returns its error,
+/// which fails the action.
 #[derive(Clone, Debug)]
 pub struct Spool {
     directory: PathBuf,

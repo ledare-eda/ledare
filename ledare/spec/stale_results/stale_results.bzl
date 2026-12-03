@@ -3,12 +3,13 @@
 
 """A workaround: removes stale results from the pools' results' directories.
 
-The bug is Bazel's. The solver target fills a pool's stage's `results` and
-`mismatch_results`, in the configuration that names the stage's round, which
-the pool links as its `results_<n>` and `mismatch_results_<n>`, with
-`ctx.actions.map_directory` (ledare/spec/simulation.bzl, `sessions_solve`),
-one solver action a request, each of which owns one file, named as its
-request. Bazel deletes only an action's
+The bug is Bazel's. The solver target fills each stage's `results` and
+`mismatch_results` in its own directories, in the configuration that names
+the stage's round, with `ctx.actions.map_directory`
+(ledare/spec/simulation.bzl, `sessions_solve`), one solver action a request,
+each of which owns one file, named as its request; readers read each stage's
+results from the solver target's own directories through `<pool>_results_<n>`.
+Bazel deletes only an action's
 own outputs before it runs it, so when the requests change, the results of
 the old ones stay on disk until `bazel clean`. Sandboxed readers never see
 them, as Bazel's record of the directory is right; `du`, the disk and any
@@ -24,8 +25,8 @@ current request names. It reads the requests, not the results, so it waits
 for no solver action and runs where one fails, and it adds no input to any
 solver action, so no solver action's key changes and no simulation of an
 unchanged request runs again. It is an action of the pool's stage's
-results, `<pool>_results_<n>`, which links the solver target's directories
-under the pool's paths. Its stamp is an input of every action of the pool
+results, `<pool>_results_<n>`, which exposes the solver target's directories
+to the pool's later rounds and readers. Its stamp is an input of every action of the pool
 that reads the stage's results or plans after them (each later planning
 round and the runner's advances), which don't read it, so that none of
 them, run outside a sandbox, finds a result that the action is removing;

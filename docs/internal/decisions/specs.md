@@ -5708,29 +5708,31 @@ variant after it with the same schematic reads (next entry). A sweep can be
 Bazel targets too, `ledare_sweep` (sweeps.md, "A sweep as Bazel targets";
 proposals/bazel_sweeps.md, step 0): a `ledare_variant` of the block for each
 variant, checked by the block's own targets, a target of each report, to which a
-build's event file attributes each failure, and the table of them by this
-sweep's `table`. It sets and clears any field of the block's parameters, runs
-the block's spec or a verification of its own, takes the block's declines and
-overrides of Ledare's estimates with its own over them, which an exceptions file
-of its own states, each with a reason, as a block's states it, unlike a sweep
-file's, and which its variants' files of reasons name the sweep in, and makes a
-variant of a child whose fields a variant changes, which the variant places, so
-that no cell is undeclared (proposals/bazel_sweeps.md, step 1); until the
-proposal's later steps it takes no `tests`, and this sweep stays; its
-`layout = False` is `schematic_only` (below). *Rejected:* a sweep with its own
-conditions or figures of merit, which would drift from the spec; a Bazel target
-per variant, as it built one at a time and couldn't be generated from a grid,
-which `ledare_sweep`'s targets, of `grid`, now are, built at once; counting the
-wires and cuts over their limits (a net's layer that falls short would count
-once for each, where `known_violations` lists it once); forked workers (the
-deadlock above; and what a worker inherited, a lock, a test's patch or a
-program's PDK, was nowhere stated); 4 workers a variant whatever the machine
-(two sweeps of one variant ran 4 simulations at a time on 32 CPUs until
-restarted with `--workers=28`, commit 37b5193d0); the CPUs and memory read from
-a container's cgroup (cgroup v1 and v2 state them differently, a limit may be an
-ancestor's, and a sweep in a container can state its flags); the workers counted
-first (fewer variants at once, whose layouts, DRC, LVS and extractions, one at a
-time in each, would leave CPUs idle between their simulations).
+build's event file attributes each failure, and the table of them as this
+sweep's `table` writes it, byte for byte, by a Rust program (below, "A sweep of
+Bazel targets writes its table and its record with a Rust program, ..."). It
+sets and clears any field of the block's parameters, runs the block's spec or a
+verification of its own, takes the block's declines and overrides of Ledare's
+estimates with its own over them, which an exceptions file of its own states,
+each with a reason, as a block's states it, unlike a sweep file's, and which its
+variants' files of reasons name the sweep in, and makes a variant of a child
+whose fields a variant changes, which the variant places, so that no cell is
+undeclared (proposals/bazel_sweeps.md, step 1); until the proposal's later steps
+it takes no `tests`, and this sweep stays; its `layout = False` is
+`schematic_only` (below). *Rejected:* a sweep with its own conditions or figures
+of merit, which would drift from the spec; a Bazel target per variant, as it
+built one at a time and couldn't be generated from a grid, which
+`ledare_sweep`'s targets, of `grid`, now are, built at once; counting the wires
+and cuts over their limits (a net's layer that falls short would count once for
+each, where `known_violations` lists it once); forked workers (the deadlock
+above; and what a worker inherited, a lock, a test's patch or a program's PDK,
+was nowhere stated); 4 workers a variant whatever the machine (two sweeps of one
+variant ran 4 simulations at a time on 32 CPUs until restarted with
+`--workers=28`, commit 37b5193d0); the CPUs and memory read from a container's
+cgroup (cgroup v1 and v2 state them differently, a limit may be an ancestor's,
+and a sweep in a container can state its flags); the workers counted first
+(fewer variants at once, whose layouts, DRC, LVS and extractions, one at a time
+in each, would leave CPUs idle between their simulations).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`, the
 checks of a variant's cell and circuit, and `volts`, the checks that read the
@@ -5890,6 +5892,33 @@ verification of the tests in question (`verification`), which a sweep can still
 give, as the only way (a spec file to write for each selection, where a sweep
 file named them); selecting in the report alone (every test's sessions would
 still be simulated).
+
+**A sweep of Bazel targets writes its table and its record with a Rust program,
+ledare/sweep/sweep_table.rs, the bytes that sweep.py's `table` and Python's
+protobuf write of the same record (decided by the user on 2026-12-02:
+proposals/bazel_sweeps.md, step 3).** `<name>_all`'s action and the reader,
+`<name>_table`, run it; it assembles the record as the Python did, attributes a
+build's events by the same rules (proposals/bazel_sweeps.md, "The table"), and
+renders with the crates that sweep.py's helpers wrap: the words of the spec
+reports' records (`reading::words`), the merge of a check's shards
+(`reading::merges`), the prefixes of quantities and Python's formats. It counts
+the `em`, `sym`, `match`, `signoff` and `volts` columns by the tests' programs,
+run as processes on a file of each report, as the Python did, so that it links
+no check's judge. It reads the spec reports' shards and the manifest in the text
+format by a reader of its own over sweep.proto's descriptors, which writes the
+message's wire bytes, and writes the record by `reports::text_format`, with each
+map's entry an ordinary message, written in its keys' order: that writer finds a
+map's entry type only in its file's first message (`entry_type`). Its tests are
+the Python's cases, and the readers' and the tables' bytes were held to the
+Python's on every fixture sweep, the attribution fixture's event file and the
+unit tests' events before the Python went. sweep.py's `table` stays for the
+in-process sweep until it goes. *Rejected:* linking the judging crates (a
+judge's every change would rerun every sweep's table action, and the table would
+carry what the tests' programs keep apart); buffa's `text` feature for the text
+format (it rebuilds every crate of buffa's, and with them every Rust action);
+fixing `entry_type` in `reports` now (it rebuilds the runner, whose crate it is,
+and reruns every spec pool's runner actions, which a change of the sweep's table
+needn't).
 
 **A sweep's variants share their sessions' results within a run, and its spec
 after layout simulates alone.** A sweep that varies the layout keeps the

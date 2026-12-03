@@ -32,7 +32,13 @@ from python.runfiles import runfiles
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.runfiles import own_path
-from ledare.signoff import fixture_pools, pool_readings, recordings_held
+from ledare.signoff import (
+    fixture_pools,
+    pool_readings,
+    recordings,
+    recordings_held,
+    shared_readings,
+)
 from ledare.signoff.electromigration.inverter_pools import POOLS
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
@@ -127,10 +133,19 @@ class ReadingsTest(unittest.TestCase):
         recorded; their recording whole, each figure within a simulation's
         last digits of its CPU's elsewhere (recordings_held.py); and what
         each holds of the use and the pool."""
-        found = fixture_pools.every_reading(_PACKAGE, "diode_both_gf180mcuD_pool")
+        written = fixture_pools.every_reading(_PACKAGE, "diode_both_gf180mcuD_pool")
         checks = sorted(pool_readings.READERS)
-        self.assertEqual(sorted(found), checks)
+        self.assertEqual(sorted(written), checks)
         self.assertEqual(sorted(_DIODE_BOTH), checks)
+        # Whole: the readings that share an earlier one's values, as the
+        # conditions that differ only in their passive corner do, given
+        # them, as the decoders give them and the Python wrote them.
+        found = {
+            check: shared_readings.resolved(
+                recordings.kind(check).FromString(data)
+            ).SerializeToString(deterministic=True)
+            for check, data in written.items()
+        }
         if recordings_held.on_x86():
             self.assertEqual(
                 {
@@ -154,7 +169,7 @@ class ReadingsTest(unittest.TestCase):
                 )
         # Of each part that the checks read: the DC state and the activity
         # at each of the 25 conditions, the activity's over its period.
-        message = PoolReadings.FromString(found["voltages"])
+        message = PoolReadings.FromString(written["voltages"])
         self.assertTrue(message.read)
         self.assertEqual([s.name for s in message.declared.states], ["midway"])
         self.assertEqual([a.name for a in message.declared.activities], ["cycling"])
@@ -163,7 +178,7 @@ class ReadingsTest(unittest.TestCase):
             Counter(reading.state for reading in message.voltages),
             Counter({"midway": 25, "cycling": 25}),
         )
-        hot = HotCarriersReadings.FromString(found["hot_carriers"])
+        hot = HotCarriersReadings.FromString(written["hot_carriers"])
         self.assertEqual(
             Counter(reading.state for reading in hot.channels), Counter({"cycling": 25})
         )

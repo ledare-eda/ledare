@@ -230,6 +230,7 @@ fn simulated(
         &ran.invocation,
         &mut Results::new(vec![], vec![ran.results], &[]),
         &ran.cells,
+        &ran.invocation.id,
     )
     .unwrap();
     let batch = measured(&ran.plan, &sessions).unwrap();
@@ -404,6 +405,7 @@ fn physics_a_session_read_without_its_stress_coefficients_is_refused() {
             &ran.invocation,
             &mut Results::new(vec![], vec![ran.results.clone()], &[]),
             cells,
+            &ran.invocation.id,
         )
         .expect_err("refused without the coefficients")
     };
@@ -430,6 +432,7 @@ fn physics_a_session_read_without_its_stress_coefficients_is_refused() {
             &ran.invocation,
             &mut Results::new(vec![], vec![ran.results], &[]),
             &ran.cells,
+            &ran.invocation.id,
         )
         .is_ok()
     );

@@ -26,6 +26,7 @@ use signoff_measure::hooks::use_of;
 use signoff_readings::{Class, Raised};
 use spec_decode::results::Results;
 
+use signoff_measure::identity::PoolIdentity;
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::{Cells, Fault};
 
@@ -35,8 +36,10 @@ use super::{
     reads_of, recorded, run, run_with, write_readings, written,
 };
 use crate::em_plan::{catalog, conditions, workflow};
-use crate::layout_pool::{Entry, Given, Paths};
-use crate::pools_testing::{Fixed, Scratch, given, operating_point, runfile_path, write_result};
+use crate::layout_pool::{Entry, Given, Paths, Pooled};
+use crate::pools_testing::{
+    Fixed, Scratch, gf180_without, given, operating_point, runfile_path, write_result,
+};
 use crate::spool::{self, Spool};
 use crate::testing::{mirror, raw};
 
@@ -411,19 +414,21 @@ fn a_dc_state_twice_at_one_condition_is_every_checks_error() {
         Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
         &tech,
         &checks,
-        |entries| {
+        |catalog| {
+            let entries = catalog.logical;
             assert_eq!(entries.len(), 1, "one DC state at one condition");
             let mut twice = entries.clone();
             twice.extend(entries.iter().map(|entry| Entry {
                 id: format!("{}_again", entry.id),
                 ..entry.clone()
             }));
+            let twice = Pooled::apart(twice);
             Pool {
                 planned: pool_of(&twice, "pool", &directory),
                 results: Results::new(vec![directory.clone()], Vec::new(), &[]),
                 cells: &given.cells,
                 identity: "pool".to_string(),
-                entries: twice,
+                catalog: twice,
             }
         },
         |_| None,
@@ -575,13 +580,14 @@ fn state() -> DcTerminalsState {
     }
 }
 
-/// A pool's last plan of `entries`, `identity`'s, each complete, each a
-/// session of its own, `s<k>`, whose results this writes in `directory`: a
-/// DC state's operating point, its state the mirror's (`state`), an
-/// activity's or its channels' transient (`transient`).
-fn pool_of(entries: &[Entry], identity: &str, directory: &std::path::Path) -> Preparation {
+/// A pool's last plan of `catalog`'s stored entries, `identity`'s, each
+/// complete, each a session of its own, `s<k>`, whose results this writes
+/// in `directory`: a DC state's operating point, its state the mirror's
+/// (`state`), an activity's or its channels' transient (`transient`).
+fn pool_of(catalog: &Pooled, identity: &str, directory: &std::path::Path) -> Preparation {
     let mut invocations = Vec::new();
-    for (k, entry) in entries.iter().enumerate() {
+    for (k, id) in catalog.ids().into_iter().enumerate() {
+        let entry = catalog.own(k);
         let digest = format!("s{k}");
         let (plot, prefix, state) = match &entry.measure {
             crate::layout_pool::Measure::Terminals(_) => (
@@ -593,7 +599,7 @@ fn pool_of(entries: &[Entry], identity: &str, directory: &std::path::Path) -> Pr
         };
         write_result(directory, &digest, &[("0_0.raw", plot)]);
         invocations.push(PreparedInvocation {
-            id: entry.id.clone(),
+            id,
             state,
             complete: true,
             sessions: vec![PreparedSession {
@@ -646,25 +652,25 @@ fn readings_with(
         hooks.map(|h| h as &dyn signoff_measure::hooks::HooksSource),
         &tech,
         &checks,
-        |entries| Pool {
-            planned: pool_of(&entries, "pool", &directory),
+        |catalog| Pool {
+            planned: pool_of(&catalog, "pool", &directory),
             results: Results::new(vec![directory.clone()], Vec::new(), &[]),
             cells: &given.cells,
             identity: "pool".to_string(),
-            entries,
+            catalog,
         },
-        |entries| -> ChannelPool<'_> {
+        |catalog| -> ChannelPool<'_> {
             if !channels {
                 return None;
             }
-            let planned = pool_of(&entries, channel_identity, &channel_directory);
+            let planned = pool_of(&catalog, channel_identity, &channel_directory);
             Some(Box::new(move || {
                 Ok(Pool {
                     planned,
                     results: Results::new(vec![channel_directory], Vec::new(), &[]),
                     cells: &given.cells,
                     identity: "channels".to_string(),
-                    entries,
+                    catalog,
                 })
             }))
         },
@@ -909,7 +915,7 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
         let tech = given.tech().expect("the limits");
         conditions(&given, Some(&hooks), || Ok(tech)).expect("the conditions")
     };
-    let entries = catalog(Some(&hooks), &at);
+    let entries = Pooled::apart(catalog(Some(&hooks), &at));
     let tech = given.tech().expect("the limits");
     let checks = vec!["voltages".to_string(), "hot_carriers".to_string()];
     let unchecked = Cells(Some(BTreeMap::new()));
@@ -925,12 +931,12 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
             Some(&hooks),
             &tech,
             &checks,
-            |entries| Pool {
+            |catalog| Pool {
                 planned,
                 results: Results::new(vec![directory.clone()], Vec::new(), &[]),
                 cells: &unchecked,
                 identity: "pool".to_string(),
-                entries,
+                catalog,
             },
             |_| None,
             &BTreeMap::new(),
@@ -1021,6 +1027,279 @@ fn no_pool_where_its_planning_planned_none() {
     assert_eq!(voltages.currents.len() + voltages.voltages.len(), 0);
 }
 
+/// Each check's readings of the mirror's pools, of `hooks`, as `readings_of`
+/// writes them, but every logical entry of each pool a stored entry of its
+/// own, as the pools stored them before a group shared one.
+fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8>> {
+    let tech = given.tech().expect("the limits");
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let directory = scratch.0.join("results");
+    let channel_directory = scratch.0.join("channel_results");
+    let found = written(
+        given,
+        Some(hooks as &dyn signoff_measure::hooks::HooksSource),
+        &tech,
+        &checks,
+        |catalog| {
+            let catalog = Pooled::apart(catalog.logical);
+            Pool {
+                planned: pool_of(&catalog, "pool", &directory),
+                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                cells: &given.cells,
+                identity: "pool".to_string(),
+                catalog,
+            }
+        },
+        |catalog| -> ChannelPool<'_> {
+            let catalog = Pooled::apart(catalog.logical);
+            let planned = pool_of(&catalog, "channels", &channel_directory);
+            Some(Box::new(move || {
+                Ok(Pool {
+                    planned,
+                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    cells: &given.cells,
+                    identity: "channels".to_string(),
+                    catalog,
+                })
+            }))
+        },
+        &targets(&[("XB", "//t:b"), ("XA", "//t:a")]),
+    )
+    .expect("the readings");
+    found.iter().map(Written::encode).collect()
+}
+
+/// `readings`, a repeated field of a file's, each that shares an earlier
+/// reading's values given them, as the decoders give them
+/// (`signoff_readings::holding`).
+fn resolved(readings: &[Reading]) -> Vec<Reading> {
+    (0..readings.len())
+        .map(|index| Reading {
+            measured: signoff_readings::holding(readings, index)
+                .expect("an earlier reading of values")
+                .measured
+                .clone(),
+            ..readings[index].clone()
+        })
+        .collect()
+}
+
+/// Of `readings`, a repeated field of a file's, each reading's position that
+/// it shares the values of (`Measured::SameAs`), none of one that holds its
+/// own.
+fn same_as(readings: &[Reading]) -> Vec<Option<u32>> {
+    readings
+        .iter()
+        .map(|reading| match reading.measured {
+            Some(Measured::SameAs(position)) => Some(position),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The readings of a pool's group: of the mirror's DC state and activity at
+/// the 25 conditions of its use, each check's file holds the readings that
+/// it held before the group shared a stored entry, in their order, each
+/// group's later ones naming its first's position in the same field as it
+/// is written, which holds its values; given them, each file is what it was
+/// when every logical entry was stored apart, the hot carrier check's
+/// channels among them. The positions: of the currents, which hold each
+/// condition's DC state and activity in turn, the group's first's; of the
+/// voltages, the DC states' 25 first, then the activities', each of which
+/// names a position past them; of the DC states alone, their own.
+#[test]
+fn a_groups_logical_entries_share_their_stored_entrys_readings() {
+    let given = given(None);
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let grouped = readings_of(
+        &given,
+        Some(&hooks),
+        &Scratch::new("grouped"),
+        true,
+        "channels",
+    )
+    .expect("the readings");
+    let apart = readings_apart(&given, &hooks, &Scratch::new("apart"));
+    assert_ne!(grouped, apart);
+    let pool = |bytes: &[u8]| PoolReadings::decode_from_slice(bytes).expect("the readings");
+    let whole = |mut found: PoolReadings| {
+        found.currents = resolved(&found.currents);
+        found.voltages = resolved(&found.voltages);
+        found
+    };
+    for (k, (check, _)) in READERS.iter().enumerate() {
+        if *check == "hot_carriers" {
+            let mut found =
+                HotCarriersReadings::decode_from_slice(&grouped[k]).expect("the hot carriers'");
+            let part = found.pool.as_option().cloned().expect("its pool's part");
+            found.pool = MessageField::some(whole(part));
+            found.channels = resolved(&found.channels);
+            assert_eq!(
+                found,
+                HotCarriersReadings::decode_from_slice(&apart[k]).expect("the hot carriers'")
+            );
+        } else {
+            assert_eq!(whole(pool(&grouped[k])), pool(&apart[k]), "{check}'s file");
+        }
+    }
+    // Each group's first at the typical passive corner, at its own
+    // position; each later one naming the first's.
+    let grouped_at = |first: u32, count: u32, step: u32| -> Vec<Option<u32>> {
+        (0..count)
+            .flat_map(|condition| {
+                (0..step).map(move |measure| {
+                    let own = first + step * (condition - condition % 5) + measure;
+                    (condition % 5 != 0).then_some(own)
+                })
+            })
+            .collect()
+    };
+    let electromigration = pool(&grouped[1]);
+    assert_eq!(same_as(&electromigration.currents), grouped_at(0, 25, 2));
+    let voltages = pool(&grouped[8]);
+    let mut expected = grouped_at(0, 25, 1);
+    expected.extend(grouped_at(25, 25, 1));
+    assert_eq!(same_as(&voltages.voltages), expected);
+    assert!(
+        matches!(voltages.voltages[26].measured, Some(Measured::SameAs(25))),
+        "an activity's names its group's first, after the DC states"
+    );
+    assert!(matches!(
+        voltages.voltages[31].measured,
+        Some(Measured::SameAs(30))
+    ));
+    let poly = pool(&grouped[4]);
+    assert_eq!(same_as(&poly.currents), grouped_at(0, 25, 1));
+    let carried = HotCarriersReadings::decode_from_slice(&grouped[3]).expect("the hot carriers'");
+    let part = carried.pool.as_option().cloned().expect("its pool's part");
+    assert_eq!(same_as(&part.currents), grouped_at(0, 25, 1));
+    assert_eq!(same_as(&part.voltages), grouped_at(0, 25, 1));
+    assert_eq!(same_as(&carried.channels), grouped_at(0, 25, 1));
+    // Each later one keeps its own state and condition.
+    assert_eq!(
+        (
+            voltages.voltages[26].state.as_str(),
+            voltages.voltages[26].condition.as_str()
+        ),
+        ("cycling", "tt, passives ll, 125 °C, vdd 3.3 V")
+    );
+}
+
+/// Grouping reports nothing in the readings action either: of a pool whose
+/// plan is another pool's and a PDK that lacks a passive corner of its use,
+/// gf180mcuD without "ll", or without "tt" and "ll", beside its MOSFET
+/// corner "tt", every check's file is what it was when every logical entry
+/// was stored apart, the plan's failure to bind, in its words.
+#[test]
+fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let words = "prepared measurements belong to another circuit or population";
+    for missing in [&["ll"][..], &["tt", "ll"]] {
+        let mut given = given(None);
+        given.pdk = gf180_without(missing);
+        let tech = given.tech().expect("the limits");
+        let scratch = Scratch::new("unbound");
+        let directory = scratch.0.join("results");
+        let read = |apart: bool| -> Vec<Vec<u8>> {
+            let found = written(
+                &given,
+                Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
+                &tech,
+                &checks,
+                |catalog| {
+                    let catalog = if apart {
+                        Pooled::apart(catalog.logical)
+                    } else {
+                        catalog
+                    };
+                    Pool {
+                        planned: pool_of(&catalog, "another", &directory),
+                        results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                        cells: &given.cells,
+                        identity: "pool".to_string(),
+                        catalog,
+                    }
+                },
+                |_| None,
+                &BTreeMap::new(),
+            )
+            .expect("the readings");
+            found.iter().map(Written::encode).collect()
+        };
+        let found = read(false);
+        assert_eq!(found, read(true), "{missing:?}");
+        for (k, (check, reads)) in READERS.iter().enumerate() {
+            let pool = if *check == "hot_carriers" {
+                HotCarriersReadings::decode_from_slice(&found[k])
+                    .expect("the hot carriers'")
+                    .pool
+                    .as_option()
+                    .cloned()
+                    .expect("its pool's part")
+            } else {
+                PoolReadings::decode_from_slice(&found[k]).expect("the readings")
+            };
+            assert_eq!(
+                pool,
+                PoolReadings {
+                    read: true,
+                    failure_type: "ValueError".to_string(),
+                    failure: words.to_string(),
+                    ..base_of(&given, &hooks, reads.steering, reads.dut)
+                },
+                "{check}, {missing:?}"
+            );
+        }
+    }
+}
+
+/// Where a failure's words name an entry, they name the logical one: a
+/// stored entry whose name differs from its logical one's, the second
+/// corner's DC state, `bench/1`, whose own logical entry is `bench/5`,
+/// read back by another source than the run's, fails the action naming
+/// `bench/5`, as it did before its group shared it.
+#[test]
+fn a_failing_stored_entry_is_named_by_its_logical_entry() {
+    let given = given(None);
+    let hooks = Fixed::of(&["rest"], &[]);
+    let tech = given.tech().expect("the limits");
+    let scratch = Scratch::new("named");
+    let directory = scratch.0.join("results");
+    let unchecked = Cells(Some(BTreeMap::new()));
+    let found = written(
+        &given,
+        Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
+        &tech,
+        &["voltages".to_string()],
+        |catalog| {
+            assert_eq!(
+                (catalog.ids()[1].as_str(), catalog.own(1).id.as_str()),
+                ("bench/1", "bench/5")
+            );
+            let mut planned = pool_of(&catalog, "pool", &directory);
+            planned.invocations[1].sessions[0].read_back = "printed".to_string();
+            Pool {
+                planned,
+                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                cells: &unchecked,
+                identity: "pool".to_string(),
+                catalog,
+            }
+        },
+        |_| None,
+        &BTreeMap::new(),
+    );
+    assert_eq!(
+        found.err(),
+        Some(Fault::Readback(
+            "bench/5: session s1: the session was read back by 'printed', which isn't this \
+             run's source of ngspice's instances ('show')"
+                .to_string()
+        ))
+    );
+}
+
 /// Replaces channel_readings_test.py's `CommandLineTest` and
 /// `MalformedChannelsTest`: what fails to read the pool of channels, its
 /// manifest not given, or another pool's, is the hot carrier check's
@@ -1101,19 +1380,21 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
         Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
         &tech,
         &checks,
-        |entries| Pool {
-            planned: pool_of(&entries, "pool", &directory),
+        |catalog| Pool {
+            planned: pool_of(&catalog, "pool", &directory),
             results: Results::new(vec![directory.clone()], Vec::new(), &[]),
             cells: &given.cells,
             identity: "pool".to_string(),
-            entries,
+            catalog,
         },
-        |entries| -> ChannelPool<'_> {
+        |catalog| -> ChannelPool<'_> {
+            let entries = catalog.logical;
             let mut twice = entries.clone();
             twice.extend(entries.iter().map(|entry| Entry {
                 id: format!("{}_again", entry.id),
                 ..entry.clone()
             }));
+            let twice = Pooled::apart(twice);
             let planned = pool_of(&twice, "channels", &channel_directory);
             Some(Box::new(move || {
                 Ok(Pool {
@@ -1121,7 +1402,7 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
                     results: Results::new(vec![channel_directory], Vec::new(), &[]),
                     cells: &given.cells,
                     identity: "channels".to_string(),
-                    entries: twice,
+                    catalog: twice,
                 })
             }))
         },
@@ -1186,15 +1467,17 @@ impl Program {
         let given = Given::read(&paths).expect("the pool's files");
         let hooks = hooks();
         let found = conditions(&given, Some(&hooks), || given.tech()).expect("the conditions");
+        let pooled = Pooled::apart(catalog(Some(&hooks), &found));
         let manifest = pool_of(
-            &catalog(Some(&hooks), &found),
-            &given.identity(Kind::ELECTROMIGRATION),
+            &pooled,
+            &given.identity(Kind::ELECTROMIGRATION, &pooled),
             &at("results"),
         );
         std::fs::write(at("manifest.binpb"), manifest.encode_to_vec()).expect("the manifest");
+        let pooled = Pooled::apart(crate::channels_plan::catalog(Some(&hooks), &found));
         let channels = pool_of(
-            &crate::channels_plan::catalog(Some(&hooks), &found),
-            &given.identity(Kind::CHANNELS),
+            &pooled,
+            &given.identity(Kind::CHANNELS, &pooled),
             &at("channel_results"),
         );
         std::fs::write(at("channels.binpb"), channels.encode_to_vec()).expect("its manifest");
@@ -1315,6 +1598,37 @@ fn numbers(mut bytes: &[u8]) -> Vec<u8> {
         bytes = &bytes[first_field(bytes).len()..];
     }
     found
+}
+
+/// The identity of the pool of `kind` that is planned of `given`, as it was
+/// before a pool's entries were grouped: of its files alone, with no
+/// grouping's version and no catalog.
+fn ungrouped(given: &Given, kind: Kind) -> String {
+    signoff_measure::identity::digest(&PoolIdentity {
+        kind: buffa::EnumValue::from(kind),
+        block: given.block.clone(),
+        pdk: given.pdk_bytes.clone(),
+        circuit: given.circuit_bytes.clone(),
+        spec: given.spec.as_ref().map(|(_, bytes)| bytes.clone()),
+        parameters: given.parameters.clone(),
+        requirements: given.requirements.clone(),
+        answers: Some(given.answers_bytes.clone()),
+        ..Default::default()
+    })
+}
+
+/// Of the program's pools, of `given`, catalogs of the same stored entries'
+/// names as theirs, of other logical entries: the electromigration check's
+/// and the channels', each its first logical entry at another condition.
+fn another_catalog(given: &Given) -> (Pooled, Pooled) {
+    let hooks = hooks();
+    let found = conditions(given, Some(&hooks), || given.tech()).expect("the conditions");
+    let mut other = Pooled::apart(catalog(Some(&hooks), &found));
+    let mut channels = Pooled::apart(crate::channels_plan::catalog(Some(&hooks), &found));
+    for pooled in [&mut other, &mut channels] {
+        pooled.logical[0].condition.passive_corner = "ll".to_string();
+    }
+    (other, channels)
 }
 
 /// Its manifest at `file`, of `program`'s, present but of no identity:
@@ -1509,6 +1823,37 @@ fn the_programs_files_and_what_fails_them() {
         }
     );
 
+    // The last stage's plan is bound to the catalog that made it: one made
+    // the old way, of the pool's identity before its entries were grouped,
+    // or of another logical catalog of the same stored entries' names, is
+    // another pool's, each file the same bytes; and so of the pool of
+    // channels, the hot carrier check's failure alone.
+    let old = Program::new("old_way");
+    old.rebind(
+        "manifest.binpb",
+        &ungrouped(&old.given, Kind::ELECTROMIGRATION),
+    );
+    assert_eq!(old.written(), files);
+    let relabelled = Program::new("another_catalog");
+    let (other, channels) = another_catalog(&relabelled.given);
+    relabelled.rebind(
+        "manifest.binpb",
+        &relabelled.given.identity(Kind::ELECTROMIGRATION, &other),
+    );
+    assert_eq!(relabelled.written(), files);
+    let old_channels = Program::new("old_way_channels");
+    old_channels.rebind(
+        "channels.binpb",
+        &ungrouped(&old_channels.given, Kind::CHANNELS),
+    );
+    hot_failed(&old_channels, "ValueError", words);
+    let other_channels = Program::new("another_channels_catalog");
+    other_channels.rebind(
+        "channels.binpb",
+        &other_channels.given.identity(Kind::CHANNELS, &channels),
+    );
+    hot_failed(&other_channels, "ValueError", words);
+
     // What fails the action, and writes no file.
     let missing = Program::new("missing_channels");
     std::fs::remove_file(missing.at("channels.binpb")).expect("the manifest");
@@ -1610,7 +1955,7 @@ fn streamed_bytes(written: &[Written], directory: &Path) -> Vec<Vec<u8>> {
 fn spooled_sequence_holds_no_record_bytes_in_memory() {
     let scratch = Scratch::new("spooled_sequence");
     let spool = Spool::new(scratch.0.clone());
-    let mut spooled = Sequence::of(Some(&spool), "currents");
+    let mut spooled = Sequence::of(Some(&spool), "currents", 0);
     let mut memory = Sequence::default();
 
     let held_at = ("rest".to_string(), "tt, 125 °C, vdd 3.3 V".to_string());
@@ -1626,10 +1971,10 @@ fn spooled_sequence_holds_no_record_bytes_in_memory() {
         }))
     };
     spooled
-        .push(&held_at, &Ok(()), 6, |_| held_measured())
+        .push(0, &held_at, &Ok(()), 6, |_| held_measured())
         .expect("push held");
     memory
-        .push(&held_at, &Ok(()), 6, |_| held_measured())
+        .push(0, &held_at, &Ok(()), 6, |_| held_measured())
         .expect("push held");
     assert_eq!(spool.created_count(), 1);
     assert_eq!(spooled.in_memory_bytes(), 0);
@@ -1659,10 +2004,10 @@ fn spooled_sequence_holds_no_record_bytes_in_memory() {
     for (name, offset) in [("cycling", 0.0), ("second", 1.0)] {
         let at = (name.to_string(), large_at.1.clone());
         spooled
-            .push(&at, &Ok(()), 6, |_| large_measured(offset))
+            .push(0, &at, &Ok(()), 6, |_| large_measured(offset))
             .expect("push cycled");
         memory
-            .push(&at, &Ok(()), 6, |_| large_measured(offset))
+            .push(0, &at, &Ok(()), 6, |_| large_measured(offset))
             .expect("push cycled");
         assert_eq!(spooled.in_memory_bytes(), 0);
         assert!(entry_names(&scratch.0).is_empty());
@@ -1689,14 +2034,16 @@ fn spooled_sequence_holds_no_record_bytes_in_memory() {
 
     // A reading failure after an earlier push discards the spool and keeps
     // zero bytes in memory.
-    let mut failing = Sequence::of(Some(&spool), "cycled_voltages");
+    let mut failing = Sequence::of(Some(&spool), "cycled_voltages", 0);
     failing
-        .push(&held_at, &Ok(()), 7, |_| held_measured())
+        .push(0, &held_at, &Ok(()), 7, |_| held_measured())
         .expect("push ok");
     assert_eq!(failing.in_memory_bytes(), 0);
     let error = Fault::Raised(Raised::new(Class::ValueError, "missing result"));
     failing
-        .push(&large_at, &Err(error.clone()), 7, |_: &()| held_measured())
+        .push(0, &large_at, &Err(error.clone()), 7, |_: &()| {
+            held_measured()
+        })
         .expect("push err");
     assert_eq!(failing.in_memory_bytes(), 0);
     failing.share();
@@ -1745,22 +2092,22 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 children: &children,
                 spool: Some(&spool),
             },
-            |entries| Pool {
-                planned: pool_of(&entries, "pool", &results),
+            |catalog| Pool {
+                planned: pool_of(&catalog, "pool", &results),
                 results: Results::new(vec![results.clone()], Vec::new(), &[]),
                 cells: &given.cells,
                 identity: "pool".to_string(),
-                entries,
+                catalog,
             },
-            |entries| -> ChannelPool<'_> {
-                let planned = pool_of(&entries, "channels", &ch_results);
+            |catalog| -> ChannelPool<'_> {
+                let planned = pool_of(&catalog, "channels", &ch_results);
                 Some(Box::new(move || {
                     Ok(Pool {
                         planned,
                         results: Results::new(vec![ch_results], Vec::new(), &[]),
                         cells: &given.cells,
                         identity: "channels".to_string(),
-                        entries,
+                        catalog,
                     })
                 }))
             },
@@ -1813,15 +2160,15 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                     children: &children,
                     spool: use_spool.then_some(&spool),
                 },
-                |entries| {
-                    let planned = pool_of(&entries, "pool", &results);
+                |catalog| {
+                    let planned = pool_of(&catalog, "pool", &results);
                     std::fs::remove_dir_all(results.join(remove)).expect("remove result");
                     Pool {
                         planned,
                         results: Results::new(vec![results.clone()], Vec::new(), &[]),
                         cells: &given.cells,
                         identity: "pool".to_string(),
-                        entries,
+                        catalog,
                     }
                 },
                 |_| None,
@@ -1857,7 +2204,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                     children: &children,
                     spool: use_spool.then_some(&spool),
                 },
-                |mut entries| {
+                |catalog| {
+                    let mut entries = catalog.logical;
                     if !duplicate_channels {
                         let extra = Entry {
                             id: format!("{}_again", entries[1].id),
@@ -1865,15 +2213,17 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                         };
                         entries.push(extra);
                     }
+                    let catalog = Pooled::apart(entries);
                     Pool {
-                        planned: pool_of(&entries, "pool", &results),
+                        planned: pool_of(&catalog, "pool", &results),
                         results: Results::new(vec![results.clone()], Vec::new(), &[]),
                         cells: &given.cells,
                         identity: "pool".to_string(),
-                        entries,
+                        catalog,
                     }
                 },
-                |mut entries| -> ChannelPool<'_> {
+                |catalog| -> ChannelPool<'_> {
+                    let mut entries = catalog.logical;
                     if duplicate_channels {
                         let extra = Entry {
                             id: format!("{}_again", entries[0].id),
@@ -1881,14 +2231,15 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                         };
                         entries.push(extra);
                     }
-                    let planned = pool_of(&entries, "channels", &ch_results);
+                    let catalog = Pooled::apart(entries);
+                    let planned = pool_of(&catalog, "channels", &ch_results);
                     Some(Box::new(move || {
                         Ok(Pool {
                             planned,
                             results: Results::new(vec![ch_results], Vec::new(), &[]),
                             cells: &given.cells,
                             identity: "channels".to_string(),
-                            entries,
+                            catalog,
                         })
                     }))
                 },
@@ -1931,12 +2282,12 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 children: &children,
                 spool: Some(&spool),
             },
-            |entries| Pool {
-                planned: pool_of(&entries, "pool", &results),
+            |catalog| Pool {
+                planned: pool_of(&catalog, "pool", &results),
                 results: Results::new(vec![results.clone()], Vec::new(), &[]),
                 cells: &given.cells,
                 identity: "pool".to_string(),
-                entries,
+                catalog,
             },
             |_| None,
         )
@@ -2116,15 +2467,20 @@ fn run_spools_large_sequences_anonymously() {
     let two_hooks = Fixed::of(&["rest"], &["cycling", "switching"]);
     let found_conditions =
         conditions(&fail_ch.given, Some(&two_hooks), || fail_ch.given.tech()).expect("conditions");
+    let pooled = Pooled::apart(catalog(Some(&two_hooks), &found_conditions));
     let em_manifest = pool_of(
-        &catalog(Some(&two_hooks), &found_conditions),
-        &fail_ch.given.identity(Kind::ELECTROMIGRATION),
+        &pooled,
+        &fail_ch.given.identity(Kind::ELECTROMIGRATION, &pooled),
         &fail_ch.at("results"),
     );
     std::fs::write(fail_ch.at("manifest.binpb"), em_manifest.encode_to_vec()).expect("em plan");
+    let pooled = Pooled::apart(crate::channels_plan::catalog(
+        Some(&two_hooks),
+        &found_conditions,
+    ));
     let mut ch_manifest = pool_of(
-        &crate::channels_plan::catalog(Some(&two_hooks), &found_conditions),
-        &fail_ch.given.identity(Kind::CHANNELS),
+        &pooled,
+        &fail_ch.given.identity(Kind::CHANNELS, &pooled),
         &fail_ch.at("channel_results"),
     );
     ch_manifest.invocations[1].sessions[0].read_back = "show".to_string();

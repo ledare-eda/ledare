@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """That a session that two pools ask for, at stage 0 and at stage 1, has
-one key where the build maps the solver's paths, and two where it doesn't.
+one key where the build maps the solver's paths, and two where it doesn't,
+and is actually reused (equal nonces) when a shared cache is configured.
 
 Its argument is the listing of both pools' results (`sharing_results`),
 each session's protobuf and its plot's file, which the solver's template
@@ -12,9 +13,11 @@ digest, as its spawn saw them, which make up the session's cache key, the
 request's content, and a nonce.
 With `--path-mapped`, the build maps the solver's paths, and both pools'
 sessions of "x" must have the same key, and those of "xa" and "xb", which
-differ by a byte, different keys; without, the two of "x" must differ, each
-keyed by its round's configuration, and each still the result of its
-request.
+differ by a byte, different keys; with `--assert-reuse`, both pools'
+sessions of "x" must also carry the same nonce, failing if the build did
+not actually reuse the cached result. Without `--path-mapped`, the two of
+"x" must differ in both key and nonce, each keyed by its round's
+configuration, and each still the result of its request.
 """
 
 import argparse
@@ -57,18 +60,9 @@ def _field(lines: list[str], field: str) -> str:
     return found[len(field) + 2 :]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("listing")
-    parser.add_argument("--path-mapped", action="store_true")
-    args = parser.parse_args()
-    runfiles = Runfiles.Create()
-    assert runfiles is not None
-    path = runfiles.Rlocation(args.listing)
-    assert path is not None, args.listing
-    with open(path) as listing:
-        sessions = _sessions(listing.read())
-
+def check_listing(text: str, *, path_mapped: bool, assert_reuse: bool) -> str:
+    """Validate a `sharing_results` listing and return a summary line."""
+    sessions = _sessions(text)
     first = sessions[("first", _name("x"))]
     second = sessions[("second", _name("x"))]
     first_other = sessions[("first", _name("xa"))]
@@ -81,14 +75,27 @@ def main() -> int:
     ):
         assert _field(lines, "request") == content, lines
         # The plot's file, declared beside it, of the same spawn.
-        assert sessions[(pool, _digest(content) + "/0_0.arrow")] == lines
+        assert sessions[(pool, _digest(content) + "/0_0.arrow")] == lines, pool
+
+    # Distinct requests must execute independently and produce distinct nonces,
+    # so equal nonces between `first` and `second` prove real cache reuse.
+    assert _field(first, "nonce") != _field(first_other, "nonce"), (
+        "distinct requests in first pool shared a nonce"
+    )
+    assert _field(first_other, "nonce") != _field(second_other, "nonce"), (
+        "requests that differ by a byte shared a nonce"
+    )
+    assert _field(second, "nonce") != _field(second_other, "nonce"), (
+        "distinct requests in second pool shared a nonce"
+    )
+
     solve = "bazel-out/cfg/bin/ledare/sim/sessions/solve/"
     request = f"--request={solve}requests/{_digest('x')}.binpb"
     written = [
         f"--output={solve}results/{_name('x')}",
         f"--plot={solve}results/{_digest('x')}/0_0.arrow",
     ]
-    if args.path_mapped:
+    if path_mapped:
         assert request in _field(first, "argv").split(), _field(first, "argv")
         for argument in written:
             assert argument in _field(first, "argv").split(), _field(first, "argv")
@@ -99,21 +106,40 @@ def main() -> int:
             "requests that differ by a byte share a key"
         )
         shared = _field(first, "nonce") == _field(second, "nonce")
-        print(
-            "stage 0's and stage 1's session of x have one key%s"
-            % (
-                ", and ran once"
-                if shared
-                else "; this build has no cache that shares them"
+        if assert_reuse:
+            assert shared, (
+                "stage 0's and stage 1's sessions of x were not reused "
+                f"(nonces {_field(first, 'nonce')!r} != {_field(second, 'nonce')!r})"
             )
+        return "stage 0's and stage 1's session of x have one key%s" % (
+            ", and ran once" if shared else "; this build has no cache that shares them"
         )
-    else:
-        assert request not in _field(first, "argv").split(), _field(first, "argv")
-        assert _key(first) != _key(second), "unmapped paths share a key"
-        assert _field(first, "nonce") != _field(second, "nonce"), (
-            "unmapped sessions ran once"
+    assert not assert_reuse, "--assert-reuse requires --path-mapped"
+    assert request not in _field(first, "argv").split(), _field(first, "argv")
+    assert _key(first) != _key(second), "unmapped paths share a key"
+    assert _field(first, "nonce") != _field(second, "nonce"), (
+        "unmapped sessions ran once"
+    )
+    return "without path mapping, each round's session of x has its own key"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("listing")
+    parser.add_argument("--path-mapped", action="store_true")
+    parser.add_argument("--assert-reuse", action="store_true")
+    args = parser.parse_args()
+    runfiles = Runfiles.Create()
+    assert runfiles is not None
+    path = runfiles.Rlocation(args.listing)
+    assert path is not None, args.listing
+    with open(path) as listing:
+        summary = check_listing(
+            listing.read(),
+            path_mapped=args.path_mapped,
+            assert_reuse=args.assert_reuse,
         )
-        print("without path mapping, each round's session of x has its own key")
+    print(summary)
     return 0
 
 

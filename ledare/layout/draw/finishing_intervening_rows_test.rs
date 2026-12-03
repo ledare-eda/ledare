@@ -422,6 +422,12 @@ fn a_stated_fill_excluded_area() {
         "a test of a stated area's tie".to_string(),
     )];
 
+    // The statement reaches `finish` alone (`fill_exclusions`), not the
+    // rows' placement's groups, so the two capacitors keep NDMY's 20 um
+    // (DE.4) across the tie, as they do as neighbours below: a passive row
+    // keeps its rules from the rows beyond its neighbour
+    // (rows/stacking.rs's `beyond_passives`), where the tie alone stood
+    // their bottom plates 0.38 um apart, under MIMTM.1's 1.2 um.
     let inside = intervening_refusals(
         "inside",
         &sides,
@@ -440,14 +446,14 @@ fn a_stated_fill_excluded_area() {
             dcf_line(
                 "(-0.54, 1.045)-(-0.26, 2.045)",
                 "0.22",
-                "(-42.06, 2.265)-(41.6, 87.045)",
-                "83.66 x 84.78",
+                "(-42.06, 2.265)-(41.6, 106.665)",
+                "83.66 x 104.4",
             ),
             dcf_line(
                 "(0.26, 1.045)-(0.54, 2.045)",
                 "0.22",
-                "(-42.06, 2.265)-(41.6, 87.045)",
-                "83.66 x 84.78",
+                "(-42.06, 2.265)-(41.6, 106.665)",
+                "83.66 x 104.4",
             ),
         ],
     );

@@ -3,7 +3,8 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_verification", "rules_for_tests")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
@@ -111,6 +112,19 @@ py_test(
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# Its reader, run where nothing names its file of arguments, as from
+# `bazel-bin` directly, reads the sweep's own from its runfiles. Small: it
+# reads an event file of nothing.
+rust_test(
+    name = "reader_arguments_test",
+    size = "small",
+    srcs = ["reader_arguments_test.rs"],
+    data = [":circuit_only_table"],
+    edition = RUST_EDITION,
+    env = {"READER": "$(rlocationpath :circuit_only_table)"},
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # No action of a layout, its fill, DRC, LVS, extraction, the checks that

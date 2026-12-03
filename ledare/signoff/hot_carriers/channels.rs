@@ -8,6 +8,8 @@
 //! netlist; or what reading the pool of channels failed with, which the
 //! readings record, raised of its class and in its words.
 
+use std::collections::HashMap;
+
 use channel_readings_rust_proto::ledare::HotCarriersReadings;
 use channels_part_rust_proto::ledare::ChannelsPart;
 use channels_part_rust_proto::ledare::channels_part::Array;
@@ -57,7 +59,11 @@ pub fn failure(name: &str) -> Option<Class> {
 /// each period, a later of a state and condition in an earlier one's
 /// place, each MOSFET's terminals by name, a later of a name in an earlier
 /// one's place, a KeyError of one without its current, "id", as the
-/// Python's dict of them raised.
+/// Python's dict of them raised. A period that shares an earlier reading's
+/// values (readings.proto's `Reading.same_as`), as a later logical entry of
+/// the pool's group shares its own's, is given a copy of that reading's
+/// channels, as it was given its own before they shared; one that names
+/// no earlier reading of values is a ValueError (`signoff_readings::holding`).
 pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised> {
     if !found.failure.is_empty() {
         return Err(match failure(&found.failure_type) {
@@ -72,8 +78,34 @@ pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised>
             ),
         });
     }
+    // Of each reading whose values later ones share, by its position, the
+    // last that shares them; and its channels, kept until that one.
+    let mut last: HashMap<usize, usize> = HashMap::new();
+    for index in 0..found.channels.len() {
+        let holder = signoff_readings::holder(&found.channels, index)?;
+        if holder != index {
+            last.insert(holder, index);
+        }
+    }
+    let mut kept: HashMap<usize, Channels> = HashMap::new();
     let mut channels = Dict::new();
-    for reading in found.channels {
+    for (index, reading) in found.channels.into_iter().enumerate() {
+        if let Some(Measured::SameAs(position)) = reading.measured {
+            let holder = usize::try_from(position).expect("a position that `holder` held");
+            let period = if last.get(&holder) == Some(&index) {
+                kept.remove(&holder)
+            } else {
+                kept.get(&holder).cloned()
+            };
+            channels.insert(
+                At {
+                    state: reading.state,
+                    condition: reading.condition,
+                },
+                period.expect("the channels of an earlier reading that a later shares"),
+            );
+            continue;
+        }
         let cycled = match reading.measured {
             Some(Measured::Cycled(cycled)) => *cycled,
             _ => Default::default(),
@@ -107,16 +139,20 @@ pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised>
             }
             volts.insert(device, rest);
         }
+        let period = Channels {
+            times: Values::Owned(Nd::line(cycled.times)),
+            amperes,
+            volts,
+        };
+        if last.contains_key(&index) {
+            kept.insert(index, period.clone());
+        }
         channels.insert(
             At {
                 state: reading.state,
                 condition: reading.condition,
             },
-            Channels {
-                times: Values::Owned(Nd::line(cycled.times)),
-                amperes,
-                volts,
-            },
+            period,
         );
     }
     Ok(channels)

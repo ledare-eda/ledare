@@ -15,7 +15,7 @@ use spec_decode::results::Results;
 
 use super::{Channels, EXCEEDED, catalog};
 use crate::em_plan::conditions;
-use crate::layout_pool::{Catalog, Entry, Measure, Measuring};
+use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{Fixed, Scratch, given};
 use crate::testing::mirror;
 
@@ -63,7 +63,7 @@ fn its_stage_saves_every_devices_currents() {
         hooks: Some(Box::new(Fixed::of(&["rest"], &["cycling"]))),
         dut: &dut,
     };
-    let entries = catalog(pool.hooks.as_deref(), &at);
+    let entries = Pooled::apart(catalog(pool.hooks.as_deref(), &at));
     let given = given(Some(1));
     let scratch = Scratch::new("channels_stage");
     let mut results = Results::new(Vec::new(), Vec::new(), &[]);

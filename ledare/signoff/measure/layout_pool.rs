@@ -12,7 +12,11 @@
 //!   answers (`Given::tech`);
 //! - its entries, each a state's or an activity's measurement at a
 //!   condition (`Entry`, `Measure`), which a pool's measurements prepare and
-//!   advance (`Measuring`), as a catalog of the stages' (`Catalog`);
+//!   advance (`Measuring`): its logical entries, one for each condition,
+//!   and the stored entries that hold them, a group's logical entries one
+//!   stored entry where the passive corner changes nothing (`Pooled`,
+//!   `pooled`), which alone are planned, as a catalog of the stages'
+//!   (`Catalog`);
 //! - a planner's command line (`Planning`, `Flags`) and its run
 //!   (`planned`, `main_of`).
 
@@ -28,16 +32,24 @@ use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
 use signoff_measure::extract::Analysis;
-use signoff_measure::hooks::{DataSpecHooks, HooksSource};
+use signoff_measure::hooks::{DataSpecHooks, HooksSource, condition_proto};
 use signoff_measure::identity::{PoolIdentity, digest, pool_identity};
 use signoff_prepared::{
-    Cells, Fault, Measurement, Next, Start, cells, decoded, last_stage, plan_stage, read,
-    value_error, write_requests,
+    Cells, Fault, Measurement, Next, Simulation, Start, cells, decoded, last_stage, plan_stage,
+    read, value_error, write_requests,
 };
 use signoff_readings::{Class, Condition, Failure, Raised};
+use sim_compile::{adapt, deck};
 use spec_decode::results::Results;
 use std::collections::BTreeMap;
 use tech::Tech;
+
+/// The version of how a pool's logical entries are grouped into stored
+/// ones, which its identity carries (identity.proto's `grouping`), so that
+/// a plan of entries grouped otherwise, or of none, as before, is another
+/// pool's: 1, the conditions that differ only in a passive corner that
+/// changes nothing (`pooled`).
+pub const GROUPING: u32 = 1;
 
 /// Whether a class of the Python's is a `ValueError`, which the planners
 /// take as the check's to report where they find the conditions of a use.
@@ -148,10 +160,37 @@ impl Given {
         })
     }
 
-    /// The identity of the pool of `kind` that is planned of this
-    /// (identity.proto's `PoolIdentity`), which its every stage's plan
-    /// carries, an empty pool's too.
-    pub fn identity(&self, kind: pool_identity::Kind) -> String {
+    /// The identity of the pool of `kind` that is planned of this, of the
+    /// catalog `pooled` (identity.proto's `PoolIdentity`), which its every
+    /// stage's plan carries, an empty pool's too: its files, the version of
+    /// its grouping (`GROUPING`), how many of the use's conditions it plans,
+    /// and its logical entries in their order, each with its stored entry,
+    /// so that a plan is bound to the catalog that made it: one of entries
+    /// made the old way, or of another logical catalog or other groups of
+    /// the same stored entries' names, is refused where it is bound
+    /// (prepared.rs's `validate`), at every stage and at the last.
+    pub fn identity(&self, kind: pool_identity::Kind, pooled: &Pooled) -> String {
+        let logical = pooled
+            .logical
+            .iter()
+            .zip(&pooled.of)
+            .map(|(entry, &stored)| {
+                let condition = &entry.condition;
+                pool_identity::Logical {
+                    id: entry.id.clone(),
+                    kind: entry.measure.kind().to_string(),
+                    name: entry.measure.name().to_string(),
+                    corner: condition.corner.clone(),
+                    passive_corner: condition.passive_corner.clone(),
+                    temperature_c: condition.temperature_c,
+                    supply_scale: condition.supply_scale,
+                    vdd: condition.vdd,
+                    described: condition.described.clone(),
+                    stored: u32::try_from(stored).expect("a pool's entries fit in u32"),
+                    ..Default::default()
+                }
+            })
+            .collect();
         digest(&PoolIdentity {
             kind: buffa::EnumValue::from(kind),
             block: self.block.clone(),
@@ -161,6 +200,9 @@ impl Given {
             parameters: self.parameters.clone(),
             requirements: self.requirements.clone(),
             answers: Some(self.answers_bytes.clone()),
+            grouping: GROUPING,
+            max_conditions: self.max_conditions.map(|most| most as u64),
+            logical,
             ..Default::default()
         })
     }
@@ -213,7 +255,7 @@ impl Given {
 /// simulation.py's `_DcTerminals`), over the activity's period (`Period`,
 /// `_ActivityTerminals`), or each MOSFET's channel over it (`Channels`,
 /// channels.py's `_ActivityChannels`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Measure {
     Terminals(String),
     Period(String),
@@ -228,6 +270,16 @@ impl Measure {
         }
     }
 
+    /// What it measures, by a word of its own, as a pool's identity names
+    /// it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Measure::Terminals(_) => "terminals",
+            Measure::Period(_) => "period",
+            Measure::Channels(_) => "channels",
+        }
+    }
+
     /// The most stages that it simulates in.
     pub fn max_stages(&self) -> u32 {
         match self {
@@ -237,7 +289,7 @@ impl Measure {
     }
 }
 
-/// A measurement of a pool, as `Catalog.for_bench` numbers its benches'
+/// A logical entry of a pool, as `Catalog.for_bench` numbers its benches'
 /// calls: its id, `bench/<k>`, the condition of its bench, and what it
 /// measures.
 #[derive(Clone, Debug, PartialEq)]
@@ -247,9 +299,9 @@ pub struct Entry {
     pub measure: Measure,
 }
 
-/// The entries of a pool's benches, each bench at a condition with the
-/// calls that it makes, in their order: `bench/0`, `bench/1`, ... across
-/// them (`Catalog.for_bench`).
+/// The logical entries of a pool's benches, each bench at a condition with
+/// the calls that it makes, in their order: `bench/0`, `bench/1`, ...
+/// across them (`Catalog.for_bench`).
 pub fn entries(benches: Vec<(Condition, Vec<Measure>)>) -> Vec<Entry> {
     let mut found = Vec::new();
     for (condition, measures) in benches {
@@ -262,6 +314,182 @@ pub fn entries(benches: Vec<(Condition, Vec<Measure>)>) -> Vec<Entry> {
         }
     }
     found
+}
+
+/// A pool's catalog: its logical entries, one for each bench's call at
+/// each condition of the use, in their order (`logical`, `entries`'), and
+/// the stored entries that hold them, which alone are planned, simulated
+/// and read. A stored entry holds a group's logical entries, the
+/// conditions that differ only in their passive corner, where the passive
+/// corner changes nothing (`pooled`), or one logical entry alone. Its own
+/// logical entry is the first of them in the use's order, whose condition
+/// it simulates at and whose id names it in words; its id is its position
+/// among the stored entries, `bench/<k>` (`stored_id`), dense, as the
+/// plan looks it up.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pooled {
+    /// The logical entries, in their order.
+    pub logical: Vec<Entry>,
+    /// Of each logical entry, the position of the stored entry that holds
+    /// it.
+    pub of: Vec<usize>,
+    /// Of each stored entry, the positions of the logical entries that it
+    /// holds, in their order, its own first.
+    pub stored: Vec<Vec<usize>>,
+}
+
+/// The id of the `k`th stored entry of a pool, `bench/<k>`.
+pub fn stored_id(k: usize) -> String {
+    format!("bench/{k}")
+}
+
+impl Pooled {
+    /// `logical`, each logical entry a stored entry of its own, as a pool of
+    /// no group holds them.
+    pub fn apart(logical: Vec<Entry>) -> Pooled {
+        let count = logical.len();
+        Pooled {
+            logical,
+            of: (0..count).collect(),
+            stored: (0..count).map(|k| vec![k]).collect(),
+        }
+    }
+
+    /// The stored entries' ids, in their order.
+    pub fn ids(&self) -> Vec<String> {
+        (0..self.stored.len()).map(stored_id).collect()
+    }
+
+    /// The `k`th stored entry's own logical entry, the first that it holds.
+    pub fn own(&self, k: usize) -> &Entry {
+        &self.logical[self.stored[k][0]]
+    }
+
+    /// The position of the logical entry whose reading the `index`th
+    /// logical entry's is: its stored entry's own, itself where it is that.
+    pub fn own_of(&self, index: usize) -> usize {
+        self.stored[self.of[index]][0]
+    }
+}
+
+/// What of an entry its group keeps the same: what it measures and its
+/// condition's every field but its passive corner, the corner, the
+/// temperature and the supply, each figure by its bits.
+type Grouped = (Measure, String, u64, u64, u64);
+
+/// `entry`'s `Grouped`.
+fn grouped_by(entry: &Entry) -> Grouped {
+    let condition = &entry.condition;
+    (
+        entry.measure.clone(),
+        condition.corner.clone(),
+        condition.temperature_c.to_bits(),
+        condition.supply_scale.to_bits(),
+        condition.vdd.to_bits(),
+    )
+}
+
+/// Whether every package that `simulations` submit passes the deck
+/// compiler's own test of placing no PDK passive (`deck::pdk_passives`,
+/// which takes a module of SPICE text, as an extracted netlist, as one
+/// that may), of the package that the compiler tests: the fixture's
+/// testbench, which no drive of a sign-off pool's simulations replaces. A
+/// fixture without one may place one.
+pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
+    simulations.iter().all(|simulation| {
+        simulation
+            .fixture
+            .testbench
+            .as_option()
+            .is_some_and(|testbench| !deck::pdk_passives(testbench))
+    })
+}
+
+/// Whether the deck compiler holds `condition` to `pdk` as a condition that
+/// it compiles: its MOSFET corner and its passive corner among the PDK's
+/// (`deck::corner_sections`), which it looks up before it takes the typical
+/// passive corner's sections for a package without a PDK passive.
+pub fn held_to_pdk(condition: &Condition, pdk: &Pdk) -> bool {
+    let Ok(found) = adapt::condition_of(&condition_proto(condition)) else {
+        return false;
+    };
+    let Ok(config) = found.simulator_config(pdk) else {
+        return false;
+    };
+    deck::corner_sections(pdk, &config.corner, &config.passive_corner).is_ok()
+}
+
+/// `logical`, a pool's logical entries in their order, grouped
+/// (`GROUPING`): the logical entries that differ only in their condition's
+/// passive corner share the stored entry of the first of them, where the
+/// passive corner changes nothing, which holds where every package that the
+/// entry's stages submit places no PDK passive, so that the compiler
+/// simulates each at the typical passive corner whatever its condition
+/// names. That is the first stage's simulations, `first`'s of the group's
+/// first logical entry (`place_no_pdk_passive`); a DC state's second
+/// stage's package holds copies of the first's devices and ideal sources
+/// alone (transform.rs's `held_devices`), and the stages' catalog refuses
+/// a group's stage that would place one (`Catalog`). And every logical
+/// entry of a group is held to `pdk` as the compiler would hold its
+/// condition (`held_to_pdk`), so that a passive corner that the PDK lacks
+/// is refused as before.
+///
+/// Grouping reports nothing: where any of these checks fails, the first
+/// stage not built, a package that places a PDK passive or a condition
+/// that the PDK doesn't hold, the entries form no group, each its own
+/// stored entry, as every logical entry was, so that the pool's planning
+/// and binding meet what failed in their own order and words. A logical
+/// entry that no other shares a group with is a stored entry of its own,
+/// and its first stage isn't built here.
+///
+/// What else makes the passive corner change nothing, each held by a test:
+/// what a spec's hooks read of a condition has no passive corner
+/// (ledare/spec/runner/scope.rs), so that a group's benches, transients,
+/// periods and steered inputs are one; no check that reads the pool has a
+/// limit, a supply or a choice of conditions of the passive corner; and
+/// the devices' placement in a bench and what a session reads back of its
+/// stress are its package's, which a group shares.
+pub fn pooled(
+    logical: Vec<Entry>,
+    mut first: impl FnMut(&Entry) -> Result<Vec<Simulation>, Fault>,
+    pdk: &Pdk,
+) -> Pooled {
+    let keys: Vec<Grouped> = logical.iter().map(grouped_by).collect();
+    let mut members: HashMap<&Grouped, Vec<usize>> = HashMap::new();
+    for (index, key) in keys.iter().enumerate() {
+        members.entry(key).or_default().push(index);
+    }
+    // Of each key seen, in the logical entries' order, the stored entry
+    // that its later logical entries share, none where they are each their
+    // own.
+    let mut open: HashMap<&Grouped, Option<usize>> = HashMap::new();
+    let mut of = Vec::with_capacity(logical.len());
+    let mut stored: Vec<Vec<usize>> = Vec::new();
+    for (index, key) in keys.iter().enumerate() {
+        if let Some(&Some(group)) = open.get(key) {
+            stored[group].push(index);
+            of.push(group);
+            continue;
+        }
+        let own = stored.len();
+        stored.push(vec![index]);
+        of.push(own);
+        if !open.contains_key(key) {
+            let found = &members[key];
+            let shared = found.len() > 1
+                && found
+                    .iter()
+                    .all(|&member| held_to_pdk(&logical[member].condition, pdk))
+                && first(&logical[index])
+                    .is_ok_and(|simulations| place_no_pdk_passive(&simulations));
+            open.insert(key, shared.then_some(own));
+        }
+    }
+    Pooled {
+        logical,
+        of,
+        stored,
+    }
 }
 
 /// A pool's measurements of its entries, each a measurement of the
@@ -279,40 +507,67 @@ pub trait Measuring {
 }
 
 /// A pool's catalog of the stages' (`signoff_prepared::Measurement`): its
-/// entries, in their order, which `measuring` measures, its workflows'
-/// states each a message of `type_name`.
+/// stored entries, in their order, by their ids, each measured as its own
+/// logical entry, which `measuring` measures and whose id names it in
+/// words, its workflows' states each a message of `type_name`. A stage of
+/// a stored entry that holds a group's logical entries is refused where a
+/// package that it submits places a PDK passive, as the group would then
+/// simulate apart (`pooled`).
 pub struct Catalog<'c> {
-    entries: &'c [Entry],
-    by_id: HashMap<&'c str, &'c Entry>,
+    pooled: &'c Pooled,
+    by_id: HashMap<String, usize>,
     measuring: &'c dyn Measuring,
     type_name: &'c str,
 }
 
 impl<'c> Catalog<'c> {
-    pub fn new(entries: &'c [Entry], measuring: &'c dyn Measuring, type_name: &'c str) -> Self {
+    pub fn new(pooled: &'c Pooled, measuring: &'c dyn Measuring, type_name: &'c str) -> Self {
         Catalog {
-            entries,
-            by_id: entries.iter().map(|e| (e.id.as_str(), e)).collect(),
+            pooled,
+            by_id: pooled.ids().into_iter().zip(0..).collect(),
             measuring,
             type_name,
         }
     }
 
-    fn entry(&self, id: &str) -> Result<&'c Entry, Fault> {
+    /// The stored entry `id`'s position among the stored ones.
+    fn stored(&self, id: &str) -> Result<usize, Fault> {
         self.by_id
             .get(id)
             .copied()
             .ok_or_else(|| value_error(format!("{id} is no entry of the pool's")))
     }
+
+    /// `simulations`, of a stage of the `k`th stored entry, held to its
+    /// group: a group's stored entry may submit no package that places a
+    /// PDK passive.
+    fn submitted(&self, k: usize, simulations: &[Simulation]) -> Result<(), Fault> {
+        if self.pooled.stored[k].len() > 1 && !place_no_pdk_passive(simulations) {
+            return Err(value_error(format!(
+                "{}: a stage of its group places a PDK passive, so that its conditions, which \
+                 differ only in their passive corner, would simulate apart",
+                self.pooled.own(k).id
+            )));
+        }
+        Ok(())
+    }
 }
 
 impl Measurement for Catalog<'_> {
     fn ids(&self) -> Vec<String> {
-        self.entries.iter().map(|e| e.id.clone()).collect()
+        self.pooled.ids()
+    }
+
+    fn named(&self, id: &str) -> String {
+        self.by_id
+            .get(id)
+            .map_or_else(|| id.to_string(), |&k| self.pooled.own(k).id.clone())
     }
 
     fn max_stages(&self, id: &str) -> u32 {
-        self.by_id.get(id).map_or(1, |e| e.measure.max_stages())
+        self.by_id
+            .get(id)
+            .map_or(1, |&k| self.pooled.own(k).measure.max_stages())
     }
 
     fn type_name(&self) -> &str {
@@ -320,7 +575,11 @@ impl Measurement for Catalog<'_> {
     }
 
     fn start(&self, id: &str) -> Result<Start, Fault> {
-        self.measuring.prepare(self.entry(id)?)
+        let k = self.stored(id)?;
+        let found = self.measuring.prepare(self.pooled.own(k))?;
+        let (Start::Once(simulations) | Start::Step { simulations, .. }) = &found;
+        self.submitted(k, simulations)?;
+        Ok(found)
     }
 
     fn advance(
@@ -329,7 +588,14 @@ impl Measurement for Catalog<'_> {
         state: &WorkflowState,
         sessions: Vec<Vec<Analysis>>,
     ) -> Result<Next, Fault> {
-        self.measuring.advance(self.entry(id)?, state, sessions)
+        let k = self.stored(id)?;
+        let found = self
+            .measuring
+            .advance(self.pooled.own(k), state, sessions)?;
+        if let Next::Step { simulations, .. } = &found {
+            self.submitted(k, simulations)?;
+        }
+        Ok(found)
     }
 }
 
@@ -507,21 +773,23 @@ impl Planning {
     }
 }
 
-/// Plans a stage of a pool whose run is `run`, of the entries that
-/// `catalog` gives of the pool's files, which its measurements measure, of
-/// states of `type_name`, and writes the plan and the requests: in the last
-/// stage, refused, in `exceeded`'s words, where a measurement isn't complete
-/// or a request is written (the planners' `main`).
+/// Plans a stage of a pool whose run is `run`, of the stored entries of
+/// the catalog that `catalog` gives of the pool's files, which its
+/// measurements measure, of states of `type_name`, bound to the pool's
+/// identity of that catalog (`Given::identity`), and writes the plan and
+/// the requests: in the last stage, refused, in `exceeded`'s words, where a
+/// measurement isn't complete or a request is written (the planners'
+/// `main`).
 pub fn planned(
     run: &Planning,
     kind: pool_identity::Kind,
     type_name: &str,
-    catalog: impl FnOnce(&Given) -> Result<(Box<dyn Measuring + '_>, Vec<Entry>), Fault>,
+    catalog: impl FnOnce(&Given) -> Result<(Box<dyn Measuring + '_>, Pooled), Fault>,
     exceeded: &str,
 ) -> Result<(), Fault> {
     let given = Given::read(&run.paths)?;
-    let identity = given.identity(kind);
-    let (measuring, entries) = catalog(&given)?;
+    let (measuring, pooled) = catalog(&given)?;
+    let identity = given.identity(kind, &pooled);
     let previous = match &run.previous {
         Some(path) => Some(decoded::<Preparation>(&read(path)?)?),
         None => None,
@@ -534,7 +802,7 @@ pub fn planned(
             .map_or(&[][..], |plan| plan.combined.as_slice()),
     );
     let stage = plan_stage(
-        &Catalog::new(&entries, measuring.as_ref(), type_name),
+        &Catalog::new(&pooled, measuring.as_ref(), type_name),
         &identity,
         &given.pdk,
         previous.as_ref(),

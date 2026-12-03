@@ -1102,3 +1102,38 @@ no_target_test(
 )
 
 license_check(name = "license_query")
+
+# The package's Rust sources, which //ledare/signoff:pool_checks_passive_corner_test
+# holds to naming no passive corner.
+filegroup(
+    name = "rust_sources",
+    srcs = glob(["*.rs"]),
+    visibility = ["//ledare/signoff:__pkg__"],
+)
+
+# The check treats the conditions that differ only in their passive corner
+# alike, its program run on a fixture at one condition at each passive
+# corner (passive_corners_test.rs, //ledare/signoff:passive_corner_reports).
+rust_test(
+    name = "passive_corners_test",
+    size = "small",
+    srcs = ["passive_corners_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":electromigration_report_program",
+        ":fixtures",
+        "//ledare/pdk:gf180mcuD_electromigration_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "ELECTROMIGRATION_PROGRAM": "$(rlocationpath :electromigration_report_program)",
+        "FIXTURES": "$(rlocationpaths :fixtures)",
+        "GF180MCUD_ELECTROMIGRATION_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_electromigration_answers)",
+    },
+    deps = [
+        ":electromigration_report_rust_proto",
+        "//ledare/signoff:passive_corner_reports",
+    ],
+)

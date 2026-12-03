@@ -6436,8 +6436,9 @@ def _sweep_all_impl(ctx):
 
 # A sweep's table where every report built, `<sweep>_all`: the table, `.txt`,
 # and the record, `.txtpb`, a `ledare.SweepReport`, which the table program
-# (ledare/sweep/sweep_table.py) assembles of the entries' reports and renders
-# by `sweep.table`, as the reader does of a build's event file.
+# (ledare/sweep/sweep_table.rs) assembles of the entries' reports and renders
+# as the in-process sweep's `sweep.table` does, as the reader does of a build's
+# event file.
 _sweep_all = rule(
     implementation = _sweep_all_impl,
     attrs = {
@@ -6493,6 +6494,55 @@ _sweep_reader_arguments = rule(
         "layout": attr.bool(default = True),
         "manifest": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
         "pdk": attr.string(mandatory = True),
+    },
+)
+
+def _sweep_reader_impl(ctx):
+    table = ctx.attr._table[DefaultInfo].files_to_run.executable
+    arguments = ctx.attr.arguments[DefaultInfo].files.to_list()
+    if len(arguments) != 1:
+        fail("%s: its arguments are %d files, not one" % (ctx.label, len(arguments)))
+
+    # The program itself, no script, so that it finds its runfiles by their
+    # tree or by their manifest, whichever Bazel made (`--noenable_runfiles`
+    # makes none but the manifest); its file of arguments by its path in
+    # them, which `bazel run` gives it in its environment and it reads first,
+    # so that no shell quotes the path, and, run from `bazel-bin` directly,
+    # where nothing names it, at a path of its runfiles' root that the
+    # program knows (`READER_ARGUMENTS` in ledare/sweep/sweep_table.rs).
+    executable = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.symlink(output = executable, target_file = table, is_executable = True)
+    return [
+        DefaultInfo(
+            executable = executable,
+            runfiles = ctx.runfiles(
+                files = [table],
+                root_symlinks = {"ledare_sweep_table_arguments.args": arguments[0]},
+            ).merge_all([
+                ctx.attr._table[DefaultInfo].default_runfiles,
+                ctx.attr.arguments[DefaultInfo].default_runfiles,
+            ]),
+        ),
+        RunEnvironmentInfo(environment = {
+            "LEDARE_SWEEP_TABLE_ARGUMENTS": _rlocationpath(ctx, arguments[0]),
+        }),
+    ]
+
+# A sweep's reader, `<sweep>_table`: the table program
+# (ledare/sweep/sweep_table.rs) on the reader's file of arguments
+# (`_sweep_reader_arguments`), which `bazel run` names in its
+# `LEDARE_SWEEP_TABLE_ARGUMENTS`, with the arguments that it is given after
+# them: `--events`, `--table` and `--record`.
+_sweep_reader = rule(
+    implementation = _sweep_reader_impl,
+    executable = True,
+    attrs = {
+        "arguments": attr.label(mandatory = True),
+        "_table": attr.label(
+            default = Label("//ledare/sweep:sweep_table_program"),
+            executable = True,
+            cfg = "target",
+        ),
     },
 )
 
@@ -6846,14 +6896,10 @@ def _ledare_sweep_impl(
         visibility = _private(),
         **({"layout": False} if not layout else {})
     )
-    py_binary(
-        python_version = PYTHON_VERSION,
+    _sweep_reader(
         name = name + "_table",
-        main_module = "ledare.sweep.sweep_table",
         testonly = True,
-        args = ["@$(rlocationpath :%s_table_arguments)" % name],
-        data = [":%s_table_arguments" % name],
-        deps = [Label("//ledare/sweep:sweep_table")],
+        arguments = ":%s_table_arguments" % name,
         tags = ["manual"],
         visibility = visibility,
     )
@@ -8462,8 +8508,11 @@ def _pool_readings_impl(ctx):
         # them into each check's file (DC-only sequences and per-entry
         # bookkeeping stay in memory): peak RSS was 13,204 kB on StrongARM
         # and 12,892 kB on double tail on gf180mcuD (450 pool entries and
-        # 450 channel entries, 623.8 MB across the nine output files, down
-        # from 260,780 kB and 260,360 kB before spooling).
+        # 450 channel entries, each then stored apart, 623.8 MB across the
+        # nine output files, down from 260,780 kB and 260,360 kB before
+        # spooling). It reads each stored entry's result once, and a group's
+        # logical entries share one stored entry: StrongARM's 450 are 90,
+        # and its nine files 125.0 MB.
         memory = 512,
     )
     return [

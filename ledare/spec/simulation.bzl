@@ -1790,13 +1790,14 @@ def _sharing_round_impl(ctx):
     dealt = ctx.actions.declare_directory("%s/mismatch_requests_%d" % (ctx.attr.pool, ctx.attr.stage))
     plots = ctx.actions.declare_directory("%s/plots_%d" % (ctx.attr.pool, ctx.attr.stage))
     args = ctx.actions.args()
+    args.add("--write-requests")
     args.add_all([requests, dealt, plots], expand_directories = False)
     args.add_all(ctx.attr.contents)
 
     # Each request, named by its digest, and one plot of each, marked as
     # the merge marks a session's plots.
-    ctx.actions.run_shell(
-        command = 'out=$1; dealt=$2; plots=$3; shift 3; mkdir -p "$out" "$dealt" "$plots"; for c in "$@"; do d=$(printf %s "$c" | sha256sum | cut -c1-64); printf %s "$c" > "$out/$d.binpb"; mkdir -p "$plots/$d"; : > "$plots/$d/0_0.raw"; done',
+    ctx.actions.run(
+        executable = ctx.executable.kernel,
         arguments = [args],
         inputs = ctx.files.after,
         outputs = [requests, dealt, plots],
