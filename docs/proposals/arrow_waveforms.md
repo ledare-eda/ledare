@@ -7,8 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-02, from a downstream project's bug report: the
 readings action of one bit slice of a SAR ADC's logic took 52 GB and ran a 48 GB
-machine out of memory twice. Steps 0, 1 and 2 landed on 2026-12-03, and step 3
-is being built ([Steps](#steps)). Step 0's prototype
+machine out of memory twice. Steps 0 to 3 landed on 2026-12-03, and step 4 is
+being built ([Steps](#steps)). Step 0's prototype
 ([The prototype](#the-prototype)) found that arrow-rs serves, at batches of 8
 MiB of values, and that a session's results can be a directory of files that the
 pinned Bazel's template declares one by one. The code was read at main
@@ -575,6 +575,88 @@ ngspice's date nor its command, so nothing is left to normalize.
 - **`raw_plot` stays for the tests.** `raw_testing.py` reads ngspice's own
   plots, and the tests hold the Arrow files to it value for value, bit for bit.
 
+### Results, as landed
+
+Step 3 landed as the design above has it, with these things settled or changed
+on the way (#74). The decision entries of
+[netlists and simulation](../internal/decisions/netlists_and_simulation.md) are
+the account to rely on; this is their outline.
+
+- **The kernel's command line** is `--output=<directory>/session.binpb` and a
+  `--plot=<directory>/<name>.arrow` for each plot. It is an internal interface
+  of two callers, the solver's action and `kernel.py`, and what the kernel
+  promises of any command line is what it checks itself before it exits 0. The
+  paths are held byte for byte to those that it derives from the request, and a
+  flag that takes one value is given once.
+- **A session's directory appears whole.** The kernel writes every file, each
+  created exclusively, into a directory beside the session's,
+  `.<pid>-<n>.writing`, and publishes it by one rename, into a destination that
+  is absent or an empty directory; any other destination is refused before
+  ngspice runs. A name that is taken, or that is the session's own directory,
+  which it checks by identity and not by spelling, it passes over for the next,
+  four times at most. Its last act before success, after every cleanup, is to
+  open each file that it was asked for at the path that it was given.
+- **A raw plot's header is read as a stream.** The kernel keeps the plot's name,
+  whether it is complex, its two counts and each declared variable's name and
+  kind, and reads past every other line, however long. On three headers that
+  ngspice never writes it differs from what it did, each documented and held by
+  a test: a variable's line with an index alone, variables listed before their
+  count or a count raised after them, and a `Values:` line before the binary
+  marker.
+- **The markers are a directory a stage,** `plots_<n>`, which the merge tool
+  always writes, with an empty file `<digest>/<output name>` for each plot, and
+  which the solver's target reaches as `solve/plots`. A solver action's inputs
+  are still its request and the models. The merge tool refuses an output's name
+  that isn't one component of a path.
+- **The stale-results cleanup** keeps the current requests' sessions'
+  directories and removes every other entry directly in a results directory, a
+  file or a directory of no current request, without following a symlink. It
+  never removes an entry named as the kernel's staging directory: where path
+  mapping is off, a kernel that was killed leaves one until the output tree is
+  cleaned, and no reader takes it for a session. The pool gate lists a session
+  by its `session.binpb`.
+- **`SessionFiles`** in `ledare/spec/runner/results.rs` is the one way to a
+  session's files, and its `member` gives a merged session's member, in place of
+  `member_result`. A name from a plan or a request is one component of a path.
+  The promise that a mapped file doesn't change is made where it can be kept:
+  the constructors that map are `unsafe`, up to each program's `main`, whose
+  paths are its action's inputs; a function that is given a path from elsewhere
+  reads of a private copy.
+- **What a reader says of a plot that it can't read** keeps its class: a file of
+  no bytes is no plot, in the words that it had, and any other file that the
+  reader refuses is, in sign-off, a `RawFileError` still, in the reader's words,
+  which name the plot and its session and no path. A result that the kernel
+  wrote is never such a file.
+- **Sign-off still reads a plot whole,** and the readings action still copies
+  each period into its readings, until step 4.
+- **The Python that calls the kernel in process** gives it a new directory for
+  each run and keeps it until the result is decoded (`kernel.py`, `sessions.py`,
+  `decode.py`, `testing.py`, `measured.py`); `session_cache.py`, which only
+  tests use now, copies a session into its caller's directory. `stages.py`,
+  `local_pool.py` and the in-process sweep were deleted by the sweeps proposal
+  before this step landed, so nothing of them was ported.
+- **Three recorded plans were recorded again,** as they hold the results' paths
+  and hashes; nothing else of them changed.
+
+What it measured (*landed*):
+
+- **The kernel's memory.** At its peak about 20 MB for a plot of 810 vectors at
+  276,600 points, 1.79 GB, and about 2.6 MB for a small one, and no more for a
+  plot written as text or one behind 64 MiB of blank lines. Converting the large
+  plot takes 2 to 3 s on a quiet machine. The kernel's binary is 2.16 MB where
+  it was 0.71 MB.
+- **The rerun.** Every session was rerun, 10,825 executed and the rest shared,
+  in 15 minutes at 20 jobs, and once more, in 23 minutes, after a change to how
+  the kernel takes its staging directory's name; the second kernel's 110,794
+  result files are the first's, byte for byte. No plan, request, reading,
+  report, view or table differs from before, of 167,545 files compared; each of
+  2,176 stages holds exactly its requests' sessions, 12,999 in all.
+- **The disk.** This repository's results are 8.44 GB where they were 7.35 GB,
+  15% more, in 110,794 files where there were 12,999: its plots are small, and
+  each Arrow file has a schema and a footer of its own. A large transient grows
+  by about half a percent. Step 1 had taken this repository's readings from 5.79
+  GB to 1.27 GB.
+
 ### Readings
 
 A check's readings file stays a `PoolReadings`. An activity's reading names its
@@ -947,16 +1029,13 @@ left to a step, the step's brief carries
    of values and about 1.4 KiB a column (its test allows 2 KiB), and 24 bytes a
    batch for the footer. Nothing uses the crates yet, and the kernel's binary is
    the same bytes as before.
-3. **Results. Being built.** The kernel writes a session's protobuf and plots,
-   and every reader of a result that is still there reads them, in the same
-   change: those of [Its readers](#its-readers) but what the sweeps proposal's
-   step 3b deletes with the in-process sweep, and of `stages.py` and
-   `session_cache.py` the parts that stay until that proposal's later cleanup.
-   The readings action is among them, and still writes each period into its
-   readings. It reruns every simulation of every block, once
-   ([Decision 6](#decisions-for-the-lead)). It is written on the sweeps
-   proposal's step 2, which landed on 2026-12-03 and gave the solver's wiring
-   the form that this step changes, and it lands after that proposal's step 3b.
+3. **Results. Landed on 2026-12-03** (#74). The kernel writes a session's
+   protobuf and plots, and every reader of a result reads them
+   ([Results, as landed](#results-as-landed)). The readings action still writes
+   each period into its readings. It reran every simulation of every block,
+   twice in the end ([Decision 6](#decisions-for-the-lead)). It was written on
+   the sweeps proposal's step 2 and landed after that proposal had deleted the
+   in-process sweep, `stages.py` and `local_pool.py`.
 4. **Readings name a result's rows.** `Stored`; the reports take the results and
    read through the map. Reruns every pool's readings and the reports of the
    checks that read activities; reruns no simulation.
@@ -999,8 +1078,16 @@ what a pool or a file gives:
   check's verdict doesn't depend on a passive corner gives the check one
   condition at a time, so it wouldn't see a check that left out one passive
   corner only where another is present.
-- **Of step 2.** `waveforms_dump` leaves its private directory behind where the
-  copy in it can't be created; step 3 takes that with its own changes there.
+- **Of step 2.** `waveforms_dump` left its private directory behind where the
+  copy in it couldn't be created; step 3 took that with its own changes there.
+- **Of step 3.** On a filesystem that ignores case, a command line written by
+  hand that names its destination as a staging directory left by a killed kernel
+  is published into, where before it was refused; neither caller of the kernel
+  writes such a name, and changing it reruns every simulation. In an output base
+  that holds nothing yet, a build can fail once with "Permission denied" as
+  Bazel fetches a pool's requests, which two actions reach under two names, and
+  succeeds as Bazel tries again; it was so before this step, and mending it
+  means changing the solver's rule.
 
 ## Acceptance
 
@@ -1144,10 +1231,11 @@ what a pool or a file gives:
    be; a target, not a requirement. *On 2026-12-03:* step 3 may take a rerun of
    its own. The sweeps proposal's step 2 reruns every solver session and
    rewrites the same wiring, so step 3 is written on it. That step's rerun ran,
-   and it landed, on 2026-12-03, before step 3 was built, so step 3 takes a
-   rerun of its own. Not proposed: an action after the kernel's that writes a
-   result's Arrow files from its protobuf, which reruns no simulation and holds
-   every result on disk twice.
+   and it landed, on 2026-12-03, before step 3 was built, so step 3 took a rerun
+   of its own, and a second after its review asked for one more change to the
+   kernel: 15 and 23 minutes of this machine. Not proposed: an action after the
+   kernel's that writes a result's Arrow files from its protobuf, which reruns
+   no simulation and holds every result on disk twice.
 7. **Whether the readings get waveform files of their own before the results are
    Arrow files.** The readings action would copy each period into three files
    that the pool's checks share, 15.3 GB for the slice (*calculated*), until
