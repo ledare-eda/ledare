@@ -315,12 +315,12 @@ follower = fixture(
     `<fixture>.svg` and `<fixture>.png` for every fixture under
     `bazel-bin/<pkg>/<block>_<pdk>_bench_render/`.
   - `bazel build //<pkg>:<block>_<pdk>_bench_view` (tagged `manual`) writes
-    `<block>_<pdk>_bench_view.html`, the spec views' page without results: a
-    table of the spec's lines and their limits under each test's heading, whose
-    "+" opens the test's description, conditions and measures, and an opened
-    line's "How it is measured", its measurements' accounts and their fixtures'
-    pictures, each element's value and each role on it; its `fragment` output
-    group (`--output_groups=fragment`) is the view alone,
+    `<block>_<pdk>_bench_view.html`, the verification views' page without
+    results: a table of the spec's lines and their limits under each test's
+    heading, whose "+" opens the test's description, conditions and measures,
+    and an opened line's "How it is measured", its measurements' accounts and
+    their fixtures' pictures, each element's value and each role on it; its
+    `fragment` output group (`--output_groups=fragment`) is the view alone,
     `<block>_<pdk>_bench_view_fragment.html`, for a page that holds several, its
     `summary` output group (`--output_groups=+summary`) is its plain text, and
     `data` its content in binary (`ledare.spec.view.BenchView`). It simulates

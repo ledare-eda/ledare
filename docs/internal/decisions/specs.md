@@ -3899,23 +3899,23 @@ one missing from the report for another reason remains "not checked", neither
 passed nor failed. The block under test of every view is the circuit from the
 block's schematic alone, with its parameters in binary and its merged
 requirements, compiled to binary by binary_proto's compiler, so a limit that
-reads `layout()` or `process()` has no value of the view's own; the spec views
-take the checks' figures for it from their reports. A view adds no layout of its
-own: the schematic check of a block with a layout reads its layout's cell, so
-its spec view depends on the layout's action through the check, and a block
-without one through nothing; a spec view of a block with a layout holds the
-layout viewer's fragment of its `name_<pdk>_gds_view` (its `fragment` output
-group, an action that only a build that asks for it runs), which a line that
-reads `layout()` shows under "Layout". The pages follow the layout viewer's
-fragment rules (layout_library.md, "A GDS file is shown by Ledare's unified
-layout viewer, ..."), and their style and script reach nothing of a view that
-they hold; each fixture's picture is the schematic view of its scene alone
-(schematics.md, "A view of a scene alone, ..."), of which the page places a copy
-where it shows the fixture, a measurement's roles its annotations; a net of a
-fixture that the block's port is on is the block's net of the port's name in the
-page's `ledare:select`, and what a fixture's view selects lights the roles that
-bind it; and a selector names what a page opens with (`--focus`, its hash:
-`results`, a line `test/label` and its condition `test/label@3`,
+reads `layout()` or `process()` has no value of the view's own; the verification
+views take the checks' figures for it from their reports. A view adds no layout
+of its own: the schematic check of a block with a layout reads its layout's
+cell, so its verification view depends on the layout's action through the check,
+and a block without one through nothing; a verification view of a block with a
+layout holds the layout viewer's fragment of its `name_<pdk>_gds_view` (its
+`fragment` output group, an action that only a build that asks for it runs),
+which a line that reads `layout()` shows under "Layout". The pages follow the
+layout viewer's fragment rules (layout_library.md, "A GDS file is shown by
+Ledare's unified layout viewer, ..."), and their style and script reach nothing
+of a view that they hold; each fixture's picture is the schematic view of its
+scene alone (schematics.md, "A view of a scene alone, ..."), of which the page
+places a copy where it shows the fixture, a measurement's roles its annotations;
+a net of a fixture that the block's port is on is the block's net of the port's
+name in the page's `ledare:select`, and what a fixture's view selects lights the
+roles that bind it; and a selector names what a page opens with (`--focus`, its
+hash: `results`, a line `test/label` and its condition `test/label@3`,
 `test/label@ss,125` or `test/label@worst`, `test:<test>` its heading open,
 `how:test/label` a line under "How it is measured", and `rest` with "What the
 results rest on" open). There is one view, with results or without: the bench
@@ -4122,8 +4122,8 @@ only the `.raw` plot headers without decoding or thinning dropped vectors; with
 `--saved-curves`, saved vectors are embedded and charged against
 `curves::BUDGET` at their embedded JSON/base64 byte size (base64-encoded series
 and axes plus their call, analysis, and series JSON metadata, matching
-`results_html`). `--all-curves` (and a spec view target's `all_curves` output
-group) lifts that threshold so every condition keeps its curves, figures,
+`results_html`). `--all-curves` (and a verification view target's `all_curves`
+output group) lifts that threshold so every condition keeps its curves, figures,
 operating points, and per-member samples when a reader asks for them,
 independently of `--saved-curves` (with or without `--saved-curves`, nothing is
 trimmed). Once a check's embedded data passes 2 MB, it trims non-favoured

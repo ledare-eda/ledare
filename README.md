@@ -74,14 +74,18 @@ right.*
 
 ## Verification, sweeps, and sign-off
 
-Once a block is declared in this form, Ledare runs a verification and sign-off
-loop automatically:
+Once a block is declared in this form, Ledare runs its verification and sign-off
+loop automatically—and lets you sweep parameter variants against the same fixed
+requirements:
 
 - **Pre- and post-layout verification:** runs the block's test benches and
   checks their measurements against its spec across PVT corners, Monte Carlo
   mismatch with statistical confidence bounds, and cross-die gradients—both
-  before and after parasitic extraction—plus automated parameter sweeps against
-  those fixed requirements.
+  before and after parasitic extraction.
+- **Parameter sweeps:** separate [sweep targets](docs/sweeps.md#quick-start)
+  (`ledare_sweep`) evaluate grids or lists of parameter variants against the
+  same fixed requirements—optionally all the way through layout, extraction,
+  verification, and sign-off—while reusing cached simulations across variants.
 - **Physical and electrical sign-off:** DRC, LVS, opens/shorts/dangling metal,
   electromigration, hot-carrier checks, and independent checks that the drawn
   layout actually honors the schematic's declared symmetry and matching intent
