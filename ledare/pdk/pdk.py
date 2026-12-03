@@ -43,7 +43,6 @@ class Pdk:
     _manifest: manifest_pb2.PdkManifest | None = field(
         default=None, repr=False, compare=False, hash=False
     )
-    _execroot: Path | None = field(default=None, repr=False, compare=False, hash=False)
 
     @property
     def name(self) -> str:
@@ -273,33 +272,12 @@ class DiodeClass:
         return parts.PdkDiode(d.cell, d.name, width_nm, length_nm)
 
 
-def _execroot_from_manifest(manifest_path: Path, self_exec_path: str) -> Path | None:
-    """Derives the Bazel execution root by stripping `self_exec_path` (the
-    manifest's own `File.path`) from the resolved `manifest_path`. Works
-    identically under `bazel run`, standalone binaries, and build actions
-    without reading environment variables or searching for `bazel-out`."""
-    if not self_exec_path:
-        return None
-    suffix = Path(self_exec_path)
-    if suffix.is_absolute() or not suffix.parts:
-        return None
-    resolved_parts = manifest_path.resolve().parts
-    suffix_parts = suffix.parts
-    if (
-        len(resolved_parts) > len(suffix_parts)
-        and resolved_parts[-len(suffix_parts) :] == suffix_parts
-    ):
-        return Path(*resolved_parts[: -len(suffix_parts)])
-    return None
-
-
 def _resolve_manifest_path(
     manifest: manifest_pb2.PdkManifest,
     raw: str,
     what: str,
     *,
     is_models_dir: bool = False,
-    execroot: Path | None = None,
 ) -> Path:
     if not raw:
         raise FileNotFoundError(f"PDK manifest for {manifest.name!r} has no {what}")
@@ -307,10 +285,6 @@ def _resolve_manifest_path(
         path = Path(raw)
         if path.exists():
             return path
-        if not path.is_absolute() and execroot is not None:
-            candidate = execroot / path
-            if candidate.exists():
-                return candidate
         raise FileNotFoundError(f"{raw} ({what} of {manifest.name!r}) does not exist")
     if manifest.path_kind == manifest_pb2.PdkManifest.RLOCATION_PATH:
         files = runfiles.Create()
@@ -336,16 +310,11 @@ def _resolve_manifest_path(
 def from_manifest(path: Path) -> Pdk:
     """Loads a PDK from a compiled `ledare.PdkManifest` `.binpb`."""
     manifest = manifest_pb2.PdkManifest.FromString(path.read_bytes())
-    execroot = (
-        _execroot_from_manifest(path, manifest.manifest_exec_path)
-        if manifest.path_kind == manifest_pb2.PdkManifest.EXEC_PATH
-        else None
-    )
     descriptor_path = _resolve_manifest_path(
-        manifest, manifest.descriptor, "descriptor", execroot=execroot
+        manifest, manifest.descriptor, "descriptor"
     )
     descriptor = pdk_pb2.Pdk.FromString(descriptor_path.read_bytes())
-    return Pdk(descriptor, _manifest=manifest, _execroot=execroot)
+    return Pdk(descriptor, _manifest=manifest)
 
 
 def manifest_of(pdk: Pdk) -> manifest_pb2.PdkManifest:
@@ -367,7 +336,6 @@ def resolve(pdk: Pdk, raw: str, what: str, *, is_models_dir: bool = False) -> Pa
         raw,
         what,
         is_models_dir=is_models_dir,
-        execroot=pdk._execroot,
     )
 
 
@@ -377,9 +345,7 @@ def cell_devices_path(pdk: Pdk) -> Path:
     For framework code only: block code must not read files.
     """
     manifest = manifest_of(pdk)
-    return _resolve_manifest_path(
-        manifest, manifest.cell_devices, "cell_devices", execroot=pdk._execroot
-    )
+    return _resolve_manifest_path(manifest, manifest.cell_devices, "cell_devices")
 
 
 def _in_descriptor() -> tuple[str, ...]:
@@ -413,9 +379,7 @@ def root(pdk: Pdk) -> Path:
     For framework code only: block code must not read files.
     """
     manifest = manifest_of(pdk)
-    return _resolve_manifest_path(
-        manifest, manifest.root, "root", execroot=pdk._execroot
-    ).parent
+    return _resolve_manifest_path(manifest, manifest.root, "root").parent
 
 
 def models_root(pdk: Pdk) -> Path:
@@ -431,7 +395,6 @@ def models_root(pdk: Pdk) -> Path:
         manifest.models_root,
         "models_root",
         is_models_dir=True,
-        execroot=pdk._execroot,
     )
 
 
@@ -449,5 +412,4 @@ def mismatch_root(pdk: Pdk) -> Path:
         manifest.mismatch_models_root,
         "mismatch_models_root",
         is_models_dir=True,
-        execroot=pdk._execroot,
     )

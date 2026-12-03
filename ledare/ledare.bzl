@@ -27,7 +27,7 @@ load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_words")
-load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk")
+load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
@@ -39,6 +39,7 @@ visibility("public")
 # A PDK's compiled descriptor, models, answers and metadata (ledare/pdk.bzl).
 PdkInfo = _PdkInfo
 ledare_pdk = _ledare_pdk
+ledare_pdk_render = _ledare_pdk_render
 
 # A block's bench and the spec that its measurements are held to, a target
 # that its `verification` names (ledare/verification.bzl).

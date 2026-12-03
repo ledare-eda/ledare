@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_python//python:py_library.bzl", "py_library")
-load("//ledare:pdk.bzl", "ledare_pdk")
+load("//ledare:pdk.bzl", "ledare_pdk", "ledare_pdk_render")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -80,6 +80,11 @@ ledare_pdk(
     ],
     root = "@sky130//:PDK_ROOT",
     signoff = "//ledare/pdk:sky130A_signoff_binpb",
+)
+
+ledare_pdk_render(
+    name = "render",
+    pdk = ":sky130A",
 )
 
 filegroup(

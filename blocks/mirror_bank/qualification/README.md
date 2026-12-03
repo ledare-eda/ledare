@@ -167,9 +167,7 @@ The PNGs are in `bazel-bin/blocks/mirror_bank/`. To inspect a resized layout,
 render its sweep GDS:
 
 ```sh
-timeout -k 60 -s INT 180 bazelisk build //pdks/sky130A
-timeout -k 60 -s INT 180 bazelisk run //ledare/view/layout:render -- \
+timeout -k 60 -s INT 180 bazelisk run //pdks/sky130A:render -- \
   --gds="$PWD/scratch/bank_qualification/sky130A/width3p6/layout.gds" \
-  --pdk-manifest=bazel-bin/pdks/sky130A/sky130A_manifest.binpb \
   --out="$PWD/scratch/bank_sky130A_width3p6.png"
 ```

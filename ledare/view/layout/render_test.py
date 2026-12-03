@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import io
+import os
 import struct
+import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -13,6 +15,7 @@ from pathlib import Path
 
 import gdstk
 import klayout.lay as klay
+from python.runfiles import runfiles
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -169,6 +172,36 @@ class RenderTest(unittest.TestCase):
             0,
         )
         self.assertEqual(cli.read_bytes(), visible.read_bytes())
+
+    def test_pdk_bound_render_wrappers_work_with_relative_paths(self) -> None:
+        rf = runfiles.Create()
+        assert rf is not None
+        for env_var in ("SKY130A_RENDER", "GF180MCUD_RENDER"):
+            with self.subTest(wrapper=env_var):
+                binary = rf.Rlocation(os.environ[env_var])
+                assert binary is not None
+                out_rel = Path("bound") / f"{env_var.lower()}.png"
+                env = dict(os.environ)
+                env["BUILD_WORKING_DIRECTORY"] = str(self.dir)
+                result = subprocess.run(
+                    [
+                        binary,
+                        "--gds=layout.gds",
+                        f"--out={out_rel}",
+                        "--cell=top",
+                        "--size=200",
+                    ],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    f"stdout={result.stdout!r}\nstderr={result.stderr!r}",
+                )
+                self.assertEqual(_png_size(self.dir / out_rel), (200, 100))
 
 
 if __name__ == "__main__":

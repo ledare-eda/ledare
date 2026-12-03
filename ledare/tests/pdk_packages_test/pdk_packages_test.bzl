@@ -4,6 +4,7 @@
 """Analysis tests for `ledare_pdk` validation wiring and `PdkInfo` propagation."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//ledare:pdk.bzl", "PdkInfo")
 
 def _pdk_validation_wired_impl(ctx):
     env = analysistest.begin(ctx)
@@ -38,3 +39,25 @@ pdk_validation_wired_test = analysistest.make(
         "expected_validation": attr.string(mandatory = True),
     },
 )
+
+def _pdk_default_runfiles_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    default_files = [f.short_path for f in target[DefaultInfo].files.to_list()]
+    runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
+    asserts.equals(
+        env,
+        [info.descriptor.short_path],
+        default_files,
+        "ledare_pdk DefaultInfo.files should contain only the descriptor",
+    )
+    asserts.equals(
+        env,
+        [info.descriptor.short_path],
+        runfiles,
+        "ledare_pdk DefaultInfo.default_runfiles should contain only the descriptor (never installed trees or models)",
+    )
+    return analysistest.end(env)
+
+pdk_default_runfiles_test = analysistest.make(_pdk_default_runfiles_impl)

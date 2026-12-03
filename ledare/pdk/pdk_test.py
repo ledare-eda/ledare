@@ -10,7 +10,6 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from google.protobuf import text_format
 from google.protobuf.descriptor import FieldDescriptor
@@ -354,11 +353,11 @@ class SignoffTest(unittest.TestCase):
 
 
 class ManifestTest(unittest.TestCase):
-    """`EXEC_PATH` manifests resolve relative paths against the execution root
-    recovered by stripping `manifest_exec_path` from the resolved manifest
-    path, with no environment variables and no search for `bazel-out`."""
+    """`EXEC_PATH` manifests resolve relative paths strictly against the
+    current working directory, never by canonicalizing the manifest or
+    searching an execution root."""
 
-    def test_exec_path_resolves_against_execroot_from_manifest_location(self) -> None:
+    def test_exec_path_fails_when_missing_from_working_directory(self) -> None:
         with tempfile.TemporaryDirectory() as root_str:
             root = Path(root_str)
             execroot = root / "execroot"
@@ -376,35 +375,51 @@ class ManifestTest(unittest.TestCase):
             manifest = manifest_pb2.PdkManifest(
                 name="custom",
                 path_kind=manifest_pb2.PdkManifest.EXEC_PATH,
-                manifest_exec_path="out/cfg/bin/pdks/custom/custom_manifest.binpb",
                 descriptor="out/cfg/bin/ledare/pdk/custom.binpb",
                 root="external/custom_repo/PDK_ROOT",
             )
-            (manifest_dir / "custom_manifest.binpb").write_bytes(
-                manifest.SerializeToString()
+            real_manifest = manifest_dir / "custom_manifest.binpb"
+            real_manifest.write_bytes(manifest.SerializeToString())
+
+            # A sandbox containing only a symlink to the manifest (without the
+            # descriptor or root marker) must fail rather than follow the
+            # symlink back into the real execution root.
+            sandbox = root / "sandbox"
+            sandbox_manifest = (
+                sandbox
+                / "out"
+                / "cfg"
+                / "bin"
+                / "pdks"
+                / "custom"
+                / "custom_manifest.binpb"
             )
+            sandbox_manifest.parent.mkdir(parents=True)
+            sandbox_manifest.symlink_to(real_manifest)
 
-            workspace = root / "workspace"
-            workspace.mkdir()
-            (workspace / "bazel-bin").symlink_to(bin_dir)
-            via_symlink = (
-                workspace / "bazel-bin" / "pdks" / "custom" / "custom_manifest.binpb"
-            )
-
-            with mock.patch.dict(os.environ, {}, clear=True):
-                loaded = pdk.from_manifest(via_symlink)
-                self.assertEqual(loaded.name, "custom")
-                self.assertEqual(pdk.root(loaded), pdk_root.resolve())
-
-            # A manifest whose `manifest_exec_path` does not match its location
-            # does not guess an execroot and fails cleanly on relative paths.
-            bad_manifest = manifest_pb2.PdkManifest()
-            bad_manifest.CopyFrom(manifest)
-            bad_manifest.manifest_exec_path = "other/dir/custom_manifest.binpb"
-            bad_path = root / "elsewhere.binpb"
-            bad_path.write_bytes(bad_manifest.SerializeToString())
+            previous_cwd = Path.cwd()
+            self.addCleanup(os.chdir, previous_cwd)
+            os.chdir(sandbox)
             with self.assertRaisesRegex(FileNotFoundError, "does not exist"):
-                pdk.from_manifest(bad_path)
+                pdk.from_manifest(sandbox_manifest)
+
+            # Even when the descriptor is declared in the sandbox, a missing
+            # root marker must fail rather than resolve from the real execroot.
+            sandbox_descriptor = (
+                sandbox / "out" / "cfg" / "bin" / "ledare" / "pdk" / "custom.binpb"
+            )
+            sandbox_descriptor.parent.mkdir(parents=True)
+            sandbox_descriptor.symlink_to(descriptor)
+            loaded = pdk.from_manifest(sandbox_manifest)
+            self.assertEqual(loaded.name, "custom")
+            with self.assertRaisesRegex(FileNotFoundError, "does not exist"):
+                pdk.root(loaded)
+
+            # Relative exec paths succeed when present in the working directory.
+            os.chdir(execroot)
+            loaded = pdk.from_manifest(real_manifest)
+            self.assertEqual(loaded.name, "custom")
+            self.assertEqual(pdk.root(loaded), Path("external/custom_repo"))
 
 
 if __name__ == "__main__":

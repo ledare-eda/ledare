@@ -305,9 +305,7 @@ it:
 ```sh
 timeout -k 60 -s INT 180 bazel run //blocks/double_tail:double_tail_inspection -- \
   sky130A --layout=procedural --out="$PWD/scratch/double_tail_inspection"
-timeout -k 60 -s INT 180 bazel build //pdks/sky130A
-timeout -k 60 -s INT 180 bazel run //ledare/view/layout:render -- \
-  --pdk-manifest=bazel-bin/pdks/sky130A/sky130A_manifest.binpb \
+timeout -k 60 -s INT 180 bazel run //pdks/sky130A:render -- \
   --gds="$PWD/scratch/double_tail_inspection/layout.gds" \
   --out="$PWD/scratch/double_tail_inspection.png"
 ```

@@ -53,19 +53,13 @@ message PdkManifest {
   // `PDK_ROOT`), or empty if absent.
   string mismatch_models_root = 9;
 
-  // This manifest's own path relative to the Bazel execution root
-  // (`File.path`), set when `path_kind` is `EXEC_PATH`. Stripping this suffix
-  // from the resolved manifest path recovers the Bazel execution root without
-  // relying on environment variables or path heuristics.
-  string manifest_exec_path = 10;
-
   // Compiled read-part `.binpb` files of this PDK's estimates, keyed by
   // estimate name.
-  map<string, string> estimate_read_files = 11;
+  map<string, string> estimate_read_files = 10;
 
   // Compiled stress-coefficients `.binpb` files of this PDK's stress
   // estimates, keyed by estimate name.
-  map<string, string> stress_coefficients = 12;
+  map<string, string> stress_coefficients = 11;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

@@ -115,8 +115,6 @@ def _write_manifest(
         "path_kind: " + path_kind,
         "descriptor: " + _textproto_str(path_of(descriptor)),
     ]
-    if path_kind == "EXEC_PATH":
-        lines.append("manifest_exec_path: " + _textproto_str(out.path))
     for field_name, file in [
         ("signoff", signoff),
         ("cell_devices", cell_devices),
@@ -288,36 +286,10 @@ def _ledare_pdk_impl(ctx):
         stress_coefficients,
     )
 
-    # Building the PDK target produces its exec-path manifest and every file
-    # named in it (plus the PDK's layer properties, physical-verification and
-    # fill files under PDK_ROOT) so standalone `bazel run` invocations can
-    # pass `--pdk-manifest=bazel-bin/.../<pdk>_manifest.binpb`.
-    manifest_files = [manifest, descriptor]
-    for f in [
-        signoff,
-        cell_devices,
-        ctx.file.model_bins,
-        ctx.file.root,
-        ctx.file.models,
-        ctx.file.mismatch_models,
-    ]:
-        if f != None:
-            manifest_files.append(f)
-    for entries in (estimate_read_files, stress_coefficients):
-        for _, f in sorted(entries.items()):
-            manifest_files.append(f)
-    default_files = depset(
-        manifest_files,
-        transitive = [
-            depset(ctx.files.layer_properties),
-            depset(ctx.files.physical_verification),
-            depset(ctx.files.fill_files),
-        ],
-    )
-
     return [
         DefaultInfo(
-            files = default_files,
+            files = depset([descriptor]),
+            runfiles = ctx.runfiles(files = [descriptor]),
         ),
         OutputGroupInfo(
             _validation = depset([validated]),
@@ -451,6 +423,128 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
             default = "//ledare/pdk:validate_pdk_name",
             executable = True,
             cfg = "exec",
+        ),
+    },
+)
+
+def _shell_quoted(text):
+    return "'" + text.replace("'", "'\\''") + "'"
+
+_RENDER_WRAPPER = """#!/bin/sh
+set -eu
+if [ -n "${{RUNFILES_DIR:-}}" ] && [ -d "${{RUNFILES_DIR}}" ]; then
+  runfiles_dir="${{RUNFILES_DIR}}"
+elif [ -n "${{TEST_SRCDIR:-}}" ] && [ -d "${{TEST_SRCDIR}}" ]; then
+  runfiles_dir="${{TEST_SRCDIR}}"
+elif [ -d "$0.runfiles" ]; then
+  runfiles_dir="$0.runfiles"
+else
+  runfiles_dir=""
+fi
+if [ -n "$runfiles_dir" ]; then
+  case "$runfiles_dir" in
+    /*) ;;
+    *) runfiles_dir="$(pwd)/$runfiles_dir" ;;
+  esac
+  export RUNFILES_DIR="$runfiles_dir"
+fi
+if [ -n "${{RUNFILES_MANIFEST_FILE:-}}" ] && [ -f "${{RUNFILES_MANIFEST_FILE}}" ]; then
+  runfiles_manifest="${{RUNFILES_MANIFEST_FILE}}"
+elif [ -f "$0.runfiles_manifest" ]; then
+  runfiles_manifest="$0.runfiles_manifest"
+elif [ -n "$runfiles_dir" ] && [ -f "$runfiles_dir/MANIFEST" ]; then
+  runfiles_manifest="$runfiles_dir/MANIFEST"
+else
+  runfiles_manifest=""
+fi
+if [ -n "$runfiles_manifest" ]; then
+  case "$runfiles_manifest" in
+    /*) ;;
+    *) runfiles_manifest="$(pwd)/$runfiles_manifest" ;;
+  esac
+  export RUNFILES_MANIFEST_FILE="$runfiles_manifest"
+fi
+locate() {{
+  if [ -n "$runfiles_dir" ] && [ -e "$runfiles_dir/$1" ]; then
+    printf '%s\\n' "$runfiles_dir/$1"
+    return 0
+  fi
+  if [ -n "$runfiles_manifest" ]; then
+    found="$(LC_ALL=C awk -v k="$1" '$1 == k {{ print substr($0, length($1) + 2); exit }}' "$runfiles_manifest")"
+    if [ -n "$found" ]; then
+      printf '%s\\n' "$found"
+      return 0
+    fi
+  fi
+  printf '%s: runfile not found: %s\\n' "$0" "$1" >&2
+  return 1
+}}
+renderer="$(locate {renderer})"
+manifest="$(locate {manifest})"
+exec "$renderer" "--pdk-manifest=$manifest" "$@"
+"""
+
+def _ledare_pdk_render_impl(ctx):
+    pdk_info = ctx.attr.pdk[PdkInfo]
+    renderer = ctx.attr._render[DefaultInfo]
+    executable = renderer.files_to_run.executable
+    files = [executable, pdk_info.runfiles_manifest, pdk_info.descriptor]
+    for f in [
+        pdk_info.signoff,
+        pdk_info.cell_devices,
+        pdk_info.model_bins,
+        pdk_info.root,
+        pdk_info.models,
+        pdk_info.mismatch_models,
+    ]:
+        if f != None:
+            files.append(f)
+    for entries in (pdk_info.estimate_read_files, pdk_info.stress_coefficients):
+        for _, f in sorted(entries.items()):
+            files.append(f)
+
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(
+        script,
+        _RENDER_WRAPPER.format(
+            renderer = _shell_quoted(rlocationpath(ctx, executable)),
+            manifest = _shell_quoted(rlocationpath(ctx, pdk_info.runfiles_manifest)),
+        ),
+        is_executable = True,
+    )
+    runfiles = ctx.runfiles(
+        files = files,
+        transitive_files = pdk_info.layer_properties,
+    ).merge(renderer.default_runfiles)
+    return [
+        DefaultInfo(
+            executable = script,
+            runfiles = runfiles,
+        ),
+        OutputGroupInfo(
+            _validation = pdk_info.validation,
+        ),
+    ]
+
+ledare_pdk_render = rule(
+    implementation = _ledare_pdk_render_impl,
+    executable = True,
+    doc = """Declares a standalone layout renderer bound to one `ledare_pdk` target.
+
+Runs `//ledare/view/layout:render` with `--pdk-manifest` set to the PDK's
+`RLOCATION_PATH` manifest, carrying that manifest, every file the manifest
+names, and the PDK's KLayout layer properties in its runfiles.
+""",
+    attrs = {
+        "pdk": attr.label(
+            mandatory = True,
+            providers = [PdkInfo],
+            doc = "The `ledare_pdk` target to bind the renderer to.",
+        ),
+        "_render": attr.label(
+            default = Label("//ledare/view/layout:render"),
+            executable = True,
+            cfg = "target",
         ),
     },
 )
