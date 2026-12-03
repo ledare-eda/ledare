@@ -835,6 +835,7 @@ fn check_objective_fields(objective: &lowering::Objective) {
         wire_length: _,
         bounded_edges: _,
         choices_not_preferred: _,
+        rows_between: _,
         __buffa_unknown_fields: _,
     } = objective;
 }

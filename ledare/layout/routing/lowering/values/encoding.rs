@@ -239,6 +239,7 @@ fn objective_message(objective: &Objective) -> lowering::Objective {
         wire_length: objective.wire_length,
         bounded_edges: objective.bounded_edges,
         choices_not_preferred: objective.choices_not_preferred,
+        rows_between: objective.rows_between.clone(),
         ..Default::default()
     }
 }

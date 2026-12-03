@@ -3352,8 +3352,15 @@ fn place_frame(
             ),
         );
     }
-    let (least, bounds) =
-        stacking::least_apart(tech, given.least, &built, &offsets, &abutted, &groups)?;
+    let (least, bounds) = stacking::least_apart(
+        tech,
+        given.least,
+        &built,
+        &offsets,
+        &abutted,
+        &groups,
+        &stated.iter().rev().cloned().collect::<Vec<Gap>>(),
+    )?;
     // Each bound by its rows' names; `built` is bottom up, `rows` top down.
     let beyond: Vec<Apart> = bounds
         .into_iter()

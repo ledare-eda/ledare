@@ -67,7 +67,8 @@ ledare_block(
 # either side of the tie; one_frame's capacitors' fill exclusions DE.4's 20
 # um apart on gf180mcuD, the bound's slack split between the capacitors'
 # own gaps, the transistors' rows where the routing alone stands them
-# (axes_test.py). Small: it reads three files.
+# (axes_test.py), and the drawing's report of the level that keeps the
+# transistors' rows together. Small: it reads a few files.
 [
     lowered(
         name = "%s_%s_lowered" % (block, pdk),
@@ -93,6 +94,7 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
         "@rules_python//python/runfiles",
     ],

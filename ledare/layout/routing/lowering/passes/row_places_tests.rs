@@ -1636,7 +1636,23 @@ fn bounded_gaps(
     alike: &[Vec<usize>],
     without_between: bool,
 ) -> Vec<i128> {
+    weighed_gaps(given, alike, without_between, &[])
+}
+
+/// The envelope gaps at which the decision stands `given`'s rows as
+/// [`bounded_gaps`] finds them, each of `wire`, a variable's name and its
+/// coefficient, weighed in the objective after the levels, as a decide
+/// pass's lengths weigh the wire that runs between rows.
+fn weighed_gaps(
+    given: placed_rust_proto::ledare::rows::Rows,
+    alike: &[Vec<usize>],
+    without_between: bool,
+    wire: &[(&str, i64)],
+) -> Vec<i128> {
     let (mut c, in_solve) = placed_constraints(given.clone(), alike, false).expect("constraints");
+    for &(name, k) in wire {
+        c.objective.insert(name.to_string(), k);
+    }
     let mut levels = in_solve.spans.clone();
     if !without_between {
         levels.extend(in_solve.between.iter().cloned());
@@ -1672,12 +1688,14 @@ fn a_passive_rows_bound_is_the_lowerings_and_its_slack_stands_beside_the_passive
     // the slack into one gap: the gaps may trade, and their sum holds the
     // bound, 2.8 um of envelope gaps among the four. The rows between stand
     // as near each other as the routing lets them, their stated 0.2 um, and
-    // the passive rows' own gaps take the rest. Under a statement that
-    // holds the mirrored gaps equal (a frame's mirror_y about mid), the
-    // slack splits evenly, 1.2 um each side, where the gaps as placed would
-    // hold both at 2.4 um; with none, the rows each as low as they can stand
-    // put all of it below the upper passive row, where the stacking folds
-    // it.
+    // the passive rows' own gaps, the bound's edge gaps, take the rest.
+    // Under a statement that holds the mirrored gaps equal (a frame's
+    // mirror_y about mid), the slack splits evenly, 1.2 um each side, where
+    // the gaps as placed would hold both at 2.4 um; with none, it stands in
+    // the two edge gaps as the later levels divide it: the rows each as low
+    // as they can stand put all of it below the upper passive row, where the
+    // stacking folds it, and a wire weighed in the lengths may move it to
+    // the other, the rows between at their floors either way.
     let given = bounded_rows();
     let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
     assert_eq!(placed.bounded(), [true, true, true, true]);
@@ -1692,6 +1710,16 @@ fn a_passive_rows_bound_is_the_lowerings_and_its_slack_stands_beside_the_passive
         [1200, 200, 200, 1200]
     );
     assert_eq!(bounded_gaps(given.clone(), &[], false), [2400, 200, 200, 0]);
+    // A wire from c1 down to ra weighed: the slack stands below rb, beside
+    // c2, the rows between at their floors still.
+    let weighed = weighed_gaps(
+        given.clone(),
+        &[],
+        false,
+        &[("$row.c1", 1), ("$row.ra", -1)],
+    );
+    assert_eq!((weighed[1], weighed[2]), (200, 200), "{weighed:?}");
+    assert_eq!(weighed[0] + weighed[3], 2400, "{weighed:?}");
     // The level is what keeps the slack there: the rows' span alone, then
     // each row as low as it can stand from the bottom up, would put the
     // mirrored slack between the rows between, mid 2.8 um further from its
@@ -1705,10 +1733,12 @@ fn a_passive_rows_bound_is_the_lowerings_and_its_slack_stands_beside_the_passive
     assert_eq!(
         in_solve.between,
         [(
-            "the rows between a passive row's bound".to_string(),
+            "the rows between c1 and c2, a passive row's bound".to_string(),
             vec![("$row.ra".to_string(), 1), ("$row.rb".to_string(), -1)]
         )]
     );
+    // What a drawing reports of the level, where the rows stand as placed.
+    assert_eq!(between_at(&placed, &placed), [2500 - 1000]);
     // A thin row alone between the two passive rows gives no term, and no
     // bound none.
     let mut thin = given.clone();
@@ -1721,4 +1751,140 @@ fn a_passive_rows_bound_is_the_lowerings_and_its_slack_stands_beside_the_passive
     none.beyond.clear();
     let (_, in_solve) = placed_constraints(none, &[], false).expect("constraints");
     assert!(in_solve.between.is_empty());
+}
+
+/// Five rows, r4 over r3 over r2 over r1 over r0, top to bottom, each 1 um
+/// tall and its offset its envelope's bottom, as placed, each gap's least
+/// its envelope gap at 0, the top gap pinned, the others free from the
+/// stated least of each, top to bottom, `stated`; and two bounds, as the
+/// review of the bound's first draft gave them: r4 at least 4 um above r1,
+/// and r3 at least 4 um above r0.
+fn crossed_rows(stated: [i64; 3]) -> placed_rust_proto::ledare::rows::Rows {
+    let row = |name: &str, y0: i64| placed_rust_proto::ledare::rows::Row {
+        name: name.into(),
+        offset: y0,
+        envelope: buffa::MessageField::some(rect(0, y0, 1000, y0 + 1000)),
+        ..Default::default()
+    };
+    let apart = |lower: &str, upper: &str| placed_rust_proto::ledare::rows::Apart {
+        lower: lower.into(),
+        upper: upper.into(),
+        least: 4000,
+        reason: format!("{upper} at least 4 um above {lower}"),
+        ..Default::default()
+    };
+    placed_rust_proto::ledare::rows::Rows {
+        rows: vec![
+            row("r4", 6500),
+            row("r3", 5500),
+            row("r2", 4500),
+            row("r1", 2500),
+            row("r0", 0),
+        ],
+        least: vec![1000; 4],
+        stated: vec![
+            gap(0, false),
+            gap(stated[0], true),
+            gap(stated[1], true),
+            gap(stated[2], true),
+        ],
+        beyond: vec![apart("r1", "r4"), apart("r0", "r3")],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_bound_that_the_floors_hold_has_no_level_and_overlapping_ones_keep_their_slack_at_their_edges()
+{
+    // The bound of r0 and r3 held by the gap below r1, stated 1.5 um: the
+    // floors hold it, so it gets no level, and r1 and r4's 1 um of slack
+    // stands in its free edge gap, r1 to r2, its other edge pinned, not in
+    // r2 to r3, its interior, where a level of the held bound would let the
+    // rows' ties move it.
+    let held = crossed_rows([0, 0, 1500]);
+    let placed = messages::rows_messages::rows_of_message(&held).expect("rows");
+    let needed: Vec<(&str, &str)> = placed
+        .needed()
+        .iter()
+        .map(|a| (a.lower.as_str(), a.upper.as_str()))
+        .collect();
+    assert_eq!(needed, [("r1", "r4")]);
+    assert_eq!(bounded_gaps(held, &[], false), [0, 0, 1000, 1500]);
+    // Both need slack, as far apart, crossing: the levels take the
+    // outermost bound first, of two as far apart the one whose upper row
+    // stands higher, r1 and r4's, its interior r2 to r3 at its floor, so its
+    // slack stands in its free edge gap, r1 to r2, which holds r0 and r3's
+    // too; the next, r0 and r3's, has its interior, r1 to r2, as near as the
+    // first leaves it.
+    let both = crossed_rows([0, 0, 0]);
+    let placed = messages::rows_messages::rows_of_message(&both).expect("rows");
+    assert_eq!(placed.needed().len(), 2);
+    let (_, in_solve) = placed_constraints(both.clone(), &[], false).expect("constraints");
+    let order: Vec<&str> = in_solve.between.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        order,
+        [
+            "the rows between r4 and r1, a passive row's bound",
+            "the rows between r3 and r0, a passive row's bound",
+        ]
+    );
+    assert_eq!(bounded_gaps(both, &[], false), [0, 0, 1000, 0]);
+    // Nested: r4 at least 7 um above r0 and r3 at least 4 um above r1. The
+    // outer bound's level holds its interior, r1 to r3, as near as the inner
+    // bound lets it, the inner's slack within, and the outer's 1 um beyond
+    // the inner's stands in its own edge gaps, beside r0 and r4.
+    let mut nested = crossed_rows([0, 0, 0]);
+    nested.beyond = vec![
+        placed_rust_proto::ledare::rows::Apart {
+            lower: "r0".into(),
+            upper: "r4".into(),
+            least: 7000,
+            reason: "r4 at least 7 um above r0".into(),
+            ..Default::default()
+        },
+        placed_rust_proto::ledare::rows::Apart {
+            lower: "r1".into(),
+            upper: "r3".into(),
+            least: 4000,
+            reason: "r3 at least 4 um above r1".into(),
+            ..Default::default()
+        },
+    ];
+    nested.stated[0] = gap(0, true);
+    // The rows placed where both bounds hold, as the stacking places them.
+    for (row, y0) in nested.rows.iter_mut().zip([7000, 5000, 2000, 1000, 0]) {
+        row.offset = y0;
+        row.envelope = buffa::MessageField::some(rect(0, y0, 1000, y0 + 1000));
+    }
+    let gaps = bounded_gaps(nested, &[], false);
+    assert_eq!(gaps[1] + gaps[2], 2000, "{gaps:?}");
+    assert_eq!(gaps[0] + gaps[3], 1000, "{gaps:?}");
+}
+
+#[test]
+fn rows_as_placed_that_break_a_least_or_a_bound_given_with_them_are_refused() {
+    // The placement gives a bound beyond a neighbour only where the rows as
+    // placed hold every least, floor and bound that the lowering takes of
+    // them: rows that don't are refused, a fault of Ledare's, not drawn
+    // wider than placed.
+    let mut short = bounded_rows();
+    short.beyond[0].least = 6000;
+    let found = placed_constraints(short, &[], false)
+        .err()
+        .expect("refused");
+    assert!(found.contains("under their bound, 6000 nm"), "{found}");
+    let mut narrow = bounded_rows();
+    narrow.least[0] = 3000;
+    let found = placed_constraints(narrow, &[], false)
+        .err()
+        .expect("refused");
+    assert!(
+        found.contains("rows c1 and ra stand 2500 nm apart as placed"),
+        "{found}"
+    );
+    // Where no bound is given, as before.
+    let mut before = bounded_rows();
+    before.beyond.clear();
+    before.least[0] = 3000;
+    assert!(placed_constraints(before, &[], false).is_ok());
 }

@@ -316,48 +316,142 @@ impl Rows {
         )
     }
 
-    /// Which gaps of `adjacent` stand between the two rows of a bound of
-    /// `beyond` (`bounded`): each gap whose two rows stand from the bound's
-    /// upper row down to its lower, which are of one frame. None where no
-    /// bound is given, or a bound names a row that isn't among the rows.
-    pub fn bounded(&self) -> Vec<bool> {
-        let at = |name: &str| self.rows.iter().position(|r| r.name == name);
-        let spans: Vec<(usize, usize)> = self
-            .beyond
+    /// The rows as a gap's floor reads them (`row_gaps::Row`), top to
+    /// bottom.
+    fn gap_rows(&self) -> Vec<row_gaps::Row<'_>> {
+        self.rows
             .iter()
-            .filter_map(|b| Some((at(&b.upper)?, at(&b.lower)?)))
-            .collect();
-        self.adjacent()
-            .into_iter()
-            .map(|(u, v)| spans.iter().any(|&(top, bottom)| top <= u && v <= bottom))
+            .map(|r| row_gaps::Row {
+                name: &r.name,
+                offset: r.offset,
+                bottom: r.envelope.y0,
+                top: r.envelope.y1,
+            })
             .collect()
     }
 
+    /// Which gaps of `adjacent` stand between the two rows of a bound of
+    /// `beyond` (`bounded`, `row_gaps::bounded`): each gap whose two rows
+    /// stand from the bound's upper row down to its lower, which are of one
+    /// frame. None where no bound is given, or a bound names a row that isn't
+    /// among the rows.
+    pub fn bounded(&self) -> Vec<bool> {
+        let bounds: Vec<(&str, &str)> = self
+            .beyond
+            .iter()
+            .map(|b| (b.upper.as_str(), b.lower.as_str()))
+            .collect();
+        row_gaps::bounded(&self.gap_rows(), &self.adjacent(), &bounds)
+    }
+
     /// How far above its lower row's offset gap `k` of `adjacent` holds its
-    /// upper row's at least, after a lowering's discovery (`floor`), the gap
-    /// free where `loose`: as placed, which holds its stated least; but a free
-    /// gap between the two rows of a bound of `beyond` (`bounded`), which the
-    /// placement may have widened to hold the bound, at least its least and
-    /// its stated least, as the lowering keeps the bound itself
-    /// (decisions/routing.md, "A passive row's bound beyond its neighbour
-    /// is the lowering's, ...").
+    /// upper row's at least, after a lowering's discovery (`floor`,
+    /// `row_gaps::floor`), the gap free where `loose`: as placed, which
+    /// holds its stated least; but a free gap between the two rows of a
+    /// bound of `beyond` (`bounded`), which the placement may have widened
+    /// to hold the bound, at least its least and its stated least, as the
+    /// lowering keeps the bound itself (decisions/routing.md, "A passive
+    /// row's bound beyond its neighbour is the lowering's, ...").
     pub fn floor(&self, k: usize, loose: bool, bounded: bool) -> i128 {
         let (u, v) = self.adjacent()[k];
-        let (upper, lower) = (&self.rows[u], &self.rows[v]);
-        let apart = i128::from(upper.offset) - i128::from(lower.offset);
-        if !(loose && bounded) {
-            return apart;
-        }
+        let rows = self.gap_rows();
         let stated = match self.stated.get(k) {
-            Some(Gap::AtLeast(nm) | Gap::Pinned(nm)) => i128::from(*nm),
-            None => 0,
+            Some(Gap::AtLeast(nm)) if loose => Some(row_gaps::Stated::AtLeast(*nm)),
+            Some(Gap::AtLeast(_) | Gap::Pinned(_)) => Some(row_gaps::Stated::Pinned),
+            None if loose => Some(row_gaps::Stated::AtLeast(0)),
+            None => Some(row_gaps::Stated::Pinned),
         };
-        // The stated gap between the envelopes, as a distance between the
-        // offsets.
-        let stated = stated + (i128::from(lower.envelope.y1) - i128::from(lower.offset))
-            - (i128::from(upper.envelope.y0) - i128::from(upper.offset));
-        let least = self.least.get(k).map_or(apart, |&l| i128::from(l));
-        stated.max(least)
+        row_gaps::floor(
+            &rows[u],
+            &rows[v],
+            stated,
+            self.least.get(k).copied(),
+            bounded,
+        )
+    }
+
+    /// Where a bound of `beyond` is given, whether the rows as placed hold
+    /// every least, every floor and every bound that the lowering takes of
+    /// them (`held_as_placed`): what the placement accepted, the lowering
+    /// admits, and the placement gives no bound where it wouldn't
+    /// (rows/stacking.rs's `least_apart`). The words of the first that they
+    /// don't hold, else nothing; nothing where no bound is given, as the
+    /// leasts of rows that keep each gap as placed or with no gap stated are
+    /// as they were.
+    pub fn held_as_placed(&self) -> Result<(), String> {
+        if self.beyond.is_empty() {
+            return Ok(());
+        }
+        let adjacent = self.adjacent();
+        let mut free = self.free();
+        if free.is_empty() {
+            free = vec![false; adjacent.len()];
+        }
+        let bounded = self.bounded();
+        for (k, &(u, v)) in adjacent.iter().enumerate() {
+            let (upper, lower) = (&self.rows[u], &self.rows[v]);
+            let apart = i128::from(upper.offset) - i128::from(lower.offset);
+            let least = self.least.get(k).map_or(apart, |&l| i128::from(l));
+            let floor = self.floor(k, free[k], bounded[k]);
+            if apart < least.max(floor) {
+                return Err(format!(
+                    "rows {} and {} stand {apart} nm apart as placed, under the {} nm that the \
+                     lowering keeps of their gap with a passive row's bound beyond its \
+                     neighbour, where the placement gives no bound that the rows as placed don't \
+                     hold: a fault of Ledare's",
+                    upper.name,
+                    lower.name,
+                    least.max(floor)
+                ));
+            }
+        }
+        let at = |name: &str| self.rows.iter().find(|r| r.name == name);
+        for b in &self.beyond {
+            let (Some(upper), Some(lower)) = (at(&b.upper), at(&b.lower)) else {
+                continue;
+            };
+            let apart = i128::from(upper.offset) - i128::from(lower.offset);
+            if apart < i128::from(b.least) {
+                return Err(format!(
+                    "rows {} and {} stand {apart} nm apart as placed, under their bound, {} nm \
+                     ({}), where the placement gives no bound that the rows as placed don't \
+                     hold: a fault of Ledare's",
+                    b.upper, b.lower, b.least, b.reason
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The bounds of `beyond` that the gaps' floors don't hold (`needed`):
+    /// each whose two rows, the upper above the lower in one frame, stand
+    /// less than its least apart where every gap between them stands at its
+    /// floor after the discovery (`floor`, each free gap of a bound's span at
+    /// its least and its stated least, a pinned one as placed). A bound that
+    /// they hold, the lowering keeps whatever it does with the gaps, and no
+    /// preference of the solve's moves (`row_places::between`).
+    pub fn needed(&self) -> Vec<&Apart> {
+        let at = |name: &str| self.rows.iter().position(|r| r.name == name);
+        let adjacent = self.adjacent();
+        let mut free = self.free();
+        if free.is_empty() {
+            free = vec![false; adjacent.len()];
+        }
+        self.beyond
+            .iter()
+            .filter(|b| {
+                let (Some(upper), Some(lower)) = (at(&b.upper), at(&b.lower)) else {
+                    return true;
+                };
+                let mut sum = 0;
+                for (k, &(u, v)) in adjacent.iter().enumerate() {
+                    if upper <= u && v <= lower {
+                        sum += self.floor(k, free[k], true);
+                    }
+                }
+                sum < i128::from(b.least)
+            })
+            .collect()
     }
 
     /// The rows of each gap of `stated`, above and below, by their index

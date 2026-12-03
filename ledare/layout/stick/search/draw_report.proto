@@ -236,6 +236,11 @@ message Objective {
   optional int64 bounded_edges = 6;
   // The choices other than their preferred options.
   optional int64 choices_not_preferred = 7;
+  // Of each bound that a passive row keeps beyond its neighbour which the
+  // gaps' floors don't hold, the outermost's first, the rows between it as
+  // far apart as they stand; none where no such bound is given. A level
+  // before the lengths.
+  repeated int64 rows_between = 10;
 }
 
 // The cell's bounding box.

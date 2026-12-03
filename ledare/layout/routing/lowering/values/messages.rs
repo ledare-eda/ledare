@@ -578,6 +578,7 @@ fn objective_of(message: &lowering::Objective) -> Objective {
         wire_length: message.wire_length,
         bounded_edges: message.bounded_edges,
         choices_not_preferred: message.choices_not_preferred,
+        rows_between: message.rows_between.clone(),
     }
 }
 

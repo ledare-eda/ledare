@@ -471,6 +471,7 @@ def _objective_message(objective: Objective) -> lowering_pb2.Objective:
         wire_length=objective.wire_length,
         bounded_edges=objective.bounded_edges,
         choices_not_preferred=objective.choices_not_preferred,
+        rows_between=objective.rows_between,
     )
 
 
@@ -483,6 +484,7 @@ def _objective_of(message: lowering_pb2.Objective) -> Objective:
         wire_length=message.wire_length,
         bounded_edges=message.bounded_edges,
         choices_not_preferred=message.choices_not_preferred,
+        rows_between=tuple(message.rows_between),
     )
 
 

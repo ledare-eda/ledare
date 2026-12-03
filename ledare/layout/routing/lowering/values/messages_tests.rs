@@ -2959,6 +2959,7 @@ fn what_a_drawing_drew_gives_its_every_value() {
             wire_length: 5000,
             bounded_edges: -600,
             choices_not_preferred: 7,
+            rows_between: vec![1500, 400],
         }
     );
     // Its decide pass's levels, each its own value, and none where the

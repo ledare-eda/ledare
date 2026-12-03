@@ -340,7 +340,9 @@ fn row_names<'a>(placed: &Rows, names: &'a [String]) -> &'a [String] {
 /// orders' candidates and the arrays' selection do: a stack's gaps, or each
 /// frame's, at least their least (`gap_rows`), and frames side by side
 /// related as `frame_rows` relates them; none where the solve decides no
-/// row's offset (`placed` None).
+/// row's offset (`placed` None). Refused where a bound beyond a neighbour is
+/// given and the rows as placed don't hold every least, floor and bound
+/// (`Rows::held_as_placed`), a fault of Ledare's.
 pub fn discovered<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     placed: Option<&Rows>,
@@ -350,6 +352,8 @@ pub fn discovered<S: Solver + Clone>(
     let Some(placed) = placed else {
         return Ok(());
     };
+    // The rows as placed a point of every floor and bound that it takes.
+    placed.held_as_placed().map_err(refused)?;
     let rows = row_names(placed, names);
     if placed.frames.is_empty() {
         gap_rows(constraints, placed, rows, alike)
@@ -471,41 +475,77 @@ pub struct InSolve {
     pub own: Vec<String>,
 }
 
-/// The level of the objective that holds the rows between the two rows of
+/// The levels of the objective that hold the rows between the two rows of
 /// each bound that a passive row keeps beyond its neighbour (`Rows.beyond`)
 /// as near each other as they can stand (`between`), the terms of `names`,
-/// the rows' offsets: for each bound, the offset of the row below its upper
-/// row less that of the row above its lower row, summed, where two rows or
-/// more stand between; none where no bound is given or a thin row alone
-/// stands between, which no term moves. The bound is the passive rows'
-/// rule, so their own gaps take what it asks beyond what the rows between
-/// need, which the routing sets; the lengths after it, by which a column
-/// that runs to a passive row would draw the bound's slack between the rows
-/// between, can't trade it there (decisions/routing.md, "A passive row's
+/// the rows' offsets: of each bound that the gaps' floors don't hold
+/// (`Rows::needed`), where two rows or more stand between its two rows, the
+/// offset of the row below its upper row less that of the row above its
+/// lower row, one level each, the outermost bound's first, its upper row the
+/// highest of those as far apart, then its lower row the highest; none
+/// where no such bound is given. The bound is the passive rows' rule, so
+/// their own gaps, its edge gaps, take what it asks beyond what the rows
+/// between need, which the routing sets; the lengths after it, by which a
+/// column that runs to a passive row would draw the bound's slack between
+/// the rows between, can't trade it there. Where bounds overlap, the
+/// outermost's level holds its interior first, so that its slack stands in
+/// its own edge gaps, and an inner bound's then in its own, as near its rows
+/// as the outer one leaves them (decisions/routing.md, "A passive row's
 /// bound beyond its neighbour is the lowering's, ...").
 fn between(placed: &Rows, names: &[String]) -> Vec<(String, Vec<(String, i64)>)> {
     let at = |name: &str| placed.rows.iter().position(|r| r.name == name);
-    let mut terms: Ordered<String, i64> = Ordered::new();
-    for bound in &placed.beyond {
-        let (Some(upper), Some(lower)) = (at(&bound.upper), at(&bound.lower)) else {
-            continue;
-        };
-        // The rows top to bottom: the upper row's index below the lower's.
-        if upper + 2 >= lower {
-            continue;
-        }
-        *terms.setdefault(names[upper + 1].clone(), || 0) += 1;
-        *terms.setdefault(names[lower - 1].clone(), || 0) -= 1;
-    }
-    let terms: Vec<(String, i64)> = terms
+    // Each needed bound's rows, top to bottom: its upper row's index below
+    // its lower row's.
+    let mut spans: Vec<(usize, usize)> = placed
+        .needed()
         .iter()
-        .filter(|(_, k)| **k != 0)
-        .map(|(n, k)| (n.clone(), *k))
+        .filter_map(|b| Some((at(&b.upper)?, at(&b.lower)?)))
+        .filter(|&(upper, lower)| upper + 2 < lower)
         .collect();
-    if terms.is_empty() {
-        return Vec::new();
-    }
-    vec![("the rows between a passive row's bound".into(), terms)]
+    spans.sort_by_key(|&(upper, lower)| (std::cmp::Reverse(lower - upper), upper, lower));
+    spans.dedup();
+    spans
+        .into_iter()
+        .map(|(upper, lower)| {
+            (
+                format!(
+                    "the rows between {} and {}, a passive row's bound",
+                    placed.rows[upper].name, placed.rows[lower].name
+                ),
+                vec![
+                    (names[upper + 1].clone(), 1),
+                    (names[lower - 1].clone(), -1),
+                ],
+            )
+        })
+        .collect()
+}
+
+/// The value of each level of the rows between a passive row's bound that
+/// the solve takes of `first`'s rows (`between`), the outermost bound's
+/// first, where the rows stand as `drawn_on` places them, which may be the
+/// same rows (`between_at`): each the offset of the row below the bound's
+/// upper row less that of the row above its lower row, by their names, what
+/// the drawing reports of the level (results.rs's `Objective.rows_between`).
+/// A row that `drawn_on` doesn't hold counts at 0, as no drawing stands a
+/// first request's row elsewhere than among its own.
+pub fn between_at(first: &Rows, drawn_on: &Rows) -> Vec<i64> {
+    let names: Vec<String> = first
+        .rows
+        .iter()
+        .map(|r| format!("$row.{}", r.name))
+        .collect();
+    let offset = |name: &str| {
+        drawn_on
+            .rows
+            .iter()
+            .find(|r| format!("$row.{}", r.name) == name)
+            .map_or(0, |r| r.offset)
+    };
+    between(first, &names)
+        .iter()
+        .map(|(_, terms)| terms.iter().map(|(n, k)| k * offset(n)).sum())
+        .collect()
 }
 
 /// The rows' span in the solve, its ties and its own variables; what joins

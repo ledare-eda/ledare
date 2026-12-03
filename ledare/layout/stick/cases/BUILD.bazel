@@ -1346,7 +1346,7 @@ py_test(
 # Two unpaired MIM capacitor rows drawn from Stick diagrams with and without
 # `exclude_fill`, neighbouring and with a substrate-tie rail between them,
 # through DRC and LVS on each PDK (capacitor_fill_exclusion_test.py). Small,
-# in seven shards (a test each): each shard runs one or two small cells' draw,
+# in nine shards (a test each): each shard runs one or two small cells' draw,
 # DRC and LVS (~1 to 4 s each on gf180mcuD and sky130A).
 [
     py_test(
@@ -1364,7 +1364,7 @@ py_test(
         ] + _STICK_DATA,
         main = "capacitor_fill_exclusion_test.py",
         python_version = PYTHON_VERSION,
-        shard_count = 7,
+        shard_count = 9,
         deps = [
             ":cases_py_pb2",
             ":fixture_goldens",
@@ -1373,6 +1373,7 @@ py_test(
             "//ledare/layout:dummies",
             "//ledare/layout:gds",
             "//ledare/layout/drawers:diagram_drawer",
+            "//ledare/layout/rows:placed_py_pb2",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/schematic",

@@ -45,8 +45,8 @@ use metric::{Limits, Solver};
 use open_orders::held_as_drawn;
 use request::{Drawing, Request, RoomRequest};
 use results::{
-    Clusters, Crossing, CutChoice, DecidedBounds, Decision, Discovery, Drawn, Found, OrderTaken,
-    Room, RuledOut, SideDecided, Work,
+    Clusters, Crossing, CutChoice, DecidedBounds, Decision, Discovery, Drawn, Found, Objective,
+    OrderTaken, Room, RuledOut, SideDecided, Work,
 };
 use shapes::Shape;
 use tech::Tech;
@@ -618,7 +618,15 @@ pub fn drawing(
     )?;
     let mut passes = decision.work.passes.clone();
     passes.extend(recorder.work().passes);
+    // The rows between each passive row's bound of the first request's
+    // rows, which the decide pass held, where the drawing stands them: its
+    // own rows, placed again at the decision's gaps, hold every bound.
+    let objective = Objective {
+        rows_between: row_places::between_at(first_rows, &request.native_rows),
+        ..drawn.objective.clone()
+    };
     let drawn = Drawn {
+        objective,
         orders_found: used,
         discovery: decision.discovery.clone(),
         decided: Some(decision.levels),

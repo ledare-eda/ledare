@@ -580,6 +580,141 @@ provenance:
 == capacitor_pair_other_side.stk
 rows don't place: Problems { problems: [], frame: "", index: 0, failure: MessageField::Set(Failure { kind: ROWS, words: "capacitor_pair_other_side.stk:20: capacitors('C1', name='c1', contacts='right') and capacitors('C2', name='c2', contacts='left') are each other's images under a symmetry statement of their frame, but not as drawn on gf180mcuD's 5 nm grid: c1's conductors and cuts turned top to bottom aren't c2's on m4, m5, via4; of rows of a capacitor whose plates' middles and arrays of cuts reflect onto the grid, under mirror_y the image of one turned t states the same contacts side turned -t, or the other side turned 180 - t (one side unturned, or the other turned 180), and under a half_turn the other side turned t, or the same side turned t + 180" }) }
 
+== capacitor_pair_pinned_short.stk
+refused: capacitor_pair_pinned_short.stk:39:9: the layout pins every gap between `c1` and `c2`, or holds it the image of a pinned one, 980 nm between them in all, where row c1 at least 26.2 um above row c2: the rules that a passive row keeps beyond its neighbour, 20000 nm: let one of those gaps widen, or pin them wider
+        exact_gap(tie, c2, 300),
+        ^^^^^^^^^^^^^^^^^^^^^^^
+
+== capacitor_pair_pinned_wide.stk
+nodes:
+  boundary p_col.top on m3 side TOP
+  boundary n_col.bottom on m3 side BOTTOM
+  via vss_col@tie_u m1 to m3
+  pin tie_u.right_end source tie_u.rail native_area off
+  via vss_col@ground m1 to m3
+  pin ground.right_end source ground.rail native_area off
+  via vss_col@tie_l m1 to m3
+  pin tie_l.right_end source tie_l.rail native_area off
+  pin c1.C1.a source c1.C1.a native_area off
+  via p_col@strap.outp.p_col-c1 m3 to m5
+  pin c1.C1.b source c1.C1.b native_area off
+  via vss_col@strap.vss.c1-vss_col m3 to m5
+  pin c2.C2.a source c2.C2.a native_area off
+  via n_col@strap.outn.n_col-c2 m3 to m5
+  pin c2.C2.b source c2.C2.b native_area off
+  via vss_col@strap.vss.c2-vss_col m3 to m5
+segments:
+  p_col/c1-top on m3: p_col@strap.outp.p_col-c1 up to p_col.top
+  n_col/bottom-c2 on m3: n_col.bottom up to n_col@strap.outn.n_col-c2
+  vss_col/tie_u-c1 on m3: vss_col@tie_u up to vss_col@strap.vss.c1-vss_col
+  vss_col/ground-tie_u on m3: vss_col@ground up to vss_col@tie_u
+  vss_col/tie_l-ground on m3: vss_col@tie_l up to vss_col@ground
+  vss_col/c2-tie_l on m3: vss_col@strap.vss.c2-vss_col up to vss_col@tie_l
+  tie_u/right_end-vss_col on m1: tie_u.right_end right to vss_col@tie_u, continues
+  ground/right_end-vss_col on m1: ground.right_end right to vss_col@ground, continues
+  tie_l/right_end-vss_col on m1: tie_l.right_end right to vss_col@tie_l, continues
+  strap.outp.p_col-c1/p_col-c1.C1.a on m5: p_col@strap.outp.p_col-c1 right to c1.C1.a
+  strap.vss.c1-vss_col/c1.C1.b-vss_col on m5: c1.C1.b right to vss_col@strap.vss.c1-vss_col
+  strap.outn.n_col-c2/n_col-c2.C2.a on m5: n_col@strap.outn.n_col-c2 right to c2.C2.a
+  strap.vss.c2-vss_col/c2.C2.b-vss_col on m5: c2.C2.b right to vss_col@strap.vss.c2-vss_col
+accesses:
+exports:
+  outp at p_col/c1-top
+  outn at n_col/bottom-c2
+orders:
+  left_of(p_col, vss_col)/p_col/c1-top/vss_col/tie_u-c1: p_col/c1-top left of vss_col/tie_u-c1 on m3, own, labelled left_of(p_col, vss_col)
+  left_of(p_col, vss_col)/p_col@strap.outp.p_col-c1/vss_col@strap.vss.c1-vss_col: p_col@strap.outp.p_col-c1 left of vss_col@strap.vss.c1-vss_col on m4, m5, own, labelled left_of(p_col, vss_col)
+  left_of(n_col, vss_col)/n_col/bottom-c2/vss_col/tie_u-c1: n_col/bottom-c2 left of vss_col/tie_u-c1 on m3, own, labelled left_of(n_col, vss_col)
+  left_of(n_col, vss_col)/n_col@strap.outn.n_col-c2/vss_col@strap.vss.c2-vss_col: n_col@strap.outn.n_col-c2 left of vss_col@strap.vss.c2-vss_col on m4, m5, own, labelled left_of(n_col, vss_col)
+  left_of(p_col, c1)/p_col/c1-top/row.c1: p_col/c1-top left of row.c1, own, labelled left_of(p_col, c1)
+  left_of(n_col, c2)/n_col/bottom-c2/row.c2: n_col/bottom-c2 left of row.c2, own, labelled left_of(n_col, c2)
+  left_of(c1, vss_col)/row.c1/vss_col/tie_u-c1: row.c1 left of vss_col/tie_u-c1, own, labelled left_of(c1, vss_col)
+  left_of(b, vss_col)/row.b/vss_col/tie_u-c1: row.b left of vss_col/tie_u-c1, own, labelled left_of(b, vss_col)
+  left_of(c, vss_col)/row.c/vss_col/tie_u-c1: row.c left of vss_col/tie_u-c1, own, labelled left_of(c, vss_col)
+  left_of(c2, vss_col)/row.c2/vss_col/tie_u-c1: row.c2 left of vss_col/tie_u-c1, own, labelled left_of(c2, vss_col)
+correspondences:
+  mirror_y(nets = schematic()): mirror_y about c1.C1.a, c2.C2.a
+    vss_col@strap.vss.c1-vss_col ~ vss_col@strap.vss.c2-vss_col
+    vss_col@tie_u ~ vss_col@tie_l
+    vss_col@ground ~ vss_col@ground
+statements:
+  alike c1-tie_u, tie_l-c2: the diagram's symmetry statements keep the gaps each other's images
+  alike tie_u-b, c-tie_l: the diagram's symmetry statements keep the gaps each other's images
+  alike b-ground, ground-c: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: the drawing is its own image top to bottom as a whole
+provenance:
+  p_col.top: capacitor_pair_pinned_wide.stk:16:17: the end of `p_col` at the cell's top edge
+  n_col.bottom: capacitor_pair_pinned_wide.stk:17:17: the end of `n_col` at the cell's bottom edge
+  vss_col@tie_u: capacitor_pair_pinned_wide.stk:24:38: the via where `vss_col` lands on `tie_u`
+  tie_u.right_end: capacitor_pair_pinned_wide.stk:24:17: the pin at `tie_u`'s right end
+  vss_col@ground: capacitor_pair_pinned_wide.stk:26:39: the via where `vss_col` lands on `ground`
+  ground.right_end: capacitor_pair_pinned_wide.stk:26:17: the pin at `ground`'s right end
+  vss_col@tie_l: capacitor_pair_pinned_wide.stk:28:38: the via where `vss_col` lands on `tie_l`
+  tie_l.right_end: capacitor_pair_pinned_wide.stk:28:17: the pin at `tie_l`'s right end
+  c1.C1.a: capacitor_pair_pinned_wide.stk:32:38: one of `c1`'s terminals of "outp"
+  p_col@strap.outp.p_col-c1: capacitor_pair_pinned_wide.stk:32:31: the via where `p_col` joins the strap strap.outp.p_col-c1
+  c1.C1.b: capacitor_pair_pinned_wide.stk:33:30: one of `c1`'s terminals of "vss"
+  vss_col@strap.vss.c1-vss_col: capacitor_pair_pinned_wide.stk:33:51: the via where `vss_col` joins the strap strap.vss.c1-vss_col
+  c2.C2.a: capacitor_pair_pinned_wide.stk:34:38: one of `c2`'s terminals of "outn"
+  n_col@strap.outn.n_col-c2: capacitor_pair_pinned_wide.stk:34:31: the via where `n_col` joins the strap strap.outn.n_col-c2
+  c2.C2.b: capacitor_pair_pinned_wide.stk:35:30: one of `c2`'s terminals of "vss"
+  vss_col@strap.vss.c2-vss_col: capacitor_pair_pinned_wide.stk:35:51: the via where `vss_col` joins the strap strap.vss.c2-vss_col
+  p_col/c1-top: capacitor_pair_pinned_wide.stk:16:17: a piece of `p_col`
+  n_col/bottom-c2: capacitor_pair_pinned_wide.stk:17:17: a piece of `n_col`
+  vss_col/tie_u-c1: capacitor_pair_pinned_wide.stk:20:17: a piece of `vss_col`
+  vss_col/ground-tie_u: capacitor_pair_pinned_wide.stk:20:17: a piece of `vss_col`
+  vss_col/tie_l-ground: capacitor_pair_pinned_wide.stk:20:17: a piece of `vss_col`
+  vss_col/c2-tie_l: capacitor_pair_pinned_wide.stk:20:17: a piece of `vss_col`
+  tie_u/right_end-vss_col: capacitor_pair_pinned_wide.stk:24:17: `tie_u`'s metal taken on beyond its right end
+  ground/right_end-vss_col: capacitor_pair_pinned_wide.stk:26:17: `ground`'s metal taken on beyond its right end
+  tie_l/right_end-vss_col: capacitor_pair_pinned_wide.stk:28:17: `tie_l`'s metal taken on beyond its right end
+  strap.outp.p_col-c1/p_col-c1.C1.a: capacitor_pair_pinned_wide.stk:32:17: a piece of the strap strap.outp.p_col-c1
+  strap.vss.c1-vss_col/c1.C1.b-vss_col: capacitor_pair_pinned_wide.stk:33:17: a piece of the strap strap.vss.c1-vss_col
+  strap.outn.n_col-c2/n_col-c2.C2.a: capacitor_pair_pinned_wide.stk:34:17: a piece of the strap strap.outn.n_col-c2
+  strap.vss.c2-vss_col/c2.C2.b-vss_col: capacitor_pair_pinned_wide.stk:35:17: a piece of the strap strap.vss.c2-vss_col
+  left_of(p_col, vss_col)/p_col/c1-top/vss_col/tie_u-c1: capacitor_pair_pinned_wide.stk:20:17: the order of `p_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(p_col, vss_col)/p_col@strap.outp.p_col-c1/vss_col@strap.vss.c1-vss_col: capacitor_pair_pinned_wide.stk:20:17: the order of `p_col` left of `vss_col`, as `columns` writes them and their metal on m4, m5 overlaps in height
+  left_of(n_col, vss_col)/n_col/bottom-c2/vss_col/tie_u-c1: capacitor_pair_pinned_wide.stk:20:17: the order of `n_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(n_col, vss_col)/n_col@strap.outn.n_col-c2/vss_col@strap.vss.c2-vss_col: capacitor_pair_pinned_wide.stk:20:17: the order of `n_col` left of `vss_col`, as `columns` writes them and their metal on m4, m5 overlaps in height
+  left_of(p_col, c1)/p_col/c1-top/row.c1: capacitor_pair_pinned_wide.stk:16:17: the order of `p_col` left of the left end of `c1`, as `columns` writes them
+  left_of(n_col, c2)/n_col/bottom-c2/row.c2: capacitor_pair_pinned_wide.stk:17:17: the order of `n_col` left of the left end of `c2`, as `columns` writes them
+  left_of(c1, vss_col)/row.c1/vss_col/tie_u-c1: capacitor_pair_pinned_wide.stk:20:17: the order of `vss_col` right of the right end of `c1`, as `columns` writes them
+  left_of(b, vss_col)/row.b/vss_col/tie_u-c1: capacitor_pair_pinned_wide.stk:20:17: the order of `vss_col` right of the right end of `b`, as `columns` writes them
+  left_of(c, vss_col)/row.c/vss_col/tie_u-c1: capacitor_pair_pinned_wide.stk:20:17: the order of `vss_col` right of the right end of `c`, as `columns` writes them
+  left_of(c2, vss_col)/row.c2/vss_col/tie_u-c1: capacitor_pair_pinned_wide.stk:20:17: the order of `vss_col` right of the right end of `c2`, as `columns` writes them
+  mirror_y(nets = schematic()): capacitor_pair_pinned_wide.stk:38:17: the correspondence of a mirror_y
+  native.c1.C1.a: capacitor_pair_pinned_wide.stk:23:17: the support of one of `c1`'s terminals of "outp", as the rows place it
+  native.c1.C1.b: capacitor_pair_pinned_wide.stk:23:17: the support of one of `c1`'s terminals of "vss", as the rows place it
+  row.c1: capacitor_pair_pinned_wide.stk:23:17: the bound of `c1`, as the rows place it
+  native.tie_u.rail: capacitor_pair_pinned_wide.stk:24:17: the rail of `tie_u`, as the rows place it
+  row.tie_u: capacitor_pair_pinned_wide.stk:24:17: the bound of `tie_u`, as the rows place it
+  metal.tie_u.vss: capacitor_pair_pinned_wide.stk:24:17: the metal on "vss" of `tie_u`, as the rows place it
+  native.b.bias.gate.0: capacitor_pair_pinned_wide.stk:25:17: the support of one of `b`'s gate straps of "bias", as the rows place it
+  native.b.outp.sd.1: capacitor_pair_pinned_wide.stk:25:17: the support of one of `b`'s contacts of "outp", as the rows place it
+  native.b.vss.sd.2: capacitor_pair_pinned_wide.stk:25:17: the support of one of `b`'s contacts of "vss", as the rows place it
+  native.b.vss.sd.3: capacitor_pair_pinned_wide.stk:25:17: the support of one of `b`'s contacts of "vss", as the rows place it
+  row.b: capacitor_pair_pinned_wide.stk:25:17: the bound of `b`, as the rows place it
+  metal.b.bias: capacitor_pair_pinned_wide.stk:25:17: the metal on "bias" of `b`, as the rows place it
+  metal.b.outp: capacitor_pair_pinned_wide.stk:25:17: the metal on "outp" of `b`, as the rows place it
+  metal.b.vss: capacitor_pair_pinned_wide.stk:25:17: the metal on "vss" of `b`, as the rows place it
+  native.ground.rail: capacitor_pair_pinned_wide.stk:26:17: the rail of `ground`, as the rows place it
+  row.ground: capacitor_pair_pinned_wide.stk:26:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: capacitor_pair_pinned_wide.stk:26:17: the metal on "vss" of `ground`, as the rows place it
+  native.c.bias.gate.0: capacitor_pair_pinned_wide.stk:27:17: the support of one of `c`'s gate straps of "bias", as the rows place it
+  native.c.outn.sd.1: capacitor_pair_pinned_wide.stk:27:17: the support of one of `c`'s contacts of "outn", as the rows place it
+  native.c.vss.sd.2: capacitor_pair_pinned_wide.stk:27:17: the support of one of `c`'s contacts of "vss", as the rows place it
+  native.c.vss.sd.3: capacitor_pair_pinned_wide.stk:27:17: the support of one of `c`'s contacts of "vss", as the rows place it
+  row.c: capacitor_pair_pinned_wide.stk:27:17: the bound of `c`, as the rows place it
+  metal.c.bias: capacitor_pair_pinned_wide.stk:27:17: the metal on "bias" of `c`, as the rows place it
+  metal.c.outn: capacitor_pair_pinned_wide.stk:27:17: the metal on "outn" of `c`, as the rows place it
+  metal.c.vss: capacitor_pair_pinned_wide.stk:27:17: the metal on "vss" of `c`, as the rows place it
+  native.tie_l.rail: capacitor_pair_pinned_wide.stk:28:17: the rail of `tie_l`, as the rows place it
+  row.tie_l: capacitor_pair_pinned_wide.stk:28:17: the bound of `tie_l`, as the rows place it
+  metal.tie_l.vss: capacitor_pair_pinned_wide.stk:28:17: the metal on "vss" of `tie_l`, as the rows place it
+  native.c2.C2.a: capacitor_pair_pinned_wide.stk:29:17: the support of one of `c2`'s terminals of "outn", as the rows place it
+  native.c2.C2.b: capacitor_pair_pinned_wide.stk:29:17: the support of one of `c2`'s terminals of "vss", as the rows place it
+  row.c2: capacitor_pair_pinned_wide.stk:29:17: the bound of `c2`, as the rows place it
+
 == cells_flush.stk
 nodes:
   boundary up.top on m3 side TOP

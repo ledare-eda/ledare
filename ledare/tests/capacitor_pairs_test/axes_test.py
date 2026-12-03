@@ -38,6 +38,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.layout.routing.lowering.lowering_pb2 import Drawn
 from ledare.layout.rows.placed_pb2 import Rows
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -59,6 +60,16 @@ def _rows(pdk: str, block: str = "beside") -> Rows:
     }
     name = f"{block}_{pdk}_stick_lowered_rows.binpb"
     return Rows.FromString(found[name].read_bytes())
+
+
+def _drawn(pdk: str, block: str) -> Drawn:
+    """What `block`'s layout action's lowering drew, on `pdk`."""
+    files = runfiles.Create()
+    assert files is not None
+    found = {
+        p.name: p for p in (Path(str(files.Rlocation(path))) for path in sys.argv[1:])
+    }
+    return Drawn.FromString(found[f"{block}_{pdk}_stick_drawn.binpb"].read_bytes())
 
 
 def _apart(rows: Rows, upper: str, lower: str, layer: str) -> int:
@@ -156,6 +167,15 @@ class AxesTest(unittest.TestCase):
             ],
             [900, 1355, 1355, 900],
         )
+        # The objective's level of the rows between the capacitors' bound,
+        # as the drawing reports it: from rail_l's offset to rail_u's.
+        offsets = {r.name: r.offset for r in rows.rows}
+        self.assertEqual(
+            list(_drawn("gf180mcuD", "one_frame").objective.rows_between),
+            [offsets["rail_u"] - offsets["rail_l"]],
+        )
+        # A thin tie alone between beside's capacitors: no level.
+        self.assertEqual(list(_drawn("gf180mcuD", "beside").objective.rows_between), [])
 
 
 if __name__ == "__main__":

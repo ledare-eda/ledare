@@ -114,6 +114,8 @@ objective {
   wire_length: 5000
   bounded_edges: -600
   choices_not_preferred: 7
+  rows_between: 1500
+  rows_between: 400
 }
 decided { wire_length: 5060 bounded_edges: -610 }
 decided_points { name: "u" x: -150 y: 1800 }

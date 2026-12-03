@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The symmetric pair of capacitors about two rows of transistors and their ties under the frame's
+    `mirror_y`, the gap below the lower tie pinned at 4.5 um: on gf180mcuD the capacitors' NDMY keep
+    20 um, a bound beyond their neighbours, which the rows' placement folds into the gap below C1,
+    wider than the pin. The gaps between the transistors' rows may widen, so the lowering holds the
+    bound with them, C1's gap the image of the pinned one, and the expansion accepts the pin.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                p_col := column("outp", to = "top", pin = "top"),
+                n_col := column("outn", to = "bottom", pin = "bottom"),
+                left_end(c1, tie_u, b, ground, c, tie_l, c2),
+                right_end(c1, tie_u, b, ground, c, tie_l, c2),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                tie_u := rail("vss", vss_col),
+                b := row("ME", sd = "up"),
+                ground := rail("vss", vss_col),
+                c := row("MF", sd = "down"),
+                tie_l := rail("vss", vss_col),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("outp", p_col, contacts(c1, "outp"), layer = "m5"),
+                strap("vss", contacts(c1, "vss"), vss_col, layer = "m5"),
+                strap("outn", n_col, contacts(c2, "outn"), layer = "m5"),
+                strap("vss", contacts(c2, "vss"), vss_col, layer = "m5"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(tie_l, c2, 4500),
+    ],
+)

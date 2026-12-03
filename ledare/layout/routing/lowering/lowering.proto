@@ -613,7 +613,12 @@ message CutKept {
 // lexicographic: ..."), evaluated at the drawing, not taken from a solve's
 // optima: the connections that the vias' rooms make by one cut, but those
 // that statements of single cuts name; the cuts of rooms of two that stand
-// across the line that they land on; the lengths' terms, the cell's box's
+// across the line that they land on; of each bound that a passive row keeps
+// beyond its neighbour which the gaps' floors don't hold, in the levels'
+// order, the outermost bound's first (row_places.rs's `between`), the
+// distance from the offset of the row above its lower row to that of the
+// row below its upper row, in nm, none where no such bound is given; the
+// lengths' terms, the cell's box's
 // height and width, in nm, as the lowering holds the box, unset where the
 // request has none, and the wire length, in nm, which the lengths' level
 // adds as K times the box's height and width and the wire length; the
@@ -631,6 +636,7 @@ message Objective {
   int64 wire_length = 5;
   int64 bounded_edges = 6;
   int64 choices_not_preferred = 7;
+  repeated int64 rows_between = 10;
 }
 
 // A decide pass's levels of the objective at its own point, each as

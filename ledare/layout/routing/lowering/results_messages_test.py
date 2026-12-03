@@ -180,7 +180,7 @@ class ResultsMessagesTest(unittest.TestCase):
             discovery=Discovery(
                 (("u", "v"),), (Found(candidates=Candidates(), pass_="single_cut"),)
             ),
-            objective=Objective(1, 2, 3000, 4000, 5000, -600, 7),
+            objective=Objective(1, 2, 3000, 4000, 5000, -600, 7, (1500, 400)),
             decided=DecidedLevels(5060, -610),
             decided_points=(("u", -150, 1800), ("v", 250, 1850)),
             work=Work(

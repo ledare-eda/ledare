@@ -770,9 +770,16 @@ fn decided_levels<S: Solver + Clone>(
 /// their preferred options (`via_rows::levels_at`), by the definition that
 /// the solve's terms are of; and the cell's box's height and width, the
 /// wire length and the reach of the cell's bounded edges at the solve's
-/// point. Each refused where it passes the 64 bits in which the drawing's
-/// message holds it.
-fn objective_at(how: &How<'_>, solved: &Solved) -> Result<Objective, Error> {
+/// point; and the rows between each passive row's bound that the solve
+/// takes of `rows`, where they stand (`row_places::between_at`), which a
+/// drawing request reports of its first request's bounds instead
+/// (passes.rs's `drawing`). Each refused where it passes the 64 bits in
+/// which the drawing's message holds it.
+fn objective_at(
+    how: &How<'_>,
+    solved: &Solved,
+    rows: Option<&lowered_rows::Rows>,
+) -> Result<Objective, Error> {
     static NONE: BTreeSet<String> = BTreeSet::new();
     let levels = via_rows::levels_at(
         how.choices,
@@ -792,6 +799,7 @@ fn objective_at(how: &How<'_>, solved: &Solved) -> Result<Objective, Error> {
         wire_length: held_nm("wire length", solved.wire_length)?,
         bounded_edges: held_nm("reach of the cell's bounded edges", solved.bounded_edges)?,
         choices_not_preferred: levels.not_preferred,
+        rows_between: rows.map_or_else(Vec::new, |r| row_places::between_at(r, r)),
     })
 }
 
@@ -2676,7 +2684,7 @@ pub fn lower<S: Solver + Clone>(
             Realized::Dried(first) => Ok(Ok(Outcome::Dried(Box::new((*first, orders.found))))),
             Realized::Drawn(drawn) => Ok(Ok(Outcome::Drawn(Box::new(Drawn {
                 discovery: results::Discovery::default().then(std::slice::from_ref(&orders.found)),
-                objective: objective_at(how, &solution)?,
+                objective: objective_at(how, &solution, held_rows.placed)?,
                 ..*drawn
             })))),
         }

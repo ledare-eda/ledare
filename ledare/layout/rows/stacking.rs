@@ -99,6 +99,7 @@ use devices::mos;
 use devices::passives::Drawing;
 use devices::{Rect, Shape, floor};
 use pdk_rust_proto::ledare::Cut;
+use placed::Gap;
 use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
@@ -1284,13 +1285,22 @@ fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
 /// difference of the two rows' offsets, so that the gaps between them may
 /// trade and none is wider than a rule asks (decisions/routing.md, "A
 /// passive row's bound beyond its neighbour is the lowering's, ..."). A
-/// passive row's bound that raises no row with no gap asked for holds
-/// wherever each gap is at least its least, as the sum of the leasts
-/// between its two rows reaches it: then each least is as it was before
-/// passive rows kept any bound beyond their neighbours, and no bound is
-/// given, so that a lowering of rows whose neighbours held every such bound
-/// reads the same rows. `groups` are the rows' `exclude_fill` groups, as
-/// [`native_offsets_abutting`] takes them.
+/// bound that the gaps' floors already hold, each gap's least with its
+/// stated least, or as placed where the layout pins it (`stated`, by gap,
+/// bottom up; each free from 0 where it lists none), isn't given: the
+/// lowering keeps it whatever it does with the gaps. And none is given, each
+/// gap's least as placed, where the rows as placed would stand any gap
+/// nearer than its least (a rule that the stacking folds into a gap beyond
+/// a row's neighbour other than a passive row's, as a new well's space from
+/// the last well below, which a gap stated wider below holds where the rows
+/// stand): the rows as placed are a point of every floor and bound that
+/// the lowering takes of them. A passive row's bound that raises no row
+/// with no gap asked for holds wherever each gap is at least its least, as
+/// the sum of the leasts between its two rows reaches it: then each least
+/// is as it was before passive rows kept any bound beyond their neighbours,
+/// and no bound is given, so that a lowering of rows whose neighbours held
+/// every such bound reads the same rows. `groups` are the rows'
+/// `exclude_fill` groups, as [`native_offsets_abutting`] takes them.
 pub fn least_apart(
     tech: &Tech,
     least_rows: LeastRows,
@@ -1298,6 +1308,7 @@ pub fn least_apart(
     placed: &[i64],
     abutted: &[bool],
     groups: &[Option<usize>],
+    stated: &[Gap],
 ) -> Result<(Vec<i64>, Vec<Bound>)> {
     let as_placed = || placed.windows(2).map(|w| w[1] - w[0]).collect();
     if beyond_neighbours(built) || abutted.contains(&true) {
@@ -1312,11 +1323,37 @@ pub fn least_apart(
         return Ok((apart(&found.offsets), Vec::new()));
     }
     let alone = stacked(tech, least_rows, built, &gaps, &[], groups, false)?;
-    let bounds = passive_bounds(tech, built, groups)?
-        .into_iter()
-        .filter(|b| b.least > alone.offsets[b.upper] - alone.offsets[b.lower])
-        .collect();
-    Ok((apart(&alone.offsets), bounds))
+    let leasts: Vec<i64> = apart(&alone.offsets);
+    let as_placed: Vec<i64> = as_placed();
+    // The rows as placed hold every least, which a rule folded into a gap
+    // beyond a row's neighbour may not: then each gap as placed, as before.
+    if as_placed.iter().zip(&leasts).any(|(p, l)| p < l) {
+        return Ok((as_placed, Vec::new()));
+    }
+    // Each gap's floor in the lowering, bottom up: its least and its stated
+    // least, the stated gap between the envelopes as a distance between the
+    // offsets; or as placed where the layout pins it.
+    let floors: Vec<i64> = (0..leasts.len())
+        .map(|k| -> Result<i64> {
+            Ok(match stated.get(k) {
+                Some(Gap::Pinned(_)) => as_placed[k],
+                Some(Gap::AtLeast(nm)) => {
+                    leasts[k].max(top(of(&built[k]))? + nm - bottom(of(&built[k + 1]))?)
+                }
+                None => leasts[k],
+            })
+        })
+        .collect::<Result<_>>()?;
+    let mut bounds = Vec::new();
+    for bound in passive_bounds(tech, built, groups)? {
+        if placed[bound.upper] - placed[bound.lower] < bound.least {
+            return Ok((as_placed, Vec::new()));
+        }
+        if bound.least > floors[bound.lower..bound.upper].iter().sum::<i64>() {
+            bounds.push(bound);
+        }
+    }
+    Ok((leasts, bounds))
 }
 
 /// A bound between two rows that aren't neighbours, by their indices in the

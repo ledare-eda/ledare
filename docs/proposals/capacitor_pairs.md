@@ -71,14 +71,14 @@ the tie the bottom plates stand MIMTM.1's 1.2 µm apart, 0.41 µm either side on
 gf180mcuD and 0.44 µm on sky130A, and in one frame the capacitors' `ndmy` stand
 DE.4's 20 µm apart, the slack split between the capacitors' own gaps, the
 transistors' rows where the routing alone stands them. The fixtures first drew
-the bound twice (2.02 µm, 36.53 µm), as the lowering held each gap at least as
-placed, where the stacking folds the bound into one gap, and the symmetry held
-its image as wide; the lowering now keeps the bound itself between the two rows
-(decisions/routing.md, "A passive row's bound beyond its neighbour is the
-lowering's, ..."). Building them showed a limit of the lowering's beside this
-proposal: two rows of transistors whose sources a rail between them takes from
-both sides are refused, as no proof separates the two straps at one x; the
-fixtures give each row a rail of its own.
+the capacitors further apart than the rules' minimums (2.02 µm, 36.53 µm), as
+the lowering held each gap at least as placed, where the stacking folds the
+bound into one gap, and the symmetry held its image as wide; the lowering now
+keeps the bound itself between the two rows (decisions/routing.md, "A passive
+row's bound beyond its neighbour is the lowering's, ..."). Building them showed
+a limit of the lowering's beside this proposal: two rows of transistors whose
+sources a rail between them takes from both sides are refused, as no proof
+separates the two straps at one x; the fixtures give each row a rail of its own.
 
 Step 2 is built: a row of capacitor units takes at most one `|` for an axis
 (`CapacitorUnits.right` in `declarations.proto`, Rust/Python readers and
