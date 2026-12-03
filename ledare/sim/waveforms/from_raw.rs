@@ -9,25 +9,30 @@
 //! ```
 //!
 //! writes `<prefix><n>.arrow` for the file's plot `n`, from 0, through
-//! `write_points`, which reads the plot's values in ngspice's layout. Its
-//! header is read with `raw_plot`; the kernel's own header checks are its
-//! own.
+//! `write_points`, which reads the plot's values in ngspice's layout from
+//! the file itself. Its headers are read with `raw_plot`, and each plot's
+//! values found after its header's line `Binary:`; the kernel's own header
+//! checks are its own.
 
 use std::fs::File;
 use std::process::ExitCode;
 
-use raw_plot::layouts;
+use raw_plot::read;
 use waveforms_write::{Plot, Vector, write_points};
+
+/// The line that ends a plot's header, before its values.
+const BINARY: &[u8] = b"Binary:\n";
 
 /// Writes every plot of the raw file at `raw` to `<prefix><n>.arrow`.
 fn run(raw: &str, prefix: &str) -> Result<(), String> {
     let data = std::fs::read(raw).map_err(|error| format!("{raw}: {error}"))?;
-    let found = layouts(&data).map_err(|error| format!("{raw}: {error}"))?;
-    for (index, layout) in found.iter().enumerate() {
+    let plots = read(&data).map_err(|error| format!("{raw}: {error}"))?;
+    let mut offset = 0;
+    for (index, found) in plots.iter().enumerate() {
         let plot = Plot {
-            name: layout.name.clone(),
-            complex: layout.complex,
-            vectors: layout
+            name: found.name.clone(),
+            complex: found.complex,
+            vectors: found
                 .variables
                 .iter()
                 .map(|variable| Vector {
@@ -36,10 +41,19 @@ fn run(raw: &str, prefix: &str) -> Result<(), String> {
                 })
                 .collect(),
         };
+        let start = data[offset..]
+            .windows(BINARY.len())
+            .position(|window| window == BINARY)
+            .map(|at| offset + at + BINARY.len())
+            .ok_or_else(|| format!("{raw}: plot {index} has no line Binary:"))?;
+        let length = found.points * plot.width() * 8;
+        let values = data
+            .get(start..start + length)
+            .ok_or_else(|| format!("{raw}: plot {index}'s values end past the file"))?;
+        offset = start + length;
         let path = format!("{prefix}{index}.arrow");
         let file = File::create(&path).map_err(|error| format!("{path}: {error}"))?;
-        let values = &data[layout.start..layout.start + layout.length];
-        write_points(&plot, layout.points, values, file)
+        write_points(&plot, found.points, values, file)
             .map_err(|error| format!("{path}: {error}"))?
             .sync_all()
             .map_err(|error| format!("{path}: {error}"))?;

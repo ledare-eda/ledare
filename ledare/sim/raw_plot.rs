@@ -209,43 +209,6 @@ pub fn headers(data: &[u8]) -> Result<Vec<PlotHeader>, RawError> {
     Ok(out)
 }
 
-/// Where one plot of a binary raw file lies, read from its header without
-/// decoding its values: its name, whether it is complex, its variables, its
-/// points, and its values' bytes, `data[start..start + length]`, for every
-/// point one little-endian float64 per variable, or two of a complex plot.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlotLayout {
-    pub name: String,
-    pub complex: bool,
-    pub variables: Vec<Variable>,
-    pub points: usize,
-    pub start: usize,
-    pub length: usize,
-}
-
-/// Where every plot of a binary raw file lies, validating each plot's header
-/// and byte length without decoding its float64 samples.
-pub fn layouts(data: &[u8]) -> Result<Vec<PlotLayout>, RawError> {
-    let mut out = Vec::new();
-    let mut offset = 0;
-    while offset < data.len() {
-        if data[offset..].iter().all(u8::is_ascii_whitespace) {
-            break;
-        }
-        let (name, complex, variables, points, start, length) = plot_meta(data, offset)?;
-        offset = start + length;
-        out.push(PlotLayout {
-            name,
-            complex,
-            variables,
-            points,
-            start,
-            length,
-        });
-    }
-    Ok(out)
-}
-
 /// The plots of a binary raw file's contents.
 pub fn read(data: &[u8]) -> Result<Vec<Plot>, RawError> {
     let mut plots = Vec::new();
@@ -359,27 +322,6 @@ mod tests {
         let plots = read(&data).expect("two plots");
         assert_eq!(plots.len(), 2);
         assert_eq!(plots[1].real("v(out)"), Some(vec![0.1, 0.2]));
-    }
-
-    #[test]
-    fn a_layout_places_each_plots_values_in_the_file() {
-        let mut data = plot("Operating Point", "real", &[("v(a)", "voltage")], &[0.5], 1);
-        let first = data.len();
-        data.extend(plot(
-            "AC Analysis",
-            "complex",
-            &[("frequency", "frequency grid=3"), ("v(a)", "voltage")],
-            &[1.0, 0.0, 2.0, -1.0],
-            1,
-        ));
-        let found = super::layouts(&data).expect("two layouts");
-        assert_eq!(found.len(), 2);
-        assert_eq!((found[0].start + found[0].length), first);
-        assert_eq!(found[0].length, 8);
-        assert!(found[1].complex);
-        assert_eq!(found[1].variables[0].kind, "frequency");
-        assert_eq!(found[1].length, 32);
-        assert_eq!(found[1].start + found[1].length, data.len());
     }
 
     #[test]

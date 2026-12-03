@@ -146,8 +146,9 @@ fn a_plot_under_8_mib_can_be_two_batches() {
     // 810 columns and 1,290 rows are 8,359,200 bytes of values, under 8
     // MiB; but a batch is 1,288 rows, 8 MiB rounded down to a multiple of 8
     // rows, so the plot is two batches.
-    assert!(810 * 1290 * 8 < BATCH_BYTES);
-    let (path, file) = written("boundary.arrow", &plot(810, false), 1290);
+    let (columns, points) = (810, 1290);
+    assert!(columns * points * 8 < BATCH_BYTES);
+    let (path, file) = written("boundary.arrow", &plot(columns, false), points);
     assert_eq!(file.batch_rows(), vec![1288, 2]);
     std::fs::remove_file(path).expect("removed");
 }
