@@ -434,11 +434,15 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
              C2, but nothing makes their rows each other's images: a row of a capacitor has no \
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
-             order pairs the two rows); capacitors('C2', name='c2', contacts='left'): the \
-             schematic pairs C2 with C1, but nothing makes their rows each other's images: a \
-             row of a capacitor has no axis, so its frame must make its row the image of the \
-             row that draws C1 (in a stick diagram, a mirror_y, or a half_turn without about, \
-             of the frame whose band order pairs the two rows)"
+             order pairs the two rows; in a script, `images` on `frame` or single-frame \
+             `place_rows` for two different rows in one frame of the block's own layout, not a \
+             subcell's); \
+             capacitors('C2', name='c2', contacts='left'): the schematic pairs C2 with C1, but \
+             nothing makes their rows each other's images: a row of a capacitor has no axis, so \
+             its frame must make its row the image of the row that draws C1 (in a stick diagram, \
+             a mirror_y, or a half_turn without about, of the frame whose band order pairs the \
+             two rows; in a script, `images` on `frame` or single-frame `place_rows` for two \
+             different rows in one frame of the block's own layout, not a subcell's)"
                 .to_string()
         ))
     );
@@ -472,10 +476,16 @@ fn capacitor_row(device: &str, source: &str) -> Native {
     })
 }
 
-/// A row of capacitor units named `name` of `places`, written at `source`.
-fn units_row(name: &str, places: &str, source: &str) -> Native {
+/// A row of capacitor units named `name` of `pattern` (with `|` for an
+/// axis), written at `source`.
+fn units_row(name: &str, pattern: &str, source: &str) -> Native {
+    let (places, right) = match pattern.split_once('|') {
+        Some((left, right)) => (names(left), Some(names(right))),
+        None => (names(pattern), None),
+    };
     Native::CapacitorUnits(rows::declarations::CapacitorUnits {
-        places: names(places),
+        places,
+        right,
         name: Value::from(name),
         legs: Value::from("down"),
         turned: Vec::new(),
@@ -597,7 +607,9 @@ fn an_order_that_pairs_a_capacitors_row_with_another_row_pictures_nothing() {
              C2, but nothing makes their rows each other's images: a row of a capacitor has no \
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
-             order pairs the two rows)"
+             order pairs the two rows; in a script, `images` on `frame` or single-frame \
+             `place_rows` for two different rows in one frame of the block's own layout, not a \
+             subcell's)"
         ),
         "{words}"
     );
@@ -664,8 +676,8 @@ fn a_pictured_pair_that_the_schematic_doesnt_declare_is_to_be_declared() {
         Err(Failure::Rows(
             "the rows mirror (C1, C2), which is a symmetry of the circuit: declare them as \
              symmetric pairs in the schematic; add ParasiticSymmetry() to require equal \
-             parasitics; (C1, C2) are capacitors whose rows a symmetry statement pictures: the \
-             advice to declare them doesn't check that each one's top plate would then be the \
+             parasitics; (C1, C2) are capacitors that a row's axis or its frame's images picture: \
+             the advice to declare them doesn't check that each one's top plate would then be the \
              other's image, nor that the declarations would validate, which the rows' check and \
              the schematic's validation do once they are declared"
                 .to_string()
@@ -1067,22 +1079,36 @@ fn the_plates_are_held_by_their_evidence_with_or_without_a_mirrored_pair_beside(
             false,
         ),
     ];
+    let units_pair = [units_row("caps", "C1 | C2", "a.stk:1")];
+    let units_axis = [
+        units_row("caps", "C1 | C2", "a.stk:1"),
+        units_row("mid", "C3 | C3", "a.stk:2"),
+    ];
     for (what, symmetric, c2, middle, refused) in cases {
         for perturbed in [false, true] {
             let cell = plates_family(symmetric, c2, middle, perturbed);
-            let frames: &[Framed<'_>] = if middle.is_some() {
+            let framed: &[Framed<'_>] = if middle.is_some() {
                 &[(&axis, axis_images)]
             } else {
                 &[(&pair, pair_images)]
             };
-            let found = checked_framed(&cell, frames);
-            match (&found, refused) {
-                (Err(Failure::Rows(words)), true) => assert!(
-                    words.contains("plates aren't interchangeable"),
-                    "{what}, perturbed {perturbed}: {words}"
-                ),
-                (Ok(()), false) => {}
-                _ => panic!("{what}, perturbed {perturbed}: {found:?}"),
+            let by_units: &[Native] = if middle.is_some() {
+                &units_axis
+            } else {
+                &units_pair
+            };
+            for (how, found) in [
+                ("statement", checked_framed(&cell, framed)),
+                ("units axis", checked(&cell, by_units)),
+            ] {
+                match (&found, refused) {
+                    (Err(Failure::Rows(words)), true) => assert!(
+                        words.contains("plates aren't interchangeable"),
+                        "{what}, {how}, perturbed {perturbed}: {words}"
+                    ),
+                    (Ok(()), false) => {}
+                    _ => panic!("{what}, {how}, perturbed {perturbed}: {found:?}"),
+                }
             }
         }
     }
@@ -1094,6 +1120,17 @@ fn the_plates_are_held_by_their_evidence_with_or_without_a_mirrored_pair_beside(
         checked_framed(&cell, &[(&pair, pair_images)]),
         Err(Failure::Rows(
             "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 and C2 are mirror \
+             images, but C2's top plate, a, is on vss, which both stand on, so that it is its own \
+             image, and C1's on x: a capacitor's plates aren't interchangeable, so a pair is \
+             drawn as mirror images only where the circuit takes one's top plate for the \
+             other's"
+                .to_string()
+        ))
+    );
+    assert_eq!(
+        checked(&cell, &units_pair),
+        Err(Failure::Rows(
+            "a.stk:1: capacitor_units('C1 | C2', name='caps', legs='down'): C1 and C2 are mirror \
              images, but C2's top plate, a, is on vss, which both stand on, so that it is its own \
              image, and C1's on x: a capacitor's plates aren't interchangeable, so a pair is \
              drawn as mirror images only where the circuit takes one's top plate for the \
@@ -1134,42 +1171,70 @@ fn a_capacitor_on_the_axis_is_held_to_the_mirrored_pairs_images_too() {
     };
     let rows = [capacitor_row("C3", "a.stk:1")];
     let images: &[(u32, u32, bool)] = &[(0, 0, false)];
-    let Err(Failure::Rows(words)) = checked_framed(&circuit(("p", "q")), &[(&rows, images)]) else {
-        panic!("a capacitor on the axis, across two nets that the mirrored pairs exchange, passes");
-    };
-    assert!(words.contains("plates aren't interchangeable"), "{words}");
+    let units_mid = [units_row("mid", "C3 | C3", "a.stk:1")];
+    for (how, found) in [
+        (
+            "statement",
+            checked_framed(&circuit(("p", "q")), &[(&rows, images)]),
+        ),
+        ("units axis", checked(&circuit(("p", "q")), &units_mid)),
+    ] {
+        let Err(Failure::Rows(words)) = found else {
+            panic!(
+                "{how}: a capacitor on the axis, across two nets that the mirrored pairs exchange, passes"
+            );
+        };
+        assert!(
+            words.contains("plates aren't interchangeable"),
+            "{how}: {words}"
+        );
+    }
     // On a net that the mirrored pairs leave its own image, it passes.
     assert_eq!(
         checked_framed(&circuit(("vss", "vss")), &[(&rows, images)]),
         Ok(())
     );
+    assert_eq!(checked(&circuit(("vss", "vss")), &units_mid), Ok(()));
 }
 
 #[test]
 fn the_advice_to_declare_a_pictured_pair_of_capacitors_promises_no_more_than_it_checks() {
     // Nothing declared: the advice names the pair to declare, and says
-    // what it leaves to the check once they are declared.
+    // what it leaves to the check once they are declared, whether pictured
+    // by a frame's row images or by a mirrored row of capacitor units.
     let cell = capped(("vss", "outp"), vec![sym("M1", "M2")]);
     let rows = [
         capacitor_row("C1", "a.stk:1"),
         capacitor_row("C2", "a.stk:2"),
     ];
-    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&rows, &[(0, 1, false)])]) else {
-        panic!("an undeclared pictured pair passes");
-    };
-    assert!(
-        words.contains("the rows mirror (C1, C2), which is a symmetry of the circuit"),
-        "{words}"
-    );
-    assert!(
-        words.ends_with(
-            "(C1, C2) are capacitors whose rows a symmetry statement pictures: the advice to \
-             declare them doesn't check that each one's top plate would then be the other's \
-             image, nor that the declarations would validate, which the rows' check and the \
-             schematic's validation do once they are declared"
+    let by_units = [
+        row("pair", "M1", Some("M2"), "a.py:1"),
+        units_row("caps", "C1 | C2", "a.py:2"),
+    ];
+    for (how, found) in [
+        (
+            "statement",
+            checked_framed(&cell, &[(&rows, &[(0, 1, false)])]),
         ),
-        "{words}"
-    );
+        ("units axis", checked(&cell, &by_units)),
+    ] {
+        let Err(Failure::Rows(words)) = found else {
+            panic!("{how}: an undeclared pictured pair passes");
+        };
+        assert!(
+            words.contains("the rows mirror (C1, C2), which is a symmetry of the circuit"),
+            "{how}: {words}"
+        );
+        assert!(
+            words.ends_with(
+                "(C1, C2) are capacitors that a row's axis or its frame's images picture: the \
+                 advice to declare them doesn't check that each one's top plate would then be the \
+                 other's image, nor that the declarations would validate, which the rows' check \
+                 and the schematic's validation do once they are declared"
+            ),
+            "{how}: {words}"
+        );
+    }
 }
 
 #[test]
@@ -1234,8 +1299,114 @@ fn rows_of_capacitor_units_picture_their_places_images() {
     };
     assert!(
         words.contains(
-            "C1 is mirrored to C2 here and to nothing, as no symmetry statement makes that row \
-             another's image in capacitor_units('C1 CD C1', name='third'"
+            "C1 is mirrored to C2 here and to nothing, as that row has no axis and no symmetry \
+             statement makes it another's image in capacitor_units('C1 CD C1', name='third'"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_mirrored_row_of_units_pictures_its_pairs_and_switches_transistors_on() {
+    let mut cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    if let Some(module::Body::Netlist(netlist)) = cell.body.as_mut() {
+        netlist.devices.push(cap("CD", "vss", "vss"));
+        netlist.devices.push(cap("C3", "outn", "vss"));
+    }
+    // Single row with an axis, with dummies and a gap, and common centroid
+    // across two axis rows.
+    let single = units_row("caps", "CD C1 - | - C2 CD", "a.py:1");
+    let mos = row("pair", "M1", Some("M2"), "a.py:2");
+    assert_eq!(checked(&cell, &[mos.clone(), single]), Ok(()));
+    let upper = units_row("upper", "C1 C2 | C1 C2", "a.py:1");
+    let lower = units_row("lower", "C2 C1 | C2 C1", "a.py:2");
+    assert_eq!(
+        checked(&cell, &[mos.clone(), upper.clone(), lower.clone()]),
+        Ok(())
+    );
+    // An axis row combined with a frame image statement that agrees passes;
+    // one that disagrees (half_turn makes C1 its own image, while `|` pairs
+    // C1 with C2) is refused naming both.
+    assert_eq!(
+        checked_framed(
+            &cell,
+            &[(
+                &[mos.clone(), upper.clone(), lower.clone()],
+                &[(1, 2, false)]
+            )]
+        ),
+        Ok(())
+    );
+    let Err(Failure::Rows(words)) = checked_framed(
+        &cell,
+        &[(
+            &[mos.clone(), upper.clone(), lower.clone()],
+            &[(1, 2, true)],
+        )],
+    ) else {
+        panic!("disagreeing axis and half_turn passed");
+    };
+    assert!(
+        words.contains("C1 is mirrored to C1 here and to C2"),
+        "{words}"
+    );
+    // A capacitor whose units mirror onto two capacitors is refused naming both.
+    let split = units_row("caps", "C1 C1 | C2 C3", "a.py:1");
+    let Err(Failure::Rows(words)) = checked(&cell, &[mos.clone(), split]) else {
+        panic!("units mirroring onto two capacitors passed");
+    };
+    assert!(
+        words.contains("C1 is mirrored to C2 here and to C3 here too"),
+        "{words}"
+    );
+    // A row of units with `|` switches the transistor rows' check on,
+    // unlike a statement's pair without `|`.
+    let unmirrored_mos = row("pair", "M1 M2", None, "a.py:2");
+    let Err(Failure::Rows(words)) = checked(
+        &cell,
+        &[
+            unmirrored_mos.clone(),
+            units_row("caps", "C1 | C2", "a.py:1"),
+        ],
+    ) else {
+        panic!("unmirrored transistors with an axis unit row passed");
+    };
+    assert!(words.contains("M1 is in no row with an axis"), "{words}");
+    // Contrast: two rows of units without `|` paired by a statement do NOT
+    // switch the transistor rows' check on.
+    assert_eq!(
+        checked_framed(
+            &cell,
+            &[(
+                &[
+                    unmirrored_mos,
+                    units_row("u", "C1", "a.py:1"),
+                    units_row("l", "C2", "a.py:3"),
+                ],
+                &[(1, 2, false)],
+            )]
+        ),
+        Ok(())
+    );
+    // A self-imaged capacitor whose plates swap under the circuit's
+    // symmetry is refused.
+    let mut swapped = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    if let Some(module::Body::Netlist(netlist)) = swapped.body.as_mut() {
+        netlist.devices.push(cap("CS", "outp", "outn"));
+    }
+    let Err(Failure::Rows(words)) = checked(
+        &swapped,
+        &[
+            mos,
+            units_row("pair_caps", "C1 | C2", "a.py:1"),
+            units_row("self_cap", "CS | CS", "a.py:3"),
+        ],
+    ) else {
+        panic!("self-imaged capacitor with swapped plates passed");
+    };
+    assert!(
+        words.contains(
+            "CS is its own image, but its top plate, a, is on outp, whose mirror image is outn"
         ),
         "{words}"
     );
@@ -1499,6 +1670,53 @@ fn a_subcell_mirrors_the_pairs_that_it_owns_where_it_has_an_axis() {
 }
 
 #[test]
+fn a_subcell_with_a_mirrored_row_of_capacitor_units_credits_its_pairs_to_its_parent() {
+    // A subcell that draws a capacitor pair in a mirrored row of capacitor
+    // units (`C1 | C2`) carries the vertical axis at x = 0 (`Part.axis`),
+    // just as a subcell with a mirrored row of resistors does, so its
+    // parent's pairs check credits (C1, C2) as mirrored; without an axis
+    // (`axis: false`), the parent refuses the pair.
+    let module = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let package = package(&module);
+    let subcell_part = |axis: bool| message::Subcell {
+        part: MessageField::some(Part {
+            name: "caps".to_string(),
+            devices: vec!["C1".to_string(), "C2".to_string()],
+            ports: names("outn outp vss"),
+            axis,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let subcell = Native::Instances(rows::declarations::Instances {
+        left: names("caps"),
+        right: None,
+        name: Value::from("cap_pair"),
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: Some("cut.stk.star:3".to_string()),
+    });
+    let rows = [subcell, row("pair", "M1", Some("M2"), "cut.stk.star:4")];
+    let declared = declarations(&rows);
+    assert_eq!(
+        check_pairs_among(&package, &module, &declared, &[subcell_part(true)]),
+        Ok(())
+    );
+    let Err(Failure::Rows(words)) =
+        check_pairs_among(&package, &module, &declared, &[subcell_part(false)])
+    else {
+        panic!("a subcell without an axis that owns a capacitor pair passes");
+    };
+    assert_eq!(
+        words,
+        "cut.stk.star:3: instances('caps', name='cap_pair'): the schematic pairs C1 with C2, but \
+         C1 is in the subcell caps, which has no axis; cut.stk.star:3: instances('caps', \
+         name='cap_pair'): the schematic pairs C2 with C1, but C2 is in the subcell caps, which \
+         has no axis"
+    );
+}
+
+#[test]
 fn instances_that_a_row_mirrors_and_the_schematic_doesn_t_pair_are_to_be_declared() {
     let package = halves(Vec::new());
     let rows = [instances("XP", Some("XN"))];
@@ -1661,6 +1879,126 @@ fn a_subcell_beside_a_mirrored_tail_checks_its_pair_through_its_part() {
     };
     assert!(
         words.contains("M1 is in the subcell core, which has no axis"),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_paired_capacitor_in_unit_rows_without_an_axis_suggests_giving_its_row_an_axis() {
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let rows = [
+        row("pair", "M1", Some("M2"), "a.stk.star:1"),
+        units_row("caps", "C1 C2", "a.stk.star:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked(&cell, &rows) else {
+        panic!("paired capacitors in a unit row without an axis pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 is in no row with an axis, and nothing makes \
+             its row another's image: put C1 and C2 in one row with an axis (`|`), their units \
+             opposite each other, or draw them in two different rows in one frame of the block's \
+             own layout (not a subcell's) and pair those rows with `images` on `frame` or \
+             single-frame `place_rows`"
+        ),
+        "{words}"
+    );
+
+    // Two different rows in the same frame of the block's own layout.
+    let two_rows = [
+        units_row("upper", "C1", "a.stk.star:1"),
+        units_row("lower", "C2", "a.stk.star:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked(&cell, &two_rows) else {
+        panic!("paired capacitors in two unlinked unit rows pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 is in no row with an axis, and nothing makes \
+             its row another's image: put C1 and C2 in one row with an axis (`|`), their units \
+             opposite each other, or have their frame make those two different rows in one frame \
+             of the block's own layout (not a subcell's) each other's images (`images` on `frame` \
+             or single-frame `place_rows`)"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn missing_pair_hints_qualify_split_frames_and_subcells() {
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+
+    // Split across two frames (units): don't suggest `images` without moving into one frame.
+    let f1_u = [units_row("upper", "C1", "a.stk.star:1")];
+    let f2_u = [units_row("lower", "C2", "a.stk.star:2")];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&f1_u, &[]), (&f2_u, &[])]) else {
+        panic!("split-frame capacitor units pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 and C2 stand in different frames: put C1 and \
+             C2 in one row with an axis (`|`), their units opposite each other, or put their rows \
+             in one frame of the block's own layout (not a subcell's) and pair those two \
+             different rows with `images` on `frame` or single-frame `place_rows`"
+        ),
+        "{words}"
+    );
+
+    // Split across two frames (`capacitors`): require one frame of the block's own layout.
+    let f1_c = [capacitor_row("C1", "a.stk:1")];
+    let f2_c = [capacitor_row("C2", "a.stk:2")];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&f1_c, &[]), (&f2_c, &[])]) else {
+        panic!("split-frame capacitors pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 and C2 stand in different frames: a row of a \
+             capacitor has no axis, and row images pair two different rows within one frame of \
+             the block's own layout (not a subcell's)"
+        ),
+        "{words}"
+    );
+
+    // Inside a subcell (units): offer only one row with `|`, never `images` in the subcell.
+    let sub_rows = [
+        row("pair", "M1", Some("M2"), "a.stk.star:1"),
+        units_row("upper", "C1", "a.stk.star:2"),
+        units_row("lower", "C2", "a.stk.star:3"),
+    ];
+    let Err(Failure::Rows(words)) =
+        check_pairs_for(&package(&cell), &cell, &declarations(&sub_rows), &[], true)
+    else {
+        panic!("unpaired capacitor units in a subcell pass");
+    };
+    assert!(
+        words.contains(
+            "the schematic pairs C1 with C2, but C1 is in no row with an axis, and a subcell \
+             can't pair two different capacitor rows with `images`: put C1 and C2 in one row with \
+             an axis (`|`), their units opposite each other"
+        ),
+        "{words}"
+    );
+    assert!(
+        !words.contains("`images` on `frame`"),
+        "subcell message must not offer `images` in the subcell: {words}"
+    );
+
+    // Inside a subcell (`capacitors`): state a subcell can't picture two capacitor rows top to bottom.
+    let sub_caps = [
+        row("pair", "M1", Some("M2"), "a.stk:1"),
+        capacitor_row("C1", "a.stk:2"),
+        capacitor_row("C2", "a.stk:3"),
+    ];
+    let Err(Failure::Rows(words)) =
+        check_pairs_for(&package(&cell), &cell, &declarations(&sub_caps), &[], true)
+    else {
+        panic!("unpaired capacitors in a subcell pass");
+    };
+    assert!(
+        words.contains(
+            "a subcell can't picture two capacitor rows top to bottom: draw C1 and C2 in one \
+             frame of the block's own layout"
+        ),
         "{words}"
     );
 }

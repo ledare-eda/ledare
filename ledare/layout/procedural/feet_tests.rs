@@ -63,8 +63,16 @@ fn a_row_of_units_is_declared_by_its_word() {
              leave them \"down\" or \"up\", towards a channel",
         ),
         (
-            "capacitor_units(\"u\", \"CU | CU\", legs = \"up\")",
-            "its pattern holds '|'",
+            "capacitor_units(\"u\", \"CU CU | CV\", legs = \"up\")",
+            "it has 2 places left of the axis and 1 right of it",
+        ),
+        (
+            "capacitor_units(\"u\", \"CU - | CV CV\", legs = \"up\")",
+            "stands opposite an empty place",
+        ),
+        (
+            "capacitor_units(\"u\", \"CU | CV\", legs = \"up\", turned = {\"CU\": 90})",
+            "turns CU a quarter, but not CV, its mirror image",
         ),
         (
             "capacitor_units(\"u\", \"CU CU\", legs = \"up\", turned = {\"CV\": 90})",
@@ -97,6 +105,23 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
         !outcome(alike).contains("unequal shares"),
         "{}",
         outcome(alike)
+    );
+    // With an axis too: both halves count toward each capacitor's units and
+    // centroids; CU and CV aren't declared symmetric in `units_inputs`, so
+    // `CU | CV` is refused as an undeclared symmetry, while `CL | CL`
+    // (self-imaged on `bias` and `tail`) places with both halves counted.
+    let axis = "place_rows([capacitor_units(\"upper\", \"CU | CV\", legs = \"up\"), \
+                capacitor_units(\"lower\", \"CV | CU\", legs = \"down\")])";
+    let axis_found = outcome(axis);
+    assert!(
+        axis_found.contains("the rows mirror (CU, CV), which is a symmetry of the circuit"),
+        "{axis_found}"
+    );
+    let self_axis = "place_rows([capacitor_units(\"caps\", \"CL | CL\", legs = \"down\")])";
+    let self_found = outcome(self_axis);
+    assert!(
+        self_found.contains("capacitor_units('CL | CL', name='caps', legs='down')"),
+        "{self_found}"
     );
     let split = "place_rows([capacitor_units(\"upper\", \"CU CU\", legs = \"down\"), \
                  capacitor_units(\"lower\", \"CV CV\", legs = \"down\")]{gaps})";

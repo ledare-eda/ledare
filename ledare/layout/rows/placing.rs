@@ -476,7 +476,7 @@ fn checked_pairs(
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
     let unplaced = |words: &str| unplaced_by(form, block, subcell, words);
-    match rows_inputs::check_pairs_among(package, module, declarations, subcells) {
+    match rows_inputs::check_pairs_for(package, module, declarations, subcells, subcell.is_some()) {
         Ok(()) => Ok(()),
         Err(Failure::Rows(words)) => Err(unplaced(&format!("{}: {words}", package.top))),
         Err(Failure::Circuit(Symmetry::Symmetry(words))) => Err(unplaced(&words)),

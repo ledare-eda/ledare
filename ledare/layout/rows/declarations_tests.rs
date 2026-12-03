@@ -406,14 +406,41 @@ fn a_row_of_a_diode_names_one_diode_with_no_axis_or_marks() {
 fn a_row_of_units_names_a_capacitor_or_none_at_each_place() {
     assert_eq!(
         capacitor_units("C1 - C2 C1", &Value::from("down")),
-        Ok(strs(&["C1", "-", "C2", "C1"]))
+        Ok((strs(&["C1", "-", "C2", "C1"]), None))
     );
     assert_eq!(
-        capacitor_units("C1 | C1", &Value::from("down"))
+        capacitor_units("C1 | C2", &Value::from("down")),
+        Ok((strs(&["C1"]), Some(strs(&["C2"]))))
+    );
+    assert_eq!(
+        capacitor_units("CD C1 - | - C2 CD", &Value::from("up")),
+        Ok((strs(&["CD", "C1", "-"]), Some(strs(&["-", "C2", "CD"]))))
+    );
+    assert_eq!(
+        capacitor_units("C1|C2", &Value::from("down"))
             .unwrap_err()
             .0,
-        "its pattern holds '|'; a row of units names a capacitor or \"-\" at each place, with no \
-         axis or marks"
+        "\"|\", the axis, stands apart from the names"
+    );
+    assert_eq!(
+        capacitor_units("C1 | C2 | C3", &Value::from("down"))
+            .unwrap_err()
+            .0,
+        "it has 2 axes; a row has at most one \"|\""
+    );
+    assert_eq!(
+        capacitor_units("C1 C1 | C2", &Value::from("down"))
+            .unwrap_err()
+            .0,
+        "it has 2 places left of the axis and 1 right of it; a mirrored row has as many places on \
+         each side, each the mirror image of the one at the mirrored place"
+    );
+    assert_eq!(
+        capacitor_units("C1 - | C2 C2", &Value::from("down"))
+            .unwrap_err()
+            .0,
+        "C2 stands opposite an empty place, \"-\"; in a mirrored row of units an empty place \
+         mirrors an empty place"
     );
     assert!(
         capacitor_units("C1 ~ C1", &Value::from("up"))
@@ -427,11 +454,17 @@ fn a_row_of_units_names_a_capacitor_or_none_at_each_place() {
          at an empty one"
     );
     assert_eq!(
+        capacitor_units("- | -", &Value::from("up")).unwrap_err().0,
+        "it names no capacitor; a row of units names a capacitor at one place at least, and \"-\" \
+         at an empty one"
+    );
+    assert_eq!(
         capacitor_units("C1", &Value::from("left")).unwrap_err().0,
         "legs is 'left'; its units' legs leave them \"down\" or \"up\", towards a channel"
     );
     let row = |turned: &[(&str, i64)]| CapacitorUnits {
         places: strs(&["C1", "-", "C2", "C1"]),
+        right: None,
         name: Value::from("units"),
         legs: Value::from("down"),
         turned: turned.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
@@ -451,6 +484,98 @@ fn a_row_of_units_names_a_capacitor_or_none_at_each_place() {
     assert_eq!(
         check_capacitor_units(&row(&[("C1", 90), ("C2", 180)])),
         Ok(())
+    );
+    let mirrored = |turned: &[(&str, i64)]| CapacitorUnits {
+        places: strs(&["CD", "C1", "-"]),
+        right: Some(strs(&["-", "C2", "CD"])),
+        name: Value::from("caps"),
+        legs: Value::from("down"),
+        turned: turned.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
+        source: None,
+    };
+    assert_eq!(mirrored(&[]).names(), strs(&["CD", "C1", "C2"]));
+    assert_eq!(
+        (
+            unit_count(&mirrored(&[]), "CD"),
+            unit_count(&mirrored(&[]), "C1"),
+            unit_count(&mirrored(&[]), "C2"),
+            unit_count(&mirrored(&[]), "-"),
+        ),
+        (2, 1, 1, 2)
+    );
+    assert_eq!(
+        unit_images(&mirrored(&[])),
+        Ok(vec![
+            ("CD".to_string(), "CD".to_string()),
+            ("C1".to_string(), "C2".to_string()),
+            ("C2".to_string(), "C1".to_string()),
+        ])
+    );
+    // Conflicting images within a mirrored row (A A | B C and A B | C C)
+    // are refused when the map is built, naming both candidates.
+    let conflict_left = CapacitorUnits {
+        places: strs(&["A", "A"]),
+        right: Some(strs(&["B", "C"])),
+        name: Value::from("caps"),
+        legs: Value::from("down"),
+        turned: Vec::new(),
+        source: None,
+    };
+    assert_eq!(
+        unit_images(&conflict_left).unwrap_err().0,
+        "A is mirrored to C and to B; every unit of a capacitor must mirror onto units of one \
+         capacitor"
+    );
+    let conflict_right = CapacitorUnits {
+        places: strs(&["A", "B"]),
+        right: Some(strs(&["C", "C"])),
+        name: Value::from("caps"),
+        legs: Value::from("down"),
+        turned: Vec::new(),
+        source: None,
+    };
+    assert_eq!(
+        unit_images(&conflict_right).unwrap_err().0,
+        "C is mirrored to A and to B; every unit of a capacitor must mirror onto units of one \
+         capacitor"
+    );
+    // Legacy declaration with space-separated empty places in a single entry
+    // (`("- -",)` with no right half) is still refused as naming no capacitor.
+    let empty_tokens = CapacitorUnits {
+        places: strs(&["- -"]),
+        right: None,
+        name: Value::from("caps"),
+        legs: Value::from("down"),
+        turned: Vec::new(),
+        source: None,
+    };
+    assert_eq!(
+        check_capacitor_units(&empty_tokens).unwrap_err().0,
+        "it names no capacitor; a row of units names a capacitor at one place at least, and \"-\" \
+         at an empty one"
+    );
+    assert_eq!(
+        capacitor_units_repr(&mirrored(&[])),
+        "capacitor_units('CD C1 - | - C2 CD', name='caps', legs='down')"
+    );
+    // Both turned a quarter, or one turned 180, passes; a quarter on one
+    // side alone is refused.
+    assert_eq!(
+        check_capacitor_units(&mirrored(&[("C1", 90), ("C2", 270)])),
+        Ok(())
+    );
+    assert_eq!(check_capacitor_units(&mirrored(&[("C1", 180)])), Ok(()));
+    assert_eq!(
+        check_capacitor_units(&mirrored(&[("C1", 90)]))
+            .unwrap_err()
+            .0,
+        "turns C1 a quarter, but not C2, its mirror image; turn both of a pair alike"
+    );
+    assert_eq!(
+        check_capacitor_units(&mirrored(&[("C2", 270)]))
+            .unwrap_err()
+            .0,
+        "turns C2 a quarter, but not C1, its mirror image; turn both of a pair alike"
     );
     for (turned, words) in [
         (vec![("C3", 90)], "turns C3, which it doesn't name"),

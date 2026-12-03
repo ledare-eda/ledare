@@ -155,7 +155,7 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "place_rows([], spacing = 1)",
-            "`place_rows` takes no `spacing`: its keywords are `gaps` and `align`",
+            "`place_rows` takes no `spacing`: its keywords are `gaps`, `align` and `images`",
         ),
         (
             "place_rows([row(\"pair\", \"M1\", sd = \"up\")], gaps = 1)",

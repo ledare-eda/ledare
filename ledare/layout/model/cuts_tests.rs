@@ -706,8 +706,8 @@ fn a_scripts_refusals_speak_its_words() {
     assert_eq!(
         planned[5],
         "the subcell `s` draws the pair \"M5\" and \"M6\", but has no axis: a subcell that draws \
-         a pair has a real one, at its x = 0, through a row whose pattern has a `|`, as the rows \
-         check its pairs about it"
+         a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a \
+         `|`, as the rows check its pairs about it"
     );
     let ran: Vec<String> = tree
         .check_ran(0, Words::Script)
@@ -751,9 +751,9 @@ fn a_scripts_axis_refusal_names_a_row_of_cells_that_places_a_subcell() {
         planned,
         [
             "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, but \
-          has no axis: a subcell that draws a pair has a real one, at its x = 0, through a row \
-          whose pattern has a `|` or a row of cells that places a subcell with one, as the rows \
-          check its pairs about it"
+          has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, \
+          through a row whose pattern has a `|` or a row of cells that places a subcell with one, \
+          as the rows check its pairs about it"
         ]
     );
 }

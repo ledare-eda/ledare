@@ -35,4 +35,10 @@ message UnitsParameters {
   // layer's least.
   string channel_cuts = 8;
   ledare.Length stub_width = 9;
+  // Of the pair fixtures (pair_units.stk.star): the side that each row's
+  // legs leave from ("down" or "up", defaulting to "down"), and the row
+  // image kind ("mirror_y" or "half_turn") to pass to `place_rows(images=...)`.
+  string upper_legs = 10;
+  string lower_legs = 11;
+  string images = 12;
 }

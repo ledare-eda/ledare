@@ -4495,7 +4495,7 @@ subcells_nested_twice.stk.star:13:17: the subcell `tail` is placed twice, first 
                 ^^^^^^^^^^^^^^^^^^^^
 
 == subcells_no_axis.stk.star
-subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, through a row whose pattern has a `|`, as the rows check its pairs about it
+subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a `|`, as the rows check its pairs about it
 def core():
     ^^^^
 

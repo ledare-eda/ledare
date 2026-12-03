@@ -677,7 +677,18 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                                     && decl_str(cu.name.as_option()).as_deref()
                                         == Some(rname.as_str())
                                 {
-                                    Some(cu.places.clone())
+                                    Some(
+                                        cu.places
+                                            .iter()
+                                            .chain(
+                                                cu.right
+                                                    .as_option()
+                                                    .into_iter()
+                                                    .flat_map(|r| r.names.iter()),
+                                            )
+                                            .cloned()
+                                            .collect(),
+                                    )
                                 } else {
                                     None
                                 }

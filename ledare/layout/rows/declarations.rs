@@ -218,14 +218,17 @@ pub struct Diodes {
 pub const EMPTY_PLACE: &str = "-";
 
 /// A row of capacitor units, as native.py's `CapacitorUnits` holds it
-/// (declarations.proto's `CapacitorUnits`): its places, left to right, a
-/// capacitor's name at each or [`EMPTY_PLACE`]; the side that its units'
-/// legs leave from as given, "down" or "up"; and its capacitors turned, by
-/// name, counterclockwise, each unit of one about its own centre.
+/// (declarations.proto's `CapacitorUnits`): `places`, the whole row or a
+/// mirrored row's left half, and `right`, a mirrored row's right half, as
+/// many places, an empty place mirroring an empty place; at each place a
+/// capacitor's name or [`EMPTY_PLACE`]; the side that its units' legs leave
+/// from as given, "down" or "up"; and its capacitors turned, by name,
+/// counterclockwise, each unit of one about its own centre.
 /// Mirrored: `ledare.layout.rows.native.CapacitorUnits`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CapacitorUnits {
     pub places: Vec<String>,
+    pub right: Option<Vec<String>>,
     pub name: Value,
     pub legs: Value,
     pub turned: Vec<(String, i64)>,
@@ -237,7 +240,7 @@ impl CapacitorUnits {
     /// Its capacitors, each once, in the order of their first places.
     pub fn names(&self) -> Vec<String> {
         let mut found: Vec<String> = Vec::new();
-        for place in &self.places {
+        for place in self.places.iter().chain(self.right.iter().flatten()) {
             if place != EMPTY_PLACE && !found.contains(place) {
                 found.push(place.clone());
             }
@@ -246,9 +249,52 @@ impl CapacitorUnits {
     }
 }
 
+/// Every place of a row of capacitor units, left to right: `places` alone
+/// where it has no axis, else `places` then `right`.
+pub fn unit_places_all(row: &CapacitorUnits) -> Vec<String> {
+    row.places
+        .iter()
+        .chain(row.right.iter().flatten())
+        .cloned()
+        .collect()
+}
+
 /// How many units of `capacitor` a row of units, `row`, draws.
 pub fn unit_count(row: &CapacitorUnits, capacitor: &str) -> usize {
-    row.places.iter().filter(|p| *p == capacitor).count()
+    row.places
+        .iter()
+        .chain(row.right.iter().flatten())
+        .filter(|p| *p == capacitor)
+        .count()
+}
+
+/// Each capacitor of a mirrored row of units and its mirror image, the one at
+/// the mirrored place of the other half, skipping empty places, in the order
+/// of a dict filled from the left half; none for a row without an axis; or
+/// what is wrong where a capacitor mirrors onto two different capacitors.
+pub fn unit_images(row: &CapacitorUnits) -> Result<Vec<(String, String)>, Wrong> {
+    let Some(right) = &row.right else {
+        return Ok(Vec::new());
+    };
+    let mut found = InOrder::default();
+    for (a, b) in row.places.iter().zip(right.iter().rev()) {
+        if a == EMPTY_PLACE || b == EMPTY_PLACE {
+            continue;
+        }
+        for (from, to) in [(a, b), (b, a)] {
+            if let Some((_, existing)) = found.0.iter().find(|(k, _)| k == from) {
+                if existing != to {
+                    return wrong(format!(
+                        "{from} is mirrored to {existing} and to {to}; every unit of a capacitor \
+                         must mirror onto units of one capacitor"
+                    ));
+                }
+            } else {
+                found.insert(from.clone(), to.clone());
+            }
+        }
+    }
+    Ok(found.0)
 }
 
 /// The turn of `capacitor`'s units in a row of units, `row`, 0 where it
@@ -712,9 +758,14 @@ pub fn diodes_repr(row: &Diodes) -> String {
 /// A row of capacitor units as the code that makes it,
 /// `capacitor_units(...)`.
 pub fn capacitor_units_repr(row: &CapacitorUnits) -> String {
+    let mut text = row.places.join(" ");
+    if let Some(right) = &row.right {
+        text += " | ";
+        text += &right.join(" ");
+    }
     format!(
         "capacitor_units({}, name={}, legs={}{})",
-        quoted(&row.places.join(" ")),
+        quoted(&text),
         row.name.repr(),
         row.legs.repr(),
         turns_repr(&row.turned)
@@ -1435,37 +1486,85 @@ pub fn capacitor_units_call(pattern: &str, name: &Value, legs: &Value) -> String
     )
 }
 
-/// The places of `capacitor_units(pattern, name=..., legs=...)`
+/// The sides of `capacitor_units(pattern, name=..., legs=...)`
 /// (native.py), or what is wrong with them ([`unit_places`]), then with
 /// its legs ([`legs`]).
-pub fn capacitor_units(pattern: &str, legs: &Value) -> Result<Vec<String>, Wrong> {
-    let places = unit_places(pattern)?;
+pub fn capacitor_units(
+    pattern: &str,
+    legs: &Value,
+) -> Result<(Vec<String>, Option<Vec<String>>), Wrong> {
+    let sides = unit_places(pattern)?;
     self::legs(legs)?;
-    Ok(places)
+    Ok(sides)
 }
 
-/// The places of a row of capacitor units' pattern, its words, or what is
-/// wrong with it: an axis or a mark, as a row of units has no axis and
-/// shares nothing, and no capacitor.
-pub fn unit_places(pattern: &str) -> Result<Vec<String>, Wrong> {
+/// The sides of a row of capacitor units' pattern, its words, with `|` at
+/// most once between a mirrored row's halves, or what is wrong with it: a
+/// mark, a `|` against a name, more than one `|`, no capacitor, halves of
+/// different lengths, or an empty place not mirroring an empty place.
+pub fn unit_places(pattern: &str) -> Result<(Vec<String>, Option<Vec<String>>), Wrong> {
     let words = split(pattern);
-    if let Some(glyph) = GLYPHS
+    if let Some(mark) = MARKS
         .iter()
-        .find(|glyph| words.iter().any(|word| word.contains(**glyph)))
+        .find(|mark| words.iter().any(|word| word.contains(**mark)))
     {
         return wrong(format!(
             "its pattern holds {}; a row of units names a capacitor or \"{EMPTY_PLACE}\" at each \
-             place, with no axis or marks",
+             place, with \"|\" at most once for an axis and no marks",
+            quoted(mark)
+        ));
+    }
+    let (left, right) = halves(pattern)?;
+    unit_sides(&left, right.as_deref())?;
+    Ok((left, right))
+}
+
+/// What is wrong with a row of capacitor units' sides: a glyph inside a
+/// place, no capacitor, halves of different lengths, or a capacitor standing
+/// opposite an empty place.
+pub fn unit_sides(left: &[String], right: Option<&[String]>) -> Result<(), Wrong> {
+    let all: Vec<&String> = left.iter().chain(right.into_iter().flatten()).collect();
+    if let Some(glyph) = GLYPHS
+        .iter()
+        .find(|glyph| all.iter().any(|place| place.contains(**glyph)))
+    {
+        return wrong(format!(
+            "its pattern holds {}; a row of units names a capacitor or \"{EMPTY_PLACE}\" at each \
+             place, with \"|\" at most once for an axis and no marks",
             quoted(glyph)
         ));
     }
-    if words.iter().all(|word| *word == EMPTY_PLACE) {
+    if all
+        .iter()
+        .flat_map(|place| split(place))
+        .all(|word| word == EMPTY_PLACE)
+    {
         return wrong(format!(
             "it names no capacitor; a row of units names a capacitor at one place at least, and \
              \"{EMPTY_PLACE}\" at an empty one"
         ));
     }
-    Ok(words.iter().map(|word| word.to_string()).collect())
+    if let Some(right) = right {
+        if left.len() != right.len() {
+            let places = if left.len() == 1 { "place" } else { "places" };
+            return wrong(format!(
+                "it has {} {places} left of the axis and {} right of it; a mirrored row has as \
+                 many places on each side, each the mirror image of the one at the mirrored place",
+                left.len(),
+                right.len()
+            ));
+        }
+        for (a, b) in left.iter().zip(right.iter().rev()) {
+            if (a == EMPTY_PLACE) != (b == EMPTY_PLACE) {
+                let name = if a == EMPTY_PLACE { b } else { a };
+                return wrong(format!(
+                    "{name} stands opposite an empty place, \"{EMPTY_PLACE}\"; in a mirrored row \
+                     of units an empty place mirrors an empty place"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What is wrong with legs on neither side of a row of units.
@@ -1480,11 +1579,12 @@ pub fn legs(legs: &Value) -> Result<(), Wrong> {
 }
 
 /// What is wrong with a row of capacitor units (`CapacitorUnits.__post_init__`):
-/// its places ([`unit_places`]), its legs ([`legs`]), then its turns: a
-/// capacitor that it doesn't name, one named twice, and a turn of none of
-/// [`TURNS`].
+/// its sides ([`unit_sides`]), its legs ([`legs`]), then its turns: a
+/// capacitor that it doesn't name, one named twice, a turn of none of
+/// [`TURNS`], and, in a mirrored row, a pair's units turned a quarter on
+/// one side and not the other.
 pub fn check_capacitor_units(row: &CapacitorUnits) -> Result<(), Wrong> {
-    unit_places(&row.places.join(" "))?;
+    unit_sides(&row.places, row.right.as_deref())?;
     legs(&row.legs)?;
     let names = row.names();
     let (strays, twice) = strays_and_twice(&names, row.turned.iter().map(|(n, _)| n));
@@ -1502,6 +1602,21 @@ pub fn check_capacitor_units(row: &CapacitorUnits) -> Result<(), Wrong> {
     }
     for (name, degrees) in &row.turned {
         check_turn(name, *degrees)?;
+    }
+    if let Some(right) = &row.right {
+        let quarter = |n: &str| unit_turn(row, n) % 180 == 90;
+        for (a, b) in row.places.iter().zip(right.iter().rev()) {
+            if a == EMPTY_PLACE {
+                continue;
+            }
+            if quarter(a) != quarter(b) {
+                let (turned, other) = if quarter(a) { (a, b) } else { (b, a) };
+                return wrong(format!(
+                    "turns {turned} a quarter, but not {other}, its mirror image; turn both of a \
+                     pair alike"
+                ));
+            }
+        }
     }
     Ok(())
 }

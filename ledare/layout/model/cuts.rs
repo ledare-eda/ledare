@@ -625,20 +625,17 @@ impl<S: Clone> Tree<S> {
                     .filter(|&o| o != k)
                     .map(|o| format!(", which {} draws,", names[o]))
                     .unwrap_or_else(|| ",".to_string());
-                let (frame, calls) = match words {
-                    Words::Diagram => (
-                        ", in its one frame",
-                        " or a row of cells that calls a subcell with one",
-                    ),
-                    Words::Script => ("", " or a row of cells that places a subcell with one"),
+                let calls = match words {
+                    Words::Diagram => " or a row of cells that calls a subcell with one",
+                    Words::Script => " or a row of cells that places a subcell with one",
                 };
                 found.push(Refusal::new(
                     at.clone(),
                     format!(
                         "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
-                         axis: a subcell that draws a pair has a real one, at its x = 0{frame}, \
-                         through a row whose pattern has a `|`{}, as the rows check its pairs \
-                         about it",
+                         axis: a subcell that draws a pair has a real one, at its x = 0, in its \
+                         one frame, through a row whose pattern has a `|`{}, as the rows check its \
+                         pairs about it",
                         cut.name,
                         if through == "," { "" } else { calls }
                     ),

@@ -932,10 +932,13 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
 - The statement holds the pair's wires as it holds any points: write them as
   images, each strap or wire of one capacitor with its image at the other's, and
   the gaps to a rail between them are kept alike.
-- A procedural layout states no such pair yet, and a subcell's layout pictures
-  none: its cut carries one axis, across, which its parent credits with every
-  pair that it owns, so the statement that would picture one in a subcell is
-  refused; draw the two rows in the block's own layout.
+- A procedural layout states the same row pairs with `images` on `frame` or
+  single-frame `place_rows`
+  ([procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); a
+  subcell's layout pictures none: its cut carries one axis, across, which its
+  parent credits with every pair that it owns, so the statement that would
+  picture one in a subcell is refused; draw the two rows in the block's own
+  layout.
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
@@ -947,13 +950,15 @@ substrate so beside its capacitor).
 ### Rows of capacitor units
 
 A row of capacitor units, `capacitor_units(name, pattern, legs = ...)` in a
-procedural layout (or `CapacitorUnits(places, name, legs)` from
+procedural layout (or
+`CapacitorUnits(places, name, legs, turned=..., right=...)` from
 `ledare.layout.rows.native` in Python rows tests), stands among the rows as a
 row of a capacitor does. At each place of its pattern it draws one unit of the
 schematic's capacitor named there, as `passives.capacitor_unit` draws one, a top
 plate on a bottom plate of its own, with the PDK's markers and its own fill
 exclusion, and nothing at a `-`, for an array whose units are dealt over a grid,
-as a common centroid's are. A script writes it
+as a common centroid's are, or for a symmetric pair about a vertical axis (`|`).
+A script writes it
 ([procedural_layouts.md](procedural_layouts.md#rows-of-capacitor-units)); a
 diagram has no word for it yet:
 
@@ -1014,6 +1019,32 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   placement keeps no fill exclusion's space between two passive rows of one
   `exclude_fill`, neighbours or not, where no row of cells stands between them
   ([procedural_layouts.md, Rows of capacitor units](procedural_layouts.md#rows-of-capacitor-units)).
+- A row of capacitor units' pattern takes at most one `|` for an axis, e.g.
+  `"C1 | C2"`, `"C1 C2 | C1 C2"`, or `"CD C1 - | - C2 CD"` (carried in
+  `CapacitorUnits.right`, `None` without `|`). Its halves must have equal
+  lengths, and an empty place `-` must mirror an empty place; halves of
+  different lengths or an empty place opposite a capacitor are refused at
+  declaration. Places mirror across the axis (the first of the left half with
+  the last of the right), and a pair's units must be turned a quarter both or
+  neither. Every unit of a capacitor must have units of one capacitor as its
+  images across every row that draws it (whether mirrored by `|` or paired top
+  to bottom by `images`); a mirrored row of units pictures its pairs to
+  `place_rows`, holds their plates to the circuit's symmetry as above, and
+  switches on the transistor rows' pair check as a row with an axis of its own
+  (while two rows of units without `|` paired only by `images` do not). A
+  subcell of one frame that draws a capacitor pair in a mirrored row of
+  capacitor units carries that vertical axis at x = 0 (as a subcell with a
+  mirrored row of resistors does; a subcell of frames side by side has no one
+  axis), so its parent's pairs check credits the pairs that it owns. The
+  placement checks that the drawn row's netted shapes (conductors and cuts with
+  a net, markers aside) are their own mirror images about x = 0, and refuses a
+  row whose span or whose units' drawn width across the row isn't a multiple of
+  two grid steps so its axis or a leg's middle falls between grid points.
+- Two rows of capacitor units can also be stated as top-to-bottom images with
+  `images` on `frame` or single-frame `place_rows` (`"mirror_y"` or
+  `"half_turn"`), with legs on opposite sides (`"up"` and `"down"`), checked by
+  the same mirror check on netted shapes, pairs check and plates check; the two
+  forms combine when they agree on every unit's image.
 - A script leaves each foot by a stub to a via that an order holds beyond the
   row's bound; the host refuses a via on a foot, and a stub that no such order
   holds.

@@ -92,7 +92,9 @@ class RefusalsTest(unittest.TestCase):
                     "images: a row of a capacitor has no axis, so its frame must make its "
                     "row the image of the row that draws C2 (in a stick diagram, a "
                     "mirror_y, or a half_turn without about, of the frame whose band "
-                    "order pairs the two rows)",
+                    "order pairs the two rows; in a script, `images` on `frame` or "
+                    "single-frame `place_rows` for two different rows in one frame of "
+                    "the block's own layout, not a subcell's)",
                     words,
                 )
                 # The rows of transistors without an axis aren't refused.

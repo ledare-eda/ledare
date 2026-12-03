@@ -204,34 +204,37 @@ class Capacitors(_Statement):
 @dataclass(frozen=True, repr=False)
 class CapacitorUnits(_Statement):
     """A row of capacitor units, as a script's `capacitor_units` writes it,
-    and where it was written (`source`): ``places``, left to right, at
-    each a capacitor of the schematic, of which it draws one unit, or "-",
-    an empty place; ``legs``, the side that each unit's leg leaves it
-    from, "down" or "up", towards a channel; and ``turned``, its
-    capacitors turned, by name, 90, 180 or 270, counterclockwise, every
-    unit of one about its own centre, its leg on the row's side whatever
-    the turn. Each unit is drawn as `passives.capacitor_unit` draws one, a
-    top plate on a bottom plate of its own,
-    with a leg of the bottom plate's metal centred under it, as wide as a
-    via's pad of one cut and as long as the PDK's decks take the bottom
-    plate to reach; the places at one pitch, the row centred on the axis by
-    them. Its terminals are each unit's pad over its top plate, a, and its
-    leg's foot, b, ``<row>.<capacitor>.<a or b>.<k>``, k counting the
-    capacitor's units in the row from the left. A row that isn't one is a
-    RowsError."""
+    and where it was written (`source`): ``places``, the whole row or a
+    mirrored row's left half, and ``right``, a mirrored row's right half, as
+    many places (None if the row has no axis), an empty place mirroring an
+    empty place; at each place a capacitor of the schematic, of which it
+    draws one unit, or "-", an empty place; ``legs``, the side that each
+    unit's leg leaves it from, "down" or "up", towards a channel; and
+    ``turned``, its capacitors turned, by name, 90, 180 or 270,
+    counterclockwise, every unit of one about its own centre, its leg on the
+    row's side whatever the turn, a mirrored pair turned a quarter both or
+    neither. Each unit is drawn as `passives.capacitor_unit` draws one, a
+    top plate on a bottom plate of its own, with a leg of the bottom plate's
+    metal centred under it, as wide as a via's pad of one cut and as long as
+    the PDK's decks take the bottom plate to reach; the places at one pitch,
+    the row centred on the axis by them. Its terminals are each unit's pad
+    over its top plate, a, and its leg's foot, b,
+    ``<row>.<capacitor>.<a or b>.<k>``, k counting the capacitor's units in
+    the row from the left. A row that isn't one is a RowsError."""
 
     places: tuple[str, ...]
     name: str
     legs: Literal["down", "up"]
     turned: tuple[tuple[str, int], ...] = ()
+    right: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
         crate.check_capacitor_units(self)
 
     def images(self) -> dict[str, str]:
-        """None: a row of units has no axis."""
-        return {}
+        """Each capacitor of a mirrored row and its mirror image."""
+        return dict(crate.unit_images(self))
 
     def __repr__(self) -> str:
         return crate.capacitor_units_code(self)

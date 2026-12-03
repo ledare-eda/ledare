@@ -13,8 +13,8 @@
 //! frame states.
 
 use procedural_host::{Call, Diagnostic, Keywords, Place, described, known_keywords, str_of};
-use rows::declarations as declared;
-use rows::native::StatedGap;
+use rows::declarations::{self as declared, RowImage};
+use rows::native::{Native, StatedGap};
 use rows::text::Value as Given;
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -24,6 +24,7 @@ use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
 use starlark::values::tuple::TupleRef;
 
+use crate::cells::row_kind;
 use crate::host::Layout;
 use crate::recorder::{FrameStated, Recorder};
 use crate::rows::{before_placement, refused};
@@ -48,16 +49,22 @@ pub(crate) const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exac
 const ALIGN: &str = "\"top\", \"bottom\", or a tuple of rows' names, one of each frame, left to \
                      right, whose rails the frames stand level at";
 
+/// What `images` holds.
+const IMAGES: &str = "a list of pairs of rows of a capacitor or of capacitor units, each a tuple \
+                      `(\"upper\", \"lower\")` for `mirror_y`, or `(\"upper\", \"lower\", kind)` \
+                      with `kind` `\"mirror_y\"` or `\"half_turn\"`";
+
 /// One frame as `place_rows` places it: its name, "" of the rows' one
 /// frame; its rows and the gaps between them, by their indices among the
-/// recorder's; the words that a refusal of a gap or a meet of its names
-/// its list and its gaps by; and the call of its `frame`, None of the
-/// rows' one frame.
+/// recorder's; the pairs of its rows stated as each other's images; the
+/// words that a refusal of a gap or a meet of its names its list and its
+/// gaps by; and the call of its `frame`, None of the rows' one frame.
 #[derive(Clone, Debug)]
 pub(crate) struct Laid {
     pub name: String,
     pub rows: Vec<usize>,
     pub gaps: Vec<usize>,
+    pub images: Vec<RowImage>,
     pub list: String,
     pub gaps_words: String,
     pub place: Option<Place>,
@@ -99,6 +106,142 @@ fn gaps_in(call: &Call, value: Option<Value>) -> starlark::Result<Vec<usize>> {
     Ok(gaps)
 }
 
+/// The pairs of rows of `value`, the argument `images`, each two rows of
+/// `row_indices` (among `recorder`'s rows, top to bottom in `list`), as
+/// `DeclaredFrame.images` holds them: each pair a tuple `(a, b)` for
+/// `mirror_y` (`across = false`) or `(a, b, kind)` with `kind` `"mirror_y"`
+/// or `"half_turn"` (`across = true`), normalised with the upper row first.
+/// Refused at the call: a bad shape or kind, a name that isn't a row of
+/// `list`, a row that isn't of a capacitor or of capacitor units, a pair
+/// stated twice or a row paired with two rows, and a pair of two different
+/// rows inside a subcell (`subcell`), whose cut carries one axis across at
+/// x = 0 and can't carry each pair's top to bottom to its parent.
+fn images_in(
+    call: &Call,
+    value: Option<Value>,
+    recorder: &Recorder,
+    row_indices: &[usize],
+    list: &str,
+    subcell: bool,
+) -> starlark::Result<Vec<RowImage>> {
+    let Some(given) = value else {
+        return Ok(Vec::new());
+    };
+    let Some(items) = ListRef::from_value(given) else {
+        return Err(call.fail(format!("`images` is {}: {IMAGES}", described(given))));
+    };
+    let mut found: Vec<RowImage> = Vec::new();
+    for item in items.content() {
+        let Some(tuple) = TupleRef::from_value(*item) else {
+            return Err(call.fail(format!("`images` holds {}: {IMAGES}", described(*item))));
+        };
+        let (a_val, b_val, kind_val) = match tuple.content() {
+            [a, b] => (*a, *b, None),
+            [a, b, kind] => (*a, *b, Some(*kind)),
+            _ => {
+                return Err(call.fail(format!("`images` holds {}: {IMAGES}", described(*item))));
+            }
+        };
+        let (Some(a_name), Some(b_name)) = (a_val.unpack_str(), b_val.unpack_str()) else {
+            return Err(call.fail(format!("`images` holds {}: {IMAGES}", described(*item))));
+        };
+        let across = match kind_val {
+            None => false,
+            Some(kind) => {
+                let Some(word) = kind.unpack_str() else {
+                    return Err(call.fail(format!("`images` holds {}: {IMAGES}", described(*item))));
+                };
+                match word {
+                    "mirror_y" => false,
+                    "half_turn" => true,
+                    "mirror_x" => {
+                        return Err(call.fail(
+                            "`images` holds kind \"mirror_x\": `images` pairs rows top to bottom \
+                             (\"mirror_y\" or \"half_turn\"); a row's own axis across x is \
+                             written `|` in its pattern",
+                        ));
+                    }
+                    other => {
+                        return Err(call.fail(format!(
+                            "`images` holds kind {other:?}: a pair's kind is \"mirror_y\" or \
+                             \"half_turn\""
+                        )));
+                    }
+                }
+            }
+        };
+        let at = |name: &str| {
+            row_indices
+                .iter()
+                .position(|&r| recorder.rows[r].name == name)
+        };
+        let Some(a_pos) = at(a_name) else {
+            return Err(call.fail(format!(
+                "`images` names `{a_name}`, which is no row of {list}"
+            )));
+        };
+        let Some(b_pos) = at(b_name) else {
+            return Err(call.fail(format!(
+                "`images` names `{b_name}`, which is no row of {list}"
+            )));
+        };
+        let is_capacitor =
+            |row: &Native| matches!(row, Native::Capacitors(_) | Native::CapacitorUnits(_));
+        for (name, pos) in [(a_name, a_pos), (b_name, b_pos)] {
+            let row = &recorder.rows[row_indices[pos]].row;
+            if !is_capacitor(row) {
+                return Err(call.fail(format!(
+                    "`images` names `{name}`, a {}, not a row of a capacitor or of capacitor \
+                     units: only rows of a capacitor or of capacitor units are paired by `images`",
+                    row_kind(row)
+                )));
+            }
+        }
+        let (upper, lower) = if a_pos <= b_pos {
+            (a_pos, b_pos)
+        } else {
+            (b_pos, a_pos)
+        };
+        let upper_name = &recorder.rows[row_indices[upper]].name;
+        let lower_name = &recorder.rows[row_indices[lower]].name;
+        if subcell && upper != lower {
+            return Err(call.fail(format!(
+                "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
+                 subcell, which can't picture a pair of capacitor rows top to bottom yet: a \
+                 subcell's cut carries one axis, across at its x = 0, which its parent credits \
+                 with every pair that it owns, not each pair's top to bottom; draw the two rows \
+                 in the block's own layout, or use an axis (`|`) in a row of capacitor units"
+            )));
+        }
+        if found.iter().any(|img| img.a == upper && img.b == lower) {
+            return Err(call.fail(if upper == lower {
+                format!("`images` names `{upper_name}` twice")
+            } else {
+                format!("`images` pairs `{upper_name}` and `{lower_name}` twice")
+            }));
+        }
+        for (idx, name, other) in [
+            (upper, upper_name, lower_name),
+            (lower, lower_name, upper_name),
+        ] {
+            if let Some(prev) = found.iter().find(|img| img.a == idx || img.b == idx) {
+                let prev_other = if prev.a == idx { prev.b } else { prev.a };
+                let prev_name = &recorder.rows[row_indices[prev_other]].name;
+                return Err(call.fail(format!(
+                    "`images` pairs `{name}` with `{other}`, and paired it with `{prev_name}` \
+                     already: each row stands in at most one pair of `images`"
+                )));
+            }
+        }
+        found.push(RowImage {
+            a: upper,
+            b: lower,
+            across,
+        });
+    }
+    Ok(found)
+}
+
 /// The frame that holds the row of index `row` among `recorder`'s, if one
 /// does.
 fn frame_of(recorder: &Recorder, row: usize) -> Option<&FrameStated> {
@@ -123,8 +266,10 @@ pub(crate) fn placing(
     items: &[Value],
     gaps: Option<Value>,
     align: Option<Value>,
+    images: Option<Value>,
 ) -> starlark::Result<Placing> {
-    let recorder = Layout::of(call.host).recorder.borrow();
+    let layout = Layout::of(call.host);
+    let recorder = layout.recorder.borrow();
     // Frames where it holds any, else rows, which a list of neither is
     // refused as.
     let frames = items
@@ -191,11 +336,20 @@ pub(crate) fn placing(
                 )));
             }
         }
+        let images = images_in(
+            call,
+            images,
+            &recorder,
+            &taken,
+            "`place_rows`' list",
+            layout.subcell,
+        )?;
         return Ok(Placing {
             frames: vec![Laid {
                 name: String::new(),
                 rows: taken,
                 gaps,
+                images,
                 list: "`place_rows`' list".to_string(),
                 gaps_words: "`place_rows`' `gaps`".to_string(),
                 place: None,
@@ -203,6 +357,12 @@ pub(crate) fn placing(
             between: Vec::new(),
             align: None,
         });
+    }
+    if images.is_some() {
+        return Err(call.fail(
+            "`images` is given for frames: each frame's `images` pair rows of that frame; state \
+             `images = ...` on each `frame(...)`",
+        ));
     }
     let mut laid: Vec<Laid> = Vec::new();
     let mut taken: Vec<usize> = Vec::new();
@@ -219,6 +379,7 @@ pub(crate) fn placing(
             name: stated.name.clone(),
             rows: stated.rows.clone(),
             gaps: stated.gaps.clone(),
+            images: stated.images.clone(),
             list: format!("the frame `{}`'s list", stated.name),
             gaps_words: format!("the frame `{}`'s `gaps`", stated.name),
             place: Some(stated.place.clone()),
@@ -356,10 +517,12 @@ pub(crate) fn stated_gaps(
 #[starlark_module]
 pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
     /// A frame of rows named `name`, `rows` from the top down, with the
-    /// gaps between them that `gaps` states, the others `auto`, which
-    /// `place_rows` places beside the frames that it takes with it, about
-    /// an axis of its own (Python's `frame` of `Layout.place_frames`, a
-    /// diagram's `frame`): it states nothing until `place_rows` takes it.
+    /// gaps between them that `gaps` states, the others `auto`, and the
+    /// pairs of its capacitor rows that `images` states as each other's
+    /// images top to bottom (`mirror_y` or `half_turn`), which `place_rows`
+    /// places beside the frames that it takes with it, about an axis of its
+    /// own (Python's `frame` of `Layout.place_frames`, a diagram's `frame`):
+    /// it states nothing until `place_rows` takes it.
     fn frame<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] rows: Value<'v>,
@@ -369,7 +532,7 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "frame")?;
         before_placement(&call, "frame", "declares a frame of rows", "declare")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "frame", &keywords, &["gaps"])?;
+        known_keywords(&call, "frame", &keywords, &["gaps", "images"])?;
         let name = str_of(&call, "name", name, "a frame's name, a str")?.to_string();
         let Some(list) = ListRef::from_value(rows) else {
             return Err(call.fail(format!("`rows` is {}: {ROWS}", described(rows))));
@@ -421,6 +584,14 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
                     )));
                 }
             }
+            let images = images_in(
+                &call,
+                keywords.given("images"),
+                &recorder,
+                &taken,
+                &format!("the frame `{name}`'s list"),
+                layout.subcell,
+            )?;
             // A frame takes its rows and its gaps, which `place_rows` places
             // where it takes the frame.
             for &row in &taken {
@@ -433,6 +604,7 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
                 name: name.clone(),
                 rows: taken,
                 gaps,
+                images,
                 place: call.place.clone(),
                 taken: false,
             });
