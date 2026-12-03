@@ -1385,11 +1385,46 @@ fn check_images(
             }
             _ => None,
         };
+        // Of two rows of a capacitor, their capacitors' sizes and
+        // multipliers, which differ before any orientation does.
+        let sized = |row: &Native| match row {
+            Native::Capacitors(c) => {
+                c.names
+                    .first()
+                    .and_then(|n| given.capacitors.get(n))
+                    .map(|found| {
+                        let quarter = c
+                            .turned
+                            .first()
+                            .is_some_and(|(_, t)| t.rem_euclid(180) == 90);
+                        let (across, up) = if quarter {
+                            (found.length, found.width)
+                        } else {
+                            (found.width, found.length)
+                        };
+                        (across, up, found.multiplier)
+                    })
+            }
+            _ => None,
+        };
+        let sizes = match (sized(a), sized(b)) {
+            (Some(one), Some(two)) if one != two => Some((one, two)),
+            _ => None,
+        };
+        let size_words = sizes.map(|((w1, l1, m1), (w2, l2, m2))| {
+            format!(
+                "; their capacitors differ, {} by {} nm across and up, {m1} of them, against {} \
+                 by {} nm, {m2}, so their rows can't be images",
+                w1, l1, w2, l2
+            )
+        });
         let hint = match (a, b, oriented) {
+            _ if size_words.is_some() => "",
             (_, _, Some(true)) => {
-                "; their contacts sides and turns are images, but their drawn shapes aren't: a \
-                 plate's middle or an array of cuts that stands off the grid's points, as a \
-                 size off the grid's step stands it, reflects off the grid"
+                "; their contacts sides and turns are images and their capacitors alike, but \
+                 their drawn shapes aren't: a plate's middle or an array of cuts may stand off \
+                 the grid's points, as a size off the grid's step stands it, and reflect off \
+                 the grid"
             }
             (_, _, Some(false)) => {
                 "; of rows of a capacitor whose plates' middles and arrays of cuts reflect onto \
@@ -1422,11 +1457,12 @@ fn check_images(
             &source(a),
             &format!(
                 "{subject} under a symmetry statement of their frame, but not as drawn on {}'s \
-                 {} nm grid: {}'s conductors and cuts {how} aren't {other} on {}{hint}",
+                 {} nm grid: {}'s conductors and cuts {how} aren't {other} on {}{}{hint}",
                 given.tech.name(),
                 given.tech.grid(),
                 a.name(),
-                differing.into_iter().collect::<Vec<_>>().join(", ")
+                differing.into_iter().collect::<Vec<_>>().join(", "),
+                size_words.unwrap_or_default()
             ),
         ));
     }

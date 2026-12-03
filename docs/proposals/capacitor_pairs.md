@@ -35,10 +35,13 @@ from the design:
 
 - A `half_turn` with any written `about` writes no row images, as the text can't
   say that it turns about the frame's axis.
-- The plates are held for a capacitor that is its own image too, each plate's
-  net its own image, and for a pair that the schematic doesn't declare under the
-  symmetry that declaring it would make, so that the check refuses a pair whose
-  plates no declaration would keep rather than saying to declare it.
+- The plates are held by evidence of which plate is which: for a pair declared
+  symmetric, and a capacitor that is its own image, by the symmetric pairs' map,
+  every net's image; for a pair declared only mirrored, by the map with the
+  mirrored pairs where it has an image, else by a net that both capacitors
+  share, else not at all (docs/internal/decisions/rows.md). The advice to
+  declare a pictured pair says that it checks neither the plates nor the
+  declarations' validity.
 - A subcell's layout pictures no pair: its cut carries one axis, across, which
   its parent credits with every pair that it owns, so the front end refuses the
   statement there ([Left for later](#left-for-later)).

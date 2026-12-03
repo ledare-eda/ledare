@@ -97,10 +97,11 @@ class RefusalsTest(unittest.TestCase):
                 words = _refusal(_Files.unpaired, pdk)
                 self.assertIn(
                     "capacitors('C1', name='c1', contacts='right'): the schematic "
-                    "pairs C1 with C2, but no symmetry statement makes their rows "
-                    "each other's images: a row of a capacitor has no axis, so write "
-                    "a mirror_y, or a half_turn without about, of its frame whose band order pairs "
-                    "its row with the row that draws C2",
+                    "pairs C1 with C2, but nothing makes their rows each other's "
+                    "images: a row of a capacitor has no axis, so its frame must make its "
+                    "row the image of the row that draws C2 (in a stick diagram, a "
+                    "mirror_y, or a half_turn without about, of the frame whose band "
+                    "order pairs the two rows)",
                     words,
                 )
                 # The rows of transistors without an axis aren't refused.

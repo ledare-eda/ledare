@@ -33,7 +33,8 @@ static PLACED: AtomicU64 = AtomicU64::new(0);
 /// um, two units each, from `top` to `b1` and `b2`; CL, 5 um wide and 8 um
 /// long, two units, from `top` to `bl`; CS, 5 by 5 um, one unit, from
 /// `top` to `bs`; and, one unit each, off the grid's step, CW and CX 5.005
-/// um wide and 5 um long, and CY and CZ 5 um wide and 5.005 um long.
+/// um wide and 5 um long, and CY and CZ 5 um wide and 5.005 um long; and
+/// CB, 6 by 6 um, one unit, from `top` to `bb`.
 fn capacitors(tech: &Tech) -> BTreeMap<String, Capacitor> {
     let cell = tech.pdk().layout.capacitors[0].cell.clone();
     let capacitor = |b: &str, length: i64, multiplier: i64| Capacitor {
@@ -65,6 +66,13 @@ fn capacitors(tech: &Tech) -> BTreeMap<String, Capacitor> {
         ),
         ("CY".to_string(), capacitor("by", 5005, 1)),
         ("CZ".to_string(), capacitor("bz", 5005, 1)),
+        (
+            "CB".to_string(),
+            Capacitor {
+                width: 6000,
+                ..capacitor("bb", 6000, 1)
+            },
+        ),
     ])
 }
 
@@ -965,11 +973,31 @@ fn two_rows_of_a_capacitor_are_images_top_to_bottom_in_their_netted_shapes() {
             ));
             assert!(
                 words.contains(
-                    "their contacts sides and turns are images, but their drawn shapes aren't"
+                    "their contacts sides and turns are images and their capacitors alike, but \
+                     their drawn shapes aren't"
                 ),
                 "{pdk} {upper}: {words}"
             );
         }
+        // Capacitors of two sizes, one side unturned: the sizes, not the
+        // grid, are why.
+        let words = refusal(placed_imaged(
+            pdk,
+            &[
+                whole("upper", "CS", "right", None),
+                tap("tie", "vss"),
+                whole("lower", "CB", "right", None),
+            ],
+            &[image(0, 2, false)],
+        ));
+        assert!(
+            words.contains(
+                "their capacitors differ, 5000 by 5000 nm across and up, 1 of them, against \
+                 6000 by 6000 nm, 1, so their rows can't be images"
+            ),
+            "{pdk}: {words}"
+        );
+        assert!(!words.contains("off the grid"), "{pdk}: {words}");
         // Two rows with nothing between them, of capacitors of two
         // multipliers.
         let next = [

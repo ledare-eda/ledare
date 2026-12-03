@@ -918,12 +918,14 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
   image of the other, as the schematic pairs them, and their plates the
   circuit's: a capacitor's `a` is its top plate and its `b` its bottom plate,
   which no drawing swaps, so the image of one's `a`'s net must be the other's
-  `a`'s net, and likewise `b`'s. A pair that the circuit's symmetry takes top
-  plate for bottom plate is refused, declared or not. A row that a statement
-  pairs with itself, the middle band of an odd number, shows its capacitor as
-  its own image, which stands between nets that are each their own mirror image.
-  A paired capacitor whose row no statement pairs with its pair's row is
-  refused, saying what to write.
+  `a`'s net, and likewise `b`'s. A pair declared symmetric whose plates the
+  circuit's symmetry takes top for bottom is refused, and so is a pair declared
+  only `mirrored` where the mirrored pairs, or a net that both capacitors stand
+  on, show its plates the other way round. A row that a statement pairs with
+  itself, the middle band of an odd number, shows its capacitor as its own
+  image, which stands between nets that are each their own mirror image. A
+  paired capacitor whose row no statement pairs with its pair's row is refused,
+  saying what to write.
 - The rows of transistors without an axis beside the pair are checked as before:
   a statement's pair doesn't make `place_rows` hold them to the schematic's
   pairs, where no row has an axis of its own.
@@ -1320,20 +1322,23 @@ placed = place_rows([first, second, compensation], align = "top")
   two frames are no pair. Nothing but the frames' alignment puts one frame's
   axis at the height of another's. Aligning them at the rails on their axes, as
   a strap between the two rails does, stands both axes at one height whatever
-  the frames' heights; aligned at their tops or bottoms, the axes stand at one
-  height only where the frames' heights happen to match. So give a frame of a
-  pair of capacitors beside other frames a rail on its axis, a tie between the
-  two rows, to align on: without one, its axis stands where its rows and the
-  alignment at the frames' tops or bottoms put it, as in a fixture of Ledare's
-  1.76 µm from its transistors' frame's, whose gate and drain wires then coupled
-  0.176 and 0.205 fF, which the symmetry test refuses. The fill is mirrored top
-  to bottom in a layout of one frame alone, so in frames side by side state one
-  `exclude_fill` over the two rows of a capacitor, which keeps the fill off both
-  alike and, on gf180mcuD, merges their fill exclusions across the tie: without
-  it, the same fixture's outputs coupled to ground 3.757 and 3.901 fF on
-  sky130A, and with it it passes the symmetry test on both PDKs. The wires
-  between the frames are judged by the symmetry test alone, so write them as
-  images, each frame's half of a wire under its frame's statement.
+  the frames' heights. Aligned at their tops or bottoms, two axes stand at one
+  height where each stands as far from the aligned edge: for frames each its own
+  image as a whole, where their heights match, and otherwise, as where a
+  `mirror_y(within = ...)` leaves bands of a frame outside its region, where the
+  distances happen to agree. So give a frame of a pair of capacitors beside
+  other frames a rail on its axis, a tie between the two rows, to align on:
+  without one, its axis stands where its rows and the alignment at the frames'
+  tops or bottoms put it, as in a fixture of Ledare's 1.76 µm from its
+  transistors' frame's, whose gate and drain wires then coupled 0.176 and 0.205
+  fF, which the symmetry test refuses. The fill is mirrored top to bottom in a
+  layout of one frame alone, so in frames side by side state one `exclude_fill`
+  over the two rows of a capacitor, which keeps the fill off both alike and, on
+  gf180mcuD, merges their fill exclusions across the tie: without it, the same
+  fixture's outputs coupled to ground 3.757 and 3.901 fF on sky130A, and with it
+  it passes the symmetry test on both PDKs. The wires between the frames are
+  judged by the symmetry test alone, so write them as images, each frame's half
+  of a wire under its frame's statement.
 
 ### What the placed rows give
 
