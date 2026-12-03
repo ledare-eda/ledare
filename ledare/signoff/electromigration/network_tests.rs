@@ -1326,6 +1326,146 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         held < 64 << 10,
         "lazy BVH reserved buffer before checking build budget: {held} bytes"
     );
+
+    // Round-6 Finding 2 regression: poly boundary weights must charge
+    // `faces_left` before inserting each new root so a depleted budget stops
+    // immediately without allocating per-side weight maps/vectors.
+    let poly_pair = [rect(-2, 0, 10000, 2), rect(0, 1, 10002, 4)];
+    let mut poly_disc = DiagonalBudget::default();
+    let poly_raw = mesh::meshed_raw(
+        &poly_pair,
+        2.0,
+        3.0,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut poly_disc,
+    )
+    .expect("poly raw");
+    let mut poly_nodes = Sets::default();
+    for _ in 0..poly_raw.mesh.cells.len() {
+        poly_nodes.add();
+    }
+    let mut m1_budget = DiagonalBudget {
+        faces_left: 5001,
+        ..DiagonalBudget::default()
+    };
+    let (m1_res, m1_held) = peak_of(|| {
+        poly_raw.finalize_diagonals(
+            "m1",
+            "a",
+            0,
+            &mut |n| poly_nodes.find(n),
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            LayerSections::KeepAllDiagonals,
+            &mut m1_budget,
+        )
+    });
+    assert!(m1_res.is_ok(), "{:?}", m1_res.err());
+    assert_eq!(m1_budget.faces_left, 0);
+    let mut poly_budget = DiagonalBudget {
+        faces_left: 5001,
+        ..DiagonalBudget::default()
+    };
+    let (poly_res, poly_held) = peak_of(|| {
+        poly_raw.finalize_diagonals(
+            "poly",
+            "a",
+            0,
+            &mut |n| poly_nodes.find(n),
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            LayerSections::KeepAllDiagonals,
+            &mut poly_budget,
+        )
+    });
+    assert!(matches!(
+        poly_res,
+        Err(Raised::Memory(msg)) if msg.contains("face entries")
+    ));
+    assert!(
+        poly_held <= m1_held + (64 << 10),
+        "poly boundary weights allocated past depleted faces_left: poly={poly_held} vs m1={m1_held}"
+    );
+}
+
+/// Round-6 Finding 1 regression: opposing concave corners whose y coordinates
+/// cannot form a diagonal must be filtered by both coordinates in
+/// `O((L + R) log R)` without enumerating non-qualifying pairs or exhausting
+/// `MOST_DIAGONAL_STEPS`, in both pruned and unpruned modes.
+#[test]
+fn non_staggered_corner_pairs_do_not_exhaust_diagonal_budget() {
+    let tabs = 8_192i64;
+    let pitch = 500i64;
+    let tab_w = 250i64;
+    let left_span = tabs * pitch;
+    let bridge_x0 = left_span;
+    let bridge_x1 = bridge_x0 + 500;
+    let right_x0 = bridge_x1;
+    let right_x1 = right_x0 + tabs * pitch;
+
+    let mut rects = Vec::with_capacity((tabs * 2 + 4) as usize);
+    // Left rail [0, left_span] x [0, 500], full-height bridge [bridge_x0, bridge_x1] x [0, 1000],
+    // right rail [right_x0, right_x1] x [500, 1000].
+    rects.push(rect(0, 0, bridge_x1, 500));
+    rects.push(rect(bridge_x0, 0, bridge_x1, 1000));
+    rects.push(rect(bridge_x0, 500, right_x1, 1000));
+    for k in 0..tabs {
+        let lx0 = k * pitch + 100;
+        rects.push(rect(lx0, 500, lx0 + tab_w, 1000));
+        let rx0 = right_x0 + k * pitch + 100;
+        rects.push(rect(rx0, 0, rx0 + tab_w, 500));
+    }
+
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects,
+            500.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("mode {mode:?} failed: {e:?}"));
+        assert!(raw.diagonals.is_empty(), "mode {mode:?}");
+    }
+
+    // Also add one higher tab on the far right overlapping the last downward
+    // tab (`right_x1 - 400..right_x1 - 150`) so `b`-ranges overlap across all
+    // 8,192 tabs while only 1 staggered falling pair exists — exercises the
+    // `BTreeMap` sweep path in `for_each_staggered_pair`.
+    rects.push(rect(right_x1 - 200, 1000, right_x1, 1500));
+    for (mode, expected) in [
+        (LayerSections::CurrentDensity(1.0), 0usize),
+        (LayerSections::KeepAllDiagonals, 1usize),
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects,
+            500.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("shifted-y mode {mode:?} failed: {e:?}"));
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS / 2,
+            "mode {mode:?} spent too many steps: {} left",
+            budget.steps_left
+        );
+        assert_eq!(raw.diagonals.len(), expected, "shifted-y mode {mode:?}");
+    }
 }
 
 /// Round-4 Finding 2 regression: many disjoint rectangular pieces with pins on

@@ -2177,8 +2177,17 @@ impl RawMesh {
                     } else {
                         (0.5, 0.5)
                     };
-                    *map.entry(root_of(first + mesh.a[face])).or_default() += len * wa;
-                    *map.entry(root_of(first + mesh.b[face])).or_default() += len * wb;
+                    for (root, weight) in [
+                        (root_of(first + mesh.a[face]), len * wa),
+                        (root_of(first + mesh.b[face]), len * wb),
+                    ] {
+                        if let Some(entry) = map.get_mut(&root) {
+                            *entry += weight;
+                        } else {
+                            budget.take_faces(1)?;
+                            map.insert(root, weight);
+                        }
+                    }
                     *total += len;
                 }
                 Ok(())
@@ -2212,7 +2221,6 @@ impl RawMesh {
             };
             let low_end = finalize_end(low_weights, low_total);
             let high_end = finalize_end(high_weights, high_total);
-            budget.take_faces(low_end.len() + high_end.len())?;
             (low_end, high_end)
         } else {
             (Vec::new(), Vec::new())
@@ -3133,8 +3141,8 @@ fn find_diagonals(
         }
     }
 
-    let has_falling = !nw_out.is_empty() && !se_out.is_empty();
-    let has_rising = !sw_out.is_empty() && !ne_out.is_empty();
+    let has_falling = has_staggered_pair(&nw_out, &se_out, false);
+    let has_rising = has_staggered_pair(&sw_out, &ne_out, true);
     if !has_falling && !has_rising {
         return Ok((Vec::new(), None));
     }
@@ -3720,6 +3728,63 @@ impl EmptyGrid {
     }
 }
 
+/// Fast necessary condition for any staggered pair `(p, q)` with `p.a < q.a`
+/// and `q.b > p.b` (`rising`) or `q.b < p.b` (`!rising`).
+fn has_staggered_pair(left: &[Concave], right: &[Concave], rising: bool) -> bool {
+    if left.is_empty() || right.is_empty() {
+        return false;
+    }
+    if left[0].a >= right[right.len() - 1].a {
+        return false;
+    }
+    if rising {
+        let min_left_b = left.iter().map(|p| p.b).min().expect("non-empty");
+        let max_right_b = right.iter().map(|q| q.b).max().expect("non-empty");
+        min_left_b < max_right_b
+    } else {
+        let max_left_b = left.iter().map(|p| p.b).max().expect("non-empty");
+        let min_right_b = right.iter().map(|q| q.b).min().expect("non-empty");
+        max_left_b > min_right_b
+    }
+}
+
+/// Visits every pair `(p, q)` from `left` and `right` (both sorted by `(a, b)`)
+/// with `p.a < q.a` and `q.b > p.b` (`rising`) or `q.b < p.b` (`!rising`), in
+/// `O((L + R) log R + K)` time without visiting non-qualifying pairs.
+fn for_each_staggered_pair(
+    left: &[Concave],
+    right: &[Concave],
+    rising: bool,
+    budget: &mut DiagonalBudget,
+    mut visit: impl FnMut(Concave, Concave, &mut DiagonalBudget) -> Result<(), Raised>,
+) -> Result<(), Raised> {
+    if !has_staggered_pair(left, right, rising) {
+        return Ok(());
+    }
+    let log_r = (usize::BITS - right.len().leading_zeros()).max(1) as usize;
+    budget.take_steps(left.len().saturating_add(right.len()).saturating_mul(log_r))?;
+    let mut active_right: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut r = right.len();
+    for &p in left.iter().rev() {
+        while r > 0 && right[r - 1].a > p.a {
+            r -= 1;
+            active_right.entry(right[r].b).or_default().push(r);
+        }
+        let range = if rising {
+            active_right.range((std::ops::Bound::Excluded(p.b), std::ops::Bound::Unbounded))
+        } else {
+            active_right.range((std::ops::Bound::Unbounded, std::ops::Bound::Excluded(p.b)))
+        };
+        for (_, indices) in range {
+            for &idx in indices {
+                budget.take_step()?;
+                visit(p, right[idx], budget)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Pairs opposing corners `left` (`NwOut` or `SwOut`) with `right` (`SeOut` or
 /// `NeOut`), both already sorted by `(a, b)`, keeping every visible diagonal
 /// without current-density pruning, within `budget`.
@@ -3735,49 +3800,38 @@ fn pair_corners_unpruned<F: Fn(usize, usize) -> bool>(
     budget: &mut DiagonalBudget,
     found: &mut Vec<DiagonalCut>,
 ) -> Result<(), Raised> {
-    for &p in left {
-        let start = right.partition_point(|q| q.a <= p.a);
-        for &q in &right[start..] {
-            budget.take_step()?;
-            if rising {
-                if q.b <= p.b {
-                    continue;
-                }
-            } else if q.b >= p.b {
-                continue;
-            }
-            let (b_lo, b_hi) = if rising { (p.b, q.b) } else { (q.b, p.b) };
-            let visible = if empty_grid.is_solid_box(p.a, b_lo, q.a, b_hi) {
-                true
-            } else if rising {
-                visible_rising(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
-            } else {
-                visible_falling(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
-            };
-            if visible {
-                budget.take_raw_diagonal()?;
-                found.push(DiagonalCut {
-                    ap: p.a,
-                    bp: p.b,
-                    aq: q.a,
-                    bq: q.b,
-                    ip: p.ix,
-                    jp: p.iy,
-                    iq: q.ix,
-                    jq: q.iy,
-                    x0: p.x,
-                    y0: p.y,
-                    x1: q.x,
-                    y1: q.y,
-                    rising,
-                    low_cert: None,
-                    high_cert: None,
-                    pad_cert: None,
-                });
-            }
+    for_each_staggered_pair(left, right, rising, budget, |p, q, budget| {
+        let (b_lo, b_hi) = if rising { (p.b, q.b) } else { (q.b, p.b) };
+        let visible = if empty_grid.is_solid_box(p.a, b_lo, q.a, b_hi) {
+            true
+        } else if rising {
+            visible_rising(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
+        } else {
+            visible_falling(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
+        };
+        if visible {
+            budget.take_raw_diagonal()?;
+            found.push(DiagonalCut {
+                ap: p.a,
+                bp: p.b,
+                aq: q.a,
+                bq: q.b,
+                ip: p.ix,
+                jp: p.iy,
+                iq: q.ix,
+                jq: q.iy,
+                x0: p.x,
+                y0: p.y,
+                x1: q.x,
+                y1: q.y,
+                rising,
+                low_cert: None,
+                high_cert: None,
+                pad_cert: None,
+            });
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// Pairs opposing corners `left` (`NwOut` or `SwOut`) with `right` (`SeOut` or
@@ -3801,66 +3855,55 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
     budget: &mut DiagonalBudget,
     found: &mut Vec<DiagonalCut>,
 ) -> Result<(), Raised> {
-    for &p in left {
-        let start = right.partition_point(|q| q.a <= p.a);
-        for &q in &right[start..] {
-            budget.take_step()?;
-            if rising {
-                if q.b <= p.b {
-                    continue;
-                }
-            } else if q.b >= p.b {
-                continue;
-            }
-            let certs = pair_certificates(
-                p,
-                q,
-                rising,
-                gx,
-                gy,
-                xs,
-                ys,
-                sums,
-                cut_tree,
-                extra_obstacles,
-                multi_factor,
-                budget,
-            )?;
-            if certs.pruned {
-                continue;
-            }
-            let (b_lo, b_hi) = if rising { (p.b, q.b) } else { (q.b, p.b) };
-            let visible = if empty_grid.is_solid_box(p.a, b_lo, q.a, b_hi) {
-                true
-            } else if rising {
-                visible_rising(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
-            } else {
-                visible_falling(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
-            };
-            if visible {
-                budget.take_raw_diagonal()?;
-                found.push(DiagonalCut {
-                    ap: p.a,
-                    bp: p.b,
-                    aq: q.a,
-                    bq: q.b,
-                    ip: p.ix,
-                    jp: p.iy,
-                    iq: q.ix,
-                    jq: q.iy,
-                    x0: p.x,
-                    y0: p.y,
-                    x1: q.x,
-                    y1: q.y,
-                    rising,
-                    low_cert: certs.low_cert,
-                    high_cert: certs.high_cert,
-                    pad_cert: certs.pad_cert,
-                });
-            }
+    for_each_staggered_pair(left, right, rising, budget, |p, q, budget| {
+        let certs = pair_certificates(
+            p,
+            q,
+            rising,
+            gx,
+            gy,
+            xs,
+            ys,
+            sums,
+            cut_tree,
+            extra_obstacles,
+            multi_factor,
+            budget,
+        )?;
+        if certs.pruned {
+            return Ok(());
         }
-    }
-    Ok(())
+        let (b_lo, b_hi) = if rising { (p.b, q.b) } else { (q.b, p.b) };
+        let visible = if empty_grid.is_solid_box(p.a, b_lo, q.a, b_hi) {
+            true
+        } else if rising {
+            visible_rising(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
+        } else {
+            visible_falling(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
+        };
+        if visible {
+            budget.take_raw_diagonal()?;
+            found.push(DiagonalCut {
+                ap: p.a,
+                bp: p.b,
+                aq: q.a,
+                bq: q.b,
+                ip: p.ix,
+                jp: p.iy,
+                iq: q.ix,
+                jq: q.iy,
+                x0: p.x,
+                y0: p.y,
+                x1: q.x,
+                y1: q.y,
+                rising,
+                low_cert: certs.low_cert,
+                high_cert: certs.high_cert,
+                pad_cert: certs.pad_cert,
+            });
+        }
+        Ok(())
+    })
 }
 
 /// Whether the open segment from `(a0, b0)` to `(a1, b1)` (`a0 < a1`,
