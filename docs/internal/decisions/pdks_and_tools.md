@@ -87,11 +87,19 @@ keeping early facts dependencies acyclic. `_block` also checks at analysis that
 every placed child maps each shared short PDK name to the same `ledare_pdk`
 label as its parent, while shared `ledare_exceptions` files validate guideline
 declines and estimates against each reader's own `PdkInfo` per `(reader, pdk)`.
-`LedareValuesInfo` records its process so passing another process's
-`ledare_values` file under a key is refused at analysis. *Rejected:* keying
-dicts by Bazel labels (breaks target naming and `ledare_values` keys); passing a
-Starlark struct dict to `ledare_block` (impossible on symbolic macros, whose
-attributes are typed).
+A shared file's extraction reads each reader's facts as wired, so in a build
+that analyses a valid block but not a variant that shares its file, a variant
+whose `<alias>_facts` is miswired has its entries validated against the miswired
+PDK. That can't make a wrong result pass: the extraction's outputs for each
+reader hold that reader's own entries alone, and the variant's own targets
+refuse the miswiring at analysis, in every build of the variant and in
+`bazel test //...`. Checking it in the extraction itself would need each
+variant's facts to depend on its base block, whose `LedareBlockInfo` depends on
+the shared extraction: a cycle. `LedareValuesInfo` records its process so
+passing another process's `ledare_values` file under a key is refused at
+analysis. *Rejected:* keying dicts by Bazel labels (breaks target naming and
+`ledare_values` keys); passing a Starlark struct dict to `ledare_block`
+(impossible on symbolic macros, whose attributes are typed).
 
 **Ledare's Python names no PDK: what differs between PDKs is in their files, so
 that a new PDK is added by data alone, and the build fails on a PDK's name, or
