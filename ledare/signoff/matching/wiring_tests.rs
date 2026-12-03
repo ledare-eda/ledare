@@ -1216,3 +1216,195 @@ fn factor_cache_evicts_stale_and_bounds_across_nets() {
     assert_eq!(stale.peak_cached_factors().0, 1);
     assert_eq!(stale.cached_factor_nets(), vec!["u"]);
 }
+
+/// Numerically ill-conditioned dead-end regions (such as a 1e16 S internal
+/// edge beside a 1.5 S boundary edge, or a 1e-15 S ground edge) are retained
+/// uncontracted so contraction cannot alter a finite resistance or flip a
+/// matching verdict beyond sparse-solve rounding.
+#[test]
+fn dead_end_contraction_retains_ill_conditioned_finite_systems() {
+    let tech = gf180();
+    // 0 --(1 S)-- 1 --(1.5 S)-- 2 --(1e16 S)-- 3, plus 0 --(1 S)-- 4.
+    // Uncontracted Cholesky loses boundary precision on row 2 (giving ~0.58 Ω
+    // at node 1 instead of exact 1.00 Ω), which would flip the 10% matching
+    // verdict if {2, 3} were contracted.
+    let mut stiff = poly_network(5, &[(0, 1, 1.0), (0, 4, 1.0), (1, 2, 1.5), (2, 3, 1e16)]);
+    stiff.net = "stiff".to_string();
+    stiff.pins = vec![pin_at(0)];
+    stiff.contacts = vec![
+        (10, contact_entries(&[1])),
+        (20, contact_entries(&[4])),
+        (30, contact_entries(&[2, 3])),
+    ];
+    let inlets = vec![
+        inlet("C0", "a", 10, 0),
+        inlet("C1", "a", 20, 1000),
+        inlet("C_DEAD", "a", 30, 2000),
+    ];
+    let g_all = conductances(&stiff, &tech, Resistances::Typical, Some(1.0)).expect("g");
+    assert!(
+        find_dead_end_regions(&stiff, &g_all, &inlets).is_empty(),
+        "1e16 S dead-end region must not be contracted"
+    );
+    let want_r = batch_resistances(
+        &stiff,
+        &tech,
+        1.0,
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[4])],
+        &[],
+    )
+    .expect("uncontracted batch");
+    // Confirm the uncontracted system indeed returns a finite answer shifted
+    // well away from 1.0 Ω (so contracting {2, 3} would have flipped matching).
+    assert!(want_r[0].is_finite() && (want_r[0] - 1.0).abs() > 0.1);
+    let mut wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        inlets.clone(),
+        HashSet::new(),
+    );
+    wiring.insert_network(stiff.clone());
+    let got_r = wiring
+        .resistances_for_net("stiff", &nodes(&[0]), &[nodes(&[1]), nodes(&[4])], &[])
+        .expect("resistances_for_net");
+    assert_eq!(
+        got_r.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        want_r.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+    let (verdict, _) = same_wiring(
+        Some(&mut wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "stiff"), ("b", "x")]),
+            member("C1", &[("a", "stiff"), ("b", "y")]),
+        ],
+        &[("stiff".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("stiff".to_string(), "stiff".to_string())]),
+        "plate",
+    )
+    .expect("verdict");
+    assert!(
+        !verdict.passed,
+        "uncontracted spread must be preserved, got {verdict:?}"
+    );
+
+    // Weakly grounded net (0 --(1e-15 S)-- 1 --(1 S)-- 2 --(1.3 S)-- 3):
+    // also rejected by the global min-conductance guard and preserved bit for bit.
+    let mut weak = poly_network(5, &[(0, 1, 1e-15), (0, 4, 1e-15), (1, 2, 1.0), (2, 3, 1.3)]);
+    weak.net = "weak".to_string();
+    weak.pins = vec![pin_at(0)];
+    weak.contacts = stiff.contacts.clone();
+    let g_weak = conductances(&weak, &tech, Resistances::Typical, Some(1.0)).expect("g_weak");
+    assert!(
+        find_dead_end_regions(&weak, &g_weak, &inlets).is_empty(),
+        "dead-end on 1e-15 S grounded net must not be contracted"
+    );
+}
+
+/// Batched single-RHS solves preserve the batch solver's exact sorted terminal
+/// numbering in `NotFinite` diagnostics, report the lowest failing logical
+/// column index across batches and partial units, and defer dense `Singular`
+/// failures until every sparse terminal column has been checked.
+#[test]
+fn batched_solve_preserves_overflow_column_index_and_sparse_error_precedence() {
+    let tech = gf180();
+    // Node 0 = ground;
+    // - 0--6 (0.1 S), 6--1 (1.5 S), 1--3 (1e16 S): G factors cleanly (row 1
+    //   rounds 1e16 + 1.5 -> 1e16 + 2.0), while V[1,1] ~ 10 V has half-ulp
+    //   8.9e-16 >> 1e-16, so V[3,3] == V[1,1] and unit {1, 3}'s 2x2 dense block
+    //   is exactly singular;
+    // - 0--2 (1e-310 S): solving column for node 2 overflows to +inf;
+    // - 0--4 (1e-310 S): solving column for node 4 also overflows to +inf;
+    // - node 5 is disconnected.
+    let net = poly_network(
+        7,
+        &[
+            (0, 6, 0.1),
+            (6, 1, 1.5),
+            (1, 3, 1e16),
+            (0, 2, 1e-310),
+            (0, 4, 1e-310),
+        ],
+    );
+    let g_all = conductances(&net, &tech, Resistances::Typical, Some(1.0)).expect("g");
+    let rep: Vec<usize> = (0..net.nodes).collect();
+    let grounded = nodes(&[0]);
+
+    let run_budgeted = |units: &[Nodes], budget: usize| -> Result<Vec<f64>, Failure> {
+        let prepared = match prepare_system(&net, &g_all, &rep, &grounded, units)? {
+            Prepared::Done(found) => return Ok(found),
+            Prepared::Solve(p) => p,
+        };
+        let factored = solve::factor(
+            net.nodes,
+            &prepared.a64,
+            &prepared.b64,
+            &prepared.piece_nodes,
+            &prepared.grounded,
+            &prepared.g,
+        )?
+        .expect("factored");
+        let mut found = prepared.found;
+        solve_units_with_budget(
+            &factored,
+            &prepared.row,
+            &prepared.node,
+            &prepared.units,
+            &mut found,
+            budget,
+        )?;
+        Ok(found)
+    };
+
+    // Case 1: Batch 0 is singular unit {1, 3} (32 B); Batch 1 is overflowing
+    // unit {2} (8 B). Sorted terminals are [1, 2, 3], so node 2 is column 1.
+    // `NotFinite` at column 1 must take precedence over Batch 0's `Singular`.
+    let units_1 = vec![nodes(&[1, 3]), nodes(&[2])];
+    let want_1 = batch_resistances(&net, &tech, 1.0, &grounded, &units_1, &[]);
+    let got_1 = run_budgeted(&units_1, 32);
+    assert_eq!(format!("{got_1:?}"), format!("{want_1:?}"));
+    assert!(matches!(
+        got_1,
+        Err(Failure::Refused(Refused::Solve(solve::Error::NotFinite(
+            ref msg
+        )))) if msg.starts_with("solution 1's value ")
+    ));
+
+    // Case 2: Multi-batch out-of-order `NotFinite`: Batch 0 has {4} (col 2,
+    // overflows) and Batch 1 has {2} (col 1, also overflows), with {1} at col 0.
+    // Must report col 1 (lowest failing column), matching batch solve.
+    let units_2 = vec![nodes(&[1, 4]), nodes(&[2])];
+    let want_2 = batch_resistances(&net, &tech, 1.0, &grounded, &units_2, &[]);
+    let got_2 = run_budgeted(&units_2, 32);
+    assert_eq!(format!("{got_2:?}"), format!("{want_2:?}"));
+    assert!(matches!(
+        got_2,
+        Err(Failure::Refused(Refused::Solve(solve::Error::NotFinite(
+            ref msg
+        )))) if msg.starts_with("solution 1's value ")
+    ));
+
+    // Case 3: Partial unit {2, 5} (node 5 disconnected, node 2 is col 1)
+    // paired with active unit {1} (col 0, finite): must still report col 1.
+    let units_3 = vec![nodes(&[2, 5]), nodes(&[1])];
+    let want_3 = batch_resistances(&net, &tech, 1.0, &grounded, &units_3, &[]);
+    let got_3 = run_budgeted(&units_3, 32);
+    assert_eq!(format!("{got_3:?}"), format!("{want_3:?}"));
+    assert!(matches!(
+        got_3,
+        Err(Failure::Refused(Refused::Solve(solve::Error::NotFinite(
+            ref msg
+        )))) if msg.starts_with("solution 1's value ")
+    ));
+
+    // Case 4: When all sparse columns are finite (only {1, 3} and {1}), the
+    // deferred dense `Singular` error is still returned across multiple batches.
+    let units_4 = vec![nodes(&[1, 3]), nodes(&[1])];
+    let want_4 = batch_resistances(&net, &tech, 1.0, &grounded, &units_4, &[]);
+    let got_4 = run_budgeted(&units_4, 32);
+    assert!(matches!(want_4, Err(Failure::Singular)));
+    assert!(matches!(got_4, Err(Failure::Singular)));
+}

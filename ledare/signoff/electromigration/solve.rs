@@ -20,8 +20,9 @@ struct Assembled {
 }
 
 /// Assembles the lower-triangle conductance matrix of `component`'s unknowns
-/// in compressed sparse columns using flat linear arrays and counting sort,
-/// preserving exact edge summation order for parallel conductances.
+/// in compressed sparse columns by aggregating unique off-diagonal pairs in a
+/// flat fallibly-allocated hash table in exact input order, scattering
+/// directly into CSC buffers, and sorting each column's unique rows in place.
 fn assemble(
     nodes: usize,
     a: &[i64],
@@ -30,6 +31,20 @@ fn assemble(
     grounded: &[usize],
     conductances: &[f64],
 ) -> Result<Option<Assembled>, Error> {
+    Ok(
+        assemble_with_table_capacity(nodes, a, b, component, grounded, conductances)?
+            .map(|(assembled, _)| assembled),
+    )
+}
+
+fn assemble_with_table_capacity(
+    nodes: usize,
+    a: &[i64],
+    b: &[i64],
+    component: &[usize],
+    grounded: &[usize],
+    conductances: &[f64],
+) -> Result<Option<(Assembled, usize)>, Error> {
     if a.len() != b.len() || a.len() != conductances.len() {
         return Err(Error::Shape(format!(
             "{} edges from, {} to and {} conductances",
@@ -76,12 +91,14 @@ fn assemble(
             .filter(|&n| n < nodes)
             .ok_or_else(|| Error::Shape(format!("node {node} of {nodes}")))
     };
-    // Pass 1: validate edges in order, accumulate diagonals and ground
-    // touches, and count off-diagonal entries per lower column.
+    // Single pass over input edges: validate endpoints and NaNs in order,
+    // accumulate diagonals and ground touches, and aggregate parallel
+    // off-diagonal edges in input order into a flat hash table sized by unique
+    // pairs rather than edge multiplicity.
     let mut diag = filled(size, 0.0f64)?;
     let mut has_diag = filled(size, false)?;
     let mut touching = filled(size, false)?;
-    let mut counts = filled(size + 1, 0usize)?;
+    let mut off_table = EdgeTable::new();
     for e in 0..a.len() {
         let (from, to) = (end(a[e])?, end(b[e])?);
         // An edge from a node to itself adds its conductance to the
@@ -107,8 +124,8 @@ fn assemble(
         }
         match (i != usize::MAX, j != usize::MAX) {
             (true, true) => {
-                let low = i.min(j);
-                counts[low + 1] += 1;
+                let (low, high) = (i.min(j), i.max(j));
+                off_table.subtract(low, high, g)?;
             }
             // An unknown joined to a node held at 0 V, by an edge that
             // conducts: one of 0 S joins nothing.
@@ -117,101 +134,60 @@ fn assemble(
             (false, false) => {}
         }
     }
+    drop(within);
+    drop(index);
+    let table_capacity = off_table.capacity();
+    let mut col_ptr = filled(size + 1, 0usize)?;
     for col in 0..size {
-        counts[col + 1] += counts[col];
+        if has_diag[col] {
+            col_ptr[col + 1] += 1;
+        }
     }
-    let total_off = counts[size];
-    // Pass 2: scatter off-diagonal entries by `low` column in edge order so
-    // per-column stable sort preserves the summation order of parallel edges.
+    for &(low, _, _) in &off_table.slots {
+        if low != EdgeTable::EMPTY {
+            col_ptr[low + 1] += 1;
+        }
+    }
+    for col in 0..size {
+        col_ptr[col + 1] += col_ptr[col];
+    }
+    let nnz = col_ptr[size];
     let mut next = Vec::new();
     next.try_reserve_exact(size)
         .map_err(|_| Error::OutOfMemory)?;
-    next.extend_from_slice(&counts[..size]);
-    let mut off_diag = filled(total_off, (0usize, 0.0f64))?;
-    for e in 0..a.len() {
-        let (from, to) = (a[e] as usize, b[e] as usize);
-        if !within[from] || from == to {
-            continue;
-        }
-        let (i, j) = (index[from], index[to]);
-        if i != usize::MAX && j != usize::MAX {
-            let (low, high) = (i.min(j), i.max(j));
-            off_diag[next[low]] = (high, conductances[e]);
-            next[low] += 1;
-        }
-    }
-    drop(within);
-    drop(index);
-    // Stably sort each column by `high` using fallibly reserved scratch (never
-    // `slice::sort_by_key`'s infallible scratch allocation) and sum parallel
-    // entries in place in exact edge order.
-    let max_col = (0..size)
-        .map(|col| counts[col + 1] - counts[col])
-        .max()
-        .unwrap_or(0);
-    let mut sort_scratch = if max_col > MERGE_RUN {
-        filled(max_col, (0usize, 0.0f64))?
-    } else {
-        Vec::new()
-    };
-    let mut nnz = 0usize;
+    next.extend_from_slice(&col_ptr[..size]);
+    let mut row_idx = filled(nnz, 0usize)?;
+    let mut values = filled(nnz, 0.0f64)?;
     for col in 0..size {
         if has_diag[col] {
-            nnz += 1;
+            let at = next[col];
+            row_idx[at] = col;
+            values[at] = diag[col];
+            next[col] = at + 1;
         }
-        let start = counts[col];
-        let finish = counts[col + 1];
-        if start == finish {
-            next[col] = start;
-            continue;
-        }
-        let slice = &mut off_diag[start..finish];
-        stable_sort_by_row(slice, &mut sort_scratch);
-        let mut write = 0usize;
-        let mut read = 0usize;
-        while read < slice.len() {
-            let row = slice[read].0;
-            let mut sum = 0.0;
-            while read < slice.len() && slice[read].0 == row {
-                sum -= slice[read].1;
-                read += 1;
-            }
-            slice[write] = (row, sum);
-            write += 1;
-        }
-        next[col] = start + write;
-        nnz += write;
-    }
-    drop(sort_scratch);
-    let mut col_ptr = Vec::new();
-    col_ptr
-        .try_reserve_exact(size + 1)
-        .map_err(|_| Error::OutOfMemory)?;
-    let mut row_idx = Vec::new();
-    row_idx
-        .try_reserve_exact(nnz)
-        .map_err(|_| Error::OutOfMemory)?;
-    let mut values = Vec::new();
-    values
-        .try_reserve_exact(nnz)
-        .map_err(|_| Error::OutOfMemory)?;
-    col_ptr.push(0);
-    for col in 0..size {
-        if has_diag[col] {
-            row_idx.push(col);
-            values.push(diag[col]);
-        }
-        for &(row, value) in &off_diag[counts[col]..next[col]] {
-            row_idx.push(row);
-            values.push(value);
-        }
-        col_ptr.push(row_idx.len());
     }
     drop(diag);
-    drop(has_diag);
-    drop(counts);
+    for &(low, high, val) in &off_table.slots {
+        if low != EdgeTable::EMPTY {
+            let at = next[low];
+            row_idx[at] = high;
+            values[at] = val;
+            next[low] = at + 1;
+        }
+    }
+    drop(off_table);
     drop(next);
-    drop(off_diag);
+    // Every off-diagonal row in a column is now unique, so in-place sorting
+    // requires zero scratch memory and uniquely orders each column.
+    for col in 0..size {
+        let mut start = col_ptr[col];
+        let finish = col_ptr[col + 1];
+        if has_diag[col] {
+            start += 1;
+        }
+        sort_col_in_place(&mut row_idx[start..finish], &mut values[start..finish]);
+    }
+    drop(has_diag);
     let ground_len = touching.iter().filter(|&&t| t).count();
     let mut ground = Vec::new();
     ground
@@ -222,14 +198,17 @@ fn assemble(
             ground.push(k);
         }
     }
-    Ok(Some(Assembled {
-        size,
-        node_of,
-        col_ptr,
-        row_idx,
-        values,
-        ground,
-    }))
+    Ok(Some((
+        Assembled {
+            size,
+            node_of,
+            col_ptr,
+            row_idx,
+            values,
+            ground,
+        },
+        table_capacity,
+    )))
 }
 
 /// The factored conductance matrix of the unknowns of the piece
@@ -292,78 +271,144 @@ pub fn python(error: &Error) -> (&'static str, String) {
     }
 }
 
-/// Run size below which `stable_sort_by_row` sorts in place without merge
-/// scratch.
-const MERGE_RUN: usize = 16;
+/// Flat fallibly-allocated open-addressing map from unique lower-triangle
+/// `(low, high)` unknown pairs to their summed off-diagonal conductance
+/// (`0.0 - g_0 - g_1 - ...`), preserving exact input-order summation while
+/// sizing temporary storage by unique pairs rather than edge multiplicity.
+struct EdgeTable {
+    slots: Vec<(usize, usize, f64)>,
+    len: usize,
+}
 
-/// Non-recursive stable sort of `(row, conductance)` entries by `row`, using
-/// caller-provided `scratch` (at least `slice.len()` when `slice.len() >
-/// MERGE_RUN`) so no infallible allocation occurs inside the sort.
-fn stable_sort_by_row(slice: &mut [(usize, f64)], scratch: &mut [(usize, f64)]) {
-    type Entry = (usize, f64);
-    let len = slice.len();
+impl EdgeTable {
+    const EMPTY: usize = usize::MAX;
+
+    fn new() -> Self {
+        Self {
+            slots: Vec::new(),
+            len: 0,
+        }
+    }
+
+    fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+
+    #[inline]
+    fn hash(low: usize, high: usize) -> usize {
+        let mut x = (low as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            ^ (high as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x ^= x >> 30;
+        x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x ^= x >> 27;
+        x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^= x >> 31;
+        x as usize
+    }
+
+    fn grow(&mut self) -> Result<(), Error> {
+        let new_cap = if self.slots.is_empty() {
+            8
+        } else {
+            self.slots.len().checked_mul(2).ok_or(Error::OutOfMemory)?
+        };
+        let mut new_slots = filled(new_cap, (Self::EMPTY, 0usize, 0.0f64))?;
+        let mask = new_cap - 1;
+        for &(low, high, val) in &self.slots {
+            if low == Self::EMPTY {
+                continue;
+            }
+            let mut idx = Self::hash(low, high) & mask;
+            while new_slots[idx].0 != Self::EMPTY {
+                idx = (idx + 1) & mask;
+            }
+            new_slots[idx] = (low, high, val);
+        }
+        self.slots = new_slots;
+        Ok(())
+    }
+
+    fn subtract(&mut self, low: usize, high: usize, g: f64) -> Result<(), Error> {
+        if self.slots.is_empty() {
+            self.grow()?;
+        }
+        let mask = self.slots.len() - 1;
+        let mut idx = Self::hash(low, high) & mask;
+        loop {
+            let slot = &mut self.slots[idx];
+            if slot.0 == low && slot.1 == high {
+                slot.2 -= g;
+                return Ok(());
+            }
+            if slot.0 == Self::EMPTY {
+                break;
+            }
+            idx = (idx + 1) & mask;
+        }
+        // Keep load factor strictly below 0.75 (guaranteeing EMPTY slots).
+        if self.len + 1 >= self.slots.len() - self.slots.len() / 4 {
+            self.grow()?;
+            let new_mask = self.slots.len() - 1;
+            idx = Self::hash(low, high) & new_mask;
+            while self.slots[idx].0 != Self::EMPTY {
+                idx = (idx + 1) & new_mask;
+            }
+        }
+        self.slots[idx] = (low, high, 0.0 - g);
+        self.len += 1;
+        Ok(())
+    }
+}
+
+/// Non-recursive in-place sort of unique `(row, value)` entries in a single
+/// CSC column by ascending `row`, using zero scratch memory.
+fn sort_col_in_place(rows: &mut [usize], vals: &mut [f64]) {
+    let len = rows.len();
     if len <= 1 {
         return;
     }
-    // Insertion sort each run of length MERGE_RUN; strict `>` preserves order.
-    let mut start = 0;
-    while start < len {
-        let end = (start + MERGE_RUN).min(len);
-        for i in (start + 1)..end {
-            let item = slice[i];
+    if len <= 16 {
+        for i in 1..len {
+            let r = rows[i];
+            let v = vals[i];
             let mut j = i;
-            while j > start && slice[j - 1].0 > item.0 {
-                slice[j] = slice[j - 1];
+            while j > 0 && rows[j - 1] > r {
+                rows[j] = rows[j - 1];
+                vals[j] = vals[j - 1];
                 j -= 1;
             }
-            slice[j] = item;
+            rows[j] = r;
+            vals[j] = v;
         }
-        start = end;
-    }
-    if len <= MERGE_RUN {
         return;
     }
-    let buf = &mut scratch[..len];
-    let mut width = MERGE_RUN;
-    let mut from_slice = true;
-    while width < len {
-        let (src, dst): (&[Entry], &mut [Entry]) = if from_slice {
-            (&*slice, &mut *buf)
-        } else {
-            (&*buf, &mut *slice)
-        };
-        let mut lo = 0;
-        while lo < len {
-            let mid = lo.saturating_add(width).min(len);
-            let hi = mid.saturating_add(width).min(len);
-            if mid == hi {
-                dst[lo..hi].copy_from_slice(&src[lo..hi]);
-            } else {
-                let (mut l, mut r, mut out) = (lo, mid, lo);
-                while l < mid && r < hi {
-                    // `<=` preserves original edge order for equal rows.
-                    if src[l].0 <= src[r].0 {
-                        dst[out] = src[l];
-                        l += 1;
-                    } else {
-                        dst[out] = src[r];
-                        r += 1;
-                    }
-                    out += 1;
-                }
-                if l < mid {
-                    dst[out..out + (mid - l)].copy_from_slice(&src[l..mid]);
-                } else if r < hi {
-                    dst[out..out + (hi - r)].copy_from_slice(&src[r..hi]);
-                }
+    let sift_down = |rows: &mut [usize], vals: &mut [f64], mut root: usize, end: usize| {
+        loop {
+            let left = 2 * root + 1;
+            if left >= end {
+                break;
             }
-            lo = hi;
+            let right = left + 1;
+            let largest = if right < end && rows[right] > rows[left] {
+                right
+            } else {
+                left
+            };
+            if rows[largest] <= rows[root] {
+                break;
+            }
+            rows.swap(root, largest);
+            vals.swap(root, largest);
+            root = largest;
         }
-        from_slice = !from_slice;
-        width = width.saturating_mul(2);
+    };
+    for start in (0..len / 2).rev() {
+        sift_down(rows, vals, start, len);
     }
-    if !from_slice {
-        slice.copy_from_slice(buf);
+    for end in (1..len).rev() {
+        rows.swap(0, end);
+        vals.swap(0, end);
+        sift_down(rows, vals, 0, end);
     }
 }
 
@@ -966,5 +1011,48 @@ mod tests {
             ref_rhs.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         );
         assert!((rhs[0] - 1e-4).abs() <= 1e-12);
+    }
+
+    /// High-multiplicity parallel edges between two unknowns aggregate in
+    /// input order using O(1) table slots rather than O(E) temporary buffers.
+    #[test]
+    fn high_multiplicity_parallel_edges_stay_constant_memory_and_bit_identical() {
+        let mut a = vec![0i64];
+        let mut b = vec![1i64];
+        let mut g = vec![1.0f64];
+        let parallel = 200_000usize;
+        for e in 0..parallel {
+            if e % 2 == 0 {
+                a.push(1);
+                b.push(2);
+            } else {
+                a.push(2);
+                b.push(1);
+            }
+            // Non-associative scales so exact input summation order matters.
+            g.push(match e % 4 {
+                0 => 1e4,
+                1 => 1e-11 * ((e % 13) + 1) as f64,
+                2 => 0.1 + ((e % 7) as f64) / 17.0,
+                _ => 0.0,
+            });
+        }
+        let (got, table_capacity) = assemble_with_table_capacity(3, &a, &b, &[0, 1, 2], &[0], &g)
+            .expect("assembled")
+            .expect("unknowns");
+        let want = reference_assemble(3, &a, &b, &[0, 1, 2], &[0], &g)
+            .expect("ref assembled")
+            .expect("unknowns");
+        // Only one unique off-diagonal pair (0, 1): table stays at initial 8 slots.
+        assert_eq!(table_capacity, 8);
+        assert_eq!(got.size, want.size);
+        assert_eq!(got.node_of, want.node_of);
+        assert_eq!(got.col_ptr, want.col_ptr);
+        assert_eq!(got.row_idx, want.row_idx);
+        assert_eq!(
+            got.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            want.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+        );
+        assert_eq!(got.ground, want.ground);
     }
 }

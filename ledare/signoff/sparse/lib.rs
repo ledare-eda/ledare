@@ -646,7 +646,7 @@ impl Factored {
         })
     }
 
-    fn check_rhs(&self, rhs: &[f64], columns: usize) -> Result<(), Error> {
+    fn check_rhs(&self, rhs: &[f64], columns: usize, column_offset: usize) -> Result<(), Error> {
         if self.n.checked_mul(columns) != Some(rhs.len()) {
             return shape(format!(
                 "{} values for {columns} right-hand sides of {} unknowns",
@@ -657,7 +657,7 @@ impl Factored {
         if let Some(at) = rhs.iter().position(|value| !value.is_finite()) {
             return Err(Error::NotFinite(format!(
                 "right-hand side {}'s value {} is {}",
-                at / self.n.max(1),
+                column_offset + at / self.n.max(1),
                 at % self.n.max(1),
                 rhs[at]
             )));
@@ -669,6 +669,7 @@ impl Factored {
         &self,
         rhs: &mut [f64],
         columns: usize,
+        column_offset: usize,
         mem: &mut MemBuffer,
     ) -> Result<(), Error> {
         if let Some(scale) = &self.scale {
@@ -693,7 +694,7 @@ impl Factored {
         if let Some(at) = rhs.iter().position(|value| !value.is_finite()) {
             return Err(Error::NotFinite(format!(
                 "solution {}'s value {} overflowed to {}",
-                at / self.n,
+                column_offset + at / self.n,
                 at % self.n,
                 rhs[at]
             )));
@@ -708,12 +709,12 @@ impl Factored {
     /// [`Error::NotFinite`] for a right-hand side that isn't finite or a
     /// solution that overflows.
     pub fn solve(&self, rhs: &mut [f64], columns: usize) -> Result<(), Error> {
-        self.check_rhs(rhs, columns)?;
+        self.check_rhs(rhs, columns, 0)?;
         if rhs.is_empty() {
             return Ok(());
         }
         let mut workspace = self.workspace(columns)?;
-        self.solve_checked(rhs, columns, &mut workspace.mem)
+        self.solve_checked(rhs, columns, 0, &mut workspace.mem)
     }
 
     /// Solves the system for `columns` right-hand sides in place using a
@@ -724,7 +725,7 @@ impl Factored {
         columns: usize,
         workspace: &mut Workspace,
     ) -> Result<(), Error> {
-        self.check_rhs(rhs, columns)?;
+        self.check_rhs(rhs, columns, 0)?;
         if workspace.n != self.n || workspace.columns != columns {
             return shape(format!(
                 "workspace for {} unknowns and {} columns, expected {} and {columns}",
@@ -734,7 +735,7 @@ impl Factored {
         if rhs.is_empty() {
             return Ok(());
         }
-        self.solve_checked(rhs, columns, &mut workspace.mem)
+        self.solve_checked(rhs, columns, 0, &mut workspace.mem)
     }
 
     /// Solves the system for one right-hand side, `rhs`, in place.
@@ -745,6 +746,28 @@ impl Factored {
     /// Solves the system for one right-hand side, `rhs`, in place using a
     /// reusable [`Workspace`] sized for `(self.n(), 1)`.
     pub fn solve_one_with(&self, rhs: &mut [f64], workspace: &mut Workspace) -> Result<(), Error> {
-        self.solve_with(rhs, 1, workspace)
+        self.solve_column_with(rhs, 0, workspace)
+    }
+
+    /// Solves the system for one right-hand side, `rhs`, in place using a
+    /// reusable [`Workspace`] sized for `(self.n(), 1)`, tagging any
+    /// [`Error::NotFinite`] diagnostic with logical column index `column`.
+    pub fn solve_column_with(
+        &self,
+        rhs: &mut [f64],
+        column: usize,
+        workspace: &mut Workspace,
+    ) -> Result<(), Error> {
+        self.check_rhs(rhs, 1, column)?;
+        if workspace.n != self.n || workspace.columns != 1 {
+            return shape(format!(
+                "workspace for {} unknowns and {} columns, expected {} and 1",
+                workspace.n, workspace.columns, self.n
+            ));
+        }
+        if rhs.is_empty() {
+            return Ok(());
+        }
+        self.solve_checked(rhs, 1, column, &mut workspace.mem)
     }
 }

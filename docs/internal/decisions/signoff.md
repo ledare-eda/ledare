@@ -2858,17 +2858,20 @@ all 2,835. Its checks of the form and of ground take time: it solved them in
 0.54 of SciPy's time under the same load (44 s against 81 s, 0.57 s against 0.69
 s for the largest), against 0.28 for faer alone. SciPy itself gives other bits
 for 662 of the systems when their right-hand sides are solved one at a time
-rather than together, as the checks solve them. `Factored::workspace` and
-`Factored::solve_one_with` expose a reusable single-column scratch buffer (with
-checked padded dimensions before entering faer) so callers with many terminals
-can solve one right-hand side at a time without allocating a dense
-`rows × columns` buffer or reallocating scratch per column, bit-for-bit
+rather than together, as the checks solve them. `Factored::workspace`,
+`Factored::solve_one_with`, and `Factored::solve_column_with` expose a reusable
+single-column scratch buffer (with checked padded dimensions before entering
+faer and logical column indexing for `NotFinite` diagnostics) so callers with
+many terminals can solve one right-hand side at a time without allocating a
+dense `rows × columns` buffer or reallocating scratch per column, bit-for-bit
 identical to `Factored::solve`. `em_network::solve::factor` assembles the
-lower-triangle CSC matrix with flat fallibly reserved arrays, a two-pass
-counting sort by lower column, and a non-recursive stable merge sort over
-fallibly reserved scratch instead of a `Vec<BTreeMap<usize, f64>>`, keeping the
-exact bits and error precedence while avoiding per-node heap allocations and
-infallible sort scratch.
+lower-triangle CSC matrix in a single edge pass using a flat fallibly-allocated
+open-addressing table keyed by unique `(low, high)` pairs (aggregating parallel
+edges in exact input order with temporary memory proportional to unique pairs
+rather than edge multiplicity), scatters directly into the CSC arrays, and sorts
+each column's unique rows in place with zero scratch memory instead of a
+`Vec<BTreeMap<usize, f64>>`, keeping the exact bits and error precedence while
+avoiding per-node heap allocations and infallible sort scratch.
 
 **The tolerance that a port starts from:** a figure from a sparse solve is held
 within 1e-7 of its group's reference, or no farther from the exact figure than
@@ -3793,20 +3796,21 @@ places, the first is named, ..."):
   (such as a capacitor array's shared top-plate bus),
   `matching_measures::wiring` applies three measures:
 
-  - It collapses dead-end single-entry regions unconditionally (regions of at
-    least two nodes, disjoint from the grounded nodes and from every other
-    contact region, entered by at most one inlet, attached to the rest of the
-    net through at most one boundary vertex with strictly positive finite
-    conductance, with finite sums of incident conductance magnitudes at every
-    vertex, and internally connected by finite positive conductances). In exact
-    arithmetic KCL forces zero current into an unexcited dead-end region so the
-    effective resistance matrix is unchanged; checking finite incident sums and
-    strictly positive finite boundary and internal conductances preserves
-    structural, non-positive-conductance, ungrounded-island, and non-finite or
-    overflowing-diagonal refusals. Contraction does not preserve floating-point
-    pivoting failures caused solely by extreme internal conductance ratios
-    inside an unexcited finite positive dead-end region, and sparse-solve
-    rounding moves resistances within the tolerance above (`TIES`/`NOISE`).
+  - It collapses dead-end single-entry regions unconditionally when numerically
+    safe (regions `S` of at least two nodes, disjoint from the grounded nodes
+    and from every other contact region, entered by at most one inlet, attached
+    to the rest of the net through a single boundary vertex with strictly
+    positive finite conductance, internally connected by strictly positive
+    finite conductances, with finite sums of incident conductance magnitudes at
+    every vertex, and satisfying
+    `|S| × max_{u ∈ S} abs_diag[u] ≤ 1e7 × min(g_boundary, g_min_incident, g_min_net)`).
+    In exact arithmetic KCL forces zero current into an unexcited dead-end
+    region so the effective resistance matrix is unchanged; the positivity,
+    finiteness, and `1e7` conditioning checks bound the floating-point
+    perturbation from eliminating `S` to `O(1e-9)` (well inside `NOISE = 1e-7`
+    and `TIES = 1e-6`), retaining the original uncontracted system whenever an
+    ill-conditioned conductance ratio, non-positive edge, ungrounded island, or
+    overflowing diagonal could shift a finite answer or change a refusal.
   - It caches sparse factorizations in a bounded cross-net LRU cache keyed by
     `(grounded, extra_whole)` (at most 4 nets and 250,000 combined unknown rows
     across multiple nets; a single net larger than the multi-net node budget
@@ -3817,8 +3821,10 @@ places, the first is named, ..."):
     workspace rather than allocating a `rows × terminals` potential matrix,
     deduplicating identical active unit contact sets, batching distinct dense
     `m × m` unit blocks under a 16 MiB soft memory budget (with any larger
-    single unit solved in its own batch of one), and reserving dense block and
-    solve buffers fallibly.
+    single unit solved in its own batch of one), reserving dense block and solve
+    buffers fallibly, tagging each solve with its sorted terminal column index
+    via `solve_column_with`, and deferring dense `Singular` errors until every
+    sparse terminal column has been verified in sorted order.
 
   The electromigration check's planner links no network crate
   (`plan_crates_test`), so that an edit of the network reruns no plan.

@@ -523,17 +523,29 @@ fn validate_edge_nodes(network: &Network, g_len: usize) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Maximum allowed `|S| * max_diag / min_conductance` scale ratio for
+/// collapsing a dead-end single-entry region `S`. With IEEE-754 unit roundoff
+/// `u = 2^-53 ≈ 1.11e-16`, keeping this ratio at or below `1e7` bounds the
+/// floating-point perturbation from eliminating `S` to `O(1e-9)` relative to
+/// the net's smallest positive conductance and the region's boundary (well
+/// inside `NOISE = 1e-7`), retaining the uncontracted system whenever an
+/// extreme conductance ratio could shift a finite answer or mask a failure.
+const MAX_DEAD_END_CONDITION: f64 = 1e7;
+
 /// Regions in `network.contacts` whose nodes can be collapsed unconditionally
 /// whenever none of their nodes is grounded:
 /// - at least two distinct nodes in `0..network.nodes`;
 /// - disjoint from every other region in `network.contacts`;
 /// - entered by at most one inlet in `inlets`;
-/// - no internal edge with negative or non-finite conductance;
-/// - all edges between the region `S` and `V \ S` attach to at most one
+/// - every internal edge in `S` has strictly positive finite conductance;
+/// - all edges between the region `S` and `V \ S` attach to a single
 ///   boundary vertex `v ∈ S`, with strictly positive finite conductance;
 /// - every node `u ∈ S` has a finite sum of incident edge conductance
-///   magnitudes (so contracting `S` cannot hide diagonal or parallel-edge
-///   overflow to infinity);
+///   magnitudes, and `|S| * max_{u ∈ S} abs_diag[u]` stays within
+///   [`MAX_DEAD_END_CONDITION`] times the boundary conductance, the smallest
+///   edge incident to `S`, and the smallest positive finite edge conductance
+///   in the network (so contracting `S` cannot hide diagonal overflow or
+///   change a finite resistance beyond sparse-solve rounding);
 /// - every vertex of `S` belongs to one connected component under internal
 ///   edges with strictly positive finite conductance.
 fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> HashSet<i64> {
@@ -593,6 +605,9 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
     }
     let mut abs_diag: Vec<f64> = vec![0.0; n];
     let mut boundary: Vec<Option<usize>> = vec![None; regions.len()];
+    let mut boundary_g: Vec<f64> = vec![0.0; regions.len()];
+    let mut min_edge: Vec<f64> = vec![f64::INFINITY; regions.len()];
+    let mut min_net_pos_g = f64::INFINITY;
     let mut parent: Vec<usize> = (0..n).collect();
     fn find(parent: &mut [usize], mut k: usize) -> usize {
         while parent[k] != k {
@@ -608,6 +623,9 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
         if x >= n || y >= n || x == y {
             continue;
         }
+        if g.is_finite() && g > 0.0 {
+            min_net_pos_g = min_net_pos_g.min(g);
+        }
         let mag = if g.is_finite() {
             g.abs()
         } else {
@@ -619,9 +637,10 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
         if ox >= 0 && ox == oy {
             let idx = ox as usize;
             if eligible[idx] {
-                if !g.is_finite() || g < 0.0 {
+                if !g.is_finite() || g <= 0.0 {
                     eligible[idx] = false;
-                } else if g > 0.0 {
+                } else {
+                    min_edge[idx] = min_edge[idx].min(g);
                     let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
                     if rx != ry {
                         parent[rx] = ry;
@@ -640,6 +659,8 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
                             Some(v) if v != x => eligible[idx] = false,
                             _ => {}
                         }
+                        boundary_g[idx] += g;
+                        min_edge[idx] = min_edge[idx].min(g);
                     }
                 }
             }
@@ -654,6 +675,8 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
                             Some(v) if v != y => eligible[idx] = false,
                             _ => {}
                         }
+                        boundary_g[idx] += g;
+                        min_edge[idx] = min_edge[idx].min(g);
                     }
                 }
             }
@@ -661,7 +684,35 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
     }
     let mut dead_end = HashSet::new();
     for (idx, (key, nodes)) in regions.iter().enumerate() {
-        if !eligible[idx] || nodes.iter().any(|&u| !abs_diag[u].is_finite()) {
+        if !eligible[idx] || boundary[idx].is_none() {
+            continue;
+        }
+        let mut max_diag = 0.0f64;
+        let mut all_finite = true;
+        for &u in nodes {
+            if !abs_diag[u].is_finite() {
+                all_finite = false;
+                break;
+            }
+            max_diag = max_diag.max(abs_diag[u]);
+        }
+        if !all_finite {
+            continue;
+        }
+        let scale = (nodes.len() as f64) * max_diag;
+        let b_g = boundary_g[idx];
+        let min_g = min_edge[idx];
+        if !scale.is_finite()
+            || !b_g.is_finite()
+            || b_g <= 0.0
+            || !min_g.is_finite()
+            || min_g <= 0.0
+            || !min_net_pos_g.is_finite()
+            || min_net_pos_g <= 0.0
+            || scale > MAX_DEAD_END_CONDITION * b_g
+            || scale > MAX_DEAD_END_CONDITION * min_g
+            || scale > MAX_DEAD_END_CONDITION * min_net_pos_g
+        {
             continue;
         }
         let root = find(&mut parent, nodes[0]);
@@ -841,16 +892,21 @@ fn solve_units_with_budget(
     let touches = |unit: &Nodes| unit.iter().any(|k| node.contains(k));
     let mut unique_units: Vec<UniqueUnit<'_>> = Vec::new();
     let mut unique_map: HashMap<&Nodes, usize> = HashMap::new();
-    // Terminal nodes of partial units (some nodes in `row`, some disconnected)
-    // that don't form an active unit but still had their column solved in the
-    // batch solver, preserving `NotFinite` checks on them.
-    let mut extra_terminals: BTreeSet<usize> = BTreeSet::new();
+    // Sorted set of every reached terminal node across all non-touching units
+    // (including partial units), preserving the batch solver's exact column
+    // numbering, overflow diagnostic index, and sparse-before-dense error
+    // precedence.
+    let mut terminal_set: BTreeSet<usize> = BTreeSet::new();
     for (i, unit) in units.iter().enumerate() {
         if touches(unit) {
             continue;
         }
+        for &k in unit {
+            if row.contains_key(&k) {
+                terminal_set.insert(k);
+            }
+        }
         if !unit.iter().all(|k| row.contains_key(k)) {
-            extra_terminals.extend(unit.iter().copied().filter(|k| row.contains_key(k)));
             continue;
         }
         if let Some(&u_idx) = unique_map.get(unit) {
@@ -871,26 +927,17 @@ fn solve_units_with_budget(
             bytes,
         });
     }
-    if unique_units.is_empty() && extra_terminals.is_empty() {
+    if unique_units.is_empty() && terminal_set.is_empty() {
         return Ok(SolveUnitsStats {
             unique_units: 0,
             batches: 0,
             peak_block_bytes: 0,
         });
     }
-    let rows = factored.n();
-    let mut rhs = Vec::new();
-    rhs.try_reserve_exact(rows)
-        .map_err(|_| solve::Error::OutOfMemory)?;
-    rhs.resize(rows, 0.0);
-    let mut workspace = factored.workspace(1)?;
-    for &c in &extra_terminals {
-        rhs.fill(0.0);
-        rhs[row[&c]] = 1.0;
-        factored.solve_one_with(&mut rhs, &mut workspace)?;
-    }
-    let mut batches = 0usize;
-    let mut peak_block_bytes = 0usize;
+    let terminal: Vec<usize> = terminal_set.into_iter().collect();
+    let col_index: HashMap<usize, usize> =
+        terminal.iter().enumerate().map(|(j, &c)| (c, j)).collect();
+    let mut batch_ranges: Vec<(usize, usize, usize)> = Vec::new();
     let mut pos = 0usize;
     while pos < unique_units.len() {
         let mut end = pos + 1;
@@ -901,10 +948,98 @@ fn solve_units_with_budget(
             batch_bytes += unique_units[end].bytes;
             end += 1;
         }
+        batch_ranges.push((pos, end, batch_bytes));
+        pos = end;
+    }
+    let rows = factored.n();
+    let mut rhs = Vec::new();
+    rhs.try_reserve_exact(rows)
+        .map_err(|_| solve::Error::OutOfMemory)?;
+    rhs.resize(rows, 0.0);
+    let mut workspace = factored.workspace(1)?;
+
+    // Fast path (<= 1 batch): solve every terminal column once in exact sorted
+    // order, scattering into the single batch's blocks before any dense solve.
+    if batch_ranges.len() <= 1 {
+        let mut batch_active: Vec<ActiveUnit> = Vec::new();
+        let mut by_col: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+        let mut peak_block_bytes = 0usize;
+        if let Some(&(start, end, batch_bytes)) = batch_ranges.first() {
+            peak_block_bytes = batch_bytes;
+            let slice = &unique_units[start..end];
+            batch_active
+                .try_reserve_exact(slice.len())
+                .map_err(|_| solve::Error::OutOfMemory)?;
+            for (local_idx, u) in slice.iter().enumerate() {
+                let mut unit_rows = Vec::new();
+                unit_rows
+                    .try_reserve_exact(u.unit.len())
+                    .map_err(|_| solve::Error::OutOfMemory)?;
+                for (col_pos, &k) in u.unit.iter().enumerate() {
+                    unit_rows.push(row[&k]);
+                    by_col.entry(k).or_default().push((local_idx, col_pos));
+                }
+                let mut block = Vec::new();
+                block
+                    .try_reserve_exact(u.entries)
+                    .map_err(|_| solve::Error::OutOfMemory)?;
+                block.resize(u.entries, 0.0);
+                batch_active.push(ActiveUnit {
+                    rows: unit_rows,
+                    block,
+                });
+            }
+        }
+        for (j, &c) in terminal.iter().enumerate() {
+            rhs.fill(0.0);
+            rhs[row[&c]] = 1.0;
+            factored.solve_column_with(&mut rhs, j, &mut workspace)?;
+            if let Some(targets) = by_col.get(&c) {
+                for &(local_idx, col_pos) in targets {
+                    let active = &mut batch_active[local_idx];
+                    let m = active.rows.len();
+                    for (row_pos, &r_row) in active.rows.iter().enumerate() {
+                        active.block[row_pos * m + col_pos] = rhs[r_row];
+                    }
+                }
+            }
+        }
+        drop(by_col);
+        for (active, u) in batch_active.into_iter().zip(&unique_units) {
+            let m = active.rows.len();
+            // The unit's nodes joined: its conductance to the node is the sum
+            // of the inverse of their potentials' block.
+            let r = 1.0 / joined_conductance(active.block, m)?;
+            for &unit_index in &u.unit_indices {
+                found[unit_index] = r;
+            }
+        }
+        return Ok(SolveUnitsStats {
+            unique_units: unique_units.len(),
+            batches: batch_ranges.len(),
+            peak_block_bytes,
+        });
+    }
+
+    // Multi-batch path: bound resident dense blocks to `block_budget_bytes`
+    // while preserving exact lowest-index sparse overflow reporting and
+    // deferring dense `Singular` errors until every sparse column is checked.
+    let mut checked_cols = Vec::new();
+    checked_cols
+        .try_reserve_exact(terminal.len())
+        .map_err(|_| solve::Error::OutOfMemory)?;
+    checked_cols.resize(terminal.len(), false);
+    let mut deferred_singular = false;
+    let mut batches = 0usize;
+    let mut peak_block_bytes = 0usize;
+    for &(start, end, batch_bytes) in &batch_ranges {
         batches += 1;
         peak_block_bytes = peak_block_bytes.max(batch_bytes);
-        let slice = &unique_units[pos..end];
-        let mut batch_active: Vec<ActiveUnit> = Vec::with_capacity(slice.len());
+        let slice = &unique_units[start..end];
+        let mut batch_active: Vec<ActiveUnit> = Vec::new();
+        batch_active
+            .try_reserve_exact(slice.len())
+            .map_err(|_| solve::Error::OutOfMemory)?;
         let mut batch_cols: BTreeSet<usize> = BTreeSet::new();
         let mut by_col: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
         for (local_idx, u) in slice.iter().enumerate() {
@@ -928,9 +1063,23 @@ fn solve_units_with_budget(
             });
         }
         for &c in &batch_cols {
+            let j = col_index[&c];
             rhs.fill(0.0);
             rhs[row[&c]] = 1.0;
-            factored.solve_one_with(&mut rhs, &mut workspace)?;
+            if let Err(err) = factored.solve_column_with(&mut rhs, j, &mut workspace) {
+                // Verify all earlier unchecked columns first so the lowest
+                // failing logical column index is always reported.
+                for (k, &prev_c) in terminal[..j].iter().enumerate() {
+                    if !checked_cols[k] {
+                        rhs.fill(0.0);
+                        rhs[row[&prev_c]] = 1.0;
+                        factored.solve_column_with(&mut rhs, k, &mut workspace)?;
+                        checked_cols[k] = true;
+                    }
+                }
+                return Err(err.into());
+            }
+            checked_cols[j] = true;
             for &(local_idx, col_pos) in &by_col[&c] {
                 let active = &mut batch_active[local_idx];
                 let m = active.rows.len();
@@ -945,12 +1094,36 @@ fn solve_units_with_budget(
             let m = active.rows.len();
             // The unit's nodes joined: its conductance to the node is the sum
             // of the inverse of their potentials' block.
-            let r = 1.0 / joined_conductance(active.block, m)?;
-            for &unit_index in &u.unit_indices {
-                found[unit_index] = r;
+            match joined_conductance(active.block, m) {
+                Ok(g) => {
+                    let r = 1.0 / g;
+                    for &unit_index in &u.unit_indices {
+                        found[unit_index] = r;
+                    }
+                }
+                Err(Failure::Singular) => {
+                    // Defer dense singularity until all sparse columns have
+                    // been verified for `NotFinite`.
+                    deferred_singular = true;
+                    break;
+                }
+                Err(other) => return Err(other),
             }
         }
-        pos = end;
+        if deferred_singular {
+            break;
+        }
+    }
+    for (j, &c) in terminal.iter().enumerate() {
+        if !checked_cols[j] {
+            rhs.fill(0.0);
+            rhs[row[&c]] = 1.0;
+            factored.solve_column_with(&mut rhs, j, &mut workspace)?;
+            checked_cols[j] = true;
+        }
+    }
+    if deferred_singular {
+        return Err(Failure::Singular);
     }
     Ok(SolveUnitsStats {
         unique_units: unique_units.len(),
