@@ -1030,6 +1030,65 @@ public (it validates and normalizes, and its crate is the kernel's); a reader in
 the spec view's crate (a second reader of the format for the next tool to copy);
 the plots read in Python (the view is Rust).
 
+**A simulated series is an Arrow IPC file, which the crates `waveforms_write`
+and `waveforms_read` of ledare/sim/waveforms write and read, and which no other
+code of Ledare names an Arrow type of.** A plot is one file: a float64 column
+for each vector, or two of a complex plot, its real part and then its imaginary
+part, in the plot's order; never null, without compression or dictionaries; its
+messages and buffers aligned to 64 bytes. The schema's metadata holds
+`ledare.waveforms.plot`, the plot's name, and `ledare.waveforms.version`, `1`; a
+field's, `ledare.waveforms.name` and `ledare.waveforms.kind`, as ngspice wrote
+them, and, of a complex plot, `ledare.waveforms.part`, `real` or `imaginary`; a
+field's own name is the vector's, or `real(<name>)` and `imag(<name>)`, so that
+a name that a plot repeats repeats a field's. A record batch is a range of
+consecutive points, every one but the last of
+`max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
+complex vector's two among them, and the last of the rows left. The writer
+states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,
+which leave no compression and the library's handling of dictionaries, which no
+float64 column uses, so that no default of the library can move the bytes; the
+format fixes the rows, so that two writers write the same bytes, at a multiple
+of 8, so that no column's slice is padded; and `pinned_bytes_test` holds the
+bytes of two small files, so that an upgrade of arrow-rs or a change of the
+options that moves them is seen before it merges. The writer reads values in
+ngspice's layout, a batch's points at a time, turns them into columns and writes
+them, holding the batch that it reads and the batch that it writes
+(`memory_test`). The reader maps the file and requires what the writer writes,
+saying what is wrong where a file differs; before it decodes a batch, it checks
+that every message, body and buffer lies within the file, so that a file cut
+short is an error and not a fault, and at a multiple of 64 bytes, which
+arrow-rs's `with_require_alignment` doesn't check (it holds a buffer to its
+type's own 8 bytes, and refuses rather than copies); and it decodes the columns
+asked for alone, giving each as its batches' slices of the map. The reader is a
+crate apart from the writer, as `raw_plot` is from the kernel: the kernel is to
+link the writer, and then an edit of the reader reruns no simulation, and the
+kernel links no map and no decoder. The writer links `arrow-ipc`, `arrow-array`,
+`arrow-buffer`, `arrow-schema` and what they need, 25 crates, the reader
+`memmap2` besides, from a crate repository of their own, `@arrow_crates`, pinned
+exactly ("Rust crates come from crates.io through crate_universe, ..." in
+[PDKs and tools](pdks_and_tools.md)). `waveforms_test` holds both to the tests'
+own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
+every analysis, signed zeros, infinities and NaNs among their values, real and
+complex, and a vector saved twice. The figures behind the choices are the
+prototype's of the Arrow waveforms proposal (proposals/arrow_waveforms.md, "The
+prototype", on a plot of 810 vectors and 276,600 points): arrow-rs's mapped
+reading copies nothing and its validation reads no value; batches of 8 MiB hold
+the writer to about 20 MiB, where 64 MiB took about 130, and their metadata, 48
+bytes a column, to 0.48% of the file, where 1 MiB took 3.8%; a column is 215
+slices; and pyarrow, Arrow's C++ library, read the files bit for bit. Until the
+kernel writes them, nothing writes or reads these files, and no Ledare format is
+an Arrow file. *Rejected:* a file of Ledare's own, an index and raw columns
+(about a hundred lines, nothing in the kernel's closure, but no other tool reads
+it, where an agent or a person may want to); Parquet (its pages are encoded and
+compressed, so a reader decodes them into memory: a format for storage, not for
+mapping); compression (a compressed buffer is decoded into memory, and simulated
+doubles compress little: the prototype's plot by 5%); one table for every
+result, a row for each vector and a list of its values (a batch couldn't be a
+range of points, so the writer couldn't write a plot a part at a time); the
+library's default options (a default that changed would move the bytes unseen);
+the writer and the reader in one crate (the kernel would link the map and the
+decoder, and an edit of the reader would rerun every simulation).
+
 ## Running bench measurements in Bazel
 
 **Bench measurements declare solver work before checks run.** A test names each

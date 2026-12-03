@@ -1,0 +1,157 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Simulated plots as Arrow IPC files (decisions/netlists_and_simulation.md,
+# "A simulated series is an Arrow IPC file, ..."): a writer, which the solver's
+# kernel is to link, and a mapped reader apart from it, so that an edit of the
+# reader reruns no simulation, and the kernel links no map and no decoder. No
+# other code of Ledare names an Arrow type. Nothing uses them yet.
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# The writer: Arrow's writing crates alone, no reader, no map.
+rust_library(
+    name = "writer",
+    srcs = ["write.rs"],
+    crate_name = "waveforms_write",
+    edition = RUST_EDITION,
+    deps = [
+        "@arrow_crates//:arrow-array",
+        "@arrow_crates//:arrow-buffer",
+        "@arrow_crates//:arrow-ipc",
+        "@arrow_crates//:arrow-schema",
+    ],
+)
+
+# The mapped reader, with the writer's names of the format.
+rust_library(
+    name = "reader",
+    srcs = ["read.rs"],
+    crate_name = "waveforms_read",
+    edition = RUST_EDITION,
+    deps = [
+        ":writer",
+        "@arrow_crates//:arrow-array",
+        "@arrow_crates//:arrow-buffer",
+        "@arrow_crates//:arrow-ipc",
+        "@arrow_crates//:arrow-schema",
+        "@arrow_crates//:memmap2",
+    ],
+)
+
+# The batch rule and a complex plot's columns. 0.1 s.
+rust_test(
+    name = "writer_unit_test",
+    size = "small",
+    crate = ":writer",
+    edition = RUST_EDITION,
+)
+
+# The writer's properties, read back: its bytes, its batches, a plot so wide
+# that its batches are 8 rows, what it refuses. About 2 s, the wide plot's
+# file of 131,073 columns most of it.
+rust_test(
+    name = "write_test",
+    size = "small",
+    srcs = ["write_tests.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":reader",
+        ":writer",
+    ],
+)
+
+# The writer holds two batches, counted by an allocator of the test's own.
+# One thread, as the allocator counts the harness's too. 0.2 s.
+rust_test(
+    name = "memory_test",
+    size = "small",
+    srcs = ["memory_test.rs"],
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [":writer"],
+)
+
+# The reader's lookups and refusals, of files that arrow-rs writes otherwise
+# and of forged ones. 0.1 s.
+rust_test(
+    name = "read_test",
+    size = "small",
+    srcs = ["read_tests.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":reader",
+        ":writer",
+        "@arrow_crates//:arrow-array",
+        "@arrow_crates//:arrow-ipc",
+        "@arrow_crates//:arrow-schema",
+        "@arrow_crates//:flatbuffers",
+    ],
+)
+
+# The bytes of two small files, held to testdata/. 0.1 s.
+rust_test(
+    name = "pinned_bytes_test",
+    size = "small",
+    srcs = ["pinned_bytes_test.rs"],
+    compile_data = [
+        "testdata/ac.arrow",
+        "testdata/transient.arrow",
+    ],
+    edition = RUST_EDITION,
+    deps = [":writer"],
+)
+
+# Writes each plot of an ngspice raw file as an Arrow file, for
+# waveforms_test.
+rust_binary(
+    name = "waveforms_from_raw",
+    testonly = True,
+    srcs = ["from_raw.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":writer",
+        "//ledare/sim:raw_plot",
+    ],
+)
+
+# Prints what the reader reads of an Arrow file, for waveforms_test.
+rust_binary(
+    name = "waveforms_dump",
+    testonly = True,
+    srcs = ["dump.rs"],
+    edition = RUST_EDITION,
+    deps = [":reader"],
+)
+
+# The writer and the reader keep ngspice's own plots as the tests' own reader
+# of raw files (raw_testing.py) reads them, bit for bit. About 3 s, most of
+# it ngspice's.
+py_test(
+    name = "waveforms_test",
+    size = "small",
+    srcs = ["waveforms_test.py"],
+    data = [
+        ":waveforms_dump",
+        ":waveforms_from_raw",
+        "//third_party/ngspice",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:raw_testing",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

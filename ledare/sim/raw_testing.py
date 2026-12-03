@@ -17,7 +17,7 @@ that it holds, so that a fault of theirs isn't its own."""
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
@@ -29,18 +29,27 @@ _DOUBLE = struct.Struct("<d")
 class Plot:
     """One plot: its name, its variables' names in the file's order, the
     first the sweep, and each variable's values by its name, of a name that
-    two variables share the later's."""
+    two variables share the later's; whether it is complex; its variables'
+    kinds, `voltage`, as the header gives them; and its variables' values in
+    its order, each of a repeated name its own."""
 
     name: str
     variables: list[str]
     vectors: dict[str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]]
+    complex: bool = False
+    kinds: list[str] = field(default_factory=list)
+    in_order: list[npt.NDArray[np.float64] | npt.NDArray[np.complex128]] = field(
+        default_factory=list
+    )
 
 
-def _header(raw: bytes, start: int) -> tuple[dict[str, str], list[str], int]:
-    """The fields and the variables' names of the header that begins at
-    `start`, and where its data begins: after its line `Binary:`."""
+def _header(raw: bytes, start: int) -> tuple[dict[str, str], list[str], list[str], int]:
+    """The fields, the variables' names and their kinds of the header that
+    begins at `start`, and where its data begins: after its line
+    `Binary:`."""
     fields: dict[str, str] = {}
     names: list[str] = []
+    kinds: list[str] = []
     at = start
     in_variables = False
     while True:
@@ -48,10 +57,13 @@ def _header(raw: bytes, start: int) -> tuple[dict[str, str], list[str], int]:
         line = raw[at:end].decode("ascii")
         at = end + 1
         if line == "Binary:":
-            return fields, names, at
+            return fields, names, kinds, at
         if in_variables and line[:1] in ("\t", " "):
-            # "\t<index>\t<name>\t<kind>"
-            names.append(line.split()[1].lower())
+            # "\t<index>\t<name>\t<kind>", the kind maybe followed by
+            # "dims=1" or "grid=3"
+            words = line.split()
+            names.append(words[1].lower())
+            kinds.append(words[2] if len(words) > 2 else "")
             continue
         key, colon, value = line.partition(":")
         assert colon, f"a header's line {line!r} has no field"
@@ -64,7 +76,7 @@ def plots(raw: bytes) -> list[Plot]:
     found: list[Plot] = []
     at = 0
     while raw[at:].strip():
-        fields, names, at = _header(raw, at)
+        fields, names, kinds, at = _header(raw, at)
         assert len(names) == int(fields["No. Variables"]), fields
         points = int(fields["No. Points"])
         complex_ = "complex" in fields.get("Flags", "")
@@ -72,6 +84,7 @@ def plots(raw: bytes) -> list[Plot]:
         doubles = 2 if complex_ else 1
         stride = len(names) * doubles * _DOUBLE.size
         vectors: dict[str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]] = {}
+        in_order: list[npt.NDArray[np.float64] | npt.NDArray[np.complex128]] = []
         for k, name in enumerate(names):
             offsets = [
                 at + p * stride + k * doubles * _DOUBLE.size for p in range(points)
@@ -87,9 +100,13 @@ def plots(raw: bytes) -> list[Plot]:
                     dtype=np.float64,
                 )
                 vectors[name] = values
+                in_order.append(values)
             else:
                 vectors[name] = real
+                in_order.append(real)
         at += points * stride
         assert at <= len(raw), "a plot's data ends past its file"
-        found.append(Plot(fields.get("Plotname", ""), names, vectors))
+        found.append(
+            Plot(fields.get("Plotname", ""), names, vectors, complex_, kinds, in_order)
+        )
     return found
