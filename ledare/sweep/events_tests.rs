@@ -1,0 +1,552 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The reader of a sweep's build event file (events.rs), of event files
+//! written as Bazel 9.3.3 writes them (`--build_event_json_file`): each
+//! entry's report where it built; each failure in the report of each entry
+//! whose own events name it, a shared action's in each; the analysis
+//! failure, or the failed action, of a variant's own target as its error,
+//! once; another sweep's entries none of its; and a failed action's words
+//! from its stderr, or after Bazel's message in the console where its file
+//! is gone. The cases of events_test.py, which this crate replaced.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use sweep_rust_proto::ledare::{SweepEntry, SweepManifest, SweepOwnTarget};
+
+use crate::events::{Read, canonical, read};
+use crate::sweep_table_tests::Directory;
+
+const PACKAGE: &str = "//p";
+
+fn configuration() -> Value {
+    json!({"id": "c0ffee"})
+}
+
+/// A sweep `s` of variants `a`, `b` and `c`, each with a DRC and an LVS
+/// entry, `b` a spec check before layout too.
+fn manifest() -> SweepManifest {
+    let mut manifest = SweepManifest {
+        sweep: "@@//p:s".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        variants: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+        ..Default::default()
+    };
+    for (variant, checks) in [
+        ("a", &["drc", "lvs"][..]),
+        ("b", &["drc", "lvs", "schematic"][..]),
+        ("c", &["drc", "lvs"][..]),
+    ] {
+        for check in checks {
+            manifest.entries.push(SweepEntry {
+                label: format!("@@{PACKAGE}:s_{variant}_{check}_entry"),
+                variant: variant.to_owned(),
+                check: (*check).to_owned(),
+                ..Default::default()
+            });
+        }
+        for own in ["", "_gf180mcuD_parameters"] {
+            manifest.own.push(SweepOwnTarget {
+                label: format!("@@{PACKAGE}:s_{variant}{own}"),
+                variant: variant.to_owned(),
+                ..Default::default()
+            });
+        }
+    }
+    manifest
+}
+
+/// A path as Python's `Path.as_uri` writes it, of the plain paths of a
+/// test's temporary directory.
+pub fn uri(path: &Path) -> String {
+    format!("file://{}", path.display())
+}
+
+fn built(label: &str, named: &str) -> Value {
+    json!({
+        "id": {"targetCompleted": {"label": label, "configuration": configuration()}},
+        "completed": {
+            "success": true,
+            "outputGroup": [{"name": "default", "fileSets": [{"id": named}]}],
+        },
+    })
+}
+
+fn named(named: &str, files: &[PathBuf]) -> Value {
+    let files: Vec<Value> = files
+        .iter()
+        .map(|file| {
+            json!({
+                "name": file.file_name().unwrap().to_string_lossy(),
+                "uri": uri(file),
+            })
+        })
+        .collect();
+    json!({"id": {"namedSet": {"id": named}}, "namedSetOfFiles": {"files": files}})
+}
+
+fn failed(label: &str, actions: &[&str]) -> Value {
+    let children: Vec<Value> = actions
+        .iter()
+        .map(|action| {
+            json!({"actionCompleted": {
+                "primaryOutput": format!("bazel-out/k8-fastbuild/bin/p/{action}.binpb"),
+                "label": format!("{PACKAGE}:{action}"),
+                "configuration": configuration(),
+            }})
+        })
+        .collect();
+    json!({
+        "id": {"targetCompleted": {"label": label, "configuration": configuration()}},
+        "children": children,
+        "completed": {"failureDetail": {"message": "its action failed"}},
+    })
+}
+
+fn message(action: &str) -> String {
+    format!(
+        "bash failed: error executing Genrule command (from genrule rule target {PACKAGE}:{action}) \
+         /bin/bash -c 'exit 1'\n\nUse --sandbox_debug to see verbose messages from the sandbox and \
+         retain the sandbox build root for debugging"
+    )
+}
+
+fn action(action: &str, stderr: &Path) -> Value {
+    json!({
+        "id": {"actionCompleted": {
+            "primaryOutput": format!("bazel-out/k8-fastbuild/bin/p/{action}.binpb"),
+            "label": format!("{PACKAGE}:{action}"),
+            "configuration": configuration(),
+        }},
+        "action": {
+            "exitCode": 1,
+            "stderr": {"name": "stderr", "uri": uri(stderr)},
+            "label": format!("{PACKAGE}:{action}"),
+            "type": "Genrule",
+            "failureDetail": {"message": message(action)},
+        },
+    })
+}
+
+/// What Bazel's console printed of a failed action: where, its message,
+/// the action's stderr, and Bazel's next line.
+fn console(action: &str, said: &str) -> Value {
+    json!({
+        "id": {"progress": {"opaqueCount": 1}},
+        "progress": {"stderr": format!(
+            "\x1b[31m\x1b[1mERROR: \x1b[0m/w/p/BUILD.bazel:1:1: Executing genrule {PACKAGE}:{action} \
+             failed: (Exit 1): {}\n{said}\n\x1b[32mINFO: \x1b[0mElapsed time: 1.0s\n",
+            message(action)
+        )},
+    })
+}
+
+fn aborted(label: &str, causes: &[&str], configuration: Value, reason: &str) -> Value {
+    let mut event = json!({
+        "id": {"targetConfigured": {"label": label}},
+        "aborted": {"reason": reason},
+    });
+    if !causes.is_empty() {
+        event["children"] = Value::Array(
+            causes
+                .iter()
+                .map(|cause| json!({"configuredLabel": {"label": cause, "configuration": configuration}}))
+                .collect(),
+        );
+    }
+    event
+}
+
+fn analysis(label: &str, words: &str, configuration: Value) -> Value {
+    json!({
+        "id": {"configuredLabel": {"label": label, "configuration": configuration}},
+        "aborted": {
+            "reason": "ANALYSIS_FAILURE",
+            "description": format!(
+                "in broken rule {label}: \nTraceback (most recent call last):\n\tFile \
+                 \"/w/p/broken.bzl\", line 1\nError in fail: {words}"
+            ),
+        },
+    })
+}
+
+fn reading(directory: &Directory, written: &[Value]) -> Read {
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    read(&path, &manifest()).expect("the event file reads")
+}
+
+fn failures(pairs: &[((&str, &str), &str)]) -> BTreeMap<(String, String), String> {
+    pairs
+        .iter()
+        .map(|((variant, check), words)| {
+            (
+                ((*variant).to_owned(), (*check).to_owned()),
+                (*words).to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn report(variant: &str, check: &str, path: &Path) -> (String, String, PathBuf) {
+    (variant.to_owned(), check.to_owned(), path.to_path_buf())
+}
+
+#[test]
+fn each_failure_is_its_reports_or_its_variants() {
+    let directory = Directory::new();
+    let drc = directory.write("s_a_gf180mcuD_drc_report.binpb", b"");
+    let kept = directory.write("stderr-1", b"netgen stopped: an LVS action that fails\n");
+    let found = reading(
+        &directory,
+        &[
+            named(
+                "0",
+                &[drc.clone(), directory.path().join("s_a_drc_entry.sh")],
+            ),
+            built("//p:s_a_drc_entry", "0"),
+            // An aspect's events of an entry are none of its own.
+            json!({
+                "id": {"targetCompleted": {
+                    "label": "//p:s_a_lvs_entry",
+                    "aspect": "//t:ty.bzl%ty_aspect",
+                    "configuration": configuration(),
+                }},
+                "completed": {"success": true},
+            }),
+            action("lvs_fails", &kept),
+            failed("//p:s_a_lvs_entry", &["lvs_fails"]),
+            // A stage that `b`'s two reports share, whose label names no
+            // variant, and whose stderr's file the next command deleted.
+            console("stage", "ngspice stopped: a stage that they share"),
+            action("stage", &directory.path().join("stderr-gone")),
+            failed("//p:s_b_drc_entry", &["stage"]),
+            failed("//p:s_b_schematic_entry", &["stage"]),
+            // `b`'s LVS report's analysis fails, sent twice, once without
+            // the target that failed it.
+            analysis(
+                "//p:broken",
+                "an LVS report whose analysis fails",
+                configuration(),
+            ),
+            aborted(
+                "//p:s_b_lvs_entry",
+                &["//p:broken"],
+                configuration(),
+                "ANALYSIS_FAILURE",
+            ),
+            aborted(
+                "//p:s_b_lvs_entry",
+                &[],
+                configuration(),
+                "ANALYSIS_FAILURE",
+            ),
+            // `c`'s own target fails to analyse, which each of its reports
+            // names.
+            analysis("//p:s_c", "the variant's own target", configuration()),
+            aborted(
+                "//p:s_c_drc_entry",
+                &["//p:s_c"],
+                configuration(),
+                "ANALYSIS_FAILURE",
+            ),
+            aborted(
+                "//p:s_c_lvs_entry",
+                &["//p:s_c"],
+                configuration(),
+                "ANALYSIS_FAILURE",
+            ),
+            // Another sweep's entry, whose name has `s_`'s prefix.
+            failed("//p:s_other_bad_drc_entry", &["stage"]),
+        ],
+    );
+    assert_eq!(found.reports, vec![report("a", "drc", &drc)]);
+    assert_eq!(
+        found.failures,
+        failures(&[
+            (
+                ("a", "lvs"),
+                "//p:lvs_fails's Genrule failed:\nnetgen stopped: an LVS action that fails"
+            ),
+            (
+                ("b", "drc"),
+                "//p:stage's Genrule failed:\nngspice stopped: a stage that they share"
+            ),
+            (
+                ("b", "schematic"),
+                "//p:stage's Genrule failed:\nngspice stopped: a stage that they share"
+            ),
+            (
+                ("b", "lvs"),
+                "the analysis of //p:broken failed: Error in fail: an LVS report whose analysis fails"
+            ),
+        ])
+    );
+    assert_eq!(
+        found.errors,
+        BTreeMap::from([(
+            "c".to_owned(),
+            "the analysis of //p:s_c failed: Error in fail: the variant's own target".to_owned()
+        )])
+    );
+}
+
+#[test]
+fn an_own_targets_failed_action_is_the_variants() {
+    let directory = Directory::new();
+    let found = reading(
+        &directory,
+        &[
+            console("s_a_gf180mcuD_parameters", "an unexposed field"),
+            action("s_a_gf180mcuD_parameters", &directory.path().join("gone")),
+            failed("//p:s_a_drc_entry", &["s_a_gf180mcuD_parameters"]),
+            failed("//p:s_a_lvs_entry", &["s_a_gf180mcuD_parameters"]),
+        ],
+    );
+    assert_eq!(found.failures, BTreeMap::new());
+    assert_eq!(
+        found.errors,
+        BTreeMap::from([(
+            "a".to_owned(),
+            "//p:s_a_gf180mcuD_parameters's Genrule failed:\nan unexposed field".to_owned()
+        )])
+    );
+}
+
+/// A variant's own target that fails, as its requirements' merge, while a
+/// report of it builds, as its layout's, which reads its parameters and not
+/// that merge: each report that it kept is its failure, and the variant's
+/// other reports stand.
+#[test]
+fn an_own_targets_failure_where_a_report_built() {
+    let directory = Directory::new();
+    let drc = directory.write("s_a_gf180mcuD_drc_report.binpb", b"");
+    let found = reading(
+        &directory,
+        &[
+            named("0", std::slice::from_ref(&drc)),
+            built("//p:s_a_drc_entry", "0"),
+            console("s_a_gf180mcuD_parameters", "the merge stopped"),
+            action("s_a_gf180mcuD_parameters", &directory.path().join("gone")),
+            failed("//p:s_a_lvs_entry", &["s_a_gf180mcuD_parameters"]),
+        ],
+    );
+    assert_eq!(found.errors, BTreeMap::new());
+    assert_eq!(found.reports, vec![report("a", "drc", &drc)]);
+    assert_eq!(
+        found.failures,
+        failures(&[(
+            ("a", "lvs"),
+            "//p:s_a_gf180mcuD_parameters's Genrule failed:\nthe merge stopped"
+        )])
+    );
+}
+
+/// Each abort's words by its event's kind, label and configuration, as a
+/// target's two configurations fail apart.
+#[test]
+fn two_configurations_of_one_label() {
+    let directory = Directory::new();
+    let (one, two) = (json!({"id": "one"}), json!({"id": "two"}));
+    let found = reading(
+        &directory,
+        &[
+            analysis("//p:stage", "the first stage's", one.clone()),
+            analysis("//p:stage", "the second stage's", two.clone()),
+            aborted("//p:s_a_drc_entry", &["//p:stage"], one, "ANALYSIS_FAILURE"),
+            aborted("//p:s_a_lvs_entry", &["//p:stage"], two, "ANALYSIS_FAILURE"),
+        ],
+    );
+    assert_eq!(
+        found.failures,
+        failures(&[
+            (
+                ("a", "drc"),
+                "the analysis of //p:stage failed: Error in fail: the first stage's"
+            ),
+            (
+                ("a", "lvs"),
+                "the analysis of //p:stage failed: Error in fail: the second stage's"
+            ),
+        ])
+    );
+}
+
+/// Two configurations of one action that fail with one message, which the
+/// console prints twice, each with its own words, after the next command
+/// deleted their stderr's files: neither is given the other's words, but
+/// each the message.
+#[test]
+fn two_configurations_of_one_action_whose_stderr_is_gone() {
+    let directory = Directory::new();
+    let mut written = vec![
+        console("stage", "ngspice stopped: fastbuild's"),
+        console("stage", "ngspice stopped: opt's"),
+    ];
+    for (id, check) in [("one", "drc"), ("two", "lvs")] {
+        let mut completed = action("stage", &directory.path().join(format!("gone-{id}")));
+        completed["id"]["actionCompleted"]["configuration"] = json!({"id": id});
+        let mut entry = failed(&format!("//p:s_a_{check}_entry"), &["stage"]);
+        entry["children"][0]["actionCompleted"]["configuration"] = json!({"id": id});
+        written.extend([completed, entry]);
+    }
+    let found = reading(&directory, &written);
+    let first = message("stage");
+    let words = format!(
+        "//p:stage's Genrule failed:\n{}",
+        first.lines().next().unwrap()
+    );
+    assert_eq!(
+        found.failures,
+        failures(&[(("a", "drc"), &words), (("a", "lvs"), &words)])
+    );
+}
+
+/// An entry that built whose event names no default outputs: its report's
+/// absence is said, not lost.
+#[test]
+fn a_built_entry_that_names_no_default_outputs() {
+    let directory = Directory::new();
+    let found = reading(
+        &directory,
+        &[json!({
+            "id": {"targetCompleted": {"label": "//p:s_a_drc_entry", "configuration": configuration()}},
+            "completed": {"success": true},
+        })],
+    );
+    assert_eq!(found.reports, vec![]);
+    assert_eq!(
+        found.failures,
+        failures(&[(
+            ("a", "drc"),
+            "//p:s_a_drc_entry built, but the reader can't read it: the event file names no report of it"
+        )])
+    );
+}
+
+/// An entry that built whose report the event file names at a remote
+/// cache's URI, or at a path that is gone: that report's failure, saying
+/// what to do, never a report missing without a word.
+#[test]
+fn a_report_that_cant_be_read() {
+    let directory = Directory::new();
+    let remote = json!({
+        "id": {"namedSet": {"id": "0"}},
+        "namedSetOfFiles": {"files": [{
+            "name": "s_a_gf180mcuD_drc_report.binpb",
+            "uri": "bytestream://cache/blobs/0a1b/12",
+        }]},
+    });
+    let found = reading(
+        &directory,
+        &[
+            remote,
+            built("//p:s_a_drc_entry", "0"),
+            named("1", &[directory.path().join("gone_lvs_report.binpb")]),
+            built("//p:s_a_lvs_entry", "1"),
+        ],
+    );
+    assert_eq!(found.reports, vec![]);
+    assert_eq!(found.errors, BTreeMap::new());
+    let drc = &found.failures[&("a".to_owned(), "drc".to_owned())];
+    assert!(
+        drc.contains("--nobuild_event_json_file_path_conversion"),
+        "{drc}"
+    );
+    assert!(
+        drc.starts_with(
+            "//p:s_a_drc_entry built, but the reader can't read it: the event file names its report \
+             s_a_gf180mcuD_drc_report.binpb at bytestream://cache/blobs/0a1b/12"
+        ),
+        "{drc}"
+    );
+    assert!(found.failures[&("a".to_owned(), "lvs".to_owned())].contains("is no longer at"));
+}
+
+/// An abort that is no failure of analysis, as `SKIPPED`, is the entry's
+/// status, which a report that it built overrides.
+#[test]
+fn bazels_reason_for_stopping_an_entry() {
+    let directory = Directory::new();
+    let drc = directory.write("s_a_gf180mcuD_drc_report.binpb", b"");
+    let found = reading(
+        &directory,
+        &[
+            aborted("//p:s_a_drc_entry", &[], configuration(), "SKIPPED"),
+            named("0", std::slice::from_ref(&drc)),
+            built("//p:s_a_drc_entry", "0"),
+            aborted("//p:s_a_lvs_entry", &[], configuration(), "SKIPPED"),
+        ],
+    );
+    assert_eq!(found.reports, vec![report("a", "drc", &drc)]);
+    assert_eq!(
+        found.failures,
+        failures(&[(("a", "lvs"), "Bazel stopped it (SKIPPED)")])
+    );
+}
+
+#[test]
+fn an_abort_that_names_no_target() {
+    let directory = Directory::new();
+    let found = reading(
+        &directory,
+        &[aborted(
+            "//p:s_a_drc_entry",
+            &[],
+            configuration(),
+            "ANALYSIS_FAILURE",
+        )],
+    );
+    assert_eq!(
+        found.failures,
+        failures(&[(("a", "drc"), "the analysis of its target failed: ")])
+    );
+}
+
+#[test]
+fn canonical_labels() {
+    assert_eq!(canonical("@@//p:s"), "//p:s");
+    assert_eq!(canonical("@@other+//p:s"), "@@other+//p:s");
+}
+
+/// A report whose name holds a `;`, which Bazel writes in its URI as it is
+/// and Python's `urlparse` keeps in a `file` URI's path, and one whose
+/// name's space the URI escapes, which `unquote` decodes.
+#[test]
+fn a_reports_name_as_its_uri_writes_it() {
+    let directory = Directory::new();
+    let drc = directory.write("report;variant.binpb", b"");
+    let lvs = directory.write("s_a lvs.binpb", b"");
+    let files = json!({
+        "id": {"namedSet": {"id": "0"}},
+        "namedSetOfFiles": {"files": [
+            {"name": "report;variant.binpb", "uri": uri(&drc)},
+        ]},
+    });
+    let escaped = json!({
+        "id": {"namedSet": {"id": "1"}},
+        "namedSetOfFiles": {"files": [{
+            "name": "s_a lvs.binpb",
+            "uri": format!("file://{}/s_a%20lvs.binpb", directory.path().display()),
+        }]},
+    });
+    let found = reading(
+        &directory,
+        &[
+            files,
+            built("//p:s_a_drc_entry", "0"),
+            escaped,
+            built("//p:s_a_lvs_entry", "1"),
+        ],
+    );
+    assert_eq!(found.failures, BTreeMap::new());
+    assert_eq!(
+        found.reports,
+        vec![report("a", "drc", &drc), report("a", "lvs", &lvs)]
+    );
+}

@@ -469,6 +469,20 @@ py_proto_library(
     deps = [":reports_proto"],
 )
 
+# Its Rust, of no message of its own, which the crates of the files that
+# import it name (a sweep's record, ledare/sweep).
+buffa_rust_library(
+    name = "reports_rust_proto",
+    proto = ":reports_proto",
+    deps = [
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "//ledare/signoff/matching:matching_report_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+    ],
+)
+
 # The units of a cell's PDK resistors and MIM capacitors, each of a device,
 # for the checks of matching.
 py_library(

@@ -694,9 +694,11 @@ reports are top-level outputs, which Bazel downloads by default
 (`--remote_download_outputs=toplevel`). The reader names a report that it can't
 read, in its column, never leaving it out without a word.
 
-The table has the sweep file's columns, its legends and its lists, and the
-record is a `ledare.SweepReport`, which `//ledare/spec:datasheet` renders, as
-the binary's are, but for its variants' `parameters`, which are each variant's
+The table has the sweep file's columns, its legends and its lists, which one
+program, in Rust, writes for `<name>_all` and the reader alike, the bytes that
+the binary writes of the same reports, and the record is a `ledare.SweepReport`,
+which `//ledare/spec:datasheet` renders, as the binary's are, but for its
+variants' `parameters`, which are each variant's
 `<name>_<variant>_<pdk>_parameters` target. A check whose report failed to build
 shows `error` in its column, and its words are in the record: in its report's
 `error`, an LVS report's `result` (its column `FAIL`), the sign-off report's
@@ -757,11 +759,14 @@ variant may name another sweep's as a child, and no variant may be of a sweep's,
 which the build refuses, naming the sweep; a child variant that a sweep made is
 placed by that sweep's own variants alone, never by another sweep's, though it
 be of the same name in another package. A variant's name may not give one of the
-sweep's targets the name of another, as `x_facts` beside `x` would, whose
-`<name>_x_facts` it declares, which the sweep refuses when its BUILD file loads.
-Its tests are tagged `manual`, so that `bazel test //...` runs none of them;
-each runs by its label. To keep a variant, declare it with `ledare_variant` (see
-"Variants" in [writing_a_block.md](writing_a_block.md#variants)), or adopt it
+sweep's targets, or one of the files that they name as outputs, the name of
+another, as `x_facts` beside `x` would, whose `<name>_x_facts` it declares, or
+`x_gf180mcuD_parameters.binpb` beside `x`, whose parameters' file
+`<name>_x_gf180mcuD_parameters.binpb` is, which the sweep refuses when its BUILD
+file loads. Its tests are tagged `manual`, so that `bazel test //...` runs none
+of them; each runs by its label. To keep a variant, declare it with
+`ledare_variant` (see "Variants" in
+[writing_a_block.md](writing_a_block.md#variants)), or adopt it
 ([Adopting a variant](#adopting-a-variant)).
 
 A sweep of Bazel targets does what the binary does: `tests` selects tests, and

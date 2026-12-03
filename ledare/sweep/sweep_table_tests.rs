@@ -1,0 +1,842 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The table program of a sweep of Bazel targets (sweep_table.rs), of
+//! reports of its own: its record holds each report, and each check that
+//! failed to build in its report's field for why, or in `check_errors` for
+//! a report without one, DRC's and the layout's, so that the table shows
+//! `error` in that column alone and lists the words under it, the variant's
+//! other columns standing; the variant's own failure is its error; and the
+//! block's figures for its devices' transients are read from its
+//! extraction's file. The cases of sweep_table_test.py, which this crate
+//! replaced, and the record's maps, which the text writer writes as
+//! Python's protobuf does.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use buffa::Message;
+use drc_report_rust_proto::ledare::DrcReport;
+use exceptions_rust_proto::ledare::{ExtractedTransientFigure, TransientFigures};
+use lvs_report_rust_proto::ledare::LvsReport;
+use serde_json::{Value, json};
+use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
+use sweep_rust_proto::ledare::{SweepEntry, SweepManifest, SweepReport, VariantReport};
+
+use crate::events_tests::uri;
+use crate::record::{self, Holder};
+use crate::render::{self, Counting, PoolCheck, UNBUILT};
+use crate::{figures_of, own_runfile, parse, run};
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// A test's directory of its own files, removed when dropped.
+pub struct Directory(PathBuf);
+
+impl Directory {
+    pub fn new() -> Directory {
+        let base = std::env::var_os("TEST_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let path = base.join(format!(
+            "sweep_table_{}_{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&path).expect("a test's directory");
+        Directory(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn write(&self, name: &str, data: &[u8]) -> PathBuf {
+        let path = self.0.join(name);
+        std::fs::write(&path, data).expect("a test's file");
+        path
+    }
+}
+
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn pool() -> Vec<PoolCheck> {
+    vec![PoolCheck::parse("voltages|ledare.signoff.voltages.voltages_program|").unwrap()]
+}
+
+fn counting() -> Counting {
+    Counting {
+        reading: own_runfile(crate::READING).expect("the tests' program"),
+        answers: own_runfile(crate::ANSWERS).expect("the answers' program"),
+        figures: Vec::new(),
+    }
+}
+
+fn table(record: &SweepReport, layout: bool) -> String {
+    render::table(record, &pool(), &counting(), layout).expect("the table renders")
+}
+
+type Reports = Vec<(String, String, PathBuf)>;
+
+/// A variant's spec report before layout, its DRC and its LVS.
+fn reports(directory: &Directory, variant: &str) -> Reports {
+    let spec = SpecReport {
+        block: format!("//p:s_{variant}"),
+        pdk: "gf180mcuD".to_owned(),
+        expectations: vec![ExpectationSummary {
+            test: "test_delay".to_owned(),
+            label: "delay".to_owned(),
+            passed: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let drc = DrcReport {
+        cell: "c".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        ..Default::default()
+    };
+    let lvs = LvsReport {
+        cell: "c".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        netlists_match: true,
+        properties_match: true,
+        ..Default::default()
+    };
+    vec![
+        (
+            variant.to_owned(),
+            "schematic".to_owned(),
+            directory.write(
+                &format!("{variant}_report_0.txtpb"),
+                reports::text_format::spec_report(&spec).as_bytes(),
+            ),
+        ),
+        (
+            variant.to_owned(),
+            "drc".to_owned(),
+            directory.write(&format!("{variant}_drc.binpb"), &drc.encode_to_vec()),
+        ),
+        (
+            variant.to_owned(),
+            "lvs".to_owned(),
+            directory.write(&format!("{variant}_lvs.binpb"), &lvs.encode_to_vec()),
+        ),
+    ]
+}
+
+fn without(reports: Reports, check: &str) -> Reports {
+    reports
+        .into_iter()
+        .filter(|found| found.1 != check)
+        .collect()
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+fn failures(pairs: &[((&str, &str), &str)]) -> BTreeMap<(String, String), String> {
+    pairs
+        .iter()
+        .map(|((variant, check), words)| {
+            (
+                ((*variant).to_owned(), (*check).to_owned()),
+                (*words).to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn assembled(
+    variants: &[&str],
+    reports: &Reports,
+    failures: &BTreeMap<(String, String), String>,
+    errors: &BTreeMap<String, String>,
+) -> SweepReport {
+    record::assemble(
+        "//b:block",
+        "gf180mcuD",
+        &names(variants),
+        reports,
+        failures,
+        errors,
+        &[],
+        &[],
+    )
+    .expect("the record assembles")
+}
+
+fn split(line: &str) -> Vec<&str> {
+    line.split_whitespace().collect()
+}
+
+fn variant<'a>(record: &'a SweepReport, name: &str) -> &'a VariantReport {
+    record
+        .variants
+        .iter()
+        .find(|variant| variant.name == name)
+        .expect("the variant")
+}
+
+#[test]
+fn each_failure_in_its_own_column() {
+    let directory = Directory::new();
+    let mut found = reports(&directory, "ok");
+    found.extend(without(reports(&directory, "drc"), "drc"));
+    found.extend(without(reports(&directory, "lvs"), "lvs"));
+    found.extend(reports(&directory, "sized"));
+    found.extend(reports(&directory, "volts"));
+    let record = assembled(
+        &["ok", "drc", "lvs", "sized", "volts", "lost"],
+        &found,
+        &failures(&[
+            (("drc", "drc"), "//p:drc's DrcCheck failed:\nmagic stopped"),
+            (("lvs", "lvs"), "//p:lvs's Lvs failed:\nnetgen stopped"),
+            (
+                ("sized", "layout"),
+                "//p:layout's Layout failed:\ndraw stopped",
+            ),
+            (
+                ("volts", "voltages"),
+                "//p:volts's Voltages failed:\nreadings lost",
+            ),
+            (
+                ("volts", "signoff"),
+                "//p:signoff's Signoff failed:\nmeasure stopped",
+            ),
+            (
+                ("ok", "extracted"),
+                "//p:stage's Simulate failed:\nngspice stopped",
+            ),
+        ]),
+        &BTreeMap::from([(
+            "lost".to_owned(),
+            "the analysis of //p:s_lost failed: an own target".to_owned(),
+        )]),
+    );
+    let order: Vec<&str> = record
+        .variants
+        .iter()
+        .map(|found| found.name.as_str())
+        .collect();
+    assert_eq!(order, ["ok", "drc", "lvs", "sized", "volts", "lost"]);
+    assert_eq!(record.block, "//b:block");
+
+    // DRC's report has no field for why: the record's `check_errors`, and
+    // no DRC report.
+    let drc = variant(&record, "drc");
+    assert_eq!(
+        drc.check_errors,
+        BTreeMap::from([(
+            "drc".to_owned(),
+            "//p:drc's DrcCheck failed:\nmagic stopped".to_owned()
+        )])
+    );
+    assert!(!drc.drc.is_set());
+    assert!(drc.lvs.netlists_match);
+
+    // LVS's report holds it in its `result`, which fails its column.
+    let lvs = variant(&record, "lvs");
+    assert_eq!(lvs.lvs.result, "//p:lvs's Lvs failed:\nnetgen stopped");
+    assert_eq!(lvs.lvs.pdk, "gf180mcuD");
+    assert!(!lvs.lvs.netlists_match);
+    assert!(lvs.check_errors.is_empty());
+
+    // The layout's, which gives the size, is a check error too.
+    assert_eq!(
+        variant(&record, "sized").check_errors,
+        BTreeMap::from([(
+            "layout".to_owned(),
+            "//p:layout's Layout failed:\ndraw stopped".to_owned()
+        )])
+    );
+
+    // A pool check's report and the sign-off report hold theirs.
+    let volts = variant(&record, "volts");
+    assert_eq!(
+        volts.voltages.error,
+        "//p:volts's Voltages failed:\nreadings lost"
+    );
+    let reasons: Vec<&str> = volts
+        .signoff
+        .errors
+        .iter()
+        .map(|error| error.reason.as_str())
+        .collect();
+    assert_eq!(reasons, ["//p:signoff's Signoff failed:\nmeasure stopped"]);
+
+    // A spec report's is a test error of none of its tests.
+    let ok = variant(&record, "ok");
+    assert_eq!(ok.extracted.errors.len(), 1);
+    assert_eq!(ok.extracted.errors[0].test, UNBUILT);
+    assert_eq!(
+        ok.extracted.errors[0].message,
+        "//p:stage's Simulate failed:\nngspice stopped"
+    );
+    assert_eq!(
+        variant(&record, "lost").error,
+        "the analysis of //p:s_lost failed: an own target"
+    );
+
+    let text = table(&record, true);
+    let rows: BTreeMap<&str, Vec<&str>> = text
+        .lines()
+        .skip(1)
+        .take(6)
+        .map(|line| (split(line)[0], split(line)))
+        .collect();
+    // variant, size, DRC, LVS, sym, match, em, signoff, volts, delay
+    assert_eq!(rows["ok"][1..9], ["-", "0", "ok", "-", "-", "-", "-", "-"]);
+    // Its spec check after layout failed to build: its half of each
+    // measurement's cell.
+    assert_eq!(rows["ok"][9..], ["0", "/", "error"]);
+    assert_eq!(rows["drc"][1..4], ["-", "error", "ok"]);
+    assert_eq!(rows["lvs"][1..4], ["-", "0", "FAIL"]);
+    assert_eq!(rows["sized"][1..4], ["error", "0", "ok"]);
+    assert_eq!(rows["volts"][7..9], ["error", "error"]);
+    assert_eq!(rows["lost"][1..3], ["error:", "the"]);
+    assert!(
+        text.contains("  ok, post-layout: (its build): ngspice stopped"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Check errors:\n  drc, DRC: magic stopped\n  sized, size µm: draw stopped"),
+        "{text}"
+    );
+}
+
+/// A spec report that failed to build shows `error` in each of its
+/// measurements' cells, beside a variant that measured them; and where no
+/// variant's spec check built, which leaves no measurement's column, a
+/// `spec` column says so, before layout and after it.
+#[test]
+fn a_spec_check_that_failed_to_build() {
+    let directory = Directory::new();
+    let mut found = reports(&directory, "measured");
+    found.extend(without(reports(&directory, "unbuilt"), "schematic"));
+    let record = assembled(
+        &["measured", "unbuilt"],
+        &found,
+        &failures(&[(
+            ("unbuilt", "schematic"),
+            "//p:stage's Simulate failed:\nngspice stopped",
+        )]),
+        &BTreeMap::new(),
+    );
+    let text = table(&record, true);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(split(lines[0]).last(), Some(&"delay"));
+    assert!(!split(lines[0]).contains(&"spec"));
+    assert_eq!(split(lines[1]).last(), Some(&"0"));
+    assert_eq!(split(lines[2]).last(), Some(&"error"));
+
+    let record = assembled(
+        &["unbuilt"],
+        &without(reports(&directory, "unbuilt"), "schematic"),
+        &failures(&[
+            (
+                ("unbuilt", "schematic"),
+                "//p:stage's Simulate failed:\nngspice stopped",
+            ),
+            (
+                ("unbuilt", "extracted"),
+                "//p:after's Simulate failed:\nngspice stopped",
+            ),
+        ]),
+        &BTreeMap::new(),
+    );
+    let text = table(&record, true);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(split(lines[0]).last(), Some(&"spec"));
+    let row = split(lines[1]);
+    assert_eq!(row[row.len() - 3..], ["error", "/", "error"]);
+}
+
+#[test]
+fn a_record_without_check_errors_lists_none() {
+    let directory = Directory::new();
+    let record = assembled(
+        &["ok"],
+        &reports(&directory, "ok"),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+    );
+    assert!(!table(&record, true).contains("Check errors:"));
+}
+
+#[test]
+fn the_blocks_figures_for_its_transients() {
+    let directory = Directory::new();
+    let path = directory.write(
+        "transient_figures.binpb",
+        &TransientFigures {
+            figures: vec![ExtractedTransientFigure {
+                device_class: "core".to_owned(),
+                peak: 1.2,
+                duty: 0.1,
+                why: "a logic block's".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    let figures = figures_of(Some(&path)).unwrap();
+    assert_eq!(figures.figures.len(), 1);
+    let core = &figures.figures[0];
+    assert_eq!(
+        (
+            core.device_class.as_str(),
+            core.peak,
+            core.duty,
+            core.why.as_str()
+        ),
+        ("core", 1.2, 0.1, "a logic block's")
+    );
+    assert!(figures_of(None).unwrap().figures.is_empty());
+}
+
+fn arguments(found: &[String]) -> crate::Arguments {
+    parse(found).expect("the arguments parse")
+}
+
+/// What `<name>_all`'s action runs: its record and its table of the
+/// reports that it is given, in the sweep's order of its variants.
+#[test]
+fn its_action() {
+    let directory = Directory::new();
+    let table = directory.path().join("all.txt");
+    let record = directory.path().join("all.txtpb");
+    let mut found = vec![
+        "--block=//b:block".to_owned(),
+        "--pdk=gf180mcuD".to_owned(),
+        "--variant=second".to_owned(),
+        "--variant=first".to_owned(),
+        format!("--table={}", table.display()),
+        format!("--record={}", record.display()),
+    ];
+    for (variant, check, path) in reports(&directory, "first")
+        .into_iter()
+        .chain(reports(&directory, "second"))
+    {
+        found.push(format!("--report={variant}|{check}|{}", path.display()));
+    }
+    run(&arguments(&found), &mut Vec::new()).expect("it runs");
+    let written: SweepReport = record::parsed(
+        "ledare.SweepReport",
+        &std::fs::read_to_string(&record).unwrap(),
+        "record",
+    )
+    .unwrap();
+    let order: Vec<&str> = written
+        .variants
+        .iter()
+        .map(|found| found.name.as_str())
+        .collect();
+    assert_eq!(order, ["second", "first"]);
+    assert_eq!(written.variants[0].schematic.block, "//p:s_second");
+    assert!(
+        std::fs::read_to_string(&table)
+            .unwrap()
+            .starts_with("variant  size µm  DRC  LVS")
+    );
+}
+
+/// Of a sweep that draws no layout (`--no-layout`): no column of a layout's
+/// checks, `signoff` and `volts` beside the measurements, each of which is
+/// the schematic's alone; a check of the circuit that failed to build in
+/// its own column, as of a sweep that draws one.
+#[test]
+fn a_sweep_without_layout() {
+    let directory = Directory::new();
+    let table = directory.path().join("none.txt");
+    let mut found: Reports = reports(&directory, "base")
+        .into_iter()
+        .filter(|found| found.1 == "schematic")
+        .collect();
+    found.push((
+        "base".to_owned(),
+        "signoff".to_owned(),
+        directory.write("base_signoff.binpb", b""),
+    ));
+    let mut given = vec![
+        "--block=//b:block".to_owned(),
+        "--pdk=gf180mcuD".to_owned(),
+        "--no-layout".to_owned(),
+        "--pool-check=voltages|ledare.signoff.voltages.voltages_program|".to_owned(),
+        "--variant=base".to_owned(),
+        "--variant=failed".to_owned(),
+        format!("--table={}", table.display()),
+    ];
+    given.extend(
+        found
+            .iter()
+            .map(|(variant, check, path)| format!("--report={variant}|{check}|{}", path.display())),
+    );
+    run(&arguments(&given), &mut Vec::new()).expect("it runs");
+    let text = std::fs::read_to_string(&table).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(split(lines[0]), ["variant", "signoff", "volts", "delay"]);
+    assert_eq!(split(lines[1]), ["base", "-", "-", "0"]);
+    assert!(text.contains("conditions: schematic, as no layout is drawn;"));
+
+    let record = assembled(
+        &["base"],
+        &found,
+        &failures(&[(
+            ("base", "voltages"),
+            "//p:volts's Voltages failed:\nreadings lost",
+        )]),
+        &BTreeMap::new(),
+    );
+    let text = self::table(&record, false);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(split(lines[1]), ["base", "-", "error", "0"]);
+}
+
+/// The reader of a sweep with an exceptions file of its own, whose
+/// extraction failed, as an estimate that no PDK has fails it: it reads the
+/// sweep's estimates by the build's events, as a report, not from its
+/// runfiles, so that it runs, renders every check that built, and says why
+/// the estimates didn't build.
+#[test]
+fn the_reader_renders_the_others_where_the_estimates_failed() {
+    let directory = Directory::new();
+    let mut manifest = SweepManifest {
+        sweep: "@@//p:s".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        variants: vec!["a".to_owned()],
+        ..Default::default()
+    };
+    for (variant, check) in [("a", "drc"), ("a", "lvs"), ("", "estimates")] {
+        let entry = if variant.is_empty() {
+            format!("s_{check}_entry")
+        } else {
+            format!("s_{variant}_{check}_entry")
+        };
+        manifest.entries.push(SweepEntry {
+            label: format!("@@//p:{entry}"),
+            variant: variant.to_owned(),
+            check: check.to_owned(),
+            ..Default::default()
+        });
+    }
+    let manifest_path = directory.write(
+        "s_manifest.txtpb",
+        record::text("ledare.SweepManifest", &manifest).as_bytes(),
+    );
+    let paths: BTreeMap<String, PathBuf> = reports(&directory, "a")
+        .into_iter()
+        .map(|(_, check, path)| (check, path))
+        .collect();
+    let configuration = json!({"id": "c0ffee"});
+    let named = |id: &str, path: &Path| {
+        json!({
+            "id": {"namedSet": {"id": id}},
+            "namedSetOfFiles": {"files": [{
+                "name": path.file_name().unwrap().to_string_lossy(),
+                "uri": uri(path),
+            }]},
+        })
+    };
+    let output = "bazel-out/k8-fastbuild/bin/p/s_exceptions_extract/electromigration_opt_out.binpb";
+    let mut written: Vec<Value> = vec![named("0", &paths["drc"]), named("1", &paths["lvs"])];
+    for (check, id) in [("drc", "0"), ("lvs", "1")] {
+        written.push(json!({
+            "id": {"targetCompleted": {
+                "label": format!("//p:s_a_{check}_entry"),
+                "configuration": configuration,
+            }},
+            "completed": {
+                "success": true,
+                "outputGroup": [{"name": "default", "fileSets": [{"id": id}]}],
+            },
+        }));
+    }
+    written.push(json!({
+        "id": {"actionCompleted": {
+            "primaryOutput": output,
+            "label": "//p:s_exceptions_extract",
+            "configuration": configuration,
+        }},
+        "action": {
+            "exitCode": 1,
+            "label": "//p:s_exceptions_extract",
+            "type": "LedareExceptions",
+            "failureDetail": {"message": "s_exceptions.txtpb:9: estimate_decline: no estimate \
+                'estimated_nothing' on gf180mcuD"},
+        },
+    }));
+    written.push(json!({
+        "id": {"targetCompleted": {"label": "//p:s_estimates_entry", "configuration": configuration}},
+        "children": [{"actionCompleted": {
+            "primaryOutput": output,
+            "label": "//p:s_exceptions_extract",
+            "configuration": configuration,
+        }}],
+        "completed": {"failureDetail": {"message": "its action failed"}},
+    }));
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let events = directory.write("events.json", lines.as_bytes());
+    let table = directory.path().join("s.txt");
+    let record_path = directory.path().join("s.txtpb");
+    let mut printed = Vec::new();
+    run(
+        &arguments(&[
+            "--block=//b:block".to_owned(),
+            "--pdk=gf180mcuD".to_owned(),
+            format!("--events={}", events.display()),
+            format!("--manifest={}", manifest_path.display()),
+            format!("--table={}", table.display()),
+            format!("--record={}", record_path.display()),
+        ]),
+        &mut printed,
+    )
+    .expect("it runs");
+    let found: SweepReport = record::parsed(
+        "ledare.SweepReport",
+        &std::fs::read_to_string(&record_path).unwrap(),
+        "record",
+    )
+    .unwrap();
+    assert_eq!(found.variants.len(), 1);
+    let only = &found.variants[0];
+    assert_eq!(only.name, "a");
+    assert_eq!(only.error, "");
+    assert!(only.drc.is_set());
+    assert!(only.lvs.netlists_match);
+    assert!(found.declined_estimates.is_empty());
+    assert!(
+        found
+            .estimates_error
+            .contains("no estimate 'estimated_nothing' on gf180mcuD")
+    );
+    let text = std::fs::read_to_string(&table).unwrap();
+    assert!(text.starts_with("variant  size µm  DRC  LVS"));
+    assert!(text.contains("\na        -        0    ok"), "{text}");
+    assert!(text.contains(
+        "Estimates: the sweep's own declines and overrides of Ledare's estimates failed to build, \
+         so the legend can't say which are the sweep's:\n  s_exceptions.txtpb:9: estimate_decline: \
+         no estimate 'estimated_nothing' on gf180mcuD\n"
+    ));
+    // The reader prints the table it writes.
+    assert_eq!(String::from_utf8(printed).unwrap(), text);
+}
+
+/// The record's maps, a variant's child variants and check errors and the
+/// sweep's overrides, in the text format as Python's protobuf writes them:
+/// each entry a message of its key and its value, in the keys' order.
+#[test]
+fn the_records_maps() {
+    let mut variant = VariantReport {
+        name: "a".to_owned(),
+        ..Default::default()
+    };
+    variant
+        .children
+        .insert("stage".to_owned(), "//p:s_a_child_stage-".to_owned());
+    variant
+        .children
+        .insert("load".to_owned(), "//p:s_a_child_load-".to_owned());
+    variant
+        .check_errors
+        .insert("drc".to_owned(), "magic stopped".to_owned());
+    let mut report = SweepReport {
+        block: "//b:block".to_owned(),
+        variants: vec![variant],
+        ..Default::default()
+    };
+    report
+        .estimate_overrides
+        .insert("estimated_well".to_owned(), 0.25);
+    assert_eq!(
+        record::text("ledare.SweepReport", &report),
+        "block: \"//b:block\"\nvariants {\n  name: \"a\"\n  check_errors {\n    key: \"drc\"\n    \
+         value: \"magic stopped\"\n  }\n  children {\n    key: \"load\"\n    value: \
+         \"//p:s_a_child_load-\"\n  }\n  children {\n    key: \"stage\"\n    value: \
+         \"//p:s_a_child_stage-\"\n  }\n}\nestimate_overrides {\n  key: \"estimated_well\"\n  \
+         value: 0.25\n}\n"
+    );
+}
+
+/// Each check's holder of why its report failed to build, as
+/// sweep_table.py's `_holder` found it by the report's descriptor: its
+/// `error` string, an LVS report's `result`, its repeated `errors`, else
+/// none, of every report field of the record.
+#[test]
+fn each_checks_holder_is_its_descriptors() {
+    use buffa_descriptor::{FieldKind, ScalarType, SingularKind};
+    let pool = &*record::POOL;
+    let variant = pool.message_by_name("ledare.VariantReport").unwrap();
+    let mut checked = 0;
+    for field in variant.fields() {
+        let FieldKind::Singular(SingularKind::Message(index)) = field.kind() else {
+            continue;
+        };
+        let report = pool.message(index);
+        let named = |name: &str| report.field_by_name(name).map(|found| found.kind());
+        let expected = if named("error")
+            == Some(FieldKind::Singular(SingularKind::Scalar(
+                ScalarType::String,
+            ))) {
+            Holder::Error
+        } else if named("result").is_some() {
+            Holder::Result
+        } else if let Some(FieldKind::List(SingularKind::Message(_))) = named("errors") {
+            if field.name() == "signoff" {
+                Holder::SignoffErrors
+            } else {
+                Holder::TestErrors
+            }
+        } else {
+            Holder::None
+        };
+        assert_eq!(
+            record::holder(field.name()),
+            Ok(expected),
+            "{}",
+            field.name()
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 16);
+    assert_eq!(record::holder("layout"), Ok(Holder::None));
+    assert!(record::holder("name").is_err());
+}
+
+/// The quantity of a cell, to three significant digits, with the prefix
+/// that the library chooses, as sweep.py's `quantity`.
+#[test]
+fn quantities() {
+    assert_eq!(render::quantity(1.34e-9, "s", true), "1.34ns");
+    assert_eq!(render::quantity(0.5, "mV", true), "500uV");
+    assert_eq!(render::quantity(0.5, "dBm", true), "0.5dBm");
+    assert_eq!(render::quantity(12345.0, "um^2", true), "12345um^2");
+    assert_eq!(render::quantity(0.5, "1/K", true), "0.5 1/K");
+    assert_eq!(render::quantity(1.0, "1", false), "1");
+    assert_eq!(render::quantity(0.0, "", false), "0");
+}
+
+/// A string's `\u` and `\U` escapes, as Python's protobuf reads them:
+/// exactly four hex digits, or eight, of a character, never a surrogate,
+/// which is a parse error, as a short or a malformed escape is, never a
+/// panic.
+#[test]
+fn unicode_escapes() {
+    let wire = |text: &str| {
+        crate::textproto::wire(
+            &record::POOL,
+            "ledare.SweepManifest",
+            &format!("sweep: \"{text}\""),
+        )
+    };
+    let sweep = |text: &str| -> String {
+        let bytes = wire(text).expect("the text reads");
+        buffa::DecodeOptions::new()
+            .decode_from_slice::<SweepManifest>(&bytes)
+            .unwrap()
+            .sweep
+    };
+    assert_eq!(sweep("\\u00b5m"), "µm");
+    assert_eq!(sweep("\\U0001F600"), "\u{1F600}");
+    for refused in [
+        "\\uDBFF\\u0000",
+        "\\uD83D\\uDE00",
+        "\\uDC00",
+        "\\u1z",
+        "\\u12",
+        "\\U0001F60",
+        "\\U00110000",
+    ] {
+        assert!(wire(refused).is_err(), "{refused}");
+    }
+}
+
+/// A unit that starts with a digit as Python's `str.isdigit` counts one, of
+/// any script, has a space before it; one that starts with another numeric
+/// character, as a fraction, has none.
+#[test]
+fn a_unit_that_starts_with_a_digit() {
+    assert_eq!(render::quantity(0.5, "٢nd", false), "0.5 ٢nd");
+    assert_eq!(render::quantity(0.5, "²x", false), "0.5 ²x");
+    assert_eq!(render::quantity(0.5, "①x", false), "0.5 ①x");
+    assert_eq!(render::quantity(0.5, "½x", false), "0.5½x");
+    assert!(render::is_digit('9') && render::is_digit('\u{1D7FF}'));
+    assert!(!render::is_digit('a') && !render::is_digit('Ⅷ'));
+}
+
+/// A layout whose span is past 64 bits, `2^63` nm, which Python's ints
+/// divide: its size as a float, never a panic.
+#[test]
+fn a_layout_past_64_bits() {
+    let directory = Directory::new();
+    let shapes = [
+        cell_library::Shape {
+            layer: "m1",
+            net: "",
+            rect: cell_library::Rect {
+                x0: -(1 << 62),
+                y0: 0,
+                x1: 0,
+                y1: 1000,
+            },
+            source: 0,
+            relaxed_strip: false,
+            scope: "",
+        },
+        cell_library::Shape {
+            layer: "m1",
+            net: "",
+            rect: cell_library::Rect {
+                x0: 0,
+                y0: 0,
+                x1: 1 << 62,
+                y1: 2000,
+            },
+            source: 0,
+            relaxed_strip: false,
+            scope: "",
+        },
+    ];
+    let library = cell_library::library(
+        &[cell_library::cell(
+            "top",
+            &cell_library::drawn(&shapes, &[], &[]),
+            &[],
+        )],
+        "top",
+        "gf180mcuD",
+    );
+    let cells = directory.write("top_cells.binpb", &library);
+    let record = assembled(
+        &["wide"],
+        &vec![("wide".to_owned(), "layout".to_owned(), cells)],
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+    );
+    // 2^63 / 1000, as Python divides the ints.
+    assert_eq!(record.variants[0].width_um, 9_223_372_036_854_776.0);
+    assert_eq!(record.variants[0].height_um, 2.0);
+}
+
+/// The reader's file of arguments, which `bazel run` names in its
+/// environment, before the arguments that it is given.
+#[test]
+fn the_readers_file_of_arguments() {
+    let argv = vec!["--events=e.json".to_owned()];
+    assert_eq!(
+        crate::given(&argv, Some("_main/p/s_table_arguments.args".to_owned())),
+        ["@_main/p/s_table_arguments.args", "--events=e.json"]
+    );
+    assert_eq!(crate::given(&argv, None), argv);
+    assert_eq!(crate::given(&argv, Some(String::new())), argv);
+}
