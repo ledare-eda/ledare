@@ -1144,24 +1144,26 @@ invoked once after its preceding results. The public immediate simulator and
 condition sampling APIs are removed. Sweeps execute the same declared protocol.
 
 Bazel plans requests before sharding checks and gives each distinct complete
-solver session one action in a block/PDK/netlist pool, one rule and one name.
-Canonical protobuf requests and a small circuit-independent kernel isolate
-solver cache keys from the framework, the bench and the spec, and from the
-runner and the measurement types. Ordered analyses and seeded session grouping
-retain their existing numerical semantics. Raw numeric payloads are persisted
-with volatile headers removed. Model files and initialization remain explicit
-solver inputs; post-layout planning still requires verified extraction. A fixed
-BUILD stage capacity bounds adaptive action expansion; request counts use
-map_directory. The shared pool means a cold method-specific test builds the
-pool's simulations. *Rejected:* replaying specs to discover requests (can repeat
-expensive arbitrary computation); method names as orchestration strings (poor
-navigation and typing); serializing arbitrary domain objects (unnecessary
-restrictions on bench results); independent request pools per shard (duplicates
-solver work); including full framework runfiles in solver actions (defeats
-caching); splitting seeded sessions or merging approximately similar analyses
-(can change numerical semantics; requests that differ only in their sources'
-values share a session exactly, "Requests that differ only in their testbenches'
-own sources' DC values ...").
+solver session one action, the solver target's, which every pool, stage and
+block that asks for it shares ("A solver session is keyed by its request, ...");
+a block/PDK/netlist pool is one name, a target of each round. Canonical protobuf
+requests and a small circuit-independent kernel isolate solver cache keys from
+the framework, the bench and the spec, and from the runner and the measurement
+types. Ordered analyses and seeded session grouping retain their existing
+numerical semantics. Raw numeric payloads are persisted with volatile headers
+removed. Model files and initialization remain explicit solver inputs;
+post-layout planning still requires verified extraction. A fixed BUILD stage
+capacity bounds adaptive action expansion; request counts use map_directory. The
+shared pool means a cold method-specific test builds the pool's simulations.
+*Rejected:* replaying specs to discover requests (can repeat expensive arbitrary
+computation); method names as orchestration strings (poor navigation and
+typing); serializing arbitrary domain objects (unnecessary restrictions on bench
+results); independent request pools per shard (duplicates solver work);
+including full framework runfiles in solver actions (defeats caching); splitting
+seeded sessions or merging approximately similar analyses (can change numerical
+semantics; requests that differ only in their sources' values share a session
+exactly, "Requests that differ only in their testbenches' own sources' DC values
+...").
 
 **The deck compiler is the crate `sim_compile` of ledare/sim
 (`ledare/sim/compile`), which owns the messages that it compiles, a plan's, a
@@ -1196,17 +1198,19 @@ keeping the word (two meanings in one repository); renaming the Python's names
 at once (churn in code that step 8 deleted).
 
 **A solver action runs the kernel alone, a Rust program, which `kernel.execute`
-runs too.** Every solver action's key holds the kernel's closure, so a change to
-any of it reruns every simulation of every block (about 28 CPU-hours at commit
-22a235d3c): the kernel's binary (ledare/sim/solver, `kernel`), which links the
-code that prost generates from session.proto, prost, sha2 and rules_rust's
-runfiles library, so that an edit of its Rust or of session.proto (even of a
-comment, which prost writes into its code), or an upgrade of rustc, rules_rust,
-rules_rust_prost's prost or sha2, changes its bytes; and ngspice, its launcher
-and its init file. `//ledare/sim:kernel_closure_test` pins the kernel's files
-and its runfiles' repositories (what the binary links is in its bytes, not its
-runfiles, so no test can list it). No Python is in it, so that an upgrade of
-Python, rules_python, the protobuf wheel or Python's runfiles library reruns no
+runs too.** Every solver action's key holds the kernel's closure, and since
+sessions are keyed by their requests no pool's or stage's path ("A solver
+session is keyed by its request, ..."), so a change to any of it reruns every
+simulation of every block (about 28 CPU-hours at commit 22a235d3c): the kernel's
+binary (ledare/sim/solver, `kernel`), which links the code that prost generates
+from session.proto, prost, sha2 and rules_rust's runfiles library, so that an
+edit of its Rust or of session.proto (even of a comment, which prost writes into
+its code), or an upgrade of rustc, rules_rust, rules_rust_prost's prost or sha2,
+changes its bytes; and ngspice, its launcher and its init file.
+`//ledare/sim:kernel_closure_test` pins the kernel's files and its runfiles'
+repositories (what the binary links is in its bytes, not its runfiles, so no
+test can list it). No Python is in it, so that an upgrade of Python,
+rules_python, the protobuf wheel or Python's runfiles library reruns no
 simulation, and a solver action neither links an interpreter's runfiles nor
 starts one. It writes the bytes that the Python kernel wrote, and fails where it
 failed, with its messages: a result's encoding is prost's, protobuf's
@@ -1275,6 +1279,113 @@ kernel works after ngspice ends); a `genquery` of the kernel's `deps()` as the
 pin (it doesn't follow toolchains, and it holds rules that never reach the key);
 any line that begins with "error" as ngspice's error (a valid transient of a
 node "error" failed, by the initial solution's line of it).
+
+**A solver session is keyed by its request: every pool's stage's sessions are
+solved by one target, //ledare/sim/sessions:solve, in a configuration that a
+label flag, `which`, sets to the stage's round, under paths that name no pool
+and no stage, whose solver actions support path mapping, which this repository's
+.bazelrc turns on for them alone.** A pool is a target of each planning round,
+`<pool>_plan_<n>`, the last the pool's own, and of each stage's results,
+`<pool>_results_<n>`, which enters the solver target with `which` set to the
+round (`to_round`, ledare/sim/sessions/sessions.bzl); each round is entered with
+`which` reset (`sessions_reset`), so that it, and what it reads, is analysed and
+built once in the build's configuration, whichever asks for it. The solver
+target links the round's requests under its own `requests` and
+`mismatch_requests` and solves them into `results` and `mismatch_results`, one
+`LedareSimulate` a session, each path a File of the action's arguments, so that
+with `--experimental_output_paths=strip` every pool's and stage's spawn for a
+request has the same paths, `bazel-out/cfg/bin/ledare/sim/sessions/solve/...`,
+and the same key: the request's bytes, the copy of the models that it simulates
+with, the kernel's closure, the action's environment and command line, and the
+execution platform; not the pool, its stage, its block, its package or the
+configuration that names the stage. A session that one pool simulated is then a
+disk or remote cache hit, or deduplicated in flight, for every pool, stage,
+block and branch that asks for it (the lead's decision 6 of
+proposals/bazel_sweeps.md, its Decision 1, option B). The kernel and the copies
+of the models reach the solver target from the round, which its pool's rule
+gives them (`_SessionsInfo`), in the build's configuration, so that no round's
+setting reaches the exec configuration that builds the kernel, which a Starlark
+flag otherwise does, and the kernel, the models and the solver target's other
+inputs are built once (the lead's decision 7, the effect of the forwarding rules
+that it chose, without a target of their own). The pool's later rounds, its
+readers and its reports read each stage's results where the solver target wrote
+them, in the configuration of the stage's round, through `<pool>_results_<n>`,
+which also removes their stale results ("Stale results are removed ..."); the
+pool keeps its name and every other path, so its first round's actions kept
+their keys when the solver moved. An aspect that follows every attribute visits
+the solver target in each round's configuration, so what such an aspect depends
+on itself is entered with `which` reset: the inventory of judging libraries,
+which `no_judging_test`'s aspect reads, configured the judging libraries'
+dependencies again in each round's configuration, 179,273 targets for the
+inverter's package where main configured 69,977, and the whole repository's
+analysis ran out of a 15.5 GB heap, where with it the repository analyses with
+710 MB retained, 69 MB more than before. The two lines are a project's choice
+(project_template/.bazelrc carries them commented out, as they act on the
+project's own actions that opt into path mapping too): without them a session is
+keyed by its round's configuration, correct, and simulated again in each pool
+and stage that asks for it. Path mapping needs a sandboxed or remote spawn
+(`--spawn_strategy=local` fails a `LedareSimulate`), and the flag is
+experimental: //ledare/sim/sessions/sharing_test, in `bazel test //...`, holds
+that two pools' sessions of one request, at stage 0 and at stage 1, have one key
+where the build maps paths, by a stand-in for the kernel that writes its command
+line, environment and inputs, that two requests that differ by a byte don't, and
+that without path mapping each round's has its own; so an upgrade of Bazel that
+changes path mapping fails it. *Rejected:* remote cache key scrubbing (an
+output's path stays in the key, and scrubbed actions never execute remotely);
+one store of every pool's stage `n` (every pool's stage waits for every other's
+stage before it, and a block's build analyses every block's); a store of
+sessions outside Bazel (Ledare's own cache beside Bazel's); iterated builds (a
+sweep's alone, as a block's build is one graph); the stage's number in the
+solver target's directories (a request at two stages was two keys); forwarding
+rules on the kernel and each PDK's copies of the models in the solver's package
+(the round, entered in the build's configuration, has them already, as its
+pool's attributes, and a target per PDK in the solver's package would name each
+PDK there); `--incompatible_exclude_starlark_flags_from_exec_config` (a line
+that every adopting project's .bazelrc would need); the solver target's results
+linked back under the pool's paths, `<pool>/results_<n>`, so that its readers'
+keys would have stayed (a `map_directory` that expands to no action, as a
+stage's empty `mismatch_results`, leaves no directory on disk, so the link
+dangles and its action fails, and Bazel 9.3.3's template context can't link a
+file); a copy of the round's requests into the solver target (a link gives the
+same paths and contents, which are what the key holds, without an action);
+`--experimental_output_paths=strip` alone (it changes the bytes of every Rust
+binary once, for no sharing that sessions need); a rule that refuses a build
+without path mapping (no rule can read the option, and sessions without it are
+correct).
+
+**A pool's stages are declared by the number that its block or its variant
+states: a block's `simulation_stages`, and a variant's, which states its block's
+where it isn't Ledare's default, 1, as it states `has_layout`, and whose `name`
+fails to analyse where the number differs from its block's provider.** As each
+stage's sessions are solved by the solver target in the configuration of the
+stage's round ("A solver session is keyed by its request, ..."), each round and
+each stage's results is a target, which the macro declares when BUILD files
+load, where a variant's BUILD file can't read its block's schedule; so the
+variant states the count, `simulation_stages = 4` of a variant of the
+StrongARM's, and its `_block` checks it against its base's LedareBlockInfo,
+failing with the block's count and what to state (`_stated_stages`): "... states
+no schedule, so its pools have Ledare's default, 1 stage, but its block, ...,
+has 5 stages: state `simulation_stages = 5`, as a variant states `has_layout`".
+Every round of a variant's pools reads the variant's `name`, so none is built
+past the check, and each holds the count that it was declared by to the schedule
+that it plans in (`_round_of`). A variant of a variant states its block's, its
+block's block's; a sweep states the swept block's for each variant that it
+makes, and its children's, and the error names the sweep and its argument. So a
+variant can no longer schedule its pools otherwise than its block, which none of
+this repository's did, and adding a stage to a block breaks each variant of it
+in every package until it says so, as adding a layout does. The sign-off pools'
+counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
+check's two, the hot carrier check's one). //ledare/tests/scheduling_test's
+five-stage block, a variant of it and a variant of that variant each plan six
+rounds and solve five stages, and variants that state four and none fail to
+analyse, saying so (the lead's decision 5 of proposals/bazel_sweeps.md).
+*Rejected:* the stages walked at analysis through the block's provider (it needs
+Bazel's dormant dependencies, `--experimental_dormant_deps`, a flag that every
+adopting project would set, and an experimental API may change in any release);
+a variant's stages padded to the most that any block declares (a block may
+declare more); the count read at analysis by one rule that declares every
+stage's actions, as before (the solver target in a round's configuration is a
+target, which must exist when BUILD files load).
 
 **Requests that differ only in their testbenches' own sources' DC values
 simulate in one solver session, Monte Carlo samples' seed by seed, and every
@@ -1552,10 +1663,12 @@ planning); removing sharding (prevents parallel reductions).
 LedareBlockInfo, and what only Python builds of its block is the check's own
 program.** A spec check of a block on a process, before layout or after it, is
 four targets, which `_spec_check` in ledare.bzl makes. `<check>_simulations`
-(`spec_simulations` in ledare/spec/simulation.bzl) plans and simulates from the
-block's `name`: its generator, spec, label, parameter and requirement files on
-the process, and `simulations` schedule, all from the provider; and for a block
-with a layout, before layout too, from the cells that its layout action drew,
+(`spec_simulations` in ledare/spec/simulation.bzl, the last of its rounds, which
+`spec_pool` declares) plans and simulates from the block's `name`: its
+generator, spec, label, parameter and requirement files on the process, and
+`simulations` schedule, which each round holds to the number of stages that the
+macro declared them by, all from the provider; and for a block with a layout,
+before layout too, from the cells that its layout action drew,
 `name_<pdk>_layout`'s LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and
 delay"). `<check>_report` (`spec_report` in ledare/spec/report.bzl) checks the
 spec from the same provider and the pool, which says how many stages it has and
@@ -1586,10 +1699,11 @@ request names the copy that it simulates with by the kernel's placeholder, which
 the deck compiler writes in its deck (deck.rs, `lowered`), and which the kernel,
 or `session_cache` in a process that simulates, puts the copy in the place of.
 So what is chosen when BUILD files load stays there (each check's name, its
-shards and tags, the PDK's models), the number of stages is known only at
-analysis time, and a check made in another package depends on the block's
-targets, never its sources, as a variant's do (blocks.md, "A variant is made
-from its block's target, ..."). The symmetry test's pool,
+shards and tags, the PDK's models, and the number of its stages, which a variant
+states: "A pool's stages are declared by the number that its block or its
+variant states, ..."), and a check made in another package depends on the
+block's targets, never its sources, as a variant's do (blocks.md, "A variant is
+made from its block's target, ..."). The symmetry test's pool,
 `symmetry_simulations`, plans its calibration alike, with a schedule of its own
 and its planner, one Rust program for every block and PDK, which the rule gives
 the PDK's descriptor and estimates and the spec's hooks' file (signoff.md, "The
@@ -1617,50 +1731,54 @@ of its own, ledare/spec/stale_results, until Bazel removes them
 Bazel deletes only a `map_directory` action's own outputs before it runs it, so
 when a pool's requests change, the results of the old ones stay on disk until
 `bazel clean` (one downstream output base reached 186 GB in a day); sandboxed
-readers never see them. An action per results' directory,
-`LedareRemoveStaleResults`, runs a Rust program that removes each file that no
-current request names, and nothing else: never what a symlink names, nor a
-subdirectory, nor a name that differs from a current one only in case, nor
-anything of a directory that resolves outside `bazel-out`. It reads the
-requests, not the results, so it waits for no solver action, runs where one
-fails and changes no solver action's key, so that no simulation of an unchanged
-request runs again. Its stamp is an input of every action of the pool that reads
-the stage's results or plans after them, which doesn't read it, so that what it
-writes is as it was where it runs in a sandbox, so that no reader outside a
-sandbox finds a result that it is removing, and so that whatever reads the
-results, through the last round's plan, removes the stale ones. It runs where
-Bazel's action cache doesn't hold its stamp, as where a stage's requests change:
-stale results that a build which never reached it left stay until they next
-change, and the directories of stages that a pool no longer has stay. It runs
-locally and outside the sandbox, in an execution group of this machine's
-platform, so that its program is built for this machine where the pool's other
-actions run on remote workers of another (a group names its platform by the
-host's operating system and CPU alone, which a registered platform of remote
-workers of this machine's kind shares, whatever constraints of its own it has
-besides, so that a build that registers it first needs a toolchain for it whose
-programs run on this machine too: stale_results.bzl says more); a build whose
-strategies allow neither needs `--strategy=LedareRemoveStaleResults=local`; what
-it can't remove it leaves, and says so. Going back to an earlier set of requests
-fetches their results from the disk cache, or simulates them again without one,
-where Bazel would have found them in place. The package holds all of it and
-simulation.bzl names it in its lines, so that removing it is deleting both
-(stale_results.bzl says how). *Rejected:* the stamp in the `_validation` output
-group (a target that reads only a pool's first round, as framework_tests'
-`viewed_first_*` do, would simulate every stage but the last, as a later stage's
-removal needs its requests planned); the stamp in the last round alone (an
-earlier reader outside a sandbox, as the runner's advance, found a stale copy of
-a result in an earlier stage's directory as it was removed); the results as the
-action's input (it would wait for every solver action, not run where one fails,
-and fetch every result that Build without the Bytes left in the cache); a shell
-script (`ls` split a name with a newline into names to remove, and `cd` followed
-a symlink out of the directory); removing relative to directories opened without
-following symlinks, with `openat` and `unlinkat` (unsafe calls of `libc` against
-a race that nothing in a build makes, a directory of `bazel-out` replaced while
-the action runs); a command run with `bazel run` (only those who know of it
-would run it, and only the build knows each directory's current entries);
-failing the build where an entry can't be removed (a failure that no change to a
-block fixes); the code spread through simulation.bzl (a workaround that is hard
-to find is hard to remove).
+readers never see them. The directories are the solver target's, in the
+configuration of each pool's stage's round ("A solver session is keyed by its
+request, ..."), and the removal an action of the stage's results' target,
+`<pool>_results_<n>`, in the build's configuration, so that its program is built
+once. An action per results' directory, `LedareRemoveStaleResults`, runs a Rust
+program that removes each file that no current request names, and nothing else:
+never what a symlink names, nor a subdirectory, nor a name that differs from a
+current one only in case, nor anything of a directory that resolves outside
+`bazel-out`. It reads the requests, not the results, so it waits for no solver
+action, runs where one fails and changes no solver action's key, so that no
+simulation of an unchanged request runs again. Its stamp is an input of every
+action of the pool that reads the stage's results or plans after them, which
+doesn't read it, so that what it writes is as it was where it runs in a sandbox,
+so that no reader outside a sandbox finds a result that it is removing, and so
+that whatever reads the results, through the last round's plan, removes the
+stale ones. It runs where Bazel's action cache doesn't hold its stamp, as where
+a stage's requests change: stale results that a build which never reached it
+left stay until they next change, and the directories of stages that a pool no
+longer has stay. It runs locally and outside the sandbox, in an execution group
+of this machine's platform, so that its program is built for this machine where
+the pool's other actions run on remote workers of another (a group names its
+platform by the host's operating system and CPU alone, which a registered
+platform of remote workers of this machine's kind shares, whatever constraints
+of its own it has besides, so that a build that registers it first needs a
+toolchain for it whose programs run on this machine too: stale_results.bzl says
+more); a build whose strategies allow neither needs
+`--strategy=LedareRemoveStaleResults=local`; what it can't remove it leaves, and
+says so. Going back to an earlier set of requests fetches their results from the
+disk cache, or simulates them again without one, where Bazel would have found
+them in place. The package holds all of it and simulation.bzl names it in its
+lines, so that removing it is deleting both (stale_results.bzl says how).
+*Rejected:* the stamp in the `_validation` output group (a target that reads
+only a pool's first round, as framework_tests' `viewed_first_*` do, would
+simulate every stage but the last, as a later stage's removal needs its requests
+planned); the stamp in the last round alone (an earlier reader outside a
+sandbox, as the runner's advance, found a stale copy of a result in an earlier
+stage's directory as it was removed); the results as the action's input (it
+would wait for every solver action, not run where one fails, and fetch every
+result that Build without the Bytes left in the cache); a shell script (`ls`
+split a name with a newline into names to remove, and `cd` followed a symlink
+out of the directory); removing relative to directories opened without following
+symlinks, with `openat` and `unlinkat` (unsafe calls of `libc` against a race
+that nothing in a build makes, a directory of `bazel-out` replaced while the
+action runs); a command run with `bazel run` (only those who know of it would
+run it, and only the build knows each directory's current entries); failing the
+build where an entry can't be removed (a failure that no change to a block
+fixes); the code spread through simulation.bzl (a workaround that is hard to
+find is hard to remove).
 
 ## In-process worker budgets
 

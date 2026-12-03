@@ -11,15 +11,15 @@ their arguments and inputs."""
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:ledare.bzl", "rules_for_tests")
-load("//ledare:spec_check_test.bzl", "estimate_inputs", "spec_simulations_test")
-load("//ledare/spec:simulation.bzl", "channel_simulations", "electromigration_simulations")
+load("//ledare:spec_check_test.bzl", "all_actions", "estimate_inputs", "pool_actions", "spec_simulations_test")
+load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
 
 visibility(INTERNAL)
 
 def _pool_actions_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == ctx.attr.mnemonic]
+    actions = [action for action in all_actions(env) if action.mnemonic == ctx.attr.mnemonic]
     asserts.true(env, len(actions) > 0, "%s has a %s action" % (target.label, ctx.attr.mnemonic))
     for action in actions:
         for argument in ctx.attr.arguments:
@@ -48,6 +48,7 @@ def _pool_actions_test_impl(ctx):
 # `estimate_inputs`, short paths, and no other, none where it names none.
 pool_actions_test = analysistest.make(
     _pool_actions_test_impl,
+    extra_target_under_test_aspects = [pool_actions],
     attrs = {
         "absent": attr.string_list(),
         "absent_inputs": attr.string_list(),
@@ -218,7 +219,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     }
     own_answers = "%s/%s_pool_answers.binpb" % (package, name)
     pool = name + "_pool"
-    electromigration_simulations(
+    electromigration_pool(
         name = pool,
         testonly = True,
         answers = ":%s_pool_answers" % name,
@@ -246,7 +247,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         target_under_test = ":" + pool,
     )
     channels = name + "_channels"
-    channel_simulations(
+    channel_pool(
         name = channels,
         testonly = True,
         answers = ":%s_pool_answers" % name,

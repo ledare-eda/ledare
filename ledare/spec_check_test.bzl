@@ -9,8 +9,49 @@ sign-off checks' pools, as the symmetry test's simulations
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
 load(":internal.bzl", "INTERNAL")
+load(":layout_check_test.bzl", "counted")
 
 visibility(INTERNAL)
+
+PoolActionsInfo = provider(
+    doc = """Every action of a pool: of each of its rounds, from the first,
+of each stage's results and of the solver target in the stage's
+configuration, then the pool's own target's.""",
+    fields = {"actions": "The actions, the first round's first."},
+)
+
+# The attributes by which a pool's target reaches its rounds and its
+# stages' results (ledare/spec/simulation.bzl, `_pool_targets`), and a
+# stage's results the solver target.
+_POOL_EDGES = ["previous", "solved", "_solve"]
+
+def _pool_actions_impl(target, ctx):
+    found = []
+    for attribute in _POOL_EDGES:
+        value = getattr(ctx.rule.attr, attribute, None)
+        for dependency in (value if type(value) == "list" else [value] if value else []):
+            if PoolActionsInfo in dependency:
+                found += dependency[PoolActionsInfo].actions
+    return [PoolActionsInfo(actions = found + target.actions)]
+
+# Every action of a pool, which is a target of each round, its last the
+# pool's own (`all_actions`); any other target's own.
+pool_actions = aspect(
+    implementation = _pool_actions_impl,
+    attr_aspects = _POOL_EDGES,
+)
+
+def all_actions(env):
+    """The actions of the target under test, of each round of a pool.
+
+    Args:
+      env: The analysis test's environment, of a rule made with
+        `extra_target_under_test_aspects = [pool_actions]`.
+
+    Returns:
+      Its actions, a pool's every round's (`PoolActionsInfo`).
+    """
+    return analysistest.target_under_test(env)[PoolActionsInfo].actions
 
 def _absent(env, target, action, flags):
     """Asserts that `action` has no argument of any of `flags`."""
@@ -61,16 +102,19 @@ def _passed(argv, lead, path):
         if argument == lead + path or (argument.startswith(lead + "bazel-out/") and argument.endswith("/" + path))
     ]
 
-def _reads(env, target, action, flag, path):
-    """Asserts that `action` reads the file at `path` and passes it once as `flag`.
+def _reads(env, target, action, flag, path, count = 1):
+    """Asserts that `action` reads the file at `path` and passes it `count` times as `flag`.
 
     `path` is a short path, or "<prefix>|<short path>" for a flag that passes
-    it after a prefix, as `--type=<name>=` passes a type's description.
+    it after a prefix, as `--type=<name>=` passes a type's description. A
+    short path names a file in each configuration that it is built in, as
+    the solver target's results of each stage of a pool, of which an action
+    passes each.
     """
     prefix, _, path = path.rpartition("|")
     inputs = [file.short_path for file in action.inputs.to_list()]
     asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
-    asserts.equals(env, 1, len(_passed(action.argv, flag + "=" + prefix, path)), "%s's %s passes %s as %s" % (target.label, action.mnemonic, path, flag))
+    asserts.equals(env, count, len(_passed(action.argv, flag + "=" + prefix, path)), "%s's %s passes %s as %s %d times" % (target.label, action.mnemonic, path, flag, count))
 
 def _one(env, target, actions, mnemonic):
     """The one action of `actions` of `mnemonic`, or None.
@@ -84,7 +128,7 @@ def _one(env, target, actions, mnemonic):
 def _spec_simulations_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    actions = analysistest.target_actions(env)
+    actions = all_actions(env)
     plans = [action for action in actions if action.mnemonic == "LedarePlan"]
     merges = [action for action in actions if action.mnemonic == "LedareMerge"]
 
@@ -123,6 +167,7 @@ def _spec_simulations_test_impl(ctx):
 # and none of the flags of `absent`.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
+    extra_target_under_test_aspects = [pool_actions],
     attrs = {
         "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
@@ -134,7 +179,7 @@ spec_simulations_test = analysistest.make(
 def _runner_simulations_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    actions = analysistest.target_actions(env)
+    actions = all_actions(env)
     info = target[SimulationsInfo]
 
     # What only Python builds of the block, from its provider, with
@@ -229,6 +274,7 @@ def _runner_simulations_test_impl(ctx):
 # stage's results.
 spec_runner_simulations_test = analysistest.make(
     _runner_simulations_test_impl,
+    extra_target_under_test_aspects = [pool_actions],
     attrs = {
         "absent": attr.string_list(),
         "absent_inputs": attr.string_list(),
@@ -263,9 +309,9 @@ def _runner_report_test_impl(ctx):
         ]:
             asserts.true(env, argument in action.argv, "%s reports with %s" % (target.label, argument))
         _absent(env, target, action, ctx.attr.absent)
-        for entry in ctx.attr.files:
+        for entry, count in counted(ctx.attr.files).items():
             flag, _, path = entry.partition("=")
-            _reads(env, target, action, flag, path)
+            _reads(env, target, action, flag, path, count)
     _reads_no_estimates(env, target, actions)
     _absent_inputs(env, target, actions, ctx.attr.absent_inputs)
     return analysistest.end(env)
@@ -275,7 +321,10 @@ def _runner_report_test_impl(ctx):
 # and the files of `files` ("<flag>=<short path>", or
 # "<flag>=<prefix>|<short path>" for one passed after a prefix, in any
 # order: its block under test, the pool's plan, results and extractions,
-# the bench, the spec, their descriptors and the types' descriptions), and
+# the bench, the spec, their descriptors and the types' descriptions; each
+# stage's results, which one short path names in each stage's configuration,
+# with `#<stages>`, passed once a stage: `layout_check_test.bzl`'s `counted`),
+# and
 # none of the flags of `absent`, nor an extraction's file of estimates, nor
 # an input whose short path holds any of `absent_inputs`, and writing its
 # report.
@@ -293,7 +342,7 @@ spec_runner_report_test = analysistest.make(
 def _measures_nothing_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    actions = analysistest.target_actions(env)
+    actions = all_actions(env)
     (plan,) = [action for action in actions if action.mnemonic == "LedareRunnerPlan"]
 
     # Its planning checks the bench and the spec against the block, and
@@ -315,7 +364,10 @@ def _measures_nothing_test_impl(ctx):
 # in its planning and writes their mark, which its rounds take, and plans no
 # call (decisions/specs.md, "A spec of data that measures nothing plans no
 # simulation, ...").
-spec_measures_nothing_test = analysistest.make(_measures_nothing_test_impl)
+spec_measures_nothing_test = analysistest.make(
+    _measures_nothing_test_impl,
+    extra_target_under_test_aspects = [pool_actions],
+)
 
 def _measures_nothing_report_test_impl(ctx):
     env = analysistest.begin(ctx)

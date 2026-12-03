@@ -593,7 +593,8 @@ exposes, `[(ledare.variant) = true]` on its parameters message's fields:
 `{"l": {"um": 0.5}}` sweeps the inverter's length too, which it doesn't expose.
 Every variant keeps the block's requirements. `has_layout = False` sweeps a
 block without a layout, and `simulation_stages` states its block's schedule
-where it isn't Ledare's default, as a variant states each.
+where it isn't Ledare's default, as a variant states each: a variant's analysis
+fails where it isn't the block's, naming the sweep and the argument to state.
 
 A sweep takes, as a sweep file does:
 
@@ -606,7 +607,13 @@ A sweep takes, as a sweep file does:
 - `verification`: a `ledare_verification`, of the block's parameters and
   requirements messages, whose bench and spec every variant runs in place of the
   block's, as a sweep file's `--spec=` did: a spec of the tests in question,
-  say, until a sweep of Bazel targets selects them by name, as `tests` does.
+  say, or of other tests.
+- `tests`: the spec's tests that each variant's spec checks plan and report
+  alone, as a sweep file's `tests` and a spec test's `--test` name them,
+  `test_<name>`: `tests = ["test_static_levels", "test_delay"]`, every test
+  where it names none. A test that the spec doesn't have fails the checks'
+  planning, naming the spec's tests. A child's variant checks every test of its
+  own.
 - `exceptions`: a `.txtpb` file of the sweep's package, a `ledare.Exceptions`
   whose `target` is the sweep's name, of `estimate_decline` and
   `estimate_override` entries alone, as a block's exceptions file states them:
@@ -757,7 +764,7 @@ each runs by its label. To keep a variant, declare it with `ledare_variant` (see
 "Variants" in [writing_a_block.md](writing_a_block.md#variants)), or adopt it
 ([Adopting a variant](#adopting-a-variant)).
 
-What the binary does that a sweep of Bazel targets doesn't yet: `tests`.
+A sweep of Bazel targets does what the binary does: `tests` selects tests, and
 `layout = False` is its `schematic_only`, but that a test that reads the
 layout's size is an error, where `schematic_only` draws the layout for it.
 `volts` counts the voltages against the block's own figures for its transients,

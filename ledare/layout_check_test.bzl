@@ -27,6 +27,28 @@ def _passes(argv, flag, path, joined = False):
         if argument == lead + path or (argument.startswith(lead + "bazel-out/") and argument.endswith("/" + path))
     ]
 
+def counted(entries):
+    """Each entry of `entries` by the number of times that it is passed, in order.
+
+    An entry that ends with `#<n>` is passed `n` times, as each stage's
+    results of a pool, which one short path names in each stage's
+    configuration (ledare/spec/simulation.bzl, `sessions_solve`); any other
+    once.
+
+    Args:
+      entries: A list of strings.
+
+    Returns:
+      A dict from each entry, without its count, to its count.
+    """
+    found = {}
+    for entry in entries:
+        given, mark, count = entry.rpartition("#")
+        if mark and count.isdigit():
+            entry = given
+        found[entry] = found.get(entry, 0) + (int(count) if mark and count.isdigit() else 1)
+    return found
+
 def _check_reference(env, label, action, entry):
     """Checks the layout reference that `action` passes, as `entry` states it.
 
@@ -88,13 +110,14 @@ def _layout_action_test_impl(ctx):
     for flag, path in ctx.attr.inputs.items():
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
-    for entry in ctx.attr.files:
+    for entry, count in counted(ctx.attr.files).items():
         # "<flag>=<short path>", or "<flag>=<prefix>|<short path>", as
-        # `--tested` passes a layout and its parameter file.
+        # `--tested` passes a layout and its parameter file; with `#<n>`,
+        # passed `n` times (`counted`).
         flag, _, value = entry.partition("=")
         prefix, bar, path = value.rpartition("|")
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
-        asserts.equals(env, 1, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s" % (target.label, entry))
+        asserts.equals(env, count, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s %d times" % (target.label, entry, count))
     if ctx.attr.reference:
         _check_reference(env, target.label, action, ctx.attr.reference)
 
@@ -156,7 +179,8 @@ def _layout_action_test_impl(ctx):
 # reading `inputs` and writing `outputs`, each a dict from the flag that
 # passes a file to its short path, and reading `files`, each
 # "<flag>=<short path>" or "<flag>=<prefix>|<short path>", for a flag that
-# passes several or one with a prefix, and not reading `unread`, short
+# passes several or one with a prefix, and `#<n>` after one passed `n`
+# times (`counted`), and not reading `unread`, short
 # paths, passing `tools`, a dict from the flag to the end of the tool's
 # path, in `environment`; passing the layout reference that `reference` states, "<flag>=stick:<field>=<value>;..." with
 # the short paths of the files that it names (`_check_reference`); and

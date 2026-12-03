@@ -19,7 +19,7 @@ load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "drawn_or_circuit", "electromigration_simulations", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -43,10 +43,6 @@ ledare_verification = _ledare_verification
 # The module of a spec of data's class, whose reference names its file
 # (ledare/spec/data_spec.py, `MODULE`).
 _DATA_SPEC_MODULE = "ledare.spec.data_spec"
-
-# The symmetry test's simulation stages: as many as its calibration's
-# measurement takes (`MAX_STAGES` in ledare/signoff/measure/symmetry_plan.rs).
-_SYMMETRY_STAGES = 3
 
 # What a block's code may import of Ledare's, which every block's code
 # gets. No simulator: a block's code simulates nothing, as its benches and
@@ -2803,6 +2799,42 @@ def _inherited_estimates(ctx, base):
         reasons[found.pdk] = found.estimate_reasons
     return estimates, reasons, figures
 
+def _stated_stages(ctx, base, sweep):
+    """Fails unless a variant states its block's number of stages.
+
+    A variant states its block's schedule's number of stages where it isn't
+    Ledare's default, `simulation_stages`, as it states `has_layout`, as its
+    pools' rounds are declared by it (`_pool_targets` in
+    ledare/spec/simulation.bzl), when BUILD files load, where its block's
+    can't be read. A variant of a variant states its block's, which is its
+    block's block's. A sweep's states it by the sweep's argument, which the
+    error names with the sweep.
+
+    Args:
+      ctx: The variant's `_block`'s context, with `stages`, the number that
+        it states, 0 where it states none, and of a sweep's variant
+        `stages_argument`.
+      base: Its block's LedareBlockInfo.
+      sweep: The sweep that made it, or "".
+    """
+    stated = ctx.attr.stages or DEFAULT_STAGES
+    expected = base.simulations.stages
+    if stated == expected:
+        return
+    argument = getattr(ctx.attr, "stages_argument", "") or "`simulation_stages = %d`"
+    said = (
+        "states %s" % (argument % ctx.attr.stages) if ctx.attr.stages else "states no schedule, so its pools have Ledare's default, %d stage," % DEFAULT_STAGES
+    )
+    where = "on the sweep %s" % sweep if sweep else "as a variant states `has_layout`"
+    fail("%s %s but its block, %s, has %d stages: state %s, %s" % (
+        ctx.attr.block,
+        said,
+        base.block,
+        expected,
+        argument % expected,
+        where,
+    ))
+
 def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
         fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
@@ -3012,11 +3044,18 @@ def _block_impl(ctx):
             process_library = verification.process_library if verification else None,
         )
 
-    # A variant takes its block's schedule unless it states its own.
-    simulations = base.simulations if base and not ctx.attr.stages else simulation_schedule(
-        stages = ctx.attr.stages,
-    )
-    symmetry_simulations = simulation_schedule(stages = _SYMMETRY_STAGES)
+    # A variant's schedule is its block's, whose number of stages the
+    # variant states where it isn't Ledare's default, as it states
+    # `has_layout`, since its pools' rounds are declared by it when BUILD
+    # files load, where the block's can't be read; here it is held to the
+    # block's (decisions/netlists_and_simulation.md, "A pool's stages are
+    # declared by the number that its block or its variant states, ...").
+    if base:
+        _stated_stages(ctx, base, sweep)
+        simulations = base.simulations
+    else:
+        simulations = simulation_schedule(stages = ctx.attr.stages)
+    symmetry_simulations = simulation_schedule(stages = SYMMETRY_STAGES)
 
     # What it takes of Ledare's estimates, and its own figures for its
     # devices' transients: its own extraction's, or a variant's block's,
@@ -3236,8 +3275,9 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # variant takes both from its block.
     "script": attr.label(allow_single_file = list(SCHEMATIC_KINDS)),
     "script_descriptors": attr.label(allow_single_file = [".binpb"]),
-    # The schedule, which a variant that states none takes from its
-    # block: 0 for none.
+    # The number of the schedule's stages: a block's own; a variant's, its
+    # block's, which it states, or 0 for none, where its block's is
+    # Ledare's default (`_stated_stages`).
     "stages": attr.int(),
     # The levels of the stick diagram's or the procedural layout's
     # subcells, `subcell_depth` of `ledare_block`, which a variant takes
@@ -3301,6 +3341,9 @@ _sweep_block = rule(
         # its block's, which the variant inherits (`_sweep_estimates`), or
         # none.
         "estimates": attr.label(providers = [_SweptEstimatesInfo]),
+        # How the sweep states the number of the block's stages, with `%d`
+        # for it, which the error of a wrong count names (`_stated_stages`).
+        "stages_argument": attr.string(),
         # The label of the `ledare_sweep` that made the variant, as `str`
         # of a Label gives it, its repository's name included.
         "sweep": attr.string(mandatory = True),
@@ -3824,7 +3867,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = []):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -3864,11 +3907,15 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
       without_cells: Whether it plans without the layout's cells, of a
         sweep's variant before layout that draws none, with no `layout`
         (`spec_simulations`' `without_cells`).
+      stages: The number of its block's schedule's stages, which its pool's
+        rounds are declared by (`spec_pool`).
+      tests: The tests that it plans and reports alone, `test_<name>`, or
+        none of a check of every test (`spec_simulations`' `tests`).
 
     Returns:
       The label of its reports, `<name>_report`.
     """
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs, process_libraries, test_tags, without_cells)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs, process_libraries, test_tags, without_cells, stages, tests)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -3917,7 +3964,7 @@ def _stress_coefficient_files(pdk):
         for estimate in estimates_of(pdk, "stress")
     ]
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = []):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -3959,8 +4006,9 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         visibility = _package_default(),
     )
     pool = name + "_simulations"
-    spec_simulations(
+    spec_pool(
         name = pool,
+        stages = stages,
         testonly = True,
         block = block,
         pdk = pdk,
@@ -3973,9 +4021,9 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         cell_devices = Label("//ledare/pdk:" + pdk + "_cell_devices_binpb"),
         tags = ["manual"],
         visibility = _package_default(),
-        # Only where it is set, so that every other check's target states
-        # what it did.
-        **({"without_cells": True} if without_cells else {})
+        # Only where they are set, so that every other check's targets
+        # state what they did.
+        **(({"without_cells": True} if without_cells else {}) | ({"tests": tests} if tests else {}))
     )
     report = name + "_report"
     spec_report(
@@ -4527,6 +4575,7 @@ def _ledare_block_impl(
         drawn_schematic = schematic_kind(schematic) == ".schi",
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
+        stages = simulation_stages,
     )
 
     # The circuit that the block's generator builds from its parameters,
@@ -5380,8 +5429,10 @@ which the methods at their conditions are dealt.""",
         "simulation_stages": attr.int(
             doc = """The spec checks' pools' most result-dependent
 simulation stages, a positive int, 1 by default, each stage planned
-in one action. Solver sessions are deduplicated before check
-sharding; every solve uses one CPU.""",
+in one action, a target of its own, which the macro declares by it.
+Solver sessions are deduplicated before check sharding and shared by
+their requests' content across pools, stages and blocks; every solve
+uses one CPU. A variant of a block whose count isn't 1 states it too.""",
             default = 1,
             configurable = False,
         ),
@@ -5490,11 +5541,13 @@ def _ledare_variant_impl(
         sweep = "",
         layout = True,
         estimates = None,
+        stages_argument = "",
+        tests = None,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_variant` has none (it states every one of
-    # `ledare_variant`'s). `sweep` and `layout` are `_sweep_variant`'s
-    # alone.
+    # `ledare_variant`'s). `sweep`, `layout`, `estimates`,
+    # `stages_argument` and `tests` are `_sweep_variant`'s alone.
     if kwargs:
         fail("%s: no variant takes %s" % (name, ", ".join(sorted(kwargs))))
 
@@ -5654,7 +5707,7 @@ def _ledare_variant_impl(
         stages = simulation_stages,
         verification = verification,
         visibility = library_visibility,
-        **({"estimates": estimates, "sweep": sweep} if sweep else {})
+        **({"estimates": estimates, "stages_argument": stages_argument, "sweep": sweep} if sweep else {})
     )
     _schematic(
         name = library + "_schematic",
@@ -5703,6 +5756,11 @@ def _ledare_variant_impl(
         manual = bool(sweep),
         drawn = layout,
         testonly = testonly,
+        # The number of its block's stages that it states, by which its
+        # pools' rounds are declared, or Ledare's default where it states
+        # none, which its `_block` holds to its block's (`_stated_stages`).
+        stages = simulation_stages or DEFAULT_STAGES,
+        tests = tests or [],
     )
 
 ledare_variant = macro(
@@ -5894,8 +5952,13 @@ parameters, or one that `ledare_values` writes, given
             configurable = False,
         ),
         "simulation_stages": attr.int(
-            doc = """The spec checks' pools' most result-dependent
-simulation stages, as `ledare_block`'s, or 0, the default, for the block's.""",
+            doc = """The number of its block's simulation stages,
+`ledare_block`'s `simulation_stages`, which a variant states where it
+isn't Ledare's default, 1, as it states `has_layout`, since its pools'
+rounds are declared by it when BUILD files load, where its block's can't
+be read; or 0, the default, which states none, for a block of 1. Its
+analysis fails where the count differs from its block's, naming the
+block's: a variant's schedule is its block's.""",
             configurable = False,
         ),
         "size": attr.string(
@@ -5955,9 +6018,22 @@ sign-off, and none of the layout's targets (`_block_checks`' `drawn`).""",
             default = True,
             configurable = False,
         ),
+        "stages_argument": attr.string(
+            doc = """How the sweep states the number of the variant's block's
+stages, with `%d` for it, which the variant's analysis names where the count
+is wrong (`_stated_stages`): `simulation_stages = %d` of the swept block's,
+`child_simulation_stages = {"<field>": "%d"}` of a child's.""",
+            configurable = False,
+        ),
         "sweep": attr.string(
             doc = "The label of the `ledare_sweep` that makes the variant, as `str` of a Label gives it.",
             mandatory = True,
+            configurable = False,
+        ),
+        "tests": attr.string_list(
+            doc = """The tests of its block's spec that its spec checks plan and
+report alone, each as a report names it, `test_<name>`, or none for every
+test: the sweep's `tests`, of a variant of the swept block.""",
             configurable = False,
         ),
     },
@@ -6117,7 +6193,7 @@ def _sweep_reports(has_layout, layout = True):
     ]
     return reports + [(check, check + "_report") for check in _SWEPT_POOL_CHECKS]
 
-def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = []):
+def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = [], stages = DEFAULT_STAGES, child_stages = {}):
     """Why `ledare_sweep`'s arguments can't make a sweep, or None.
 
     A variant's name is of `_SWEEP_NAME_CHARACTERS`, its fields a dict as
@@ -6146,6 +6222,10 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         (`rules_for_tests.sweep`'s `checks`).
       placements: The parents that a test's sweep declares
         (`rules_for_tests.sweep`'s `placements`).
+      stages: The number of its block's stages, which it states, by which
+        its variants' pools' rounds are declared.
+      child_stages: Dict from a field of its children to the number of the
+        child's stages, which it states.
 
     Returns:
       Why not, or None.
@@ -6169,6 +6249,8 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         children_without_layout = children_without_layout,
         exceptions = exceptions,
         placements = placements,
+        stages = stages,
+        child_stages = child_stages,
     )
     for target, whose in found.names.items():
         if len(whose) > 1:
@@ -6436,6 +6518,7 @@ def _ledare_sweep_impl(
         children_without_layout,
         clear,
         exceptions,
+        tests,
         stand_ins = None,
         own_stand_ins = None,
         checks = None,
@@ -6471,6 +6554,16 @@ def _ledare_sweep_impl(
             fail("child_simulation_stages: %s's count for `%s` is %s, not a positive int as a string, as `{\"%s\": \"3\"}`" % (name, field, json.encode(count), field))
         child_stages[field] = int(count)
 
+    # The tests that its variants' spec checks plan and report alone, as a
+    # report names them (the runner's `--test`), each once; the runner
+    # refuses one that the spec doesn't have, naming its tests.
+    tests = tests or []
+    for test in tests:
+        if not test.startswith("test_") or test == "test_":
+            fail("tests: %s names %s, not a test as a report names it, `test_<name>`" % (name, json.encode(test)))
+    if len(tests) != len({test: None for test in tests}):
+        fail("tests: %s names a test twice: %s" % (name, ", ".join(tests)))
+
     # Whether each child has a layout, a fact of the child's, which a
     # variant of it states, whatever its parent's (`has_layout`): a parent
     # without a layout may place a child with one.
@@ -6496,6 +6589,8 @@ def _ledare_sweep_impl(
         children_without_layout = children_without_layout,
         checks = checks,
         placements = list(_placements(placements or {})),
+        stages = simulation_stages or DEFAULT_STAGES,
+        child_stages = child_stages,
     )
     if problem:
         fail(problem)
@@ -6524,7 +6619,7 @@ def _ledare_sweep_impl(
             visibility = _private(),
         )
 
-    def variant_of(target, of, values, fields, variant_clear, stages, own_layout, own_children = {}, own_verification = None, own_estimates = None):
+    def variant_of(target, of, values, fields, variant_clear, stages, stages_argument, own_layout, own_children = {}, own_verification = None, own_estimates = None, own_tests = None):
         """A variant of `of` that the sweep makes, and its own targets.
 
         `target`, and its values, `values`, its own fields over its block's
@@ -6559,7 +6654,9 @@ def _ledare_sweep_impl(
             shard_count = 1,
             simulation_stages = stages,
             size = "small",
+            stages_argument = stages_argument,
             sweep = sweep,
+            tests = own_tests,
             unfinished = [],
             unsimulated = {},
             verification = own_verification,
@@ -6602,6 +6699,7 @@ def _ledare_sweep_impl(
                 child.fields,
                 child.clear,
                 child_stages.get(field, 0),
+                "`child_simulation_stages = {\"%s\": \"%%d\"}`" % field,
                 field not in children_without_layout,
             )
             placed[field] = ":" + child_target
@@ -6617,10 +6715,12 @@ def _ledare_sweep_impl(
             found.fields,
             found.clear,
             simulation_stages,
+            "`simulation_stages = %d`",
             has_layout,
             own_children = placed,
             own_verification = verification,
             own_estimates = estimates,
+            own_tests = tests,
         ) + mine
         own += ["%s|%s" % (label(each), variant) for each in mine]
         if variant in own_stand_ins:
@@ -6939,9 +7039,21 @@ draws them as the block's checks do.""",
             configurable = False,
         ),
         "simulation_stages": attr.int(
-            doc = """The spec checks' pools' most result-dependent simulation
-stages, which each variant states (`ledare_variant`'s), or 0, the default,
-for the block's.""",
+            doc = """The number of the swept block's simulation stages,
+`ledare_block`'s `simulation_stages`, which the sweep states for each
+variant that it makes of the block (`ledare_variant`'s), where it isn't
+Ledare's default, 1; or 0, the default, which states none. A variant's
+analysis fails where it differs from the block's, naming the sweep and
+this argument.""",
+            configurable = False,
+        ),
+        "tests": attr.string_list(
+            doc = """The tests of the spec that each variant's spec checks plan
+and report alone, each as a report names it, `test_<name>`, as a spec
+test's `--test` names them: `["test_gain", "test_offset"]`; none, the
+default, for every test. A test that the spec doesn't have fails the
+checks' planning, naming the spec's tests. The variants of children that
+it makes check every test of their own.""",
             configurable = False,
         ),
         "variants": attr.string_dict(
@@ -8815,7 +8927,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         stress = stress,
     )
     pool = symmetry + "_simulations"
-    symmetry_simulations(
+    symmetry_pool(
         name = pool,
         testonly = True,
         block = block,
@@ -8955,7 +9067,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
             # Planned by the check's planner, a Rust program apart from its
             # report's, one for every block and PDK
             # (`electromigration_simulations`).
-            electromigration_simulations(
+            electromigration_pool(
                 name = pool,
                 testonly = True,
                 answers = ":%s_pool_answers" % name,
@@ -9015,7 +9127,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         if getattr(traits, "channels", False):
             # Its own pool of channels, which the pool's readings read
             # (`_pool_readings`).
-            channel_simulations(
+            channel_pool(
                 name = target + "_simulations",
                 testonly = True,
                 answers = ":%s_pool_answers" % name,
@@ -9100,8 +9212,8 @@ def _circuit_checks(name, block, pdk, test_tags = []):
         visibility = private,
     )
     _block_answers(name + "_pool_answers", block, pdk, "pool")
-    electromigration_simulations(name = name + "_electromigration_simulations", **pools)
-    channel_simulations(name = name + "_hot_carriers_simulations", **pools)
+    electromigration_pool(name = name + "_electromigration_simulations", **pools)
+    channel_pool(name = name + "_hot_carriers_simulations", **pools)
     readings = name + "_electromigration_readings"
     _pool_readings(
         name = readings,
@@ -9719,7 +9831,9 @@ def _block_checks(
         raw_requirements_files = {},
         manual = False,
         drawn = True,
-        testonly = None):
+        testonly = None,
+        stages = DEFAULT_STAGES,
+        tests = []):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -9800,6 +9914,12 @@ def _block_checks(
       testonly: True where its targets are `testonly`, a sweep's variant's
         (`ledare_sweep`), every one that isn't already, with `manual`; or
         None for the package's default, a block's or another variant's.
+      stages: The number of its schedule's stages, by which its spec
+        checks' pools' rounds are declared: a block's own, or of a variant
+        its block's, which it states, or Ledare's default.
+      tests: The tests that its spec checks plan and report alone,
+        `test_<name>`, or none for every test: a sweep's variant's, whose
+        sweep states its `tests`; with `manual`.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -9808,6 +9928,8 @@ def _block_checks(
         _check_suites(name)
     if not drawn and not manual:
         fail("%s: only a sweep's variant draws no layout of a block that has one" % name)
+    if tests and not manual:
+        fail("%s: only a sweep's variant checks some of its spec's tests alone" % name)
 
     # Of a block with a layout that it doesn't draw (`drawn`), the circuit's
     # checks alone: `layout` says whether the block has one, which its
@@ -10081,6 +10203,8 @@ def _block_checks(
                 process_libraries = process_libraries,
                 test_tags = test_tags,
                 without_cells = layout and not drawn,
+                stages = stages,
+                tests = tests,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
 
@@ -10193,6 +10317,8 @@ def _block_checks(
                 lvs = name + "_" + pdk + "_lvs_report.binpb",
                 process_libraries = process_libraries,
                 test_tags = test_tags,
+                stages = stages,
+                tests = tests,
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 

@@ -13,8 +13,9 @@ and none of a layout's checks nor of the area.
 
 With `--selected`, of the sweep that runs a verification of its own, a spec
 of the inverter's tests that read no cells, all but `test_area`
-(`ledare_sweep`'s `verification`): its report has no error at all, and the
-table lists none."""
+(`ledare_sweep`'s `verification`), or that names those tests alone
+(`ledare_sweep`'s `tests`, the runner's `--test`): its report has no error at
+all, and the table lists none."""
 
 from __future__ import annotations
 

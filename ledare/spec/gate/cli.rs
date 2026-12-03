@@ -30,7 +30,7 @@ use crate::{
     AllowDealtMismatch, AllowIdentityChanges, DOWNLOAD_REGEX, compare_listings, format_listing,
     inspect_pool, inspect_pool_pairing, load_listing, parse_build_events,
     parse_build_events_pairing, parse_execution_log, parse_query_label_kind, query_expression,
-    validate_listing,
+    stage_results_query_expression, stage_results_stage, validate_listing,
 };
 
 /// Default finite deadline for `pool_gate list` (in seconds), matching
@@ -580,41 +580,57 @@ fn run_list(
     stdout: &mut dyn Write,
 ) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let query = |expr: &str, output: &str| -> Result<String, String> {
+        let mut query_cmd = ProcessCommand::new(bazel);
+        query_cmd
+            .arg("query")
+            .arg(output)
+            .arg(expr)
+            .current_dir(workspace)
+            .envs(extra_env.iter().map(|(k, v)| (k, v)));
+        let (query_status, query_bytes) = run_with_timeout(
+            query_cmd,
+            "bazel query",
+            true,
+            deadline,
+            timeout_secs,
+            kill_grace,
+        )?;
+        if !query_status.success() {
+            return Err(format!(
+                "bazel query failed (exit {:?})",
+                query_status.code()
+            ));
+        }
+        String::from_utf8(query_bytes)
+            .map_err(|err| format!("bazel query output is not valid UTF-8: {err}"))
+    };
     let expr = query_expression(patterns);
-    let mut query_cmd = ProcessCommand::new(bazel);
-    query_cmd
-        .arg("query")
-        .arg("--output=label_kind")
-        .arg(&expr)
-        .current_dir(workspace)
-        .envs(extra_env.iter().map(|(k, v)| (k, v)));
-    let (query_status, query_bytes) = run_with_timeout(
-        query_cmd,
-        "bazel query",
-        true,
-        deadline,
-        timeout_secs,
-        kill_grace,
-    )?;
-    if !query_status.success() {
-        return Err(format!(
-            "bazel query failed (exit {:?})",
-            query_status.code()
-        ));
-    }
-    let query_stdout = String::from_utf8(query_bytes)
-        .map_err(|err| format!("bazel query output is not valid UTF-8: {err}"))?;
-    let pool_kinds = parse_query_label_kind(&query_stdout)?;
+    let pool_kinds = parse_query_label_kind(&query(&expr, "--output=label_kind")?)?;
     if pool_kinds.is_empty() {
         return Err(format!("No simulation pools found for: {expr}"));
     }
     let targets: Vec<String> = pool_kinds.keys().cloned().collect();
 
+    // Of a pairing listing, each pool's stages' results' targets too,
+    // `<pool>_results_<stage>`, whose outputs are the solver target's
+    // results of the stage, in the configuration of the stage's round.
+    let mut built = targets.clone();
+    if pairing {
+        let found = query(&stage_results_query_expression(patterns), "--output=label")?;
+        built.extend(found.lines().map(str::trim).filter_map(|line| {
+            let label = crate::normalize_label(line);
+            let (pool, _) = label.rsplit_once("_results_")?;
+            (pool_kinds.contains_key(pool) && stage_results_stage(label, pool).is_some())
+                .then(|| label.to_string())
+        }));
+    }
+
     let tmp = TempDir::new("ledare-pool-gate")?;
     let targets_file = tmp.path().join("targets.txt");
     let events_file = tmp.path().join("events.json");
     let exec_log_file = tmp.path().join("execution_log.json");
-    fs::write(&targets_file, format!("{}\n", targets.join("\n")))
+    fs::write(&targets_file, format!("{}\n", built.join("\n")))
         .map_err(|err| format!("can't write {}: {err}", targets_file.display()))?;
 
     let mut build = ProcessCommand::new(bazel);

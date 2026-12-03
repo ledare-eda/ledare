@@ -17,7 +17,7 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
-load("//ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
+load("//ledare/spec:simulation.bzl", "spec_pool", "symmetry_pool")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
@@ -646,9 +646,9 @@ spec_runner_report_test(
         "--block=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/block_under_test.binpb",
         "--descriptors=ledare/tests/known_failure_test/mismatched_verification_descriptors.binpb",
         "--extracted=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/extracted.binpb",
-        "--mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/mismatch_results_0",
+        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results",
         "--plan=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/stage_1.binpb",
-        "--results=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/results_0",
+        "--results=ledare/sim/sessions/solve/results",
         "--spec=ledare/tests/known_failure_test/mismatched.spec",
     ],
     target_under_test = ":mismatched_gf180mcuD_report",
@@ -666,9 +666,9 @@ spec_runner_report_test(
         "--block=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/block_under_test.binpb",
         "--descriptors=ledare/tests/known_failure_test/unfinished_verification_descriptors.binpb",
         "--extracted=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/extracted.binpb",
-        "--mismatch-results=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/mismatch_results_0",
+        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results",
         "--plan=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1.binpb",
-        "--results=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/results_0",
+        "--results=ledare/sim/sessions/solve/results",
         "--spec=ledare/tests/known_failure_test/unfinished.spec",
     ],
     target_under_test = ":unfinished_gf180mcuD_postlayout_report",
@@ -699,7 +699,7 @@ spec_runner_simulations_test(
 
 # A spec check on a process that the block has no parameters on fails to
 # build, naming the processes that it has.
-spec_simulations(
+spec_pool(
     name = "wrong_process_simulations",
     testonly = True,
     block = ":mismatched",
@@ -708,6 +708,7 @@ spec_simulations(
     mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
     models = "//ledare/pdk:gf180mcuD_models",
     pdk = "sky130A",
+    stages = 1,
     tags = ["manual"],
 )
 
@@ -720,7 +721,7 @@ fails_to_build_test(
 # A spec check of a block with a layout reads the cells that its layout
 # action drew, before layout too: one that isn't given them fails to
 # build, and so does one given another block's layout.
-spec_simulations(
+spec_pool(
     name = "no_cells_simulations",
     testonly = True,
     block = ":mismatched",
@@ -729,6 +730,7 @@ spec_simulations(
     mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
     models = "//ledare/pdk:gf180mcuD_models",
     pdk = "gf180mcuD",
+    stages = 1,
     tags = ["manual"],
 )
 
@@ -738,7 +740,7 @@ fails_to_build_test(
     target_under_test = ":no_cells_simulations",
 )
 
-spec_simulations(
+spec_pool(
     name = "wrong_cells_simulations",
     testonly = True,
     block = ":mismatched",
@@ -748,6 +750,7 @@ spec_simulations(
     mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
     models = "//ledare/pdk:gf180mcuD_models",
     pdk = "gf180mcuD",
+    stages = 1,
     tags = ["manual"],
 )
 
@@ -1286,12 +1289,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/symmetry/read_rust",
     files = [
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_1",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_2",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/results_0",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/results_1",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/results_2",
+        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#3",
+        "--simulation-results=ledare/sim/sessions/solve/results#3",
     ],
     # The pool's planning's own files, the same: the PDK's descriptor, its
     # estimate of a mismatch and the coefficients of its estimate of each
@@ -2572,7 +2571,7 @@ check_arguments_test(
 
 # A symmetry test's simulations of another block's layout fail to build,
 # naming both blocks.
-symmetry_simulations(
+symmetry_pool(
     name = "wrong_layout_simulations",
     testonly = True,
     block = ":mismatched",
@@ -2592,7 +2591,7 @@ fails_to_build_test(
 
 # Or of the block's layout, but with the extraction of another, naming
 # both.
-symmetry_simulations(
+symmetry_pool(
     name = "wrong_extraction_simulations",
     testonly = True,
     block = ":mismatched",

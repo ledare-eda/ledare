@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import Runfiles
@@ -105,6 +106,34 @@ def _run(
     return result
 
 
+def _plan_command(
+    spec_runner: Path,
+    bench: Path,
+    spec: Path,
+    descriptors: Path,
+    block_under_test: Path,
+    operating_point_desc: Path,
+    out_file: Path,
+    inputs_file: Path,
+    tests: Sequence[str] = (),
+) -> list[str]:
+    return [
+        str(spec_runner),
+        "plan",
+        f"--bench={bench}",
+        f"--spec={spec}",
+        f"--descriptors={descriptors}",
+        "--parameters-type=ledare.tests.bench_geometry_test.InvParameters",
+        "--requirements-type=ledare.NoRequirements",
+        f"--block={block_under_test}",
+        "--stages=1",
+        *(f"--test={test}" for test in tests),
+        f"--type=operating_point={operating_point_desc}",
+        f"--requests=operating_point={out_file}",
+        f"--inputs=operating_point={inputs_file}",
+    ]
+
+
 def _plan_requests(
     spec_runner: Path,
     bench: Path,
@@ -114,24 +143,64 @@ def _plan_requests(
     operating_point_desc: Path,
     out_file: Path,
     inputs_file: Path,
+    tests: Sequence[str] = (),
 ) -> tuple[bytes, bytes]:
     _run(
-        [
-            str(spec_runner),
-            "plan",
-            f"--bench={bench}",
-            f"--spec={spec}",
-            f"--descriptors={descriptors}",
-            "--parameters-type=ledare.tests.bench_geometry_test.InvParameters",
-            "--requirements-type=ledare.NoRequirements",
-            f"--block={block_under_test}",
-            "--stages=1",
-            f"--type=operating_point={operating_point_desc}",
-            f"--requests=operating_point={out_file}",
-            f"--inputs=operating_point={inputs_file}",
-        ]
+        _plan_command(
+            spec_runner,
+            bench,
+            spec,
+            descriptors,
+            block_under_test,
+            operating_point_desc,
+            out_file,
+            inputs_file,
+            tests,
+        )
     )
     return out_file.read_bytes(), inputs_file.read_bytes()
+
+
+def _test_selected_tests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
+    """`spec_runner plan`'s `--test` plans the tests that it names alone, as
+    a report names them, `test_<name>`, and refuses one that the spec
+    doesn't have, naming its tests, as `ledare.spec._runner`'s constructor
+    does (a sweep's `tests`)."""
+    given = (
+        _rlocation(rf, args.spec_runner),
+        _rlocation(rf, args.geom_bench),
+        _rlocation(rf, args.spec),
+        _rlocation(rf, args.descriptors),
+        _rlocation(rf, args.block_under_test),
+        _rlocation(rf, args.operating_point_desc),
+    )
+    alone, _ = _plan_requests(
+        *given, tmp / "alone_req.binpb", tmp / "alone_inputs.binpb", ["test_op"]
+    )
+    assert b"op/0/op/0" in alone, "--test=test_op planned no call of op"
+    assert b"driven_op" not in alone, "--test=test_op planned driven_op's calls"
+    both, _ = _plan_requests(
+        *given,
+        tmp / "both_req.binpb",
+        tmp / "both_inputs.binpb",
+        ["test_op", "test_driven_op"],
+    )
+    every, _ = _plan_requests(
+        *given, tmp / "every_req.binpb", tmp / "every_inputs.binpb"
+    )
+    assert both == every, "naming every test plans as naming none"
+    refused = _run(
+        _plan_command(
+            *given,
+            tmp / "refused_req.binpb",
+            tmp / "refused_inputs.binpb",
+            ["test_op", "test_missing"],
+        ),
+        expect_ok=False,
+    )
+    words = "has no test test_missing: its tests are test_op, test_driven_op"
+    stderr = refused.stderr.decode(errors="replace")
+    assert words in stderr, f"{words!r} not in {stderr!r}"
 
 
 def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
@@ -601,6 +670,7 @@ def main(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp = Path(tmp_str)
         _test_pinned_requests(args, rf, tmp)
+        _test_selected_tests(args, rf, tmp)
         _test_hooks_invariance(args, rf, tmp)
         _test_legacy_ascii_refused(args, rf, tmp)
         _test_cli_tools(args, rf, tmp)

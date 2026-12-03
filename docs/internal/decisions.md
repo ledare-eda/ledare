@@ -308,8 +308,12 @@ so that an edit of a reason reruns no check's action.
 **Bench solver work is declared before checks run.** A test names each
 measurement that it reads in its `measures`, and reads its result by that name;
 checks cannot start simulations. Canonical requests share solver actions across
-callers, and a spec check's pool is one rule and one name, which the runner
-plans, as a sign-off check's pool is its program's.
+callers: every pool's sessions are one solver target's, under paths that name no
+pool and no stage, so that with path mapping a session is keyed by its request
+and shared by every pool, stage, block and branch that asks for it. A spec
+check's pool is one name, a target of each planning round, which the runner
+plans, as a sign-off check's pool is its program's, declared by the number of
+stages that its block, or a variant of a block of more than one, states.
 [Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel);
 [by name](decisions/specs.md#a-specs-class);
 [the runner's pool](decisions/specs.md#the-runner).

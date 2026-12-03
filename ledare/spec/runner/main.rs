@@ -8,7 +8,7 @@
 //!     spec_runner plan --bench=<ota.bench> --spec=<ota.spec>
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
-//!         --stages=<n> [--unsimulated=<kind>]...
+//!         --stages=<n> [--unsimulated=<kind>]... [--test=test_<name>]...
 //!         (--type=<name>=<description>... --requests=<name>=<path>...
 //!          --inputs=<name>=<path>...
 //!          | --checked=<path>)
@@ -16,7 +16,8 @@
 //! reads the bench and the spec, checks them against the descriptors of the
 //! block's messages and the condition's, the types' descriptions and the
 //! ports of the block under test, and writes each type's calls that plan
-//! the spec's tests, a binary `Requests` (to `--requests`), and its compile
+//! the spec's tests, those that `--test` names, as a report names them, or
+//! all where it names none, a binary `Requests` (to `--requests`), and its compile
 //! inputs, a binary `CompileInputs` (to `--inputs`), which the deck compiler,
 //! decoder and spec view read. A spec that measures nothing, whose bench
 //! instantiates no type, plans no call: given no `--type`, it writes an
@@ -62,13 +63,15 @@
 //!     spec_runner report --bench=<ota.bench> --spec=<ota.spec>
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
-//!         [--unsimulated=<kind>]... --type=<name>=<description>...
+//!         [--unsimulated=<kind>]... [--test=test_<name>]...
+//!         --type=<name>=<description>...
 //!         --plan=<plan> [--results=<dir>]... [--mismatch-results=<dir>]...
 //!         --extracted=<Responses> [--shard-index=<i> --shard-count=<n>]
 //!         --out=<path>
 //!
 //! reads the bench and the spec, checks them as `plan` does, evaluates the
-//! spec's expectations on every call's extraction (`--extracted`), and
+//! expectations of the spec's tests that `--test` names, as `plan` planned
+//! them, on every call's extraction (`--extracted`), and
 //! writes the check's report, in protobuf's text format: of its shard
 //! `--shard-index` of `--shard-count`, its cases dealt round-robin
 //! (`Shard`), or of the whole check.
@@ -221,6 +224,44 @@ fn read_checked(flags: &Flags) -> Result<Loaded, Vec<String>> {
     )
 }
 
+/// The spec's tests that `--test` names, each as a report names it,
+/// `test_<name>`, which `plan` plans and `report` reports alone, or every
+/// test where it names none: a sweep's variant's check's, whose sweep states
+/// its `tests` (ledare/spec/simulation.bzl). Refused where it names a test
+/// that the spec doesn't have, as `ledare.spec._runner`'s constructor
+/// refuses it, whose selection this is; here, not in the crate, which
+/// sign-off's planners and readers link, so that it changes none of them.
+fn selected(loaded: &mut Loaded, flags: &Flags) -> Result<(), String> {
+    let tests = flags.all("--test");
+    if tests.is_empty() {
+        return Ok(());
+    }
+    let known: Vec<String> = loaded
+        .spec
+        .tests
+        .iter()
+        .map(|test| format!("test_{}", test.name))
+        .collect();
+    let unknown: Vec<&str> = tests
+        .iter()
+        .copied()
+        .filter(|name| !known.iter().any(|found| found == name))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "{} has no test {}: its tests are {}",
+            loaded.spec_file,
+            unknown.join(", "),
+            known.join(", ")
+        ));
+    }
+    loaded
+        .spec
+        .tests
+        .retain(|test| tests.contains(&format!("test_{}", test.name).as_str()));
+    Ok(())
+}
+
 /// The kinds of simulation that the target's checks leave out.
 fn unsimulated(flags: &Flags) -> Vec<String> {
     flags
@@ -260,7 +301,8 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             "--checked marks the plan of a spec that measures nothing: give it where no --type is, and only there".to_string(),
         ));
     }
-    let loaded = read_checked(flags)?;
+    let mut loaded = read_checked(flags)?;
+    selected(&mut loaded, flags).map_err(one)?;
     let planned = plan(&Check {
         bench: &loaded.bench,
         spec: &loaded.spec,
@@ -415,7 +457,8 @@ fn extract_command(flags: &Flags) -> Result<(), String> {
 /// `report`: the check's report, in the text format.
 fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
-    let loaded = read_checked(flags)?;
+    let mut loaded = read_checked(flags)?;
+    selected(&mut loaded, flags).map_err(one)?;
     let plan: Preparation = decoded(flags.one("--plan").map_err(one)?).map_err(one)?;
     let responses: protocol::Responses =
         decoded(flags.one("--extracted").map_err(one)?).map_err(one)?;
@@ -492,6 +535,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--block",
                     "--stages",
                     "--unsimulated",
+                    "--test",
                     "--type",
                     "--requests",
                     "--inputs",
@@ -544,6 +588,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--requirements-type",
                     "--block",
                     "--unsimulated",
+                    "--test",
                     "--type",
                     "--plan",
                     "--results",
