@@ -300,9 +300,30 @@ fn pinned_problem(recorder: &Recorder, gaps: &[(String, String)]) -> Option<Stri
         ));
     }
     // Each passive row's bound beyond its neighbour whose gaps the layout
-    // holds every one at a width, pinned or held alike with this set's
-    // pinned one: those widths must stand its two rows as far apart as it
-    // asks, as no gap between them may widen to hold it.
+    // holds every one at a width, pinned or held alike, by any of its
+    // `alike` calls so far, with a pinned one, a gap of this call's set
+    // among them: those widths must stand its two rows as far apart as it
+    // asks, as no gap between them may widen to hold it. Every set of the
+    // calls together, as Stick's expansion checks the sets that the
+    // symmetry statements keep images together.
+    let sets: Vec<Vec<usize>> = recorder
+        .statements
+        .iter()
+        .zip(&recorder.origins)
+        .filter_map(|(statement, stating)| match statement {
+            Stated::Alike(alike) if stating.goes == Goes::Alike => Some(&alike.gaps),
+            _ => None,
+        })
+        .map(|gaps| joined(recorder, gaps).iter().filter_map(index).collect())
+        .collect();
+    let held_at = |k: usize| -> Option<i64> {
+        if pinned(k) {
+            return Some(width(k));
+        }
+        sets.iter()
+            .filter(|set| set.contains(&k))
+            .find_map(|set| set.iter().find(|&&j| pinned(j)).map(|&j| width(j)))
+    };
     let at_row = |name: &str| gap_rows.iter().position(|r| r.name == name);
     for bound in &rows.beyond {
         let (Some(upper), Some(lower)) = (at_row(&bound.upper), at_row(&bound.lower)) else {
@@ -311,18 +332,10 @@ fn pinned_problem(recorder: &Recorder, gaps: &[(String, String)]) -> Option<Stri
         let span: Vec<usize> = (0..adjacent.len())
             .filter(|&k| upper <= adjacent[k].0 && adjacent[k].1 <= lower)
             .collect();
-        let fixed: Option<Vec<i64>> = span
-            .iter()
-            .map(|&k| {
-                if pinned(k) {
-                    Some(width(k))
-                } else if held.contains(&k) {
-                    Some(at)
-                } else {
-                    None
-                }
-            })
-            .collect();
+        if !span.iter().any(|k| held.contains(k)) {
+            continue;
+        }
+        let fixed: Option<Vec<i64>> = span.iter().map(|&k| held_at(k)).collect();
         let Some(fixed) = fixed.filter(|f| !f.is_empty()) else {
             continue;
         };
@@ -334,9 +347,10 @@ fn pinned_problem(recorder: &Recorder, gaps: &[(String, String)]) -> Option<Stri
         if have < need {
             return Some(format!(
                 "`alike` holds {} at {at} nm, which the layout pins, by this call and those that \
-                 share a gap with it, and the layout holds every gap between `{}` and `{}` so, \
-                 {have} nm between them in all, where {}, {need} nm: let one of those gaps widen, \
-                 or pin them wider",
+                 share a gap with it, and the layout holds every gap between `{}` and `{}` at a \
+                 width, pinned or held alike with a pinned one by its `alike` calls, {have} nm \
+                 between them in all, where {}, {need} nm: let one of those gaps widen, or pin \
+                 them wider",
                 name(first),
                 bound.upper,
                 bound.lower,

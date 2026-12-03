@@ -1284,11 +1284,14 @@ fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
 /// is given whole ([`passive_bounds`]), which the lowering keeps as a
 /// difference of the two rows' offsets, so that the gaps between them may
 /// trade and none is wider than a rule asks (decisions/routing.md, "A
-/// passive row's bound beyond its neighbour is the lowering's, ..."). A
-/// bound that the gaps' floors already hold, each gap's least with its
-/// stated least, or as placed where the layout pins it (`stated`, by gap,
-/// bottom up; each free from 0 where it lists none), isn't given: the
-/// lowering keeps it whatever it does with the gaps. And none is given, each
+/// passive row's bound beyond its neighbour is the lowering's, ..."). Each
+/// bound that those leasts don't hold is given, as the lowering's discovery
+/// holds the leasts alone; but where the gaps' floors after it, each gap's
+/// least with its stated least, or as placed where the layout pins it
+/// (`stated`, by gap, bottom up; each free from 0 where it lists none), hold
+/// every bound, none is given and each gap's least is as placed, as before:
+/// the lowering then keeps every bound whatever it does with the gaps, in
+/// every pass. And none is given, each
 /// gap's least as placed, where the rows as placed would stand any gap
 /// nearer than its least (a rule that the stacking folds into a gap beyond
 /// a row's neighbour other than a passive row's, as a new well's space from
@@ -1344,14 +1347,25 @@ pub fn least_apart(
             })
         })
         .collect::<Result<_>>()?;
+    // Each bound that the leasts don't hold, which the lowering's discovery,
+    // holding the leasts alone, must be given; and whether the floors after
+    // it hold every one, where none needs to be given at all.
     let mut bounds = Vec::new();
+    let mut floors_hold = true;
     for bound in passive_bounds(tech, built, groups)? {
         if placed[bound.upper] - placed[bound.lower] < bound.least {
             return Ok((as_placed, Vec::new()));
         }
-        if bound.least > floors[bound.lower..bound.upper].iter().sum::<i64>() {
-            bounds.push(bound);
+        if bound.least <= alone.offsets[bound.upper] - alone.offsets[bound.lower] {
+            continue;
         }
+        if bound.least > floors[bound.lower..bound.upper].iter().sum::<i64>() {
+            floors_hold = false;
+        }
+        bounds.push(bound);
+    }
+    if floors_hold {
+        return Ok((as_placed, Vec::new()));
     }
     Ok((leasts, bounds))
 }

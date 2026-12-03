@@ -476,7 +476,7 @@ fn gaps_held<S: Solver + Clone>(
     }
     let adjacent = placed.adjacent();
     let free = stated_free(placed);
-    let bounded = placed.bounded();
+    let floors = placed.floors();
     for (k, (&(u, v), &loose)) in adjacent.iter().zip(&free).enumerate() {
         let (upper, lower) = (&rows[u], &rows[v]);
         let apart = i128::from(upper.offset) - i128::from(lower.offset);
@@ -484,7 +484,7 @@ fn gaps_held<S: Solver + Clone>(
         // As the solve floors it (row_places.rs's `stated_gaps`): as
         // placed, but a free gap between a passive row's bound's two rows,
         // whose bound itself holds below.
-        let floor = placed.floor(k, loose, bounded[k]);
+        let floor = floors[k];
         let why = if floor == apart {
             format!("{between} at least as far as placed")
         } else {

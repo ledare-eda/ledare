@@ -760,11 +760,11 @@ fn stated_gaps<S: Solver + Clone>(
         free = vec![false; adjacent.len()];
     }
     assert_eq!(adjacent.len(), free.len(), "a statement of each gap");
-    let bounded = placed.bounded();
+    let floors = placed.floors();
     for (k, (&(u, v), &loose)) in adjacent.iter().zip(&free).enumerate() {
         let apart = i128::from(rows[u].offset) - i128::from(rows[v].offset);
         let between = format!("{} above {}", rows[u].name, rows[v].name);
-        let floor = placed.floor(k, loose, bounded[k]);
+        let floor = floors[k];
         let why = if floor == apart {
             format!("{between} at least as far as placed")
         } else {

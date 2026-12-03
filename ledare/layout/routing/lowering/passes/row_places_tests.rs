@@ -1699,11 +1699,16 @@ fn a_passive_rows_bound_is_the_lowerings_and_its_slack_stands_beside_the_passive
     let given = bounded_rows();
     let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
     assert_eq!(placed.bounded(), [true, true, true, true]);
-    let floors: Vec<i128> = (0..4).map(|k| placed.floor(k, true, true)).collect();
-    assert_eq!(floors, [100, 1200, 300, 1000]);
+    assert_eq!(placed.floors(), [100, 1200, 300, 1000]);
     // A gap pinned, or of no bound, stays at least as placed.
-    assert_eq!(placed.floor(0, false, true), 2500);
-    assert_eq!(placed.floor(0, true, false), 2500);
+    let mut pinned = given.clone();
+    pinned.stated[0] = gap(0, false);
+    let pinned = messages::rows_messages::rows_of_message(&pinned).expect("rows");
+    assert_eq!(pinned.floors()[0], 2500);
+    let mut unbounded = given.clone();
+    unbounded.beyond.clear();
+    let unbounded = messages::rows_messages::rows_of_message(&unbounded).expect("rows");
+    assert_eq!(unbounded.floors(), [2500, 1200, 300, 1000]);
     let alike = vec![vec![0, 3], vec![1, 2]];
     assert_eq!(
         bounded_gaps(given.clone(), &alike, false),
@@ -1809,7 +1814,12 @@ fn a_bound_that_the_floors_hold_has_no_level_and_overlapping_ones_keep_their_sla
         .map(|a| (a.lower.as_str(), a.upper.as_str()))
         .collect();
     assert_eq!(needed, [("r1", "r4")]);
-    assert_eq!(bounded_gaps(held, &[], false), [0, 0, 1000, 1500]);
+    assert_eq!(bounded_gaps(held.clone(), &[], false), [0, 0, 1000, 1500]);
+    // The discovery, which holds the leasts alone and no stated gap, keeps
+    // the held bound too: r3 at least 4 um above r0.
+    let (mut dry, _) = placed_constraints(held, &[], true).expect("constraints");
+    let (least, _) = dry.between("$row.r0", "$row.r3").expect("a bound");
+    assert!(least.is_some_and(|l| l >= 4000), "{least:?}");
     // Both need slack, as far apart, crossing: the levels take the
     // outermost bound first, of two as far apart the one whose upper row
     // stands higher, r1 and r4's, its interior r2 to r3 at its floor, so its
@@ -1887,4 +1897,76 @@ fn rows_as_placed_that_break_a_least_or_a_bound_given_with_them_are_refused() {
     before.beyond.clear();
     before.least[0] = 3000;
     assert!(placed_constraints(before, &[], false).is_ok());
+    // A gap beyond the bound's rows, a row x below c2, placed 100 nm under
+    // its least, as a rule folded beyond a neighbour may leave a free gap
+    // where a gap stated wider elsewhere holds it: held as it is where no
+    // bound is given, not refused; the lowering widens it.
+    let mut outside = bounded_rows();
+    outside.rows.push(placed_rust_proto::ledare::rows::Row {
+        name: "x".into(),
+        offset: -1500,
+        envelope: buffa::MessageField::some(rect(-500, -1500, 500, -500)),
+        ..Default::default()
+    });
+    outside.least.push(1600);
+    outside.stated.push(gap(0, true));
+    let placed = messages::rows_messages::rows_of_message(&outside).expect("rows");
+    assert_eq!(placed.bounded(), [true, true, true, true, false]);
+    assert_eq!(placed.held_as_placed(), Ok(()));
+    assert!(placed_constraints(outside, &[], false).is_ok());
+}
+
+#[test]
+fn a_bound_in_one_frame_holds_nothing_of_another_frames_gaps() {
+    // bounded_rows' five rows, c1 to c2 and their bound, in a frame `f`
+    // beside a frame `g` of two rows, x over y, whose gap stands 100 nm
+    // under its least as placed, as a well's space folded beyond a tie
+    // leaves a free gap where a gap stated wider elsewhere holds it: the
+    // bound in `f` holds `g` as it is where no bound is given, so the rows
+    // aren't refused, and `g`'s gap stays free to widen.
+    let mut given = bounded_rows();
+    for r in &mut given.rows {
+        r.frame = "f".into();
+    }
+    let row = |name: &str, y0: i64| placed_rust_proto::ledare::rows::Row {
+        name: name.into(),
+        offset: y0,
+        envelope: buffa::MessageField::some(rect(2000, y0, 3000, y0 + 1000)),
+        frame: "g".into(),
+        ..Default::default()
+    };
+    given.rows.push(row("x", 1500));
+    given.rows.push(row("y", 0));
+    given.least.push(1600);
+    given.stated.push(gap(0, true));
+    let frame = |name: &str, rows: &[&str], x0: i64, x1: i64, y1: i64| {
+        placed_rust_proto::ledare::rows::Frame {
+            name: name.into(),
+            rows: rows.iter().map(|r| r.to_string()).collect(),
+            envelope: buffa::MessageField::some(rect(x0, 0, x1, y1)),
+            extent: buffa::MessageField::some(rect(x0, 0, x1, y1)),
+            ..Default::default()
+        }
+    };
+    given.frames = vec![
+        frame("f", &["c1", "ra", "mid", "rb", "c2"], -500, 500, 6000),
+        frame("g", &["x", "y"], 2000, 3000, 2500),
+    ];
+    given.frame_gaps = vec![gap(0, true)];
+    given.align = buffa::MessageField::some(placed_rust_proto::ledare::rows::Align {
+        align: Some(
+            placed_rust_proto::ledare::rows::__buffa::oneof::align::Align::Side(
+                buffa::EnumValue::from(placed_rust_proto::ledare::rows::align::Side::BOTTOM),
+            ),
+        ),
+        ..Default::default()
+    });
+    let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
+    assert_eq!(placed.bounded(), [true, true, true, true, false]);
+    assert_eq!(placed.held_as_placed(), Ok(()));
+    let (mut c, _) = placed_constraints(given, &[], false).expect("the constraints");
+    assert_eq!(c.check_differences(), Ok(()));
+    // x at least its least, 1.6 um, above y, wider than placed.
+    let (least, _) = c.between("$row.y", "$row.x").expect("a bound");
+    assert_eq!(least, Some(1600));
 }

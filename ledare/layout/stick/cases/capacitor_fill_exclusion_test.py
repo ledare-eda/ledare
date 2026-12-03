@@ -161,6 +161,86 @@ layout(
 )
 """
 
+# Two PMOS on vdd in wells across a substrate tie in a frame of their own,
+# beside a frame of two MIM capacitors across a tie: the review's case of a
+# passive row's bound in one frame and a new well's space folded beyond a
+# tie in another.
+_WELLS_BESIDE_CAPS = """
+
+ports([inp("inn"), out("outp"), out("outn"), ground("vss", no_connect = True), supply("vdd"), inout("a1"), inout("a2"), inout("b1"), inout("b2")])
+pmos("M1", "core", d = "outn", g = "outn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
+pmos("M2", "core", d = "outp", g = "inn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
+capacitor("C1", "mim", a = "a1", b = "b1", w = 6000, l = 5000)
+capacitor("C2", "mim", a = "a2", b = "b2", w = 6000, l = 5000)
+"""
+
+wells_beside_caps = schematic_script(
+    "wells_beside_caps",
+    _WELLS_BESIDE_CAPS,
+    parameters=CaseParameters,
+    module=__name__,
+)
+
+# The wells' frame, the gap below its tie stated 5.5 um and the one above it
+# at least 0.5 um, beside the capacitors' frame, its two ties joined by a
+# strap: as placed the stated gap below holds the wells' space across the
+# tie, and the gap above stands at 0.5 um, under the least that the wells'
+# space folded into it gives with no gap stated, which the lowering widens.
+_WELLS_BESIDE_CAPS_DIAGRAM = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_col := column("vss"),
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vdd_col := column("vdd"),
+            ],
+            rows = [
+                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col, pin = True),
+                t_on := track(
+                    wire("outn", contacts(upper, "outn"), to = "left", pin = True),
+                ),
+                upper := row("M1", sd = "up"),
+                ground := rail("vss", vss_col, pin = True),
+                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_op := track(
+                    wire("outp", contacts(lower, "outp"), to = "left", pin = True),
+                ),
+                rail_l := rail("vdd", contacts(lower, "vdd"), vdd_col),
+            ],
+            straps = [
+                strap("outn", contacts(upper, "outn"), gate(upper, "outn")),
+            ],
+        ),
+        frame(
+            columns = [
+                a1_pin := column("a1", to = "top", pin = True),
+                a2_pin := column("a2", to = "bottom", pin = True),
+                left_end(c1, tie, c2),
+                right_end(c1, tie, c2),
+                b1_pin := column("b1", to = "top", pin = True),
+                b2_pin := column("b2", to = "bottom", pin = True),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                tie := rail("vss"),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("a1", a1_pin, contacts(c1, "a1"), layer = top),
+                strap("a2", a2_pin, contacts(c2, "a2"), layer = top),
+                strap("b1", contacts(c1, "b1"), b1_pin, layer = top),
+                strap("b2", contacts(c2, "b2"), b2_pin, layer = top),
+            ],
+        ),
+    ],
+    straps = [strap("vss", ground, tie, layer = "m2")],
+    statements = [least_gap(ground, lower, 5500), least_gap(upper, ground, 500), exclude_fill(c1, c2, why = "shared exclusion")],
+)
+"""
+
 # The symmetric pair of capacitors on a symmetric pair of transistors of
 # ledare/tests/capacitor_pairs_test's `one_frame`.
 _PAIRS = """
@@ -624,6 +704,26 @@ class CapacitorFillExclusionTest(unittest.TestCase):
         self.assertEqual((lowered["c1-rail_u"], lowered["rail_l-c2"]), (4500, 4500))
         boxes = _row_boxes(drawn)
         self.assertGreaterEqual(boxes["c1"].y0 - boxes["c2"].y1, 20_000)
+
+    def test_a_well_beside_a_frame_of_capacitors_draws_as_on_main(self) -> None:
+        # The capacitors' bound beyond their tie, given in their frame, keeps
+        # nothing of the wells' frame beside it: its gap above the tie,
+        # placed under its least, is held as it is where no bound is given,
+        # and the lowering widens it, through DRC and LVS.
+        if PDK != "gf180mcuD":
+            self.skipTest("sky130A's plates' 1.2 um raise no row here")
+        pdk, block, drawn = _draw_text(
+            "wells_beside_caps", wells_beside_caps, _WELLS_BESIDE_CAPS_DIAGRAM
+        )
+        _check_drc_and_lvs("wells_beside_caps", pdk, block, drawn.cell)
+        assert drawn.lowered_rows is not None and drawn.placed is not None
+        placed = _gaps(drawn.placed.rows)
+        lowered = _gaps(drawn.lowered_rows)
+        self.assertEqual(placed["upper-ground"], 500)
+        self.assertGreater(lowered["upper-ground"], 500)
+        self.assertEqual(
+            [b.upper for b in drawn.placed.rows.beyond], ["c1"], "the capacitors' bound"
+        )
 
     def test_crowded_fill_exclusion_is_refused_and_merged_passes(self) -> None:
         # A resistor row directly under a MIM capacitor row: during row

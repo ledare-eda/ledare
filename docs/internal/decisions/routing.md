@@ -3010,32 +3010,56 @@ is 1.2 µm; its one-frame shape, C1 over M1 over a tie over M2 over C2, stood it
 NDMY 36.53 µm apart, where DE.4's minimum is 20, 12.75 µm from each transistor
 rail. So where a passive row's bound raises a row as the rows stand with no gap
 stated, `stacking::least_apart` gives each gap's least as the rows' neighbours
-alone place them and each bound that the gaps' floors don't hold whole
+alone place them and each bound that those leasts don't hold whole
 (`stacking::passive_bounds`, `Bound`), placed.proto's `Rows.beyond`, each row
-`upper`'s offset at least `least` above row `lower`'s; the floors being each
-gap's least and its stated least, or as placed where the layout pins it, a bound
-that they hold is kept whatever the lowering does, and isn't given. The lowering
-keeps each as a difference of the two offsets beside the leasts, in its
-discovery and its room (row_places.rs's `gap_rows`, least_gaps.rs's
-`gaps_held`), and floors each free gap between a bound's two rows at its least
-and its stated least after the discovery, not as placed (`Rows::floor`,
-`Rows::bounded`, `row_gaps::floor`), every other gap as placed, as before.
+`upper`'s offset at least `least` above row `lower`'s. The lowering keeps each
+as a difference of the two offsets beside the leasts, in its discovery and its
+room (row_places.rs's `gap_rows`, least_gaps.rs's `gaps_held`), and floors each
+free gap between a bound's two rows at its least and its stated least after the
+discovery, not as placed (`Rows::floors`, `Rows::bounded`, `row_gaps::floor`),
+every other gap as placed, as before.
+
+Each pass takes the floors that it holds. The discovery, the single-cut pass
+among its uses, holds each gap at its least alone, no statement's length, so it
+is given every bound that the leasts don't hold, whether or not a stated gap
+holds it too: a pass that reasoned about rows nearer than a rule allows could
+decide something on a false premise. The decide pass and the draw pass hold each
+free gap at its floor, its least and its stated least, and each pinned one as
+placed, so a bound that those floors hold is kept whatever they do with the gaps
+and has no level of the preference below (`Rows::needed`). Where the floors hold
+every bound of a frame, none is given and each gap's least is as placed, as
+where the lowering kept each gap so, which every pass holds; `one_frame` with
+the gap below its lower rail stated at least 15 µm, whose discovery, given the
+leasts as the neighbours place the rows and no bound, put C1 and C2 15.82 µm
+apart under the bound's 26.2 µm (stacking_tests.rs's
+`bounds_that_the_stated_gaps_hold_are_given_only_beside_one_that_they_dont`;
+row_places_tests.rs's
+`a_bound_that_the_floors_hold_has_no_level_and_overlapping_ones_keep_their_slack_at_their_edges`).
 
 The rows as placed are a point of every floor and bound that the lowering takes
-of them, as they were where it kept each gap as placed: what the placement
-accepted, the lowering admits. A least as the neighbours alone place the rows
-drops every bound that the stacking keeps beyond a neighbour, not a passive
-row's alone: the new-well rule ("a new well, apart from the last one below"),
-which a row in a well keeps from the last well below a row out of one, folds
-into the gap above that row, and where a gap stated wider below holds the wells'
-space as placed, the gap above may stand nearer than the fold, as a pin holds
-it: two PMOS rows across a tie between two capacitors, the gap below the tie at
-least 5.5 µm and the one above it pinned at 0.5 µm, drew through DRC and LVS
-where each gap was as placed, and a least of the gap above with the fold, 705
-nm, held against the pin. So where any gap as placed stands nearer than its
-least, or a bound isn't held as placed, `least_apart` gives each gap as placed
-and no bound, as before, and the doubling stays for such a layout (stick/cases'
-`capacitor_fill_exclusion_test.py`,
+of them where the bound changes them, the gaps between its two rows in its frame
+and the bound itself, as they were where it kept each gap as placed: what the
+placement accepted, the lowering admits, and a request with a bound whose rows
+as placed don't hold those is refused, a fault of Ledare's
+(`Rows::held_as_placed`). Every other gap, of the bound's frame or of another,
+is held as it is where no bound is given: a free one may stand under its least
+as placed, which the lowering widens, as two PMOS rows across a tie in a frame
+beside the capacitors' frame, the gap below the tie stated 5.5 µm and the one
+above it at least 0.5 µm, whose least with the wells' space folded is 705 nm
+(capacitor_fill_exclusion_test.py's
+`test_a_well_beside_a_frame_of_capacitors_draws_as_on_main`). A least as the
+neighbours alone place the rows drops every bound that the stacking keeps beyond
+a neighbour, not a passive row's alone: the new-well rule ("a new well, apart
+from the last one below"), which a row in a well keeps from the last well below
+a row out of one, folds into the gap above that row, and where a gap stated
+wider below holds the wells' space as placed, the gap above may stand nearer
+than the fold, as a pin holds it: two PMOS rows across a tie between two
+capacitors, the gap below the tie at least 5.5 µm and the one above it pinned at
+0.5 µm, drew through DRC and LVS where each gap was as placed, and a least of
+the gap above with the fold, 705 nm, held against the pin. So where any gap as
+placed stands nearer than its least, or a bound isn't held as placed,
+`least_apart` gives each gap as placed and no bound, as before, and the doubling
+stays for such a layout (stick/cases' `capacitor_fill_exclusion_test.py`,
 `test_wells_beyond_a_tie_between_capacitors_draw_with_a_gap_pinned`;
 stacking_tests.rs's
 `the_rows_as_placed_hold_every_floor_and_bound_that_the_lowering_takes`). A row
@@ -3104,11 +3128,15 @@ rails and the tie, as the routing alone stands them; with no symmetry statement
 C1 and none above C2, NDMY 20.00 µm apart, where the gaps as placed stood them
 23.78 µm apart. Those six fixtures' goldens moved, through DRC, LVS, the
 symmetry test and the matching on both PDKs. Every other layout's golden stands
-as before. The lowering's input stands as before where no bound is given; where
-one is, the request carries it and the leasts as the neighbours place the rows
-even where the drawing comes out the same: stick/cases'
-`capacitor_fill_exclusion_test.py`'s capacitors across a rail draw byte for byte
-as before from requests that differ.
+as before. Where the placement gives no bound, every gap's least is as before
+and the lowering's input and output are as before, byte for byte (the RC
+lowpass, the Miller OTA, the capacitor array and the `quartered` cells' rows,
+compared on both PDKs); where it gives one, the request carries it and the
+leasts as the neighbours place the rows, even where the drawing comes out the
+same: stick/cases' `capacitor_fill_exclusion_test.py`'s capacitors across a rail
+draw byte for byte as before from requests that differ. Computing the floors
+reads each gap once (`Rows::floors`), and a bound's span sums them by prefix
+sums, so a layout with no bound pays one pass over its gaps.
 
 The rows of cells and the new-well rule fold a bound beyond a neighbour into one
 gap as a passive row's did, and a statement that holds that gap and another

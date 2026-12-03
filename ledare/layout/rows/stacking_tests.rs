@@ -2613,40 +2613,54 @@ fn a_well_folded_beyond_a_tie_keeps_each_gap_as_placed() {
 }
 
 #[test]
-fn a_bound_that_the_stated_gaps_hold_is_not_given() {
+fn bounds_that_the_stated_gaps_hold_are_given_only_beside_one_that_they_dont() {
     // The two capacitors across the tie, the gap below the tie stated wide
     // enough that, with the gap above at its least, the plates stand their
-    // space apart: the lowering, which keeps each gap at least its stated
-    // length, holds the bound whatever it does, so it isn't given; with the
-    // gap stated narrower, it is.
+    // space apart: the floors after the lowering's discovery hold the bound,
+    // so none is given, and each gap's least is as placed, as before, which
+    // the discovery, holding the leasts alone, keeps then too. With the gap
+    // stated narrower, the bound is given, beside the neighbours' leasts.
     for pdk in PDKS {
         let tech = tech(pdk);
         let built = [mim(&tech), tie(300), mim(&tech)];
         let groups = [Some(0), None, Some(0)];
-        let (_, _, bounds) = held_as_placed(
+        let (placed, least, bounds) = held_as_placed(
             &tech,
             &built,
             &[Gap::AtLeast(2000), Gap::AtLeast(0)],
             &groups,
         );
-        assert_eq!(bounds, [], "{pdk}");
-        let (_, _, bounds) = held_as_placed(
+        assert_eq!((least, bounds), (apart(&placed), Vec::new()), "{pdk}");
+        let (placed, least, bounds) = held_as_placed(
             &tech,
             &built,
             &[Gap::AtLeast(100), Gap::AtLeast(0)],
             &groups,
         );
         assert_eq!(bounds.len(), 1, "{pdk}");
-        // Pinned, as placed: the bound held by the pin as the rows stand.
+        assert_ne!(least, apart(&placed), "{pdk}");
+        // Pinned, as placed: the free gap above may still narrow.
         let (_, _, bounds) =
             held_as_placed(&tech, &built, &[Gap::Pinned(100), Gap::AtLeast(0)], &groups);
-        assert_eq!(
-            bounds.len(),
-            1,
-            "{pdk}: the free gap above may still narrow"
-        );
-        let (_, _, bounds) =
+        assert_eq!(bounds.len(), 1, "{pdk}");
+        let (placed, least, bounds) =
             held_as_placed(&tech, &built, &[Gap::Pinned(100), Gap::Pinned(0)], &groups);
-        assert_eq!(bounds, [], "{pdk}");
+        assert_eq!((least, bounds), (apart(&placed), Vec::new()), "{pdk}");
+        // Three capacitors, a tie between each two: the lower bound held by
+        // the stated gap below its tie, the upper not. Both are given, as
+        // the discovery holds the leasts alone, which hold neither; the
+        // lowering gives the held one no level of its preference.
+        let three = [mim(&tech), tie(300), mim(&tech), tie(300), mim(&tech)];
+        let groups = [Some(0), None, Some(0), None, Some(0)];
+        let stated = [
+            Gap::AtLeast(2000),
+            Gap::AtLeast(0),
+            Gap::AtLeast(0),
+            Gap::AtLeast(0),
+        ];
+        let (placed, least, bounds) = held_as_placed(&tech, &three, &stated, &groups);
+        let spans: Vec<(usize, usize)> = bounds.iter().map(|b| (b.lower, b.upper)).collect();
+        assert_eq!(spans, [(0, 2), (2, 4)], "{pdk}");
+        assert_ne!(least, apart(&placed), "{pdk}");
     }
 }
