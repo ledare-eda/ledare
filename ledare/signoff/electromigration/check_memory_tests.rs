@@ -8,12 +8,11 @@
 //! holds every period's currents and what enters each region of each; named,
 //! a period's of a net at a time, what it allocates of their waveforms the
 //! same for 24 periods as for one, but what it keeps of each period, the
-//! plot's metadata and the period's reductions (2026-12-03: 5,062,131 bytes
-//! at most of one period and 5,618,374 of 24, where held whole they took
-//! 5,597,939 and 18,474,632, of 256,000 bytes of currents a period). A test
-//! binary of its own
-//! (`check_memory_test`), as the allocator is the whole binary's; one
-//! thread, as it counts the harness's too.
+//! plot's metadata and the period's reductions (2026-12-03: 5,062,609
+//! bytes at most of one period and 5,629,368 of 24, where held whole they
+//! took 5,597,941 and 24,312,977, of 256,000 bytes of currents a period). A
+//! test binary of its own (`check_memory_test`), as the allocator is the
+//! whole binary's; one thread, as it counts the harness's too.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -103,7 +102,7 @@ fn what_the_check_allocates_of_its_periods() {
     );
     // Named, what it allocates of their waveforms doesn't grow with them:
     // each period beyond the first adds its plot's metadata and its
-    // reductions, about 24 KB of these, under a fifth of its currents.
+    // reductions, about 25 KB of these, under a fifth of its currents.
     assert!(
         named_many < named_one + 23 * (waveforms / 5),
         "named periods: {named_one} bytes of one, {named_many} of 24"

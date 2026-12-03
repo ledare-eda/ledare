@@ -6,7 +6,7 @@
 //! 24, each of 20,000 times at which the device conducts nothing, so that
 //! no point qualifies, what it reads a batch at a time is the same for 24
 //! periods as for one, but each plot's metadata, which it keeps open
-//! (2026-12-03: 166,034 bytes at most of one period and 282,052 of 24, of
+//! (2026-12-03: 166,510 bytes at most of one period and 293,044 of 24, of
 //! 640,000 bytes of a period's channel). A
 //! test binary of its own (`hot_carriers_memory_test`), as the allocator
 //! is the whole binary's; one thread, as it counts the harness's too.

@@ -51,7 +51,7 @@ def single_cpu_action(ctx, runner, args, inputs, outputs, mnemonic, progress_mes
         Bazel's scheduler counts against the machine's. 1024 isn't the most
         that such actions take: the electromigration check's report of the
         buck stage on sky130A peaks at about 2.3 GiB of resident memory
-        (2,349 MB in Bazel's execution log, 2026-12-03), its meshing's, as
+        (2,355 MB in Bazel's execution log, 2026-12-03), its meshing's, as
         much before its periods named their plots' rows as after; raising
         its reservation is a change of its own (decisions/signoff.md, "A
         report action has no deadline of its own, ...").

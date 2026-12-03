@@ -8123,7 +8123,7 @@ _POOL_CHECKS = {
         cells = True,
         children = True,
         # Too low: the action's peak in Bazel's execution log, at most
-        # 2,349 MB over the 256 reports (the buck stage's on sky130A,
+        # 2,355 MB over the 256 reports (the buck stage's on sky130A,
         # 2026-12-03), is above the 1,024 MB that it reserves. It is the
         # meshing's, as much before its activities' periods named their
         # plots' rows as after (of its readings held whole the same report
@@ -8133,8 +8133,8 @@ _POOL_CHECKS = {
         # a net's regions at a time, read a record batch at a time; what it
         # keeps of each period does, each plot's metadata, which it keeps
         # mapped, and the period's reductions (check_memory_test: 5.06 MB at
-        # most of one period, 5.62 MB of 24, about 24 KB a period more,
-        # where held whole they took 5.60 and 18.47 MB).
+        # most of one period, 5.63 MB of 24, about 25 KB a period more,
+        # where held whole they took 5.60 and 24.31 MB).
         memory = 1024,
         periods = True,
         mnemonic = "LedareElectromigrationReport",
@@ -8168,7 +8168,7 @@ _POOL_CHECKS = {
         signoff = False,
         cells = False,
         children = False,
-        # The action's peak in Bazel's execution log, at most 149 MB over
+        # The action's peak in Bazel's execution log, at most 152 MB over
         # the 264 reports (StrongARM's four tracks on sky130A, 2026-12-03),
         # the pages of its channels' plots that it maps among it: of its
         # readings held whole the same report peaked at 106 MB. Of its
@@ -8177,7 +8177,7 @@ _POOL_CHECKS = {
         # the periods is each plot's metadata, which it keeps mapped, and
         # the frontier's candidates, each period's samples that conduct
         # beyond the tolerance, which it gathers and sorts as before
-        # (hot_carriers_memory_test: 166 KB at most of one period, 282 KB of
+        # (hot_carriers_memory_test: 167 KB at most of one period, 293 KB of
         # 24).
         memory = 512,
         channels = True,
@@ -8393,10 +8393,10 @@ def _pool_report_impl(ctx):
         # What it reserves, `memory` of the check's traits: the peaks in
         # Bazel's execution log over the repository's reports on
         # 2026-12-03, each reading its activities' periods of their plots,
-        # were the electromigration check's 2,349 MB, above the 1,024 MB
-        # that it reserves, and the hot carrier check's 149 MB (beside their
-        # traits), the poly checks' 837 and 830 MB, the voltage check's
-        # 86 MB, the high-voltage wells' 39 MB, the resistor currents' and
+        # were the electromigration check's 2,355 MB, above the 1,024 MB
+        # that it reserves, and the hot carrier check's 152 MB (beside their
+        # traits), the poly checks' 836 and 831 MB, the voltage check's
+        # 87 MB, the high-voltage wells' 39 MB, the resistor currents' and
         # their guideline's 24 MB and the diode bias's 5 MB.
         inputs = cells + [layout.circuit, readings] + pool_answers + answers + pdk_files +
                  [found for _, found in named],
@@ -8503,15 +8503,16 @@ def _pool_readings_impl(ctx):
         # and spools the encoded records of `currents`, `cycled_voltages`,
         # and `channels` to anonymous temporary files beside its outputs
         # before streaming them into each check's file (DC-only sequences
-        # and per-entry bookkeeping stay in memory): peak RSS was 11.0 MB on
-        # StrongARM on gf180mcuD (2026-12-03), where it was 13,204 kB when it
+        # and per-entry bookkeeping stay in memory): peak RSS was 12.0 MB at
+        # most over the 282 pools (StrongARM's four tracks on sky130A,
+        # 2026-12-03), where it was 13,204 kB on StrongARM on gf180mcuD when it
         # spooled the periods' waveforms and 260,780 kB before spooling. Of
         # its periods it allocates no waveform (pool_readings_memory_test:
-        # 64 KB at most at one condition and 107 KB at 25, of transients of
+        # 64 KB at most at one condition and 108 KB at 25, of transients of
         # 6.08 MB). It reads each stored entry's result once, and a group's
         # logical entries share one stored entry: StrongARM's 450 are 90.
-        # The repository's readings files are 17.2 MB in all, where they
-        # were 1,045 MB.
+        # The 2,376 readings files of the repository's blocks and sweeps are
+        # 20.3 MB in all, where they were 1,296 MB.
         memory = 512,
     )
     simulations = ctx.attr.simulations[SimulationsInfo]

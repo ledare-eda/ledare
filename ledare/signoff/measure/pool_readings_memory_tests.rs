@@ -7,10 +7,10 @@
 //! at one condition and at the 25 of its use: it names each period's rows
 //! and copies none, so that what it allocates is far under one plot's
 //! values and grows with the conditions only by what it keeps of each
-//! entry (2026-12-03: 63,625 bytes at most at one condition and 107,284 at
-//! 25, of 6,080,000 bytes of a plot's values). A test binary of its own (`pool_readings_memory_test`), as the
-//! allocator is the whole binary's; one thread, as it counts the harness's
-//! too.
+//! entry (2026-12-03: 63,649 bytes at most at one condition and 107,684 at
+//! 25, of 6,080,000 bytes of a plot's values). A test binary of its own
+//! (`pool_readings_memory_test`), as the allocator is the whole binary's;
+//! one thread, as it counts the harness's too.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -291,7 +291,8 @@ rust_test(
 
 rust_test(
     name = "check_rust_test",
-    # Medium: 32 s alone at a load below 1, measuring the drawn cells
+    # Medium: 36 s in a full `bazel test //...` that started at a load of
+    # 17 (32 s alone at a load below 1), measuring the drawn cells
     # unoptimized (fastbuild), of which the periods named in their plots'
     # rows 4.4 s (check_stored_tests.rs); four times it is past small's
     # 60 s.
@@ -315,9 +316,10 @@ rust_test(
 # What the check allocates of its activities' periods, of periods held
 # whole and named in their plots' rows, at one condition and at 24
 # (check_memory_tests.rs), counted by an allocator of its own, the whole
-# binary's: one thread, as it counts the harness's too. Medium: 38 s alone
-# at a load below 1, unoptimized (fastbuild), the inverter measured of 24
-# periods of 4,000 times twice; four times it is past small's 60 s.
+# binary's: one thread, as it counts the harness's too. Medium: 42 s in a
+# full `bazel test //...` that started at a load of 17 (38 s alone at a load
+# below 1), unoptimized (fastbuild), the inverter measured of 24 periods of
+# 4,000 times twice; four times it is past small's 60 s.
 rust_test(
     name = "check_memory_test",
     size = "medium",

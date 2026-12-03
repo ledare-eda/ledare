@@ -459,18 +459,19 @@ the tests got from `--test_env` and an action doesn't: numpy's BLAS took up to
 512 MB, and the electromigration check's and the poly checks' 1024: the
 electromigration check's action's peak in Bazel's execution log was at most 553
 MB over the 57 reports when it was chosen (the Miller OTA's on gf180mcuD, commit
-1ac7d29a4), and the poly checks' are at most 837 MB. That is too low for the
+1ac7d29a4), and the poly checks' are at most 836 MB. That is too low for the
 electromigration check now: its report of the buck stage on sky130A peaks at
-about 2.3 GiB of resident memory (2,349 MB in Bazel's execution log,
-2026-12-03), its meshing's, as much before its activities' periods named their
-plots' rows as after (2,355 MB of the same readings held whole); raising its
-reservation is a change of its own. *Rejected:* a deadline in the check's code
-(a loaded machine exceeds one that a quiet one meets, failing a build for the
-load, as "... have no deadline of their own" found of simulations); the programs
-capping their own threads (the environment caps every action alike; of the
-programs run outside Bazel, the in-process sweep's capped its own,
-netlists_and_simulation.md, "Every Bazel action and test uses one CPU unless it
-declares more", and a check's run by hand is framework_feedback.md's proposal).
+about 2.3 GiB of resident memory (2,349 and 2,355 MB in Bazel's execution logs
+of two builds, 2026-12-03), its meshing's, as much before its activities'
+periods named their plots' rows as after (2,355 MB of the same readings held
+whole); raising its reservation is a change of its own. *Rejected:* a deadline
+in the check's code (a loaded machine exceeds one that a quiet one meets,
+failing a build for the load, as "... have no deadline of their own" found of
+simulations); the programs capping their own threads (the environment caps every
+action alike; of the programs run outside Bazel, the in-process sweep's capped
+its own, netlists_and_simulation.md, "Every Bazel action and test uses one CPU
+unless it declares more", and a check's run by hand is framework_feedback.md's
+proposal).
 
 **A report action fails where its check can't run; what the check finds of the
 block, its errors among them, is in its report, which the test fails on.** DRC's
@@ -822,19 +823,19 @@ rows ("A check's readings name an activity's period in its result's own plot,
 ..."), a record of a period is a few hundred bytes, of its names and columns,
 and a period held whole, where its rows aren't a range of its plot, the only one
 that carries waveforms; the spool stays for those, and for a pool of many
-entries, whose records still add up: peak RSS was 11.0 MB on StrongARM on
-gf180mcuD (2026-12-03), and every readings file of this repository's pools
-together 17.2 MB, where they were 1,045 MB. `pool_readings_rust`
-(`ledare/signoff/measure/pool_readings.rs`, `_pool_readings` in
-`ledare/ledare.bzl`) decodes one session's result at a time, but cannot write
-each check's file directly while reading the pool: any failed logical entry
-discards its sequence's earlier records, duplicate `(state, condition)` pairs
-are rejected across the whole pool before a reading failure is reported,
-`voltages` places every DC state before every activity while the pool is read
-condition by condition, several checks share the same sequences with different
-surrounding fields, and `HotCarriersReadings` wraps its pool part in a
-length-prefixed field. Spooling the encoded `Reading` records of `currents`,
-`cycled_voltages`, and the hot carrier check's `channels` through
+entries, whose records still add up: peak RSS was 12.0 MB at most over the 282
+pools (StrongARM's four tracks on sky130A, 2026-12-03), and the 2,376 readings
+files of this repository's blocks and sweeps together 20.3 MB, where they were
+1,296 MB. `pool_readings_rust` (`ledare/signoff/measure/pool_readings.rs`,
+`_pool_readings` in `ledare/ledare.bzl`) decodes one session's result at a time,
+but cannot write each check's file directly while reading the pool: any failed
+logical entry discards its sequence's earlier records, duplicate
+`(state, condition)` pairs are rejected across the whole pool before a reading
+failure is reported, `voltages` places every DC state before every activity
+while the pool is read condition by condition, several checks share the same
+sequences with different surrounding fields, and `HotCarriersReadings` wraps its
+pool part in a length-prefixed field. Spooling the encoded `Reading` records of
+`currents`, `cycled_voltages`, and the hot carrier check's `channels` through
 `ledare/signoff/measure/spool.rs` keeps those three sequences' records bounded
 to at most one entry's decoded result, period, and encoded record in memory at
 once; the small DC-only sequences (`held_currents`, `held_voltages`) and
@@ -1102,16 +1103,16 @@ waveforms doesn't grow with them: a record batch of a period's series at a time,
 and of the electromigration check one period's sums of what enters a net's
 regions at a time. What still grows with the periods is each plot's metadata,
 which a report keeps mapped, what a check reduces each period to (the
-electromigration check's, about 24 KB a period in its test), and the hot carrier
+electromigration check's, about 25 KB a period in its test), and the hot carrier
 check's frontier's candidates, each period's samples that conduct beyond the
 tolerance, which it gathers and sorts as before. The readings action allocated
-64 KB at most of the mirror's pools at one condition and 107 KB at 25, of
+64 KB at most of the mirror's pools at one condition and 108 KB at 25, of
 transients of 6.08 MB (`pool_readings_memory_test`); the electromigration check
-5.06 MB at most of the inverter cycling at one condition and 5.62 MB at 24,
-where held whole it took 5.60 and 18.47 MB (`check_memory_test`); the hot
-carrier check's frontier 166 KB of one period and 282 KB of 24, each of 20,000
+5.06 MB at most of the inverter cycling at one condition and 5.63 MB at 24,
+where held whole it took 5.60 and 24.31 MB (`check_memory_test`); the hot
+carrier check's frontier 167 KB of one period and 293 KB of 24, each of 20,000
 times (`hot_carriers_memory_test`). Resident memory counts the plots' mapped
-pages, which the page cache gives back: the hot carrier report peaked at 149 MB
+pages, which the page cache gives back: the hot carrier report peaked at 152 MB
 at most in Bazel's execution log (StrongARM's four tracks on sky130A), where of
 its readings held whole it peaked at 106 MB; the electromigration report's peak,
 about 2.3 GiB on the buck stage on sky130A, is its meshing's, as much of its
@@ -1137,26 +1138,26 @@ shared_readings.py's `holding` refuses a period that names its rows. *Why:* the
 readings repeated the results' waveforms, a period's currents and voltages each
 on disk three times, which took a downstream block's readings action 52 GB
 (proposals/arrow_waveforms.md, "Why", and the lead's Decision 4 there); this
-repository's readings files are 17.2 MB where they were 1,045 MB, and every
-check's report and sign-off table's data is the same bytes. *Rejected:* the
-period copied into the readings, as it was (the waveforms on disk again in each
-check's file, and in the action's memory); waveform files of the readings' own
-(the proposal's Decision 7: built to be removed); the plot named by a boolean of
-its models (a further set of models would change the readings' schema, where a
-list's position doesn't); a recipe by the vector's name (larger, a lookup to
-resolve, and moved by a rename of the solver's outputs, where the readings
-action and the report read one file); a report given the plots that its readings
-name alone (Bazel gives an action its inputs before the readings exist); a plot
-opened again for each read (a large plot's checks repeated for each device and
-period, where its metadata kept is small); Rust's own binary search replicated
-over a column of batches for a time column that isn't partitioned at the start
-(a translation of the standard library's code; such a period is held whole); a
-report that trusts the plot at a period's path (readings and results paired
-outside a build would give a figure of two builds); a digest of each plot's
-values, recorded and checked (a report would read every plot that it names
-whole, which naming the rows is to spare it); the Python reading the plots
-through a binding (its callers are tests and recordings, which an action of the
-readings' resolver serves without mapping files in Python).
+repository's 2,376 readings files of blocks and sweeps are 20.3 MB where they
+were 1,296 MB, and every check's report and sign-off table's data is the same
+bytes. *Rejected:* the period copied into the readings, as it was (the waveforms
+on disk again in each check's file, and in the action's memory); waveform files
+of the readings' own (the proposal's Decision 7: built to be removed); the plot
+named by a boolean of its models (a further set of models would change the
+readings' schema, where a list's position doesn't); a recipe by the vector's
+name (larger, a lookup to resolve, and moved by a rename of the solver's
+outputs, where the readings action and the report read one file); a report given
+the plots that its readings name alone (Bazel gives an action its inputs before
+the readings exist); a plot opened again for each read (a large plot's checks
+repeated for each device and period, where its metadata kept is small); Rust's
+own binary search replicated over a column of batches for a time column that
+isn't partitioned at the start (a translation of the standard library's code;
+such a period is held whole); a report that trusts the plot at a period's path
+(readings and results paired outside a build would give a figure of two builds);
+a digest of each plot's values, recorded and checked (a report would read every
+plot that it names whole, which naming the rows is to spare it); the Python
+reading the plots through a binding (its callers are tests and recordings, which
+an action of the readings' resolver serves without mapping files in Python).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:
