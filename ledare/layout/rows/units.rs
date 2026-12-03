@@ -26,7 +26,7 @@
 //! a window as wide as the leg and as long, at its end; k counts the
 //! capacitor's units in the row from the left.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use devices::passives::{self, Capacitor, Drawing, Terminal};
 use devices::{Rect, Shape};
@@ -34,7 +34,7 @@ use pdk_rust_proto::ledare::CapacitorLayout;
 use python_format::format_g;
 use tech::Tech;
 
-use crate::declarations::{CapacitorUnits, EMPTY_PLACE, unit_turn};
+use crate::declarations::{CapacitorUnits, EMPTY_PLACE, unit_places_all, unit_turn};
 use crate::{Error, Result};
 
 /// A unit's leg: its width across and the least length that the row draws
@@ -184,11 +184,38 @@ pub fn drawn(
         )));
     }
     let down = declaration.legs.str() == Some("down");
+    let mirrored = declaration.right.is_some();
+    let all_places = unit_places_all(declaration);
     let pitch = width + rules.space_nm;
+    let places = i64::try_from(all_places.len()).expect("places within 64 bits");
+    let span = (places - 1) * pitch + width;
+    if mirrored {
+        if span.rem_euclid(2 * tech.grid()) != 0 {
+            return Err(refused(format!(
+                "its places' span across the row is {span} nm, which isn't a multiple of two of \
+                 {}'s {} nm grid steps ({} nm), so its places' middle, the axis, falls between \
+                 grid points and its halves can't reflect onto the grid",
+                tech.name(),
+                tech.grid(),
+                2 * tech.grid()
+            )));
+        }
+        if width.rem_euclid(2 * tech.grid()) != 0 {
+            return Err(refused(format!(
+                "its units' drawn width across the row is {width} nm, which isn't a multiple of \
+                 two of {}'s {} nm grid steps ({} nm), so each unit's plate's middle falls \
+                 between grid points and its leg can't stand centred on the grid for its halves \
+                 to be mirror images",
+                tech.name(),
+                tech.grid(),
+                2 * tech.grid()
+            )));
+        }
+    }
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
     let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
-    for (place, name) in declaration.places.iter().enumerate() {
+    for (place, name) in all_places.iter().enumerate() {
         if name == EMPTY_PLACE {
             continue;
         }
@@ -236,7 +263,7 @@ pub fn drawn(
             )
         };
         shapes.push(Shape::new(&rules.bottom, leg_rect, &device.b));
-        let k = counted.entry(name).or_insert(0);
+        let k = counted.entry(name.as_str()).or_insert(0);
         let pad = unit
             .terminals
             .iter()
@@ -259,12 +286,14 @@ pub fn drawn(
     // Centred on the axis by its places, the first's left edge and the
     // last's right, so that rows of as many places stand column over
     // column.
-    let places = i64::try_from(declaration.places.len()).expect("places within 64 bits");
-    let span = (places - 1) * pitch + width;
     let dx = -tech.snap_down(devices::floor(span, 2)?)?;
     let at = |s: &Shape| Shape::new(&s.layer, s.rect.moved(dx, 0), &s.net);
+    let shapes: Vec<Shape> = shapes.iter().map(at).collect();
+    if mirrored {
+        check_mirrored(tech, &shapes, &refused)?;
+    }
     Ok(Drawing {
-        shapes: shapes.iter().map(at).collect(),
+        shapes,
         terminals: terminals
             .iter()
             .map(|t| Terminal {
@@ -275,6 +304,37 @@ pub fn drawn(
         turnable: false,
         clearance: rules.space_nm,
     })
+}
+
+/// That a mirrored row of capacitor units' netted shapes (conductors and
+/// cuts with a net, by layer and box; not markers) are their own mirror
+/// image about x = 0, as a mirrored row of resistors' are
+/// (`native::check_mirrored`) and two paired rows of capacitors' are
+/// (`native::check_images`).
+fn check_mirrored(tech: &Tech, shapes: &[Shape], refused: &dyn Fn(String) -> Error) -> Result<()> {
+    let drawn: BTreeSet<(String, Rect)> = shapes
+        .iter()
+        .filter(|s| !s.net.is_empty())
+        .map(|s| (s.layer.clone(), s.rect))
+        .collect();
+    let reflected: BTreeSet<(String, Rect)> = drawn
+        .iter()
+        .map(|(layer, r)| Ok((layer.clone(), Rect::checked(-r.x1, r.y0, -r.x0, r.y1)?)))
+        .collect::<std::result::Result<_, geometry::Empty>>()?;
+    if drawn == reflected {
+        return Ok(());
+    }
+    let differing: BTreeSet<&str> = drawn
+        .symmetric_difference(&reflected)
+        .map(|(layer, _)| layer.as_str())
+        .collect();
+    Err(refused(format!(
+        "on {}'s {} nm grid, its halves aren't mirror images about the axis on {}; an array of \
+         cuts or a feature snapped to one side of its plate may break symmetry across the axis",
+        tech.name(),
+        tech.grid(),
+        differing.into_iter().collect::<Vec<_>>().join(", ")
+    )))
 }
 
 #[cfg(test)]

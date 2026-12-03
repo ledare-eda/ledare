@@ -3547,6 +3547,7 @@ mod mirrored_cases {
                 }
                 let units = CapacitorUnits {
                     places: row.clone(),
+                    right: None,
                     name: Value::from("u"),
                     legs: Value::from("down"),
                     turned: Vec::new(),

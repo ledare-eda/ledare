@@ -386,15 +386,24 @@ of the capacitor named at each place of `pattern`, `-` at an empty place, each a
 top plate on a bottom plate of its own with a leg of the bottom plate's metal on
 the `legs` side, towards the channel below or above the row; its places at one
 pitch, centred on the axis by them, rows of as many places column over column
-([layout.md, Rows of capacitor units](layout.md#rows-of-capacitor-units)). A
-capacitor's units together are as many as its multiplier, in rows of units
-alone, which `place_rows` checks. `contacts(row, net)` gives a net's terminals
-in the row, left to right: each unit's pad over its top plate, `a`, on the top
-plates' net, and its leg's foot, `b`, on its bottom plate's; `place_rows`' value
-names them `<row>.<capacitor>.<a or b>.<k>`. Before `place_rows`, `exclude_fill`
-of the rows merges the units' fill exclusions, which gf180mcuD's DE.4 asks, and
-a channel between rows whose members stand in them in unequal shares is pinned
-(`exact_gap`), as the centroid guard counts a unit row's places.
+([layout.md, Rows of capacitor units](layout.md#rows-of-capacitor-units)). Its
+pattern takes at most one `|` for a vertical axis (e.g. `"C1 | C2"`,
+`"C1 C1 | C2 C2"`, or `"C1 C2 | C1 C2"` over `"C2 C1 | C2 C1"` for a symmetric
+common centroid): halves must have equal lengths, `-` mirrors `-`, a pair's
+units are turned a quarter both or neither, the row's axis and its units'
+plates' middles must lie on the grid so every leg mirrors across x = 0, and
+every unit of a capacitor must have units of one capacitor as its images across
+every row that draws it; @ledare//ledare/tests/capacitor_units_test's
+`pair_single`, `pair_double` and `pair_centroid` fixtures exercise it on both
+PDKs. A capacitor's units together are as many as its multiplier, in rows of
+units alone, which `place_rows` checks. `contacts(row, net)` gives a net's
+terminals in the row, left to right: each unit's pad over its top plate, `a`, on
+the top plates' net, and its leg's foot, `b`, on its bottom plate's;
+`place_rows`' value names them `<row>.<capacitor>.<a or b>.<k>`. Before
+`place_rows`, `exclude_fill` of the rows merges the units' fill exclusions,
+which gf180mcuD's DE.4 asks, and a channel between rows whose members stand in
+them in unequal shares is pinned (`exact_gap`), as the centroid guard counts a
+unit row's places.
 
 **A foot is left by a stub to a via that an order holds beyond the row's bound,
 next to it.** The lowering takes the pad and the plate that the stub joins as
@@ -578,8 +587,11 @@ def layout():
   block's layout and its subcells draw each device and place each instance once
   between them, and one that none draws is refused at `def layout():`; no pair
   of the schematic's is split between two layouts; a subcell that draws a pair,
-  itself or through those that it places, has a real axis at its x = 0, a row
-  whose pattern has a `|` or a row of cells that places a subcell with one,
+  itself or through those that it places, has a real axis at its x = 0, in its
+  one frame (a subcell of frames side by side has no one axis), through a row
+  whose pattern has a `|` (a row of capacitor units' included, whose vertical
+  axis the cut carries and whose pairs its parent's check credits, as of a
+  mirrored row of resistors) or a row of cells that places a subcell with one,
   turned no quarter, and is turned no quarter itself; a subcell is named after
   no device or instance of the circuit, states no `pins_at`, as its pins are its
   placer's to join, at no edge of the block's, waives

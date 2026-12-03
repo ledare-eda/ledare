@@ -270,6 +270,35 @@ class PythonDecoderTest(unittest.TestCase):
                 source="units.stk.star:4",
             ),
         )
+        assert isinstance(units_row, native.CapacitorUnits)
+        self.assertEqual(units_row.images(), {})
+        # Mirrored row of units round-trips with `right`.
+        row.ClearField("places")
+        row.places.extend(["C1", "-"])
+        row.right.names.extend(["-", "C2"])
+        row.ClearField("turned")
+        found = from_message.declared(message)
+        assert found.rows is not None
+        (mirrored_row,) = found.rows
+        self.assertEqual(
+            mirrored_row,
+            native.CapacitorUnits(
+                ("C1", "-"),
+                "units",
+                "up",
+                (),
+                ("-", "C2"),
+                source="units.stk.star:4",
+            ),
+        )
+        assert isinstance(mirrored_row, native.CapacitorUnits)
+        self.assertEqual(mirrored_row.images(), {"C1": "C2", "C2": "C1"})
+        self.assertEqual(
+            repr(mirrored_row),
+            "capacitor_units('C1 - | - C2', name='units', legs='up')",
+        )
+        row.ClearField("right")
+        row.places.append("C1")
         row.legs.str = "left"
         with self.assertRaisesRegex(RowsError, "legs is 'left', not 'down' or 'up'"):
             from_message.declared(message)

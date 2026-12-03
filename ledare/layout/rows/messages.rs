@@ -801,6 +801,7 @@ pub fn native_of(row: &message::DeclaredRow) -> Native {
         }),
         Some(R::CapacitorUnits(u)) => Native::CapacitorUnits(CapacitorUnits {
             places: u.places.clone(),
+            right: names_of(&u.right),
             name: value_of(u.name.as_option()),
             legs: value_of(u.legs.as_option()),
             turned: turns_of(&u.turned),
@@ -874,6 +875,7 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
             })),
             Native::CapacitorUnits(u) => R::CapacitorUnits(Box::new(message::CapacitorUnits {
                 places: u.places.clone(),
+                right: names_message(&u.right),
                 name: value(&u.name),
                 legs: value(&u.legs),
                 turned: turns_message(&u.turned),

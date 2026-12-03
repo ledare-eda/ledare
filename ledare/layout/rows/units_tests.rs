@@ -76,11 +76,13 @@ fn capacitors(tech: &Tech) -> BTreeMap<String, Capacitor> {
     ])
 }
 
-/// A row of units named `name`, of `pattern`, its legs on `legs`, turning
-/// `turned`.
+/// A row of units named `name`, of `pattern` (with `|` for an axis), its
+/// legs on `legs`, turning `turned`.
 fn units(name: &str, pattern: &str, legs: &str, turned: &[(&str, i64)]) -> CapacitorUnits {
+    let (places, right) = crate::declarations::unit_places(pattern).expect("a pattern of units");
     CapacitorUnits {
-        places: pattern.split_whitespace().map(str::to_string).collect(),
+        places,
+        right,
         name: Value::from(name),
         legs: Value::from(legs),
         turned: turned.iter().map(|(n, a)| (n.to_string(), *a)).collect(),
@@ -1076,4 +1078,63 @@ fn a_row_image_of_another_row_or_of_none_is_refused() {
         "place_rows: a symmetry statement makes its rows[0] and rows[3] each other's images, \
          but it has 3 rows"
     );
+}
+
+#[test]
+fn a_mirrored_row_of_units_draws_about_the_axis_on_both_pdks() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let row = units("caps", "C1 C2 - | - C2 C1", "down", &[]);
+        let found = drawing(&tech, &row, None).expect("mirrored row draws");
+        let drawn: BTreeSet<(String, Rect)> = found
+            .shapes
+            .iter()
+            .filter(|s| !s.net.is_empty())
+            .map(|s| (s.layer.clone(), s.rect))
+            .collect();
+        let reflected: BTreeSet<(String, Rect)> = drawn
+            .iter()
+            .map(|(l, r)| (l.clone(), Rect::new(-r.x1, r.y0, -r.x0, r.y1)))
+            .collect();
+        assert_eq!(drawn, reflected, "{pdk}");
+        // Placed through native::place with matching counts (two C1, two C2).
+        let placed_row = placed(pdk, &[Native::CapacitorUnits(row)]);
+        assert!(placed_row.is_ok(), "{pdk}: {placed_row:?}");
+        // Quarter-turned pair on both sides also mirrors about x = 0.
+        let turned = units("turned", "CL | CL", "up", &[("CL", 90)]);
+        assert!(drawing(&tech, &turned, None).is_ok(), "{pdk}");
+    }
+}
+
+#[test]
+fn a_mirrored_row_of_units_refuses_a_plate_whose_middle_is_off_the_grid() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let cell = tech.pdk().layout.capacitors[0].cell.clone();
+        // 5005 nm is an odd multiple of the 5 nm grid, so the plate's middle
+        // is off the grid and every unit's leg snaps left rather than
+        // mirroring about x = 0.
+        let off = |b: &str| Capacitor {
+            a: "top".into(),
+            b: b.into(),
+            cell: cell.clone(),
+            width: 5005,
+            length: 5000,
+            multiplier: 1,
+        };
+        let caps = BTreeMap::from([("C1".to_string(), off("b1")), ("C2".to_string(), off("b2"))]);
+        let row = units("caps", "C1 | C2", "down", &[]);
+        let Err(Error::Rows(words)) = drawn(&tech, &row, &caps, None, "caps") else {
+            panic!("{pdk}: off-grid plate middle passed");
+        };
+        assert!(
+            words.contains("its units' drawn width across the row is")
+                && words.contains("isn't a multiple of two of")
+                && words.contains("leg can't stand centred on the grid"),
+            "{pdk}: {words}"
+        );
+        // Without an axis, the same unit size draws as before.
+        let plain = units("caps", "C1 C2", "down", &[]);
+        assert!(drawn(&tech, &plain, &caps, None, "caps").is_ok(), "{pdk}");
+    }
 }

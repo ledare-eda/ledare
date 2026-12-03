@@ -149,6 +149,53 @@ class PlacementTest(unittest.TestCase):
                     "capacitor units; a capacitor is drawn whole or as units",
                 )
 
+    def test_mirrored_row_of_units_places_through_the_request(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                row = native.CapacitorUnits(
+                    ("C1", "-"), "caps", "down", right=("-", "C1")
+                )
+                self.assertEqual(row.images(), {"C1": "C1"})
+                self.assertEqual(
+                    repr(row),
+                    "capacitor_units('C1 - | - C1', name='caps', legs='down')",
+                )
+                result = _place(tech, (row,))
+                self.assertEqual(dict(result.plates), {"C1": 2})
+                (placed,) = result.rows
+                a0 = placed.terminal("C1", "a.0")
+                a1 = placed.terminal("C1", "a.1")
+                assert a0 is not None and a1 is not None
+                self.assertEqual(a0.shape.rect.x0, -a1.shape.rect.x1)
+                self.assertEqual(a0.shape.rect.x1, -a1.shape.rect.x0)
+
+    def test_empty_token_legacy_declaration_is_refused(self) -> None:
+        with self.assertRaises(RowsError) as raised:
+            native.CapacitorUnits(("- -",), "caps", "down")
+        self.assertIn("it names no capacitor", str(raised.exception))
+
+    def test_conflicting_unit_images_are_refused(self) -> None:
+        for left, right, expected in (
+            (
+                ("A", "A"),
+                ("B", "C"),
+                "A is mirrored to C and to B; every unit of a capacitor must "
+                "mirror onto units of one capacitor",
+            ),
+            (
+                ("A", "B"),
+                ("C", "C"),
+                "C is mirrored to A and to B; every unit of a capacitor must "
+                "mirror onto units of one capacitor",
+            ),
+        ):
+            with self.subTest(left=left, right=right):
+                row = native.CapacitorUnits(left, "caps", "down", right=right)
+                with self.assertRaises(RowsError) as raised:
+                    row.images()
+                self.assertIn(expected, str(raised.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
