@@ -5850,6 +5850,30 @@ every Rust action); fixing `entry_type` in `reports` now (it rebuilds the
 runner, whose crate it is, and reruns every spec pool's runner actions, which a
 change of the sweep's table needn't).
 
+**A sweep of Bazel targets' record names each variant's own target and the
+digest of its parameters, by which a reader holds what it is given to the
+variant (the review of proposals/bazel_sweeps.md's step 3).** Each variant's
+`target` is its own label, `//<package>:<sweep>_<variant>`, which the macro
+gives `<name>_all` and the reader (`--target`) as the variant's `block`, the
+string that its spec reports name, so that the datasheet holds both spec reports
+to it exactly, and to the sweep's block in an in-process sweep's record, which
+names none. Its `parameters_sha256` is the SHA-256 of its merged parameters on
+the process, `<variant>_<pdk>_parameters.binpb`, the file that its checks were
+built from, which each variant's entry `parameters` gives the table program as
+it gives a report, so that `<name>_all`'s action and the reader of a build's
+events read it alike, and a failure of the merge stays the variant's own; the
+StrongARM's and the current DAC's characterization tools hold a given
+`--parameters` to it before they measure, and to the parameters that an
+in-process sweep's record embeds, as the record's LVS report binds the GDS and
+the extraction but not the parameters, which the benches read too. The fields
+change only the sweeps' records, not their tables. *Rejected:* the variant's
+target by its name's suffix (an unrelated target of the variant's name passed);
+the parameters in the record as text, as the in-process sweep wrote them (every
+record would carry every variant's parameters, which its own targets hold); the
+parameters' files as the reader's data (`bazel run` of the reader would build
+them, and fail where a merge did, which the reader must run to report); a digest
+of the decoded message (a file's bytes are what a tool is given).
+
 ## Area, power and delay
 
 **A spec bounds the area drawn from the block's layout.** A sweep or a search

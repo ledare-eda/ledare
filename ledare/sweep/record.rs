@@ -216,7 +216,7 @@ pub enum Holder {
 /// report of the record.
 pub fn holder(check: &str) -> Result<Holder, Error> {
     Ok(match check {
-        "layout" | "drc" | "symmetry" => Holder::None,
+        "layout" | "drc" | "symmetry" | "parameters" => Holder::None,
         "lvs" => Holder::Result,
         "schematic" | "extracted" => Holder::TestErrors,
         "signoff" => Holder::SignoffErrors,
@@ -410,6 +410,16 @@ pub fn assemble(
             } else {
                 variant.extracted = merged.into();
             }
+        } else if check == "parameters" {
+            // The variant's merged parameters, which the record holds by
+            // their file's digest alone.
+            let [path] = paths.as_slice() else {
+                return Err(Error(format!(
+                    "{} files of {name}'s parameters, not one",
+                    paths.len()
+                )));
+            };
+            variant.parameters_sha256 = sha256_hex(&read(path)?);
         } else if check == "layout" {
             let [path] = paths.as_slice() else {
                 return Err(Error(format!(
@@ -447,6 +457,36 @@ pub fn assemble(
             .insert(field.clone(), label.clone());
     }
     Ok(report)
+}
+
+/// The SHA-256 of `bytes`, in lowercase hex, as `hashlib.sha256` gives
+/// its `hexdigest`.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Each variant of `report` that `targets` names, "<variant>|<label>", with
+/// the label of its own target, as its spec reports name their block
+/// (`VariantReport.target`); the error of one that names no variant of it.
+pub fn name_targets(report: &mut SweepReport, targets: &[String]) -> Result<(), Error> {
+    for found in targets {
+        let Some((name, label)) = found.split_once('|') else {
+            return Err(Error(format!("--target {found}: not variant|label")));
+        };
+        let Some(variant) = report
+            .variants
+            .iter_mut()
+            .find(|variant| variant.name == name)
+        else {
+            return Err(Error(format!("--target {found}: no variant {name}")));
+        };
+        variant.target = label.to_owned();
+    }
+    Ok(())
 }
 
 /// The lines under the table that say that the sweep's own estimates

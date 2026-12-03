@@ -138,6 +138,21 @@ message VariantReport {
   // place of the block's child, so that no cell is undeclared. The table
   // lists them under it.
   map<string, string> children = 25;
+
+  // Of a sweep of Bazel targets (`ledare_sweep`): the label of the
+  // variant's own target, `//<package>:<sweep>_<variant>`, as its spec
+  // reports name their block (LedareBlockInfo's `block`), which a reader of
+  // the record holds them to (ledare/spec/datasheet.py). Empty in the
+  // in-process sweep's records, whose reports name the sweep's block.
+  string target = 26;
+  // Of a sweep of Bazel targets: the SHA-256, in lowercase hex, of the
+  // variant's merged parameters on the sweep's process, the file
+  // `<sweep>_<variant>_<pdk>_parameters.binpb` that its checks were built
+  // from, its entry `parameters`, which a tool that is given that file
+  // holds it to, as the record holds none of its parameters
+  // (blocks/strongarm/characterize.py, blocks/current_dac/characterize.py).
+  // Empty where the file didn't build.
+  string parameters_sha256 = 27;
 }
 
 // The targets of a sweep of Bazel targets, `ledare_sweep`'s

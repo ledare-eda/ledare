@@ -6188,6 +6188,12 @@ def _sweep_reports(has_layout, layout = True):
     ]
     return reports + [(check, check + "_report") for check in _SWEPT_POOL_CHECKS]
 
+# A sweep's variant's entry of its merged parameters on the process,
+# `<variant>_<pdk>_parameters`, whatever the sweep's checks, whose file's
+# digest the record holds (`VariantReport.parameters_sha256`), so that a
+# tool given the file holds it to the variant's.
+_SWEEP_PARAMETERS = ("parameters", "parameters")
+
 def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = [], stages = DEFAULT_STAGES, child_stages = {}):
     """Why `ledare_sweep`'s arguments can't make a sweep, or None.
 
@@ -6237,7 +6243,7 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         name,
         list(variants),
         pdk,
-        [check for check, _ in _sweep_reports(has_layout, layout) if not checks or check in checks],
+        [check for check, _ in _sweep_reports(has_layout, layout) if not checks or check in checks] + [_SWEEP_PARAMETERS[0]],
         has_layout = has_layout,
         layout = layout,
         children = {variant: list(found.children) for variant, found in parts.variants.items()},
@@ -6255,7 +6261,7 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
 _SweepEntryInfo = provider(
     doc = "A sweep's entry: its variant, its report's check and the files of the report that the table reads.",
     fields = {
-        "check": "The report's field of the variant's record (`VariantReport`), or \"layout\".",
+        "check": "The report's field of the variant's record (`VariantReport`), \"layout\", or \"parameters\", the variant's merged parameters, whose digest the record holds.",
         "files": "The Files of the report that the table reads: a spec check's shards, the layout's cells, or another check's report.",
         "variant": "The variant's name in the sweep.",
     },
@@ -6410,9 +6416,11 @@ def _sweep_all_impl(ctx):
         args.add("--transient-figures-file=" + figures.path)
         inputs.append(figures)
 
-    # Each variant's child variants, and what the sweep's own file declines
-    # and overrides of Ledare's estimates, which the record names.
+    # Each variant's child variants and its own target, and what the
+    # sweep's own file declines and overrides of Ledare's estimates, which
+    # the record names.
     args.add_all(ctx.attr.children, format_each = "--child=%s")
+    args.add_all(ctx.attr.targets, format_each = "--target=%s")
     for found in _sweep_own_estimates(ctx, pdk):
         args.add("--sweep-estimates-file=" + found.path)
         inputs.append(found)
@@ -6448,6 +6456,10 @@ _sweep_all = rule(
         # `layout`).
         "layout": attr.bool(default = True),
         "pdk": attr.string(mandatory = True),
+        # Each variant's own target, "<variant>|<label>", as its spec
+        # reports name their block, which the record names
+        # (`VariantReport.target`).
+        "targets": attr.string_list(),
         # The variants, in the sweep's order.
         "variants": attr.string_list(),
         "_table": attr.label(
@@ -6469,6 +6481,7 @@ def _sweep_reader_arguments_impl(ctx):
         args.append("--transient-figures=" + _rlocationpath(ctx, figures))
         files.append(figures)
     args += ["--child=" + found for found in ctx.attr.children]
+    args += ["--target=" + found for found in ctx.attr.targets]
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
@@ -6488,6 +6501,7 @@ _sweep_reader_arguments = rule(
         "layout": attr.bool(default = True),
         "manifest": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
         "pdk": attr.string(mandatory = True),
+        "targets": attr.string_list(),
     },
 )
 
@@ -6617,7 +6631,7 @@ def _ledare_sweep_impl(
             fail("children_without_layout: %s names `%s`, which isn't a field of its `children` (%s)" % (name, field, ", ".join(children) or "none"))
     stand_ins = stand_ins or {}
     own_stand_ins = own_stand_ins or {}
-    reports = [(check, suffix) for check, suffix in _sweep_reports(has_layout, layout) if not checks or check in checks]
+    reports = [(check, suffix) for check, suffix in _sweep_reports(has_layout, layout) if not checks or check in checks] + [_SWEEP_PARAMETERS]
 
     # Its variants' names, and that no two of its targets have one name, of
     # those that it declares on its process with or without its layout.
@@ -6723,6 +6737,10 @@ def _ledare_sweep_impl(
     listed = []
     own = []
     child_variants = []
+
+    # Each variant's own target, as its spec reports name their block, a
+    # variant's `block` (`_ledare_variant_impl`), which its record names.
+    variant_targets = ["%s|//%s:%s_%s" % (variant, native.package_name(), name, variant) for variant in variants]
     parts = _sweep_parts(name, variants, children, clear).variants
     for variant in variants:
         target = name + "_" + variant
@@ -6869,6 +6887,7 @@ def _ledare_sweep_impl(
         entries = reported,
         estimates = ":%s_estimates" % name if exceptions else None,
         pdk = pdk,
+        targets = variant_targets,
         variants = list(variants),
         tags = ["manual"],
         visibility = visibility,
@@ -6886,6 +6905,7 @@ def _ledare_sweep_impl(
         children = child_variants,
         manifest = ":" + name + "_manifest",
         pdk = pdk,
+        targets = variant_targets,
         tags = ["manual"],
         visibility = _private(),
         **({"layout": False} if not layout else {})
@@ -6975,8 +6995,10 @@ Creates, every target named `name` or `name_...`:
   electromigration check's pool beside it. Of a sweep with
   `layout = False`, the spec check before layout, `signoff`, the circuit's
   sign-off, `name_<variant>_<pdk>_circuit_signoff_report`, and each check
-  that reads that pool and no drawn cells. It passes where its report
-  built.
+  that reads that pool and no drawn cells; and of every variant,
+  `parameters`, its merged parameters on the process,
+  `name_<variant>_<pdk>_parameters`, whose file's digest the record holds.
+  It passes where its report built.
 * `name`, a `test_suite` of the entries, which Bazel expands into one
   top-level target of each report, so that each is analysed and built
   apart: `bazel build --keep_going` of it builds every report that it can.

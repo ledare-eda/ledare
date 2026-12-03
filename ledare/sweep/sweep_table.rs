@@ -63,8 +63,8 @@ const ANSWERS: &str = "ledare/ledare/signoff/answers_tests/answers_reading";
 const USAGE: &str = "usage: sweep_table [-h] --block BLOCK --pdk PDK [--pool-check POOL_CHECKS] \
 [--no-layout] [--transient-figures TRANSIENT_FIGURES] [--transient-figures-file \
 TRANSIENT_FIGURES_FILE] [--variant VARIANTS] [--report REPORTS] [--events EVENTS] [--manifest \
-MANIFEST] [--child CHILDREN] [--sweep-estimates-file SWEEP_ESTIMATES_FILE] [--table TABLE] \
-[--record RECORD]";
+MANIFEST] [--child CHILDREN] [--target TARGETS] [--sweep-estimates-file SWEEP_ESTIMATES_FILE] \
+[--table TABLE] [--record RECORD]";
 
 const HELP: &str = "Writes the table of a sweep of Bazel targets (ledare_sweep).
 
@@ -88,6 +88,7 @@ options:
   --manifest MANIFEST   the sweep's manifest, `<name>_manifest.txtpb`, by its path in the
                         runfiles, or absolute
   --child CHILDREN      variant|field|label, each variant's child variant
+  --target TARGETS      variant|label, each variant's own target, which its spec reports name
   --sweep-estimates-file SWEEP_ESTIMATES_FILE
                         what the sweep's own file declines and overrides of Ledare's estimates
                         of a kind, a TakenEstimates, by its path, of the table's action; the
@@ -96,7 +97,7 @@ options:
   --record RECORD       where to write the record, a SweepReport";
 
 /// The options that take a value, and the one that takes none.
-const VALUED: [&str; 14] = [
+const VALUED: [&str; 15] = [
     "--block",
     "--pdk",
     "--pool-check",
@@ -107,6 +108,7 @@ const VALUED: [&str; 14] = [
     "--events",
     "--manifest",
     "--child",
+    "--target",
     "--sweep-estimates-file",
     "--table",
     "--record",
@@ -128,6 +130,7 @@ pub struct Arguments {
     pub events: Option<String>,
     pub manifest: Option<String>,
     pub children: Vec<String>,
+    pub targets: Vec<String>,
     pub sweep_estimates_files: Vec<String>,
     pub table: Option<String>,
     pub record: Option<String>,
@@ -292,6 +295,7 @@ pub fn parse(argv: &[String]) -> Result<Arguments, Stop> {
             "--events" => found.events = Some(value),
             "--manifest" => found.manifest = Some(value),
             "--child" => found.children.push(value),
+            "--target" => found.targets.push(value),
             "--sweep-estimates-file" => found.sweep_estimates_files.push(value),
             "--table" => found.table = Some(value),
             _ => found.record = Some(value),
@@ -478,6 +482,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         &children,
         &estimates,
     )?;
+    record::name_targets(&mut report, &args.targets)?;
     report.estimates_error = estimates_error;
     // The tests' programs, by their paths in the runfiles, or as named
     // where they aren't, which a count then can't run, as the in-process sweep's

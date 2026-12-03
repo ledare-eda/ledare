@@ -285,9 +285,12 @@ reason than a failure, as `SKIPPED`, says so where its report didn't build.
   field named by its key, and its two `SpecReport`s (schematic and extracted)
   with **every measurement at every condition**, not only the worst, and the
   mismatches of Ledare's choosing that its Monte Carlo tests rest on (`chosen`),
-  which the table's legend says in a sentence each. To see why a variant fails,
-  look for its measurements with `passed: false`, or render the variant's
-  datasheet from the record:
+  which the table's legend says in a sentence each; and each variant's own
+  target, `target`, which its spec reports name, and the SHA-256 of its merged
+  parameters' file, `parameters_sha256`, which a tool given the file holds it
+  to, as the record holds no parameters. To see why a variant fails, look for
+  its measurements with `passed: false`, or render the variant's datasheet from
+  the record:
   `bazel run @ledare//ledare/spec:datasheet -- --sweep-variant wn1p2um_wp3p0um bazel-bin/scratch/sweeps/inverter/widths_all.txtpb`,
   with one record for each PDK, each its own sweep's, for a datasheet of
   several.

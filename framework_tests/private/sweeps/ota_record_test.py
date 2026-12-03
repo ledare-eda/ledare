@@ -75,12 +75,14 @@ class OtaRecordTest(unittest.TestCase):
         (other,) = _record(_ARGS.other).variants
         self.assertTrue(_limits(own.schematic))
         self.assertNotEqual(_limits(other.schematic), _limits(own.schematic))
-        # The rest of its record is the same, but the variant that its
-        # report names, each sweep's own.
+        # The rest of its record is the same, its parameters' digest among
+        # it, but the variant that its report and its record name, each
+        # sweep's own.
         for report in (own, other):
             del report.schematic.measurements[:]
             del report.schematic.expectations[:]
             report.schematic.ClearField("block")
+            report.ClearField("target")
         self.assertEqual(
             text_format.MessageToString(other), text_format.MessageToString(own)
         )

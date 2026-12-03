@@ -113,6 +113,7 @@ rust_library(
         "//ledare/spec:spec_report_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
+        "@crates//:sha2",
         "@rules_rust//rust/runfiles",
         "@view_crates//:serde_json",
     ],
