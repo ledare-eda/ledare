@@ -675,13 +675,12 @@ units' and the switches' lengths, which it draws, and at other finger counts,
 which it refuses (`current_dac_size_variants_golden`).
 
 The layout ran through DRC, LVS, extraction, matching and the selected spec
-tests in an in-process sweep of the parameter files' design, whose report the
-characterization tool reads, of the sweep files `sweeps/gf180mcuD_layout.txtpb`
-and `sweeps/sky130A_layout.txtpb`, which selected area and gradient
-measurements; the rows engine's alternatives that they compared have no
-parameters now (Layout). The sweep files and the sweep went at
-proposals/bazel_sweeps.md's step 3; git keeps them, and the figures here are of
-their runs. A `ledare_sweep` of the same variants checks them again
+tests in an in-process sweep of the parameter files' design, of the sweep files
+`sweeps/gf180mcuD_layout.txtpb` and `sweeps/sky130A_layout.txtpb`, which
+selected area and gradient measurements; the rows engine's alternatives that
+they compared have no parameters now (Layout). The sweep files and the sweep
+went at proposals/bazel_sweeps.md's step 3; git keeps them, and the figures here
+are of their runs. A `ledare_sweep` of the same variants checks them again
 ([Sweeps](../../docs/sweeps.md)). Run the entire selected design's electrical
 and physical acceptance with `bazel test //blocks/current_dac/...`. Build the
 manual `current_dac_<pdk>_render` targets to inspect the layouts, and

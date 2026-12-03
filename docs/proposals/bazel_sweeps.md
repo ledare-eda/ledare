@@ -197,24 +197,29 @@ session_cache.py's ranks, `spread` and `alone`; local_pool.py's sweep half; and
 the Python baselines' in-process tests and `_pool_inputs`, their
 `_actions_test`s and unit test kept (the lead's decision 13). The sweep's test
 cases are the macro's or the renderer's, each held to what the Python recorded
-before it went (ledare/sweep/in_process_tests.rs and the fixture sweeps of
-framework_tests/private/sweeps and ledare/tests), or deleted with what they
-tested, the runner's workers and shared sessions; docs/sweeps.md is
-`ledare_sweep`'s alone (specs.md, "Sweeps run the block's own spec, through
-layout, as Bazel targets, ..."). Where it departs from the step as written: the
-three block tests read Bazel targets, the double tail's coupling its check after
-layout, and the OTA's plain pair and the Miller OTA's sensitivity circuit spec
-checks of their own, whose program of the block under test the test gives
-(`rules_for_tests.spec_check_report`'s `dut_module`; specs.md, "A spec of data's
-tests run as a spec check's targets alone, ..."), the sensitivity tool now that
-program, of the block's own extraction; clearing a required field that the
-variant sets again needed no change, as clearing the field's own unset fields is
-that (sweeps.md, "The variants"); a descendant deeper than a child is a stated
-limit, with a hand-written chain of variants (sweeps.md, "Children");
-session_cache.py's `share` stays, within a test's process, as the tests that
-call it share no process with another; the StrongARM's and the current DAC's
-characterization tools still read an in-process sweep's directory, which nothing
-writes now, until they read a sweep's targets; and the comments of the parameter
+before it went (ledare/sweep/in_process_tests.rs, whose records and tables are
+its data in ledare/sweep/in_process_testdata with how they were recorded, and
+the fixture sweeps of framework_tests/private/sweeps and ledare/tests), or
+deleted with what they tested, the runner's workers and shared sessions;
+docs/sweeps.md is `ledare_sweep`'s alone (specs.md, "Sweeps run the block's own
+spec, through layout, as Bazel targets, ..."). Where it departs from the step as
+written: the three block tests read Bazel targets, the double tail's coupling
+its check after layout, and the OTA's plain pair and the Miller OTA's
+sensitivity circuit spec checks of their own, whose program of the block under
+test the test gives (`rules_for_tests.spec_check_report`'s `dut_module`;
+specs.md, "A spec of data's tests run as a spec check's targets alone, ..."),
+the sensitivity tool now that program, of the block's own extraction; clearing a
+required field that the variant sets again needed no change, as clearing the
+field's own unset fields is that (sweeps.md, "The variants"); a descendant
+deeper than a child is a stated limit, with a hand-written chain of variants
+(sweeps.md, "Children"); session_cache.py's `share` stays, within a test's
+process, as the tests that call it share no process with another; the
+StrongARM's and the current DAC's characterization tools take a `ledare_sweep`'s
+variant's parameters, GDS and extracted netlist beside its record, or a saved
+in-process sweep's directory as before; the datasheet renders a `ledare_sweep`'s
+record's variant, whose spec reports name the variant's own target; a variant
+without layout has a sign-off table without the layout's lines (specs.md, "A
+sweep of Bazel targets without layout, ..."); and the comments of the parameter
 and requirement files that cite a deleted sweep file stay, as an edit of them
 reruns their blocks' merges.
 
