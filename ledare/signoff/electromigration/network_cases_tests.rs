@@ -188,10 +188,10 @@ fn a_narrow_corner_overlap_is_measured() {
         (
             rect(9700, 1200, 11200, 11200),
             Some(Span::Diagonal {
-                x0: 9700.0,
-                y0: 1500.0,
-                x1: 10000.0,
-                y1: 1200.0,
+                x0: 9700,
+                y0: 1500,
+                x1: 10000,
+                y1: 1200,
             }),
         ),
         (rect(8800, 300, 10300, 10300), None),
@@ -290,10 +290,10 @@ fn a_cross_section() {
     let diagonal = Section {
         layer: "m1".to_string(),
         span: Span::Diagonal {
-            x0: 400.0,
-            y0: 200.0,
-            x1: 600.0,
-            y1: 100.0,
+            x0: 400,
+            y0: 200,
+            x1: 600,
+            y1: 100,
         },
     };
     let network = Network {

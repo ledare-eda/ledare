@@ -409,48 +409,63 @@ fn only(found: HashSet<&(String, String)>) -> (String, String) {
 /// network.py's `Section.crosses`: whether the span runs over `rect` for a
 /// stretch.
 fn crosses(section: &Section, rect: &Rect) -> bool {
-    let (x0, y0, x1, y1) = (
-        rect.x0 as f64,
-        rect.y0 as f64,
-        rect.x1 as f64,
-        rect.y1 as f64,
-    );
     match section.span {
         Span::Axis {
             axis: Axis::X,
             at,
             low,
             high,
-        } => x0 <= at && at <= x1 && y0 < high && low < y1,
+        } => {
+            let (x0, y0, x1, y1) = (
+                rect.x0 as f64,
+                rect.y0 as f64,
+                rect.x1 as f64,
+                rect.y1 as f64,
+            );
+            x0 <= at && at <= x1 && y0 < high && low < y1
+        }
         Span::Axis {
             axis: Axis::Y,
             at,
             low,
             high,
-        } => y0 <= at && at <= y1 && x0 < high && low < x1,
+        } => {
+            let (x0, y0, x1, y1) = (
+                rect.x0 as f64,
+                rect.y0 as f64,
+                rect.x1 as f64,
+                rect.y1 as f64,
+            );
+            y0 <= at && at <= y1 && x0 < high && low < x1
+        }
         Span::Diagonal {
             x0: ax,
             y0: ay,
             x1: bx,
             y1: by,
         } => {
-            let dx = bx - ax;
+            let (rx0, ry0, rx1, ry1) = (rect.x0, rect.y0, rect.x1, rect.y1);
+            let dx = u128::from(bx.abs_diff(ax));
             if by > ay {
-                let dy = by - ay;
-                x0 < bx
-                    && ax < x1
-                    && y0 < by
-                    && ay < y1
-                    && (x0 - ax) * dy < (y1 - ay) * dx
-                    && (y0 - ay) * dx < (x1 - ax) * dy
+                let dy = u128::from(by.abs_diff(ay));
+                rx0 < bx
+                    && ax < rx1
+                    && ry0 < by
+                    && ay < ry1
+                    && (rx0 <= ax
+                        || u128::from(rx0.abs_diff(ax)) * dy < u128::from(ry1.abs_diff(ay)) * dx)
+                    && (ry0 <= ay
+                        || u128::from(ry0.abs_diff(ay)) * dx < u128::from(rx1.abs_diff(ax)) * dy)
             } else {
-                let dy = ay - by;
-                x0 < bx
-                    && ax < x1
-                    && by < y1
-                    && y0 < ay
-                    && (x0 - ax) * dy < (ay - y0) * dx
-                    && (ay - y1) * dx < (x1 - ax) * dy
+                let dy = u128::from(ay.abs_diff(by));
+                rx0 < bx
+                    && ax < rx1
+                    && by < ry1
+                    && ry0 < ay
+                    && (rx0 <= ax
+                        || u128::from(rx0.abs_diff(ax)) * dy < u128::from(ay.abs_diff(ry0)) * dx)
+                    && (ay <= ry1
+                        || u128::from(ay.abs_diff(ry1)) * dx < u128::from(rx1.abs_diff(ax)) * dy)
             }
         }
     }
@@ -1691,20 +1706,21 @@ pub fn wires(
         }
         // Intersecting or endpoint-sharing diagonal cross-sections cross the
         // same stepped corner neck and belong to one wire.
-        let diagonals: Vec<(usize, [f64; 4])> = (0..sections.len())
+        let diagonals: Vec<DiagSeg> = (0..sections.len())
             .filter_map(|i| match sections[i].span {
-                Span::Diagonal { x0, y0, x1, y1 } => Some((i, [x0, y0, x1, y1])),
+                Span::Diagonal { x0, y0, x1, y1 } => Some(DiagSeg {
+                    idx: i,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    yl: 0,
+                    yr: 0,
+                }),
                 Span::Axis { .. } => None,
             })
             .collect();
-        for a in 0..diagonals.len() {
-            let (ia, [ax0, ay0, ax1, ay1]) = diagonals[a];
-            for &(ib, [bx0, by0, bx1, by1]) in &diagonals[a + 1..] {
-                if segments_meet((ax0, ay0), (ax1, ay1), (bx0, by0), (bx1, by1)) {
-                    sets.union(ia, ib);
-                }
-            }
-        }
+        group_diagonals(diagonals, &mut sets);
     }
     let mut order: Vec<usize> = Vec::new();
     let mut found: HashMap<usize, Vec<usize>> = HashMap::new();
@@ -1722,8 +1738,230 @@ pub fn wires(
         .collect())
 }
 
+#[derive(Clone, Copy)]
+struct DiagSeg {
+    idx: usize,
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+    yl: usize,
+    yr: usize,
+}
+
+/// Segment tree over compressed `y` indices for finding active diagonals whose
+/// `y`-intervals overlap a query interval `[ql, qr]`.
+struct YIntervalTree {
+    size: usize,
+    cover: Vec<Vec<usize>>,
+    sub: Vec<usize>,
+}
+
+impl YIntervalTree {
+    fn new(len: usize) -> Self {
+        let size = len.max(1).next_power_of_two();
+        Self {
+            size,
+            cover: vec![Vec::new(); 2 * size],
+            sub: vec![0; 2 * size],
+        }
+    }
+
+    fn insert(&mut self, ql: usize, qr: usize, id: usize) {
+        self.insert_at(1, 0, self.size - 1, ql, qr, id);
+    }
+
+    fn insert_at(&mut self, u: usize, nl: usize, nr: usize, ql: usize, qr: usize, id: usize) {
+        self.sub[u] += 1;
+        if ql <= nl && nr <= qr {
+            self.cover[u].push(id);
+            return;
+        }
+        let mid = (nl + nr) / 2;
+        if ql <= mid {
+            self.insert_at(u * 2, nl, mid, ql, qr, id);
+        }
+        if qr > mid {
+            self.insert_at(u * 2 + 1, mid + 1, nr, ql, qr, id);
+        }
+    }
+
+    fn decrement(&mut self, ql: usize, qr: usize) {
+        self.decrement_at(1, 0, self.size - 1, ql, qr);
+    }
+
+    fn decrement_at(&mut self, u: usize, nl: usize, nr: usize, ql: usize, qr: usize) {
+        self.sub[u] -= 1;
+        if ql <= nl && nr <= qr {
+            return;
+        }
+        let mid = (nl + nr) / 2;
+        if ql <= mid {
+            self.decrement_at(u * 2, nl, mid, ql, qr);
+        }
+        if qr > mid {
+            self.decrement_at(u * 2 + 1, mid + 1, nr, ql, qr);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query(
+        &mut self,
+        cur: DiagSeg,
+        diags: &[DiagSeg],
+        active: &[bool],
+        sets: &mut Sets,
+        components: &mut usize,
+    ) {
+        self.query_at(1, 0, self.size - 1, cur, diags, active, sets, components);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query_at(
+        &mut self,
+        u: usize,
+        nl: usize,
+        nr: usize,
+        cur: DiagSeg,
+        diags: &[DiagSeg],
+        active: &[bool],
+        sets: &mut Sets,
+        components: &mut usize,
+    ) {
+        if self.sub[u] == 0 || *components <= 1 {
+            return;
+        }
+        let mut i = 0;
+        while i < self.cover[u].len() {
+            let other_id = self.cover[u][i];
+            if !active[other_id] {
+                self.cover[u].swap_remove(i);
+                continue;
+            }
+            let other = diags[other_id];
+            if sets.find(cur.idx) != sets.find(other.idx)
+                && segments_meet(
+                    (cur.x0, cur.y0),
+                    (cur.x1, cur.y1),
+                    (other.x0, other.y0),
+                    (other.x1, other.y1),
+                )
+            {
+                sets.union(cur.idx, other.idx);
+                *components -= 1;
+                if *components <= 1 {
+                    return;
+                }
+            }
+            i += 1;
+        }
+        if nl == nr {
+            return;
+        }
+        let mid = (nl + nr) / 2;
+        if cur.yl <= nl && nr <= cur.yr {
+            self.query_at(u * 2, nl, mid, cur, diags, active, sets, components);
+            self.query_at(u * 2 + 1, mid + 1, nr, cur, diags, active, sets, components);
+        } else {
+            if cur.yl <= mid {
+                self.query_at(u * 2, nl, mid, cur, diags, active, sets, components);
+            }
+            if cur.yr > mid {
+                self.query_at(u * 2 + 1, mid + 1, nr, cur, diags, active, sets, components);
+            }
+        }
+    }
+}
+
+/// Unions diagonal cross-sections that share an endpoint or intersect, using
+/// `O(D)` endpoint hashing followed by an `x`-sweep with a `y`-interval tree
+/// and same-component pruning.
+fn group_diagonals(mut diags: Vec<DiagSeg>, sets: &mut Sets) {
+    if diags.len() <= 1 {
+        return;
+    }
+    let mut components = diags.len();
+    let mut by_end: HashMap<(i64, i64), usize> = HashMap::with_capacity(diags.len() * 2);
+    for d in &diags {
+        for pt in [(d.x0, d.y0), (d.x1, d.y1)] {
+            if let Some(&prev) = by_end.get(&pt) {
+                if sets.find(prev) != sets.find(d.idx) {
+                    sets.union(prev, d.idx);
+                    components -= 1;
+                }
+            } else {
+                by_end.insert(pt, d.idx);
+            }
+        }
+    }
+    if components <= 1 {
+        return;
+    }
+    let mut ys: Vec<i64> = Vec::with_capacity(diags.len() * 2);
+    for d in &diags {
+        ys.push(d.y0);
+        ys.push(d.y1);
+    }
+    ys.sort_unstable();
+    ys.dedup();
+    for d in &mut diags {
+        d.yl = ys.binary_search(&d.y0.min(d.y1)).expect("present");
+        d.yr = ys.binary_search(&d.y0.max(d.y1)).expect("present");
+    }
+    diags.sort_unstable_by_key(|d| (d.x0, d.x1, d.yl, d.yr));
+
+    let mut tree = YIntervalTree::new(ys.len());
+    let mut active = vec![false; diags.len()];
+    let mut expire: std::collections::BinaryHeap<std::cmp::Reverse<(i64, usize)>> =
+        std::collections::BinaryHeap::new();
+    for id in 0..diags.len() {
+        let cur = diags[id];
+        while let Some(&std::cmp::Reverse((end_x, old_id))) = expire.peek() {
+            if end_x < cur.x0 {
+                expire.pop();
+                active[old_id] = false;
+                tree.decrement(diags[old_id].yl, diags[old_id].yr);
+            } else {
+                break;
+            }
+        }
+        tree.query(cur, &diags, &active, sets, &mut components);
+        if components <= 1 {
+            break;
+        }
+        active[id] = true;
+        tree.insert(cur.yl, cur.yr, id);
+        expire.push(std::cmp::Reverse((cur.x1, id)));
+    }
+}
+
+/// Exact orientation sign (-1, 0, +1) of `(q - p) x (r - p)` for arbitrary
+/// `i64` points, without overflow or float rounding.
+fn orient(p: (i64, i64), q: (i64, i64), r: (i64, i64)) -> i8 {
+    let dx1 = i128::from(q.0) - i128::from(p.0);
+    let dy1 = i128::from(q.1) - i128::from(p.1);
+    let dx2 = i128::from(r.0) - i128::from(p.0);
+    let dy2 = i128::from(r.1) - i128::from(p.1);
+    let s1 = dx1.signum() * dy2.signum();
+    let s2 = dy1.signum() * dx2.signum();
+    let ord = match s1.cmp(&s2) {
+        std::cmp::Ordering::Equal if s1 == 0 => std::cmp::Ordering::Equal,
+        std::cmp::Ordering::Equal => {
+            let lhs = dx1.unsigned_abs() * dy2.unsigned_abs();
+            let rhs = dy1.unsigned_abs() * dx2.unsigned_abs();
+            if s1 > 0 { lhs.cmp(&rhs) } else { rhs.cmp(&lhs) }
+        }
+        other => other,
+    };
+    match ord {
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Greater => 1,
+    }
+}
+
 /// Whether closed segments `a0-a1` and `b0-b1` intersect or share an endpoint.
-fn segments_meet(a0: (f64, f64), a1: (f64, f64), b0: (f64, f64), b1: (f64, f64)) -> bool {
+fn segments_meet(a0: (i64, i64), a1: (i64, i64), b0: (i64, i64), b1: (i64, i64)) -> bool {
     let (ax0, ax1) = (a0.0.min(a1.0), a0.0.max(a1.0));
     let (ay0, ay1) = (a0.1.min(a1.1), a0.1.max(a1.1));
     let (bx0, bx1) = (b0.0.min(b1.0), b0.0.max(b1.0));
@@ -1731,16 +1969,6 @@ fn segments_meet(a0: (f64, f64), a1: (f64, f64), b0: (f64, f64), b1: (f64, f64))
     if ax1 < bx0 || bx1 < ax0 || ay1 < by0 || by1 < ay0 {
         return false;
     }
-    let orient = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| -> i8 {
-        let v = (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
-        if v > 0.0 {
-            1
-        } else if v < 0.0 {
-            -1
-        } else {
-            0
-        }
-    };
     let (o1, o2) = (orient(a0, a1, b0), orient(a0, a1, b1));
     let (o3, o4) = (orient(b0, b1, a0), orient(b0, b1, a1));
     o1 * o2 <= 0 && o3 * o4 <= 0

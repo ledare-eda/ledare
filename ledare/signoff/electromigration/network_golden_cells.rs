@@ -185,14 +185,7 @@ fn network_lines(n: &Network) -> Vec<String> {
                 ));
             }
             Span::Diagonal { x0, y0, x1, y1 } => {
-                lines.push(format!(
-                    "section {} d {} {} {} {}",
-                    s.layer,
-                    bits(x0),
-                    bits(y0),
-                    bits(x1),
-                    bits(y1)
-                ));
+                lines.push(format!("section {} d {x0} {y0} {x1} {y1}", s.layer));
             }
         }
     }
@@ -200,6 +193,16 @@ fn network_lines(n: &Network) -> Vec<String> {
     lines.push(format!("columns {:?}", n.columns));
     if n.signs.iter().any(|&s| s != 1) {
         lines.push(format!("signs {:?}", n.signs));
+    }
+    for e in &n.section_ends {
+        let mut line = format!("ends {}", e.section);
+        for &(node, w) in &e.low {
+            let _ = write!(line, " l:{node}:{}", bits(w));
+        }
+        for &(node, w) in &e.high {
+            let _ = write!(line, " h:{node}:{}", bits(w));
+        }
+        lines.push(line);
     }
     for (layer, ks) in &n.shapes {
         lines.push(format!("shapes {layer} {ks:?}"));

@@ -32,10 +32,10 @@ pub const GOLDENS: &[(&str, &str)] = &[
     ),
     (
         "corner",
-        "24ec022e53d1c266dc2d5c3654fd7825ef3aced90f98cd082576400d0e1bab49",
+        "c63620b348b15dac190d1325a2c309a929f16ffd3998b0c0cbd3ff2becf6a104",
     ),
     (
         "corner, rising",
-        "afe641f239a52b685aabc7a36675ec6beb65e88fd6737c14d40bcfd585798eb4",
+        "d31e2ce3f2b7786a952d38bec1809dc8f4ad18cccf0bbc5104460f78e677a6d5",
     ),
 ];

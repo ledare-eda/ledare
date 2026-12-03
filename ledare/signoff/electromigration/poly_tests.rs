@@ -729,3 +729,93 @@ fn poly_beside_metal_shares_its_current() {
         dropped.drop_mv
     );
 }
+
+/// Finding 4 regression: a diagonal-only poly run measures its DC voltage drop
+/// across fixed physical box-boundary ends rather than immediately adjacent
+/// staircase cells, so the reported drop converges on mesh refinement instead
+/// of halving with each halving, keeping the `narrow_poly` verdict consistent.
+#[test]
+fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
+    let mut drawing = Drawing::default();
+    // Two wide 1.5 um poly arms meeting in a 250 x 250 nm corner overlap
+    // (diagonal width = hypot(0.25, 0.25) = 0.3536 um < 1.5 um): a lone
+    // diagonal section forms its own poly run.
+    drawing.add("poly", rect(0, 0, 5000, 1500), "a");
+    drawing.add("poly", rect(4750, 1250, 6250, 6250), "a");
+    // Feed 1 mA into the left arm through a contact on m1 from diffusion.
+    let region = drawing.diffusion(rect(-1500, 250, -500, 1250));
+    drawing.add("m1", rect(-1500, 250, 1000, 1250), "a");
+    drawing.add("contact", rect(200, 400, 800, 1100), "a");
+    // Exit at the far end of the vertical arm through a contact to an m1 pin.
+    drawing.add("contact", rect(5150, 5400, 5850, 6000), "a");
+    drawing.add("m1", rect(4750, 5200, 6250, 6250), "a");
+    drawing.pins.push(rect(4750, 5200, 6250, 6250));
+    let cell = drawing.cell();
+
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let rules = rules_of(&tech, &cell);
+    let sheets = Sheets {
+        typical: 1.0,
+        high: 1.0,
+        low: 1.0,
+    };
+    let expected_w = 0.25_f64.hypot(0.25);
+
+    let mut drops = Vec::new();
+    for size in [1.0, 0.5, 0.25] {
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            &[at_tt("on", &[(region, MA)], &[])],
+            sheets,
+            size,
+            3.0,
+        )
+        .expect("measured");
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let diag = runs
+            .iter()
+            .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
+            .unwrap_or_else(|| panic!("size {size}: no diagonal run in {runs:?}"));
+        assert!((diag.ma() - 1.0).abs() < 1e-4, "size {size}: {diag:?}");
+        drops.push(diag.drop_mv);
+    }
+    // Physical box-boundary drop converges (~0.40 mV at 1 ohm/sq, 1 mA)
+    // instead of halving from 0.514 -> 0.258 -> 0.128 mV as mesh size halves.
+    assert!(
+        drops.iter().all(|&d| (0.35..=0.55).contains(&d)),
+        "{drops:?}"
+    );
+    let r1 = (drops[1] - drops[0]).abs() / drops[1];
+    let r2 = (drops[2] - drops[1]).abs() / drops[2];
+    assert!(r1 < 0.08 && r2 < 0.06, "drops did not converge: {drops:?}");
+    // Verdict against a 1 mV drop threshold stays identical across all three
+    // mesh refinements (below 1 mV at 1 ohm/sq, above 1 mV at 3 ohm/sq).
+    assert!(drops.iter().all(|&d| d < 1.0), "{drops:?}");
+    let high_sheets = Sheets {
+        typical: 3.0,
+        high: 3.0,
+        low: 3.0,
+    };
+    for size in [1.0, 0.5, 0.25] {
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            &[at_tt("on", &[(region, MA)], &[])],
+            high_sheets,
+            size,
+            3.0,
+        )
+        .expect("measured");
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let diag = runs
+            .iter()
+            .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
+            .expect("diagonal run");
+        assert!(diag.drop_mv > 1.0, "size {size}: {}", diag.drop_mv);
+    }
+}

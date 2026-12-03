@@ -591,6 +591,9 @@ fn carried(into: &[Vec<f64>], j: usize) -> f64 {
 /// face's sign is negative), as SciPy's CSR of poly.py's triplets stored them
 /// (poly.py's `_averaging`): of a run, the spread along it of each side's
 /// potential, the cells at its ends among them, is its drop between its ends.
+/// For a diagonal cross-section whose `section_ends` are recorded on `network`,
+/// uses its fixed physical overlap-box boundary averages so the drop across a
+/// diagonal-only run stays invariant under mesh refinement.
 /// A cross-section of no face is Python's ZeroDivisionError.
 fn averaging(network: &Network, ks: &[usize]) -> Result<(Vec<Row>, Vec<Row>), Raised> {
     // Each cross-section's signed faces, as the crossing's CSR rows hold them,
@@ -599,6 +602,11 @@ fn averaging(network: &Network, ks: &[usize]) -> Result<(Vec<Row>, Vec<Row>), Ra
     for (idx, (&row, &column)) in network.rows.iter().zip(&network.columns).enumerate() {
         faces[row as usize].push((column as usize, network.sign(idx)));
     }
+    let ends_by_section: HashMap<usize, &em_network::SectionEnds> = network
+        .section_ends
+        .iter()
+        .map(|e| (e.section, e))
+        .collect();
     let cuts = network.cuts.len();
     let (mut low, mut high) = (Vec::with_capacity(ks.len()), Vec::with_capacity(ks.len()));
     for &k in ks {
@@ -607,6 +615,18 @@ fn averaging(network: &Network, ks: &[usize]) -> Result<(Vec<Row>, Vec<Row>), Ra
         crossed.dedup();
         if crossed.is_empty() {
             return Err(Raised::ZeroDivision("division by zero".to_string()));
+        }
+        if let Some(ends) = ends_by_section.get(&k)
+            && !ends.low.is_empty()
+            && !ends.high.is_empty()
+        {
+            low.push(measuring::csr_row(
+                ends.low.iter().map(|&(n, w)| (n as usize, w)).collect(),
+            ));
+            high.push(measuring::csr_row(
+                ends.high.iter().map(|&(n, w)| (n as usize, w)).collect(),
+            ));
+            continue;
         }
         let share = 1.0 / crossed.len() as f64;
         let side = |is_high: bool| -> Row {

@@ -2994,10 +2994,10 @@ fn a_signed_crossing_product_applies_negative_signs() {
         sections: vec![Section {
             layer: "m1".to_string(),
             span: Span::Diagonal {
-                x0: 0.0,
-                y0: 0.0,
-                x1: 100.0,
-                y1: 100.0,
+                x0: 0,
+                y0: 0,
+                x1: 100,
+                y1: 100,
             },
         }],
         rows: vec![0, 0],
@@ -3322,4 +3322,308 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
             m1.worst
         );
     }
+}
+
+/// Finding 1 regression: diagonal cuts are built against the network's final
+/// electrical nodes, so pins inside the overlap, compact multi-via arrays, and
+/// wide cuts extending into exterior strips all carry the full 1 mA without
+/// undercounting, while genuinely unmeasurable crossings (opposite-side pins
+/// collapsed onto one node, or a cut shorting all faces of a diagonal) raise
+/// `Raised::Electromigration`.
+#[test]
+fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurable() {
+    let diag_300 = 0.3_f64.hypot(0.3);
+
+    // 1. Pin placed entirely on the high side of a 300 x 300 nm corner overlap:
+    // reads the full 1 mA across the diagonal at both default and halved meshes.
+    let mut high_pin = Sketch::default();
+    let region = high_pin.diffusion("a", centered(1000, 750, 360, 360));
+    high_pin.add("m1", rect(0, 0, 10000, 1500), "a");
+    high_pin.add("m1", rect(9700, 1200, 11200, 11200), "a");
+    high_pin.pin("a", "m1", rect(9830, 1410, 9870, 1450));
+    for size in [1.0, 0.5] {
+        let (report, problems) = report_of(
+            "high_pin",
+            &high_pin,
+            &[held_at("on", TT, &[(region, MA)])],
+            size,
+        );
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let m1 = layer_of(&report, "a", "m1");
+        assert!(
+            (m1.worst.width_um - diag_300).abs() < 1e-9,
+            "size {size}: {:?}",
+            m1.worst
+        );
+        assert!(
+            (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
+            "size {size}: {:?}",
+            m1.worst
+        );
+    }
+
+    // 2. Two-via compact array inside the overlap with an m2 cap (no upper-layer
+    // exit): compact-array merging must not split cells across the staircase.
+    let mut two_vias = Sketch::default();
+    let region = two_vias.diffusion("a", centered(1000, 750, 360, 360));
+    two_vias.add("m1", rect(0, 0, 10000, 1500), "a");
+    two_vias.add("m1", rect(9700, 1200, 11200, 11200), "a");
+    two_vias.add("via1", rect(9710, 1210, 9830, 1330), "a");
+    two_vias.add("via1", rect(9870, 1370, 9990, 1490), "a");
+    two_vias.add("m2", rect(9600, 1100, 10100, 1600), "a");
+    two_vias.pin("a", "m1", rect(9700, 10200, 11200, 11200));
+    for size in [1.0, 0.5] {
+        let (report, problems) = report_of(
+            "two_vias",
+            &two_vias,
+            &[held_at("on", TT, &[(region, MA)])],
+            size,
+        );
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let m1 = layer_of(&report, "a", "m1");
+        assert!(
+            (m1.worst.width_um - diag_300).abs() < 1e-9,
+            "size {size}: {:?}",
+            m1.worst
+        );
+        assert!(
+            (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
+            "size {size}: {:?}",
+            m1.worst
+        );
+    }
+
+    // 3. Single wide cut extending into both exterior strips (with an m2 cap
+    // carrying no exit current): coboundary deformation keeps the node whole
+    // and reads the full 1 mA across the diagonal.
+    let mut wide_cut = Sketch::default();
+    let region = wide_cut.diffusion("a", centered(1000, 750, 360, 360));
+    wide_cut.add("m1", rect(0, 0, 10000, 1500), "a");
+    wide_cut.add("m1", rect(9700, 1200, 11200, 11200), "a");
+    wide_cut.add("via1", rect(9600, 1250, 10100, 1450), "a");
+    wide_cut.add("m2", rect(9500, 1100, 10200, 1600), "a");
+    wide_cut.pin("a", "m1", rect(9700, 10200, 11200, 11200));
+    for size in [1.0, 0.5] {
+        let (report, problems) = report_of(
+            "wide_cut",
+            &wide_cut,
+            &[held_at("on", TT, &[(region, MA)])],
+            size,
+        );
+        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        let m1 = layer_of(&report, "a", "m1");
+        assert!(
+            (m1.worst.width_um - diag_300).abs() < 1e-9,
+            "size {size}: {:?}",
+            m1.worst
+        );
+        assert!(
+            (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
+            "size {size}: {:?}",
+            m1.worst
+        );
+    }
+
+    // 4. Unmeasurable crossing: a horizontal pin whose left and right exits sit
+    // on opposite sides of a 1x1 overlap cell on m3 (min_width = 280 nm) so
+    // both exits collapse onto the same electrical node.
+    let mut opposite_pins = Sketch::default();
+    opposite_pins.add("m3", rect(0, 0, 10000, 1500), "a");
+    opposite_pins.add("m3", rect(9750, 1250, 11250, 11250), "a");
+    opposite_pins.pin("a", "m3", rect(9760, 1340, 9990, 1410));
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let built = crate::networks(
+        &opposite_pins.cell(),
+        &rules_of(&tech, &opposite_pins.cell()),
+        1.0,
+        3.0,
+        None,
+    );
+    assert!(
+        matches!(built, Err(Raised::Electromigration(ref msg)) if msg.contains("pin exits on opposite sides")),
+        "{built:?}"
+    );
+
+    // 5. Unmeasurable crossing: a single cut covering the entire metal piece so
+    // zero unshorted faces remain to separate the diagonal's sides.
+    let mut all_shorted = Sketch::default();
+    all_shorted.add("m1", rect(0, 0, 10000, 1500), "a");
+    all_shorted.add("m1", rect(9700, 1200, 11200, 11200), "a");
+    all_shorted.add("via1", rect(0, 0, 11200, 11200), "a");
+    all_shorted.add("m2", rect(0, 0, 11200, 11200), "a");
+    all_shorted.pin("a", "m2", rect(9700, 10200, 11200, 11200));
+    let built = crate::networks(
+        &all_shorted.cell(),
+        &rules_of(&tech, &all_shorted.cell()),
+        1.0,
+        3.0,
+        None,
+    );
+    assert!(
+        matches!(built, Err(Raised::Electromigration(ref msg)) if msg.contains("no unshorted faces")),
+        "{built:?}"
+    );
+}
+
+/// Finding 2 regression: the orthogonal-cutset pruning keeps a diagonal
+/// whenever no source-free orthogonal cutset bounds its current density.
+#[test]
+fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
+    // 1. Two parallel left arms (1000 nm and 410 nm) bridged by a 90 nm slit
+    // into a 300 x 300 nm overlap (424 nm diagonal): the 410 nm orthogonal span
+    // carries only one branch's 0.15 mA, while the 424 nm diagonal carries both
+    // branches' 0.30 mA (0.707 mA/um > 0.517 mA/um).
+    let mut split_arms = Sketch::default();
+    let r_lo = split_arms.diffusion("a", centered(1000, 500, 360, 360));
+    let r_hi = split_arms.diffusion("a", centered(1000, 1295, 360, 360));
+    split_arms.add("m1", rect(0, 0, 10000, 1000), "a");
+    split_arms.add("m1", rect(9710, 1000, 10000, 1090), "a");
+    split_arms.add("m1", rect(0, 1090, 10000, 1500), "a");
+    split_arms.add("m1", rect(9700, 1200, 11200, 11200), "a");
+    split_arms.pin("a", "m1", rect(9700, 10200, 11200, 11200));
+    let (report, problems) = report_of(
+        "split_arms",
+        &split_arms,
+        &[held_at("on", TT, &[(r_lo, 0.15 * MA), (r_hi, 0.15 * MA)])],
+        1.0,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    let diag = 0.3_f64.hypot(0.3);
+    assert!((m1.worst.width_um - diag).abs() < 1e-9, "{:?}", m1.worst);
+    assert!(
+        (m1.worst.value_ma - 0.3 / diag).abs() < 1e-5,
+        "{:?}",
+        m1.worst
+    );
+
+    // 2. A '+' crossing of two 1 um wires with +1 mA entering from West and
+    // South and -1 mA exiting to North and East: every orthogonal arm carries
+    // 1.00 mA/um, while the rising diagonal carries 2 mA / sqrt(2) um = 1.414 mA/um.
+    let mut plus = Sketch::default();
+    let r_w = plus.diffusion("a", centered(-4000, 500, 360, 360));
+    let r_s = plus.diffusion("a", centered(500, -4000, 360, 360));
+    let r_n = plus.diffusion("a", centered(500, 4500, 360, 360));
+    let r_e = plus.diffusion("a", centered(4500, 500, 360, 360));
+    plus.add("m1", rect(-5000, 0, 5000, 1000), "a");
+    plus.add("m1", rect(0, -5000, 1000, 5000), "a");
+    let (report, problems) = report_of(
+        "plus_crossing",
+        &plus,
+        &[held_at(
+            "on",
+            TT,
+            &[(r_w, MA), (r_s, MA), (r_n, -MA), (r_e, -MA)],
+        )],
+        1.0,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    let diag = 1.0_f64.hypot(1.0);
+    assert!((m1.worst.width_um - diag).abs() < 1e-9, "{:?}", m1.worst);
+    assert!(
+        (m1.worst.value_ma - 2.0 / diag).abs() < 1e-5,
+        "{:?}",
+        m1.worst
+    );
+}
+
+/// Finding 3 & 5 regression: a 32-step opposing staircase (1,024 visible
+/// diagonals) finishes quickly and collapses all overlapping over-limit
+/// diagonals into one wire; exact integer diagonal-rectangle intersection works
+/// past float rounding precision.
+#[test]
+fn opposing_staircase_grouping_and_exact_crosses() {
+    // 1. Exact diagonal-rectangle intersection at D = 100_000_000 where f64
+    // cross products round equal and lose a positive-length crossing.
+    let d: i64 = 100_000_000;
+    let section = Section {
+        layer: "m1".to_string(),
+        span: Span::Diagonal {
+            x0: 0,
+            y0: 0,
+            x1: d,
+            y1: d + 1,
+        },
+    };
+    assert!(crosses(&section, &rect(d - 1, d - 1, d + 1, d)));
+    assert!(!crosses(&section, &rect(d, 0, d + 10, d)));
+    assert!(segments_meet(
+        (0, 0),
+        (d, d + 1),
+        (d - 1, d),
+        (d + 1, d - 1)
+    ));
+
+    // 2. Opposing staircase: 32 NW-out corners on the upper-left boundary and
+    // 32 SE-out corners on the lower-right boundary, all 1,024 pairs mutually
+    // visible inside the corridor and collapsing to a single over-limit wire.
+    let steps = 32i64;
+    let step = 400i64;
+    let shift = steps * step;
+    let pad = 3 * shift;
+    let mut stair = Sketch::default();
+    let r_in = stair.diffusion("a", centered(-2000, 0, 360, 360));
+    stair.add("m1", rect(-4000, -pad, 0, shift), "a");
+    for k in 0..steps {
+        // Upper-left ascending steps: 32 NW-out corners at (k*step, k*step + shift).
+        let x0 = k * step;
+        let x1 = x0 + step;
+        let y_top = (k + 1) * step + shift;
+        stair.add("m1", rect(x0, -pad, x1, y_top), "a");
+    }
+    for k in 0..steps {
+        // Lower-right ascending steps: 32 SE-out corners at (shift + k*step, k*step).
+        let x0 = shift + k * step;
+        let x1 = x0 + step;
+        let y_bot = k * step;
+        stair.add("m1", rect(x0, y_bot, x1, 2 * shift + pad), "a");
+    }
+    let far_x = 2 * shift;
+    stair.add("m1", rect(far_x, shift, far_x + 4000, 2 * shift + pad), "a");
+    stair.pin(
+        "a",
+        "m1",
+        rect(far_x + 3000, shift, far_x + 4000, 2 * shift + pad),
+    );
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let built = crate::networks(
+        &stair.cell(),
+        &rules_of(&tech, &stair.cell()),
+        16.0,
+        3.0,
+        None,
+    )
+    .expect("staircase builds within budgets");
+    let net = built.iter().find(|n| n.net == "a").expect("net a");
+    let diag_indices: Vec<usize> = net
+        .sections
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s.span, Span::Diagonal { .. }))
+        .map(|(k, _)| k)
+        .collect();
+    assert!(
+        diag_indices.len() >= 800,
+        "expected >= 800 unpruned diagonals, got {}",
+        diag_indices.len()
+    );
+    let drawn = Drawn::of(net, &stair.cell(), &[]);
+    let grouped = wires(net, &diag_indices, &drawn).expect("wires");
+    assert_eq!(
+        grouped.len(),
+        1,
+        "all {} overlapping diagonals must collapse into 1 wire, got {}",
+        diag_indices.len(),
+        grouped.len()
+    );
+    let (report, problems) = report_of(
+        "staircase32",
+        &stair,
+        &[held_at("on", TT, &[(r_in, 50.0 * MA)])],
+        16.0,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    assert_eq!(m1.over.len(), 3, "{:?}", m1.over);
 }

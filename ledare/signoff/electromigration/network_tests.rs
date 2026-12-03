@@ -144,10 +144,10 @@ fn a_narrow_corner_gets_a_diagonal_cross_section() {
     assert_eq!(
         diagonals,
         vec![Span::Diagonal {
-            x0: 990.0,
-            y0: 1000.0,
-            x1: 1000.0,
-            y1: 990.0,
+            x0: 990,
+            y0: 1000,
+            x1: 1000,
+            y1: 990,
         }]
     );
 }
@@ -408,10 +408,10 @@ fn diagonal_cross_sections_follow_the_merged_union() {
     assert_eq!(
         diagonals(&[a, b]),
         vec![Span::Diagonal {
-            x0: 9700.0,
-            y0: 1500.0,
-            x1: 10000.0,
-            y1: 1200.0,
+            x0: 9700,
+            y0: 1500,
+            x1: 10000,
+            y1: 1200,
         }]
     );
     // Rising diagonal (SW-out to NE-out), whose cut uses both +1 and -1 faces.
@@ -430,10 +430,10 @@ fn diagonal_cross_sections_follow_the_merged_union() {
     assert_eq!(
         rising_runs[0].span,
         Span::Diagonal {
-            x0: 9700.0,
-            y0: 9700.0,
-            x1: 10000.0,
-            y1: 10000.0,
+            x0: 9700,
+            y0: 9700,
+            x1: 10000,
+            y1: 10000,
         }
     );
     assert!(rising_runs[0].faces.iter().any(|&(_, s)| s == 1));
@@ -457,28 +457,28 @@ fn diagonal_cross_sections_follow_the_merged_union() {
         diagonals(&partial),
         vec![
             Span::Diagonal {
-                x0: 9500.0,
-                y0: 1500.0,
-                x1: 10000.0,
-                y1: 1000.0,
+                x0: 9500,
+                y0: 1500,
+                x1: 10000,
+                y1: 1000,
             },
             Span::Diagonal {
-                x0: 9500.0,
-                y0: 1500.0,
-                x1: 10200.0,
-                y1: 1200.0,
+                x0: 9500,
+                y0: 1500,
+                x1: 10200,
+                y1: 1200,
             },
             Span::Diagonal {
-                x0: 9700.0,
-                y0: 1700.0,
-                x1: 10000.0,
-                y1: 1000.0,
+                x0: 9700,
+                y0: 1700,
+                x1: 10000,
+                y1: 1000,
             },
             Span::Diagonal {
-                x0: 9700.0,
-                y0: 1700.0,
-                x1: 10200.0,
-                y1: 1200.0,
+                x0: 9700,
+                y0: 1700,
+                x1: 10200,
+                y1: 1200,
             },
         ]
     );
@@ -503,39 +503,102 @@ fn diagonal_cross_sections_follow_the_merged_union() {
     assert_eq!(
         diagonals(&staircase),
         vec![Span::Diagonal {
-            x0: 0.0,
-            y0: 1000.0,
-            x1: 500.0,
-            y1: 800.0,
+            x0: 0,
+            y0: 1000,
+            x1: 500,
+            y1: 800,
         }]
     );
-    // A '+' crossing and a comb rail with opposite-side narrower teeth produce
-    // no diagonal cross-sections.
+    // A '+' crossing whose arms carry current (cuts on all four ends) keeps
+    // both diagonals because two arms entering can sum past the diagonal's
+    // width (1000 + 2000 > hypot(2000, 1000)). Without cuts or pins, the arms
+    // are source-free dead-end stubs so KCL soundly prunes both diagonals, as
+    // it also does for a comb rail with opposite-side narrower teeth.
     let cross = [rect(-5000, 0, 5000, 1000), rect(0, -5000, 2000, 5000)];
     assert_eq!(diagonals(&cross), Vec::new());
+    let cross_cuts = [
+        rect(-4900, 200, -4700, 800),
+        rect(4700, 200, 4900, 800),
+        rect(500, -4900, 1500, -4700),
+        rect(500, 4700, 1500, 4900),
+    ];
+    let cross_diags: Vec<Span> = mesh::meshed(&cross, 500.0, 2.0, &cross_cuts, mesh::MOST_CELLS)
+        .unwrap()
+        .sections
+        .into_iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(
+        cross_diags,
+        vec![
+            Span::Diagonal {
+                x0: 0,
+                y0: 0,
+                x1: 2000,
+                y1: 1000,
+            },
+            Span::Diagonal {
+                x0: 0,
+                y0: 1000,
+                x1: 2000,
+                y1: 0,
+            },
+        ]
+    );
     let mut comb = vec![rect(0, 0, 1000, 20000)];
     for k in 0..10 {
         comb.push(rect(-1000, k * 2000, 0, k * 2000 + 500));
         comb.push(rect(1000, k * 2000 + 1000, 2000, k * 2000 + 1500));
     }
     assert_eq!(diagonals(&comb), Vec::new());
-    // Two opposing concave corners whose connecting segment grazes an empty
-    // cutout are not falsely treated as visible across metal.
-    let framed = [
-        // Wide arms meeting at (0, 2000) NW-out and (2000, 0) SE-out, with an
-        // empty 1000 x 1000 cutout at [1000, 2000] x [1000, 2000] touching the
-        // midpoint (1000, 1000) of the diagonal (0, 2000)-(2000, 0).
-        rect(-5000, 0, 1000, 2000),
-        rect(0, -5000, 2000, 1000),
-        rect(0, 2000, 1000, 7000),
-        rect(2000, 0, 7000, 1000),
-    ];
-    assert!(!diagonals(&framed).contains(&Span::Diagonal {
-        x0: 0.0,
-        y0: 2000.0,
-        x1: 2000.0,
-        y1: 0.0,
-    }));
+    // Corner-grazing visibility checks (falling and rising): two wide arms
+    // whose 1414 nm diagonal passes the orthogonal-width bound, with a 100 x 100
+    // empty hole placed either 1 nm clear of the midpoint (visible) or touching
+    // the exact midpoint (not visible).
+    let falling_with_hole = |gap: i64| -> Vec<Rect> {
+        let h0 = 500 + gap;
+        let h1 = 600 + gap;
+        vec![
+            rect(-5000, -2000, 1000, h0),
+            rect(-5000, h0, h0, 1000),
+            rect(0, 0, h0, 3000),
+            rect(h0, 0, 6000, h0),
+            rect(h1, h0, 6000, 3000),
+            rect(0, h1, 6000, 3000),
+        ]
+    };
+    let falling_target = Span::Diagonal {
+        x0: 0,
+        y0: 1000,
+        x1: 1000,
+        y1: 0,
+    };
+    assert!(diagonals(&falling_with_hole(1)).contains(&falling_target));
+    assert!(!diagonals(&falling_with_hole(0)).contains(&falling_target));
+
+    let rising_with_hole = |gap: i64| -> Vec<Rect> {
+        let hx0 = 500 + gap;
+        let hx1 = 600 + gap;
+        let hy0 = 400 - gap;
+        let hy1 = 500 - gap;
+        vec![
+            rect(-5000, hy1, 1000, 3000),
+            rect(-5000, 0, hx0, hy1),
+            rect(0, -2000, hx0, 1000),
+            rect(hx0, hy1, 6000, 1000),
+            rect(hx1, -2000, 6000, hy1),
+            rect(0, -2000, 6000, hy0),
+        ]
+    };
+    let rising_target = Span::Diagonal {
+        x0: 0,
+        y0: 0,
+        x1: 1000,
+        y1: 1000,
+    };
+    assert!(diagonals(&rising_with_hole(1)).contains(&rising_target));
+    assert!(!diagonals(&rising_with_hole(0)).contains(&rising_target));
 }
 
 // network_test.py's cases of the builder's own.
@@ -568,6 +631,7 @@ fn cut_cells(shapes: Vec<Shape>) -> Vec<HashMap<String, Vec<[f64; 4]>>> {
     let members: Vec<usize> = (0..cell.shapes.len())
         .filter(|&k| &*cell.shapes[k].net == "a")
         .collect();
+    let mut diagonal_budget = DiagonalBudget::default();
     let mut builder = Builder::new(
         "a",
         &cell,
@@ -580,6 +644,7 @@ fn cut_cells(shapes: Vec<Shape>) -> Vec<HashMap<String, Vec<[f64; 4]>>> {
         MESH_ASPECT,
         Vec::new(),
         &mut MOST_CELLS.clone(),
+        &mut diagonal_budget,
     )
     .expect("a builder");
     builder.cuts().expect("its cuts");
@@ -589,7 +654,12 @@ fn cut_cells(shapes: Vec<Shape>) -> Vec<HashMap<String, Vec<[f64; 4]>>> {
         let roots: HashSet<usize> = [builder.nodes.find(below), builder.nodes.find(above)].into();
         let mut cells: HashMap<String, Vec<[f64; 4]>> = HashMap::new();
         let meshes: Vec<(String, Vec<(Mesh, usize)>)> = (builder.meshes.iter())
-            .map(|(layer, pieces)| (layer.to_string(), pieces.clone()))
+            .map(|(layer, pieces)| {
+                (
+                    layer.to_string(),
+                    pieces.iter().map(|(r, f)| (r.mesh.clone(), *f)).collect(),
+                )
+            })
             .collect();
         for (layer, pieces) in meshes {
             let entry = cells.entry(layer).or_default();
@@ -847,6 +917,7 @@ fn a_cut_on_no_layer_raises_the_python_s_assertion() {
     let rules = rules();
     let region_of = regions(&cell.shapes);
     let implants = Index::default();
+    let mut diagonal_budget = DiagonalBudget::default();
     let mut builder = Builder::new(
         "a",
         &cell,
@@ -859,6 +930,7 @@ fn a_cut_on_no_layer_raises_the_python_s_assertion() {
         MESH_ASPECT,
         Vec::new(),
         &mut MOST_CELLS.clone(),
+        &mut diagonal_budget,
     )
     .expect("a builder");
     assert_eq!(
@@ -952,4 +1024,226 @@ fn the_size_s_errors_come_before_a_negative_aspect_s() {
         meshed(&piece, 1e12, -1.0, &[], MOST_CELLS),
         Err(Raised::Value(words)) if words.contains("aspect")
     ));
+}
+
+/// Finding 5 regression: exact integer endpoints preserve diagonal width past
+/// `2^53` nm where f64 rounding shifts `(b + 1, 6) -> (b + 8, 0)` from
+/// `sqrt(85)` nm to `10` nm.
+#[test]
+fn diagonal_exact_integer_endpoints_past_2_to_53() {
+    let b: i64 = 1i64 << 53;
+    let piece = [
+        rect(b - 1000, -100, b + 8, 6),
+        rect(b + 1, 0, b + 1000, 100),
+    ];
+    let mesh = meshed(&piece, 100.0, 3.0, &[], MOST_CELLS).expect("meshed");
+    let diags: Vec<Span> = mesh
+        .sections
+        .iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(
+        diags,
+        vec![Span::Diagonal {
+            x0: b + 1,
+            y0: 6,
+            x1: b + 8,
+            y1: 0,
+        }]
+    );
+    assert!(
+        (diags[0].length() - 85_f64.sqrt()).abs() < 1e-12,
+        "expected sqrt(85), got {}",
+        diags[0].length()
+    );
+}
+
+/// Finding 3 regression: diagonal discovery and face-entry budgets refuse
+/// unbounded work cleanly with `Raised::Memory`, and the 1D strip cut matches
+/// a brute-force 2D cell-side scan on multi-block falling and rising corners.
+#[test]
+fn diagonal_budgets_and_1d_strip_equivalence() {
+    // 1. 1D strip cut equivalence against brute-force 2D cell-side scan for
+    // both falling and rising multi-block overlaps.
+    for (rects, rising) in [
+        (
+            [rect(0, 0, 10000, 1500), rect(9400, 900, 11200, 11200)],
+            false,
+        ),
+        (
+            [rect(0, 900, 10000, 2400), rect(9400, -8000, 11200, 1500)],
+            true,
+        ),
+    ] {
+        let mesh = meshed(&rects, 150.0, 2.0, &[], MOST_CELLS).expect("meshed");
+        let diag = mesh
+            .sections
+            .iter()
+            .find(|s| matches!(s.span, Span::Diagonal { .. }))
+            .expect("diagonal section");
+        let Span::Diagonal { x0, y0, x1, y1 } = diag.span else {
+            unreachable!()
+        };
+        let (x_p, x_q) = (x0 as f64, x1 as f64);
+        let (y_lo, y_hi) = (y0.min(y1) as f64, y0.max(y1) as f64);
+        let (dx, h) = (x_q - x_p, y_hi - y_lo);
+        let is_high = |k: usize| -> bool {
+            let c = mesh.cells[k];
+            let (cx, cy) = ((c[0] + c[2]) * 0.5, (c[1] + c[3]) * 0.5);
+            if x_p <= cx && cx <= x_q && y_lo <= cy && cy <= y_hi {
+                let ox = (c[0] - x_p) + (c[2] - x_q);
+                let oy = (c[1] - y_lo) + (c[3] - y_hi);
+                (if rising {
+                    ox * h - oy * dx
+                } else {
+                    ox * h + oy * dx
+                }) > 0.0
+            } else if rising {
+                (cx >= x_q && cy <= y_hi) || (cx >= x_p && cy <= y_lo)
+            } else {
+                (cx >= x_q && cy >= y_lo) || (cx >= x_p && cy >= y_hi)
+            }
+        };
+        let mut expected: Vec<(usize, i8)> = Vec::new();
+        for f in 0..mesh.a.len() {
+            let sa = is_high(mesh.a[f]) as i8;
+            let sb = is_high(mesh.b[f]) as i8;
+            if sb != sa {
+                expected.push((f, sb - sa));
+            }
+        }
+        assert_eq!(diag.faces, expected, "rising={rising}");
+    }
+
+    // 2. Explicit DiagonalBudget caps refuse steps, diagonals, and face entries
+    // before unbounded allocation.
+    let staircase = [
+        rect(0, 0, 10000, 1500),
+        rect(9700, 1200, 11200, 11200),
+        rect(9500, 1000, 10200, 1700),
+    ];
+    let mut tight_steps = DiagonalBudget {
+        steps_left: 2,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        mesh::meshed_raw(&staircase, 200.0, 2.0, &[], &[], MOST_CELLS, &mut tight_steps),
+        Err(Raised::Memory(msg)) if msg.contains("steps")
+    ));
+    let mut tight_diags = DiagonalBudget {
+        diagonals_left: 1,
+        ..DiagonalBudget::default()
+    };
+    let raw = mesh::meshed_raw(
+        &staircase,
+        200.0,
+        2.0,
+        &[],
+        &[],
+        MOST_CELLS,
+        &mut tight_diags,
+    )
+    .expect("raw");
+    let mut nodes = Sets::default();
+    for _ in 0..raw.mesh.cells.len() {
+        nodes.add();
+    }
+    assert!(matches!(
+        raw.finalize_diagonals("m1", "a", 0, &mut |n| nodes.find(n), &[], &[], &mut tight_diags),
+        Err(Raised::Memory(msg)) if msg.contains("diagonal cross-sections")
+    ));
+    let mut tight_faces = DiagonalBudget {
+        faces_left: 1,
+        ..DiagonalBudget::default()
+    };
+    let raw = mesh::meshed_raw(
+        &staircase,
+        200.0,
+        2.0,
+        &[],
+        &[],
+        MOST_CELLS,
+        &mut tight_faces,
+    )
+    .expect("raw");
+    assert!(matches!(
+        raw.finalize_diagonals("m1", "a", 0, &mut |n| nodes.find(n), &[], &[], &mut tight_faces),
+        Err(Raised::Memory(msg)) if msg.contains("face entries")
+    ));
+}
+
+/// Post-cut sound KCL pruning rules (single-node inlet, stacked-cut wire pad,
+/// and orthogonal split on a tapped rail with centerline contacts) prune
+/// guaranteed-dominated diagonals while keeping a pad diagonal separating two
+/// opposite-side vias.
+#[test]
+fn sound_post_cut_pruning_rules_match_kcl_bounds() {
+    let diag_spans = |shapes: Vec<Shape>| -> Vec<Span> {
+        let nets = networks(&cell(shapes, Vec::new()), &rules(), 1.0, 3.0, None).expect("networks");
+        nets[0]
+            .sections
+            .iter()
+            .filter(|s| s.layer == "m1")
+            .map(|s| s.span)
+            .filter(|s| matches!(s, Span::Diagonal { .. }))
+            .collect()
+    };
+
+    // 1. Single-via dead-end pad on a straight 140 nm wire (Rule 1).
+    let single_via_pad = vec![
+        shape("m1", rect(0, 60, 2000, 200), "a"),
+        shape("m1", rect(700, 0, 1300, 260), "a"),
+        shape("via", rect(925, 55, 1075, 205), "a"),
+        shape("m2", rect(700, 0, 1300, 260), "a"),
+    ];
+    assert_eq!(diag_spans(single_via_pad), Vec::new());
+
+    // 2. Stacked multi-cut dead-end pad on a straight 140 nm vertical wire (Rule 2).
+    let mut stacked_pad = vec![
+        shape("m1", rect(60, 0, 200, 3000), "a"),
+        shape("m1", rect(0, 400, 260, 2600), "a"),
+        shape("m2", rect(0, 400, 260, 2600), "a"),
+    ];
+    for k in 0..4 {
+        let y0 = 500 + k * 500;
+        stacked_pad.push(shape("via", rect(45, y0, 215, y0 + 170), "a"));
+    }
+    assert_eq!(diag_spans(stacked_pad), Vec::new());
+
+    // 3. Tapped horizontal rail with centerline row of contacts (Rule 3): long
+    // shallow diagonals across the 1500 nm rail are soundly pruned.
+    let mut tapped_rail = vec![
+        shape("m1", rect(0, 0, 10000, 1500), "a"),
+        shape("m2", rect(0, 0, 10000, 1500), "a"),
+    ];
+    for k in 0..8 {
+        let x = 500 + k * 1000;
+        tapped_rail.push(shape("m1", rect(x, 1500, x + 200, 3000), "a"));
+        tapped_rail.push(shape("m1", rect(x + 100, -1500, x + 300, 0), "a"));
+    }
+    for k in 0..20 {
+        let x = 200 + k * 450;
+        tapped_rail.push(shape("via", rect(x, 665, x + 170, 835), "a"));
+    }
+    let long_diags: Vec<Span> = diag_spans(tapped_rail)
+        .into_iter()
+        .filter(|s| s.length() > 2000.0)
+        .collect();
+    assert_eq!(long_diags, Vec::new());
+
+    // 4. Pad with two opposite-side cuts overlapping a tall bar (every vertical
+    // cut between the cuts spans the 10 um tall bar, so no orthogonal cutset
+    // bounds the 671 nm diagonal): diagonal MUST be kept.
+    let two_side_pad = vec![
+        shape("m1", rect(0, -5000, 300, 5000), "a"),
+        shape("m1", rect(-300, -300, 600, 300), "a"),
+        shape("via", rect(-250, -200, 50, 200), "a"),
+        shape("via", rect(250, -200, 550, 200), "a"),
+        shape("m2", rect(-300, -300, 600, 300), "a"),
+    ];
+    assert!(
+        !diag_spans(two_side_pad).is_empty(),
+        "opposite-side cuts across a tall bar must keep their diagonal"
+    );
 }
