@@ -38,7 +38,7 @@ use signoff_numpy::sum;
 use tech::{Resistances, Reversing, Tech};
 
 use crate::figures::{FIGURES, Period, over_periods, period_carried};
-use crate::mesh::{Axis, Span};
+use crate::mesh::{Axis, Span, sort_budgeted_by};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
@@ -2555,12 +2555,19 @@ struct SweepEvent {
     v_ends: Vec<usize>,
 }
 
-/// Counts distinct DSU components present in `slab`.
-fn distinct_components(slab: &[DiagSeg], sets: &mut Sets) -> usize {
-    let mut seen: Vec<usize> = slab.iter().map(|d| sets.find(d.idx)).collect();
-    seen.sort_unstable();
-    seen.dedup();
-    seen.len()
+/// Counts distinct DSU components present in `slab`, charging `slab.len()`
+/// steps to `steps_left` before allocating or scanning.
+fn distinct_components(
+    slab: &[DiagSeg],
+    sets: &mut Sets,
+    steps_left: &mut usize,
+) -> Result<usize, Raised> {
+    take_group_steps(steps_left, slab.len())?;
+    let mut seen: HashSet<usize> = HashSet::with_capacity(slab.len());
+    for d in slab {
+        seen.insert(sets.find(d.idx));
+    }
+    Ok(seen.len())
 }
 
 /// Runs exact budgeted Bentley-Ottmann sweep-line on one `(x, y)`-overlapping
@@ -2710,7 +2717,11 @@ fn sweep_slab(
                 }
             }
         } else {
-            reinsert.sort_unstable_by(|&a, &b| cmp_slope(&slab[a], &slab[b]).then(a.cmp(&b)));
+            sort_budgeted_by(
+                &mut reinsert,
+                |&a, &b| cmp_slope(&slab[a], &slab[b]).then(a.cmp(&b)),
+                || take_group_step(steps_left),
+            )?;
             let lowest = reinsert[0];
             let highest = reinsert[reinsert.len() - 1];
             let new_mid = treap.build_sorted(&reinsert, steps_left)?;
@@ -2769,9 +2780,14 @@ fn group_diagonals_with_budget(
     }
 
     // Partition into independent x-interval slabs, then y-interval slabs.
-    diags.sort_unstable_by_key(|d| (d.x0, d.x1, d.y0, d.y1));
+    sort_budgeted_by(
+        &mut diags,
+        |a, b| (a.x0, a.x1, a.y0, a.y1).cmp(&(b.x0, b.x1, b.y0, b.y1)),
+        || take_group_step(steps_left),
+    )?;
     let mut x_start = 0;
     while x_start < diags.len() {
+        take_group_step(steps_left)?;
         let mut x_end = x_start + 1;
         let mut max_x1 = diags[x_start].x1;
         while x_end < diags.len() && diags[x_end].x0 <= max_x1 {
@@ -2780,10 +2796,22 @@ fn group_diagonals_with_budget(
             x_end += 1;
         }
         let x_slab = &mut diags[x_start..x_end];
-        if distinct_components(x_slab, sets) > 1 {
-            x_slab.sort_unstable_by_key(|d| (d.y0.min(d.y1), d.y0.max(d.y1), d.x0, d.x1));
+        if distinct_components(x_slab, sets, steps_left)? > 1 {
+            sort_budgeted_by(
+                x_slab,
+                |a, b| {
+                    (a.y0.min(a.y1), a.y0.max(a.y1), a.x0, a.x1).cmp(&(
+                        b.y0.min(b.y1),
+                        b.y0.max(b.y1),
+                        b.x0,
+                        b.x1,
+                    ))
+                },
+                || take_group_step(steps_left),
+            )?;
             let mut y_start = 0;
             while y_start < x_slab.len() {
+                take_group_step(steps_left)?;
                 let mut y_end = y_start + 1;
                 let mut max_y1 = x_slab[y_start].y0.max(x_slab[y_start].y1);
                 while y_end < x_slab.len() {
@@ -2796,7 +2824,7 @@ fn group_diagonals_with_budget(
                     y_end += 1;
                 }
                 let y_slab = &x_slab[y_start..y_end];
-                let mut slab_components = distinct_components(y_slab, sets);
+                let mut slab_components = distinct_components(y_slab, sets, steps_left)?;
                 if slab_components > 1 {
                     sweep_slab(y_slab, sets, &mut slab_components, steps_left)?;
                 }

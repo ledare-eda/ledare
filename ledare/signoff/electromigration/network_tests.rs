@@ -2232,3 +2232,435 @@ fn buried_edge_past_2_to_53_does_not_change_diagonal_width() {
         base_diags[0].length().to_bits()
     );
 }
+
+/// Round-9 Finding 1 regression: a sparse corridor with thousands of eligible
+/// sources and zero visible diagonals (both when a downstream portal makes all
+/// targets geometrically unreachable and when targets lie strictly right of the
+/// bottleneck while interior bars also carry left-side targets) must finish well
+/// within the step budget.
+#[test]
+fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
+    // 1. Sol's exact 9,000-step corridor with a rising target at x = 100 behind
+    // a portal x in [200, 300].
+    let mut corridor = Vec::with_capacity(18_003);
+    for k in 0..9_000i64 {
+        corridor.push(rect(0, 200 * k, 300, 200 * k + 100));
+        corridor.push(rect(-100, 200 * k + 100, 300, 200 * k + 200));
+    }
+    let y = 1_800_000i64;
+    corridor.push(rect(200, y, 300, y + 100));
+    corridor.push(rect(0, y + 100, 300, y + 200));
+    corridor.push(rect(0, y + 200, 100, y + 300));
+
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &corridor,
+            100.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("corridor mode {mode:?} failed: {e:?}"));
+        assert!(raw.diagonals.is_empty(), "corridor mode {mode:?}");
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            "corridor mode {mode:?} spent too many steps: {} left",
+            budget.steps_left
+        );
+    }
+    let shapes: Vec<Shape> = corridor.iter().map(|&r| shape("m1", r, "a")).collect();
+    let built =
+        networks(&cell(shapes, Vec::new()), &rules(), 1.0, 3.0, None).expect("corridor networks");
+    assert_eq!(built.len(), 1);
+    assert_eq!(built[0].nodes, 63_005);
+    assert!(
+        built[0]
+            .sections
+            .iter()
+            .all(|s| !matches!(s.span, Span::Diagonal { .. }))
+    );
+
+    // 2. Adversarial CorridorTree test: 4,000 corridor bars where every bar
+    // carries a left-side NE-out target at x = -200, every step carries a
+    // SW-out source at x = 0, and a target at x = 291 sits above a flush
+    // [290, 300] chimney so `e.a0 < max_target_a` (290 < 291) passes on every
+    // portal, yet zero of the 4,000 sources at x = 0 can see (291, top + 10_200).
+    let build_stubbed = |steps: i64| -> Vec<Rect> {
+        let mut rects = Vec::with_capacity((steps as usize) * 3 + 4);
+        for k in 0..steps {
+            rects.push(rect(-300, 200 * k, 300, 200 * k + 100));
+            rects.push(rect(-300, 200 * k + 100, -200, 200 * k + 150));
+            rects.push(rect(0, 200 * k + 100, 300, 200 * k + 200));
+        }
+        let top = 200 * steps;
+        rects.push(rect(-300, top, 300, top + 100));
+        rects.push(rect(290, top + 100, 300, top + 10_100));
+        rects.push(rect(200, top + 10_100, 300, top + 10_200));
+        rects.push(rect(200, top + 10_200, 291, top + 10_300));
+        rects
+    };
+    // Exact parity against brute-force visibility on a small instance.
+    let small_stubbed = build_stubbed(10);
+    let expected_small = mesh::brute_force_visible_diagonals(&small_stubbed, 100_000.0, 100.0);
+    let mut small_budget = DiagonalBudget::default();
+    let small_raw = mesh::meshed_raw(
+        &small_stubbed,
+        100_000.0,
+        100.0,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut small_budget,
+    )
+    .expect("small stubbed corridor");
+    let mut actual_small: Vec<(i64, i64, i64, i64, bool)> = small_raw
+        .diagonals
+        .iter()
+        .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
+        .collect();
+    actual_small.sort_unstable();
+    assert_eq!(actual_small, expected_small);
+
+    // Large 4,000-step instance: all 4,001 rising sources enter CorridorTree,
+    // only `(290, top + 10_100) -> (291, top + 10_200)` is visible, and >75%
+    // of the step budget remains.
+    let big_stubbed = build_stubbed(4_000);
+    let mut big_budget = DiagonalBudget::default();
+    let big_raw = mesh::meshed_raw(
+        &big_stubbed,
+        100_000.0,
+        100.0,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut big_budget,
+    )
+    .expect("4000-step stubbed corridor");
+    let rising_diags: Vec<(i64, i64, i64, i64)> = big_raw
+        .diagonals
+        .iter()
+        .filter(|d| d.rising)
+        .map(|d| (d.x0, d.y0, d.x1, d.y1))
+        .collect();
+    let top = 200 * 4_000i64;
+    assert_eq!(rising_diags, vec![(290, top + 10_100, 291, top + 10_200)]);
+    assert!(
+        big_budget.steps_left > MOST_DIAGONAL_STEPS * 3 / 4,
+        "4000-step stubbed corridor spent too many steps: {} left",
+        big_budget.steps_left
+    );
+}
+
+/// Round-9 Findings 2 & 3 regression: past `2^53` nm, concave corner discovery
+/// and visibility must run on the exact `i64` union so `f64` rounding never
+/// hides a visible diagonal, emits one crossing outside the metal, or changes
+/// reported width when a rectangle is split across a sub-ULP seam.
+#[test]
+fn exact_i64_visibility_and_split_invariance_past_2_to_53() {
+    let b: i64 = 1_i64 << 53;
+
+    // Finding 2A: exact ray `(b+1, 0) -> (b+8, 2)` crosses `y = 1` at `b + 4.5 > b + 4`
+    // (strictly inside), even though `(b+1) as f64 == b` hits the corner `(b+4, 1)`.
+    let hidden_visible = [
+        rect(b + 1, -1, b + 12, 0),
+        rect(b - 4, 0, b + 12, 1),
+        rect(b + 4, 1, b + 12, 2),
+        rect(b + 4, 2, b + 8, 3),
+    ];
+    let expected_hidden = vec![(b + 1, 0, b + 8, 2, true)];
+    assert_eq!(
+        mesh::brute_force_visible_diagonals(&hidden_visible, 100.0, f64::INFINITY),
+        expected_hidden
+    );
+    let mut budget = DiagonalBudget::default();
+    let raw_hidden = mesh::meshed_raw(
+        &hidden_visible,
+        100.0,
+        f64::INFINITY,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut budget,
+    )
+    .expect("hidden_visible meshed_raw");
+    let got_hidden: Vec<(i64, i64, i64, i64, bool)> = raw_hidden
+        .diagonals
+        .iter()
+        .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
+        .collect();
+    assert_eq!(got_hidden, expected_hidden);
+    // Finalizing with KeepAllDiagonals (as poly does) emits the exact diagonal;
+    // adding a cut in the dead-end overhang also keeps it under CurrentDensity.
+    let finalized_keep = raw_hidden
+        .finalize_diagonals(
+            "poly",
+            "a",
+            0,
+            &mut |k| k,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            LayerSections::KeepAllDiagonals,
+            &mut budget,
+        )
+        .expect("hidden keep_all finalize");
+    assert!(finalized_keep.iter().any(|d| {
+        d.run.span
+            == Span::Diagonal {
+                x0: b + 1,
+                y0: 0,
+                x1: b + 8,
+                y1: 2,
+            }
+    }));
+    // Putting two vertically stacked cuts across the 8 nm horizontal neck
+    // (`b+4..b+8, 1..2` on the low side and `b+4..b+8, 0..1` on the high side)
+    // invalidates every orthogonal KCL bound so CurrentDensity also keeps the
+    // narrower 7.28 nm diagonal `(b+1, 0) -> (b+8, 2)`.
+    let finalized_with_cut = meshed(
+        &hidden_visible,
+        100.0,
+        f64::INFINITY,
+        &[rect(b + 4, 1, b + 8, 2), rect(b + 4, 0, b + 8, 1)],
+        MOST_CELLS,
+    )
+    .expect("hidden with cuts meshed");
+    assert!(finalized_with_cut.sections.iter().any(|s| {
+        s.span
+            == Span::Diagonal {
+                x0: b + 1,
+                y0: 0,
+                x1: b + 8,
+                y1: 2,
+            }
+    }));
+
+    // Finding 2B: exact ray `(b+3, 0) -> (b+14, 4)` crosses `y = 1` at `b + 5.75 < b + 6`
+    // (outside metal), even though `(b+3) as f64 == b+4` crossed at `b + 6.5`.
+    let spurious_outside = [
+        rect(b + 3, -1, b + 18, 0),
+        rect(b - 4, 0, b + 18, 1),
+        rect(b + 6, 1, b + 18, 4),
+        rect(b + 6, 4, b + 14, 5),
+    ];
+    assert!(
+        mesh::brute_force_visible_diagonals(&spurious_outside, 100.0, f64::INFINITY).is_empty()
+    );
+    let mut budget = DiagonalBudget::default();
+    let raw_spurious = mesh::meshed_raw(
+        &spurious_outside,
+        100.0,
+        f64::INFINITY,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut budget,
+    )
+    .expect("spurious_outside meshed_raw");
+    assert!(
+        raw_spurious.diagonals.is_empty(),
+        "spurious outside-metal diagonal emitted: {:?}",
+        raw_spurious
+            .diagonals
+            .iter()
+            .map(|d| (d.x0, d.y0, d.x1, d.y1))
+            .collect::<Vec<_>>()
+    );
+
+    // Finding 3: splitting `(b+4, 4, b+12, 12)` into `(b+4, 4, b+5, 12)` and
+    // `(b+5, 4, b+12, 12)` preserves the exact integer union and diagonal width.
+    let unsplit = [rect(b, 0, b + 8, 8), rect(b + 4, 4, b + 12, 12)];
+    let split_rects = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 5, 12),
+        rect(b + 5, 4, b + 12, 12),
+    ];
+    let expected_span = vec![Span::Diagonal {
+        x0: b + 4,
+        y0: 8,
+        x1: b + 8,
+        y1: 4,
+    }];
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut b1 = DiagonalBudget::default();
+        let r1 = mesh::meshed_raw(
+            &unsplit,
+            100.0,
+            f64::INFINITY,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut b1,
+        )
+        .expect("unsplit");
+        let mut b2 = DiagonalBudget::default();
+        let r2 = mesh::meshed_raw(
+            &split_rects,
+            100.0,
+            f64::INFINITY,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut b2,
+        )
+        .expect("split");
+        let to_spans = |raw: &mesh::RawMesh| -> Vec<Span> {
+            raw.diagonals
+                .iter()
+                .map(|d| Span::Diagonal {
+                    x0: d.x0,
+                    y0: d.y0,
+                    x1: d.x1,
+                    y1: d.y1,
+                })
+                .collect()
+        };
+        assert_eq!(to_spans(&r1), expected_span, "unsplit mode {mode:?}");
+        assert_eq!(to_spans(&r2), expected_span, "split mode {mode:?}");
+    }
+    let finalized_split =
+        meshed(&split_rects, 100.0, f64::INFINITY, &[], MOST_CELLS).expect("split meshed");
+    let diag_spans: Vec<Span> = finalized_split
+        .sections
+        .iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(diag_spans, expected_span);
+    assert_eq!(diag_spans[0].length().to_bits(), 32.0_f64.sqrt().to_bits());
+
+    // Sparse exact-i64 grid past 2^53 (grid_cells > MOST_PREFIX_ENTRIES = 1M):
+    // exercises ExactGrid::Sparse without dense O(enx * eny) allocation or scan.
+    let sbase = b + 1;
+    let mut sparse_hi = Vec::with_capacity(1_102);
+    sparse_hi.push(rect(sbase, 0, sbase + 120_200, 100));
+    sparse_hi.push(rect(sbase, 100, sbase + 100, 120_200));
+    for k in 1..=550i64 {
+        let t = 200 * k;
+        sparse_hi.push(rect(sbase + t, 100, sbase + t + 100, 200));
+        sparse_hi.push(rect(sbase + 100, t, sbase + 200, t + 100));
+    }
+    let mut sparse_budget = DiagonalBudget::default();
+    let sparse_raw = mesh::meshed_raw(
+        &sparse_hi,
+        100.0,
+        3.0,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut sparse_budget,
+    )
+    .expect("sparse exact-i64 grid past 2^53");
+    assert!(sparse_raw.diagonals.is_empty());
+    assert!(
+        sparse_budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+        "sparse exact-i64 spent too many steps: {} left",
+        sparse_budget.steps_left
+    );
+}
+
+/// Round-9 Finding 4A regression: `sort_budgeted_by` must charge every element
+/// comparison to the step budget and stop immediately on budget exhaustion,
+/// never exceeding the remaining step budget on any input sequence.
+#[test]
+fn sort_budgeted_charges_every_comparison() {
+    let mut s = 4u64;
+    let mut keys = Vec::with_capacity(16);
+    for _ in 0..16 {
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
+        keys.push((s >> 32) as u32);
+    }
+    let mut expected = keys.clone();
+    expected.sort();
+
+    let mut actual = keys.clone();
+    let mut budget = DiagonalBudget::default();
+    let mut comparisons = 0usize;
+    mesh::sort_budgeted_by(
+        &mut actual,
+        |a, b| {
+            comparisons += 1;
+            a.cmp(b)
+        },
+        || budget.take_step(),
+    )
+    .expect("sort succeeds with full budget");
+    assert_eq!(actual, expected);
+    assert_eq!(MOST_DIAGONAL_STEPS - budget.steps_left, comparisons);
+
+    // One fewer step than needed must fail cleanly and never perform more
+    // comparisons than the granted step budget.
+    let mut tight = keys;
+    let mut tight_budget = DiagonalBudget {
+        steps_left: comparisons - 1,
+        ..DiagonalBudget::default()
+    };
+    let mut tight_comparisons = 0usize;
+    let res = mesh::sort_budgeted_by(
+        &mut tight,
+        |a, b| {
+            tight_comparisons += 1;
+            a.cmp(b)
+        },
+        || tight_budget.take_step(),
+    );
+    assert!(matches!(res, Err(Raised::Memory(_))), "{res:?}");
+    assert_eq!(tight_comparisons, comparisons - 1);
+    assert_eq!(tight_budget.steps_left, 0);
+
+    // Verify exact comparison accounting, stability, and sorting correctness on
+    // sorted, reverse-sorted, duplicate-heavy, and randomized inputs.
+    let mut seed = 0xfeed_face_cafe_beefu64;
+    let mut next_u32 = || -> u32 {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (seed >> 32) as u32
+    };
+    let cases: Vec<Vec<(u32, usize)>> = vec![
+        (0..256).map(|i| (i as u32, i)).collect(),
+        (0..256)
+            .rev()
+            .enumerate()
+            .map(|(i, k)| (k as u32, i))
+            .collect(),
+        (0..256).map(|i| ((i % 7) as u32, i)).collect(),
+        (0..512).map(|i| (next_u32() % 64, i)).collect(),
+        (0..512).map(|i| (next_u32(), i)).collect(),
+    ];
+    for (ci, input) in cases.iter().enumerate() {
+        let mut expected = input.clone();
+        expected.sort_by_key(|&(k, _)| k);
+        let mut got = input.clone();
+        let mut b = DiagonalBudget::default();
+        let mut cmps = 0usize;
+        mesh::sort_budgeted_by(
+            &mut got,
+            |a, b| {
+                cmps += 1;
+                a.0.cmp(&b.0)
+            },
+            || b.take_step(),
+        )
+        .unwrap_or_else(|e| panic!("case {ci} failed: {e:?}"));
+        assert_eq!(got, expected, "case {ci} stability/order mismatch");
+        assert_eq!(MOST_DIAGONAL_STEPS - b.steps_left, cmps, "case {ci}");
+        if ci == 0 {
+            assert_eq!(cmps, input.len() - 1, "sorted input must take n - 1 cmps");
+        }
+    }
+}

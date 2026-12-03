@@ -4004,15 +4004,15 @@ fn diagonal_grouping_bentley_ottmann_cases_and_budget() {
         dup_verticals.push((0, 0, 0, 1));
     }
     dup_verticals.push((-1, 0, 0, 2));
-    let groups = run_groups(&dup_verticals, 200_000).expect("16384 verticals within 200k steps");
+    let groups = run_groups(&dup_verticals, 1_500_000).expect("16384 verticals within 1.5M steps");
     assert_eq!(groups.len(), 2);
     assert_eq!(groups[0].len(), 16_384);
     assert_eq!(groups[1], vec![16_384]);
 
     // Replace the disjoint segment with one crossing `(0, 0)-(0, 1)` at `(0, 1/2)`:
-    // all 16,385 must collapse into one component in O(N) steps.
+    // all 16,385 must collapse into one component in O(N log N) steps.
     dup_verticals[16_384] = (-1, 0, 1, 1);
-    let crossed = run_groups(&dup_verticals, 200_000).expect("16384 verticals crossing");
+    let crossed = run_groups(&dup_verticals, 1_500_000).expect("16384 verticals crossing");
     assert_eq!(crossed.len(), 1);
     assert_eq!(crossed[0].len(), 16_385);
 }
@@ -4135,4 +4135,54 @@ fn pin_rounding_onto_certificate_boundary_is_not_pruned() {
         "expected 1 EM violation: {:?}",
         bare_m1.over
     );
+}
+
+/// Round-9 Finding 4B regression: `group_diagonals_with_budget` must charge
+/// its sorting passes to `steps_left` so exhausting the budget during endpoint
+/// hashing refuses before sorting rather than running an uncharged `O(n log n)`
+/// sort with zero remaining budget.
+#[test]
+fn group_diagonals_charges_sorting_to_budget() {
+    let n = 65_536usize;
+    let make_diags = || -> Vec<DiagSeg> {
+        (0..n)
+            .map(|i| {
+                let j = ((40_503 * i) % n) as i64;
+                DiagSeg {
+                    idx: i,
+                    x0: 3 * j,
+                    y0: 0,
+                    x1: 3 * j + 1,
+                    y1: 1,
+                }
+            })
+            .collect()
+    };
+
+    let mut sets = Sets::default();
+    for _ in 0..n {
+        sets.add();
+    }
+    let mut tight = n;
+    let err = group_diagonals_with_budget(make_diags(), &mut sets, &mut tight);
+    assert!(
+        matches!(&err, Err(Raised::Memory(msg)) if msg.contains("grouping steps")),
+        "expected grouping step budget error once hashing exhausted budget, got {err:?}"
+    );
+    assert_eq!(tight, 0);
+
+    let mut full_sets = Sets::default();
+    for _ in 0..n {
+        full_sets.add();
+    }
+    let mut full = MOST_GROUPING_STEPS;
+    group_diagonals_with_budget(make_diags(), &mut full_sets, &mut full)
+        .expect("65536 disjoint segments within full grouping budget");
+    let spent = MOST_GROUPING_STEPS - full;
+    assert!(
+        spent > n * 10,
+        "expected O(n log n) sort comparisons to be charged, only spent {spent}"
+    );
+    let roots: HashSet<usize> = (0..n).map(|i| full_sets.find(i)).collect();
+    assert_eq!(roots.len(), n);
 }

@@ -979,13 +979,7 @@ impl RawMesh {
     ///    pins), then whichever side holds that node leaves the other side
     ///    source-free, guaranteeing every EM ratio on `diag` is `<=` the worst
     ///    on the orthogonal cutset.
-    /// 2. Stacked-cut wire-pad bound: on a straight wire with dead-end pad
-    ///    lips whose reported pad width satisfies the bidirectional-safe bound,
-    ///    if zero faces/pins touch the pad and all cuts inside it lie wholly
-    ///    inside the pad with strictly separated grid-line intervals and
-    ///    monotone side assignment, then an orthogonal cross-section carries
-    ///    the exact same current as `diag`.
-    /// 3. Orthogonal split cutset bound: if zero `Cell::faces` touch `B`, no
+    /// 2. Orthogonal split cutset bound: if zero `Cell::faces` touch `B`, no
     ///    special node touching `B` has exterior cells flipped or opposite-side
     ///    pins, and a coarse vertical line `x = gx[a]` or horizontal line
     ///    `y = gy[b]` separates all low-side special nodes in `B` from all
@@ -996,6 +990,12 @@ impl RawMesh {
     ///    Uses subtree-pruned BVH binary search over `special_tree` so rails
     ///    with hundreds of centerline contacts prune in `O(log S)` steps per
     ///    candidate instead of scanning every contact in `B`.
+    /// 3. Stacked-cut wire-pad bound: on a straight wire with dead-end pad
+    ///    lips whose reported pad width satisfies the bidirectional-safe bound,
+    ///    if zero faces/pins touch the pad and all cuts inside it lie wholly
+    ///    inside the pad with strictly separated grid-line intervals and
+    ///    monotone side assignment, then an orthogonal cross-section carries
+    ///    the exact same current as `diag`.
     #[allow(clippy::too_many_arguments)]
     fn pruned_with_final_nodes(
         &self,
@@ -1100,31 +1100,6 @@ impl RawMesh {
                     rect_high(s.bbox)
                 })
             };
-        let collect_inlet_ids = |boxes: &[CertBox],
-                                 out: &mut Vec<usize>,
-                                 budget: &mut DiagonalBudget|
-         -> Result<(), Raised> {
-            let mut hit_ids = Vec::new();
-            for &c in boxes {
-                let q = Rect {
-                    x0: c.i0 as i64,
-                    y0: c.j0 as i64,
-                    x1: c.i1 as i64,
-                    y1: c.j1 as i64,
-                };
-                special_tree.collect_overlapping(&q, &mut hit_ids, budget)?;
-            }
-            budget.take_steps(sort_steps(hit_ids.len()))?;
-            hit_ids.sort_unstable();
-            hit_ids.dedup();
-            out.clear();
-            for idx in hit_ids {
-                if special_overlaps_boxes(&specials[idx], boxes, budget)? {
-                    out.push(idx);
-                }
-            }
-            Ok(())
-        };
 
         // Rule 1: Single-node-inlet KCL bound (stops as soon as 2 distinct
         // specials overlap `lo U hi`).
@@ -1182,75 +1157,15 @@ impl RawMesh {
             }
         }
 
-        // Rule 2: Stacked-cut wire-pad KCL bound.
-        if let Some(pad) = diag.pad_cert
-            && !face_tree.any_touches(&pad.box_.frect, budget)?
-        {
-            let mut inlet_ids = Vec::new();
-            collect_inlet_ids(&[pad.box_], &mut inlet_ids, budget)?;
-            let mut all_cuts_inside = true;
-            for &idx in &inlet_ids {
-                budget.take_step()?;
-                let s = &specials[idx];
-                if !s.is_cut || !s.pin_points.is_empty() || !wholly_in_cert(s, pad.box_) {
-                    all_cuts_inside = false;
-                    break;
-                }
-            }
-            if all_cuts_inside {
-                budget.take_steps(sort_steps(inlet_ids.len()))?;
-                let mut inlets: Vec<&SpecialNode> =
-                    inlet_ids.iter().map(|&idx| &specials[idx]).collect();
-                if pad.horizontal_wire {
-                    inlets.sort_unstable_by_key(|s| (s.i_min, s.i_max));
-                    let disjoint = inlets.windows(2).all(|w| w[0].i_max < w[1].i_min);
-                    if disjoint {
-                        let mut transitions = 0usize;
-                        let mut prev = false;
-                        for s in &inlets {
-                            let cur = special_target_high(s, budget)?;
-                            if cur != prev {
-                                transitions += 1;
-                                prev = cur;
-                            }
-                        }
-                        if !prev {
-                            transitions += 1;
-                        }
-                        if transitions <= 1 {
-                            return Ok(true);
-                        }
-                    }
-                } else {
-                    inlets.sort_unstable_by_key(|s| (s.j_min, s.j_max));
-                    let disjoint = inlets.windows(2).all(|w| w[0].j_max < w[1].j_min);
-                    if disjoint {
-                        let start_side = diag.rising;
-                        let end_side = !diag.rising;
-                        let mut transitions = 0usize;
-                        let mut prev = start_side;
-                        for s in &inlets {
-                            let cur = special_target_high(s, budget)?;
-                            if cur != prev {
-                                transitions += 1;
-                                prev = cur;
-                            }
-                        }
-                        if prev != end_side {
-                            transitions += 1;
-                        }
-                        if transitions <= 1 {
-                            return Ok(true);
-                        }
-                    }
-                }
-            }
-        }
-
-        // Rule 3: Orthogonal split cutset bound inside B via O(log S)
-        // subtree-pruned BVH binary search.
+        // Rule 2 (O(log S)): Orthogonal split cutset bound inside B via
+        // subtree-pruned BVH binary search. Checked before the O(S log S)
+        // stacked-cut pad scan so wide rails with many cuts prune in O(log S).
         if let Some(grid) = &self.split_grid
             && multi_factor.is_finite()
+            && diag.ap > 0
+            && diag.bp > 0
+            && diag.aq > 0
+            && diag.bq > 0
         {
             let box_frect = [
                 mesh.xs[diag.ip],
@@ -1696,8 +1611,90 @@ impl RawMesh {
                     };
                     match res {
                         Some(true) => return Ok(true),
-                        Some(false) => return Ok(false),
+                        Some(false) => break,
                         None => {}
+                    }
+                }
+            }
+        }
+
+        // Rule 3: Stacked-cut wire-pad KCL bound. `special_tree` stores each
+        // special node in a unique leaf, so a single-box query returns unique
+        // indices without an extra sort/dedup pass.
+        if let Some(pad) = diag.pad_cert
+            && !face_tree.any_touches(&pad.box_.frect, budget)?
+        {
+            let q = Rect {
+                x0: pad.box_.i0 as i64,
+                y0: pad.box_.j0 as i64,
+                x1: pad.box_.i1 as i64,
+                y1: pad.box_.j1 as i64,
+            };
+            let mut hit_ids = Vec::new();
+            special_tree.collect_overlapping(&q, &mut hit_ids, budget)?;
+            let mut inlets: Vec<&SpecialNode> = Vec::new();
+            let mut all_cuts_inside = true;
+            for idx in hit_ids {
+                if !special_overlaps_boxes(&specials[idx], &[pad.box_], budget)? {
+                    continue;
+                }
+                let s = &specials[idx];
+                if !s.is_cut || !s.pin_points.is_empty() || !wholly_in_cert(s, pad.box_) {
+                    all_cuts_inside = false;
+                    break;
+                }
+                inlets.push(s);
+            }
+            if all_cuts_inside {
+                if pad.horizontal_wire {
+                    sort_budgeted_by(
+                        &mut inlets,
+                        |a, b| (a.i_min, a.i_max).cmp(&(b.i_min, b.i_max)),
+                        || budget.take_step(),
+                    )?;
+                    let disjoint = inlets.windows(2).all(|w| w[0].i_max < w[1].i_min);
+                    if disjoint {
+                        let mut transitions = 0usize;
+                        let mut prev = false;
+                        for s in &inlets {
+                            let cur = special_target_high(s, budget)?;
+                            if cur != prev {
+                                transitions += 1;
+                                prev = cur;
+                            }
+                        }
+                        if !prev {
+                            transitions += 1;
+                        }
+                        if transitions <= 1 {
+                            return Ok(true);
+                        }
+                    }
+                } else {
+                    sort_budgeted_by(
+                        &mut inlets,
+                        |a, b| (a.j_min, a.j_max).cmp(&(b.j_min, b.j_max)),
+                        || budget.take_step(),
+                    )?;
+                    let disjoint = inlets.windows(2).all(|w| w[0].j_max < w[1].j_min);
+                    if disjoint {
+                        let start_side = diag.rising;
+                        let end_side = !diag.rising;
+                        let mut transitions = 0usize;
+                        let mut prev = start_side;
+                        for s in &inlets {
+                            let cur = special_target_high(s, budget)?;
+                            if cur != prev {
+                                transitions += 1;
+                                prev = cur;
+                            }
+                        }
+                        if prev != end_side {
+                            transitions += 1;
+                        }
+                        if transitions <= 1 {
+                            return Ok(true);
+                        }
                     }
                 }
             }
@@ -2121,8 +2118,7 @@ impl RawMesh {
             faces.extend(cut_map);
         }
 
-        budget.take_steps(sort_steps(faces.len()))?;
-        faces.sort_unstable_by_key(|&(f, _)| f);
+        sort_budgeted_by(&mut faces, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
         if faces.is_empty() {
             return Err(Raised::Electromigration(format!(
                 "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm has no \
@@ -2215,20 +2211,21 @@ impl RawMesh {
                     add_edge(fs, false, !diag.rising, budget)?;
                 }
             }
-            budget.take_steps(
-                sort_steps(low_weights.len()).saturating_add(sort_steps(high_weights.len())),
-            )?;
-            let finalize_end = |weights: HashMap<usize, f64>, total: f64| -> Vec<(usize, f64)> {
+            let finalize_end = |weights: HashMap<usize, f64>,
+                                total: f64,
+                                budget: &mut DiagonalBudget|
+             -> Result<Vec<(usize, f64)>, Raised> {
+                budget.take_steps(weights.len())?;
                 let mut entries: Vec<(usize, f64)> = if total > 0.0 {
                     weights.into_iter().map(|(r, w)| (r, w / total)).collect()
                 } else {
                     Vec::new()
                 };
-                entries.sort_unstable_by_key(|&(r, _)| r);
-                entries
+                sort_budgeted_by(&mut entries, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
+                Ok(entries)
             };
-            let low_end = finalize_end(low_weights, low_total);
-            let high_end = finalize_end(high_weights, high_total);
+            let low_end = finalize_end(low_weights, low_total, budget)?;
+            let high_end = finalize_end(high_weights, high_total, budget)?;
             (low_end, high_end)
         } else {
             (Vec::new(), Vec::new())
@@ -2319,9 +2316,132 @@ fn binary_search_steps(len: usize) -> usize {
     }
 }
 
-/// Conservative `O(n log n)` step bound for sorting `n` items.
-fn sort_steps(n: usize) -> usize {
-    n.saturating_mul(binary_search_steps(n))
+/// Natural merge sort charging `charge()` on every element comparison so
+/// sorting stops immediately on budget exhaustion, takes `n - 1` comparisons
+/// with zero scratch allocation on already-sorted input, bounds total work to
+/// `O(comparisons)` (merging only the shorter run into a reusable buffer), and
+/// uses `O(n log n)` comparisons on any input or toolchain.
+pub(crate) fn sort_budgeted_by<T: Copy>(
+    slice: &mut [T],
+    mut cmp: impl FnMut(&T, &T) -> Ordering,
+    mut charge: impl FnMut() -> Result<(), Raised>,
+) -> Result<(), Raised> {
+    let n = slice.len();
+    if n <= 1 {
+        return Ok(());
+    }
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    let mut buf: Vec<T> = Vec::new();
+    let merge_at = |slice: &mut [T],
+                    stack: &mut Vec<(usize, usize)>,
+                    idx: usize,
+                    buf: &mut Vec<T>,
+                    cmp: &mut dyn FnMut(&T, &T) -> Ordering,
+                    charge: &mut dyn FnMut() -> Result<(), Raised>|
+     -> Result<(), Raised> {
+        let (a, len1) = stack[idx];
+        let (b, len2) = stack[idx + 1];
+        let c = b + len2;
+        if len1 <= len2 {
+            buf.clear();
+            buf.extend_from_slice(&slice[a..b]);
+            let (mut li, mut ri, mut out) = (0usize, b, a);
+            while li < len1 && ri < c {
+                charge()?;
+                if cmp(&slice[ri], &buf[li]) == Ordering::Less {
+                    slice[out] = slice[ri];
+                    ri += 1;
+                } else {
+                    slice[out] = buf[li];
+                    li += 1;
+                }
+                out += 1;
+            }
+            if li < len1 {
+                slice[out..c].copy_from_slice(&buf[li..len1]);
+            }
+        } else {
+            buf.clear();
+            buf.extend_from_slice(&slice[b..c]);
+            let (mut li, mut ri, mut out) = (b, len2, c);
+            while li > a && ri > 0 {
+                charge()?;
+                if cmp(&buf[ri - 1], &slice[li - 1]) == Ordering::Less {
+                    out -= 1;
+                    li -= 1;
+                    slice[out] = slice[li];
+                } else {
+                    out -= 1;
+                    ri -= 1;
+                    slice[out] = buf[ri];
+                }
+            }
+            if ri > 0 {
+                slice[a..a + ri].copy_from_slice(&buf[..ri]);
+            }
+        }
+        stack[idx].1 = len1 + len2;
+        stack.remove(idx + 1);
+        Ok(())
+    };
+
+    let mut i = 0usize;
+    while i < n {
+        let start = i;
+        if i + 1 == n {
+            i = n;
+        } else {
+            charge()?;
+            if cmp(&slice[i + 1], &slice[i]) == Ordering::Less {
+                i += 2;
+                while i < n {
+                    charge()?;
+                    if cmp(&slice[i], &slice[i - 1]) == Ordering::Less {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                slice[start..i].reverse();
+            } else {
+                i += 2;
+                while i < n {
+                    charge()?;
+                    if cmp(&slice[i], &slice[i - 1]) != Ordering::Less {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        stack.push((start, i - start));
+        while stack.len() > 1 {
+            let m = stack.len();
+            if (m >= 3 && stack[m - 3].1 <= stack[m - 2].1 + stack[m - 1].1)
+                || (m >= 4 && stack[m - 4].1 <= stack[m - 3].1 + stack[m - 2].1)
+            {
+                let target = if stack[m - 3].1 < stack[m - 1].1 {
+                    m - 3
+                } else {
+                    m - 2
+                };
+                merge_at(slice, &mut stack, target, &mut buf, &mut cmp, &mut charge)?;
+            } else if stack[m - 2].1 <= stack[m - 1].1 {
+                merge_at(slice, &mut stack, m - 2, &mut buf, &mut cmp, &mut charge)?;
+            } else {
+                break;
+            }
+        }
+    }
+    while stack.len() > 1 {
+        let mut m = stack.len() - 2;
+        if m > 0 && stack[m - 1].1 < stack[m + 1].1 {
+            m -= 1;
+        }
+        merge_at(slice, &mut stack, m, &mut buf, &mut cmp, &mut charge)?;
+    }
+    Ok(())
 }
 
 /// Exact total item visits across every slice of a balanced binary split
@@ -2888,6 +3008,7 @@ impl SplitGrid {
 /// and `(iq, jq)` with `ip < iq`, and exact mesh-grid integer coordinates
 /// `(x0, y0) -> (x1, y1)`. `rising` is true for `SW-out -> NE-out` (`jp < jq`)
 /// and false for `NW-out -> SE-out` (`jp > jq`).
+#[derive(Clone, Copy)]
 pub(crate) struct DiagonalCut {
     pub ap: usize,
     pub bp: usize,
@@ -2907,41 +3028,40 @@ pub(crate) struct DiagonalCut {
     pub pad_cert: Option<PadCert>,
 }
 
+/// Whether `v` converts losslessly to IEEE-754 `f64` (true for every `i64`
+/// with `|v| <= 2^53`).
+fn is_exact_f64(v: i64) -> bool {
+    (v as f64) as i128 == i128::from(v)
+}
+
 /// Each original edge mapped to its first index in `lines`, deduplicated so
 /// mesh indices and reported mesh-line coordinates (`lines[idx] as i128`)
-/// strictly increase. Also returns `(exact_edge, ambiguous)` per unique line,
-/// where `ambiguous` is true when two or more distinct `i64` edges rounded onto
-/// the same mesh index past `2^53` nm. Charges `budget` before allocating or
+/// strictly increase. Also returns whether every input `i64` edge was
+/// represented losslessly in `f64`. Charges `budget` before allocating or
 /// binary searching.
-#[allow(clippy::type_complexity)]
 fn edge_grid(
     edges: &[i64],
     lines: &[f64],
     count: usize,
     budget: &mut DiagonalBudget,
-) -> Result<(Vec<(usize, i128)>, Vec<(i64, bool)>), Raised> {
+) -> Result<(Vec<(usize, i128)>, bool), Raised> {
     budget.take_steps(
         edges
             .len()
             .saturating_mul(binary_search_steps(lines.len()).max(1)),
     )?;
+    let mut all_exact = true;
     let mut grid: Vec<(usize, i128)> = Vec::new();
-    let mut exact: Vec<(i64, bool)> = Vec::new();
     for &e in edges {
+        if !is_exact_f64(e) {
+            all_exact = false;
+        }
         let idx = searchsorted(lines, e as f64, false).min(count);
-        if let Some(&(last_idx, _)) = grid.last()
-            && last_idx == idx
-        {
-            let last_exact = exact.last_mut().expect("aligned");
-            if last_exact.0 != e {
-                last_exact.1 = true;
-            }
-        } else {
+        if grid.last().is_none_or(|&(last_idx, _)| last_idx != idx) {
             grid.push((idx, lines[idx] as i128));
-            exact.push((e, false));
         }
     }
-    Ok((grid, exact))
+    Ok((grid, all_exact))
 }
 
 /// Lazily cached prefix-sum or budgeted direct-scan evaluator for coarse-grid
@@ -3180,8 +3300,6 @@ fn for_each_occupied_coarse_cell<F: Fn(usize, usize) -> bool>(
 fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
     gx: &[(usize, i128)],
     gy: &[(usize, i128)],
-    gx_exact: &[(i64, bool)],
-    gy_exact: &[(i64, bool)],
     divided_blocks: &[(usize, usize, usize, usize)],
     cell: &F,
     budget: &mut DiagonalBudget,
@@ -3202,9 +3320,9 @@ fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
     let dense_steps = (nx - 1).saturating_mul(ny - 1);
     if dense_steps <= divided_blocks.len() {
         budget.take_steps(dense_steps)?;
-        for (a, &(ix, _)) in gx.iter().enumerate().take(nx).skip(1) {
-            let x = gx_exact[a].0;
-            for (b, &(iy, _)) in gy.iter().enumerate().take(ny).skip(1) {
+        for (a, &(ix, x_rep)) in gx.iter().enumerate().take(nx).skip(1) {
+            let x = x_rep as i64;
+            for (b, &(iy, y_rep)) in gy.iter().enumerate().take(ny).skip(1) {
                 let sw = cell(a - 1, b - 1);
                 let se = cell(a, b - 1);
                 let nw = cell(a - 1, b);
@@ -3215,7 +3333,7 @@ fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
                     ix,
                     iy,
                     x,
-                    y: gy_exact[b].0,
+                    y: y_rep as i64,
                     h_end: usize::MAX,
                     v_end: usize::MAX,
                 };
@@ -3249,8 +3367,8 @@ fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
                 b: b + 1,
                 ix: gx[a].0,
                 iy: gy[b + 1].0,
-                x: gx_exact[a].0,
-                y: gy_exact[b + 1].0,
+                x: gx[a].1 as i64,
+                y: gy[b + 1].1 as i64,
                 h_end: usize::MAX,
                 v_end: usize::MAX,
             });
@@ -3262,8 +3380,8 @@ fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
                 b,
                 ix: gx[a + 1].0,
                 iy: gy[b].0,
-                x: gx_exact[a + 1].0,
-                y: gy_exact[b].0,
+                x: gx[a + 1].1 as i64,
+                y: gy[b].1 as i64,
                 h_end: usize::MAX,
                 v_end: usize::MAX,
             });
@@ -3275,8 +3393,8 @@ fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
                 b,
                 ix: gx[a].0,
                 iy: gy[b].0,
-                x: gx_exact[a].0,
-                y: gy_exact[b].0,
+                x: gx[a].1 as i64,
+                y: gy[b].1 as i64,
                 h_end: usize::MAX,
                 v_end: usize::MAX,
             });
@@ -3288,8 +3406,8 @@ fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
                 b: b + 1,
                 ix: gx[a + 1].0,
                 iy: gy[b + 1].0,
-                x: gx_exact[a + 1].0,
-                y: gy_exact[b + 1].0,
+                x: gx[a + 1].1 as i64,
+                y: gy[b + 1].1 as i64,
                 h_end: usize::MAX,
                 v_end: usize::MAX,
             });
@@ -3301,147 +3419,6 @@ fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
         sw_out,
         ne_out,
     })
-}
-
-/// Resolves exact union-boundary coordinates for concave corners sitting on
-/// mesh lines where multiple `i64` edges rounded onto one `f64` coordinate past
-/// `2^53` nm, ignoring buried shapes and cuts that do not bound the corner's
-/// adjacent solid cells.
-#[allow(clippy::too_many_arguments)]
-fn resolve_ambiguous_corners(
-    rects: &[Rect],
-    xs: &[f64],
-    ys: &[f64],
-    columns: usize,
-    rows: usize,
-    gx: &[(usize, i128)],
-    gy: &[(usize, i128)],
-    gx_exact: &[(i64, bool)],
-    gy_exact: &[(i64, bool)],
-    corners: &mut ConcaveCorners,
-    budget: &mut DiagonalBudget,
-) -> Result<(), Raised> {
-    let mut amb_x: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    let mut amb_y: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    for (&(idx, _), &(_, amb)) in gx.iter().zip(gx_exact) {
-        if amb {
-            amb_x.insert(idx);
-        }
-    }
-    for (&(idx, _), &(_, amb)) in gy.iter().zip(gy_exact) {
-        if amb {
-            amb_y.insert(idx);
-        }
-    }
-    if amb_x.is_empty() && amb_y.is_empty() {
-        return Ok(());
-    }
-    let search_cost = 2 * binary_search_steps(xs.len()) + 2 * binary_search_steps(ys.len());
-    budget.take_steps(rects.len().saturating_mul(search_cost.max(1)))?;
-    let mut by_x0: HashMap<usize, Vec<(usize, usize, i64)>> = HashMap::new();
-    let mut by_x1: HashMap<usize, Vec<(usize, usize, i64)>> = HashMap::new();
-    let mut by_y0: HashMap<usize, Vec<(usize, usize, i64)>> = HashMap::new();
-    let mut by_y1: HashMap<usize, Vec<(usize, usize, i64)>> = HashMap::new();
-    for r in rects {
-        let i0 = searchsorted(xs, r.x0 as f64, false).min(columns);
-        let i1 = searchsorted(xs, r.x1 as f64, false).min(columns);
-        let j0 = searchsorted(ys, r.y0 as f64, false).min(rows);
-        let j1 = searchsorted(ys, r.y1 as f64, false).min(rows);
-        if i0 >= i1 || j0 >= j1 {
-            continue;
-        }
-        if amb_x.contains(&i0) {
-            by_x0.entry(i0).or_default().push((j0, j1, r.x0));
-        }
-        if amb_x.contains(&i1) {
-            by_x1.entry(i1).or_default().push((j0, j1, r.x1));
-        }
-        if amb_y.contains(&j0) {
-            by_y0.entry(j0).or_default().push((i0, i1, r.y0));
-        }
-        if amb_y.contains(&j1) {
-            by_y1.entry(j1).or_default().push((i0, i1, r.y1));
-        }
-    }
-    let resolve_min = |map: &HashMap<usize, Vec<(usize, usize, i64)>>,
-                       key: usize,
-                       cell_pos: usize,
-                       budget: &mut DiagonalBudget|
-     -> Result<Option<i64>, Raised> {
-        let Some(list) = map.get(&key) else {
-            return Ok(None);
-        };
-        budget.take_steps(list.len())?;
-        Ok(list
-            .iter()
-            .filter(|&&(lo, hi, _)| lo <= cell_pos && cell_pos < hi)
-            .map(|&(_, _, coord)| coord)
-            .min())
-    };
-    let resolve_max = |map: &HashMap<usize, Vec<(usize, usize, i64)>>,
-                       key: usize,
-                       cell_pos: usize,
-                       budget: &mut DiagonalBudget|
-     -> Result<Option<i64>, Raised> {
-        let Some(list) = map.get(&key) else {
-            return Ok(None);
-        };
-        budget.take_steps(list.len())?;
-        Ok(list
-            .iter()
-            .filter(|&&(lo, hi, _)| lo <= cell_pos && cell_pos < hi)
-            .map(|&(_, _, coord)| coord)
-            .max())
-    };
-    for c in &mut corners.nw_out {
-        if gx_exact[c.a].1
-            && let Some(x) = resolve_min(&by_x0, c.ix, c.iy, budget)?
-        {
-            c.x = x;
-        }
-        if gy_exact[c.b].1
-            && let Some(y) = resolve_max(&by_y1, c.iy, gx[c.a - 1].0, budget)?
-        {
-            c.y = y;
-        }
-    }
-    for c in &mut corners.se_out {
-        if gx_exact[c.a].1
-            && let Some(x) = resolve_max(&by_x1, c.ix, gy[c.b - 1].0, budget)?
-        {
-            c.x = x;
-        }
-        if gy_exact[c.b].1
-            && let Some(y) = resolve_min(&by_y0, c.iy, c.ix, budget)?
-        {
-            c.y = y;
-        }
-    }
-    for c in &mut corners.sw_out {
-        if gx_exact[c.a].1
-            && let Some(x) = resolve_min(&by_x0, c.ix, gy[c.b - 1].0, budget)?
-        {
-            c.x = x;
-        }
-        if gy_exact[c.b].1
-            && let Some(y) = resolve_min(&by_y0, c.iy, gx[c.a - 1].0, budget)?
-        {
-            c.y = y;
-        }
-    }
-    for c in &mut corners.ne_out {
-        if gx_exact[c.a].1
-            && let Some(x) = resolve_max(&by_x1, c.ix, c.iy, budget)?
-        {
-            c.x = x;
-        }
-        if gy_exact[c.b].1
-            && let Some(y) = resolve_max(&by_y1, c.iy, c.ix, budget)?
-        {
-            c.y = y;
-        }
-    }
-    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -3469,15 +3446,307 @@ struct DirPortal {
     next: usize,
 }
 
-struct PortalChain {
-    dest: usize,
-    max_target_a: usize,
+struct PortalHull {
     /// Upper-right convex hull of `(L_i, y_i)` (strictly increasing `L` and
-    /// distance from the chain's entry edge), maximizing `(L - x_p) / |y - y_p|`.
+    /// distance from the corridor's entry edge), maximizing `(L - x_p) / |y - y_p|`.
     left_hull: Vec<(i128, i128)>,
     /// Lower-left convex hull of `(R_i, y_i)` (strictly increasing `R` and
-    /// distance from the chain's entry edge), minimizing `(R - x_p) / |y - y_p|`.
+    /// distance from the corridor's entry edge), minimizing `(R - x_p) / |y - y_p|`.
     right_hull: Vec<(i128, i128)>,
+}
+
+fn build_left_hull(pts: impl Iterator<Item = (i128, i128)>) -> Vec<(i128, i128)> {
+    let mut left_hull: Vec<(i128, i128)> = Vec::new();
+    for (l, y) in pts {
+        if let Some(&(prev_l, _)) = left_hull.last()
+            && l <= prev_l
+        {
+            continue;
+        }
+        while left_hull.len() >= 2 {
+            let (la, ya) = left_hull[left_hull.len() - 2];
+            let (lb, yb) = left_hull[left_hull.len() - 1];
+            let lhs = mul_u65_u65(lb.abs_diff(la), y.abs_diff(yb));
+            let rhs = mul_u65_u65(l.abs_diff(lb), yb.abs_diff(ya));
+            if lhs <= rhs {
+                left_hull.pop();
+            } else {
+                break;
+            }
+        }
+        left_hull.push((l, y));
+    }
+    left_hull
+}
+
+fn build_right_hull(pts_rev: impl Iterator<Item = (i128, i128)>) -> Vec<(i128, i128)> {
+    let mut right_filtered: Vec<(i128, i128)> = Vec::new();
+    for (r, y) in pts_rev {
+        if let Some(&(next_r, _)) = right_filtered.last()
+            && r >= next_r
+        {
+            continue;
+        }
+        right_filtered.push((r, y));
+    }
+    right_filtered.reverse();
+    let mut right_hull: Vec<(i128, i128)> = Vec::new();
+    for (r, y) in right_filtered {
+        while right_hull.len() >= 2 {
+            let (ra, ya) = right_hull[right_hull.len() - 2];
+            let (rb, yb) = right_hull[right_hull.len() - 1];
+            let lhs = mul_u65_u65(rb.abs_diff(ra), y.abs_diff(yb));
+            let rhs = mul_u65_u65(r.abs_diff(rb), yb.abs_diff(ya));
+            if lhs >= rhs {
+                right_hull.pop();
+            } else {
+                break;
+            }
+        }
+        right_hull.push((r, y));
+    }
+    right_hull
+}
+
+fn build_portal_hull(rows: &[CorridorRow]) -> PortalHull {
+    PortalHull {
+        left_hull: build_left_hull(rows.iter().map(|r| (r.l, r.y))),
+        right_hull: build_right_hull(rows.iter().rev().map(|r| (r.r, r.y))),
+    }
+}
+
+struct CorridorRow {
+    tid: usize,
+    l: i128,
+    r: i128,
+    y: i128,
+    max_target_a: usize,
+    left_target: Option<(i128, i128)>,
+    right_target: Option<(i128, i128)>,
+}
+
+struct CorridorNode {
+    start: usize,
+    end: usize,
+    left: usize,
+    right: usize,
+    hull: PortalHull,
+    max_target_a: usize,
+    left_target_hull: Vec<(i128, i128)>,
+    right_target_hull: Vec<(i128, i128)>,
+}
+
+/// Segment tree of portal and target convex hulls over a heavy path of
+/// out-degree-1 trapezoids, letting any interior source at `offset` jump
+/// across suffix `[offset .. len)` to `dest` in `O((1 + emitted) log^2 len)`
+/// steps even when interior trapezoids carry targets or sources.
+struct CorridorTree {
+    dest: usize,
+    chain_nodes: Vec<usize>,
+    nodes: Vec<CorridorNode>,
+}
+
+impl CorridorTree {
+    fn build(
+        rows: &[CorridorRow],
+        dest: usize,
+        budget: &mut DiagonalBudget,
+    ) -> Result<Self, Raised> {
+        budget.take_steps(bvh_build_steps(rows.len()).saturating_mul(8))?;
+        let chain_nodes = rows.iter().map(|r| r.tid).collect();
+        let mut nodes = Vec::with_capacity(rows.len().saturating_mul(2));
+        Self::build_node(rows, 0, rows.len(), &mut nodes);
+        Ok(Self {
+            dest,
+            chain_nodes,
+            nodes,
+        })
+    }
+
+    fn build_node(
+        rows: &[CorridorRow],
+        start: usize,
+        end: usize,
+        nodes: &mut Vec<CorridorNode>,
+    ) -> usize {
+        let idx = nodes.len();
+        let slice = &rows[start..end];
+        let hull = build_portal_hull(slice);
+        let max_target_a = slice.iter().map(|r| r.max_target_a).max().unwrap_or(0);
+        let left_target_hull = build_left_hull(slice.iter().filter_map(|r| r.left_target));
+        let right_target_hull = build_right_hull(slice.iter().rev().filter_map(|r| r.right_target));
+        nodes.push(CorridorNode {
+            start,
+            end,
+            left: usize::MAX,
+            right: usize::MAX,
+            hull,
+            max_target_a,
+            left_target_hull,
+            right_target_hull,
+        });
+        if end - start > 1 {
+            let mid = start + (end - start) / 2;
+            let left = Self::build_node(rows, start, mid, nodes);
+            let right = Self::build_node(rows, mid, end, nodes);
+            nodes[idx].left = left;
+            nodes[idx].right = right;
+        }
+        idx
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn traverse_suffix(
+        &self,
+        node_idx: usize,
+        offset: usize,
+        pa: usize,
+        x_p: i128,
+        y_p: i128,
+        min_ray: Ray,
+        max_ray: Option<Ray>,
+        targets: &[Vec<(usize, usize)>],
+        active_out: &[Vec<DirPortal>],
+        gx: &[(usize, i128)],
+        gy: &[(usize, i128)],
+        budget: &mut DiagonalBudget,
+        visit_target: &mut impl FnMut(usize, &mut DiagonalBudget) -> Result<(), Raised>,
+    ) -> Result<Option<(Ray, Option<Ray>)>, Raised> {
+        budget.take_step()?;
+        let node = &self.nodes[node_idx];
+        if offset <= node.start {
+            let maybe_target = if pa < node.max_target_a {
+                let hit_left = if let Some(cand) =
+                    left_hull_max_ray(&node.left_target_hull, x_p, y_p, budget)?
+                {
+                    cmp_ray(cand, min_ray) == Ordering::Greater
+                } else {
+                    false
+                };
+                if hit_left {
+                    true
+                } else if node.right_target_hull.is_empty() {
+                    false
+                } else if let Some(mr) = max_ray {
+                    if node.right_target_hull[0].0 <= x_p {
+                        true
+                    } else {
+                        let cand = right_hull_min_ray(&node.right_target_hull, x_p, y_p, budget)?;
+                        cmp_ray(cand, mr) == Ordering::Less
+                    }
+                } else {
+                    true
+                }
+            } else {
+                false
+            };
+            if !maybe_target {
+                return narrow_hull_wedge(&node.hull, x_p, y_p, min_ray, max_ray, budget);
+            }
+            if node.end - node.start == 1 {
+                let tid = self.chain_nodes[node.start];
+                let e = active_out[tid][0];
+                let dy = gy[e.b].1.abs_diff(y_p);
+                visit_row_targets(
+                    &targets[tid],
+                    x_p,
+                    dy,
+                    min_ray,
+                    max_ray,
+                    gx,
+                    budget,
+                    visit_target,
+                )?;
+                return Ok(narrow_single_portal(
+                    gx[e.a0].1, gx[e.a1].1, x_p, dy, min_ray, max_ray,
+                ));
+            }
+            let Some((lmin, lmax)) = self.traverse_suffix(
+                node.left,
+                offset,
+                pa,
+                x_p,
+                y_p,
+                min_ray,
+                max_ray,
+                targets,
+                active_out,
+                gx,
+                gy,
+                budget,
+                visit_target,
+            )?
+            else {
+                return Ok(None);
+            };
+            return self.traverse_suffix(
+                node.right,
+                offset,
+                pa,
+                x_p,
+                y_p,
+                lmin,
+                lmax,
+                targets,
+                active_out,
+                gx,
+                gy,
+                budget,
+                visit_target,
+            );
+        }
+        let mid = node.start + (node.end - node.start) / 2;
+        if offset >= mid {
+            return self.traverse_suffix(
+                node.right,
+                offset,
+                pa,
+                x_p,
+                y_p,
+                min_ray,
+                max_ray,
+                targets,
+                active_out,
+                gx,
+                gy,
+                budget,
+                visit_target,
+            );
+        }
+        let Some((lmin, lmax)) = self.traverse_suffix(
+            node.left,
+            offset,
+            pa,
+            x_p,
+            y_p,
+            min_ray,
+            max_ray,
+            targets,
+            active_out,
+            gx,
+            gy,
+            budget,
+            visit_target,
+        )?
+        else {
+            return Ok(None);
+        };
+        self.traverse_suffix(
+            node.right,
+            mid,
+            pa,
+            x_p,
+            y_p,
+            lmin,
+            lmax,
+            targets,
+            active_out,
+            gx,
+            gy,
+            budget,
+            visit_target,
+        )
+    }
 }
 
 struct DirectionIndex {
@@ -3485,7 +3754,8 @@ struct DirectionIndex {
     targets: Vec<Vec<(usize, usize)>>,
     active_out: Vec<Vec<DirPortal>>,
     max_target_a: Vec<usize>,
-    chains: Vec<Option<PortalChain>>,
+    corridors: Vec<CorridorTree>,
+    corridor_ref: Vec<Option<(usize, usize)>>,
 }
 
 /// Horizontal trapezoidal decomposition of the coarse-grid union: maximal
@@ -3537,8 +3807,7 @@ impl TrapezoidMap {
                     row_runs.push((b, a0, a + 1));
                 }
             })?;
-            budget.take_steps(sort_steps(row_runs.len()))?;
-            row_runs.sort_unstable();
+            sort_budgeted_by(&mut row_runs, Ord::cmp, || budget.take_step())?;
         }
 
         budget.take_steps(row_runs.len().saturating_mul(5))?;
@@ -3689,10 +3958,11 @@ impl TrapezoidMap {
 
         // `lower < upper` always holds in `traps`, so `0..n` is a valid
         // bottom-up topological order for falling and `(0..n).rev()` for rising.
+        // Because every diagonal ray moves strictly right (`x_q > x_* > gx[e.a0]`),
+        // a portal `e` can reach a target only when `e.a0 < max_target_a[e.next]`.
         let mut has_target = vec![false; n];
         let mut max_target_a = vec![0usize; n];
         let mut active_out: Vec<Vec<DirPortal>> = vec![Vec::new(); n];
-        let mut active_in_deg = vec![0usize; n];
         for step in 0..n {
             let tid = if rising { n - 1 - step } else { step };
             if let Some(&(last_a, _)) = targets[tid].last() {
@@ -3701,10 +3971,9 @@ impl TrapezoidMap {
             }
             let mut kept = Vec::new();
             for &e in &raw_out[tid] {
-                if has_target[e.next] {
+                if has_target[e.next] && e.a0 < max_target_a[e.next] {
                     has_target[tid] = true;
                     max_target_a[tid] = max_target_a[tid].max(max_target_a[e.next]);
-                    active_in_deg[e.next] += 1;
                     kept.push(e);
                 }
             }
@@ -3712,100 +3981,84 @@ impl TrapezoidMap {
         }
 
         let mut sources: Vec<(usize, usize, usize, usize)> = Vec::new();
-        let mut has_source = vec![false; n];
         let source_map = if rising { &self.by_b0 } else { &self.by_b1 };
         for (li, p) in left.iter().enumerate() {
             let tid = self.find_on_edge(source_map, p.a, p.b, budget)?;
             if has_target[tid] && p.a < max_target_a[tid] {
-                has_source[tid] = true;
                 sources.push((tid, p.a, p.b, li));
             }
         }
 
-        // Collapse degree-1 chains of target-free, source-free pass-through
-        // trapezoids into exact left/right convex hulls so funnel queries jump
-        // long corridors in `O(log k)` instead of stepping per trapezoid.
-        let mut chains: Vec<Option<PortalChain>> = (0..n).map(|_| None).collect();
-        let mut in_chain = vec![false; n];
-        let mut chain_portals: Vec<(i128, i128, i128)> = Vec::new();
+        // Heavy-light decomposition of the out-degree-1 forest: every node with
+        // `active_out[u].len() == 1` lies on a unique heavy path compressed into
+        // a target-aware `CorridorTree`. Any root-to-branch path crosses at most
+        // `floor(log2(n))` light transitions between corridors.
+        budget.take_steps(n.saturating_mul(2).saturating_add(right.len()))?;
+        let mut sub_size = vec![1usize; n];
+        let mut heavy_child = vec![usize::MAX; n];
         for step in 0..n {
-            let start = if rising { step } else { n - 1 - step };
-            if in_chain[start] || !targets[start].is_empty() || active_out[start].len() != 1 {
+            let u = if rising { step } else { n - 1 - step };
+            if active_out[u].len() != 1 {
                 continue;
             }
-            chain_portals.clear();
+            let p = active_out[u][0].next;
+            if active_out[p].len() == 1 {
+                sub_size[p] += sub_size[u];
+                if heavy_child[p] == usize::MAX || sub_size[u] > sub_size[heavy_child[p]] {
+                    heavy_child[p] = u;
+                }
+            }
+        }
+        let mut corridors: Vec<CorridorTree> = Vec::new();
+        let mut corridor_ref: Vec<Option<(usize, usize)>> = vec![None; n];
+        let mut chain_rows: Vec<CorridorRow> = Vec::new();
+        for start in 0..n {
+            if active_out[start].len() != 1 || heavy_child[start] != usize::MAX {
+                continue;
+            }
+            chain_rows.clear();
             let mut cur = start;
             let dest = loop {
                 let e = active_out[cur][0];
-                chain_portals.push((gx[e.a0].1, gx[e.a1].1, gy[e.b].1));
+                let y = gy[e.b].1;
+                let tgts = &targets[cur];
+                let row_max_a = tgts.last().map_or(0, |&(qa, _)| qa);
+                let mut left_target = None;
+                let mut right_target = None;
+                for &(qa, _) in tgts {
+                    if qa < e.a0 {
+                        left_target = Some((gx[qa].1, y));
+                    } else {
+                        debug_assert!(qa >= e.a1);
+                        if right_target.is_none() {
+                            right_target = Some((gx[qa].1, y));
+                        }
+                    }
+                }
+                chain_rows.push(CorridorRow {
+                    tid: cur,
+                    l: gx[e.a0].1,
+                    r: gx[e.a1].1,
+                    y,
+                    max_target_a: row_max_a,
+                    left_target,
+                    right_target,
+                });
                 let next = e.next;
-                if !in_chain[next]
-                    && targets[next].is_empty()
-                    && active_out[next].len() == 1
-                    && active_in_deg[next] == 1
-                    && !has_source[next]
-                {
-                    in_chain[next] = true;
+                if active_out[next].len() == 1 && heavy_child[next] == cur {
                     cur = next;
                 } else {
                     break next;
                 }
             };
-            if chain_portals.len() < 2 {
+            if chain_rows.len() < 2 {
                 continue;
             }
-            budget.take_steps(chain_portals.len().saturating_mul(4))?;
-            let mut left_hull: Vec<(i128, i128)> = Vec::new();
-            for &(l, _, y) in &chain_portals {
-                if let Some(&(prev_l, _)) = left_hull.last()
-                    && l <= prev_l
-                {
-                    continue;
-                }
-                while left_hull.len() >= 2 {
-                    let (la, ya) = left_hull[left_hull.len() - 2];
-                    let (lb, yb) = left_hull[left_hull.len() - 1];
-                    let lhs = mul_u65_u65(lb.abs_diff(la), y.abs_diff(yb));
-                    let rhs = mul_u65_u65(l.abs_diff(lb), yb.abs_diff(ya));
-                    if lhs <= rhs {
-                        left_hull.pop();
-                    } else {
-                        break;
-                    }
-                }
-                left_hull.push((l, y));
+            let cid = corridors.len();
+            corridors.push(CorridorTree::build(&chain_rows, dest, budget)?);
+            for (offset, row) in chain_rows.iter().enumerate() {
+                corridor_ref[row.tid] = Some((cid, offset));
             }
-            let mut right_filtered: Vec<(i128, i128)> = Vec::new();
-            for &(_, r, y) in chain_portals.iter().rev() {
-                if let Some(&(next_r, _)) = right_filtered.last()
-                    && r >= next_r
-                {
-                    continue;
-                }
-                right_filtered.push((r, y));
-            }
-            right_filtered.reverse();
-            let mut right_hull: Vec<(i128, i128)> = Vec::new();
-            for (r, y) in right_filtered {
-                while right_hull.len() >= 2 {
-                    let (ra, ya) = right_hull[right_hull.len() - 2];
-                    let (rb, yb) = right_hull[right_hull.len() - 1];
-                    let lhs = mul_u65_u65(rb.abs_diff(ra), y.abs_diff(yb));
-                    let rhs = mul_u65_u65(r.abs_diff(rb), yb.abs_diff(ya));
-                    if lhs >= rhs {
-                        right_hull.pop();
-                    } else {
-                        break;
-                    }
-                }
-                right_hull.push((r, y));
-            }
-            chains[start] = Some(PortalChain {
-                dest,
-                max_target_a: max_target_a[dest],
-                left_hull,
-                right_hull,
-            });
         }
 
         Ok(DirectionIndex {
@@ -3813,7 +4066,8 @@ impl TrapezoidMap {
             targets,
             active_out,
             max_target_a,
-            chains,
+            corridors,
+            corridor_ref,
         })
     }
 
@@ -3835,6 +4089,31 @@ impl TrapezoidMap {
             stack.push((start_tid, (0u128, 1u128), None));
             while let Some((tid, min_ray, max_ray)) = stack.pop() {
                 budget.take_step()?;
+                if pa >= index.max_target_a[tid] {
+                    continue;
+                }
+                if let Some((cid, offset)) = index.corridor_ref[tid] {
+                    let corridor = &index.corridors[cid];
+                    if let Some((nmin, nmax)) = corridor.traverse_suffix(
+                        0,
+                        offset,
+                        pa,
+                        x_p,
+                        y_p,
+                        min_ray,
+                        max_ray,
+                        &index.targets,
+                        &index.active_out,
+                        gx,
+                        gy,
+                        budget,
+                        &mut |ri, budget| visit(li, ri, budget),
+                    )? && pa < index.max_target_a[corridor.dest]
+                    {
+                        stack.push((corridor.dest, nmin, nmax));
+                    }
+                    continue;
+                }
                 let tgts = &index.targets[tid];
                 if !tgts.is_empty() {
                     let y_t = gy[if rising {
@@ -3844,33 +4123,16 @@ impl TrapezoidMap {
                     }]
                     .1;
                     let dy = y_t.abs_diff(y_p);
-                    budget.take_steps(2 * binary_search_steps(tgts.len()))?;
-                    let lo = tgts.partition_point(|&(qa, _)| {
-                        let xq = gx[qa].1;
-                        xq <= x_p || cmp_ray((xq.abs_diff(x_p), dy), min_ray) != Ordering::Greater
-                    });
-                    let hi = match max_ray {
-                        None => tgts.len(),
-                        Some(mr) => {
-                            lo + tgts[lo..].partition_point(|&(qa, _)| {
-                                let xq = gx[qa].1;
-                                cmp_ray((xq.abs_diff(x_p), dy), mr) == Ordering::Less
-                            })
-                        }
-                    };
-                    for &(_, ri) in &tgts[lo..hi] {
-                        budget.take_step()?;
-                        visit(li, ri, budget)?;
-                    }
-                }
-                if let Some(chain) = &index.chains[tid] {
-                    if pa < chain.max_target_a
-                        && let Some((nmin, nmax)) =
-                            narrow_chain_wedge(chain, x_p, y_p, min_ray, max_ray, budget)?
-                    {
-                        stack.push((chain.dest, nmin, nmax));
-                    }
-                    continue;
+                    visit_row_targets(
+                        tgts,
+                        x_p,
+                        dy,
+                        min_ray,
+                        max_ray,
+                        gx,
+                        budget,
+                        &mut |ri, budget| visit(li, ri, budget),
+                    )?;
                 }
                 let portals = &index.active_out[tid];
                 if portals.is_empty() {
@@ -3897,26 +4159,8 @@ impl TrapezoidMap {
                     if pa >= index.max_target_a[e.next] {
                         continue;
                     }
-                    let l = gx[e.a0].1;
-                    let r = gx[e.a1].1;
-                    let nmin = if l > x_p {
-                        let cand = (l.abs_diff(x_p), dy);
-                        if cmp_ray(cand, min_ray) == Ordering::Greater {
-                            cand
-                        } else {
-                            min_ray
-                        }
-                    } else {
-                        min_ray
-                    };
-                    let r_ray = (r.abs_diff(x_p), dy);
-                    let nmax = Some(match max_ray {
-                        None => r_ray,
-                        Some(cur) if cmp_ray(r_ray, cur) == Ordering::Less => r_ray,
-                        Some(cur) => cur,
-                    });
-                    if let Some(mr) = nmax
-                        && cmp_ray(nmin, mr) == Ordering::Less
+                    if let Some((nmin, nmax)) =
+                        narrow_single_portal(gx[e.a0].1, gx[e.a1].1, x_p, dy, min_ray, max_ray)
                     {
                         stack.push((e.next, nmin, nmax));
                     }
@@ -3927,53 +4171,125 @@ impl TrapezoidMap {
     }
 }
 
-/// Narrows an open visibility wedge `(min_ray, max_ray)` from `(x_p, y_p)`
-/// through a compressed `PortalChain` via binary search on its left and right
-/// convex hulls. Returns `None` if the narrowed open wedge is empty.
-fn narrow_chain_wedge(
-    chain: &PortalChain,
+#[allow(clippy::too_many_arguments)]
+fn visit_row_targets(
+    tgts: &[(usize, usize)],
+    x_p: i128,
+    dy: u128,
+    min_ray: Ray,
+    max_ray: Option<Ray>,
+    gx: &[(usize, i128)],
+    budget: &mut DiagonalBudget,
+    visit_target: &mut impl FnMut(usize, &mut DiagonalBudget) -> Result<(), Raised>,
+) -> Result<(), Raised> {
+    if tgts.is_empty() {
+        return Ok(());
+    }
+    budget.take_steps(2 * binary_search_steps(tgts.len()))?;
+    let lo = tgts.partition_point(|&(qa, _)| {
+        let xq = gx[qa].1;
+        xq <= x_p || cmp_ray((xq.abs_diff(x_p), dy), min_ray) != Ordering::Greater
+    });
+    let hi = match max_ray {
+        None => tgts.len(),
+        Some(mr) => {
+            lo + tgts[lo..].partition_point(|&(qa, _)| {
+                let xq = gx[qa].1;
+                cmp_ray((xq.abs_diff(x_p), dy), mr) == Ordering::Less
+            })
+        }
+    };
+    for &(_, ri) in &tgts[lo..hi] {
+        budget.take_step()?;
+        visit_target(ri, budget)?;
+    }
+    Ok(())
+}
+
+fn narrow_single_portal(
+    l: i128,
+    r: i128,
+    x_p: i128,
+    dy: u128,
+    min_ray: Ray,
+    max_ray: Option<Ray>,
+) -> Option<(Ray, Option<Ray>)> {
+    if r <= x_p {
+        return None;
+    }
+    let nmin = if l > x_p {
+        let cand = (l.abs_diff(x_p), dy);
+        if cmp_ray(cand, min_ray) == Ordering::Greater {
+            cand
+        } else {
+            min_ray
+        }
+    } else {
+        min_ray
+    };
+    let r_ray = (r.abs_diff(x_p), dy);
+    let nmax = Some(match max_ray {
+        None => r_ray,
+        Some(cur) if cmp_ray(r_ray, cur) == Ordering::Less => r_ray,
+        Some(cur) => cur,
+    });
+    if let Some(mr) = nmax
+        && cmp_ray(nmin, mr) == Ordering::Less
+    {
+        Some((nmin, nmax))
+    } else {
+        None
+    }
+}
+
+fn left_hull_max_ray(
+    left_hull: &[(i128, i128)],
     x_p: i128,
     y_p: i128,
-    mut min_ray: Ray,
-    mut max_ray: Option<Ray>,
     budget: &mut DiagonalBudget,
-) -> Result<Option<(Ray, Option<Ray>)>, Raised> {
-    if chain.right_hull[0].0 <= x_p {
+) -> Result<Option<Ray>, Raised> {
+    let Some(&(last_l, _)) = left_hull.last() else {
+        return Ok(None);
+    };
+    if last_l <= x_p {
         return Ok(None);
     }
-    if chain.left_hull.last().expect("non-empty").0 > x_p {
-        budget.take_steps(binary_search_steps(chain.left_hull.len()))?;
-        let mut lo = 0usize;
-        let mut hi = chain.left_hull.len() - 1;
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2;
-            let (l0, y0) = chain.left_hull[mid];
-            let (l1, y1) = chain.left_hull[mid + 1];
-            let go_right = l1 <= x_p
-                || l0 <= x_p
-                || cmp_ray(
-                    (l1.abs_diff(x_p), y1.abs_diff(y_p)),
-                    (l0.abs_diff(x_p), y0.abs_diff(y_p)),
-                ) == Ordering::Greater;
-            if go_right {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        let (l_best, y_best) = chain.left_hull[lo];
-        let cand = (l_best.abs_diff(x_p), y_best.abs_diff(y_p));
-        if cmp_ray(cand, min_ray) == Ordering::Greater {
-            min_ray = cand;
-        }
-    }
-    budget.take_steps(binary_search_steps(chain.right_hull.len()))?;
+    budget.take_steps(binary_search_steps(left_hull.len()))?;
     let mut lo = 0usize;
-    let mut hi = chain.right_hull.len() - 1;
+    let mut hi = left_hull.len() - 1;
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
-        let (r0, y0) = chain.right_hull[mid];
-        let (r1, y1) = chain.right_hull[mid + 1];
+        let (l0, y0) = left_hull[mid];
+        let (l1, y1) = left_hull[mid + 1];
+        let go_right = l1 <= x_p
+            || l0 <= x_p
+            || cmp_ray(
+                (l1.abs_diff(x_p), y1.abs_diff(y_p)),
+                (l0.abs_diff(x_p), y0.abs_diff(y_p)),
+            ) == Ordering::Greater;
+        if go_right {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    let (l_best, y_best) = left_hull[lo];
+    Ok(Some((l_best.abs_diff(x_p), y_best.abs_diff(y_p))))
+}
+
+fn right_hull_min_ray(
+    right_hull: &[(i128, i128)],
+    x_p: i128,
+    y_p: i128,
+    budget: &mut DiagonalBudget,
+) -> Result<Ray, Raised> {
+    budget.take_steps(binary_search_steps(right_hull.len()))?;
+    let mut lo = 0usize;
+    let mut hi = right_hull.len() - 1;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let (r0, y0) = right_hull[mid];
+        let (r1, y1) = right_hull[mid + 1];
         if cmp_ray(
             (r1.abs_diff(x_p), y1.abs_diff(y_p)),
             (r0.abs_diff(x_p), y0.abs_diff(y_p)),
@@ -3984,8 +4300,30 @@ fn narrow_chain_wedge(
             hi = mid;
         }
     }
-    let (r_best, y_best) = chain.right_hull[lo];
-    let cand = (r_best.abs_diff(x_p), y_best.abs_diff(y_p));
+    let (r_best, y_best) = right_hull[lo];
+    Ok((r_best.abs_diff(x_p), y_best.abs_diff(y_p)))
+}
+
+/// Narrows an open visibility wedge `(min_ray, max_ray)` from `(x_p, y_p)`
+/// through a `PortalHull` via binary search on its left and right convex
+/// hulls. Returns `None` if the narrowed open wedge is empty.
+fn narrow_hull_wedge(
+    hull: &PortalHull,
+    x_p: i128,
+    y_p: i128,
+    mut min_ray: Ray,
+    mut max_ray: Option<Ray>,
+    budget: &mut DiagonalBudget,
+) -> Result<Option<(Ray, Option<Ray>)>, Raised> {
+    if hull.right_hull[0].0 <= x_p {
+        return Ok(None);
+    }
+    if let Some(cand) = left_hull_max_ray(&hull.left_hull, x_p, y_p, budget)?
+        && cmp_ray(cand, min_ray) == Ordering::Greater
+    {
+        min_ray = cand;
+    }
+    let cand = right_hull_min_ray(&hull.right_hull, x_p, y_p, budget)?;
     max_ray = Some(match max_ray {
         None => cand,
         Some(cur) if cmp_ray(cand, cur) == Ordering::Less => cand,
@@ -4139,47 +4477,41 @@ fn find_diagonals(
     if x_edges.len() < 3 || y_edges.len() < 3 {
         return Ok((Vec::new(), None));
     }
-    let (gx, gx_exact) = edge_grid(x_edges, xs, columns, budget)?;
-    let (gy, gy_exact) = edge_grid(y_edges, ys, rows, budget)?;
+    let (gx, all_exact_x) = edge_grid(x_edges, xs, columns, budget)?;
+    let (gy, all_exact_y) = edge_grid(y_edges, ys, rows, budget)?;
+    if !all_exact_x || !all_exact_y {
+        return find_diagonals_exact_i64(
+            rects,
+            xs,
+            ys,
+            inside,
+            columns,
+            rows,
+            gx,
+            gy,
+            cuts,
+            extra_obstacles,
+            sections,
+            budget,
+        );
+    }
     if gx.len() < 3 || gy.len() < 3 {
         return Ok((Vec::new(), None));
     }
     let cell = |a: usize, b: usize| -> bool { inside[gx[a].0 * rows + gy[b].0] };
 
-    let mut corners = collect_concave_corners(
-        &gx,
-        &gy,
-        &gx_exact,
-        &gy_exact,
-        divided_blocks,
-        &cell,
-        budget,
-    )?;
-
-    let has_falling = has_staggered_pair(&corners.nw_out, &corners.se_out, false, budget)?;
-    let has_rising = has_staggered_pair(&corners.sw_out, &corners.ne_out, true, budget)?;
-    if !has_falling && !has_rising {
-        return Ok((Vec::new(), None));
-    }
-    resolve_ambiguous_corners(
-        rects,
-        xs,
-        ys,
-        columns,
-        rows,
-        &gx,
-        &gy,
-        &gx_exact,
-        &gy_exact,
-        &mut corners,
-        budget,
-    )?;
     let ConcaveCorners {
         mut nw_out,
         mut se_out,
         mut sw_out,
         mut ne_out,
-    } = corners;
+    } = collect_concave_corners(&gx, &gy, divided_blocks, &cell, budget)?;
+
+    let has_falling = has_staggered_pair(&nw_out, &se_out, false, budget)?;
+    let has_rising = has_staggered_pair(&sw_out, &ne_out, true, budget)?;
+    if !has_falling && !has_rising {
+        return Ok((Vec::new(), None));
+    }
 
     let traps = TrapezoidMap::build(&gx, &gy, divided_blocks, &cell, budget)?;
     let mut found = Vec::new();
@@ -4299,8 +4631,387 @@ fn find_diagonals(
             }
         }
     };
-    budget.take_steps(sort_steps(found.len()))?;
-    found.sort_unstable_by_key(|d| (d.x0, d.y0, d.x1, d.y1));
+    sort_budgeted_by(
+        &mut found,
+        |a, b| (a.x0, a.y0, a.x1, a.y1).cmp(&(b.x0, b.y0, b.x1, b.y1)),
+        || budget.take_step(),
+    )?;
+    Ok((found, split_grid))
+}
+
+/// Exact `i64` union discovery used when any input coordinate exceeds `2^53` nm
+/// and rounds in `f64`. Discovers concave corners and strict-interior visibility
+/// on the exact integer union of `rects` (so buried shapes, split rectangles,
+/// colliding cuts, and `f64` rounding never alter endpoints or visibility), then
+/// maps each visible diagonal onto the solved mesh grid for sound KCL pruning.
+#[allow(clippy::too_many_arguments)]
+fn find_diagonals_exact_i64(
+    rects: &[Rect],
+    xs: &[f64],
+    ys: &[f64],
+    inside: &[bool],
+    columns: usize,
+    rows: usize,
+    gx: Vec<(usize, i128)>,
+    gy: Vec<(usize, i128)>,
+    cuts: &[Rect],
+    extra_obstacles: &mut LazyRectTree<'_>,
+    sections: LayerSections,
+    budget: &mut DiagonalBudget,
+) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
+    budget.take_steps(rects.len().saturating_mul(2))?;
+    let mut ex: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
+    let mut ey: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
+    for r in rects {
+        if r.x0 < r.x1 && r.y0 < r.y1 {
+            ex.push(r.x0);
+            ex.push(r.x1);
+            ey.push(r.y0);
+            ey.push(r.y1);
+        }
+    }
+    sort_budgeted_by(&mut ex, Ord::cmp, || budget.take_step())?;
+    ex.dedup();
+    sort_budgeted_by(&mut ey, Ord::cmp, || budget.take_step())?;
+    ey.dedup();
+    if ex.len() < 3 || ey.len() < 3 {
+        return Ok((Vec::new(), None));
+    }
+    let (enx, eny) = (ex.len() - 1, ey.len() - 1);
+    let grid_cells = enx.saturating_mul(eny);
+    enum ExactGrid {
+        Dense { ny: usize, inside: Vec<bool> },
+        Sparse(std::collections::HashSet<(usize, usize)>),
+    }
+    let mut exact_grid = if grid_cells <= MOST_PREFIX_ENTRIES {
+        budget.take_steps(grid_cells)?;
+        ExactGrid::Dense {
+            ny: eny,
+            inside: vec![false; grid_cells],
+        }
+    } else {
+        ExactGrid::Sparse(std::collections::HashSet::new())
+    };
+    let mut exact_blocks: Vec<(usize, usize, usize, usize)> = Vec::new();
+    let rect_search = 2 * binary_search_steps(ex.len()) + 2 * binary_search_steps(ey.len());
+    for r in rects {
+        if r.x0 >= r.x1 || r.y0 >= r.y1 {
+            continue;
+        }
+        budget.take_steps(rect_search)?;
+        let i0 = ex.binary_search(&r.x0).expect("x0 in ex");
+        let i1 = ex.binary_search(&r.x1).expect("x1 in ex");
+        let j0 = ey.binary_search(&r.y0).expect("y0 in ey");
+        let j1 = ey.binary_search(&r.y1).expect("y1 in ey");
+        budget.take_steps((i1 - i0).saturating_mul(j1 - j0))?;
+        match &mut exact_grid {
+            ExactGrid::Dense { ny, inside } => {
+                for i in i0..i1 {
+                    for j in j0..j1 {
+                        let slot = &mut inside[i * *ny + j];
+                        if !*slot {
+                            *slot = true;
+                            exact_blocks.push((i, j, 1, 1));
+                        }
+                    }
+                }
+            }
+            ExactGrid::Sparse(set) => {
+                for i in i0..i1 {
+                    for j in j0..j1 {
+                        if set.insert((i, j)) {
+                            exact_blocks.push((i, j, 1, 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    sort_budgeted_by(
+        &mut exact_blocks,
+        |a, b| (a.0, a.1).cmp(&(b.0, b.1)),
+        || budget.take_step(),
+    )?;
+    budget.take_steps(ex.len().saturating_add(ey.len()))?;
+    let egx: Vec<(usize, i128)> = ex
+        .iter()
+        .enumerate()
+        .map(|(a, &x)| (a, i128::from(x)))
+        .collect();
+    let egy: Vec<(usize, i128)> = ey
+        .iter()
+        .enumerate()
+        .map(|(b, &y)| (b, i128::from(y)))
+        .collect();
+    let exact_cell = |a: usize, b: usize| -> bool {
+        match &exact_grid {
+            ExactGrid::Dense { ny, inside } => inside[a * *ny + b],
+            ExactGrid::Sparse(set) => set.contains(&(a, b)),
+        }
+    };
+
+    let ConcaveCorners {
+        nw_out,
+        se_out,
+        sw_out,
+        ne_out,
+    } = collect_concave_corners(&egx, &egy, &exact_blocks, &exact_cell, budget)?;
+
+    let has_falling = has_staggered_pair(&nw_out, &se_out, false, budget)?;
+    let has_rising = has_staggered_pair(&sw_out, &ne_out, true, budget)?;
+    if !has_falling && !has_rising {
+        return Ok((Vec::new(), None));
+    }
+
+    let traps = TrapezoidMap::build(&egx, &egy, &exact_blocks, &exact_cell, budget)?;
+    let mut found = Vec::new();
+    let mesh_grid_ready = gx.len() >= 3 && gy.len() >= 3;
+    let mesh_cell = |a: usize, b: usize| -> bool { inside[gx[a].0 * rows + gy[b].0] };
+    let mesh_lookup_cost = 2 * binary_search_steps(xs.len())
+        + 2 * binary_search_steps(ys.len())
+        + 2 * binary_search_steps(gx.len())
+        + 2 * binary_search_steps(gy.len());
+
+    let split_grid = match sections {
+        LayerSections::None => None,
+        LayerSections::KeepAllDiagonals => {
+            for (left, right, rising) in [(&nw_out, &se_out, false), (&sw_out, &ne_out, true)] {
+                if (rising && !has_rising) || (!rising && !has_falling) {
+                    continue;
+                }
+                let index = traps.index_direction(left, right, rising, &egx, &egy, budget)?;
+                traps.visit_visible(&index, &egx, &egy, rising, budget, |li, ri, budget| {
+                    let (p, q) = (left[li], right[ri]);
+                    budget.take_steps(mesh_lookup_cost)?;
+                    let ip = searchsorted(xs, p.x as f64, false).min(columns);
+                    let jp = searchsorted(ys, p.y as f64, false).min(rows);
+                    let iq = searchsorted(xs, q.x as f64, false).min(columns);
+                    let jq = searchsorted(ys, q.y as f64, false).min(rows);
+                    budget.take_raw_diagonal()?;
+                    found.push(DiagonalCut {
+                        ap: 0,
+                        bp: 0,
+                        aq: 0,
+                        bq: 0,
+                        ip,
+                        jp,
+                        iq,
+                        jq,
+                        x0: p.x,
+                        y0: p.y,
+                        x1: q.x,
+                        y1: q.y,
+                        rising,
+                        low_cert: None,
+                        high_cert: None,
+                        pad_cert: None,
+                    });
+                    Ok(())
+                })?;
+            }
+            None
+        }
+        LayerSections::CurrentDensity(multi_factor) => {
+            let mut empty_grid: Option<EmptyGrid> = None;
+            let mut cut_tree: Option<RectTree> = None;
+            let mut sums = CrossingSums::new(&gx, &gy, &mesh_cell);
+            let mut any_mesh_valid = false;
+            for (left, right, rising) in [(&nw_out, &se_out, false), (&sw_out, &ne_out, true)] {
+                if (rising && !has_rising) || (!rising && !has_falling) {
+                    continue;
+                }
+                let index = traps.index_direction(left, right, rising, &egx, &egy, budget)?;
+                traps.visit_visible(&index, &egx, &egy, rising, budget, |li, ri, budget| {
+                    let (p, q) = (left[li], right[ri]);
+                    budget.take_steps(mesh_lookup_cost)?;
+                    let ip = searchsorted(xs, p.x as f64, false).min(columns);
+                    let jp = searchsorted(ys, p.y as f64, false).min(rows);
+                    let iq = searchsorted(xs, q.x as f64, false).min(columns);
+                    let jq = searchsorted(ys, q.y as f64, false).min(rows);
+
+                    let mesh_pair = if mesh_grid_ready {
+                        let (mnx, mny) = (gx.len() - 1, gy.len() - 1);
+                        match (
+                            gx.binary_search_by_key(&ip, |g| g.0),
+                            gy.binary_search_by_key(&jp, |g| g.0),
+                            gx.binary_search_by_key(&iq, |g| g.0),
+                            gy.binary_search_by_key(&jq, |g| g.0),
+                        ) {
+                            (Ok(ap), Ok(bp), Ok(aq), Ok(bq))
+                                if ap > 0
+                                    && ap < mnx
+                                    && aq > 0
+                                    && aq < mnx
+                                    && bp > 0
+                                    && bp < mny
+                                    && bq > 0
+                                    && bq < mny
+                                    && ap < aq
+                                    && ((rising && bp < bq) || (!rising && bp > bq)) =>
+                            {
+                                let p_ok = if rising {
+                                    !mesh_cell(ap - 1, bp - 1)
+                                        && mesh_cell(ap, bp - 1)
+                                        && mesh_cell(ap - 1, bp)
+                                        && mesh_cell(ap, bp)
+                                } else {
+                                    !mesh_cell(ap - 1, bp)
+                                        && mesh_cell(ap - 1, bp - 1)
+                                        && mesh_cell(ap, bp - 1)
+                                        && mesh_cell(ap, bp)
+                                };
+                                let q_ok = if rising {
+                                    !mesh_cell(aq, bq)
+                                        && mesh_cell(aq - 1, bq - 1)
+                                        && mesh_cell(aq, bq - 1)
+                                        && mesh_cell(aq - 1, bq)
+                                } else {
+                                    !mesh_cell(aq, bq - 1)
+                                        && mesh_cell(aq - 1, bq - 1)
+                                        && mesh_cell(aq - 1, bq)
+                                        && mesh_cell(aq, bq)
+                                };
+                                (p_ok && q_ok).then_some((ap, bp, aq, bq))
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+
+                    if let Some((ap, bp, aq, bq)) = mesh_pair {
+                        let (mnx, mny) = (gx.len() - 1, gy.len() - 1);
+                        if empty_grid.is_none() {
+                            empty_grid = Some(EmptyGrid::build(mnx, mny, &mesh_cell, budget)?);
+                        }
+                        if cut_tree.is_none() {
+                            budget.take_steps(
+                                cuts.len().saturating_add(bvh_build_steps(cuts.len())),
+                            )?;
+                            cut_tree = Some(RectTree::build_precharged(
+                                cuts.iter()
+                                    .enumerate()
+                                    .map(|(i, r)| {
+                                        ([r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64], i)
+                                    })
+                                    .collect(),
+                            ));
+                        }
+                        let eg = empty_grid.as_ref().expect("initialized");
+                        let (p_vend, p_hend, q_vend, q_hend) = if rising {
+                            (
+                                walk_up(ap, bp, mny, &mesh_cell, eg, budget)?,
+                                walk_right(ap, bp, mnx, &mesh_cell, eg, budget)?,
+                                walk_down(aq, bq, &mesh_cell, eg, budget)?,
+                                walk_left(aq, bq, &mesh_cell, eg, budget)?,
+                            )
+                        } else {
+                            (
+                                walk_down(ap, bp, &mesh_cell, eg, budget)?,
+                                walk_right(ap, bp, mnx, &mesh_cell, eg, budget)?,
+                                walk_up(aq, bq, mny, &mesh_cell, eg, budget)?,
+                                walk_left(aq, bq, &mesh_cell, eg, budget)?,
+                            )
+                        };
+                        let mp = Concave {
+                            a: ap,
+                            b: bp,
+                            ix: ip,
+                            iy: jp,
+                            x: p.x,
+                            y: p.y,
+                            h_end: p_hend,
+                            v_end: p_vend,
+                        };
+                        let mq = Concave {
+                            a: aq,
+                            b: bq,
+                            ix: iq,
+                            iy: jq,
+                            x: q.x,
+                            y: q.y,
+                            h_end: q_hend,
+                            v_end: q_vend,
+                        };
+                        let certs = pair_certificates(
+                            mp,
+                            mq,
+                            rising,
+                            &gx,
+                            &gy,
+                            xs,
+                            ys,
+                            &mut sums,
+                            cut_tree.as_ref().expect("initialized"),
+                            extra_obstacles,
+                            multi_factor,
+                            budget,
+                        )?;
+                        if certs.pruned {
+                            return Ok(());
+                        }
+                        any_mesh_valid = true;
+                        budget.take_raw_diagonal()?;
+                        found.push(DiagonalCut {
+                            ap,
+                            bp,
+                            aq,
+                            bq,
+                            ip,
+                            jp,
+                            iq,
+                            jq,
+                            x0: p.x,
+                            y0: p.y,
+                            x1: q.x,
+                            y1: q.y,
+                            rising,
+                            low_cert: certs.low_cert,
+                            high_cert: certs.high_cert,
+                            pad_cert: certs.pad_cert,
+                        });
+                    } else {
+                        budget.take_raw_diagonal()?;
+                        found.push(DiagonalCut {
+                            ap: 0,
+                            bp: 0,
+                            aq: 0,
+                            bq: 0,
+                            ip,
+                            jp,
+                            iq,
+                            jq,
+                            x0: p.x,
+                            y0: p.y,
+                            x1: q.x,
+                            y1: q.y,
+                            rising,
+                            low_cert: None,
+                            high_cert: None,
+                            pad_cert: None,
+                        });
+                    }
+                    Ok(())
+                })?;
+            }
+            if found.is_empty() || !any_mesh_valid {
+                None
+            } else {
+                let CrossingSums { v_pre, h_pre, .. } = sums;
+                Some(SplitGrid {
+                    gx,
+                    gy,
+                    v_pre,
+                    h_pre,
+                })
+            }
+        }
+    };
+    sort_budgeted_by(
+        &mut found,
+        |a, b| (a.x0, a.y0, a.x1, a.y1).cmp(&(b.x0, b.y0, b.x1, b.y1)),
+        || budget.take_step(),
+    )?;
     Ok((found, split_grid))
 }
 
@@ -4920,56 +5631,58 @@ fn pair_visible_pruned<F: Fn(usize, usize) -> bool>(
     })
 }
 
-/// Reference brute-force strict-interior visibility check for test verification
-/// against [`TrapezoidMap::visit_visible`].
+/// Reference brute-force strict-interior visibility check on the exact integer
+/// union of `rects`, for test verification against [`TrapezoidMap::visit_visible`].
 #[cfg(test)]
 pub(crate) fn brute_force_visible_diagonals(
     rects: &[Rect],
-    size: f64,
-    aspect: f64,
+    _size: f64,
+    _aspect: f64,
 ) -> Vec<(i64, i64, i64, i64, bool)> {
-    let spans = |along_x: bool| -> Vec<(i64, i64)> {
-        rects
-            .iter()
-            .map(|r| if along_x { (r.x0, r.x1) } else { (r.y0, r.y1) })
-            .collect()
-    };
-    let x_edges = edges(&spans(true), &[]);
-    let y_edges = edges(&spans(false), &[]);
-    let (x_parts, y_parts) = (
-        parts(&x_edges, size).expect("x_parts"),
-        parts(&y_edges, size).expect("y_parts"),
-    );
-    let (xs, ys) = (split(&x_edges, &x_parts), split(&y_edges, &y_parts));
-    let (columns, rows) = (xs.len() - 1, ys.len() - 1);
-    let mut inside = vec![false; columns * rows];
+    let mut ex: Vec<i64> = Vec::new();
+    let mut ey: Vec<i64> = Vec::new();
     for r in rects {
-        let (i0, i1) = (
-            searchsorted(&xs, r.x0 as f64, false),
-            searchsorted(&xs, r.x1 as f64, false),
-        );
-        let (j0, j1) = (
-            searchsorted(&ys, r.y0 as f64, false),
-            searchsorted(&ys, r.y1 as f64, false),
-        );
-        for i in i0..i1.min(columns) {
-            for j in j0..j1.min(rows) {
-                inside[i * rows + j] = true;
+        if r.x0 < r.x1 && r.y0 < r.y1 {
+            ex.push(r.x0);
+            ex.push(r.x1);
+            ey.push(r.y0);
+            ey.push(r.y1);
+        }
+    }
+    ex.sort_unstable();
+    ex.dedup();
+    ey.sort_unstable();
+    ey.dedup();
+    if ex.len() < 3 || ey.len() < 3 {
+        return Vec::new();
+    }
+    let (nx, ny) = (ex.len() - 1, ey.len() - 1);
+    let mut inside = vec![false; nx * ny];
+    for r in rects {
+        if r.x0 >= r.x1 || r.y0 >= r.y1 {
+            continue;
+        }
+        let i0 = ex.binary_search(&r.x0).expect("x0");
+        let i1 = ex.binary_search(&r.x1).expect("x1");
+        let j0 = ey.binary_search(&r.y0).expect("y0");
+        let j1 = ey.binary_search(&r.y1).expect("y1");
+        for i in i0..i1 {
+            for j in j0..j1 {
+                inside[i * ny + j] = true;
             }
         }
     }
-    let _ = aspect;
-    if x_edges.len() < 3 || y_edges.len() < 3 {
-        return Vec::new();
-    }
-    let mut budget = DiagonalBudget::default();
-    let (gx, gx_exact) = edge_grid(&x_edges, &xs, columns, &mut budget).expect("gx");
-    let (gy, gy_exact) = edge_grid(&y_edges, &ys, rows, &mut budget).expect("gy");
-    if gx.len() < 3 || gy.len() < 3 {
-        return Vec::new();
-    }
-    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    let cell = |a: usize, b: usize| -> bool { inside[gx[a].0 * rows + gy[b].0] };
+    let gx: Vec<(usize, i128)> = ex
+        .iter()
+        .enumerate()
+        .map(|(a, &x)| (a, i128::from(x)))
+        .collect();
+    let gy: Vec<(usize, i128)> = ey
+        .iter()
+        .enumerate()
+        .map(|(b, &y)| (b, i128::from(y)))
+        .collect();
+    let cell = |a: usize, b: usize| -> bool { inside[a * ny + b] };
     let mut nw = Vec::new();
     let mut se = Vec::new();
     let mut sw = Vec::new();
@@ -4997,26 +5710,14 @@ pub(crate) fn brute_force_visible_diagonals(
     for &(a0, b0) in &nw {
         for &(a1, b1) in &se {
             if a0 < a1 && b0 > b1 && visible_falling(&gx, &gy, &cell, a0, b0, a1, b1) {
-                out.push((
-                    gx_exact[a0].0,
-                    gy_exact[b0].0,
-                    gx_exact[a1].0,
-                    gy_exact[b1].0,
-                    false,
-                ));
+                out.push((ex[a0], ey[b0], ex[a1], ey[b1], false));
             }
         }
     }
     for &(a0, b0) in &sw {
         for &(a1, b1) in &ne {
             if a0 < a1 && b0 < b1 && visible_rising(&gx, &gy, &cell, a0, b0, a1, b1) {
-                out.push((
-                    gx_exact[a0].0,
-                    gy_exact[b0].0,
-                    gx_exact[a1].0,
-                    gy_exact[b1].0,
-                    true,
-                ));
+                out.push((ex[a0], ey[b0], ex[a1], ey[b1], true));
             }
         }
     }
