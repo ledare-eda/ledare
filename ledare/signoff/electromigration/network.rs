@@ -4,7 +4,7 @@
 //! A net's resistor network, built from a flat cell's shapes and pins, as
 //! network.py's `networks` built it (proposals/done/layout_in_rust.md, step 16g):
 //! each piece of its metal on each layer meshed on its own edges and its
-//! cuts' (mesh.rs), each face between two cells an edge; each cut, or
+//! cuts' (`mesh/`), each face between two cells an edge; each cut, or
 //! compact array of cuts, a resistor; the nodes where currents enter, the
 //! contacts on diffusion, taps and poly by their region and the cells of a
 //! capacitor's plates; the cross-sections; and the points where the current
@@ -18,7 +18,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geometry::Rect;
 
+pub(crate) mod diagonal_groups;
 pub mod entering;
+pub(crate) mod exact;
 pub mod figures;
 pub mod measuring;
 pub mod mesh;
@@ -743,7 +745,9 @@ impl<'a> Builder<'a> {
                         let piece_least = if group.len() >= 2
                             && size != 0.0
                             && !size.is_nan()
-                            && group.iter().any(|&k| mesh::near_f64_limit(&piece_rects[k]))
+                            && group
+                                .iter()
+                                .any(|&k| exact::near_f64_limit(&piece_rects[k]))
                         {
                             let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
                             let active_budget: &mut DiagonalBudget =
@@ -1354,7 +1358,7 @@ impl<'a> Builder<'a> {
                                     .into_iter()
                                     .map(|(root, w)| (number(nodes, root), w))
                                     .collect();
-                                mesh::sort_budgeted_by(
+                                exact::sort_budgeted_by(
                                     &mut mapped,
                                     |a, b| a.0.cmp(&b.0),
                                     || budget.take_step(),
@@ -1398,7 +1402,7 @@ impl<'a> Builder<'a> {
                 let mut diag_order: Vec<usize> = (0..diags.len()).collect();
                 if diag_order.len() > 1 {
                     diagonal_budget.take_steps(diag_order.len())?;
-                    mesh::sort_budgeted_by(
+                    exact::sort_budgeted_by(
                         &mut diag_order,
                         |&a, &b| diags[a].span.cmp_key(diags[b].span),
                         || diagonal_budget.take_step(),
