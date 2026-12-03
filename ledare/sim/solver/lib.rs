@@ -877,13 +877,14 @@ impl Session {
     /// anything is written into it, isn't the one that `target` resolves to
     /// (`one`, [`one_directory`] but in a test): by identity, not by name,
     /// as a filesystem that folds case resolves `.<pid>-0.WRITING` to
-    /// `.<pid>-0.writing`. A directory that is `target`'s is removed and the
-    /// next number taken; a name equal to `target`'s own, byte for byte, is
-    /// passed over before it is made. So the directory that it writes is
-    /// never the session's, which then appears whole by the rename
-    /// ([`Session::publish`]) whatever its name and its aliases; where none
-    /// of [`NAMES`] numbers gives one, the session fails as the machine's
-    /// (`Error::Io`, exit 4).
+    /// `.<pid>-0.writing`. A directory that is `target`'s is removed, as
+    /// the empty directory that it is, failing as the machine's where it
+    /// can't be, and the next number taken; a name equal to `target`'s own,
+    /// byte for byte, is passed over before it is made. So the directory
+    /// that it writes is never the session's, which then appears whole by
+    /// the rename ([`Session::publish`]) whatever its name and its aliases;
+    /// where none of [`NAMES`] numbers gives one, the session fails as the
+    /// machine's (`Error::Io`, exit 4).
     fn numbered(
         target: &Path,
         mut next: impl FnMut() -> u64,
@@ -901,22 +902,38 @@ impl Session {
                 .mode(0o755)
                 .create(&last)
                 .map_err(|cause| Error::Io(format!("can't write {}: {cause}", target.display())))?;
-            // Dropped, where it isn't the session's, it removes what it made.
-            let session = Session {
-                target: target.to_path_buf(),
-                written: last.clone(),
-                published: false,
+            // A directory that it doesn't take, empty, it removes as one,
+            // where a removal of all that it holds would have to open it,
+            // and fails where it can't.
+            let removed = || {
+                fs::remove_dir(&last).map_err(|cause| {
+                    format!(
+                        "can't remove {}, the directory that the kernel made to write the \
+                         session in: {cause}",
+                        last.display()
+                    )
+                })
             };
-            match one(target, &session.written) {
-                Ok(false) => return Ok(session),
-                Ok(true) => {}
+            match one(target, &last) {
+                Ok(false) => {
+                    return Ok(Session {
+                        target: target.to_path_buf(),
+                        written: last,
+                        published: false,
+                    });
+                }
+                Ok(true) => removed().map_err(Error::Io)?,
                 Err(cause) => {
-                    return Err(Error::Io(format!(
+                    let told = format!(
                         "can't tell {} from {}, the directory that the kernel writes the session \
                          in: {cause}",
                         target.display(),
                         last.display()
-                    )));
+                    );
+                    return Err(Error::Io(match removed() {
+                        Ok(()) => told,
+                        Err(left) => format!("{told}; and {left}"),
+                    }));
                 }
             }
         }
@@ -1441,10 +1458,34 @@ pub fn execute(
     }
     let targets = files.of(&plots)?;
     Session::destination(files.directory())?;
-    let failure = |what: &str, cause: io::Error| Error::Io(format!("{what}: {cause}"));
     let scratch = Scratch::create("ledare-sim-")
-        .map_err(|cause| failure("can't create a directory", cause))?;
-    let directory = &scratch.0;
+        .map_err(|cause| Error::Io(format!("can't create a directory: {cause}")))?;
+    let simulated = simulated(request, model_root, solver, &targets, &scratch.0, files);
+    // The kernel's last act before it succeeds is to check what it
+    // published (`opened`): every cleanup that it does comes first, and
+    // nothing that touches the filesystem after, so that the check sees what
+    // its caller will find. The directory that it wrote the session in is
+    // gone by now, renamed or removed (`Session`), and this removes the one
+    // where ngspice ran, which a session's directory given within it goes
+    // with.
+    drop(scratch);
+    simulated?;
+    opened(files, |path| File::open(path))
+}
+
+/// Runs ngspice on `request`'s deck with the models in `model_root` in
+/// `directory`, the kernel's own, and publishes the session's directory
+/// where `files` says, its plots' files at `targets` ([`Session`]); or why
+/// the session fails.
+fn simulated(
+    request: &SessionRequest,
+    model_root: &Path,
+    solver: &Solver,
+    targets: &HashMap<String, PathBuf>,
+    directory: &Path,
+    files: &Files,
+) -> Result<(), Error> {
+    let failure = |what: &str, cause: io::Error| Error::Io(format!("{what}: {cause}"));
     let models = resolve(model_root).map_err(|cause| failure("can't resolve the models", cause))?;
     let deck = directory.join("deck.cir");
     let text_of = |path: &Path| path.to_string_lossy().into_owned();
@@ -1482,24 +1523,14 @@ pub fn execute(
         return failed(format!("ngspice reported an error: {line}\n{log}"));
     }
     let session = Session::create(files.directory())?;
-    let result = outputs(request, directory, &targets, &log, &session)?;
-    published(session, &result, files, |path| File::open(path))
+    let result = outputs(request, directory, targets, &log, &session)?;
+    published(session, &result)
 }
 
 /// Writes `result`, the session's protobuf, into the directory that
 /// `session` writes, created as each of its files is
-/// ([`Session::create_file`]), publishes the session, and then checks what
-/// the kernel promises of a session that it completes: that each file that
-/// it was asked for, `files`, the protobuf and every plot, opens (`open`,
-/// `File::open` but in a test) at exactly the path that it was given. One
-/// that doesn't fails the session as the machine's (`Error::Io`, exit 4),
-/// in words that name the path and the error.
-fn published(
-    session: Session,
-    result: &SessionResult,
-    files: &Files,
-    open: impl Fn(&Path) -> io::Result<File>,
-) -> Result<(), Error> {
+/// ([`Session::create_file`]), and publishes the session.
+fn published(session: Session, result: &SessionResult) -> Result<(), Error> {
     let name = OsStr::new(SESSION);
     session
         .create_file(name)?
@@ -1510,7 +1541,16 @@ fn published(
                 session.target.join(name).display()
             ))
         })?;
-    session.publish()?;
+    session.publish()
+}
+
+/// Checks what the kernel promises of a session that it completes, as its
+/// last act before it succeeds, after all of its cleanup ([`execute`]):
+/// that each file that it was asked for, `files`, the protobuf and every
+/// plot, opens (`open`, `File::open` but in a test) at exactly the path
+/// that it was given. One that doesn't fails the session as the machine's
+/// (`Error::Io`, exit 4), in words that name the path and the error.
+fn opened(files: &Files, open: impl Fn(&Path) -> io::Result<File>) -> Result<(), Error> {
     // Where a file doesn't open, the directory published is left as it
     // is, whole: removing it could fail as the open did, the path being the
     // one that failed (as one too long for the filesystem to open, though
@@ -1607,7 +1647,8 @@ fn outputs(
 /// ([`Session::numbered`]); and, published, each
 /// file that it was asked for opens at exactly the path that it was given,
 /// where one that doesn't fails it as the machine's (exit 4), its
-/// directory left whole ([`published`]). A solver action
+/// directory left whole: its last act, after all of its cleanup
+/// ([`opened`]). A solver action
 /// gives these and the models alone, each path a file that its template
 /// declares, and the kernel runs the ngspice of its runfiles with their
 /// environment; an in-process caller (`kernel.execute`) gives its ngspice

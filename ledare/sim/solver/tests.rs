@@ -1345,7 +1345,7 @@ fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_not
         let session = Session::create(&target).unwrap();
         fs::write(session.file(OsStr::new(taken)), b"another").unwrap();
         let found = outputs(&given, &ran, &targets, "", &session)
-            .and_then(|result| published(session, &result, &files, |path| File::open(path)))
+            .and_then(|result| published(session, &result))
             .unwrap_err();
         let path = target.join(taken);
         assert_eq!(
@@ -1404,7 +1404,8 @@ fn a_published_file_that_doesnt_open_where_it_was_asked_for_fails_the_session_as
         let _ = fs::remove_dir_all(&target);
         let session = Session::create(&target).unwrap();
         outputs(&given, &ran, &targets, "", &session)
-            .and_then(|result| published(session, &result, &files, open))
+            .and_then(|result| published(session, &result))
+            .and_then(|()| opened(&files, open))
     };
     let whole = ["0_0.arrow", "0_1.arrow", "session.binpb"];
     let beside = || -> Vec<String> {
@@ -1461,7 +1462,8 @@ fn a_session_named_as_the_directory_that_the_kernel_would_write_is_published_by_
     let result = outputs(&given, &ran, &targets, "", &session).unwrap();
     assert!(!target.exists());
     assert_eq!(listed(&next), ["0_0.arrow", "0_1.arrow"]);
-    published(session, &result, &files, |path| File::open(path)).unwrap();
+    published(session, &result).unwrap();
+    opened(&files, |path| File::open(path)).unwrap();
     assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
     assert_eq!(
         listed(&directory)
@@ -1481,7 +1483,8 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
     // identity that it gives says so of the first: the kernel removes it and
     // writes in the next, and the session's appears only by the rename. Where
     // every one that it makes is the session's, it gives up as the
-    // machine's (exit 4), leaving nothing.
+    // machine's (exit 4), leaving nothing; and where it can't remove one, it
+    // fails so too.
     let directory = scratch("kernel-one");
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(&directory).unwrap();
@@ -1514,7 +1517,8 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
     assert!(!target.exists());
     let result = outputs(&given, &ran, &targets, "", &session).unwrap();
     assert!(!target.exists());
-    published(session, &result, &files, |path| File::open(path)).unwrap();
+    published(session, &result).unwrap();
+    opened(&files, |path| File::open(path)).unwrap();
     assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
     assert_eq!(beside(), Vec::<String>::new());
 
@@ -1531,6 +1535,30 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
         )))
     );
     assert!(!target.exists());
+    assert_eq!(beside(), Vec::<String>::new());
+
+    // A directory that it doesn't take it removes as the empty directory
+    // that it made, and fails as the machine's, naming it, where it can't:
+    // here the test puts a file in it.
+    let mut numbers = 0..;
+    let found = Session::numbered(
+        &target,
+        || numbers.next().unwrap(),
+        |_, written| {
+            fs::write(written.join("kept"), b"").unwrap();
+            Ok(true)
+        },
+    )
+    .err();
+    let prefix = format!(
+        "can't remove {}, the directory that the kernel made to write the session in: ",
+        made(0).display()
+    );
+    assert!(
+        matches!(&found, Some(Error::Io(message)) if message.starts_with(&prefix)),
+        "{found:?}"
+    );
+    fs::remove_dir_all(made(0)).unwrap();
     assert_eq!(beside(), Vec::<String>::new());
 
     // The check itself, of an alias that the test's filesystem has: a

@@ -688,6 +688,35 @@ class KernelTest(unittest.TestCase):
                 )
                 self.assertEqual(found, (4, expected))
 
+    def test_the_kernel_checks_what_it_published_after_all_of_its_cleanup(
+        self,
+    ) -> None:
+        """The kernel's last act before it succeeds is its check that each
+        file that it was asked for opens at the path given, after all of its
+        cleanup: a session's directory given within the directory where
+        ngspice runs, which the kernel removes, fails the session with status
+        4, in the check's words, where the kernel would have published it
+        there and removed it. The stand-in links the directory that the
+        session's is given in to its working directory, the kernel's."""
+        case = _CASES["operating point"]
+        into = self.directory / "into"
+        environment = {**self.prepare("operating point", case), "INTO": str(into)}
+        ngspice = self.stand_in(
+            '#!/bin/sh\nln -s "$(pwd)" "$INTO"\n' + _NGSPICE.removeprefix("#!/bin/sh\n")
+        )
+        output = into / "session"
+        found = self.simulate(_request(case), ngspice, environment, 60, output=output)
+        self.assertEqual(
+            found,
+            (
+                4,
+                f"can't open {output / kernel.SESSION}, where the kernel published "
+                "it: No such file or directory (os error 2)",
+            ),
+        )
+        self.assertTrue(into.is_symlink())
+        self.assertFalse(into.exists())
+
     def test_files_to_write_that_arent_the_requests_are_a_wrong_command_line(
         self,
     ) -> None:

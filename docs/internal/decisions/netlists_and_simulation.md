@@ -1305,80 +1305,86 @@ session's, `.<pid>-<n>.writing`, which names no output and whose mode is its
 own, and which, once made and before anything is written into it, it checks by
 identity (device and inode) not to be the session's directory, which it is where
 a filesystem folds case and the session's directory is named `.<pid>-0.WRITING`:
-one that is it removes, taking the next number, and after four tries it fails as
-the machine's (exit 4). Once every file is written it renames that directory to
-the session's, by the one rename that is atomic: onto a session's directory that
-is absent or an empty directory, as Bazel makes the parent of an action's
-outputs. A session's directory that is anything else, a directory with entries
-or a file, it refuses as its caller's mistake before ngspice runs (exit 2, a
-`ValueError` of `kernel.execute`), and touches nothing; it never replaces one,
-and each in-process caller gives it a fresh directory of each execution
-(decode.py's `_owned`, of each simulation of sessions.py's `simulated`, which
-data_run.py and measured.py call, and of testing.py's; and a test's own). So a
-session's directory, where the kernel writes it, is absent, empty, or one run's
-whole outputs. A run stopped before its rename leaves the directory that it
-wrote beside the session's: a solver action's paths are mapped, which Bazel runs
-only in a sandbox or remotely, so that it is the sandbox's, which Bazel
-discards, and an action that fails leaves none of its outputs, their parent as
-Bazel made it, empty (seen of a scratch rule that runs the kernel so, of a plot
-that passes and one that fails); where a kernel runs without one, it is an entry
-that no template declares, so that no build reports it, which the removal of
-stale results removes ("Stale results are removed ..."). Under Bazel the single
-rename makes the session's directory whole in the sandbox; Bazel then moves the
-declared files out of it one by one, of a kernel stopped just after its rename
-too, so that a failure of that export can leave part of a session in the output
-tree, which the next attempt, in a fresh or cleaned sandbox, overwrites. What a
-reader may assume is that a session that an action completed is whole. It reads
-a plot's header a byte at a time and retains only what it uses of it (`Header`):
-the plot's name, whether its flags say complex, its two counts as numbers, each
-of the last line that gives it, and each variable's name and kind, of as many as
-the header declares and the file's length can hold; of a variable's line it
-reads past the words after its kind, and of any other line, the title, the date,
-the command, a blank one or anything else, it retains nothing, however long the
-line. So what it holds of a header is the declared variables' names and kinds
-and the plot's name, which the plot's file holds anyway; a count declared and
-then lowered can make it hold the larger number's before it refuses, and no
-length of a line or of a header that ngspice writes is refused. A count's value
-it reads as Python's `int` reads it, saturating past i128, as before. It refuses
-a plot written as text at its `Values:` line and any other file without
-`Binary:` at its end, in the Python kernel's words, having retained nothing of
-them. Of headers that ngspice never writes, three are refused otherwise than the
-kernel on main took them, each in words that the kernel has and as a session
-that fails (exit 1), and each held by a test: a variable's line of an index
-alone, "raw plot has an invalid variable line", which the kernel on main passed
-on for its reader to refuse; variables listed before their count is declared, or
-a count raised after them, "raw plot has an invalid variable count", as it keeps
-no variable past the count declared so far; and a line `Values:` before a
-`Binary:` line, "ngspice did not write a binary raw plot", as it ends its
-reading there. Its caller gives it each file to write as the solver's template
-declares them, and it derives each path that it expects and requires the
-arguments to be exactly those, byte for byte: the protobuf's (`--output`), the
-session's directory's path, one separator and `session.binpb`, which the readers
-look for, the directory's path spelled once (not empty, of names, none `.` or
-`..`, one separator between them); and each plot's (`--plot`), the directory's
-path, one separator and its output's name with `.raw` replaced by `.arrow`, each
-once, and no other. Any other spelling, a trailing or doubled separator, a `.`
-component, another directory or name, is a wrong command line (exit 2), refused
-before ngspice runs, writing nothing, as are two of the session's names equal
-ignoring ASCII case, for an early message. What holds whatever names a
-filesystem takes for one is that it creates each file of the session exclusively
-in the directory that it writes, which is new and its own: a name found taken is
-one that the filesystem equates with another of the session's, and the session
-fails as the machine's (exit 4, an `OSError` of `kernel.execute`, which no cache
-keeps as the session's failure, as it is the filesystem's where the kernel runs
-and not the request's), naming both, publishing nothing. A flag given more than
-once is a wrong command line too (exit 2), where the kernel took the last,
-except `--plot`, whose repeats are checked as above, and `--env`, of which each
-name is given once. The kernel's command line is an internal interface of two
-callers, the solver's action (`_solve`) and kernel.py, and what the kernel
-promises of any command line is what it checks itself before it exits 0, not
-what follows from reasoning about every filesystem: a session's directory
-appears whole by one rename, whatever its destination, as the directory that it
-writes is checked, by identity, not to be the session's directory; and after the
-rename each file that it was asked for, the protobuf and every plot, opens at
-exactly the path that it was given. One that doesn't, as a path too long to open
-whose directory was short enough to rename, fails the session as the machine's
-(exit 4), in words that name the path and the error, and leaves the directory
+one that is it removes, as the empty directory that it made, failing as the
+machine's (exit 4) where it can't, and takes the next number, and after four
+tries it fails as the machine's (exit 4). Once every file is written it renames
+that directory to the session's, by the one rename that is atomic: onto a
+session's directory that is absent or an empty directory, as Bazel makes the
+parent of an action's outputs. A session's directory that is anything else, a
+directory with entries or a file, it refuses as its caller's mistake before
+ngspice runs (exit 2, a `ValueError` of `kernel.execute`), and touches nothing;
+it never replaces one, and each in-process caller gives it a fresh directory of
+each execution (decode.py's `_owned`, of each simulation of sessions.py's
+`simulated`, which data_run.py and measured.py call, and of testing.py's; and a
+test's own). So a session's directory, where the kernel writes it, is absent,
+empty, or one run's whole outputs. A run stopped before its rename leaves the
+directory that it wrote beside the session's: a solver action's paths are
+mapped, which Bazel runs only in a sandbox or remotely, so that it is the
+sandbox's, which Bazel discards, and an action that fails leaves none of its
+outputs, their parent as Bazel made it, empty (seen of a scratch rule that runs
+the kernel so, of a plot that passes and one that fails); where a kernel runs
+without one, it is an entry that no template declares, so that no build reports
+it, which the removal of stale results removes ("Stale results are removed
+..."). Under Bazel the single rename makes the session's directory whole in the
+sandbox; Bazel then moves the declared files out of it one by one, of a kernel
+stopped just after its rename too, so that a failure of that export can leave
+part of a session in the output tree, which the next attempt, in a fresh or
+cleaned sandbox, overwrites. What a reader may assume is that a session that an
+action completed is whole. It reads a plot's header a byte at a time and retains
+only what it uses of it (`Header`): the plot's name, whether its flags say
+complex, its two counts as numbers, each of the last line that gives it, and
+each variable's name and kind, of as many as the header declares and the file's
+length can hold; of a variable's line it reads past the words after its kind,
+and of any other line, the title, the date, the command, a blank one or anything
+else, it retains nothing, however long the line. So what it holds of a header is
+the declared variables' names and kinds and the plot's name, which the plot's
+file holds anyway; a count declared and then lowered can make it hold the larger
+number's before it refuses, and no length of a line or of a header that ngspice
+writes is refused. A count's value it reads as Python's `int` reads it,
+saturating past i128, as before. It refuses a plot written as text at its
+`Values:` line and any other file without `Binary:` at its end, in the Python
+kernel's words, having retained nothing of them. Of headers that ngspice never
+writes, three are refused otherwise than the kernel on main took them, each in
+words that the kernel has and as a session that fails (exit 1), and each held by
+a test: a variable's line of an index alone, "raw plot has an invalid variable
+line", which the kernel on main passed on for its reader to refuse; variables
+listed before their count is declared, or a count raised after them, "raw plot
+has an invalid variable count", as it keeps no variable past the count declared
+so far; and a line `Values:` before a `Binary:` line, "ngspice did not write a
+binary raw plot", as it ends its reading there. Its caller gives it each file to
+write as the solver's template declares them, and it derives each path that it
+expects and requires the arguments to be exactly those, byte for byte: the
+protobuf's (`--output`), the session's directory's path, one separator and
+`session.binpb`, which the readers look for, the directory's path spelled once
+(not empty, of names, none `.` or `..`, one separator between them); and each
+plot's (`--plot`), the directory's path, one separator and its output's name
+with `.raw` replaced by `.arrow`, each once, and no other. Any other spelling, a
+trailing or doubled separator, a `.` component, another directory or name, is a
+wrong command line (exit 2), refused before ngspice runs, writing nothing, as
+are two of the session's names equal ignoring ASCII case, for an early message.
+What holds whatever names a filesystem takes for one is that it creates each
+file of the session exclusively in the directory that it writes, which is new
+and its own: a name found taken is one that the filesystem equates with another
+of the session's, and the session fails as the machine's (exit 4, an `OSError`
+of `kernel.execute`, which no cache keeps as the session's failure, as it is the
+filesystem's where the kernel runs and not the request's), naming both,
+publishing nothing. A flag given more than once is a wrong command line too
+(exit 2), where the kernel took the last, except `--plot`, whose repeats are
+checked as above, and `--env`, of which each name is given once. The kernel's
+command line is an internal interface of two callers, the solver's action
+(`_solve`) and kernel.py, and what the kernel promises of any command line is
+what it checks itself before it exits 0, not what follows from reasoning about
+every filesystem: a session's directory appears whole by one rename, whatever
+its destination, as the directory that it writes is checked, by identity, not to
+be the session's directory; and after the rename each file that it was asked
+for, the protobuf and every plot, opens at exactly the path that it was given.
+That check is the kernel's last act before it succeeds: all of its cleanup comes
+before it, the removal of the directory where ngspice ran among it, and nothing
+that touches the filesystem after, so that it checks what the caller will find
+(a session's directory given within the one where ngspice ran goes with it, and
+so fails the check). One that doesn't, as a path too long to open whose
+directory was short enough to rename, fails the session as the machine's (exit
+4), in words that name the path and the error, and leaves the directory
 published as it is, whole, since removing it could fail as the open did and the
 caller, told of the failure, reads none of it. It fails where the Python kernel
 failed, with its messages, reading a plot's header with Python's semantics
