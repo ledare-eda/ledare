@@ -1217,6 +1217,87 @@ fn factor_cache_evicts_stale_and_bounds_across_nets() {
     assert_eq!(stale.cached_factor_nets(), vec!["u"]);
 }
 
+/// Distinct groups whose members enter 1-node contact regions (the default for
+/// compact MOSFET contact arrays) share one cached factorization on a pinned
+/// net instead of missing the cache on no-op `extra_whole` region keys.
+#[test]
+fn factor_cache_reuses_across_distinct_groups_with_single_node_regions() {
+    let mut net = poly_network(5, &[(0, 1, 1.0), (1, 2, 1.0), (2, 3, 1.0), (3, 4, 1.0)]);
+    net.net = "vdd".to_string();
+    net.pins = vec![pin_at(0)];
+    net.contacts = vec![
+        (10, contact_entries(&[1])),
+        (11, contact_entries(&[2])),
+        (20, contact_entries(&[3])),
+        (21, contact_entries(&[4])),
+    ];
+    let mut wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        7.0,
+        vec![
+            inlet("M0", "s", 10, 0),
+            inlet("M1", "s", 11, 1000),
+            inlet("M2", "s", 20, 2000),
+            inlet("M3", "s", 21, 3000),
+        ],
+        HashSet::new(),
+    );
+    wiring.insert_network(net.clone());
+
+    let (v1, s1) = same_wiring(
+        Some(&mut wiring),
+        &[("M0".into(), "M0".into()), ("M1".into(), "M1".into())],
+        &[
+            member("M0", &[("s", "vdd"), ("d", "x0")]),
+            member("M1", &[("s", "vdd"), ("d", "x1")]),
+        ],
+        &[("vdd".to_string(), vec!["s".to_string(), "d".to_string()])],
+        &HashMap::from([("vdd".to_string(), "vdd".to_string())]),
+        "finger",
+    )
+    .expect("group 1");
+    let (v2, s2) = same_wiring(
+        Some(&mut wiring),
+        &[("M2".into(), "M2".into()), ("M3".into(), "M3".into())],
+        &[
+            member("M2", &[("s", "vdd"), ("d", "y0")]),
+            member("M3", &[("s", "vdd"), ("d", "y1")]),
+        ],
+        &[("vdd".to_string(), vec!["s".to_string(), "d".to_string()])],
+        &HashMap::from([("vdd".to_string(), "vdd".to_string())]),
+        "finger",
+    )
+    .expect("group 2");
+    assert_eq!(
+        wiring.factor_count(),
+        1,
+        "distinct groups with 1-node regions must reuse one cached factorization"
+    );
+    assert!(!v1.passed && !v2.passed);
+    let r1 = batch_resistances(
+        &net,
+        &gf180(),
+        7.0,
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[2])],
+        &[],
+    )
+    .expect("ref1");
+    let r2 = batch_resistances(
+        &net,
+        &gf180(),
+        7.0,
+        &nodes(&[0]),
+        &[nodes(&[3]), nodes(&[4])],
+        &[],
+    )
+    .expect("ref2");
+    assert!((s1[0].1 - 100.0 * (r1[1] - r1[0]) / r1[1]).abs() < 1e-12);
+    assert!((s2[0].1 - 100.0 * (r2[1] - r2[0]) / r2[1]).abs() < 1e-12);
+}
+
 /// Numerically ill-conditioned dead-end regions (such as a 1e16 S internal
 /// edge beside a 1.5 S boundary edge, or a 1e-15 S ground edge) are retained
 /// uncontracted so contraction cannot alter a finite resistance or flip a

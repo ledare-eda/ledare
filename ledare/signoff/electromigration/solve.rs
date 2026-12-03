@@ -939,9 +939,10 @@ mod tests {
         assert!((rhs[nodes - 2] - expected).abs() <= 1e-6 * expected);
     }
 
-    /// A wide single column with thousands of interleaved parallel edges
-    /// spanning 16 orders of magnitude exercises the bottom-up merge sort
-    /// across multiple passes and preserves exact bit-for-bit summation order.
+    /// A wide single column (64 unique spokes, > 16 so iterative heapsort in
+    /// `sort_col_in_place` runs) with thousands of interleaved parallel edges
+    /// spanning 16 orders of magnitude exercises `EdgeTable` aggregation and
+    /// preserves exact bit-for-bit input-order summation.
     #[test]
     fn wide_column_with_many_parallel_edges_matches_btree_reference_bit_for_bit() {
         let mut random = Lcg(0x1234_5678);

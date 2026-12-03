@@ -258,10 +258,17 @@ impl Wiring {
                         .any(|&(k, _)| raw_node.contains(&(k as usize)))
                 })
         };
+        let merges_nodes = |region: i64| -> bool {
+            region_contacts.get(&region).is_some_and(|contacts| {
+                contacts
+                    .first()
+                    .is_some_and(|&(first, _)| contacts.iter().any(|&(k, _)| k != first))
+            })
+        };
         let mut extra_whole: Vec<i64> = whole_regions
             .iter()
             .copied()
-            .filter(|&region| !is_active_dead_end(region))
+            .filter(|&region| !is_active_dead_end(region) && merges_nodes(region))
             .collect();
         extra_whole.sort_unstable();
         extra_whole.dedup();
@@ -926,9 +933,10 @@ fn solve_units_with_budget(
         let mut end = pos + 1;
         let mut batch_bytes = unique_units[pos].bytes;
         while end < unique_units.len()
-            && batch_bytes.saturating_add(unique_units[end].bytes) <= block_budget_bytes
+            && let Some(next) = batch_bytes.checked_add(unique_units[end].bytes)
+            && next <= block_budget_bytes
         {
-            batch_bytes += unique_units[end].bytes;
+            batch_bytes = next;
             end += 1;
         }
         batch_ranges.push((pos, end, batch_bytes));
