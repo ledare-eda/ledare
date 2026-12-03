@@ -318,8 +318,17 @@ py_binary(
     name = "strongarm_characterize",
     testonly = True,
     srcs = ["characterize.py"],
-    args = ["--spec=$(rlocationpath :strongarm_verification_data_spec)"],
-    data = [":strongarm_verification_data_spec"],
+    args = ["--spec=$(rlocationpath :strongarm_verification_data_spec)"] + [
+        "--pdk-manifest=%s=$(rlocationpath %s:runfiles_manifest)" % (
+            pdk,
+            PDKS[pdk],
+        )
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
+    data = [":strongarm_verification_data_spec"] + [
+        "%s:runfiles_manifest" % PDKS[pdk]
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
     main = "characterize.py",
     python_version = PYTHON_VERSION,
     deps = [
@@ -338,7 +347,6 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/spec:conditions",
@@ -348,6 +356,7 @@ py_binary(
         "//ledare/spec/dut:block",
         "//ledare/sweep:sweep_py_pb2",
         "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

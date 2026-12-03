@@ -1142,15 +1142,23 @@ and the rows' description.
 
 To zoom in, or to render another layout, run the tool directly. It prints the
 cell's extent in micrometers, the coordinates `--window` takes, and the cells it
-instantiates. Build the layout target explicitly first so its GDS is available
-even when the render target was served from cache:
+instantiates. Build the layout target and the PDK target explicitly first so the
+GDS, the PDK's exec-path manifest (`<pdk>_manifest.binpb`) and every file it
+names are available even when the render target was served from cache:
 
 ```sh
-bazel build //blocks/strongarm:strongarm_sky130A_layout
+bazel build //blocks/strongarm:strongarm_sky130A_layout @ledare//pdks/sky130A
 bazel run @ledare//ledare/view/layout:render -- \
-    --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds --pdk=sky130A \
+    --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds \
+    --pdk-manifest=bazel-bin/pdks/sky130A/sky130A_manifest.binpb \
     --out=scratch/strongarm.png --window=0,0,8,8 --size=1200
 ```
+
+In a Ledare checkout, `@ledare//pdks/<pdk>` writes the manifest at
+`bazel-bin/pdks/<pdk>/<pdk>_manifest.binpb`. In a project that uses Ledare as a
+Bazel module, `@ledare//pdks/<pdk>` writes it under
+`bazel-bin/external/ledare+/pdks/<pdk>/<pdk>_manifest.binpb` (for example,
+`--pdk-manifest=bazel-bin/external/ledare+/pdks/sky130A/sky130A_manifest.binpb`).
 
 `--cell` renders another cell of the GDS, such as an instantiated block's.
 Relative paths are relative to where `bazel run` was invoked. Labels, such as

@@ -94,10 +94,41 @@ fn lookup_in(rf: &runfiles::Runfiles, raw: &str) -> Option<PathBuf> {
     }
 }
 
+/// Derives the Bazel execution root by stripping `self_exec_path` (the
+/// manifest's own `File.path`) from the canonicalized `manifest_path`. Works
+/// identically under `bazel run`, standalone binaries, and build actions
+/// without reading environment variables or searching for `bazel-out`.
+fn execroot_from_manifest(manifest_path: &Path, self_exec_path: &str) -> Option<PathBuf> {
+    if self_exec_path.is_empty() {
+        return None;
+    }
+    let suffix = Path::new(self_exec_path);
+    if suffix.is_absolute() {
+        return None;
+    }
+    let suffix_parts: Vec<_> = suffix.components().collect();
+    if suffix_parts.is_empty() {
+        return None;
+    }
+    let resolved = std::fs::canonicalize(manifest_path).ok()?;
+    let resolved_parts: Vec<_> = resolved.components().collect();
+    if resolved_parts.len() > suffix_parts.len()
+        && resolved_parts[resolved_parts.len() - suffix_parts.len()..] == suffix_parts[..]
+    {
+        let mut root = PathBuf::new();
+        for part in &resolved_parts[..resolved_parts.len() - suffix_parts.len()] {
+            root.push(part.as_os_str());
+        }
+        return Some(root);
+    }
+    None
+}
+
 /// A decoded `PdkManifest` ready to resolve individual PDK file paths on demand.
 pub struct LoadedManifest {
     manifest: PdkManifest,
     runfiles: Option<runfiles::Runfiles>,
+    execroot: Option<PathBuf>,
 }
 
 impl LoadedManifest {
@@ -113,9 +144,14 @@ impl LoadedManifest {
                 manifest.path_kind.to_i32()
             ))
         })?;
-        let runfiles = match kind {
-            PathKind::EXEC_PATH => None,
-            PathKind::RLOCATION_PATH => Some(create_runfiles().map_err(map_runfiles_error)?),
+        let (runfiles, execroot) = match kind {
+            PathKind::EXEC_PATH => (
+                None,
+                execroot_from_manifest(path, &manifest.manifest_exec_path),
+            ),
+            PathKind::RLOCATION_PATH => {
+                (Some(create_runfiles().map_err(map_runfiles_error)?), None)
+            }
             PathKind::PATH_KIND_UNSPECIFIED => {
                 return Err(Error::Other(format!(
                     "{}: PdkManifest.path_kind must be EXEC_PATH or RLOCATION_PATH",
@@ -123,7 +159,11 @@ impl LoadedManifest {
                 )));
             }
         };
-        Ok(Self { manifest, runfiles })
+        Ok(Self {
+            manifest,
+            runfiles,
+            execroot,
+        })
     }
 
     /// The PDK's short name (`PdkManifest.name`).
@@ -144,10 +184,25 @@ impl LoadedManifest {
                 let path = PathBuf::from(raw);
                 match path.try_exists() {
                     Ok(true) => Ok(path),
-                    Ok(false) => Err(Error::NotFound(format!(
-                        "{raw} ({field} of '{}') does not exist",
-                        self.manifest.name
-                    ))),
+                    Ok(false) => {
+                        if !path.is_absolute()
+                            && let Some(execroot) = &self.execroot
+                        {
+                            let candidate = execroot.join(&path);
+                            return match candidate.try_exists() {
+                                Ok(true) => Ok(candidate),
+                                Ok(false) => Err(Error::NotFound(format!(
+                                    "{raw} ({field} of '{}') does not exist",
+                                    self.manifest.name
+                                ))),
+                                Err(error) => Err(Error::Io(candidate, error)),
+                            };
+                        }
+                        Err(Error::NotFound(format!(
+                            "{raw} ({field} of '{}') does not exist",
+                            self.manifest.name
+                        )))
+                    }
                     Err(error) => Err(Error::Io(path, error)),
                 }
             }
@@ -294,6 +349,73 @@ mod tests {
                 .to_string()
                 .contains("no model_bins")
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn exec_path_resolves_against_execroot_from_manifest_location() {
+        use std::os::unix::fs::symlink;
+
+        let dir = temp_dir("execroot_from_manifest");
+        let execroot = dir.join("execroot");
+        let bin = execroot.join("out").join("cfg").join("bin");
+        let manifest_dir = bin.join("pdks").join("custom");
+        let descriptor = bin.join("ledare").join("pdk").join("custom.binpb");
+        let pdk_root = execroot.join("external").join("custom_repo");
+        let root_marker = pdk_root.join("PDK_ROOT");
+        std::fs::create_dir_all(&manifest_dir).expect("manifest dir");
+        std::fs::create_dir_all(descriptor.parent().unwrap()).expect("descriptor dir");
+        std::fs::create_dir_all(&pdk_root).expect("pdk root");
+        std::fs::write(&descriptor, b"desc").expect("descriptor");
+        std::fs::write(&root_marker, b"").expect("root marker");
+
+        let self_exec = "out/cfg/bin/pdks/custom/custom_manifest.binpb";
+        let manifest = PdkManifest {
+            name: "custom".into(),
+            path_kind: PathKind::EXEC_PATH.into(),
+            manifest_exec_path: self_exec.into(),
+            descriptor: "out/cfg/bin/ledare/pdk/custom.binpb".into(),
+            root: "external/custom_repo/PDK_ROOT".into(),
+            ..Default::default()
+        };
+        let real_manifest = manifest_dir.join("custom_manifest.binpb");
+        std::fs::write(&real_manifest, manifest.encode_to_vec()).expect("write manifest");
+
+        // Follow a symlinked `bazel-bin`-style path without any environment
+        // variable or "bazel-out" segment in the path.
+        let workspace = dir.join("workspace");
+        std::fs::create_dir_all(&workspace).expect("workspace");
+        symlink(&bin, workspace.join("bazel-bin")).expect("symlink bazel-bin");
+        let via_symlink = workspace
+            .join("bazel-bin")
+            .join("pdks")
+            .join("custom")
+            .join("custom_manifest.binpb");
+
+        let loaded = LoadedManifest::load(&via_symlink).expect("load via symlink");
+        assert_eq!(
+            loaded.descriptor_path().expect("descriptor"),
+            std::fs::canonicalize(&descriptor).expect("canon descriptor")
+        );
+        assert_eq!(
+            loaded.root_dir().expect("root"),
+            std::fs::canonicalize(&pdk_root).expect("canon pdk_root")
+        );
+
+        // A manifest whose `manifest_exec_path` does not match its location
+        // does not guess an execroot and fails cleanly on relative paths.
+        let mismatched = PdkManifest {
+            manifest_exec_path: "other/dir/custom_manifest.binpb".into(),
+            ..manifest
+        };
+        let bad_path = dir.join("elsewhere.binpb");
+        std::fs::write(&bad_path, mismatched.encode_to_vec()).expect("write mismatched");
+        let loaded_bad = LoadedManifest::load(&bad_path).expect("load mismatched");
+        let err = loaded_bad
+            .descriptor_path()
+            .expect_err("relative path must not resolve without matching execroot");
+        assert!(err.to_string().contains("does not exist"), "{err}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

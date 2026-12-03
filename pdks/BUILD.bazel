@@ -14,8 +14,8 @@ package(
 filegroup(
     name = "descriptors",
     srcs = [
-        "//pdks/gf180mcuD",
-        "//pdks/sky130A",
+        "//pdks/gf180mcuD:descriptor",
+        "//pdks/sky130A:descriptor",
     ],
 )
 

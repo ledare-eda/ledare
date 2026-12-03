@@ -504,8 +504,21 @@ py_binary(
     name = "double_tail_inspection",
     testonly = True,
     srcs = ["double_tail_inspection.py"],
-    args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
-    data = _SCRIPT_DATA + _DIAGRAM_DATA + ["//ledare/layout/draw"],
+    args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS + [
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+    ] + [
+        "--pdk-manifest=%s=$(rlocationpath %s:runfiles_manifest)" % (
+            pdk,
+            PDKS[pdk],
+        )
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
+    data = _SCRIPT_DATA + _DIAGRAM_DATA + [
+        "//ledare/layout/draw",
+    ] + [
+        "%s:runfiles_manifest" % PDKS[pdk]
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
     python_version = PYTHON_VERSION,
     deps = [
         ":double_tail",
@@ -519,9 +532,9 @@ py_binary(
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing:inspection",
         "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:testing",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],

@@ -410,6 +410,7 @@ py_test(
         "//ledare:exceptions_py_pb2",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff/reading_tests:processes",
         "//ledare/spec:reading",
     ],

@@ -346,7 +346,7 @@ def differences(
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     for flag in ("extracted", "pdk-manifest", "out"):
         parser.add_argument("--" + flag, required=True)
     args = parser.parse_args(argv)

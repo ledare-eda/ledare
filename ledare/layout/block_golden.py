@@ -203,7 +203,7 @@ def other_repository(args: argparse.Namespace) -> str | None:
 def parser() -> argparse.ArgumentParser:
     """The arguments every golden test that draws in its process takes,
     which `handed_over` hands golden/block_golden.rs; a test adds its own."""
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--golden", default="", help="the golden file's rlocation")
     p.add_argument("--source", required=True, help="its path in the workspace")
     p.add_argument("--target", required=True, help="the test's label")

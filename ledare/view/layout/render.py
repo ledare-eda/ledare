@@ -160,7 +160,10 @@ def render(
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        allow_abbrev=False,
+    )
     parser.add_argument("--gds", required=True, help="the layout")
     parser.add_argument(
         "--pdk-manifest",

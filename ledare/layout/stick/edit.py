@@ -94,6 +94,7 @@ def main(argv: Sequence[str]) -> int:
         "--pdk-descriptors",
     ):
         parser.add_argument(flag, required=True)
+    parser.add_argument("--pdk-descriptors-file", default="")
     parser.add_argument("--variant", action="append", default=[])
     parser.add_argument("--repository", action=_Repository, default="")
     args, edit = parser.parse_known_args(argv)
@@ -112,9 +113,20 @@ def main(argv: Sequence[str]) -> int:
             file=sys.stderr,
         )
         return 2
+    pdk_descriptors_by_name: dict[str, str] = {}
+    if args.pdk_descriptors_file:
+        for line in _runfile(args.pdk_descriptors_file).read_text().splitlines():
+            pdk_name, sep, rloc = line.removeprefix("--pdk-descriptor=").partition("=")
+            if not sep or not pdk_name or not rloc:
+                parser.error(f"invalid --pdk-descriptors-file entry {line!r}")
+            pdk_descriptors_by_name[pdk_name] = rloc
     variants = []
     for given in args.variant:
         name, pdk, *files = given.split(":")
+        if len(files) == 3:
+            if pdk not in pdk_descriptors_by_name:
+                parser.error(f"no PDK descriptor in --pdk-descriptors-file for {pdk!r}")
+            files.append(pdk_descriptors_by_name[pdk])
         variants.append(
             "--variant=" + ":".join([name, pdk, *(str(_runfile(f)) for f in files)])
         )

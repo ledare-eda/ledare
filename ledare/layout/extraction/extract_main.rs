@@ -36,7 +36,7 @@
 //! exits 2.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use buffa::Message;
@@ -176,27 +176,40 @@ fn decoded<M: Message>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
     })
 }
 
+/// Resolves a relative CLI path against `BUILD_WORKING_DIRECTORY` when invoked
+/// via `bazel run`, leaving absolute paths and build-action paths unchanged.
+fn user_path(raw: &OsStr) -> PathBuf {
+    let path = Path::new(raw);
+    if path.is_relative()
+        && let Some(dir) = std::env::var_os("BUILD_WORKING_DIRECTORY")
+        && !dir.is_empty()
+    {
+        return PathBuf::from(dir).join(path);
+    }
+    path.to_path_buf()
+}
+
 fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
-    let path = |name: &str| given.get(name).map(|value| Path::new(value.as_os_str()));
+    let path = |name: &str| given.get(name).map(|value| user_path(value.as_os_str()));
     let (descriptor, pdk_root) = if let Some(manifest_path) = path("pdk-manifest") {
-        let manifest = LoadedManifest::load(manifest_path).map_err(manifest_stop)?;
+        let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_stop)?;
         (
             manifest.descriptor_path().map_err(manifest_stop)?,
             manifest.root_dir().map_err(manifest_stop)?,
         )
     } else {
         (
-            path("descriptor").expect("required").to_path_buf(),
-            path("pdk-root").expect("required").to_path_buf(),
+            path("descriptor").expect("required"),
+            path("pdk-root").expect("required"),
         )
     };
     let pdk: Pdk = decoded(&read(&descriptor)?, &descriptor)?;
     let package: Option<Package> = match path("circuit") {
-        Some(circuit) => Some(decoded(&read(circuit)?, circuit)?),
+        Some(circuit) => Some(decoded(&read(&circuit)?, &circuit)?),
         None => None,
     };
     let cells: Cells = match path("cells") {
-        Some(cells) => decoded(&read(cells)?, cells)?,
+        Some(cells) => decoded(&read(&cells)?, &cells)?,
         None => Cells::default(),
     };
     // Not resolved: the wrapper finds Magic in its runfiles, next to it; and
@@ -205,12 +218,13 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     let runfiles = eda::Runfiles::of_program(OWN)
         .map(|files| files.variables().to_vec())
         .unwrap_or_default();
+    let magic = path("magic").expect("required");
     let tools = Tools {
-        magic: eda::absolute(path("magic").expect("required")),
+        magic: eda::absolute(&magic),
         runfiles,
         pdk_root: eda::absolute(&pdk_root),
     };
-    let gds = eda::resolve(path("gds").expect("required"))?;
+    let gds = eda::resolve(&path("gds").expect("required"))?;
     let turned = turned::standing(&cells, &pdk).map_err(|refusal| match refusal {
         turned::Refusal::Overflow(corners) => Stop::Raised(
             "OverflowError".to_string(),
@@ -222,7 +236,7 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         ),
     })?;
     let dummies = match path("dummies") {
-        Some(file) => extract::reported_dummies(&decoded::<Cells>(&read(file)?, file)?),
+        Some(file) => extract::reported_dummies(&decoded::<Cells>(&read(&file)?, &file)?),
         None => extract::reported_dummies(&cells),
     };
     let schematic = Schematic {
@@ -230,9 +244,9 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         dummies,
         turned,
     };
-    let place = match given.get("workdir") {
+    let place = match path("workdir") {
         Some(workdir) => Workdir {
-            path: eda::pathlib(workdir),
+            path: eda::pathlib(workdir.as_os_str()),
             temporary: false,
         },
         None => Workdir {
@@ -243,7 +257,7 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     let netlist = extract::extract_parasitics(&tools, &pdk, &gds, &place.path, &schematic)
         .map_err(|stop| logged(stop, &place))?;
     let out = path("out").expect("required");
-    std::fs::copy(&netlist, out).map_err(|error| eda::os_raised(&error, out))?;
+    std::fs::copy(&netlist, &out).map_err(|error| eda::os_raised(&error, &out))?;
     Ok(())
 }
 

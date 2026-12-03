@@ -22,6 +22,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes, shortfalls_pb2
@@ -72,12 +73,20 @@ def _shortfalls(report: report_pb2.SignoffReport) -> list[str]:
 def _signoff(fixture: str, directory: Path, *arguments: str) -> tuple[int, str]:
     """The sign-off test's exit code and words on the check's part of the
     report of `fixture`, written in `directory`, with `arguments`."""
+    report = _report(fixture)
     path = directory / f"{fixture}_signoff_report.binpb"
-    path.write_bytes(_report(fixture).SerializeToString())
+    path.write_bytes(report.SerializeToString())
     outputs = directory / "outputs"
     outputs.mkdir(exist_ok=True)
     code, printed = processes.run(
-        processes.ANSWERS, ["signoff", f"--report={path}", *arguments], outputs
+        processes.ANSWERS,
+        [
+            "signoff",
+            f"--report={path}",
+            f"--pdk-manifest={pdk_testing.manifest_path(report.pdk)}",
+            *arguments,
+        ],
+        outputs,
     )
     return code, " ".join(printed.split())
 

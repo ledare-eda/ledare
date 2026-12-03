@@ -275,8 +275,17 @@ py_binary(
     # It reads the block's requirements from its description.
     testonly = True,
     srcs = ["characterize.py"],
-    args = ["--spec=$(rlocationpath :current_dac_verification_data_spec)"],
-    data = [":current_dac_verification_data_spec"],
+    args = ["--spec=$(rlocationpath :current_dac_verification_data_spec)"] + [
+        "--pdk-manifest=%s=$(rlocationpath %s:runfiles_manifest)" % (
+            pdk,
+            PDKS[pdk],
+        )
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
+    data = [":current_dac_verification_data_spec"] + [
+        "%s:runfiles_manifest" % PDKS[pdk]
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
     main = "characterize.py",
     python_version = PYTHON_VERSION,
     deps = [
@@ -296,7 +305,6 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:reports_py_pb2",
@@ -307,6 +315,7 @@ py_binary(
         "//ledare/sweep:sweep_py_pb2",
         "//third_party/python:protobuf",
         "@pypi//numpy",
+        "@rules_python//python/runfiles",
     ],
 )
 

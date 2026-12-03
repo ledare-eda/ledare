@@ -107,14 +107,16 @@ def _write_manifest(
         root,
         models,
         mismatch_models,
-        answers,
         estimate_read_files,
         stress_coefficients):
+    out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
     lines = [
         "name: " + _textproto_str(pdk_name),
         "path_kind: " + path_kind,
         "descriptor: " + _textproto_str(path_of(descriptor)),
     ]
+    if path_kind == "EXEC_PATH":
+        lines.append("manifest_exec_path: " + _textproto_str(out.path))
     for field_name, file in [
         ("signoff", signoff),
         ("cell_devices", cell_devices),
@@ -126,7 +128,6 @@ def _write_manifest(
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
     for field_name, entries in [
-        ("answers", answers),
         ("estimate_read_files", estimate_read_files),
         ("stress_coefficients", stress_coefficients),
     ]:
@@ -137,7 +138,6 @@ def _write_manifest(
             lines.append("}")
     txtpb = ctx.actions.declare_file(ctx.label.name + suffix + ".txtpb")
     ctx.actions.write(txtpb, "\n".join(lines) + "\n")
-    out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
     binary_proto_action(
         ctx,
         src = txtpb,
@@ -268,7 +268,6 @@ def _ledare_pdk_impl(ctx):
         ctx.file.root,
         ctx.file.models,
         ctx.file.mismatch_models,
-        answers,
         estimate_read_files,
         stress_coefficients,
     )
@@ -285,18 +284,44 @@ def _ledare_pdk_impl(ctx):
         ctx.file.root,
         ctx.file.models,
         ctx.file.mismatch_models,
-        answers,
         estimate_read_files,
         stress_coefficients,
     )
 
+    # Building the PDK target produces its exec-path manifest and every file
+    # named in it (plus the PDK's layer properties, physical-verification and
+    # fill files under PDK_ROOT) so standalone `bazel run` invocations can
+    # pass `--pdk-manifest=bazel-bin/.../<pdk>_manifest.binpb`.
+    manifest_files = [manifest, descriptor]
+    for f in [
+        signoff,
+        cell_devices,
+        ctx.file.model_bins,
+        ctx.file.root,
+        ctx.file.models,
+        ctx.file.mismatch_models,
+    ]:
+        if f != None:
+            manifest_files.append(f)
+    for entries in (estimate_read_files, stress_coefficients):
+        for _, f in sorted(entries.items()):
+            manifest_files.append(f)
+    default_files = depset(
+        manifest_files,
+        transitive = [
+            depset(ctx.files.layer_properties),
+            depset(ctx.files.physical_verification),
+            depset(ctx.files.fill_files),
+        ],
+    )
+
     return [
         DefaultInfo(
-            files = depset([descriptor]),
-            runfiles = ctx.runfiles(files = [descriptor]),
+            files = default_files,
         ),
         OutputGroupInfo(
             _validation = depset([validated]),
+            descriptor = depset([descriptor]),
             manifest = depset([manifest]),
             runfiles_manifest = depset([runfiles_manifest]),
         ),

@@ -16,7 +16,12 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.strongarm.characterize import VariantFiles, equal_coupling, verified
+from blocks.strongarm.characterize import (
+    VariantFiles,
+    _load_pdk,
+    equal_coupling,
+    verified,
+)
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import extracted, parasitics
@@ -193,6 +198,12 @@ class BaselineTest(unittest.TestCase):
             verified(self.variant, Path("."), other, _PDK)
         with self.assertRaisesRegex(ValueError, "records no parameters"):
             verified(self.variant, Path("."), None, _PDK)
+
+    def test_unknown_pdk_manifest_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no --pdk-manifest given for PDK"):
+            _load_pdk("other", ["gf180mcuD=some/path"])
+        with self.assertRaisesRegex(ValueError, "expected --pdk-manifest="):
+            _load_pdk("gf180mcuD", ["malformed"])
 
 
 if __name__ == "__main__":

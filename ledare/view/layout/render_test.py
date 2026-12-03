@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import io
 import struct
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from contextlib import redirect_stderr
 from pathlib import Path
 
 import gdstk
@@ -77,6 +79,31 @@ class RenderTest(unittest.TestCase):
     def test_bad_size(self) -> None:
         with self.assertRaises(SystemExit):
             self._render("--cell=top", "--size=0")
+
+    def test_stale_pdk_flag_is_not_abbreviated(self) -> None:
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit) as exited:
+            render.main(
+                [
+                    f"--gds={self.gds}",
+                    "--pdk=sky130A",
+                    f"--out={self.dir / 'out.png'}",
+                ]
+            )
+        self.assertEqual(exited.exception.code, 2)
+        self.assertIn("--pdk-manifest", stderr.getvalue())
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit) as exited:
+            render.main(
+                [
+                    f"--gds={self.gds}",
+                    f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
+                    "--pdk=sky130A",
+                    f"--out={self.dir / 'out.png'}",
+                ]
+            )
+        self.assertEqual(exited.exception.code, 2)
+        self.assertIn("unrecognized arguments: --pdk=sky130A", stderr.getvalue())
 
     def test_pin_visibility_preserves_all_other_layer_properties(self) -> None:
         pdk = pdk_testing.load("gf180mcuD")

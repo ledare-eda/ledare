@@ -130,7 +130,12 @@ class SignoffTestTest(unittest.TestCase):
     def _test(self, *arguments: str) -> tuple[int, str]:
         code, printed = processes.run(
             processes.ANSWERS,
-            ["signoff", f"--report={self.report}", *arguments],
+            [
+                "signoff",
+                f"--report={self.report}",
+                f"--pdk-manifest={pdk_testing.manifest_path('gf180mcuD')}",
+                *arguments,
+            ],
             self.outputs,
         )
         return code, " ".join(printed.split())

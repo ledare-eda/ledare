@@ -94,12 +94,12 @@ py_test(
     srcs = ["pdk_parameters_test.py"],
     args = [
         "%s|%s" % (
-            "$(rlocationpath %s)" % PDKS[pdk],
+            "$(rlocationpath %s:descriptor)" % PDKS[pdk],
             "$(rlocationpath %s)" % _TEST_MERGED_PARAMS[pdk],
         )
         for pdk in sorted(PDKS)
     ],
-    data = list(PDKS.values()) + list(_TEST_MERGED_PARAMS.values()),
+    data = ["%s:descriptor" % label for label in PDKS.values()] + list(_TEST_MERGED_PARAMS.values()),
     python_version = PYTHON_VERSION,
     deps = [
         ":pdk_parameters",

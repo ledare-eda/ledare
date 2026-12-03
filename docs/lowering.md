@@ -692,13 +692,18 @@ Bazel version:
 ```sh
 timeout 180s bazelisk run //ledare/tests/assisted_pair:inspection_example -- \
   --pdk=gf180mcuD --out="$PWD/scratch/inspection_example"
+timeout 180s bazelisk build //pdks/gf180mcuD
 timeout 180s bazelisk run //ledare/view/layout:render -- \
-  --pdk=gf180mcuD --gds="$PWD/scratch/inspection_example/layout.gds" \
+  --pdk-manifest=bazel-bin/pdks/gf180mcuD/gf180mcuD_manifest.binpb \
+  --gds="$PWD/scratch/inspection_example/layout.gds" \
   --out="$PWD/scratch/inspection_example/layout.png"
 ```
 
-Use `--pdk=sky130A` for the other PDK. This is a framework specimen, not a newly
-qualified block.
+Use `--pdk=sky130A`, `//pdks/sky130A` and
+`bazel-bin/pdks/sky130A/sky130A_manifest.binpb` for the other PDK (in a project
+that uses Ledare as a Bazel module, build `@ledare//pdks/<pdk>` and pass
+`bazel-bin/external/ledare+/pdks/<pdk>/<pdk>_manifest.binpb`). This is a
+framework specimen, not a newly qualified block.
 
 ## Wire widths
 

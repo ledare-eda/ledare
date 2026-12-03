@@ -89,6 +89,12 @@ ledare_pdk(
 )
 
 filegroup(
+    name = "descriptor",
+    srcs = [":gf180mcuD"],
+    output_group = "descriptor",
+)
+
+filegroup(
     name = "manifest",
     srcs = [":gf180mcuD"],
     output_group = "manifest",
@@ -104,7 +110,7 @@ py_library(
     name = "test_library",
     testonly = True,
     data = [
-        ":gf180mcuD",
+        ":descriptor",
         ":runfiles_manifest",
     ],
 )

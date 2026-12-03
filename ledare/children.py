@@ -567,7 +567,7 @@ def _runfile(path: str) -> Path:
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--block", required=True)
     parser.add_argument("--generator", required=True)
     parser.add_argument("--pdk-manifest", required=True)

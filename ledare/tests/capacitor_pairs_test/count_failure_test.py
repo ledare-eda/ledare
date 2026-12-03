@@ -446,7 +446,7 @@ class CountFailureTest(unittest.TestCase):
 
 
 def _parse_args() -> tuple[argparse.Namespace, list[str]]:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--fill-mirrored-program", required=True)
     parser.add_argument("--signoff-report-program", required=True)
     parser.add_argument("--answers-reading", required=True)

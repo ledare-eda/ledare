@@ -83,6 +83,12 @@ ledare_pdk(
 )
 
 filegroup(
+    name = "descriptor",
+    srcs = [":sky130A"],
+    output_group = "descriptor",
+)
+
+filegroup(
     name = "manifest",
     srcs = [":sky130A"],
     output_group = "manifest",
@@ -98,8 +104,8 @@ py_library(
     name = "test_library",
     testonly = True,
     data = [
+        ":descriptor",
         ":runfiles_manifest",
-        ":sky130A",
     ],
 )
 

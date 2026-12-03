@@ -87,9 +87,10 @@ def origins(foreign: dict[str, str]) -> matching_origins_pb2.MatchingOrigins:
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Writes whose code each module that a block places is.",
+        allow_abbrev=False,
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    writing = commands.add_parser("origins")
+    writing = commands.add_parser("origins", allow_abbrev=False)
     writing.add_argument(
         "--generator", required=True, help="path of the block's generator file"
     )

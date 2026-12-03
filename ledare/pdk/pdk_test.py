@@ -5,14 +5,25 @@
 
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from google.protobuf import text_format
 from google.protobuf.descriptor import FieldDescriptor
 
 from ledare import units
-from ledare.pdk import pdk, pdk_pb2, section_files, signoff, signoff_pb2
+from ledare.pdk import (
+    manifest_pb2,
+    pdk,
+    pdk_pb2,
+    section_files,
+    signoff,
+    signoff_pb2,
+)
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.mismatch_models import Restored
 from ledare.quantity.quantity import value_in
@@ -340,6 +351,60 @@ class SignoffTest(unittest.TestCase):
             sorted(field.name for field, _ in whole.ListFields()),
             ["aging", "voltages"],
         )
+
+
+class ManifestTest(unittest.TestCase):
+    """`EXEC_PATH` manifests resolve relative paths against the execution root
+    recovered by stripping `manifest_exec_path` from the resolved manifest
+    path, with no environment variables and no search for `bazel-out`."""
+
+    def test_exec_path_resolves_against_execroot_from_manifest_location(self) -> None:
+        with tempfile.TemporaryDirectory() as root_str:
+            root = Path(root_str)
+            execroot = root / "execroot"
+            bin_dir = execroot / "out" / "cfg" / "bin"
+            manifest_dir = bin_dir / "pdks" / "custom"
+            descriptor = bin_dir / "ledare" / "pdk" / "custom.binpb"
+            pdk_root = execroot / "external" / "custom_repo"
+            root_marker = pdk_root / "PDK_ROOT"
+            manifest_dir.mkdir(parents=True)
+            descriptor.parent.mkdir(parents=True)
+            pdk_root.mkdir(parents=True)
+            descriptor.write_bytes(pdk_pb2.Pdk(name="custom").SerializeToString())
+            root_marker.write_bytes(b"")
+
+            manifest = manifest_pb2.PdkManifest(
+                name="custom",
+                path_kind=manifest_pb2.PdkManifest.EXEC_PATH,
+                manifest_exec_path="out/cfg/bin/pdks/custom/custom_manifest.binpb",
+                descriptor="out/cfg/bin/ledare/pdk/custom.binpb",
+                root="external/custom_repo/PDK_ROOT",
+            )
+            (manifest_dir / "custom_manifest.binpb").write_bytes(
+                manifest.SerializeToString()
+            )
+
+            workspace = root / "workspace"
+            workspace.mkdir()
+            (workspace / "bazel-bin").symlink_to(bin_dir)
+            via_symlink = (
+                workspace / "bazel-bin" / "pdks" / "custom" / "custom_manifest.binpb"
+            )
+
+            with mock.patch.dict(os.environ, {}, clear=True):
+                loaded = pdk.from_manifest(via_symlink)
+                self.assertEqual(loaded.name, "custom")
+                self.assertEqual(pdk.root(loaded), pdk_root.resolve())
+
+            # A manifest whose `manifest_exec_path` does not match its location
+            # does not guess an execroot and fails cleanly on relative paths.
+            bad_manifest = manifest_pb2.PdkManifest()
+            bad_manifest.CopyFrom(manifest)
+            bad_manifest.manifest_exec_path = "other/dir/custom_manifest.binpb"
+            bad_path = root / "elsewhere.binpb"
+            bad_path.write_bytes(bad_manifest.SerializeToString())
+            with self.assertRaisesRegex(FileNotFoundError, "does not exist"):
+                pdk.from_manifest(bad_path)
 
 
 if __name__ == "__main__":

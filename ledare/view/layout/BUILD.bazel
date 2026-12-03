@@ -572,8 +572,8 @@ _RENDERS = {
         testonly = True,
         srcs = [
             "//ledare/view/layout/gds:testdata/klayout_%s.gds" % case,
+            "//pdks/%s:descriptor" % _COMPARED[case][0],
             "//pdks/%s:manifest" % _COMPARED[case][0],
-            "//pdks/%s" % _COMPARED[case][0],
             "//ledare/pdk:%s_klayout_layer_files" % _COMPARED[case][0],
         ] + (
             [_COMPARED[case][1]] if _COMPARED[case][1] else []

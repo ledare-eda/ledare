@@ -137,7 +137,17 @@ def _facts_impl(ctx):
         fail("%s: facts need either `pdks` or `base_facts`" % ctx.label)
 
     validation = depset(transitive = [pdk_info.validation for pdk_info in resolved_pdks.values()])
+    descriptors_args = _arguments_file(ctx, [
+        "--pdk-descriptor=%s=%s" % (pdk, _rlocationpath(ctx, resolved_pdks[pdk].descriptor))
+        for pdk in ctx.attr.processes
+    ])
     return [
+        DefaultInfo(
+            files = depset([descriptors_args]),
+            runfiles = ctx.runfiles(
+                files = [descriptors_args] + [resolved_pdks[pdk].descriptor for pdk in ctx.attr.processes],
+            ),
+        ),
         _FactsInfo(
             label = ctx.label.same_package_label(ctx.attr.target),
             target = ctx.attr.target,
@@ -4751,16 +4761,17 @@ def _ledare_block_impl(
         name = name + "_generated_module_test",
         size = "small",
         main_module = "ledare.schematic.procedural.generator_circuits",
-        args = ["--description=$(rlocationpath :%s_description_file)" % name] + [
+        args = [
+            "--description=$(rlocationpath :%s_description_file)" % name,
+            "--pdk-descriptors-file=$(rlocationpath :%s_facts)" % name,
+        ] + [
             "--circuit=%s=$(rlocationpath :%s_%s_schematic_circuit.binpb)" % (pdk, name, pdk)
             for pdk in processes
-        ] + [
-            "--pdk-descriptor=%s=$(rlocationpath %s)" % (pdk, pdks[pdk])
-            for pdk in processes
         ],
-        data = [":%s_description_file" % name] +
-               [":%s_%s_schematic_circuit.binpb" % (name, pdk) for pdk in processes] +
-               [pdks[pdk] for pdk in processes],
+        data = [
+            ":%s_description_file" % name,
+            ":%s_facts" % name,
+        ] + [":%s_%s_schematic_circuit.binpb" % (name, pdk) for pdk in processes],
         deps = [
             ":" + name + "_description",
             Label("//ledare/schematic/procedural:generator_circuits"),
@@ -4791,7 +4802,6 @@ def _ledare_block_impl(
                 parameters = ":%s_%s_parameters.binpb" % (name, pdk),
                 circuit = ":%s_%s_schematic_circuit.binpb" % (name, pdk),
                 images = ":%s_%s_net_images.binpb" % (name, pdk),
-                descriptor = pdks[pdk],
             )
             for pdk in processes
         }
@@ -4811,21 +4821,23 @@ def _ledare_block_impl(
                 "--message=" + parameters_message,
                 "--pdks=" + ",".join(processes),
                 "--pdk-descriptors=$(rlocationpath %s)" % pdk_descriptors,
+                "--pdk-descriptors-file=$(rlocationpath :%s_facts)" % name,
             ] + [
                 "--variant=%s:%s:%s" % (name, pdk, ":".join([
                     "$(rlocationpath %s)" % f
-                    for f in (found.parameters, found.circuit, found.images, found.descriptor)
+                    for f in (found.parameters, found.circuit, found.images)
                 ]))
                 for pdk, found in files.items()
             ],
             data = [
+                ":%s_facts" % name,
                 ":%s_parameters_descriptors" % name,
                 pdk_descriptors,
                 stick_edit,
             ] + [
                 f
                 for found in files.values()
-                for f in (found.parameters, found.circuit, found.images, found.descriptor)
+                for f in (found.parameters, found.circuit, found.images)
             ],
             deps = [Label("//ledare/layout/stick:edit")],
             visibility = _package_default(),

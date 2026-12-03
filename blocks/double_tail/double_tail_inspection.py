@@ -13,6 +13,7 @@ wrote: what the lowering drew of each thing (`--drawn`) and the rows that
 it drew on (`--lowered-rows`)."""
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -25,7 +26,7 @@ from ledare.layout import gds
 from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.routing.inspection import Frame, describe, inspect
 from ledare.layout.stick import diagram
-from ledare.pdk import testing as pdk_testing
+from ledare.pdk import pdk as pdk_lib
 
 DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
 DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
@@ -40,9 +41,34 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
+def _load_pdk(name: str, entries: Sequence[str]) -> pdk_lib.Pdk:
+    manifests: dict[str, str] = {}
+    for entry in entries:
+        pdk_name, sep, rlocation = entry.partition("=")
+        if not sep or not pdk_name or not rlocation:
+            raise ValueError(
+                f"expected --pdk-manifest=<name>=<rlocationpath>, got {entry!r}"
+            )
+        manifests[pdk_name] = rlocation
+    if name not in manifests:
+        available = ", ".join(sorted(manifests)) or "none"
+        raise ValueError(
+            f"no --pdk-manifest given for PDK {name!r} (given: {available})"
+        )
+    return pdk_lib.from_manifest(_runfile(manifests[name]))
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pdk", choices=("gf180mcuD", "sky130A"))
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("pdk", help="short PDK name (must match a --pdk-manifest)")
+    parser.add_argument(
+        "--pdk-manifest",
+        action="append",
+        default=[],
+        dest="pdk_manifests",
+        metavar="NAME=RLOCATION",
+        help="runfiles PdkManifest for a PDK, as <name>=<rlocationpath>, which BUILD gives",
+    )
     parser.add_argument(
         "--layout",
         choices=("diagram", "procedural"),
@@ -80,6 +106,10 @@ def main() -> None:
     args = parser.parse_args()
     if not args.out.is_absolute():
         parser.error("--out must be absolute")
+    try:
+        pdk = _load_pdk(args.pdk, args.pdk_manifests)
+    except ValueError as error:
+        parser.error(str(error))
     if args.parameters_file is None:
         described = DOUBLE_TAIL if args.layout == "diagram" else DOUBLE_TAIL_PROCEDURAL
         p = described.parameters(args.pdk, DoubleTailParameters)
@@ -91,7 +121,6 @@ def main() -> None:
             DoubleTailParameters,
             str(args.parameters_file),
         )
-    pdk = pdk_testing.load(args.pdk)
     draw = _runfile(args.draw)
     drawn: diagram_drawer.DrawnLayout
     if args.layout == "diagram":

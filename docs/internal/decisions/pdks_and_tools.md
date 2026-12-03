@@ -106,31 +106,57 @@ analysis. *Rejected:* keying dicts by Bazel labels (breaks target naming and
 by name in runfiles; tests load real PDKs through the `testonly` helper
 `//ledare/pdk:testing` (proposals/pdk_packages.md, step 1 part 2).**
 `ledare_pdk` compiles two binary manifests from `PdkInfo`: `PdkInfo.manifest`
-(`EXEC_PATH`, holding Bazel exec paths) for build actions
-(`LedareBlockUnderTest`, `LedareMatchingOrigins`, `LedareLayoutRender`,
-`LedareFill`, `LedareFillMirrored`, `LedareSignoff`, `LedareCircuitSignoff`,
-`LedareLvs`, `LedareExtract`) and `PdkInfo.runfiles_manifest` (`RLOCATION_PATH`,
-holding Bazel rlocation paths) for tests and `bazel run` programs
-(`children_test`, `layout_golden_test`, `answers_reading`). Each manifest
-records file paths alone—never file contents—so editing one PDK file neither
-rewrites the manifest nor invalidates actions that do not declare that file as
-an input; every rule declares only the `PdkInfo` files its action reads.
-`pdk.load(name)` and by-name path construction are removed from production
-Python and Rust (`pdk.py`, `signoff.py`, `estimates.py`, `stress_estimates.py`,
-`model_bins.py`, `compile_rust.py`, `answers_reading`, `fill_program`,
-`fill_mirrored_program`, `extract_program`, `lvs_program`, `signoff`), and
+(`EXEC_PATH`, holding Bazel exec paths plus `manifest_exec_path`, the manifest's
+own `File.path`) for build actions (`LedareBlockUnderTest`,
+`LedareMatchingOrigins`, `LedareLayoutRender`, `LedareFill`,
+`LedareFillMirrored`, `LedareSignoff`, `LedareCircuitSignoff`, `LedareLvs`,
+`LedareExtract`) and standalone `bazel run` invocations, and
+`PdkInfo.runfiles_manifest` (`RLOCATION_PATH`, holding Bazel rlocation paths)
+for tests and runfiles programs (`children_test`, `layout_golden_test`,
+`answers_reading`, and block characterization/inspection tools). Both the Python
+(`ledare/pdk/pdk.py`) and Rust (`ledare/pdk/manifest.rs`) readers share one
+`EXEC_PATH` resolution rule: a relative exec path that does not exist relative
+to the current working directory resolves against the execution root obtained by
+stripping `manifest_exec_path` from the canonicalized path of the manifest file
+itself, with no environment variable and no `"bazel-out"` search. Building a
+`ledare_pdk` target (`bazel build //pdks/<pdk>`) produces its `EXEC_PATH`
+manifest (`<pdk>_manifest.binpb`) and every file named in it (plus layer
+properties, physical-verification and fill files under `PDK_ROOT`), while
+`output_group = "descriptor"` (`//pdks/<pdk>:descriptor`) and
+`output_group = "runfiles_manifest"` (`//pdks/<pdk>:runfiles_manifest`) expose
+minimal single-file targets for `test_library`, `pdk_names`, and runfiles
+programs. Each manifest records file paths alone—never file contents—so editing
+one PDK file neither rewrites the manifest nor invalidates actions that do not
+declare that file as an input; every rule declares only the `PdkInfo` files its
+action reads. As a step-1 departure from the proposal's per-block-and-PDK
+manifest, `ledare_pdk` writes one manifest per PDK because the check list, check
+configurations and tools do not move onto `PdkInfo` until steps 2 to 4;
+block-specific files (such as answers compiled for a variant's chosen estimates)
+stay separate explicit arguments rather than fields on `PdkManifest` (so
+`PdkManifest` intentionally has no `answers` map that could mislead a reader
+about variant-specific estimates), and a per-block-and-PDK manifest arrives in
+step 2. `pdk.load(name)` and by-name path construction are removed from
+production Python and Rust (`pdk.py`, `signoff.py`, `estimates.py`,
+`stress_estimates.py`, `model_bins.py`, `compile_rust.py`, `answers_reading`,
+`fill_program`, `fill_mirrored_program`, `extract_program`, `lvs_program`,
+`signoff`), Python CLI parsers moved to `--pdk-manifest` set
+`allow_abbrev=False` so a stale `--pdk=<name>` fails as unrecognized, and
 `_spec_check_report`'s `block_under_test` no longer calls `estimates_of` at
 loading time—it reads mismatch and stress estimates from `PdkInfo` at analysis.
 Tests that exercise real PDKs call `ledare.pdk.testing.load(name)`
 (`//ledare/pdk:testing`, `testonly = True`), which resolves the PDK's
 `runfiles_manifest` through a generated `PdkCatalog` built from `PdkInfo`; each
-`pdks/<pdk>:test_library` stays minimal (descriptor and `runfiles_manifest`
+`pdks/<pdk>:test_library` stays minimal (`:descriptor` and `:runfiles_manifest`
 only) so lightweight tests do not pull in models or installed trees. *Rejected:*
 embedding file contents in the manifest (would invalidate unrelated actions on
 any PDK edit); keeping `pdk.load(name)` in production code (couples `ledare/` to
-`ledare/pdk/<name>.*` paths); bundling every PDK file into `test_library`
-(bloats lightweight unit tests and breaks minimal-sandbox tests like
-`compile_extension_no_cell_devices_test`).
+`ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in `PdkManifest`
+(variants can decline or override estimates differently, so answers are
+block-specific and passed directly); deriving the execution root by searching
+for `"bazel-out"` or reading `BUILD_WORKING_DIRECTORY` inside the manifest
+reader (fragile and diverged between Python and Rust); bundling every PDK file
+into `test_library` (bloats lightweight unit tests and breaks minimal-sandbox
+tests like `compile_extension_no_cell_devices_test`).
 
 **Ledare's Python names no PDK: what differs between PDKs is in their files, so
 that a new PDK is added by data alone, and the build fails on a PDK's name, or

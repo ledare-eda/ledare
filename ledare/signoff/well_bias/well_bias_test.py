@@ -19,6 +19,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes
@@ -81,7 +82,12 @@ class SignoffTestTest(unittest.TestCase):
                 listed.append(f"--listed={check}|{path}")
             code, printed = processes.run(
                 processes.ANSWERS,
-                ["signoff", f"--report={self.report}", *listed],
+                [
+                    "signoff",
+                    f"--report={self.report}",
+                    f"--pdk-manifest={pdk_testing.manifest_path('gf180mcuD')}",
+                    *listed,
+                ],
                 self.outputs,
             )
         return code, " ".join(printed.split())

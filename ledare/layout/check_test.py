@@ -603,7 +603,13 @@ class CheckTest(unittest.TestCase):
                 listed.append(f"--listed={check}|{path}")
             code, printed = processes.run(
                 processes.ANSWERS,
-                ["drc", f"--report={report}", f"--files={files}", *listed],
+                [
+                    "drc",
+                    f"--report={report}",
+                    f"--pdk-manifest={pdk_testing.manifest_path(self.pdk.name)}",
+                    f"--files={files}",
+                    *listed,
+                ],
                 outputs,
             )
         return code, printed

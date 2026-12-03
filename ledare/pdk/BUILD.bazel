@@ -522,6 +522,7 @@ py_test(
     deps = [
         ":gf180mcuD",
         ":gf180mcuD_model_sources",
+        ":manifest_py_pb2",
         ":mismatch_models",
         ":pdk",
         ":pdk_py_pb2",

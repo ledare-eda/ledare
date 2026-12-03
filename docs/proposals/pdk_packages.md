@@ -14,9 +14,10 @@ files still in `ledare/pdk/` so no simulations rerun); PR 2 (this change:
 compiled `PdkManifest` for build actions and test/run programs, production code
 moved off PDK-by-name loading, `testonly` `//ledare/pdk:testing` loader, and
 loading-time `estimates_of` removed from `block_under_test`, with zero
-simulation reruns); PR 3 (remaining: move per-PDK files into `pdks/<pdk>/` and
-delete `ledare/pdk/pdks.bzl`). Revised on 2026-12-01 after an independent
-review, which found readers of a PDK's facts that the design had given no place
+simulation reruns); PR 3 (remaining: move per-PDK files into `pdks/<pdk>/`, move
+`ledare/pdk/answers.bzl`'s `//ledare/pdk:` labels with them, and delete
+`ledare/pdk/pdks.bzl`). Revised on 2026-12-01 after an independent review, which
+found readers of a PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:
@@ -589,6 +590,15 @@ on. The macro's Python programs and tests that depend on a PDK's library today,
 the spec's block under test, the matching origins' tool, the children test, the
 generated module's test and the layout golden test, take the manifest from a
 rule of the block's instead.
+
+*Step 1 departure:* Step 1 writes one `ledare.PdkManifest` per PDK (in two path
+forms, `EXEC_PATH` and `RLOCATION_PATH`, compiled by `ledare_pdk`) rather than
+one per block and PDK, because the PDK's check list, checks' configurations and
+tools do not move onto `PdkInfo` until steps 2 to 4. Block-specific files—such
+as the answers compiled for a variant's chosen estimates—are passed separately
+as their own arguments, so `PdkManifest` holds PDK-level paths only. A manifest
+per block and PDK carrying the check list, the checks' configurations and the
+tools arrives with step 2.
 
 **Tests depend on a real PDK directly.** At least one real PDK stays in this
 repository, so a test of Ledare's may name one. A `testonly` helper in `ledare`,
@@ -1387,14 +1397,25 @@ Steps 4 to 6 are written on Arrow's results.
    module that uses Ledare ([The user's decisions](#the-users-decisions), 20).
    Every program outside tests takes the manifest or its files, and the tests
    that load a PDK by name take the `testonly` helper
-   ([How a program finds its PDK's files](#how-a-program-finds-its-pdks-files)).
-   Gate M's module passes its block
+   ([How a program finds its PDK's files](#how-a-program-finds-its-pdks-files));
+   as a step-1 departure, `ledare_pdk` writes one manifest per PDK (in
+   `EXEC_PATH` and `RLOCATION_PATH` forms) while block-specific files, such as
+   the answers for a variant's chosen estimates, stay separate arguments until
+   step 2 brings the per-block-and-PDK manifest with the check list and tools.
+   In part 3, when the per-PDK files move out of `ledare/pdk/`,
+   `ledare/pdk/answers.bzl`'s `answers_inputs`—which still builds descriptor,
+   sign-off and estimate labels under `//ledare/pdk` from a PDK's name for the
+   public answers targets in `ledare/pdk/BUILD.bazel`—must move those labels
+   with the files. Gate M's module passes its block
    `pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"}`. Reruns every action that
    reads a PDK's file, every simulation among them, once: the models' copies
    move.
 2. **The PDK's list of checks, and the sign-off by stage.** `ledare_check`,
    `ledare_check_tool`, `ledare_pool` and `ledare_estimate`; each PDK's list,
-   with its pools; each toolbox check's configuration from its tool's target;
+   with its pools; each toolbox check's configuration from its tool's target; a
+   per-block-and-PDK manifest extending step 1's per-PDK manifest with the check
+   list, the checks' configurations and the tools (joining the layout and
+   simulator tools as steps 3 and 4 move them onto `PdkInfo`);
    `<block>_<pdk>_signoff_reports` and the sign-off test, with their output
    groups, JUnit cases and `--test_filter`; the 11 families' per-check targets,
    the electromigration check's answers target, and 10 families' tags and suites

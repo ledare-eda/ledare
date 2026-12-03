@@ -11,7 +11,6 @@ and tests read, are signoff.py's.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -274,18 +273,23 @@ class DiodeClass:
         return parts.PdkDiode(d.cell, d.name, width_nm, length_nm)
 
 
-def _execroot_for_run(manifest_path: Path) -> Path | None:
-    """Under `bazel run` (where `BUILD_WORKING_DIRECTORY` is set), derives the
-    Bazel execution root from a resolved `bazel-bin/...` manifest path so that
-    `EXEC_PATH` manifests passed by a user still locate sibling outputs."""
-    if not os.environ.get("BUILD_WORKING_DIRECTORY"):
+def _execroot_from_manifest(manifest_path: Path, self_exec_path: str) -> Path | None:
+    """Derives the Bazel execution root by stripping `self_exec_path` (the
+    manifest's own `File.path`) from the resolved `manifest_path`. Works
+    identically under `bazel run`, standalone binaries, and build actions
+    without reading environment variables or searching for `bazel-out`."""
+    if not self_exec_path:
         return None
-    resolved = manifest_path.resolve()
-    parts = resolved.parts
-    if "bazel-out" in parts:
-        idx = parts.index("bazel-out")
-        if idx > 0:
-            return Path(*parts[:idx])
+    suffix = Path(self_exec_path)
+    if suffix.is_absolute() or not suffix.parts:
+        return None
+    resolved_parts = manifest_path.resolve().parts
+    suffix_parts = suffix.parts
+    if (
+        len(resolved_parts) > len(suffix_parts)
+        and resolved_parts[-len(suffix_parts) :] == suffix_parts
+    ):
+        return Path(*resolved_parts[: -len(suffix_parts)])
     return None
 
 
@@ -303,8 +307,8 @@ def _resolve_manifest_path(
         path = Path(raw)
         if path.exists():
             return path
-        if execroot is not None:
-            candidate = execroot / raw
+        if not path.is_absolute() and execroot is not None:
+            candidate = execroot / path
             if candidate.exists():
                 return candidate
         raise FileNotFoundError(f"{raw} ({what} of {manifest.name!r}) does not exist")
@@ -332,7 +336,11 @@ def _resolve_manifest_path(
 def from_manifest(path: Path) -> Pdk:
     """Loads a PDK from a compiled `ledare.PdkManifest` `.binpb`."""
     manifest = manifest_pb2.PdkManifest.FromString(path.read_bytes())
-    execroot = _execroot_for_run(path)
+    execroot = (
+        _execroot_from_manifest(path, manifest.manifest_exec_path)
+        if manifest.path_kind == manifest_pb2.PdkManifest.EXEC_PATH
+        else None
+    )
     descriptor_path = _resolve_manifest_path(
         manifest, manifest.descriptor, "descriptor", execroot=execroot
     )

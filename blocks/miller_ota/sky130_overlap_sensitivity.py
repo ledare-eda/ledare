@@ -159,7 +159,7 @@ def main(argv: Sequence[str]) -> int:
     """Writes the block under test of the sensitivity circuit of the block's
     extraction, given dut.py's arguments, as its spec check's action runs
     it."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for flag in ("--generator", "--block", "--descriptors", "--cells", "--process"):
         parser.add_argument(flag)
     for flag in (

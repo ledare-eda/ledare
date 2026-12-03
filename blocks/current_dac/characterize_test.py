@@ -18,6 +18,7 @@ from python.runfiles import runfiles
 
 from blocks.current_dac.characterize import (
     VariantFiles,
+    _load_pdk,
     _variant,
     coupling,
     short_vss_returns,
@@ -235,6 +236,12 @@ class BaselineTest(unittest.TestCase):
             _variant(self.report, Path("."), "centroid", _PDK, other)
         with self.assertRaisesRegex(ValueError, "records no parameters"):
             _variant(self.report, Path("."), "centroid", _PDK)
+
+    def test_unknown_pdk_manifest_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no --pdk-manifest given for PDK"):
+            _load_pdk("other", ["gf180mcuD=some/path"])
+        with self.assertRaisesRegex(ValueError, "expected --pdk-manifest="):
+            _load_pdk("gf180mcuD", ["malformed"])
 
 
 if __name__ == "__main__":
