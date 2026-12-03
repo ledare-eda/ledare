@@ -90,11 +90,11 @@ loop automatically:
   rather than silently ignored, and unfinished blocks cannot be composed into
   parent blocks.
 
-| Qualification (spec) view | Sign-off view |
+| Verification view | Sign-off view |
 | -- | -- |
-| ![Post-layout specification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.webp) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.webp) |
+| ![Post-layout verification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.webp) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.webp) |
 
-*Qualification view of `miller_ota` on `sky130A` (left, comparing pre- and
+*Verification view of `miller_ota` on `sky130A` (left, comparing pre- and
 post-layout margins across PVT conditions with the Monte Carlo offset
 distribution expanded) alongside its sign-off view (right, summarizing physical,
 electrical, and intent checks).*
@@ -113,9 +113,9 @@ Today Ledare is code-first. Editing rich layout constraint files by hand is
 tedious for humans, while coding agents reason well about this logical topology,
 so in practice agents currently do most of the block authoring and editing.
 Ledare's interactive HTML viewers (schematic, logical and mask layout,
-parameters, spec, and sign-off) make those designs easy for humans to inspect
-and review; a dedicated GUI IDE for interactive human editing is a long-term
-goal.
+parameters, verification, and sign-off) make those designs easy for humans to
+inspect and review; a dedicated GUI IDE for interactive human editing is a
+long-term goal.
 
 ## Exploring this repository
 
