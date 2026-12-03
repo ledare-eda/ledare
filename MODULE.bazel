@@ -311,6 +311,7 @@ use_repo(rust_prost, "rrprd")
 #   @sparse_crates:   CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=sparse_crates bazel query @sparse_crates//:all
 #   @arborium_crates: CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=arborium_crates bazel query @arborium_crates//:all
 #   @sim_crates:      CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=sim_crates bazel query @sim_crates//:all
+#   @arrow_crates:    CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=arrow_crates bazel query @arrow_crates//:all
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
 # The protobuf runtime of Ledare's Rust but the solver kernel's and the merge
@@ -693,6 +694,66 @@ sim_crate.from_specs(
     ],
 )
 use_repo(sim_crate, "sim_crates")
+
+# Arrow's IPC file format, for simulated waveforms
+# (decisions/netlists_and_simulation.md, "A simulated series is an Arrow IPC
+# file, ..."): the narrow crates, not the `arrow` umbrella, without default
+# features, and memmap2, which the mapped reader alone needs, in a crate
+# repository of their own, so that their features change nothing that
+# @crates' users, the solver kernel among them, link. Pinned exactly: an
+# upgrade can move the files' bytes (//ledare/sim/waveforms:pinned_bytes_test)
+# and, once the kernel writes them, reruns every simulation.
+arrow_crate = use_extension(
+    "@rules_rust//crate_universe:extensions.bzl",
+    "crate",
+    isolate = True,
+)
+arrow_crate.spec(
+    default_features = False,
+    package = "arrow-ipc",
+    version = "=60.2.0",
+)
+arrow_crate.spec(
+    default_features = False,
+    package = "arrow-array",
+    version = "=60.2.0",
+)
+arrow_crate.spec(
+    default_features = False,
+    package = "arrow-buffer",
+    version = "=60.2.0",
+)
+arrow_crate.spec(
+    default_features = False,
+    package = "arrow-schema",
+    version = "=60.2.0",
+)
+arrow_crate.spec(
+    default_features = False,
+    package = "memmap2",
+    version = "=0.9.12",
+)
+
+# The flatbuffers runtime of arrow-ipc's generated code, at the version and
+# features that arrow-ipc locks: for the reader, which sets the verifier's
+# limits by a flatbuffer's size, and for its tests, which forge messages that
+# the writer never writes (a compressed batch).
+arrow_crate.spec(
+    default_features = False,
+    package = "flatbuffers",
+    version = "=25.12.19",
+)
+arrow_crate.from_specs(
+    name = "arrow_crates",
+    cargo_lockfile = "//third_party/rust/arrow:Cargo.lock",
+    lockfile = "//third_party/rust/arrow:Cargo.Bazel.lock",
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(arrow_crate, "arrow_crates")
 
 # ---------------------------------------------------------------------------
 # OR-Tools' CP-SAT, the metric solve's solver; see //third_party/ortools
