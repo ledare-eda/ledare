@@ -1007,10 +1007,10 @@ changes, so each report's order, its ties, its counts and the error that it
 reports first are what they were, the hot carrier check's frontier and the
 condition that it names among them, and every report and sign-off table is the
 same bytes; a report still computes at every condition, and computing once for a
-group is a later change, a check at a time (proposals/arrow_waveforms.md, step
-1). No simulation reran: the merged requests of every pool, every stage and both
-models were the same bytes at the same paths. *Rejected:* groups by what a deck
-reads of a condition (two conditions of one deck can differ for a check: by
+group is a later change, a check at a time (proposals/done/arrow_waveforms.md,
+step 1). No simulation reran: the merged requests of every pool, every stage and
+both models were the same bytes at the same paths. *Rejected:* groups by what a
+deck reads of a condition (two conditions of one deck can differ for a check: by
 their supply, as the voltage check holds each condition to its own supply and
 the high-voltage well check chooses conditions by their supply's scale, or by
 the period that the hooks give, which read the supply); sharing found by a key
@@ -1158,27 +1158,28 @@ their terminals' names alone (`decode_options`, the one policy of both); and
 shared_readings.py's `holding` refuses a period that names its rows. *Why:* the
 readings repeated the results' waveforms, a period's currents and voltages each
 on disk three times, which took a downstream block's readings action 52 GB
-(proposals/arrow_waveforms.md, "Why", and the lead's Decision 4 there); this
-repository's 2,376 readings files of blocks and sweeps are 20.3 MB where they
-were 1,296 MB, and every check's report and sign-off table's data is the same
-bytes. *Rejected:* the period copied into the readings, as it was (the waveforms
-on disk again in each check's file, and in the action's memory); waveform files
-of the readings' own (the proposal's Decision 7: built to be removed); the plot
-named by a boolean of its models (a further set of models would change the
-readings' schema, where a list's position doesn't); a recipe by the vector's
-name (larger, a lookup to resolve, and moved by a rename of the solver's
-outputs, where the readings action and the report read one file); a report given
-the plots that its readings name alone (Bazel gives an action its inputs before
-the readings exist); a plot opened again for each read (a large plot's checks
-repeated for each device and period, where its metadata kept is small); Rust's
-own binary search replicated over a column of batches for a time column that
-isn't partitioned at the start (a translation of the standard library's code;
-such a period is held whole); a report that trusts the plot at a period's path
-(readings and results paired outside a build would give a figure of two builds);
-a digest of each plot's values, recorded and checked (a report would read every
-plot that it names whole, which naming the rows is to spare it); the Python
-reading the plots through a binding (its callers are tests and recordings, which
-an action of the readings' resolver serves without mapping files in Python).
+(proposals/done/arrow_waveforms.md, "Why", and the lead's Decision 4 there);
+this repository's 2,376 readings files of blocks and sweeps are 20.3 MB where
+they were 1,296 MB, and every check's report and sign-off table's data is the
+same bytes. *Rejected:* the period copied into the readings, as it was (the
+waveforms on disk again in each check's file, and in the action's memory);
+waveform files of the readings' own (the proposal's Decision 7: built to be
+removed); the plot named by a boolean of its models (a further set of models
+would change the readings' schema, where a list's position doesn't); a recipe by
+the vector's name (larger, a lookup to resolve, and moved by a rename of the
+solver's outputs, where the readings action and the report read one file); a
+report given the plots that its readings name alone (Bazel gives an action its
+inputs before the readings exist); a plot opened again for each read (a large
+plot's checks repeated for each device and period, where its metadata kept is
+small); Rust's own binary search replicated over a column of batches for a time
+column that isn't partitioned at the start (a translation of the standard
+library's code; such a period is held whole); a report that trusts the plot at a
+period's path (readings and results paired outside a build would give a figure
+of two builds); a digest of each plot's values, recorded and checked (a report
+would read every plot that it names whole, which naming the rows is to spare
+it); the Python reading the plots through a binding (its callers are tests and
+recordings, which an action of the readings' resolver serves without mapping
+files in Python).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:

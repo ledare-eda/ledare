@@ -5,14 +5,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: waveforms in Arrow files, from the solver to the checks
 
-Status: proposed on 2026-12-02, from a downstream project's bug report: the
-readings action of one bit slice of a SAR ADC's logic took 52 GB and ran a 48 GB
-machine out of memory twice. Steps 0 to 3 landed on 2026-12-03, and step 4 is
-being built ([Steps](#steps)). Step 0's prototype
-([The prototype](#the-prototype)) found that arrow-rs serves, at batches of 8
-MiB of values, and that a session's results can be a directory of files that the
-pinned Bazel's template declares one by one. The code was read at main
-`2be2942d7` and, in review, at `0ba872e07`;
+Status: implemented on 2026-12-03, step 4 the last ([Steps](#steps)); proposed
+on 2026-12-02, from a downstream project's bug report: the readings action of
+one bit slice of a SAR ADC's logic took 52 GB and ran a 48 GB machine out of
+memory twice. Step 0's prototype ([The prototype](#the-prototype)) found that
+arrow-rs serves, at batches of 8 MiB of values, and that a session's results can
+be a directory of files that the pinned Bazel's template declares one by one.
+The code was read at main `2be2942d7` and, in review, at `0ba872e07`;
 [Where the code stands](#where-the-code-stands) is of that code, before any
 step. Each figure says what it is:
 
@@ -20,7 +19,7 @@ step. Each figure says what it is:
   readings action is main's. Its transients stored from time 0, as main's no
   longer do where the deck compiler can store the measured period alone, from
   two of its greatest steps before the period
-  ([the decision](../internal/decisions/netlists_and_simulation.md)).
+  ([the decision](../../internal/decisions/netlists_and_simulation.md)).
 - *measured*: measured on that project's machine on 2026-12-02, at the same pin.
 - *prototyped*: measured or shown by step 0's prototype on 2026-12-03, on a
   32-core Linux machine that other builds were using, so that its times are
@@ -145,7 +144,7 @@ finds a member's session through the merged plan.
 
 A stage's results directory keeps the results of the requests of an earlier
 build. `ledare/spec/stale_results` removes them, a workaround that
-[a decision](../internal/decisions/netlists_and_simulation.md) records: it
+[a decision](../../internal/decisions/netlists_and_simulation.md) records: it
 removes files directly in the directory and leaves subdirectories.
 
 ### Its readers
@@ -160,10 +159,10 @@ removes files directly in the directory and leaves subdirectories.
 | Python that goes | `ledare/sim/session_cache.py`, `ledare/spec/stages.py` | the same, for the in-process sweep and its pools |
 
 All of the Rust read plots with the crate `raw_plot`, which
-[a decision](../internal/decisions/netlists_and_simulation.md) keeps out of the
-kernel's package so that an edit of the reader reruns no simulation.
+[a decision](../../internal/decisions/netlists_and_simulation.md) keeps out of
+the kernel's package so that an edit of the reader reruns no simulation.
 
-[The sweeps proposal](done/bazel_sweeps.md) deletes `stages.py`,
+[The sweeps proposal](bazel_sweeps.md) deletes `stages.py`,
 `ledare/signoff/local_pool.py` and what `stages.py` calls of `session_cache.py`
 at its step 4b, and keeps `kernel.py`, `sessions.py` and `decode.py` (its "Where
 the code stands", and its thread's account on 2026-12-03). Its step 2, sessions
@@ -194,7 +193,7 @@ What an activity's reading is computed from
 
 Bazel keys each check's report on its readings' bytes, so that an edit that
 leaves a check's readings the same reruns nothing of that check
-([the sign-off decisions](../internal/decisions/signoff.md)). The reports are
+([the sign-off decisions](../../internal/decisions/signoff.md)). The reports are
 Rust programs that decode the whole file (`ledare/signoff/readings.rs`). Python
 still reads and builds readings in process (`ledare/signoff/readings.py`,
 `pool_readings.py`, the fixtures' generators), and the fixtures' recordings
@@ -414,7 +413,7 @@ that the part of Arrow that Ledare depends on is small:
 - **The reader holds a file to the format's structure, not to the writer's
   bytes.** The list of what it refuses is `ledare/sim/waveforms/read.rs`'s, of
   which this is an outline; the reasons are the decision's
-  ([netlists and simulation](../internal/decisions/netlists_and_simulation.md),
+  ([netlists and simulation](../../internal/decisions/netlists_and_simulation.md),
   "A simulated series is an Arrow IPC file, ..."). As it opens a file, and
   before it returns, it checks, with words that say what is wrong:
 
@@ -583,8 +582,8 @@ ngspice's date nor its command, so nothing is left to normalize.
 
 Step 3 landed as the design above has it, with these things settled or changed
 on the way (#74). The decision entries of
-[netlists and simulation](../internal/decisions/netlists_and_simulation.md) are
-the account to rely on; this is their outline.
+[netlists and simulation](../../internal/decisions/netlists_and_simulation.md)
+are the account to rely on; this is their outline.
 
 - **The kernel's command line** is `--output=<directory>/session.binpb` and a
   `--plot=<directory>/<name>.arrow` for each plot. It is an internal interface
@@ -747,6 +746,116 @@ For the slice at the step it was simulated at, the readings hold no waveform,
 where the nine readings files would have been 187.7 GB (*calculated*). How large
 the waveforms on disk then are is the two pools' results, of which the hot
 carrier check's were not measured.
+
+### Readings, as landed
+
+Step 4 landed as the design above has it, with these things settled or changed
+on the way (#79). The decision entry of
+[sign-off](../../internal/decisions/signoff.md), "A check's readings name an
+activity's period in its result's own plot, ...", and `readings.proto`'s account
+of `Stored` are what to rely on; this is their outline.
+
+- **A `Stored` names its results directory by position** in the list of the
+  pool's results directories, which the readings action and the report are given
+  in one order: the stages' directories with the PDK's models, then those with
+  the models that deal mismatch; of the hot carrier check's channels, its pool
+  of channels'. A set of models more would add its directories after them. Then
+  the session's directory, a merged session's where the request is a member of
+  one, and the plot's file in it.
+- **A recipe names a plot's columns by position,** as the readings action found
+  them by their vectors' names: a series is a column, and a channel's current a
+  column signed at each row by its drain's column less its source's (`Signed`).
+  A report refuses a plot of fewer columns than a recipe names, of the series
+  that it reads.
+- **The rows' rule is a partition of the plot.** A `Stored` is written where the
+  plot's rows at or before the period's start are a prefix of the plot, the rows
+  after it a suffix, and every row between the two, if any, has a time that
+  isn't a number; any other period is a `Cycled`, as before. That is stricter
+  than the design's range to the plot's end by the plots in which a time that
+  isn't a number comes before a row at or before the start, of which this
+  repository has none. With it, the row that the first point is interpolated at
+  is the same however it is searched for, so a scan finds it, and the readings
+  action, the reports and the resolver share the scan and the interpolation
+  (`rows_of` and `first_point` in `ledare/signoff/plots.rs`).
+- **A report holds each plot to what the readings action saw of it,** before it
+  uses a period of it. A `Stored` holds the plot's shape (`StoredShape`): its
+  file's length, its points, its columns and the SHA-256 of its footer, which is
+  the file's schema and its batches' places. The report compares the shape and
+  finds the period's first row again, once for a plot and a start, and of each
+  series that it reads it computes the value at the start again and compares it
+  with the first point that the readings hold: the same bits, or both NaN. What
+  that gives is this and no more. Bazel gives a report the very results that its
+  readings were read of. The check refuses a plot whose shape, whose first row
+  after the start, or whose values at the start of a series that the report
+  reads differ from what the readings action saw, and one whose times no longer
+  qualify at that start; a plot that agrees in all of those and differs
+  elsewhere isn't detected, as at a later sample. A digest of the plot's values
+  wasn't chosen, as a report would then read every plot whole.
+- **The hot carrier report takes its pool of channels' results alone.** Its
+  readings of the electromigration check's pool hold DC states alone, so that
+  pool's directories would only add to its key.
+- **Python reads readings that a Rust program resolved,** in place of a recorder
+  that is given the results. `//ledare/signoff:resolved_readings`, run as an
+  action, writes a readings file with each `Stored` replaced by the `Cycled`
+  that it names and every other byte as it is, and holds each plot to its
+  readings as a report does. The fixtures' tests and recordings and the
+  framework tests' baselines read those files, which are the bytes that the
+  readings action wrote before this step; `shared_readings.holding` refuses a
+  `Stored` that wasn't resolved.
+- **The reports and the resolver decode readings by one policy,**
+  `signoff_readings::decode_options()`, which sets no budget of the elements'
+  memory, as protobuf's Python had none.
+- **What the two checks that held most hold now.** The electromigration check
+  reads a period's rows where it measures the period, and keeps what it reduces
+  the period to; while it reduces one that names its rows it holds series of
+  that period's length and none of another period's, a terminal's whole series
+  and what enters each region that it measures among them, and no more for more
+  periods. The hot carrier check reads a channel's rows a record batch at a time
+  and keeps its frontier's candidates. The readings action copies a period's
+  waveforms where it falls back to a `Cycled`, and nowhere else.
+- **`Plots` keeps every plot that it opens mapped,** with its metadata, its
+  shape and the first row of each start, and opens only the paths that the
+  readings name; it lists no directory.
+- **The reader gained calls** (`waveforms_read`): a column from a row on, one
+  value, several columns' values at a few rows, each batch that holds them
+  decoded once, and the file's length and footer.
+
+What it measured (*landed*):
+
+- **The readings.** The 2,376 readings files of this repository's blocks and
+  sweeps are 20.3 MB where they were 1,296 MB. They and the fixtures' 47 hold
+  8,373 `Stored`, 50,881 `same_as` and 15,183 DC states, and no `Cycled`. Every
+  one resolves to the bytes that it was before.
+
+- **What stayed the same.** All 3,416 reports and all 344 files of sign-off
+  tables' data are the same bytes as before. In an output base that held
+  nothing, built from the shared cache, none of 13,029 solver actions and 3,606
+  merges ran.
+
+- **What each allocates of waveforms,** counted by an allocator in a test of
+  each, as its peak beyond what it held before:
+
+  | Measured | One period or condition | Many | Held whole |
+  | -- | -- | -- | -- |
+  | The readings action, plots of 40,000 times | 64 KB | 108 KB at 25 | 6.1 MB, one plot's values |
+  | The electromigration check, 4,000 times a period | 5.06 MB | 5.63 MB at 24 | 5.60 MB, and 24.3 MB at 24 |
+  | The hot carrier frontier, 20,000 times a period | 167 KB | 293 KB at 24 | 640 KB, a period's channel |
+
+  What grows with the periods is each plot's metadata and what a check reduces a
+  period to, about 25 KB a period in the electromigration check's test and 5.5
+  KB in the frontier's.
+
+- **Resident memory,** which counts the pages that a report maps. The readings
+  action peaked at 12.0 MB over this repository's 282 pools. The hot carrier
+  report peaked at 152 MB, where the same report of readings held whole peaked
+  at 106 MB. The electromigration report peaked at about 2.3 GiB either way
+  ([What the steps' briefs carry](#what-the-steps-briefs-carry)).
+
+- **What holding a plot to its readings costs a report,** with the plot in the
+  page cache: the scan of the time column, once for a plot and a start, 1.8 ms
+  of 2,000,000 points and 0.06 ms of this repository's largest plot, of 25,076;
+  the footer's SHA-256, 0.28 ms of 4,096 columns and microseconds of a few; a
+  first point, 0.6 µs a series, and 13 µs of a plot 4,096 columns wide.
 
 ## The prototype
 
@@ -1054,9 +1163,12 @@ left to a step, the step's brief carries
    twice in the end ([Decision 6](#decisions-for-the-lead)). It was written on
    the sweeps proposal's step 2 and landed after that proposal had deleted the
    in-process sweep, `stages.py` and `local_pool.py`.
-4. **Readings name a result's rows.** `Stored`; the reports take the results and
-   read through the map. Reruns every pool's readings and the reports of the
-   checks that read activities; reruns no simulation.
+4. **Readings name a result's rows. Landed on 2026-12-03** (#79). `Stored`; the
+   reports take the results and read through the map
+   ([Readings, as landed](#readings-as-landed)). It reran every pool's readings,
+   the reports of every block's pools and, as their programs link what changed,
+   every sign-off plan, which wrote the same plans and requests; it reran no
+   simulation and no merge.
 
 ## What the steps' briefs carry
 
@@ -1111,6 +1223,19 @@ what a pool or a file gives:
   reach under two names, and succeeds as Bazel tries again. It was so before
   this step. Mending it means one artifact that both read, a change to the
   solver's rule, or a fix in Bazel.
+- **Of step 4.** The electromigration report's action states 1,024 MB and its
+  resident memory peaks at about 2.3 GiB on the buck stage on sky130A, with its
+  readings held whole as with them named: it is the meshing's, and was so before
+  this proposal. Raising what the action states is a change of its own, as the
+  rule that states it takes 512 or 1,024 MB today.
+- **Of step 4.** Wording and a test. The electromigration check's bound of one
+  period's waveforms is of the periods that name their rows; periods held whole,
+  a `Cycled`'s, are kept and integrated together as before, which the pull
+  request's account doesn't say apart. The comment on `StoredEntering::regions`
+  calls every buffer of the integration the period's length, where the steps'
+  have an entry for each interval. The boundary test's header doesn't say that a
+  NaN agrees with any NaN, and no test holds that a report accepts both of the
+  time columns that `readings.proto` names as ones that it can't tell apart.
 
 ## Acceptance
 
@@ -1149,17 +1274,17 @@ what a pool or a file gives:
 
 ## What it changes of the decisions
 
-- [Protobuf for Ledare's own data formats](../internal/decisions.md): a series
-  of numbers that a program reads a part of is an Arrow file, named `.arrow`,
-  which a protobuf names; why, and that nothing else is.
+- [Protobuf for Ledare's own data formats](../../internal/decisions.md): a
+  series of numbers that a program reads a part of is an Arrow file, named
+  `.arrow`, which a protobuf names; why, and that nothing else is.
 - In
-  [netlists and simulation](../internal/decisions/netlists_and_simulation.md):
+  [netlists and simulation](../../internal/decisions/netlists_and_simulation.md):
   "ngspice's raw plots are read ... never by the solver's kernel" (the kernel
   writes plots as Arrow files; the reader stays out of its package; `raw_plot`
   reads ngspice's own files for the tests); "A solver action runs the kernel
   alone, ..." (what the kernel links and writes); "Stale results are removed
   ..." (the results' layout).
-- In [sign-off](../internal/decisions/signoff.md): the readings' decisions (a
+- In [sign-off](../../internal/decisions/signoff.md): the readings' decisions (a
   pool stores one entry for the conditions that differ only in a passive corner
   that changes nothing; a check's key is its readings file and, from step 4, the
   results directories that its readings can name); the pool of channels' account
@@ -1299,8 +1424,12 @@ what a pool or a file gives:
   Whether it can write a plot as it simulates, within a session that a script
   drives, is not looked into.
 - **The memory that Bazel is told.** The solver and the readings actions state
-  512 MB whatever they read. Once both are bounded by a batch and not by a plot,
-  the stated figure can be a measured one.
+  512 MB whatever they read. The kernel and the readings action are bounded by a
+  batch now and not by a plot, so the readings action's figure can be a measured
+  one: it peaked at 12 MB over this repository's pools
+  ([Readings, as landed](#readings-as-landed)). The solver's action runs ngspice
+  too, whose memory is the item above. The electromigration report states less
+  than it takes ([What the steps' briefs carry](#what-the-steps-briefs-carry)).
 - **Wider groups.** Conditions that differ in more than a passive corner, where
   the hooks' output, the period, the placement, the read-back and every check's
   limits are shown to be the same.

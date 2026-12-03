@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The solver kernel: a session's instructions and models in, its
-//! directory of results out (proposals/arrow_waveforms.md, "Results"). Every
+//! directory of results out (proposals/done/arrow_waveforms.md, "Results"). Every
 //! solver action runs it alone (ledare/spec/simulation.bzl), so its binary
 //! and its runfiles are in every solver action's key, and a change to a
 //! byte of it reruns every simulation of every block

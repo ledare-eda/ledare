@@ -13,7 +13,7 @@ and the exit status that says which failure it was. A stand-in for ngspice
 writes each case's plots and log. The messages are what the Python kernel
 said for these cases: the commit that added the Rust kernel ran this test on
 both, comparing them; the plots were the Python kernel's bytes until the
-kernel came to write Arrow files (proposals/arrow_waveforms.md, step 3),
+kernel came to write Arrow files (proposals/done/arrow_waveforms.md, step 3),
 whose values this holds to ngspice's. Beside them, what the Python kernel
 had none of: a text output, the session's directory as `.` in the deck, the
 refusal of a session whose ngspice printed an error, and the files that its
