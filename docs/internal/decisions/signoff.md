@@ -2858,7 +2858,15 @@ all 2,835. Its checks of the form and of ground take time: it solved them in
 0.54 of SciPy's time under the same load (44 s against 81 s, 0.57 s against 0.69
 s for the largest), against 0.28 for faer alone. SciPy itself gives other bits
 for 662 of the systems when their right-hand sides are solved one at a time
-rather than together, as the checks solve them.
+rather than together, as the checks solve them. `Factored::workspace` and
+`Factored::solve_one_with` expose a reusable single-column scratch buffer so
+callers with many terminals can solve one right-hand side at a time without
+allocating a dense `rows × columns` buffer or reallocating scratch per column,
+bit-for-bit identical to `Factored::solve`. `em_network::solve::factor`
+assembles the lower-triangle CSC matrix with flat arrays and a two-pass counting
+sort by lower column (preserving edge order under per-column stable sort)
+instead of a `Vec<BTreeMap<usize, f64>>`, keeping the exact bits and error
+precedence while avoiding per-node heap allocations.
 
 **The tolerance that a port starts from:** a figure from a sparse solve is held
 within 1e-7 of its group's reference, or no farther from the exact figure than
@@ -3416,17 +3424,23 @@ target declares, at any depth, drew at their targets' parameters, the cells that
 its own layout action placed (layout_library.md, "A placed block's cell is the
 one that its own layout drew, ..."), from the children in its LedareBlockInfo
 (`_tested_cells` in ledare.bzl); it reads those whose module is placed in the
-cell, drawing no block, and compares cells by their fingerprints. It decides
-whose a shortfall is one level down only: it finds the cells that blocks' own
-tests check at any depth only for the next entry's check, that a cell of another
-block's code is one of them. So a child's tested cell placed inside a cell of
-the parent's own code, as inside a unit cell that places a block, has its
-shortfalls charged to the parent, as the cell one level down is no test's;
-comparing with the nearest cell further down that is a test's stays rejected,
-below. A test places a block of two transistors drawn side by side twice, as the
-cell its own test checks, with an `m4` wire over one member of the first: that
-group falls short of the same metal and of no unrelated conductors in the
-parent, and both fall short of four rules by themselves, which are their
+cell, drawing no block, and compares cells by their fingerprints. Where a tested
+child cell is placed repeatedly in a parent (as an array's leaves),
+`matching_check::report` reads each unique tested child cell index once—in the
+deterministic order of its first instance name, dropping the reading after the
+last checked group across all its placements—and caches each failing rule's
+`alone` measurement by `(child_cell, relative_path, members, related)` so later
+instances reuse it instead of re-reading or re-solving the child's rules. It
+decides whose a shortfall is one level down only: it finds the cells that
+blocks' own tests check at any depth only for the next entry's check, that a
+cell of another block's code is one of them. So a child's tested cell placed
+inside a cell of the parent's own code, as inside a unit cell that places a
+block, has its shortfalls charged to the parent, as the cell one level down is
+no test's; comparing with the nearest cell further down that is a test's stays
+rejected, below. A test places a block of two transistors drawn side by side
+twice, as the cell its own test checks, with an `m4` wire over one member of the
+first: that group falls short of the same metal and of no unrelated conductors
+in the parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already crosses
 makes both metal rules the parent's; and placed as another cell, of the parent's
 own code, every shortfall is the parent's. `ledare/tests/known_failure_test`'s
@@ -3762,8 +3776,20 @@ places, the first is named, ..."):
   the rule, and a cell whose nets the electromigration check can't read, as a
   MIM's top plate over no bottom plate, has the report say why rather than
   measure. It builds them with the electromigration check's crate `em_network`
-  (matching_measures' wiring.rs), apart from what that check simulates, so that
-  the matching check holds no simulator. The electromigration check's planner
+  (`em_network::networks_without_sections`, skipping electromigration
+  cross-sections while keeping all graph, contact and pin fields bit-for-bit
+  identical), apart from what that check simulates, so that the matching check
+  holds no simulator. To bound memory and runtime on large multi-group nets
+  (such as a capacitor array's shared top-plate bus),
+  `matching_measures::wiring` collapses dead-end single-entry regions
+  unconditionally (regions disjoint from the grounded nodes and from every other
+  contact region, entered by at most one inlet, attached to the rest of the net
+  through at most one boundary vertex, and internally connected by finite
+  positive conductances, where KCL forces zero current whenever unexcited),
+  caches at most one sparse factorization per net keyed by
+  `(grounded, extra_whole)`, and solves one terminal column at a time with a
+  single reusable `rhs` and workspace rather than allocating a
+  `rows × terminals` potential matrix. The electromigration check's planner
   links no network crate (`plan_crates_test`), so that an edit of the network
   reruns no plan.
 

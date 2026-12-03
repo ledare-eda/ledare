@@ -821,3 +821,42 @@ fn only_a_grounded_laplacian_is_factored_again() {
     );
     assert_eq!(found.err(), Some(Error::Singular));
 }
+
+#[test]
+fn solving_one_column_with_a_reused_workspace_matches_batch_solve_bit_for_bit() {
+    let f = factored(400, &mesh(20, 7));
+    let n = f.n();
+    let columns = 8;
+    let mut batch = vec![0.0; n * columns];
+    for c in 0..columns {
+        batch[c * n + (c * 37) % n] = 1.0;
+    }
+    let mut expected = batch.clone();
+    f.solve(&mut expected, columns).unwrap();
+
+    let mut workspace = f.workspace(1).unwrap();
+    let mut col = vec![0.0; n];
+    for c in 0..columns {
+        col.copy_from_slice(&batch[c * n..(c + 1) * n]);
+        f.solve_one_with(&mut col, &mut workspace).unwrap();
+        let want = &expected[c * n..(c + 1) * n];
+        assert_eq!(
+            col.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            want.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            "column {c}"
+        );
+    }
+
+    // Wrong workspace dimensions are refused as Shape.
+    let mut wrong_cols = f.workspace(2).unwrap();
+    assert!(matches!(
+        f.solve_one_with(&mut col, &mut wrong_cols),
+        Err(Error::Shape(_))
+    ));
+    let small = factored(3, &[(0, 1, 1.0), (1, 2, 1.0)]);
+    let mut wrong_n = small.workspace(1).unwrap();
+    assert!(matches!(
+        f.solve_one_with(&mut col, &mut wrong_n),
+        Err(Error::Shape(_))
+    ));
+}

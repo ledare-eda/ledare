@@ -8,30 +8,28 @@
 //! within the tolerance that the step's MR states (Decided 8), as a
 //! factorization's rounding moves them.
 
-use std::collections::BTreeMap;
+pub use sparse::{Error, Factored, Workspace};
 
-pub use sparse::{Error, Factored};
+struct Assembled {
+    size: usize,
+    node_of: Vec<usize>,
+    col_ptr: Vec<usize>,
+    row_idx: Vec<usize>,
+    values: Vec<f64>,
+    ground: Vec<usize>,
+}
 
-/// The factored conductance matrix of the unknowns of the piece
-/// `component` of a network of `nodes` nodes, whose edges run from `a` to
-/// `b` at `conductances`, with the nodes of `grounded` held at 0 V: the
-/// piece's other nodes, in the order of the network's, each a row; every
-/// edge with an end in the piece, its conductance on the diagonal of each
-/// unknown end and off it between two. None where no node is unknown.
-/// Refuses, as `Error`s: a node outside the network and arrays of other
-/// lengths (`Shape`); a NaN conductance of the piece's, naming its edge
-/// (`NotFinite`); a piece that no edge of a conductance joins to a node at
-/// 0 V, naming a node of it (`Ungrounded`, by the network's node, not the
-/// matrix's row), as SciPy's LU met its singular matrix; and a network too
-/// large to hold (`OutOfMemory`).
-pub fn factor(
+/// Assembles the lower-triangle conductance matrix of `component`'s unknowns
+/// in compressed sparse columns using flat linear arrays and counting sort,
+/// preserving exact edge summation order for parallel conductances.
+fn assemble(
     nodes: usize,
     a: &[i64],
     b: &[i64],
     component: &[usize],
     grounded: &[usize],
     conductances: &[f64],
-) -> Result<Option<Factored>, Error> {
+) -> Result<Option<Assembled>, Error> {
     if a.len() != b.len() || a.len() != conductances.len() {
         return Err(Error::Shape(format!(
             "{} edges from, {} to and {} conductances",
@@ -55,28 +53,35 @@ pub fn factor(
         }
         unknown[node] = false;
     }
+    let size = unknown.iter().filter(|&&u| u).count();
+    if size == 0 {
+        return Ok(None);
+    }
     let mut index = filled(nodes, usize::MAX)?;
     // Each row's node, the inverse of `index`.
     let mut node_of = Vec::new();
-    for node in 0..nodes {
-        if unknown[node] {
+    node_of
+        .try_reserve_exact(size)
+        .map_err(|_| Error::OutOfMemory)?;
+    for (node, &is_unknown) in unknown.iter().enumerate() {
+        if is_unknown {
             index[node] = node_of.len();
             node_of.push(node);
         }
     }
-    let size = node_of.len();
-    if size == 0 {
-        return Ok(None);
-    }
+    drop(unknown);
     let end = |node: i64| -> Result<usize, Error> {
         usize::try_from(node)
             .ok()
             .filter(|&n| n < nodes)
             .ok_or_else(|| Error::Shape(format!("node {node} of {nodes}")))
     };
-    // Each column's entries on and below the diagonal, by row.
-    let mut columns: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); size];
-    let mut touching = vec![false; size];
+    // Pass 1: validate edges in order, accumulate diagonals and ground
+    // touches, and count off-diagonal entries per lower column.
+    let mut diag = filled(size, 0.0f64)?;
+    let mut has_diag = filled(size, false)?;
+    let mut touching = filled(size, false)?;
+    let mut counts = filled(size + 1, 0usize)?;
     for e in 0..a.len() {
         let (from, to) = (end(a[e])?, end(b[e])?);
         // An edge from a node to itself adds its conductance to the
@@ -92,39 +97,160 @@ pub fn factor(
             )));
         }
         let (i, j) = (index[from], index[to]);
-        let (i, j) = (
-            (i != usize::MAX).then_some(i),
-            (j != usize::MAX).then_some(j),
-        );
-        if let Some(i) = i {
-            *columns[i].entry(i).or_insert(0.0) += g;
+        if i != usize::MAX {
+            diag[i] += g;
+            has_diag[i] = true;
         }
-        if let Some(j) = j {
-            *columns[j].entry(j).or_insert(0.0) += g;
+        if j != usize::MAX {
+            diag[j] += g;
+            has_diag[j] = true;
         }
-        match (i, j) {
-            (Some(i), Some(j)) => {
-                let (low, high) = (i.min(j), i.max(j));
-                *columns[low].entry(high).or_insert(0.0) -= g;
+        match (i != usize::MAX, j != usize::MAX) {
+            (true, true) => {
+                let low = i.min(j);
+                counts[low + 1] += 1;
             }
             // An unknown joined to a node held at 0 V, by an edge that
             // conducts: one of 0 S joins nothing.
-            (Some(k), None) | (None, Some(k)) => touching[k] |= g != 0.0,
-            (None, None) => {}
+            (true, false) => touching[i] |= g != 0.0,
+            (false, true) => touching[j] |= g != 0.0,
+            (false, false) => {}
         }
     }
-    let mut col_ptr = Vec::with_capacity(size + 1);
+    for col in 0..size {
+        counts[col + 1] += counts[col];
+    }
+    let total_off = counts[size];
+    // Pass 2: scatter off-diagonal entries by `low` column in edge order so
+    // per-column stable sort preserves the summation order of parallel edges.
+    let mut next = Vec::new();
+    next.try_reserve_exact(size)
+        .map_err(|_| Error::OutOfMemory)?;
+    next.extend_from_slice(&counts[..size]);
+    let mut off_diag = filled(total_off, (0usize, 0.0f64))?;
+    for e in 0..a.len() {
+        let (from, to) = (a[e] as usize, b[e] as usize);
+        if !within[from] || from == to {
+            continue;
+        }
+        let (i, j) = (index[from], index[to]);
+        if i != usize::MAX && j != usize::MAX {
+            let (low, high) = (i.min(j), i.max(j));
+            off_diag[next[low]] = (high, conductances[e]);
+            next[low] += 1;
+        }
+    }
+    drop(within);
+    drop(index);
+    // Stably sort each column by `high` and sum parallel entries in place.
+    let mut nnz = 0usize;
+    for col in 0..size {
+        if has_diag[col] {
+            nnz += 1;
+        }
+        let start = counts[col];
+        let finish = counts[col + 1];
+        if start == finish {
+            next[col] = start;
+            continue;
+        }
+        let slice = &mut off_diag[start..finish];
+        slice.sort_by_key(|&(high, _)| high);
+        let mut write = 0usize;
+        let mut read = 0usize;
+        while read < slice.len() {
+            let row = slice[read].0;
+            let mut sum = 0.0;
+            while read < slice.len() && slice[read].0 == row {
+                sum -= slice[read].1;
+                read += 1;
+            }
+            slice[write] = (row, sum);
+            write += 1;
+        }
+        next[col] = start + write;
+        nnz += write;
+    }
+    let mut col_ptr = Vec::new();
+    col_ptr
+        .try_reserve_exact(size + 1)
+        .map_err(|_| Error::OutOfMemory)?;
     let mut row_idx = Vec::new();
+    row_idx
+        .try_reserve_exact(nnz)
+        .map_err(|_| Error::OutOfMemory)?;
     let mut values = Vec::new();
+    values
+        .try_reserve_exact(nnz)
+        .map_err(|_| Error::OutOfMemory)?;
     col_ptr.push(0);
-    for column in columns {
-        for (row, value) in column {
+    for col in 0..size {
+        if has_diag[col] {
+            row_idx.push(col);
+            values.push(diag[col]);
+        }
+        for &(row, value) in &off_diag[counts[col]..next[col]] {
             row_idx.push(row);
             values.push(value);
         }
         col_ptr.push(row_idx.len());
     }
-    let ground: Vec<usize> = (0..size).filter(|&k| touching[k]).collect();
+    drop(diag);
+    drop(has_diag);
+    drop(counts);
+    drop(next);
+    drop(off_diag);
+    let ground_len = touching.iter().filter(|&&t| t).count();
+    let mut ground = Vec::new();
+    ground
+        .try_reserve_exact(ground_len)
+        .map_err(|_| Error::OutOfMemory)?;
+    for (k, &t) in touching.iter().enumerate() {
+        if t {
+            ground.push(k);
+        }
+    }
+    Ok(Some(Assembled {
+        size,
+        node_of,
+        col_ptr,
+        row_idx,
+        values,
+        ground,
+    }))
+}
+
+/// The factored conductance matrix of the unknowns of the piece
+/// `component` of a network of `nodes` nodes, whose edges run from `a` to
+/// `b` at `conductances`, with the nodes of `grounded` held at 0 V: the
+/// piece's other nodes, in the order of the network's, each a row; every
+/// edge with an end in the piece, its conductance on the diagonal of each
+/// unknown end and off it between two. None where no node is unknown.
+/// Refuses, as `Error`s: a node outside the network and arrays of other
+/// lengths (`Shape`); a NaN conductance of the piece's, naming its edge
+/// (`NotFinite`); a piece that no edge of a conductance joins to a node at
+/// 0 V, naming a node of it (`Ungrounded`, by the network's node, not the
+/// matrix's row), as SciPy's LU met its singular matrix; and a network too
+/// large to hold (`OutOfMemory`).
+pub fn factor(
+    nodes: usize,
+    a: &[i64],
+    b: &[i64],
+    component: &[usize],
+    grounded: &[usize],
+    conductances: &[f64],
+) -> Result<Option<Factored>, Error> {
+    let Some(Assembled {
+        size,
+        node_of,
+        col_ptr,
+        row_idx,
+        values,
+        ground,
+    }) = assemble(nodes, a, b, component, grounded, conductances)?
+    else {
+        return Ok(None);
+    };
     Factored::new(size, &col_ptr, &row_idx, &values, &ground)
         .map(Some)
         .map_err(|error| match error {
@@ -463,5 +589,221 @@ mod tests {
             .expect("spawned")
             .join()
             .expect("joined");
+    }
+
+    /// Reference `BTreeMap` CSC assembly for bit-for-bit equivalence checks.
+    fn reference_assemble(
+        nodes: usize,
+        a: &[i64],
+        b: &[i64],
+        component: &[usize],
+        grounded: &[usize],
+        conductances: &[f64],
+    ) -> Result<Option<Assembled>, Error> {
+        use std::collections::BTreeMap;
+        if a.len() != b.len() || a.len() != conductances.len() {
+            return Err(Error::Shape(format!(
+                "{} edges from, {} to and {} conductances",
+                a.len(),
+                b.len(),
+                conductances.len()
+            )));
+        }
+        let mut within = filled(nodes, false)?;
+        for &node in component {
+            if node >= nodes {
+                return Err(Error::Shape(format!("node {node} of {nodes}")));
+            }
+            within[node] = true;
+        }
+        let mut unknown = within.clone();
+        for &node in grounded {
+            if node >= nodes {
+                return Err(Error::Shape(format!("node {node} of {nodes}")));
+            }
+            unknown[node] = false;
+        }
+        let mut index = filled(nodes, usize::MAX)?;
+        let mut node_of = Vec::new();
+        for node in 0..nodes {
+            if unknown[node] {
+                index[node] = node_of.len();
+                node_of.push(node);
+            }
+        }
+        let size = node_of.len();
+        if size == 0 {
+            return Ok(None);
+        }
+        let end = |node: i64| -> Result<usize, Error> {
+            usize::try_from(node)
+                .ok()
+                .filter(|&n| n < nodes)
+                .ok_or_else(|| Error::Shape(format!("node {node} of {nodes}")))
+        };
+        let mut columns: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); size];
+        let mut touching = vec![false; size];
+        for e in 0..a.len() {
+            let (from, to) = (end(a[e])?, end(b[e])?);
+            if !within[from] || from == to {
+                continue;
+            }
+            let g = conductances[e];
+            if g.is_nan() {
+                return Err(Error::NotFinite(format!(
+                    "edge {e}'s conductance, from node {from} to node {to}, is {g}"
+                )));
+            }
+            let (i, j) = (index[from], index[to]);
+            let (i, j) = (
+                (i != usize::MAX).then_some(i),
+                (j != usize::MAX).then_some(j),
+            );
+            if let Some(i) = i {
+                *columns[i].entry(i).or_insert(0.0) += g;
+            }
+            if let Some(j) = j {
+                *columns[j].entry(j).or_insert(0.0) += g;
+            }
+            match (i, j) {
+                (Some(i), Some(j)) => {
+                    let (low, high) = (i.min(j), i.max(j));
+                    *columns[low].entry(high).or_insert(0.0) -= g;
+                }
+                (Some(k), None) | (None, Some(k)) => touching[k] |= g != 0.0,
+                (None, None) => {}
+            }
+        }
+        let mut col_ptr = Vec::with_capacity(size + 1);
+        let mut row_idx = Vec::new();
+        let mut values = Vec::new();
+        col_ptr.push(0);
+        for column in columns {
+            for (row, value) in column {
+                row_idx.push(row);
+                values.push(value);
+            }
+            col_ptr.push(row_idx.len());
+        }
+        let ground: Vec<usize> = (0..size).filter(|&k| touching[k]).collect();
+        Ok(Some(Assembled {
+            size,
+            node_of,
+            col_ptr,
+            row_idx,
+            values,
+            ground,
+        }))
+    }
+
+    /// Flat linear CSC assembly matches the `BTreeMap` assembly bit for bit
+    /// across parallel edges with non-associative floats, self-loops, 0 S
+    /// edges, isolated unknowns, and error precedence.
+    #[test]
+    fn flat_csc_assembly_matches_btree_reference_bit_for_bit() {
+        // Explicit edge-order sensitivity: 1.0 + 1e-16 + 1e-16 != (1e-16 + 1e-16) + 1.0.
+        let a = [0, 1, 2, 1, 2, 1, 3, 2, 5];
+        let b = [1, 2, 1, 2, 1, 1, 2, 3, 2];
+        let g = [1.0, 1.0, 1e-16, 1e-16, 0.0, 99.0, 0.0, 0.25, f64::NAN];
+        let piece = [0, 1, 2, 3, 4]; // node 4 is isolated; node 5 is outside `within`
+        let grounded = [0];
+        let got = assemble(6, &a, &b, &piece, &grounded, &g)
+            .expect("assembled")
+            .expect("unknowns");
+        let want = reference_assemble(6, &a, &b, &piece, &grounded, &g)
+            .expect("ref assembled")
+            .expect("ref unknowns");
+        assert_eq!(got.size, want.size);
+        assert_eq!(got.node_of, want.node_of);
+        assert_eq!(got.col_ptr, want.col_ptr);
+        assert_eq!(got.row_idx, want.row_idx);
+        assert_eq!(
+            got.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            want.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+        );
+        assert_eq!(got.ground, want.ground);
+
+        // Error precedence: NaN on edge 0 beats out-of-range node on edge 1;
+        // out-of-range node on edge 0 beats NaN on edge 1.
+        assert_eq!(
+            assemble(3, &[0, 9], &[1, 2], &[0, 1, 2], &[0], &[f64::NAN, 1.0]).err(),
+            reference_assemble(3, &[0, 9], &[1, 2], &[0, 1, 2], &[0], &[f64::NAN, 1.0]).err()
+        );
+        assert_eq!(
+            assemble(3, &[9, 0], &[1, 1], &[0, 1, 2], &[0], &[1.0, f64::NAN]).err(),
+            reference_assemble(3, &[9, 0], &[1, 1], &[0, 1, 2], &[0], &[1.0, f64::NAN]).err()
+        );
+
+        // Randomized graphs with parallel edges, reversed directions, loops, and 0 S edges.
+        let mut random = Lcg(42);
+        for _ in 0..150 {
+            let nodes = 2 + (random.next() % 25) as usize;
+            let piece: Vec<usize> = (0..nodes - 1).collect();
+            let mut ra = Vec::new();
+            let mut rb = Vec::new();
+            let mut rg = Vec::new();
+            for _ in 0..(10 + random.next() % 80) {
+                let x = (random.next() as usize % nodes) as i64;
+                let y = (random.next() as usize % nodes) as i64;
+                let gv = match random.next() % 6 {
+                    0 => 0.0,
+                    1 => 1e-15 * (1 + random.next() % 9) as f64,
+                    _ => (1 + random.next() % 1000) as f64 / 3.0,
+                };
+                ra.push(x);
+                rb.push(y);
+                rg.push(gv);
+            }
+            let ground_nodes = [random.next() as usize % (nodes - 1)];
+            let got = assemble(nodes, &ra, &rb, &piece, &ground_nodes, &rg).expect("assembled");
+            let want = reference_assemble(nodes, &ra, &rb, &piece, &ground_nodes, &rg)
+                .expect("ref assembled");
+            match (got, want) {
+                (None, None) => assert_eq!(nodes, 2),
+                (Some(got), Some(want)) => {
+                    assert_eq!(got.size, want.size);
+                    assert_eq!(got.node_of, want.node_of);
+                    assert_eq!(got.col_ptr, want.col_ptr);
+                    assert_eq!(got.row_idx, want.row_idx);
+                    assert_eq!(
+                        got.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                        want.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+                    );
+                    assert_eq!(got.ground, want.ground);
+                }
+                (got, want) => panic!(
+                    "mismatch: got_some={} want_some={}",
+                    got.is_some(),
+                    want.is_some()
+                ),
+            }
+        }
+    }
+
+    /// Large-graph smoke test with parallel edges across 100,000 nodes.
+    #[test]
+    fn large_graph_with_parallel_edges_factors_and_solves() {
+        let nodes = 100_000;
+        let mut a = Vec::with_capacity(2 * (nodes - 1));
+        let mut b = Vec::with_capacity(2 * (nodes - 1));
+        let mut g = Vec::with_capacity(2 * (nodes - 1));
+        for k in 0..nodes - 1 {
+            a.push(k as i64);
+            b.push((k + 1) as i64);
+            g.push(0.25);
+            // Reverse parallel edge -> combined conductance 1.0 S per step.
+            a.push((k + 1) as i64);
+            b.push(k as i64);
+            g.push(0.75);
+        }
+        let piece: Vec<usize> = (0..nodes).collect();
+        let factored = factor(nodes, &a, &b, &piece, &[0], &g)
+            .expect("factored")
+            .expect("unknowns");
+        let mut rhs = vec![0.0; nodes - 1];
+        rhs[nodes - 2] = 1.0;
+        factored.solve_one(&mut rhs).expect("solved");
+        let expected = (nodes - 1) as f64;
+        assert!((rhs[nodes - 2] - expected).abs() <= 1e-6 * expected);
     }
 }

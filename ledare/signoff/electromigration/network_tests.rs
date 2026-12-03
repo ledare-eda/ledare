@@ -414,6 +414,7 @@ fn cut_cells(shapes: Vec<Shape>) -> Vec<HashMap<String, Vec<[f64; 4]>>> {
         MESH_ASPECT,
         Vec::new(),
         &mut MOST_CELLS.clone(),
+        true,
     )
     .expect("a builder");
     builder.cuts().expect("its cuts");
@@ -693,6 +694,7 @@ fn a_cut_on_no_layer_raises_the_python_s_assertion() {
         MESH_ASPECT,
         Vec::new(),
         &mut MOST_CELLS.clone(),
+        true,
     )
     .expect("a builder");
     assert_eq!(
@@ -786,4 +788,110 @@ fn the_size_s_errors_come_before_a_negative_aspect_s() {
         meshed(&piece, 1e12, -1.0, &[], MOST_CELLS),
         Err(Raised::Value(words)) if words.contains("aspect")
     ));
+}
+
+/// `networks_without_sections` and `meshed_with_sections(..., false)` leave
+/// cross-sections empty while matching `networks` / `meshed` bit for bit on
+/// every other field (nodes, edges, cuts, layers, face factors, pins,
+/// contacts, and shapes), and preserving narrow-corner errors.
+#[test]
+fn networks_without_sections_matches_full_networks_bit_for_bit() {
+    let rects = [
+        rect(0, 0, 2000, 400),
+        rect(1600, 0, 2000, 1400),
+        rect(600, 300, 1200, 900),
+    ];
+    let cuts = [rect(100, 100, 200, 200), rect(1700, 1100, 1800, 1200)];
+    let full_mesh = meshed(&rects, 250.0, 3.0, &cuts, MOST_CELLS).expect("full mesh");
+    let no_sec_mesh =
+        mesh::meshed_with_sections(&rects, 250.0, 3.0, &cuts, MOST_CELLS, false).expect("mesh");
+    assert!(!full_mesh.sections.is_empty());
+    assert!(no_sec_mesh.sections.is_empty());
+    assert_eq!(no_sec_mesh.xs, full_mesh.xs);
+    assert_eq!(no_sec_mesh.ys, full_mesh.ys);
+    assert_eq!(no_sec_mesh.blocks, full_mesh.blocks);
+    assert_eq!(no_sec_mesh.cells, full_mesh.cells);
+    assert_eq!(no_sec_mesh.a, full_mesh.a);
+    assert_eq!(no_sec_mesh.b, full_mesh.b);
+    assert_eq!(
+        no_sec_mesh
+            .factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        full_mesh
+            .factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
+    let test_cell = Cell {
+        shapes: vec![
+            shape("diff", rect(0, 0, 600, 400), "a"),
+            shape("nplus", rect(-100, -100, 700, 500), ""),
+            shape("contact", rect(100, 100, 200, 200), "a"),
+            shape("m1", rect(0, 0, 1500, 400), "a"),
+            shape("m1", rect(1200, 0, 1500, 1200), "a"),
+            shape("via", rect(1250, 950, 1350, 1050), "a"),
+            shape("m2", rect(1000, 800, 2400, 1200), "a"),
+        ],
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m2".into(),
+            rect: rect(2200, 800, 2400, 1200),
+        }],
+        faces: vec![Face {
+            key: 77,
+            plate: 6,
+            layer: "m2".into(),
+            rect: rect(1100, 850, 1900, 1150),
+        }],
+    };
+    let r = rules();
+    let full = networks(&test_cell, &r, MESH_SIZE, MESH_ASPECT, None).expect("full");
+    let no_sec =
+        networks_without_sections(&test_cell, &r, MESH_SIZE, MESH_ASPECT, None).expect("no_sec");
+    assert_eq!(full.len(), 1);
+    assert_eq!(no_sec.len(), 1);
+    assert!(!full[0].sections.is_empty());
+    assert!(!full[0].rows.is_empty());
+    assert!(!full[0].columns.is_empty());
+    assert!(no_sec[0].sections.is_empty());
+    assert!(no_sec[0].rows.is_empty());
+    assert!(no_sec[0].columns.is_empty());
+
+    let mut stripped = full[0].clone();
+    stripped.sections.clear();
+    stripped.rows.clear();
+    stripped.columns.clear();
+    assert_eq!(no_sec[0], stripped);
+    assert_eq!(
+        no_sec[0]
+            .face_factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        full[0]
+            .face_factor
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
+    // Narrow-corner errors are still raised without sections.
+    let narrow = networks_without_sections(
+        &cell(
+            vec![
+                shape("m1", rect(0, 0, 1000, 1000), "a"),
+                shape("m1", rect(990, 990, 2000, 2000), "a"),
+            ],
+            Vec::new(),
+        ),
+        &r,
+        MESH_SIZE,
+        MESH_ASPECT,
+        None,
+    );
+    assert!(matches!(narrow, Err(Raised::Electromigration(_))));
 }
