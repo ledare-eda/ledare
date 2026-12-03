@@ -615,6 +615,8 @@ fn run_list(
     // Of a pairing listing, each pool's stages' results' targets too,
     // `<pool>_results_<stage>`, whose outputs are the solver target's
     // results of the stage, in the configuration of the stage's round.
+    // Discovered from the selected pools' dependencies, then kept only
+    // where owned by a pool in `pool_kinds`.
     let mut built = targets.clone();
     if pairing {
         let found = query(&stage_results_query_expression(patterns), "--output=label")?;

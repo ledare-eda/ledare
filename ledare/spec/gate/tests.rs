@@ -32,7 +32,7 @@ use crate::{
     normalize_request_arg_path, parse_build_events, parse_build_events_pairing,
     parse_execution_log, parse_listing, parse_query_label_kind, plan_without_identity_sha256,
     pool_output_prefix, query_expression, sha256_hex, stage_request_names,
-    unmerge_and_authenticate_combined_mismatch, validate_listing,
+    stage_results_query_expression, unmerge_and_authenticate_combined_mismatch, validate_listing,
 };
 
 struct TestDir(PathBuf);
@@ -2141,6 +2141,21 @@ fn sim_action(request_path: &str, target_label: &str, cache_hit: bool) -> Simula
         request_path: request_path.to_string(),
         target_label: target_label.to_string(),
         cache_hit,
+        ..Default::default()
+    }
+}
+
+fn sim_action_with_digest(
+    request_path: &str,
+    target_label: &str,
+    cache_hit: bool,
+    spawn_digest: &str,
+) -> SimulateAction {
+    SimulateAction {
+        request_path: request_path.to_string(),
+        target_label: target_label.to_string(),
+        cache_hit,
+        spawn_digest: spawn_digest.to_string(),
         ..Default::default()
     }
 }
@@ -4628,5 +4643,460 @@ fn pairing_accepts_valid_digest_driven_reorder_in_mixed_combined_slice() {
     assert!(
         !cmp_mut.passed(),
         "mutated ineligible group in mixed slice must fail pairing"
+    );
+}
+
+#[test]
+fn stage_results_query_expression_uses_pool_deps_for_single_pool_label() {
+    let single_pool = strings(&["//blocks/ota:ota_sky130A_simulations"]);
+    let expected_pools = query_expression(&single_pool);
+    assert_eq!(
+        stage_results_query_expression(&single_pool),
+        format!(r#"kind("^_stage_results rule$", deps({expected_pools}))"#)
+    );
+
+    let default_pools = query_expression(&[]);
+    assert_eq!(
+        stage_results_query_expression(&[]),
+        format!(r#"kind("^_stage_results rule$", deps({default_pools}))"#)
+    );
+}
+
+#[test]
+fn cli_pairing_scoped_to_one_pool_label_discovers_stage_results() {
+    let dir = TestDir::new("cli-pairing-single-pool");
+    let workspace = dir.path().join("ws");
+    let workdir = dir.path().join("cwd");
+    let out_root = dir.path().join("bazel-bin");
+    fs::create_dir_all(&workspace).unwrap();
+    fs::create_dir_all(&workdir).unwrap();
+
+    let (req0, d0) = make_normal_request("1.8");
+    let (req1, d1) = make_normal_request("2.5");
+    let pool_dir = out_root.join("blocks/ota/ota_simulations");
+    let req0_bytes = req0.encode_to_vec();
+    let req1_bytes = req1.encode_to_vec();
+    write_bytes(
+        &pool_dir.join(format!("requests_0/{d0}.binpb")),
+        &req0_bytes,
+    );
+    write_bytes(
+        &pool_dir.join(format!("requests_1/{d1}.binpb")),
+        &req1_bytes,
+    );
+
+    let plan0 = Preparation {
+        identity: "id-ota-2stage".to_string(),
+        invocations: vec![PreparedInvocation {
+            id: "nom/0/op/0".to_string(),
+            complete: false,
+            sessions: vec![PreparedSession {
+                digest: d0.clone(),
+                seed: 0,
+                commands: vec!["op".to_string()],
+                plot_prefixes: vec!["operating point".to_string()],
+                ..Default::default()
+            }],
+            stages: 1,
+            ..Default::default()
+        }],
+        seen_requests: vec![d0.clone()],
+        ..Default::default()
+    };
+    let mut plan1 = plan0.clone();
+    plan1.invocations[0].complete = true;
+    plan1.invocations[0].stages = 2;
+    plan1.invocations[0].sessions.push(PreparedSession {
+        digest: d1.clone(),
+        seed: 0,
+        commands: vec!["op".to_string()],
+        plot_prefixes: vec!["operating point".to_string()],
+        ..Default::default()
+    });
+    plan1.seen_requests.push(d1.clone());
+    plan1.seen_requests.sort();
+
+    let p0_bytes = plan0.encode_to_vec();
+    let p1_bytes = plan1.encode_to_vec();
+    write_bytes(&pool_dir.join("stage_0.binpb"), &p0_bytes);
+    write_bytes(&pool_dir.join("stage_1.binpb"), &p1_bytes);
+    write_bytes(&pool_dir.join("stage_2.binpb"), &p1_bytes);
+
+    let p0_sha = sha256_hex(&p0_bytes);
+    let p1_sha = sha256_hex(&p1_bytes);
+    let r0_sha = sha256_hex(&req0_bytes);
+    let r1_sha = sha256_hex(&req1_bytes);
+
+    let targets_capture = dir.path().join("captured_targets.txt");
+    let fake_bazel = dir.path().join("fake_bazel_single.sh");
+    let script = format!(
+        r#"#!/bin/sh
+set -eu
+cmd="$1"
+shift
+if [ "$cmd" = "query" ]; then
+  case "$*" in
+    *_stage_results*)
+      # Must discover stage results through deps(...) of the selected pool, not
+      # by filtering the raw single-pool target pattern.
+      case "$*" in
+        *"deps("*"//blocks/ota:ota_simulations"*) ;;
+        *) echo "stage query missing deps() on explicit pool: $*" >&2; exit 11 ;;
+      esac
+      printf '%s\n' \
+        "//blocks/ota:ota_simulations_results_0" \
+        "//blocks/ota:ota_simulations_results_1" \
+        "//blocks/other:other_results_0"
+      ;;
+    *)
+      printf '%s\n' "spec_simulations rule //blocks/ota:ota_simulations"
+      ;;
+  esac
+  exit 0
+fi
+if [ "$cmd" = "build" ]; then
+  bep=""
+  elog=""
+  tfile=""
+  for arg in "$@"; do
+    case "$arg" in
+      --build_event_json_file=*) bep="${{arg#*=}}" ;;
+      --execution_log_json_file=*) elog="${{arg#*=}}" ;;
+      --target_pattern_file=*) tfile="${{arg#*=}}" ;;
+    esac
+  done
+  cp "$tfile" "{targets_capture}"
+  : > "$elog"
+  cat > "$bep" <<EOF_BEP
+{{"id":{{"started":{{}}}},"started":{{"uuid":"uuid-single-pool"}}}}
+{{"id":{{"namedSet":{{"id":"res0"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{d0}.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"res1"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{d1}.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_2.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_2.binpb","digest":"{p1_sha}"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_0.binpb","digest":"{p0_sha}"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_1.binpb","digest":"{p1_sha}"}},{{"name":"blocks/ota/ota_simulations/stage_2.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_2.binpb","digest":"{p1_sha}"}},{{"name":"blocks/ota/ota_simulations/requests_0/{d0}.binpb","uri":"file://{root}/blocks/ota/ota_simulations/requests_0/{d0}.binpb","digest":"{r0_sha}"}},{{"name":"blocks/ota/ota_simulations/requests_1/{d1}.binpb","uri":"file://{root}/blocks/ota/ota_simulations/requests_1/{d1}.binpb","digest":"{r1_sha}"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_0"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res0"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_1"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res1"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
+EOF_BEP
+  exit 0
+fi
+exit 9
+"#,
+        targets_capture = targets_capture.display(),
+        root = out_root.display(),
+        nl = "\n",
+    );
+    write_executable(&fake_bazel, &script);
+
+    let ctx = Context {
+        workspace: Some(workspace),
+        working_dir: workdir.clone(),
+        bazel: fake_bazel.as_os_str().to_os_string(),
+        extra_env: &[],
+        kill_grace: Duration::from_secs(5),
+    };
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    assert_eq!(
+        execute(
+            &os_strings(&[
+                "list",
+                "--pairing",
+                "--output=single.binpb",
+                "//blocks/ota:ota_simulations",
+            ]),
+            &ctx,
+            &mut out,
+            &mut err,
+        ),
+        0,
+        "stderr: {}",
+        String::from_utf8_lossy(&err)
+    );
+
+    let built_targets: Vec<String> = fs::read_to_string(&targets_capture)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        built_targets,
+        strings(&[
+            "//blocks/ota:ota_simulations",
+            "//blocks/ota:ota_simulations_results_0",
+            "//blocks/ota:ota_simulations_results_1",
+        ]),
+        "ownership filter must keep only the selected pool's stage results"
+    );
+
+    let listing = load_listing(&workdir.join("single.binpb")).unwrap();
+    assert_eq!(listing.pools.len(), 1);
+    assert_eq!(listing.pools[0].label, "//blocks/ota:ota_simulations");
+    assert_eq!(listing.pools[0].stages.len(), 3);
+}
+
+#[test]
+fn execution_log_execute_once_keys_by_spawn_digest() {
+    let dir = TestDir::new("exec-log-spawn-digest");
+    let (r_b1, d_b1, s_b1, seams_b1) = make_dealt_mc_request("1.8", &[("0.1", "0.2")], true);
+    let (r_a1, d_a1, s_a1, seams_a1) = make_dealt_mc_request("1.8", &[("0.3", "0.4")], true);
+    let (r_b2, d_b2, s_b2, seams_b2) = make_dealt_mc_request("1.2", &[("0.5", "0.6")], true);
+    let (r_a2, d_a2, s_a2, seams_a2) = make_dealt_mc_request("1.2", &[("0.7", "0.8")], true);
+
+    let (pool_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("before"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-ota",
+        None,
+        &[
+            ("mc/0/off/1", &r_b1, &d_b1, s_b1, &seams_b1, 1, true),
+            ("mc/1/off/1", &r_b2, &d_b2, s_b2, &seams_b2, 1, true),
+        ],
+        false,
+        None,
+    );
+    let (pool_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("after"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-ota",
+        None,
+        &[
+            ("mc/0/off/1", &r_a1, &d_a1, s_a1, &seams_a1, 1, true),
+            ("mc/1/off/1", &r_a2, &d_a2, s_a2, &seams_a2, 1, true),
+        ],
+        false,
+        None,
+    );
+
+    let p1 = format!("ledare/sim/sessions/solve/mismatch_requests/{d_a1}.binpb");
+    let p2 = format!("ledare/sim/sessions/solve/mismatch_requests/{d_a2}.binpb");
+    let solver = "//ledare/sim/sessions:solve";
+    let before = make_pairing_listing(vec![pool_b], "inv-before", vec![]);
+
+    // 1. Two executions of the same normalized request path under different
+    //    spawn digests (e.g. distinct model inputs or unmapped configurations)
+    //    must pass, while still counting both executions.
+    let diff_digests = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action_with_digest(&p1, solver, false, "digest-models-a"),
+            sim_action_with_digest(&p1, solver, false, "digest-models-b"),
+            sim_action_with_digest(&p2, solver, false, "digest-p2"),
+        ],
+    );
+    let ok = compare_listings(
+        &before,
+        &diff_digests,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(ok.passed(), "{}", ok.format_report());
+    let log_ver = ok.execution_log.as_ref().unwrap();
+    assert_eq!(log_ver.expected_paths, 2);
+    assert_eq!(log_ver.matched_executed, 3);
+    assert_eq!(log_ver.matched_cache_hits, 0);
+    assert!(log_ver.duplicate_paths.is_empty());
+
+    // 2. Two executions of the same request path under the SAME spawn digest
+    //    must still fail as a duplicate.
+    let same_digest = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action_with_digest(&p1, solver, false, "digest-models-a"),
+            sim_action_with_digest(&p1, solver, false, "digest-models-a"),
+            sim_action_with_digest(&p2, solver, false, "digest-p2"),
+        ],
+    );
+    let dup = compare_listings(
+        &before,
+        &same_digest,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!dup.passed());
+    assert_eq!(
+        dup.execution_log.as_ref().unwrap().duplicate_paths,
+        vec![p1.clone()]
+    );
+
+    // 3. Parsing Bazel's execution log JSON extracts `digest.hash` for two
+    //    executions of the same mapped request path under distinct model
+    //    digests, and passes verification.
+    let log_with_digests = dir.path().join("exec_digests.json");
+    fs::write(
+        &log_with_digests,
+        format!(
+            r#"{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/cfg/bin/{p1}",
+    "--model-root=bazel-out/cfg/bin/ledare/pdk/sky130A_mismatch_models"
+  ],
+  "targetLabel": "{solver}",
+  "cacheHit": false,
+  "digest": {{"hash": "aaaa1111", "sizeBytes": "146", "hashFunctionName": "SHA256"}}
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/cfg/bin/{p1}",
+    "--model-root=bazel-out/cfg/bin/ledare/pdk/gf180mcuD_mismatch_models"
+  ],
+  "targetLabel": "{solver}",
+  "cacheHit": false,
+  "digest": {{"hash": "bbbb2222", "sizeBytes": "146", "hashFunctionName": "SHA256"}}
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/cfg/bin/{p2}",
+    "--model-root=bazel-out/cfg/bin/ledare/pdk/sky130A_mismatch_models"
+  ],
+  "targetLabel": "{solver}",
+  "cacheHit": false,
+  "digest": {{"hash": "cccc3333", "sizeBytes": "146", "hashFunctionName": "SHA256"}}
+}}"#
+        ),
+    )
+    .unwrap();
+    let parsed_digests = parse_execution_log(
+        &log_with_digests,
+        "inv-json-digests",
+        &strings(&["//blocks/ota:ota_simulations"]),
+    )
+    .unwrap();
+    assert_eq!(parsed_digests.simulate_actions.len(), 3);
+    let parsed_pairs: BTreeSet<(&str, &str)> = parsed_digests
+        .simulate_actions
+        .iter()
+        .map(|a| (a.request_path.as_str(), a.spawn_digest.as_str()))
+        .collect();
+    assert_eq!(
+        parsed_pairs,
+        BTreeSet::from([
+            (p1.as_str(), "aaaa1111"),
+            (p1.as_str(), "bbbb2222"),
+            (p2.as_str(), "cccc3333"),
+        ])
+    );
+    let after_digests = PoolListing {
+        pools: vec![pool_a.clone()],
+        invocation_id: "inv-json-digests".to_string(),
+        execution_log: MessageField::some(parsed_digests),
+        ..Default::default()
+    };
+    let cmp_digests = compare_listings(
+        &before,
+        &after_digests,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(cmp_digests.passed(), "{}", cmp_digests.format_report());
+
+    // 4. When Bazel omits `digest` (e.g. a local build without disk/remote
+    //    cache) and path mapping is off, distinct unmapped configurations for
+    //    the same normalized request path derive distinct digests and pass,
+    //    whereas two identical unmapped spawns derive the same digest and fail.
+    let log_unmapped = dir.path().join("exec_unmapped.json");
+    fs::write(
+        &log_unmapped,
+        format!(
+            r#"{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": ["kernel", "--request=bazel-out/k8-fastbuild-ST-aaa/bin/{p1}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": ["kernel", "--request=bazel-out/k8-fastbuild-ST-bbb/bin/{p1}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": ["kernel", "--request=bazel-out/k8-fastbuild-ST-aaa/bin/{p2}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}"#
+        ),
+    )
+    .unwrap();
+    let parsed_unmapped = parse_execution_log(
+        &log_unmapped,
+        "inv-unmapped",
+        &strings(&["//blocks/ota:ota_simulations"]),
+    )
+    .unwrap();
+    let after_unmapped = PoolListing {
+        pools: vec![pool_a.clone()],
+        invocation_id: "inv-unmapped".to_string(),
+        execution_log: MessageField::some(parsed_unmapped),
+        ..Default::default()
+    };
+    let cmp_unmapped = compare_listings(
+        &before,
+        &after_unmapped,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(cmp_unmapped.passed(), "{}", cmp_unmapped.format_report());
+
+    let log_unmapped_dup = dir.path().join("exec_unmapped_dup.json");
+    fs::write(
+        &log_unmapped_dup,
+        format!(
+            r#"{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": ["kernel", "--request=bazel-out/k8-fastbuild-ST-aaa/bin/{p1}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": ["kernel", "--request=bazel-out/k8-fastbuild-ST-aaa/bin/{p1}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": ["kernel", "--request=bazel-out/k8-fastbuild-ST-aaa/bin/{p2}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}"#
+        ),
+    )
+    .unwrap();
+    let parsed_unmapped_dup = parse_execution_log(
+        &log_unmapped_dup,
+        "inv-unmapped-dup",
+        &strings(&["//blocks/ota:ota_simulations"]),
+    )
+    .unwrap();
+    let after_unmapped_dup = PoolListing {
+        pools: vec![pool_a],
+        invocation_id: "inv-unmapped-dup".to_string(),
+        execution_log: MessageField::some(parsed_unmapped_dup),
+        ..Default::default()
+    };
+    let cmp_unmapped_dup = compare_listings(
+        &before,
+        &after_unmapped_dup,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_unmapped_dup.passed());
+    assert_eq!(
+        cmp_unmapped_dup
+            .execution_log
+            .as_ref()
+            .unwrap()
+            .duplicate_paths,
+        vec![p1]
     );
 }
