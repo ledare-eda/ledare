@@ -179,6 +179,8 @@ ledare_variant(
         pdk: ":values_strongarm_four_tracks_parameters_" + pdk
         for pdk in _PARAMETERS_FILES
     },
+    # The block's schedule, which its pools' rounds are declared by.
+    simulation_stages = 4,
     unsimulated = {
         "gradients": _KEPT,
         "monte_carlo": _KEPT,

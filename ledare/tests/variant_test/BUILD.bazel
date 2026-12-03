@@ -91,8 +91,8 @@ ledare_block(
 )
 
 # In the block's own package, a variant may set any parameter, here the
-# length, which the block doesn't expose, and states its own schedule,
-# whose planning batches are then Ledare's default, not the block's. Its
+# length, which the block doesn't expose; it states its block's schedule,
+# which isn't Ledare's default, as its pools' rounds are declared by it. Its
 # length is a dict, which `ledare_values` writes to a file, an overlay of
 # what it sets.
 ledare_values(
@@ -109,7 +109,7 @@ ledare_variant(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_long_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": ":values_sized_long_parameters_gf180mcuD"},
-    simulation_stages = 2,
+    simulation_stages = 3,
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
 )
 
@@ -160,6 +160,7 @@ fixture_variant(
     block = ":sized",
     exceptions = ":sized_unpinned_shared_exceptions",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
+    simulation_stages = 3,
 )
 
 # Verify at load time that `layout_golden` controls target generation.
@@ -203,7 +204,7 @@ block_info_test(
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/variant_test/sized.schi.star",
-    simulation_stages = 2,
+    simulation_stages = 3,
     sources = [],
     # The block's spec of data's hooks, which a variant takes from it.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_verification_hooks_spec.binpb"),
@@ -373,9 +374,9 @@ spec_runner_report_test(
         "--block=ledare/tests/variant_test/required_high_gf180mcuD_simulations/block_under_test.binpb",
         "--descriptors=ledare/tests/requirements_files_test/required_verification_descriptors.binpb",
         "--extracted=ledare/tests/variant_test/required_high_gf180mcuD_simulations/extracted.binpb",
-        "--mismatch-results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
+        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results",
         "--plan=ledare/tests/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
-        "--results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/results_0",
+        "--results=ledare/sim/sessions/solve/results",
         "--spec=ledare/tests/requirements_files_test/required.spec",
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],

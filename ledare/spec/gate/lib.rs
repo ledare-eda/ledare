@@ -21,7 +21,10 @@
 //! file is authenticated against the current build's BEP `gate_artifacts` tree
 //! inventory and BEP SHA-256 digests, and every combined mismatch session is
 //! unmerged and re-merged through `preparation_merge::combined_request` for
-//! exact byte equality.
+//! exact byte equality. Each stage's results are the solver target's, keyed
+//! by their requests in the configuration of the stage's round, which the
+//! stage's results' target, `<pool>_results_<n>`, gives, and which the
+//! pairing listing builds too (`STAGE_RESULTS_RULE_KIND`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write as _};
@@ -56,6 +59,22 @@ pub const DEFAULT_SCOPE: &str = "//blocks/... + //ledare/... + //framework_tests
 /// `ledare/spec/simulation.bzl`, never matching by target name.
 pub const POOL_RULE_KIND: &str = "^(spec|symmetry|electromigration|channel)_simulations rule$";
 
+/// The rule kind of a pool's stage's results, `<pool>_results_<stage>`
+/// (`ledare/spec/simulation.bzl`, `_stage_results`), whose default outputs
+/// are the solver target's results of the stage's sessions.
+pub const STAGE_RESULTS_RULE_KIND: &str = "^_stage_results rule$";
+
+/// The solver target, which solves every pool's sessions in the
+/// configuration of each pool's round (`ledare/spec/simulation.bzl`,
+/// `sessions_solve`), so that a session is keyed by its request: every
+/// `LedareSimulate` action is its.
+pub const SOLVER_LABEL: &str = "//ledare/sim/sessions:solve";
+
+/// The path under `bazel-out/<cfg>/bin/` of the solver target's outputs,
+/// `requests/`, `results/`, `mismatch_requests/` and `mismatch_results/`,
+/// which names no pool and no stage.
+pub const SOLVER_OUTPUT_PREFIX: &str = "ledare/sim/sessions/solve/";
+
 /// Bazel `--remote_download_regex` pattern matching every pool's merged stage
 /// plans (`stage_<n>.binpb`) and request directories (`requests_<n>` and
 /// `mismatch_requests_<n>`), while leaving waveform result blobs undownloaded.
@@ -72,6 +91,20 @@ pub fn query_expression(patterns: &[String]) -> String {
     format!(
         r#"kind("{POOL_RULE_KIND}", ({scope})) - deps(kind("fails_to_build_test rule", ({scope})), 1)"#
     )
+}
+
+/// Builds the `bazel query` expression for the stage results' targets of the
+/// pools of `patterns` (`STAGE_RESULTS_RULE_KIND`), which `list --pairing`
+/// builds beside the pools, each `<pool>_results_<stage>`.
+pub fn stage_results_query_expression(patterns: &[String]) -> String {
+    let scope = scope_expression(patterns);
+    format!(r#"kind("{STAGE_RESULTS_RULE_KIND}", ({scope}))"#)
+}
+
+/// The stage of `label` where it is `pool`'s stage's results' target,
+/// `<pool>_results_<stage>`, both normalized labels.
+pub fn stage_results_stage(label: &str, pool: &str) -> Option<u32> {
+    parse_stage_number(label.strip_prefix(pool)?.strip_prefix("_results_")?)
 }
 
 /// Combines `patterns` in order, starting from `DEFAULT_SCOPE` when `patterns`
@@ -762,8 +795,11 @@ fn insert_bep_file<K: Ord + fmt::Display>(
 /// Reads Bazel's `--build_event_json_file` for `list --pairing`: extracts
 /// `started.uuid`, the `gate_artifacts` output group's exact current-build
 /// stage manifests and `requests_<n>` / `mismatch_requests_<n>` files (with
-/// BEP URIs and digests), and the `default` output group's `stage_<N>.binpb`
-/// and `results_<n>` / `mismatch_results_<n>` child basenames.
+/// BEP URIs and digests), the `default` output group's `stage_<N>.binpb`,
+/// and of each stage `<n>` before the last, its results' target's,
+/// `<pool>_results_<n>`, `default` output group's child basenames of the
+/// solver target's `results` / `mismatch_results`, which the build holds in
+/// the configuration of the stage's round.
 pub fn parse_build_events_pairing(
     events_path: &Path,
     targets: &[String],
@@ -781,6 +817,9 @@ pub fn parse_build_events_pairing(
     let mut invocation_id: Option<String> = None;
     let mut named_sets: HashMap<String, PairingNamedSet> = HashMap::new();
     let mut completed: HashMap<String, PairingCompletedTarget> = HashMap::new();
+    // Each pool's stages' results' targets, by the pool and the stage.
+    let mut results_completed: HashMap<String, BTreeMap<u32, PairingCompletedTarget>> =
+        HashMap::new();
 
     for (line_no, line) in reader.lines().enumerate() {
         let line = line.map_err(|err| {
@@ -831,7 +870,9 @@ pub fn parse_build_events_pairing(
                 let Some(name) = f.name else {
                     continue;
                 };
-                if matches_any_pool_prefix(&name, &wanted_prefixes) {
+                if matches_any_pool_prefix(&name, &wanted_prefixes)
+                    || name.starts_with(SOLVER_OUTPUT_PREFIX)
+                {
                     entry.files.push(BepRawFile {
                         name,
                         uri: f.uri,
@@ -849,53 +890,52 @@ pub fn parse_build_events_pairing(
                 continue;
             };
             let label = normalize_label(&raw_label);
-            if !wanted.contains(label) {
-                continue;
-            }
-            let Some(comp) = event.completed else {
-                completed.insert(
-                    label.to_string(),
-                    PairingCompletedTarget {
-                        success: false,
-                        default_file_sets: Vec::new(),
-                        gate_file_sets: Vec::new(),
-                        has_gate_artifacts_group: false,
-                    },
-                );
-                continue;
+            // A pool's own, or one of its stages' results' targets.
+            let results_of = if wanted.contains(label) {
+                None
+            } else {
+                let Some((pool, n)) = label
+                    .rsplit_once("_results_")
+                    .filter(|(pool, _)| wanted.contains(pool))
+                    .and_then(|(pool, _)| stage_results_stage(label, pool).map(|n| (pool, n)))
+                else {
+                    continue;
+                };
+                Some((pool.to_string(), n))
             };
-            let mut default_file_sets = Vec::new();
-            let mut gate_file_sets = Vec::new();
-            let mut has_gate_artifacts_group = false;
-            for group in comp.output_group {
-                match group.name.as_deref() {
-                    Some("default") => {
-                        for r in group.file_sets {
-                            if let Some(ref_id) = r.id {
-                                default_file_sets.push(ref_id);
-                            }
+            let mut found = PairingCompletedTarget {
+                success: false,
+                default_file_sets: Vec::new(),
+                gate_file_sets: Vec::new(),
+                has_gate_artifacts_group: false,
+            };
+            if let Some(comp) = event.completed {
+                found.success = comp.success;
+                for group in comp.output_group {
+                    match group.name.as_deref() {
+                        Some("default") => {
+                            found
+                                .default_file_sets
+                                .extend(group.file_sets.into_iter().filter_map(|r| r.id));
                         }
-                    }
-                    Some("gate_artifacts") => {
-                        has_gate_artifacts_group = true;
-                        for r in group.file_sets {
-                            if let Some(ref_id) = r.id {
-                                gate_file_sets.push(ref_id);
-                            }
+                        Some("gate_artifacts") => {
+                            found.has_gate_artifacts_group = true;
+                            found
+                                .gate_file_sets
+                                .extend(group.file_sets.into_iter().filter_map(|r| r.id));
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
-            completed.insert(
-                label.to_string(),
-                PairingCompletedTarget {
-                    success: comp.success,
-                    default_file_sets,
-                    gate_file_sets,
-                    has_gate_artifacts_group,
-                },
-            );
+            match results_of {
+                Some((pool, n)) => {
+                    results_completed.entry(pool).or_default().insert(n, found);
+                }
+                None => {
+                    completed.insert(label.to_string(), found);
+                }
+            }
         }
     }
 
@@ -922,8 +962,9 @@ pub fn parse_build_events_pairing(
         }
         let prefix = pool_output_prefix(target)?;
 
-        // Traverse `default` output group: locate final stage manifest and
-        // `results_<n>` / `mismatch_results_<n>` tree children.
+        // Traverse `default` output group: locate final stage manifest. The
+        // stages' results are the solver target's, under its own paths,
+        // which its stages' results' targets give.
         let mut default_stages: BTreeMap<u32, BepFile> = BTreeMap::new();
         let mut default_results: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         let mut default_mismatch_results: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
@@ -945,29 +986,8 @@ pub fn parse_build_events_pairing(
                     let Some(rest) = f.name.strip_prefix(&prefix) else {
                         continue;
                     };
-                    if let Some((dir, child)) = rest.split_once('/') {
-                        if child.is_empty() || child.contains('/') {
-                            return Err(format!(
-                                "{target}: unexpected nested default output {:?}",
-                                f.name
-                            ));
-                        }
-                        if let Some(n) = parse_stage_dir(dir, "results_") {
-                            default_results
-                                .entry(n)
-                                .or_default()
-                                .insert(child.to_string());
-                        } else if let Some(n) = parse_stage_dir(dir, "mismatch_results_") {
-                            default_mismatch_results
-                                .entry(n)
-                                .or_default()
-                                .insert(child.to_string());
-                        } else {
-                            return Err(format!(
-                                "{target}: unexpected default output {:?}",
-                                f.name
-                            ));
-                        }
+                    if rest.contains('/') {
+                        return Err(format!("{target}: unexpected default output {:?}", f.name));
                     } else if let Some(stage_num) = parse_stage_filename(rest) {
                         let Some(uri) = f.uri.as_deref() else {
                             return Err(format!("{target}: {} has no URI in BEP", f.name));
@@ -1002,15 +1022,62 @@ pub fn parse_build_events_pairing(
         let (final_stage, default_final_manifest) =
             default_stages.into_iter().next().expect("checked len == 1");
 
-        if let Some(&bad_stage) = default_results.keys().find(|&&n| n >= final_stage) {
+        // Each stage's results, its results' target's `default` output
+        // group: the solver target's `results` and `mismatch_results`, in
+        // the configuration of the stage's round.
+        let empty = BTreeMap::new();
+        let stage_results = results_completed.get(target).unwrap_or(&empty);
+        if let Some(&bad_stage) = stage_results.keys().find(|&&n| n >= final_stage) {
             return Err(format!(
-                "{target}: unexpected results_{bad_stage} in default outputs (final_stage={final_stage})"
+                "{target}: unexpected {target}_results_{bad_stage} in build events (final_stage={final_stage})"
             ));
         }
-        if let Some(&bad_stage) = default_mismatch_results.keys().find(|&&n| n >= final_stage) {
-            return Err(format!(
-                "{target}: unexpected mismatch_results_{bad_stage} in default outputs (final_stage={final_stage})"
-            ));
+        for n in 0..final_stage {
+            let results_target = format!("{target}_results_{n}");
+            let Some(found) = stage_results.get(&n) else {
+                return Err(format!(
+                    "{results_target}: no completion event in build events"
+                ));
+            };
+            if !found.success {
+                return Err(format!("{results_target}: did not build successfully"));
+            }
+            let normal = default_results.entry(n).or_default();
+            let dealt = default_mismatch_results.entry(n).or_default();
+            let mut pending: Vec<&str> =
+                found.default_file_sets.iter().map(String::as_str).collect();
+            let mut visited: HashSet<&str> = HashSet::new();
+            while let Some(set_id) = pending.pop() {
+                if !visited.insert(set_id) {
+                    continue;
+                }
+                let Some(set) = named_sets.get(set_id) else {
+                    return Err(format!(
+                        "{results_target}: missing namedSetOfFiles {set_id:?}"
+                    ));
+                };
+                pending.extend(set.child_sets.iter().map(String::as_str));
+                for f in &set.files {
+                    let solved = f.name.strip_prefix(SOLVER_OUTPUT_PREFIX).and_then(|rest| {
+                        rest.split_once('/')
+                            .filter(|(_, child)| !child.is_empty() && !child.contains('/'))
+                    });
+                    match solved {
+                        Some(("results", child)) => {
+                            normal.insert(child.to_string());
+                        }
+                        Some(("mismatch_results", child)) => {
+                            dealt.insert(child.to_string());
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{results_target}: unexpected default output {:?}",
+                                f.name
+                            ));
+                        }
+                    }
+                }
+            }
         }
 
         // Traverse `gate_artifacts` output group: collect all `stage_<n>.binpb`,
@@ -1141,8 +1208,9 @@ pub fn parse_build_events_pairing(
 }
 
 /// Normalizes a `--request=<path>` argument from Bazel's execution log to a
-/// canonical path relative to `bazel-out/<cfg>/bin/`, e.g.
-/// `blocks/ota/ota_sky130A_simulations/mismatch_requests_0/<digest>.binpb`.
+/// canonical path relative to `bazel-out/<cfg>/bin/`, whether path mapping
+/// named the configuration `cfg` or not, e.g. the solver target's
+/// `ledare/sim/sessions/solve/mismatch_requests/<digest>.binpb`.
 pub fn normalize_request_arg_path(raw: &str) -> Result<String, String> {
     if raw.is_empty() {
         return Err("empty --request path".to_string());
@@ -1191,11 +1259,14 @@ struct SpawnExec {
     target_label: String,
     #[serde(default)]
     cache_hit: bool,
+    #[serde(default)]
+    runner: String,
 }
 
 /// Streams Bazel's `--execution_log_json_file` (pretty-printed concatenated
 /// `SpawnExec` JSON objects) and builds a bound `ExecutionLog` recording every
-/// `LedareSimulate` entry, preserving multiplicity.
+/// `LedareSimulate` entry, preserving multiplicity: each the solver
+/// target's (`SOLVER_LABEL`), as every pool's sessions are.
 ///
 /// Refuses any `LedareSimulate` action lacking a single `--request=<path>`
 /// argument or a non-empty `targetLabel`.
@@ -1254,7 +1325,10 @@ pub fn parse_execution_log(
         simulate_actions.push(SimulateAction {
             request_path,
             target_label,
-            cache_hit: exec.cache_hit,
+            // A spawn that another of the same key in flight satisfied,
+            // as path mapping makes every pool's and stage's spawn of a
+            // session one key, ran no kernel of its own.
+            cache_hit: exec.cache_hit || exec.runner == "deduplicated",
             ..Default::default()
         });
     }
@@ -3652,20 +3726,20 @@ fn normalize_plan_for_pairing(
 }
 
 /// Runs Decided 4 pairing comparison for a single pool in scope, recording any
-/// diffs into `cmp` and adding expected after-side changed `--request` paths
-/// into `expected_changed_paths`.
+/// diffs into `cmp` and adding expected after-side changed `--request` paths,
+/// the solver target's, which name no pool and no stage, with the pools that
+/// changed each, into `expected_changed_paths`.
 fn compare_pairing_pool(
     label: &str,
     kind: PoolKind,
     b_pool: &Pool,
     a_pool: &Pool,
     cmp: &mut Comparison,
-    expected_changed_paths: &mut BTreeMap<String, String>,
+    expected_changed_paths: &mut BTreeMap<String, BTreeSet<String>>,
 ) -> Result<(), String> {
     let b_val = validate_pairing_pool(b_pool).map_err(|err| format!("before listing: {err}"))?;
     let a_val = validate_pairing_pool(a_pool).map_err(|err| format!("after listing: {err}"))?;
 
-    let prefix = pool_output_prefix(label)?;
     let num_stages = b_val.stages.len();
     for s in 0..num_stages {
         cmp.stages_compared += 1;
@@ -4089,8 +4163,10 @@ fn compare_pairing_pool(
                     .any(|a_m| a_to_b.get(a_m).map(String::as_str) != Some(a_m.as_str()));
                 if any_member_changed {
                     changed_request_files += 1;
-                    let req_path = format!("{prefix}mismatch_requests_{s}/{a_file_digest}.binpb");
-                    expected_changed_paths.insert(req_path, label.to_string());
+                    expected_changed_paths
+                        .entry(solver_request_path(true, a_file_digest))
+                        .or_default()
+                        .insert(label.to_string());
                 } else {
                     match b_mm_combined_by_digest.get(a_file_digest.as_str()) {
                         Some(&b_cs)
@@ -4121,9 +4197,10 @@ fn compare_pairing_pool(
                     }
                     Some(_) => {
                         changed_request_files += 1;
-                        let req_path =
-                            format!("{prefix}mismatch_requests_{s}/{a_file_digest}.binpb");
-                        expected_changed_paths.insert(req_path, label.to_string());
+                        expected_changed_paths
+                            .entry(solver_request_path(true, a_file_digest))
+                            .or_default()
+                            .insert(label.to_string());
                     }
                     None => {
                         cmp.pairing_diffs.push(format!(
@@ -4152,11 +4229,23 @@ fn compare_pairing_pool(
     Ok(())
 }
 
+/// The solver target's `--request` path of a session's request, relative to
+/// `bazel-out/<cfg>/bin/`, as a `LedareSimulate` action names it in every
+/// pool and stage: `<SOLVER_OUTPUT_PREFIX>requests/<digest>.binpb`, or
+/// `mismatch_requests/` of a session with the models that deal mismatch.
+pub fn solver_request_path(mismatch: bool, digest: &str) -> String {
+    let kind = if mismatch { "mismatch_" } else { "" };
+    format!("{SOLVER_OUTPUT_PREFIX}{kind}requests/{digest}.binpb")
+}
+
 /// Verifies `after`'s bound `ExecutionLog` against the exact set of expected
-/// after-side changed `--request` paths with 1-to-1 multiplicity.
+/// after-side changed `--request` paths, the solver target's: every one
+/// logged, executed at most once, as a session is keyed by its request, so
+/// that the pools and stages that share a changed one take the others from
+/// the cache; and every `LedareSimulate` action the solver target's.
 fn verify_execution_log(
     after: &PoolListing,
-    expected_changed_paths: &BTreeMap<String, String>,
+    expected_changed_paths: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<ExecutionLogVerification, String> {
     if after.invocation_id.is_empty() {
         return Err(
@@ -4177,7 +4266,8 @@ fn verify_execution_log(
         ));
     }
 
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut logged: BTreeSet<&str> = BTreeSet::new();
+    let mut executed: BTreeMap<&str, usize> = BTreeMap::new();
     let mut matched_cache_hits = 0usize;
     let mut matched_executed = 0usize;
     let mut unexpected_actions = Vec::new();
@@ -4185,7 +4275,8 @@ fn verify_execution_log(
     let mut target_mismatches = Vec::new();
 
     for action in &exec_log.simulate_actions {
-        if action.request_path.is_empty() {
+        let actual_owner = normalize_label(&action.target_label);
+        if !expected_changed_paths.contains_key(&action.request_path) {
             unexpected_actions.push(LoggedSimulateAction {
                 request_path: action.request_path.clone(),
                 target_label: action.target_label.clone(),
@@ -4193,43 +4284,31 @@ fn verify_execution_log(
             });
             continue;
         }
-        let count = counts.entry(action.request_path.as_str()).or_insert(0);
+        logged.insert(action.request_path.as_str());
+        if actual_owner != SOLVER_LABEL {
+            target_mismatches.push(format!(
+                "{}: logged under {actual_owner:?}, expected {SOLVER_LABEL:?}",
+                action.request_path
+            ));
+        }
+        if action.cache_hit {
+            matched_cache_hits += 1;
+            continue;
+        }
+        let count = executed.entry(action.request_path.as_str()).or_insert(0);
         *count += 1;
         if *count > 1 {
             duplicate_paths.insert(action.request_path.clone());
-            continue;
-        }
-        match expected_changed_paths.get(&action.request_path) {
-            Some(expected_owner) => {
-                let actual_owner = normalize_label(&action.target_label);
-                if actual_owner != expected_owner.as_str() {
-                    target_mismatches.push(format!(
-                        "{}: logged under {actual_owner:?}, expected {expected_owner:?}",
-                        action.request_path
-                    ));
-                }
-                if action.cache_hit {
-                    matched_cache_hits += 1;
-                } else {
-                    matched_executed += 1;
-                }
-            }
-            None => {
-                unexpected_actions.push(LoggedSimulateAction {
-                    request_path: action.request_path.clone(),
-                    target_label: action.target_label.clone(),
-                    cache_hit: action.cache_hit,
-                });
-            }
+        } else {
+            matched_executed += 1;
         }
     }
 
-    let mut missing_paths = Vec::new();
-    for expected in expected_changed_paths.keys() {
-        if !counts.contains_key(expected.as_str()) {
-            missing_paths.push(expected.clone());
-        }
-    }
+    let missing_paths = expected_changed_paths
+        .keys()
+        .filter(|expected| !logged.contains(expected.as_str()))
+        .cloned()
+        .collect();
 
     Ok(ExecutionLogVerification {
         invocation_id: exec_log.invocation_id.clone(),
@@ -4313,7 +4392,7 @@ pub fn compare_listings(
         }
     }
 
-    let mut expected_changed_paths: BTreeMap<String, String> = BTreeMap::new();
+    let mut expected_changed_paths: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     for (&label, &b_pool) in &before_pools {
         let Some(&a_pool) = after_pools.get(label) else {

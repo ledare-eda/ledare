@@ -34,6 +34,10 @@ def _runner_reports(ctx, info, data, simulations, shards):
     args = ["report"] + named.args + [
         "--block=" + pool.block_under_test.path,
     ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + [
+        # The tests that the pool planned alone, which it reports alone.
+        "--test=" + test
+        for test in pool.tests
+    ] + [
         "--type=%s=%s" % (found.name, found.description.path)
         for found in data.types
     ] + ["--plan=" + simulations.manifest.path] + [

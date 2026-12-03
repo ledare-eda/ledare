@@ -224,24 +224,46 @@ ledare_block(
 )
 ```
 
-`simulation_stages` bounds solver depth, on a block or a variant, which takes
-its block's where it states none; a type's `max_stages` describes its search. An
-insufficient BUILD capacity fails before any solve. The final planning round
-requires all workflows to be complete. Every solve uses one CPU, with no
-deadline of its own: a command's outer timeout bounds one that hangs. Stage
-boundaries are barriers.
+`simulation_stages` bounds solver depth; a type's `max_stages` describes its
+search. An insufficient BUILD capacity fails before any solve. The final
+planning round requires all workflows to be complete. Every solve uses one CPU,
+with no deadline of its own: a command's outer timeout bounds one that hangs.
+Stage boundaries are barriers.
+
+A pool's stages are targets, which the macro declares by the count when BUILD
+files load: a planning round of each stage, `<pool>_plan_<stage>`, the last the
+pool's own target, and each stage's results, `<pool>_results_<stage>`. So a
+variant states its block's schedule where it isn't Ledare's default, as it
+states `has_layout`: a variant of the StrongARM states `simulation_stages = 4`.
+A variant that states another count, or none of a block of more than one, fails
+to build, naming its block's count and what to state; a variant can't schedule
+its pools otherwise than its block, as its schedule is its block's. A sweep
+states the swept block's count for each variant that it makes
+([sweeps.md](sweeps.md)).
 
 Planning emits binary protobuf requests. Each distinct complete session gets one
 canonical request file and one Bazel action. Identical requests in later stages
-reference earlier results. Requests of a stage whose testbenches differ only in
-their own sources' DC values, of operating points and AC analyses alone,
-simulate in one session, and a Monte Carlo chunk simulates seed by seed. Solver
-actions depend only on their request, model files, pinned ngspice and the solver
-kernel — not on bench, spec, measurement type or waveform analysis code — so
-changes that produce identical requests reuse completed solver actions. Failed
-or missing analyses fail their action; no error becomes a successful sample.
-Post-layout spec planning requires verified extraction: for a layout that
-doesn't pass LVS it fails, and so does the check.
+reference earlier results. Every pool's sessions are solved by one target,
+`@ledare//ledare/sim/sessions:solve`, in a configuration that names the pool's
+round, under paths that name no pool and no stage, so that with path mapping a
+session is keyed by its request alone, and a session that one pool simulated is
+a cache hit for every pool, stage, block and branch that asks for it again, in
+the local cache and a remote one. Path mapping is two lines of a project's
+`.bazelrc`, for the solver alone, which
+[project_template/.bazelrc](../project_template/.bazelrc) carries commented out,
+as they act on the project's own actions that opt into path mapping too, and
+which this repository sets; without them, a session is keyed by its pool and its
+stage, and simulated again in each that asks for it. Path mapping needs a
+sandboxed or remote spawn: `--spawn_strategy=local` fails the solver's actions.
+Requests of a stage whose testbenches differ only in their own sources' DC
+values, of operating points and AC analyses alone, simulate in one session, and
+a Monte Carlo chunk simulates seed by seed. Solver actions depend only on their
+request, model files, pinned ngspice and the solver kernel — not on bench, spec,
+measurement type or waveform analysis code — so changes that produce identical
+requests reuse completed solver actions. Failed or missing analyses fail their
+action; no error becomes a successful sample. Post-layout spec planning requires
+verified extraction: for a layout that doesn't pass LVS it fails, and so does
+the check.
 
 Each block/PDK has one schematic check and, with a layout, one post-layout
 check. A check runs as a build action per shard, `<check>_report`, which holds

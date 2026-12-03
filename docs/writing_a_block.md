@@ -2279,9 +2279,16 @@ test, as it has no sources.
   each decline and override with its reason, and the block's own figures for its
   devices' transients, in place of its own, as a sweep's variants do; such a
   variant names no `exceptions` of its own, whose declines and overrides the
-  block's would hide. Its simulations' stages are its block's, unless it states
-  `simulation_stages`, a positive int, which then replace them (0, the default,
-  takes the block's).
+  block's would hide.
+
+- **Its block's schedule.** A variant's simulations' stages are its block's. A
+  variant of a block whose `simulation_stages` isn't Ledare's default, 1, states
+  the block's count, as its BUILD file can't read the block's and its pools'
+  rounds are declared by it: `simulation_stages = 4` for the StrongARM's. If it
+  differs from the block's, or a variant states none of a block of more than
+  one, the variant fails to build, naming the block's count and what to state: a
+  stage added to a block breaks each variant of it, in every package, until it
+  says so, as a layout does.
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.
@@ -2675,12 +2682,11 @@ ledare_block(
 Simulation requests from every check share one pool before sharding. Distinct
 complete sessions run as independent single-CPU Bazel actions, with no deadline
 of their own. Increase `simulation_stages` for a bench whose types search, on
-the block or on a variant, which takes its block's where it states none; each
-stage plans in one action. Sample counts, seeds and gradient cases belong to the
-spec's measures and do not depend on scheduling. The
-[simulation guide](simulations.md) covers how a spec's and a check's simulations
-are declared and planned, their populations and searches, request/result
-artifacts and cache behavior.
+the block, which each variant of it then states too; each stage plans in one
+action. Sample counts, seeds and gradient cases belong to the spec's measures
+and do not depend on scheduling. The [simulation guide](simulations.md) covers
+how a spec's and a check's simulations are declared and planned, their
+populations and searches, request/result artifacts and cache behavior.
 
 To judge one test, select it in the test rather than in BUILD:
 

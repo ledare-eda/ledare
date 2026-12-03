@@ -20,7 +20,7 @@ load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare/spec:simulation.bzl", "SIGNOFF_PDK_ATTRS", "SignoffFixtureInfo", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "pool_readings_arguments", "signoff_fixture_files", "signoff_pdk_files", "symmetry_simulations")
+load("//ledare/spec:simulation.bzl", "SIGNOFF_PDK_ATTRS", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "pool_readings_arguments", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
 
 visibility(INTERNAL)
 
@@ -249,11 +249,11 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
         visibility = ["//visibility:private"],
         **dict(_pdk_files(pdk), **_models(pdk))
     )
-    electromigration_simulations(name = name + "_simulations", **pool)
+    electromigration_pool(name = name + "_simulations", **pool)
     channels = None
     if _CHANNELS_READER in checks:
         channels = ":%s_channel_simulations" % name
-        channel_simulations(name = name + "_channel_simulations", **pool)
+        channel_pool(name = name + "_channel_simulations", **pool)
     _fixture_readings(
         name = name,
         testonly = True,
@@ -312,7 +312,7 @@ def signoff_fixture_symmetry(name, generator, module, case, pdk, block, spec, ma
         visibility = ["//visibility:private"],
         **_pdk_files(pdk)
     )
-    symmetry_simulations(name = name + "_simulations", **dict(calibrated, **_models(pdk)))
+    symmetry_pool(name = name + "_simulations", **dict(calibrated, **_models(pdk)))
     rules_for_tests.symmetry_readings(
         name = name,
         simulations = ":%s_simulations" % name,

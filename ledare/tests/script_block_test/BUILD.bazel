@@ -10,6 +10,8 @@ load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare:spec_check_test.bzl", "spec_runner_simulations_test")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
@@ -111,6 +113,102 @@ fixture_variant(
     has_layout = False,
     parameters = {pdk: {"copies": 3} for pdk in _PDKS},
 )
+
+# A parent of five solve stages and its child of three, the chains' code,
+# each with a verification of its own, and a sweep of the parent that
+# states both counts (proposals/bazel_sweeps.md, step 2's gate): each of
+# its variants' spec check's pool plans six rounds and solves five stages,
+# and the variant that it makes of the child, of a variant that changes the
+# child's fields, four and three (deep_*_spec_simulations_test). Sweeps that
+# state no count, or none of the child, are refused, naming the sweep and
+# its argument (./refused, which `check.sh` there builds, as a refused
+# sweep's targets would fail `bazel build //...`).
+ledare_verification(
+    name = "staged_scripted_verification",
+    bench = "chain.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.script_block_test.ScriptedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "scripted.spec",
+    deps = [
+        ":script_block_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+fixture_block(
+    name = "staged_scripted",
+    parameters = {"gf180mcuD": {
+        "length": {"um": 10},
+        "units": 2,
+    }},
+    parameters_message = "ledare.tests.script_block_test.ScriptedParameters",
+    schematic = "scripted.schi.star",
+    simulation_stages = 3,
+    verification = ":staged_scripted_verification",
+    visibility = [":__subpackages__"],
+    deps = [":script_block_py_pb2"],
+)
+
+ledare_verification(
+    name = "staged_placing_verification",
+    bench = "chain.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.script_block_test.PlacingParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "placing.spec",
+    deps = [
+        ":script_block_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+fixture_block(
+    name = "staged_placing",
+    children = {"scripted": ":staged_scripted"},
+    parameters = {"gf180mcuD": {"copies": 2}},
+    parameters_message = "ledare.tests.script_block_test.PlacingParameters",
+    schematic = "placing.schi.star",
+    simulation_stages = 5,
+    verification = ":staged_placing_verification",
+    visibility = [":__subpackages__"],
+    deps = [":script_block_py_pb2"],
+)
+
+ledare_sweep(
+    name = "deep",
+    block = ":staged_placing",
+    child_simulation_stages = {"scripted": "3"},
+    children = {"scripted": ":staged_scripted"},
+    children_without_layout = ["scripted"],
+    has_layout = False,
+    pdk = "gf180mcuD",
+    simulation_stages = 5,
+    variants = {
+        "a": json.encode({}),
+        "b": json.encode({"scripted": {"units": 3}}),
+    },
+)
+
+[
+    spec_runner_simulations_test(
+        name = "deep_%s_spec_simulations_test" % variant,
+        arguments = [
+            "--pdk=gf180mcuD",
+            "--block=//ledare/tests/script_block_test:deep_" + variant,
+        ],
+        data = {},
+        files = {},
+        measures = True,
+        stages = stages,
+        target_under_test = ":deep_%s_gf180mcuD_simulations" % variant,
+    )
+    for variant, stages in [
+        ("a", 5),
+        ("b", 5),
+        ("b_child_scripted-", 3),
+    ]
+]
 
 # What their `name`s return: the script, its generator file, a variant's
 # its block's, and, of a parent, its children's circuits.

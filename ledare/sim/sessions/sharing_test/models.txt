@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+Stands in for a copy of the models in the sharing test.

@@ -10,8 +10,8 @@ decisions on its first draft, which proposed a driver of the build's programs
 for the in-process path ([Not chosen](#not-chosen) says why it went), and
 revised after Sol's three reviews of the rewrite. It is the later proposal that
 [measurement_api.md](done/measurement_api.md)'s "What stays open" names for the
-Python that its step 8 kept. Step 0 and step 1's first part are built (below); a
-prototype, uncommitted, shows the parts that the design rests on
+Python that its step 8 kept. Steps 0, 1 and 2 are built (below); a prototype,
+uncommitted, shows the parts that the design rests on
 ([The prototype](#the-prototype)). Figures were measured on 2026-12-01 at main
 `a150faf0e`, on this machine: 32 CPUs, Bazel 9.3.3. The lead decided its
 Decisions 1 to 8 on 2026-12-02 (below). Step 4's first part landed on
@@ -31,6 +31,36 @@ gate's second case is framework_tests/private/sweeps' `circuit_only`, whose
 reachable actions a test holds to none of a layout's; its first case, a spec
 through step 1's `verification`, is `circuit_selected` there, which came with
 step 1's first part.
+
+Step 2 landed on 2026-12-03 (netlists_and_simulation.md, "A solver session is
+keyed by its request, ..." and "A pool's stages are declared by the number that
+its block or its variant states, ..."): //ledare/sim/sessions:solve, its label
+flag `which` and the transitions in and out of a round's configuration
+(ledare/sim/sessions/sessions.bzl); each pool a target of each round,
+`<pool>_plan_<n>`, the last its own, and of each stage's results,
+`<pool>_results_<n>`, declared by the count that a block or a variant states;
+`strongarm_four_tracks`' `simulation_stages = 4`; the two lines in this
+repository's .bazelrc and commented out in project_template/.bazelrc; the
+runner's `--test` and `ledare_sweep`'s `tests`; and the pool gate's pairing
+listing of the moved results. Where it departs from the step as written: the
+kernel and the copies of the models reach the solver target from the round,
+entered in the build's configuration, rather than through forwarding rules of
+their own, to the same effect; the solver target links the round's requests
+rather than copying them; readers read each stage's results where the solver
+target wrote them, as linking them back under the pool's paths fails where a
+stage has no session (an empty `map_directory` leaves no directory); the judging
+test's inventory is entered with `which` reset too, as its aspect follows every
+attribute into each round's configuration; and the refused sweeps are held by a
+script run by hand (ledare/tests/script_block_test/refused), as a refused
+sweep's targets fail `bazel build //...`. Its rollout, at commit `9aca4e42f`
+over main `999eeb1cd`, at `--jobs=20` under a shared load (1-minute load 3 at
+its start, 23 at its end, 32 at its peak): 926.6 s for every pool's, readings'
+and report's target of //blocks, //ledare and //framework_tests, 9,821 distinct
+sessions run once each, 1,494 disk-cache hits and 141 deduplicated in flight of
+11,456 asks, 17,419 s of solver time, the longest session 47.3 s; the tree's
+10,654 distinct sessions, 833 of which earlier builds of this output base had
+run; every plan, request, result, readings file and report the same bytes as
+main's; a second build ran no session.
 
 Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
 made `ledare_block` and `ledare_variant` symbolic macros. What that changes

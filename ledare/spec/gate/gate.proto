@@ -42,13 +42,16 @@ message ExecutionLog {
 
 // One `LedareSimulate` action recorded in Bazel's `--execution_log_json_file`.
 message SimulateAction {
-  // Normalized `--request` path relative to `bazel-out/<cfg>/bin/`, e.g.
-  // "blocks/ota/ota_sky130A_simulations/mismatch_requests_0/<digest>.binpb".
+  // Normalized `--request` path relative to `bazel-out/<cfg>/bin/`, the
+  // solver target's, which names no pool and no stage, e.g.
+  // "ledare/sim/sessions/solve/mismatch_requests/<digest>.binpb".
   string request_path = 1;
-  // Normalized Bazel target label of the owning pool.
+  // Normalized Bazel target label of the action's target, the solver
+  // target, "//ledare/sim/sessions:solve", whichever pool asked for it.
   string target_label = 2;
-  // Whether Bazel satisfied this action from the disk/remote cache rather than
-  // executing the solver kernel.
+  // Whether Bazel satisfied this action from the disk/remote cache, or from
+  // another spawn of the same key in flight (its `runner` "deduplicated"),
+  // rather than executing the solver kernel.
   bool cache_hit = 3;
 }
 

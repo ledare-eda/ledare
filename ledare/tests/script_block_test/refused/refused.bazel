@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Sweeps of the five-stage parent that misstate its schedule, refused at
+# their variants' analysis, naming the sweep and the argument to state
+# (proposals/bazel_sweeps.md, step 2's gate). This file is this package's
+# BUILD.bazel for `check.sh`'s run alone, as their targets would fail
+# `bazel build //...`.
+
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# A sweep that states no count of a block of five.
+ledare_sweep(
+    name = "deep_none",
+    block = "//ledare/tests/script_block_test:staged_placing",
+    children = {"scripted": "//ledare/tests/script_block_test:staged_scripted"},
+    children_without_layout = ["scripted"],
+    has_layout = False,
+    pdk = "gf180mcuD",
+    variants = {"a": json.encode({})},
+)
+
+# A sweep that states the block's, but none of the child of three that a
+# variant changes.
+ledare_sweep(
+    name = "deep_child_none",
+    block = "//ledare/tests/script_block_test:staged_placing",
+    children = {"scripted": "//ledare/tests/script_block_test:staged_scripted"},
+    children_without_layout = ["scripted"],
+    has_layout = False,
+    pdk = "gf180mcuD",
+    simulation_stages = 5,
+    variants = {"b": json.encode({"scripted": {"units": 3}})},
+)

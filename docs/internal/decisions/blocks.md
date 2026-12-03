@@ -199,22 +199,23 @@ procedural layout is a block of its own, ..."). Its layout is one file, its
 diagram or its script, which holds each technique that its parameters choose. A
 variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
 it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
-samples ..."), and state its own schedule (`simulation_stages`). The tests are a
-file per layout file, the alternative's beside the default's where they are
-written against them, as the StrongARM's are. A variant of its parameters that
-the block qualifies is a `ledare_variant` with parameters of its own that runs
-the whole spec, as the current mirror's are, and a sweep explores the rest.
-Another module needs a reason that these files can't meet. A layout that a
-better one replaces goes, with its comparisons: git keeps them. The blocks are
-examples of the API as well as its tests, and a new block copies their shape.
-*Rejected:* a picture module beside the layout, which splits one layout over two
-files and belongs to no layout; layout cases and check tests of a block's own,
-which a variant with the spec replaces; another layout that a block keeps
-checked by tests of its own, `layout_golden_test` given its generator,
-`layout_matching_test`, DRC and LVS tests in the block's package and in the
-original `layout_signoff_test`, as it was (each check was added one at a time,
-so the sign-off checks' was missing until the original sign-off test, each drew
-the layout again, four times, and the checks that a variant gets, the
+samples ..."), and states its block's schedule where it isn't Ledare's default
+(`simulation_stages`; "A variant is made from its block's target, ..."). The
+tests are a file per layout file, the alternative's beside the default's where
+they are written against them, as the StrongARM's are. A variant of its
+parameters that the block qualifies is a `ledare_variant` with parameters of its
+own that runs the whole spec, as the current mirror's are, and a sweep explores
+the rest. Another module needs a reason that these files can't meet. A layout
+that a better one replaces goes, with its comparisons: git keeps them. The
+blocks are examples of the API as well as its tests, and a new block copies
+their shape. *Rejected:* a picture module beside the layout, which splits one
+layout over two files and belongs to no layout; layout cases and check tests of
+a block's own, which a variant with the spec replaces; another layout that a
+block keeps checked by tests of its own, `layout_golden_test` given its
+generator, `layout_matching_test`, DRC and LVS tests in the block's package and
+in the original `layout_signoff_test`, as it was (each check was added one at a
+time, so the sign-off checks' was missing until the original sign-off test, each
+drew the layout again, four times, and the checks that a variant gets, the
 electromigration test and the spec after layout among them, found what those
 didn't: the divider's construction over GF180MCU's limits, the four tracks over
 the block's ceiling on the clock's coupling; the user, 2026-10-31: "I see those
@@ -1034,8 +1035,8 @@ symbolic macros, whose attributes Bazel types before they run, none
 configurable, as each chooses targets ("Internal framework targets default to
 `//ledare:internal`, ...", above), so what they check is what a type can't say:
 a key of a PDK of Ledare's, a layout's or a schematic's extension, a file of the
-package. A variant's `simulation_stages` is 0 where it states none, which takes
-its block's, as an int attribute has no None. Beside checking its attributes,
+package. A variant's `simulation_stages` is 0 where it states none, Ledare's
+default, as an int attribute has no None. Beside checking its attributes,
 `ledare_block` itself makes only what a variant makes another way, or not at
 all: the block's code (`name_code`); the built binary parameters and
 requirements on each process (`_block_proto_binary` for Stage 1 raw `.txtpb`
@@ -1086,13 +1087,17 @@ accepted shortfalls and opt-outs live in the target's exceptions file; ..."). No
 entry is inherited from the block, as each is a claim about sizes and the use
 (the current mirror's "the cell 31 % larger, past its area limit" isn't true of
 its `ratio1`), and `unfinished` makes its `name` fail to build, as a block's.
-Its simulations' schedule, which is in the provider, is the block's unless it
-states its own, as it follows the spec, which it shares. Its targets are a
-block's fixed set, known before its block is analysed: those of a layout, unless
-it states `has_layout = False` of a block without one, and the children test,
-which reads the children from the provider; with `has_layout = False` it takes
-no `layout_golden` and `name_exceptions_extract` refuses layout-only checks in
-its `exceptions`. Its parameters and its requirements, which every target of it
+Its simulations' schedule is the block's, as it follows the spec, which it
+shares; its number of stages, which its pools' rounds are declared by when BUILD
+files load, it states where it isn't Ledare's default, as it states
+`has_layout`, and its `name` fails to analyse where it differs from the block's
+provider (netlists_and_simulation.md, "A pool's stages are declared by the
+number that its block or its variant states, ..."). Its targets are a block's
+fixed set, known before its block is analysed: those of a layout, unless it
+states `has_layout = False` of a block without one, and the children test, which
+reads the children from the provider; with `has_layout = False` it takes no
+`layout_golden` and `name_exceptions_extract` refuses layout-only checks in its
+`exceptions`. Its parameters and its requirements, which every target of it
 needs, fail to build, naming the block and the fix, where `has_layout` disagrees
 with the block's provider, either way, so that the fact is written twice but
 never wrong without an error. That is what it costs: adding a layout to a block
@@ -1112,17 +1117,18 @@ in one provider alike); a variant's parameters merged over the block's without
 its children's filled in again (the block's unfilled parameters are no target;
 and the merger would take the children's fields that the base has for the
 variant's own); its own merger and checker, as a block per size had (a binary of
-the block's code per variant, which only the block's package can make); its
-block's schedules copied at loading time (only the block's BUILD file states
-them, and the provider carries them, as no target's existence depends on them);
-refusing a variant of a block without a layout, as commit 93dec1937 did (such a
-block is accepted, and its variants are as useful); the layout's targets for it,
-passing trivially (a DRC of nothing that passes misleads); the block's known
-failures for the variant (reasons about other sizes); the package compared in
-the macro (a flag that the action would trust, where the rule's labels say it);
-the package of the target that the variant names (a variant, in another package,
-of a variant or an alias in the block's would set any field); the owner found by
-comparing modules (exact only by the label).
+the block's code per variant, which only the block's package can make); a
+variant's own schedule, otherwise than its block's (no variant of this
+repository's had one, and the count that it states can only be checked against
+the block's); refusing a variant of a block without a layout, as commit
+93dec1937 did (such a block is accepted, and its variants are as useful); the
+layout's targets for it, passing trivially (a DRC of nothing that passes
+misleads); the block's known failures for the variant (reasons about other
+sizes); the package compared in the macro (a flag that the action would trust,
+where the rule's labels say it); the package of the target that the variant
+names (a variant, in another package, of a variant or an alias in the block's
+would set any field); the owner found by comparing modules (exact only by the
+label).
 
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked
