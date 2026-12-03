@@ -1939,46 +1939,58 @@ results' directory (`Results`, `SessionFiles`), and the pool gate reads a
 stage's results from Bazel's record of their declared outputs, which holds no
 such entry, and refuses any entry there that is no current request's session. In
 this repository the solver's paths are mapped, so that the directory is written
-in a sandbox and never reaches the results' directories. It reads the requests,
-not the results, so it waits for no solver action, runs where one fails and
-changes no solver action's key, so that no simulation of an unchanged request
-runs again. Its stamp is an input of every action of the pool that reads the
-stage's results or plans after them, which doesn't read it, so that what it
-writes is as it was where it runs in a sandbox, so that no reader outside a
-sandbox finds a result that it is removing, and so that whatever reads the
-results, through the last round's plan, removes the stale ones. It runs where
-Bazel's action cache doesn't hold its stamp, as where a stage's requests change:
-stale results that a build which never reached it left stay until they next
-change, and the directories of stages that a pool no longer has stay. It runs
-locally and outside the sandbox, in an execution group of this machine's
-platform, so that its program is built for this machine where the pool's other
-actions run on remote workers of another (a group names its platform by the
-host's operating system and CPU alone, which a registered platform of remote
-workers of this machine's kind shares, whatever constraints of its own it has
-besides, so that a build that registers it first needs a toolchain for it whose
-programs run on this machine too: stale_results.bzl says more); a build whose
-strategies allow neither needs `--strategy=LedareRemoveStaleResults=local`; what
-it can't remove it leaves, and says so. Going back to an earlier set of requests
-fetches their results from the disk cache, or simulates them again without one,
-where Bazel would have found them in place. The package holds all of it and
-simulation.bzl names it in its lines, so that removing it is deleting both
-(stale_results.bzl says how). *Rejected:* the stamp in the `_validation` output
-group (a target that reads only a pool's first round, as framework_tests'
-`viewed_first_*` do, would simulate every stage but the last, as a later stage's
-removal needs its requests planned); the stamp in the last round alone (an
-earlier reader outside a sandbox, as the runner's advance, found a stale copy of
-a result in an earlier stage's directory as it was removed); the results as the
-action's input (it would wait for every solver action, not run where one fails,
-and fetch every result that Build without the Bytes left in the cache); a shell
-script (`ls` split a name with a newline into names to remove, and `cd` followed
-a symlink out of the directory); removing relative to directories opened without
-following symlinks, with `openat` and `unlinkat` (unsafe calls of `libc` against
-a race that nothing in a build makes, a directory of `bazel-out` replaced while
-the action runs); a command run with `bazel run` (only those who know of it
-would run it, and only the build knows each directory's current entries);
-failing the build where an entry can't be removed (a failure that no change to a
-block fixes); the code spread through simulation.bzl (a workaround that is hard
-to find is hard to remove).
+in a sandbox and never reaches the results' directories. It reads the solver
+target's links to the requests (`solve/requests` and `solve/mismatch_requests`),
+the same artifacts that the solver's template reads, rather than the pool's own
+`requests_<n>` and `mismatch_requests_<n>` directories directly, so that the two
+read one declared artifact. A transient `Permission denied` remote cache error,
+in a fresh output base with Build without the Bytes, was put down to the two
+reading one directory under two names; that cause is unconfirmed, as Bazel 9.3.3
+expands the template from the tree's metadata and keys its downloads by the
+resolved path, so that the two names may fetch each file once, and the error
+didn't reproduce on main. It reads not the results, so it waits for no solver
+action, runs where one fails and changes no solver action's key, so that no
+simulation of an unchanged request runs again. Its stamp is an input of every
+action of the pool that reads the stage's results or plans after them, which
+doesn't read it, so that what it writes is as it was where it runs in a sandbox,
+so that no reader outside a sandbox finds a result that it is removing, and so
+that whatever reads the results, through the last round's plan, removes the
+stale ones. It runs where Bazel's action cache doesn't hold its stamp, as where
+a stage's requests change: stale results that a build which never reached it
+left stay until they next change, and the directories of stages that a pool no
+longer has stay. It runs locally and outside the sandbox, in an execution group
+of this machine's platform, so that its program is built for this machine where
+the pool's other actions run on remote workers of another (a group names its
+platform by the host's operating system and CPU alone, which a registered
+platform of remote workers of this machine's kind shares, whatever constraints
+of its own it has besides, so that a build that registers it first needs a
+toolchain for it whose programs run on this machine too: stale_results.bzl says
+more); a build whose strategies allow neither needs
+`--strategy=LedareRemoveStaleResults=local`; what it can't remove it leaves, and
+says so. Going back to an earlier set of requests fetches their results from the
+disk cache, or simulates them again without one, where Bazel would have found
+them in place. The package holds all of it and simulation.bzl names it in its
+lines, so that removing it is deleting both (stale_results.bzl says how).
+*Rejected:* the stamp in the `_validation` output group (a target that reads
+only a pool's first round, as framework_tests' `viewed_first_*` do, would
+simulate every stage but the last, as a later stage's removal needs its requests
+planned); the stamp in the last round alone (an earlier reader outside a
+sandbox, as the runner's advance, found a stale copy of a result in an earlier
+stage's directory as it was removed); the results as the action's input (it
+would wait for every solver action, not run where one fails, and fetch every
+result that Build without the Bytes left in the cache); a shell script (`ls`
+split a name with a newline into names to remove, and `cd` followed a symlink
+out of the directory); removing relative to directories opened without following
+symlinks, with `openat` and `unlinkat` (unsafe calls of `libc` against a race
+that nothing in a build makes, a directory of `bazel-out` replaced while the
+action runs); a command run with `bazel run` (only those who know of it would
+run it, and only the build knows each directory's current entries); failing the
+build where an entry can't be removed (a failure that no change to a block
+fixes); reading the pool's `requests_<n>` and `mismatch_requests_<n>` directly
+(the removal and the solver's template read one directory as two artifacts, to
+which the transient remote cache error above was put down, unconfirmed); the
+code spread through simulation.bzl (a workaround that is hard to find is hard to
+remove).
 
 ## In-process worker budgets
 

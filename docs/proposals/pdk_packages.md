@@ -1444,21 +1444,16 @@ Steps 4 to 6 are written on Arrow's results.
    decks in their own processes. These depend on the toolbox's ngspice package,
    not on a PDK's package, which `ledare` uses from tests alone from step 1 on.
    The test that the framework doesn't depend on the toolbox names the three as
-   its exceptions, and step 6 removes them. The step also mends a known
-   transient error of the solver's wiring: in a fresh output base with Build
-   without the Bytes, a pool's "Removing stale results" action and the solver's
-   template expansion both fetch the pool's `requests_<n>` directory, the one
-   directly and the other through the solver target's `requests` link to it; the
-   two downloads write the same files under two names, one fails with
-   `Permission denied`, and Bazel reports a remote cache error and retries,
-   which succeeds and overwrites the failed attempt's execution log. Gate M's
-   downstream run and the Arrow waveforms work saw it on main. The mend is for
-   both to read one artifact; where only the stale results' removal changes its
-   input, to the solver target's link, the solver's action key stays as it was.
-   Reruns every simulation once, as the kernel moves, which changes its path in
-   every solver action's key; the compile and merge actions, whose programs
-   move; and no reader of a result, where the results keep their bytes and their
-   paths and the reader's other inputs stay as they were.
+   its exceptions, and step 6 removes them. The mend of the solver's wiring
+   landed separately (#89): `LedareRemoveStaleResults` reads the solver target's
+   link to `requests_<n>`, the artifact that the solver's template reads,
+   keeping every solver action's key; a transient remote cache error with Build
+   without the Bytes was put down to the two reading it under two names, which
+   is unconfirmed, as it didn't reproduce. Reruns every simulation once, as the
+   kernel moves, which changes its path in every solver action's key; the
+   compile and merge actions, whose programs move; and no reader of a result,
+   where the results keep their bytes and their paths and the reader's other
+   inputs stay as they were.
 5. **Detail step 6**, as a section here, on arrow_waveforms.md's results: the
    compile program's batch interface, how it is given a stage's simulations and
    returns their sessions, with how a member's results are found in a session's
@@ -1542,8 +1537,7 @@ Steps 4 to 6 are written on Arrow's results.
   has the bytes that it had before, so nothing is simulated again for it.
 - **After step 4,** every session's results are the bytes that they were, at the
   paths that they had, though every solver action ran again, and no reader of a
-  result ran again; a fresh output base with Build without the Bytes builds a
-  pool with no remote cache error.
+  result ran again.
 - **Step 5** is done when its section, the compile program's batch interface,
   the formats and the map of model sets, is reviewed and merged into this
   proposal.
@@ -1647,10 +1641,13 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
   figures are named in its target's attributes for the extraction and in its
   file for actions. A test of the PDK's package holds the two to each other, as
   the conformance test holds `GUIDELINE_CHECKS` to the files today.
-- **The transient error of the solver's wiring stays until step 4.** A fresh
-  output base with Build without the Bytes reports a remote cache error and
-  retries; the retry succeeds, but overwrites the failed attempt's execution
-  log, which a measurement that reads one must allow for.
+- **The transient error of the solver's wiring may recur.** A fresh output base
+  with Build without the Bytes reported a remote cache error and retried; the
+  retry succeeded, but overwrote the failed attempt's execution log, which a
+  measurement that reads one must allow for. #89 made the removal of stale
+  results and the solver's template read one artifact, to which the error was
+  put down; it didn't reproduce, before or after, so whether that mends it is
+  unconfirmed.
 
 ## Open questions
 

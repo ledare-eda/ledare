@@ -482,9 +482,14 @@ plot's file.""",
 )
 
 _SolvedInfo = provider(
-    doc = "The solver target's results of a round's sessions.",
+    doc = "The solver target's linked requests and results of a round's sessions.",
     fields = {
+        "mismatch_requests": """The solver target's link to
+`mismatch_requests`, which its template and the removal of stale results
+both read.""",
         "mismatch_results": "The directory of `mismatch_requests`' results.",
+        "requests": """The solver target's link to `requests`, which its
+template and the removal of stale results both read.""",
         "results": "The directory of `requests`' results.",
     },
 )
@@ -539,6 +544,7 @@ def _sessions_solve_impl(ctx):
     # as the requests are, a directory that the merge always writes.
     plots = ctx.actions.declare_directory(ctx.label.name + "/plots")
     ctx.actions.symlink(output = plots, target_file = sessions.plots)
+    linked_requests = []
     solved = []
     for kind, requests, models in (
         ("", sessions.requests, sessions.models),
@@ -565,10 +571,16 @@ def _sessions_solve_impl(ctx):
             mnemonic = "LedareSimulate",
             implementation = _solve,
         )
+        linked_requests.append(linked)
         solved.append(result)
     return [
         DefaultInfo(files = depset(solved)),
-        _SolvedInfo(results = solved[0], mismatch_results = solved[1]),
+        _SolvedInfo(
+            requests = linked_requests[0],
+            mismatch_requests = linked_requests[1],
+            results = solved[0],
+            mismatch_results = solved[1],
+        ),
     ]
 
 # The solver target, //ledare/sim/sessions:solve: the sessions of the round
@@ -603,11 +615,14 @@ sessions that deal mismatch by device.""",
 def _stage_results_impl(ctx):
     (solver,) = ctx.attr._solve
     solved = solver[_SolvedInfo]
-    sessions = ctx.attr.round[_SessionsInfo]
     results = [solved.results, solved.mismatch_results]
+
+    # Read the solver target's links to the round's requests, the same
+    # artifacts that its template reads, so that the two read one declared
+    # artifact (stale_results.bzl says why).
     stale = stale_results_removed(
         ctx,
-        [sessions.requests, sessions.mismatch_requests],
+        [solved.requests, solved.mismatch_requests],
         results,
         ["%s/%s_%d.stale_removed" % (ctx.attr.pool, kind, ctx.attr.stage) for kind in ("results", "mismatch_results")],
     )
