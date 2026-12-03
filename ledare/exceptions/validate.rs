@@ -50,6 +50,16 @@ pub struct TargetSpec {
     pub processes: Vec<String>,
     pub layout: bool,
     pub spec: bool,
+    /// Per-process guideline checks for this reader (`PdkInfo.guideline_checks`),
+    /// overriding `ValidationContext::guideline_checks` when `Some`.
+    pub guideline_checks: Option<BTreeMap<String, BTreeSet<String>>>,
+    /// Per-process guideline matching rules for this reader
+    /// (`PdkInfo.guideline_matching_rules`), overriding
+    /// `ValidationContext::guideline_matching_rules` when `Some`.
+    pub guideline_matching_rules: Option<BTreeMap<String, BTreeSet<String>>>,
+    /// Per-process estimates that this reader's PDKs have (`PdkInfo.estimates`),
+    /// overriding `EstimateSpec::pdks` when `Some`.
+    pub pdk_estimates: Option<BTreeMap<String, BTreeSet<String>>>,
 }
 
 impl TargetSpec {
@@ -61,6 +71,9 @@ impl TargetSpec {
                 .collect(),
             layout: true,
             spec: true,
+            guideline_checks: None,
+            guideline_matching_rules: None,
+            pdk_estimates: None,
         }
     }
 }
@@ -896,29 +909,73 @@ impl<'a> Validator<'a> {
                     }
                 }
                 for pdk in item_pdks {
-                    let guideline = is_guideline_item(
-                        &pdk,
-                        check,
-                        item_name,
-                        self.ctx.guideline_checks,
-                        self.ctx.guideline_matching_rules,
-                    );
-                    if !expect_guideline && guideline {
-                        self.err(
-                            name_line,
-                            format!(
-                                "known_violation on {pdk} lists guideline {check}'s {}; use guideline_decline",
-                                py_repr(item_name)
-                            ),
-                        );
-                    } else if expect_guideline && !guideline {
-                        self.err(
-                            name_line,
-                            format!(
-                                "guideline_decline on {pdk} lists rule {check}'s {}; use known_violation",
-                                py_repr(item_name)
-                            ),
-                        );
+                    let targets_for_pdk: Vec<&String> = item_targets
+                        .iter()
+                        .filter(|t| {
+                            entry_pdks_by_target
+                                .get(*t)
+                                .is_some_and(|pdks| pdks.iter().any(|p| p == &pdk))
+                        })
+                        .collect();
+                    let failing_targets: Vec<&String> = targets_for_pdk
+                        .iter()
+                        .copied()
+                        .filter(|t| {
+                            let reader = &self.ctx.readers[*t];
+                            let checks_map = reader
+                                .guideline_checks
+                                .as_ref()
+                                .unwrap_or(self.ctx.guideline_checks);
+                            let matching_map = reader
+                                .guideline_matching_rules
+                                .as_ref()
+                                .unwrap_or(self.ctx.guideline_matching_rules);
+                            let guideline =
+                                is_guideline_item(&pdk, check, item_name, checks_map, matching_map);
+                            (!expect_guideline && guideline) || (expect_guideline && !guideline)
+                        })
+                        .collect();
+                    if failing_targets.is_empty() {
+                        continue;
+                    }
+                    if failing_targets.len() == targets_for_pdk.len() {
+                        if !expect_guideline {
+                            self.err(
+                                name_line,
+                                format!(
+                                    "known_violation on {pdk} lists guideline {check}'s {}; use guideline_decline",
+                                    py_repr(item_name)
+                                ),
+                            );
+                        } else {
+                            self.err(
+                                name_line,
+                                format!(
+                                    "guideline_decline on {pdk} lists rule {check}'s {}; use known_violation",
+                                    py_repr(item_name)
+                                ),
+                            );
+                        }
+                    } else {
+                        for t in failing_targets {
+                            if !expect_guideline {
+                                self.err(
+                                    name_line,
+                                    format!(
+                                        "known_violation: {t} on {pdk} lists guideline {check}'s {}; use guideline_decline",
+                                        py_repr(item_name)
+                                    ),
+                                );
+                            } else {
+                                self.err(
+                                    name_line,
+                                    format!(
+                                        "guideline_decline: {t} on {pdk} lists rule {check}'s {}; use known_violation",
+                                        py_repr(item_name)
+                                    ),
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -1505,6 +1562,26 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn target_has_estimate(&self, t: &str, pdk: &str, estimate: &str, spec: &EstimateSpec) -> bool {
+        match &self.ctx.readers[t].pdk_estimates {
+            Some(by_pdk) => by_pdk.get(pdk).is_some_and(|ests| ests.contains(estimate)),
+            None => spec.pdks.iter().any(|p| p == pdk),
+        }
+    }
+
+    fn target_estimate_pdks(&self, t: &str, estimate: &str, spec: &EstimateSpec) -> Vec<String> {
+        let reader = &self.ctx.readers[t];
+        match &reader.pdk_estimates {
+            Some(by_pdk) => reader
+                .processes
+                .iter()
+                .filter(|p| by_pdk.get(*p).is_some_and(|ests| ests.contains(estimate)))
+                .cloned()
+                .collect(),
+            None => spec.pdks.clone(),
+        }
+    }
+
     /// Each target's processes on which an estimate's entry applies: those
     /// that it names, or, of none, each of the target's that has the
     /// estimate, saying what is wrong where a process lacks it, or the
@@ -1527,7 +1604,8 @@ impl<'a> Validator<'a> {
         let explicit = !pdks.is_empty();
         let by_target = self.validate_pdks(pdks, entry_line, kind, targets, target_lines);
         let its = spec.pdks.join(", ");
-        let mut lacking: BTreeSet<String> = BTreeSet::new();
+        let mut all_by_pdk: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut lacking_by_pdk: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut found = BTreeMap::new();
         for t in targets {
             let line = target_lines.get(t).copied().unwrap_or(entry_line);
@@ -1551,35 +1629,93 @@ impl<'a> Validator<'a> {
             let candidates = by_target.get(t).cloned().unwrap_or_default();
             let kept: Vec<String> = candidates
                 .iter()
-                .filter(|pdk| spec.pdks.contains(pdk))
+                .filter(|pdk| self.target_has_estimate(t, pdk, estimate, spec))
                 .cloned()
                 .collect();
             if explicit {
-                lacking.extend(
-                    candidates
-                        .into_iter()
-                        .filter(|pdk| !spec.pdks.contains(pdk)),
-                );
+                for pdk in &candidates {
+                    all_by_pdk.entry(pdk.clone()).or_default().push(t.clone());
+                    if !self.target_has_estimate(t, pdk, estimate, spec) {
+                        lacking_by_pdk
+                            .entry(pdk.clone())
+                            .or_default()
+                            .push(t.clone());
+                    }
+                }
             } else if kept.is_empty() && !t_spec.processes.is_empty() {
+                let its_for_target = self.target_estimate_pdks(t, estimate, spec);
+                let suffix = if its_for_target.is_empty() {
+                    String::new()
+                } else {
+                    format!(": it is {}'s", its_for_target.join(", "))
+                };
                 self.err(
                     line,
                     format!(
-                        "{kind}: {t}'s {estimate} is no estimate of {}: it is {its}'s",
+                        "{kind}: {t}'s {estimate} is no estimate of {}{suffix}",
                         t_spec.processes.join(" or ")
                     ),
                 );
             }
             found.insert(t.clone(), kept);
         }
-        for pdk in lacking {
+        for (pdk, lacking_targets) in lacking_by_pdk {
             let line = pdks
                 .iter()
                 .find(|p| p.value == pdk)
                 .map_or(entry_line, |p| p.line);
-            self.err(
-                line,
-                format!("{kind}: {estimate} is no estimate of {pdk}: it is {its}'s"),
-            );
+            let all_for_pdk = &all_by_pdk[&pdk];
+            let all_global = lacking_targets
+                .iter()
+                .all(|t| self.ctx.readers[t].pdk_estimates.is_none());
+            if all_global && lacking_targets.len() == all_for_pdk.len() {
+                self.err(
+                    line,
+                    format!("{kind}: {estimate} is no estimate of {pdk}: it is {its}'s"),
+                );
+            } else if lacking_targets.len() == all_for_pdk.len() {
+                let first_has = self.target_estimate_pdks(&lacking_targets[0], estimate, spec);
+                let same_has = lacking_targets[1..]
+                    .iter()
+                    .all(|t| self.target_estimate_pdks(t, estimate, spec) == first_has);
+                if same_has {
+                    let suffix = if first_has.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": it is {}'s", first_has.join(", "))
+                    };
+                    self.err(
+                        line,
+                        format!("{kind}: {estimate} is no estimate of {pdk}{suffix}"),
+                    );
+                } else {
+                    for t in lacking_targets {
+                        let t_has = self.target_estimate_pdks(&t, estimate, spec);
+                        let suffix = if t_has.is_empty() {
+                            String::new()
+                        } else {
+                            format!(": it is {}'s", t_has.join(", "))
+                        };
+                        self.err(
+                            line,
+                            format!("{kind}: {t}'s {estimate} is no estimate of {pdk}{suffix}"),
+                        );
+                    }
+                }
+            } else {
+                for t in lacking_targets {
+                    let t_has = self.target_estimate_pdks(&t, estimate, spec);
+                    let suffix = if t_has.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": it is {}'s", t_has.join(", "))
+                    };
+                    self.err(
+                        line,
+                        format!("{kind}: {t}'s {estimate} is no estimate of {pdk}{suffix}"),
+                    );
+                }
+            }
         }
         found
     }

@@ -8,7 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pdk_names.bzl", "BLOCK_CODE")
-load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_scanned_test")
+load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_scanned_test", "pdk_names_unset_test")
 load(":quantity_dimensions.bzl", "every_proto")
 load(":quantity_dimensions_analysis_test.bzl", "quantity_dimensions_reached_test")
 
@@ -50,12 +50,30 @@ py_binary(
     deps = [":pdk_names"],
 )
 
+# Default empty descriptor set for `pdk_descriptors`: when the flag is left
+# unset (as in downstream modules), the `pdk_names` aspect emits no actions
+# and adds no dependency on any PDK package.
+filegroup(
+    name = "no_pdk_descriptors",
+    srcs = [],
+    visibility = ["//visibility:public"],
+)
+
+# Compiled PDK descriptors read by the `pdk_names` aspect. This repository's
+# `.bazelrc` points it at `//pdks:descriptors`; downstream builds leave it
+# empty unless they choose to pass their own PDK descriptors.
+label_flag(
+    name = "pdk_descriptors",
+    build_setting_default = ":no_pdk_descriptors",
+    visibility = ["//visibility:public"],
+)
+
 py_test(
     name = "pdk_names_test",
     size = "small",
     srcs = ["pdk_names_test.py"],
-    args = ["$(rlocationpaths //ledare/pdk:descriptors)"],
-    data = ["//ledare/pdk:descriptors"],
+    args = ["$(rlocationpaths //pdks:descriptors)"],
+    data = ["//pdks:descriptors"],
     python_version = PYTHON_VERSION,
     deps = [
         ":pdk_names",
@@ -218,6 +236,16 @@ pdk_names_scanned_test(
 
 pdk_names_refused_test(
     name = "pdk_names_refuses_another_kinds_python_test",
+    target_under_test = ":pdk_names_fixture_filegroup",
+)
+
+pdk_names_unset_test(
+    name = "pdk_names_skips_when_flag_unset_test",
+    target_under_test = ":pdk_names_fixture",
+)
+
+pdk_names_unset_test(
+    name = "pdk_names_skips_filegroup_when_flag_unset_test",
     target_under_test = ":pdk_names_fixture_filegroup",
 )
 

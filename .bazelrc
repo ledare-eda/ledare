@@ -22,6 +22,7 @@ build --aspects=//third_party/python:typecheck.bzl%ty_aspect
 build --output_groups=+ty
 # Ledare's Python names no PDK (ledare/lint/pdk_names.bzl).
 build --aspects=//ledare/lint:pdk_names.bzl%pdk_names
+build --//ledare/lint:pdk_descriptors=//pdks:descriptors
 build --output_groups=+pdk_names
 # Every ledare.Quantity field states its dimension
 # (ledare/lint/quantity_dimensions.bzl).

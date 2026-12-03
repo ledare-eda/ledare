@@ -22,6 +22,7 @@ request, ...").
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
+load("//ledare:listing.bzl", "pdk_estimates_of")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 load("//ledare/sim/sessions:sessions.bzl", "sessions_reset", "to_round")
@@ -87,6 +88,7 @@ string, as a block's label names it.""",
 fixture of no symmetry check.""",
         "parameters": "The File of its parameters on the process.",
         "pdk": "Its process's name.",
+        "pdk_info": "The `PdkInfo` provider of its process.",
         "requirements": "The File of its use's requirements on the process.",
         "spec": "The File of its spec of data's hooks, a binary `DataSpec`.",
         "taken_estimates": """The File of what it takes of Ledare's estimates
@@ -173,6 +175,7 @@ def _planned_of(ctx):
         return struct(
             block = found.block,
             pdk = found.pdk,
+            pdk_info = found.pdk_info,
             files = signoff_fixture_files(found),
             args = ["--max-conditions=%d" % ctx.attr.max_conditions] if ctx.attr.max_conditions else [],
             info = None,
@@ -188,6 +191,7 @@ def _planned_of(ctx):
     return struct(
         block = info.block,
         pdk = found.pdk,
+        pdk_info = info.pdks[found.pdk],
         files = signoff_block_files(info, found.drawn, found.pdk),
         args = [],
         info = info,
@@ -320,31 +324,20 @@ def signoff_block_files(info, layout, pdk, spec_file = None):
         ]
     return found
 
-# The PDK's files that sign-off's Rust programs are given, as they carry no
-# PDK's files (`signoff_pdk_files`), which a rule that runs one has.
-SIGNOFF_PDK_ATTRS = {
-    # The PDK's descriptor, compiled, `//ledare/pdk:<pdk>_descriptor_binpb`.
-    "descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-    # The coefficients of the PDK's estimates of each finger's stress,
-    # `//ledare/pdk:<pdk>_<estimate>_coefficients_binpb`, in their names'
-    # order, against which a program holds what each session read back of
-    # what ngspice simulated: none on a PDK without such an estimate.
-    "stress": attr.label_list(allow_files = [".binpb"]),
-}
-
-def signoff_pdk_files(ctx):
-    """The PDK's files that a sign-off program is given, of `SIGNOFF_PDK_ATTRS`.
+def signoff_pdk_files(pdk_info):
+    """The PDK's files that a sign-off program is given, from `PdkInfo`.
 
     Args:
-      ctx: The rule's context, with `SIGNOFF_PDK_ATTRS`.
+      pdk_info: The process's `PdkInfo` provider.
 
     Returns:
       A list of (flag, File) pairs: its descriptor (`--descriptor`), then
-      each of its coefficients (`--stress-coefficients`).
+      each of its stress coefficients (`--stress-coefficients`), sorted by
+      estimate name.
     """
-    return [("--descriptor", ctx.file.descriptor)] + [
-        ("--stress-coefficients", found)
-        for found in ctx.files.stress
+    return [("--descriptor", pdk_info.descriptor)] + [
+        ("--stress-coefficients", pdk_info.stress_coefficients[name])
+        for name in sorted(pdk_info.stress_coefficients)
     ]
 
 def pool_reading_files(found, kind = "simulation", mismatch = True):
@@ -772,7 +765,7 @@ def _merged_stage(ctx, round, manifest, requests):
     )
     return merged, unique, dealt, plots
 
-def _planned(ctx, round, manifest, requests, runner = None):
+def _planned(ctx, round, manifest, requests, pdk_info, runner = None):
     """A round's merge, and its providers.
 
     Args:
@@ -780,6 +773,7 @@ def _planned(ctx, round, manifest, requests, runner = None):
       round: The round (`_round_of`).
       manifest: The File of its plan.
       requests: The directory of its requests.
+      pdk_info: The process's `PdkInfo` provider.
       runner: Of a spec check's pool, what its later rounds read of its
         first and its plans; None of a sign-off pool.
 
@@ -817,21 +811,19 @@ def _planned(ctx, round, manifest, requests, runner = None):
         _SessionsInfo(
             kernel = ctx.attr._kernel[DefaultInfo].files_to_run,
             label = "%s, stage %d" % (round.label, round.stage),
-            models = ctx.file.models,
-            mismatch_models = ctx.file.mismatch_models,
+            models = pdk_info.models,
+            mismatch_models = pdk_info.mismatch_models,
             plots = plots,
             requests = unique,
             mismatch_requests = dealt,
         ),
     ])
 
-def _pool(ctx, *, runner, args, files, schedule, of):
+def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
     """Plans a sign-off pool's round; returns its providers (`_planned`).
 
     Args:
-      ctx: The rule's context, with the attributes that every pool's round
-        has, `models`, `mismatch_models` and the private tools, and
-        `_ROUND_ATTRS`.
+      ctx: The rule's context, with `POOL_ATTRS` and `_ROUND_ATTRS`.
       runner: The planner's FilesToRunProvider.
       args: The planner's first arguments, which say what it plans.
       files: A list of (flag, File) pairs, the planner's inputs, each passed
@@ -839,6 +831,7 @@ def _pool(ctx, *, runner, args, files, schedule, of):
         (`signoff_pdk_files`, `signoff_block_files`) and the check's own.
       schedule: A `simulation_schedule(...)` struct.
       of: Whose schedule it is (`_round_of`).
+      pdk_info: The process's `PdkInfo` provider.
     """
     round = _round_of(ctx, schedule, of)
 
@@ -882,7 +875,7 @@ def _pool(ctx, *, runner, args, files, schedule, of):
         tools = [runner],
         mnemonic = "LedarePlan",
     )
-    return _planned(ctx, round, manifest, request_dir).providers
+    return _planned(ctx, round, manifest, request_dir, pdk_info).providers
 
 def _round_name(pool, stage):
     return "%s_plan_%d" % (pool, stage)
@@ -971,8 +964,6 @@ def _pool_targets(name, stages, planning, final, testonly, tags, visibility, **k
 # tool, which runs the planner only where a round has work to plan. The
 # runner's pool has them too (ledare/spec/runner).
 POOL_ATTRS = {
-    "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
-    "models": attr.label(allow_single_file = True, mandatory = True),
     "_kernel": attr.label(default = "//ledare/sim/solver:kernel", executable = True, cfg = "exec"),
     "_merge": attr.label(default = "//ledare/spec/merge:preparation_merge", executable = True, cfg = "exec"),
     "_plan": attr.label(default = "//ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
@@ -1010,7 +1001,7 @@ def _answered(ctx, found, requests, path):
     )
     return answered
 
-def _compiled(ctx, found, compile_inputs, plans, path, subset = False):
+def _compiled(ctx, found, compile_inputs, plans, path, cell_devices, subset = False):
     """The deck compiler's responses to a type's round's plans.
 
     Compiles each planned simulation in `plans` from `compile_inputs`'s
@@ -1019,12 +1010,12 @@ def _compiled(ctx, found, compile_inputs, plans, path, subset = False):
     responses file without starting the deck compiler where `plans` is empty.
 
     Args:
-      ctx: The pool's rule's context, with `_answer`, `_compiler` and
-        `cell_devices`.
+      ctx: The pool's rule's context, with `_answer` and `_compiler`.
       found: The type's LedareMeasurementInfo.
       compile_inputs: The File of the type's first round's `CompileInputs`.
       plans: The File of the type's program's plan responses for this round.
       path: The compiled responses' path in the rule's outputs.
+      cell_devices: The File of the PDK's compiled `CellDevices`.
       subset: Whether `plans` may hold a subset of `compile_inputs`'s calls
         (True for advance rounds after round 0; False for round 0's 1:1 join).
 
@@ -1042,9 +1033,9 @@ def _compiled(ctx, found, compile_inputs, plans, path, subset = False):
             "--plans=" + plans.path,
             "--responses=" + compiled.path,
             "--read-back=show",
-            "--cell-devices=" + ctx.file.cell_devices.path,
+            "--cell-devices=" + cell_devices.path,
         ] + (["--subset"] if subset else []),
-        inputs = [compile_inputs, plans, ctx.file.cell_devices],
+        inputs = [compile_inputs, plans, cell_devices],
         outputs = [compiled],
         tools = [compiler],
         mnemonic = "LedareMeasurementCompile",
@@ -1304,6 +1295,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     }
     if stage < stages:
         stage_plans = stage_plans + [plans.values()]
+    pdk_info = info.pdks[pdk]
     responses = {
         found.name: _compiled(
             ctx,
@@ -1311,6 +1303,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             compile_inputs[found.name],
             plans[found.name],
             "%s/round_%d/%s_responses.binpb" % (name, stage, found.name),
+            pdk_info.cell_devices,
             subset = stage > 0,
         )
         for found in types
@@ -1353,6 +1346,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         round,
         manifest,
         request_dir,
+        pdk_info,
         runner = struct(
             block = block,
             requests = requests,
@@ -1441,10 +1435,6 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # block, or for one without a spec), whose LedareBlockInfo
     # says what to plan.
     "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-    # The PDK's compiled file of the devices ngspice builds of each
-    # subcircuit cell (`<pdk>_cell_devices.binpb`), read by the deck
-    # compiler for Noise analyses.
-    "cell_devices": attr.label(allow_single_file = [".binpb"], mandatory = True),
     # The program that writes what only Python builds of the block
     # (ledare/spec/dut/dut.py), which imports the block's code without
     # its layout's and the PDK's descriptor and Ledare's estimates on
@@ -1526,19 +1516,13 @@ def spec_pool(name, stages, testonly = True, tags = [], visibility = None, **kwa
     """
     _pool_targets(name, stages, _spec_round, spec_simulations, testonly, tags, visibility, **kwargs)
 
-# What the symmetry check's pool and readings take beside the PDK's files of
-# `SIGNOFF_PDK_ATTRS` (`symmetry_inputs`): a block's, or a test's fixture's
-# (`_PLANNED_ATTRS`).
-SYMMETRY_ATTRS = dict(SIGNOFF_PDK_ATTRS, **dict(_PLANNED_ATTRS, **{
-    # Ledare's estimates of a mismatch on the process, each the part that
-    # programs read (`//ledare/pdk:<pdk>_<estimate>_read_binpb`), in their
-    # names' order, which the units of a group of resistors or capacitors
-    # deal as the block takes them.
-    "estimates": attr.label_list(allow_files = [".binpb"]),
+# What the symmetry check's pool and readings take (`symmetry_inputs`): a
+# block's, or a test's fixture's (`_PLANNED_ATTRS`).
+SYMMETRY_ATTRS = dict(_PLANNED_ATTRS, **{
     # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo gives
     # the netlist extracted from it; none of a fixture, which gives its own.
     "extraction": attr.label(providers = [LedareExtractionInfo]),
-}))
+})
 
 # The symmetry check's calibration's stages, of a fixture
 # (ledare/signoff/measure/symmetry_plan.rs); a block's are its provider's
@@ -1563,8 +1547,8 @@ def symmetry_inputs(ctx):
       (`signoff_block_files`), the estimates (`--estimate`) and the
       block's extraction's file of what it takes of them there
       (`--taken-estimates`), the names and the figures alone, which its
-      groups of resistors and capacitors' units deal; and `schedule`, the
-      symmetry test's.
+      groups of resistors and capacitors' units deal; `schedule`, the
+      symmetry test's; and `pdk_info`, the process's `PdkInfo`.
     """
     planned = _planned_of(ctx)
     fixture = planned.fixture
@@ -1584,16 +1568,22 @@ def symmetry_inputs(ctx):
         extracted = extracted_netlist(ctx.label, planned.layout, ctx.attr.extraction[LedareExtractionInfo])
         taken = planned.info.estimates[planned.pdk]["mismatch"]
         schedule = planned.info.symmetry_simulations
+    pdk_info = planned.pdk_info
+    mismatch_estimates = [
+        pdk_info.estimate_read_files[name]
+        for name in pdk_estimates_of(pdk_info, "mismatch")
+    ]
     return struct(
         args = [
             "--block=" + planned.block,
             "--pdk=" + planned.pdk,
         ],
-        files = signoff_pdk_files(ctx) + [("--extracted", extracted)] +
+        files = signoff_pdk_files(pdk_info) + [("--extracted", extracted)] +
                 planned.files + [
             ("--estimate", found)
-            for found in ctx.files.estimates
+            for found in mismatch_estimates
         ] + [("--taken-estimates", taken)],
+        pdk_info = pdk_info,
         schedule = schedule,
     )
 
@@ -1606,6 +1596,7 @@ def _symmetry_simulations_impl(ctx):
         files = given.files,
         schedule = given.schedule,
         of = "the symmetry test",
+        pdk_info = given.pdk_info,
     )
 
 # What the symmetry check's pool's rounds take.
@@ -1689,6 +1680,7 @@ def _layout_pool(ctx, schedule, answers_flag, of):
     # requirements: its pool plans nothing. A spec of data's hooks' file is
     # an input of each planning action, whose hooks the planner builds with
     # the runner's crate `spec_fixtures` (ledare/signoff/measure/hooks.rs).
+    answers_file = ctx.file.answers if ctx.file.answers else planned.pdk_info.answers["pool"]
     return _pool(
         ctx,
         runner = ctx.attr._planner[DefaultInfo].files_to_run,
@@ -1701,26 +1693,28 @@ def _layout_pool(ctx, schedule, answers_flag, of):
         # that the planning reads, a column of the limits above the PDK's
         # hottest, which changes which temperatures they cover
         # (ledare/pdk/answers.bzl).
-        files = signoff_pdk_files(ctx) + planned.files + [
-            (answers_flag, ctx.file.answers),
+        files = signoff_pdk_files(planned.pdk_info) + planned.files + [
+            (answers_flag, answers_file),
         ],
         schedule = schedule,
         of = of,
+        pdk_info = planned.pdk_info,
     )
 
 # What both pools that a check of a layout plans have (`_layout_pool`): a
 # block's, or a test's fixture's (`_PLANNED_ATTRS`).
-_LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(SIGNOFF_PDK_ATTRS, **dict(_PLANNED_ATTRS, **{
+_LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     # The PDK's answers file of the pool's programs, the block's own,
     # compiled from what it takes of the estimates that the planning reads
-    # (`_planned_answers` in ledare/ledare.bzl); a fixture's, the PDK's.
-    "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+    # (`_planned_answers` in ledare/ledare.bzl); when omitted (as for a
+    # fixture), defaults to `PdkInfo.answers["pool"]`.
+    "answers": attr.label(allow_single_file = [".binpb"]),
     # The block's `name_<pdk>_schematic_circuit`, in the place of `layout`,
     # of a sweep's variant that draws no layout (`ledare_sweep`'s
     # `layout = False`): the pool is planned from the circuit, which is
     # the schematic's either way (`drawn_or_circuit`).
     "circuit": attr.label(providers = [LedareCircuitInfo]),
-})))
+}))
 
 _ELECTROMIGRATION_POOL_ATTRS = dict(_LAYOUT_POOL_ATTRS, **{
     # The planner, a program apart from the report's

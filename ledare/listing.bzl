@@ -7,8 +7,8 @@
 (decisions/signoff.md, "A check's accepted shortfalls are entries of the
 target's exceptions file, ..."), with whether it holds a PDK's figure, reads a
 layout, allows an opt-out, runs in DRC's action, reads the spec's reports, or
-marks the target unfinished. `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`
-record which checks and matching rules have a guideline basis on each PDK.
+marks the target unfinished. Which checks and matching rules have a guideline
+basis on each PDK lives on each PDK's `ledare_pdk` target (`PdkInfo`).
 Item validation and extraction per check live in `ledare/exceptions/`.
 
 `unsimulated = {"<kind>": "why"}` names simulations that the target's spec
@@ -549,22 +549,6 @@ CHECKS = {
     ),
 }
 
-# The check items whose published basis is a guideline. The descriptor and
-# estimate files are the authority; the PDK conformance test checks this
-# small BUILD-time map against their flags. Matching has both kinds of item.
-GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "butted_taps", "guard_rings", "source_tap_distance", "u_shaped_diffusion"],
-    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "routing_over_resistors"],
-}
-
-# The matching rules whose basis is a guideline of the PDK's own, beside
-# "non-minimum size", MP.9's, on every PDK: the names of its sign-off file's
-# `matching.guideline_rules`, which guideline_basis_test holds this to.
-GUIDELINE_MATCHING_RULES = {
-    "gf180mcuD": ["no MIM above", "same well", "same contact positions"],
-    "sky130A": [],
-}
-
 # The simulations that a target's spec checks may leave out, by the key of
 # `unsimulated` on `ledare_block` and `ledare_variant`, each the bench that
 # a test of the spec declares to ask for them (docs/bench_format.md): a
@@ -865,6 +849,30 @@ ESTIMATE_READERS = {
     "voltages": ["voltages"],
 }
 
+def pdk_estimates_of(pdk_info, fills):
+    """The names of `pdk_info`'s estimates that fill `fills`, in order."""
+    return sorted([
+        name
+        for name in pdk_info.estimates
+        if ESTIMATES[name].fills == fills
+    ])
+
+def pdk_estimates_read_by(pdk_info, reader):
+    """The names of `pdk_info`'s estimates of a check's figures that `reader` reads."""
+    return sorted([
+        name
+        for name in pdk_info.estimates
+        if ESTIMATES[name].fills == "signoff" and ESTIMATES[name].answers in ESTIMATE_READERS[reader]
+    ])
+
+def pdk_estimates_planned(pdk_info):
+    """The names of `pdk_info`'s estimates that the pool's planning reads, in order."""
+    return sorted([
+        name
+        for name in pdk_info.estimates
+        if ESTIMATES[name].plans
+    ])
+
 def estimates_of(pdk, fills):
     """The names of the estimates of `pdk` that fill `fills`, in order."""
     return sorted([
@@ -941,6 +949,34 @@ ESTIMATE_REASON_READERS = dict(
     },
     **{reader: _read_by(answers, ESTIMATES) for reader, answers in ESTIMATE_READERS.items()}
 )
+
+def estimate_spec_extraction_arguments(estimates = ESTIMATES, readers = ESTIMATE_REASON_READERS):
+    """PDK-free extraction arguments of Ledare's estimates and their readers.
+
+    Emits `--estimate-spec=<name>|<fills>|<figure>,...|<unit>|<plans>` and
+    `--estimate-reader=<reader>|<estimate>,...`; per-reader, per-process
+    estimate membership is passed separately via `--reader-pdk-estimates`.
+
+    Args:
+      estimates: `ESTIMATES`, which a test of this replaces with its own.
+      readers: `ESTIMATE_REASON_READERS`, which a test replaces too.
+
+    Returns:
+      A list of arguments.
+    """
+    return [
+        "--estimate-spec=%s|%s|%s|%s|%d" % (
+            name,
+            listed.fills,
+            ",".join(listed.figures),
+            listed.unit,
+            1 if getattr(listed, "plans", False) else 0,
+        )
+        for name, listed in sorted(estimates.items())
+    ] + [
+        "--estimate-reader=%s|%s" % (reader, ",".join(names))
+        for reader, names in sorted(readers.items())
+    ]
 
 def estimate_extraction_arguments(estimates = ESTIMATES, readers = ESTIMATE_REASON_READERS):
     """The extraction's arguments of Ledare's estimates and their readers.

@@ -10,6 +10,7 @@ SPDX_DIRECTORIES = {
     "docs": "Apache-2.0",
     "framework_tests": "GPL-3.0-only",
     "ledare": "GPL-3.0-only",
+    "pdks": "Apache-2.0",
     "tools": "Apache-2.0",
 }
 

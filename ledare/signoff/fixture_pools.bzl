@@ -19,8 +19,10 @@ load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
+load("//ledare:pdk.bzl", "PdkInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare/spec:simulation.bzl", "SIGNOFF_PDK_ATTRS", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
+load("//ledare/tests:pdks.bzl", "PDKS")
 
 visibility(INTERNAL)
 
@@ -81,6 +83,7 @@ def _signoff_fixture_impl(ctx):
         SignoffFixtureInfo(
             block = ctx.attr.block,
             pdk = ctx.attr.pdk,
+            pdk_info = ctx.attr.pdk_target[PdkInfo],
             circuit = outputs["circuit"],
             parameters = outputs["parameters"],
             spec = ctx.file.spec,
@@ -113,6 +116,7 @@ _signoff_fixture = rule(
         # The module whose `POOLS` holds the case.
         "module": attr.string(mandatory = True),
         "pdk": attr.string(mandatory = True),
+        "pdk_target": attr.label(mandatory = True, providers = [PdkInfo]),
         # The spec of data's hooks, a fixture spec's
         # `//ledare/signoff/fixture_specs:<spec>_verification_hooks_spec`.
         "spec": attr.label(mandatory = True, allow_single_file = [".binpb"]),
@@ -150,8 +154,8 @@ def _fixture_readings_impl(ctx):
     given = pool_readings_arguments(
         fixture.block,
         fixture.pdk,
-        signoff_pdk_files(ctx) + signoff_fixture_files(fixture) +
-        [("--pool-answers", ctx.file.pool_answers)],
+        signoff_pdk_files(fixture.pdk_info) + signoff_fixture_files(fixture) +
+        [("--pool-answers", fixture.pdk_info.answers["pool"])],
         simulations,
         stored,
         channels = channels,
@@ -195,7 +199,7 @@ def _fixture_readings_impl(ctx):
 # `<name>_stored/<check>.binpb`, the output group `stored`.
 _fixture_readings = rule(
     implementation = _fixture_readings_impl,
-    attrs = dict(SIGNOFF_PDK_ATTRS, **{
+    attrs = {
         # The hot carrier check's own pool of channels, where it is among
         # `checks`.
         "channels": attr.label(providers = [SimulationsInfo]),
@@ -204,8 +208,6 @@ _fixture_readings = rule(
         "fixture": attr.label(mandatory = True, providers = [SignoffFixtureInfo]),
         # The planners' `--max-conditions`, which the program is given too.
         "max_conditions": attr.int(default = 0),
-        # The PDK's answers file of the pool's programs.
-        "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The electromigration check's pool of the fixture.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
         "_resolver": attr.label(
@@ -218,21 +220,8 @@ _fixture_readings = rule(
             executable = True,
             cfg = "exec",
         ),
-    }),
+    },
 )
-
-def _pdk_files(pdk):
-    """The PDK's files of the sign-off pools' rules, and its models."""
-    return dict(
-        descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
-        stress = rules_for_tests.stress_coefficient_files(pdk),
-    )
-
-def _models(pdk):
-    return dict(
-        models = Label("//ledare/pdk:%s_models" % pdk),
-        mismatch_models = Label("//ledare/pdk:%s_mismatch_models" % pdk),
-    )
 
 def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, checks, max_conditions = 0):
     """A sign-off fixture's pools and the readings of `checks` of them.
@@ -266,19 +255,17 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
         generator = generator,
         module = module,
         pdk = pdk,
+        pdk_target = PDKS[pdk],
         spec = spec,
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
-    answers = Label("//ledare/pdk:%s_pool_answers" % pdk)
     pool = dict(
         testonly = True,
-        answers = answers,
         fixture = ":" + fixture,
         max_conditions = max_conditions,
         tags = ["manual"],
         visibility = ["//visibility:private"],
-        **dict(_pdk_files(pdk), **_models(pdk))
     )
     electromigration_pool(name = name + "_simulations", **pool)
     channels = None
@@ -292,11 +279,9 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
         checks = checks,
         fixture = ":" + fixture,
         max_conditions = max_conditions,
-        pool_answers = answers,
         simulations = ":%s_simulations" % name,
         tags = ["manual"],
         visibility = ["//visibility:private"],
-        **_pdk_files(pdk)
     )
 
 def signoff_fixture_symmetry(name, generator, module, case, pdk, block, spec, magic = None):
@@ -330,6 +315,7 @@ def signoff_fixture_symmetry(name, generator, module, case, pdk, block, spec, ma
         magic = magic,
         module = module,
         pdk = pdk,
+        pdk_target = PDKS[pdk],
         spec = spec,
         symmetry = True,
         tags = ["manual"],
@@ -337,13 +323,11 @@ def signoff_fixture_symmetry(name, generator, module, case, pdk, block, spec, ma
     )
     calibrated = dict(
         testonly = True,
-        estimates = rules_for_tests.mismatch_estimate_files(pdk),
         fixture = ":" + fixture,
         tags = ["manual"],
         visibility = ["//visibility:private"],
-        **_pdk_files(pdk)
     )
-    symmetry_pool(name = name + "_simulations", **dict(calibrated, **_models(pdk)))
+    symmetry_pool(name = name + "_simulations", **calibrated)
     rules_for_tests.symmetry_readings(
         name = name,
         simulations = ":%s_simulations" % name,

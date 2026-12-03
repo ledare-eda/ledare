@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//ledare/tests/assisted_pair:lowered.bzl", "lowered")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -56,6 +57,7 @@ ledare_block(
     layout_golden = "beside_layout_golden.txtpb",
     parameters_files = _PARAMETERS,
     parameters_message = "ledare.tests.capacitor_pairs_test.PairsParameters",
+    pdks = PDKS,
     schematic = "matched.schi.star",
     deps = [":pairs_py_pb2"],
 )
@@ -114,6 +116,7 @@ ledare_block(
     layout_golden = "one_frame_layout_golden.txtpb",
     parameters_files = _PARAMETERS,
     parameters_message = "ledare.tests.capacitor_pairs_test.PairsParameters",
+    pdks = PDKS,
     schematic = "pairs.schi.star",
     deps = [":pairs_py_pb2"],
 )

@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//blocks:pdks.bzl", "PDKS")
 load("//ledare:ledare.bzl", "ledare_block")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -55,6 +56,7 @@ ledare_block(
     layout = "dac_comparator.stk",
     layout_golden = "dac_comparator_layout_golden.txtpb",
     parameters_message = "blocks.dac_comparator.DacComparatorParameters",
+    pdks = PDKS,
     # No parameters file: its children's are all its parameters.
     processes = _PDKS,
     schematic = "dac_comparator.schi.star",

@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//blocks:pdks.bzl", "PDKS")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
 load("//LICENSES:lint.bzl", "license_check")
@@ -69,6 +70,7 @@ ledare_block(
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.current_mirror.CurrentMirrorParameters",
+    pdks = PDKS,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",

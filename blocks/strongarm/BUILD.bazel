@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:defs.bzl", "py_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//blocks:pdks.bzl", "PDKS")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
@@ -123,6 +124,7 @@ ledare_block(
     layout_golden = "golden/strongarm_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.strongarm.StrongArmParameters",
+    pdks = PDKS,
     requirements_files = {
         process: ":values_strongarm_requirements_" + process
         for process in _PARAMETERS_FILES

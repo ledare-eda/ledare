@@ -1,0 +1,523 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Tests for `ledare_pdk`, `PdkInfo`, `pdks = PDKS`, per-reader exceptions
+validation, `ledare_values` process checks, alias/library `_facts`, and
+`no_dependency_test(forbidden_pdks = ...)` (docs/proposals/pdk_packages.md,
+step 1)."""
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
+load("//ledare:values.bzl", "ledare_values")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//LICENSES:lint.bzl", "license_check")
+load(":pdk_packages_test.bzl", "pdk_validation_wired_test")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# 1. `ledare_pdk` descriptor-name validation: target name may differ from
+# `pdk_name`, while a mismatch with the descriptor's own `name` field is wired
+# into `_validation` and refused by `validate_pdk_name`.
+ledare_pdk(
+    name = "aliased_pdk",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+)
+
+build_test(
+    name = "aliased_pdk_build_test",
+    targets = [":aliased_pdk"],
+)
+
+ledare_pdk(
+    name = "mismatched_name_pdk",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    pdk_name = "wrong_name",
+    tags = ["manual"],
+)
+
+pdk_validation_wired_test(
+    name = "mismatched_name_pdk_validation_wired_test",
+    expected_arg = "--pdk-name=wrong_name",
+    expected_validation = "ledare/tests/pdk_packages_test/mismatched_name_pdk.pdk_name.validated",
+    target_under_test = ":mismatched_name_pdk",
+)
+
+# A `ledare_block` mapping a key in `pdks` to a `ledare_pdk` with another
+# `pdk_name` fails at analysis.
+rules_for_tests.facts(
+    name = "wrong_key_facts",
+    has_layout = False,
+    has_spec = False,
+    pdks = {"sky130A": "//pdks/gf180mcuD"},
+    processes = ["sky130A"],
+    tags = ["manual"],
+    target = "wrong_key",
+)
+
+fails_to_build_test(
+    name = "wrong_key_facts_test",
+    message = "whose pdk_name is \"gf180mcuD\", not \"sky130A\"",
+    target_under_test = ":wrong_key_facts",
+)
+
+# 2. Parent/child PDK identity check: parent and child mapping the same short
+# name to two distinct `ledare_pdk` targets is refused at analysis, naming
+# both targets.
+ledare_pdk(
+    name = "alt_gf180mcuD",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+)
+
+ledare_verification(
+    name = "child_verification",
+    bench = "child.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "child.spec",
+    deps = ["//ledare:parameters_proto"],
+)
+
+ledare_block(
+    name = "child",
+    parameters_files = {"gf180mcuD": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = PDKS,
+    schematic = "child.schi.star",
+    verification = ":child_verification",
+)
+
+pdk_validation_wired_test(
+    name = "child_propagates_pdk_validation_test",
+    expected_validation = "pdks/gf180mcuD/gf180mcuD.pdk_name.validated",
+    target_under_test = ":child",
+)
+
+proto_library(
+    name = "parent_proto",
+    srcs = ["parent.proto"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "parent_py_pb2",
+    deps = [":parent_proto"],
+)
+
+py_library(
+    name = "mismatched_parent_code",
+    tags = ["manual"],
+    deps = [
+        ":child",
+        ":parent_py_pb2",
+    ],
+)
+
+rules_for_tests.facts(
+    name = "mismatched_parent_facts",
+    has_layout = False,
+    has_spec = False,
+    pdks = {"gf180mcuD": ":alt_gf180mcuD"},
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    target = "mismatched_parent",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "mismatched_parent_exceptions_extract",
+    facts = ":mismatched_parent_facts",
+    tags = ["manual"],
+)
+
+rules_for_tests.parameters_descriptors(
+    name = "mismatched_parent_parameters_descriptors",
+    tags = ["manual"],
+    deps = [
+        ":child",
+        ":parent_py_pb2",
+    ],
+)
+
+rules_for_tests.block(
+    name = "mismatched_parent",
+    block = "//ledare/tests/pdk_packages_test:mismatched_parent",
+    children = {"child": ":child"},
+    exceptions = ":mismatched_parent_exceptions_extract",
+    facts = ":mismatched_parent_facts",
+    parameters_files = {"gf180mcuD": ":child_gf180mcuD_parameters"},
+    parameters_message = "ledare.tests.pdk_packages_test.ParentParameters",
+    processes = ["gf180mcuD"],
+    script = "parent.schi.star",
+    script_descriptors = ":mismatched_parent_parameters_descriptors",
+    stages = 1,
+    tags = ["manual"],
+    deps = [":mismatched_parent_code"],
+)
+
+fails_to_build_test(
+    name = "mismatched_parent_pdk_identity_test",
+    message = "child `child` (//ledare/tests/pdk_packages_test:child) maps gf180mcuD to @@//pdks/gf180mcuD:gf180mcuD, not @@//ledare/tests/pdk_packages_test:alt_gf180mcuD",
+    target_under_test = ":mismatched_parent",
+)
+
+# 3. Shared `ledare_exceptions` file read by two targets mapping the same short
+# PDK name to two different `ledare_pdk` targets with disjoint guidelines and
+# estimates: each reader validates against its own `PdkInfo`.
+ledare_pdk(
+    name = "pdk_a",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_resistor_mismatch"],
+    guideline_checks = ["well_bias"],
+    guideline_matching_rules = ["same well"],
+    pdk_name = "gf180mcuD",
+)
+
+ledare_pdk(
+    name = "pdk_b",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_hot_carriers"],
+    guideline_checks = ["tap_contacts"],
+    guideline_matching_rules = ["no MIM above"],
+    pdk_name = "gf180mcuD",
+)
+
+ledare_exceptions(
+    name = "shared_ok_exceptions",
+    src = "shared_ok_exceptions.txtpb",
+    targets = [
+        ":reader_a",
+        ":reader_b",
+    ],
+)
+
+rules_for_tests.facts(
+    name = "reader_a_facts",
+    exceptions = "@@//ledare/tests/pdk_packages_test:shared_ok_exceptions",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":pdk_a"},
+    processes = ["gf180mcuD"],
+    target = "reader_a",
+    visibility = ["//ledare:__pkg__"],
+)
+
+rules_for_tests.facts(
+    name = "reader_b_facts",
+    exceptions = "@@//ledare/tests/pdk_packages_test:shared_ok_exceptions",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":pdk_b"},
+    processes = ["gf180mcuD"],
+    target = "reader_b",
+    visibility = ["//ledare:__pkg__"],
+)
+
+rules_for_tests.exceptions_extract(
+    name = "reader_a_exceptions_extract",
+    exceptions = ":shared_ok_exceptions",
+    facts = ":reader_a_facts",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "reader_b_exceptions_extract",
+    exceptions = ":shared_ok_exceptions",
+    facts = ":reader_b_facts",
+)
+
+build_test(
+    name = "shared_distinct_pdks_ok_test",
+    targets = [
+        ":reader_a_exceptions_extract",
+        ":reader_b_exceptions_extract",
+    ],
+)
+
+py_test(
+    name = "refused_validations_test",
+    size = "small",
+    srcs = ["refused_validations_test.py"],
+    data = [
+        "shared_bad_estimate_exceptions.txtpb",
+        "shared_bad_guideline_exceptions.txtpb",
+        "//ledare/exceptions:exceptions_extract",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:validate_pdk_name",
+    ],
+    env = {
+        "BAD_ESTIMATE_FILE": "$(rlocationpath shared_bad_estimate_exceptions.txtpb)",
+        "BAD_GUIDELINE_FILE": "$(rlocationpath shared_bad_guideline_exceptions.txtpb)",
+        "EXCEPTIONS_EXTRACT": "$(rlocationpath //ledare/exceptions:exceptions_extract)",
+        "GF180_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "VALIDATE_PDK_NAME": "$(rlocationpath //ledare/pdk:validate_pdk_name)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# 4. Wrong-process `ledare_values` refused at analysis.
+ledare_values(
+    name = "sky_values",
+    message = "ledare.NoParameters",
+    values = {"sky130A": json.encode({})},
+    deps = ["//ledare:parameters_py_pb2"],
+)
+
+rules_for_tests.block_proto_binary(
+    name = "wrong_values_block_binary",
+    src = ":sky_values_sky130A",
+    out = "wrong_values_block_binary.binpb",
+    descriptors = ":child_parameters_descriptors",
+    kind = "parameters",
+    message = "ledare.NoParameters",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_values_block_pdk_test",
+    message = "holds values for sky130A, not gf180mcuD",
+    target_under_test = ":wrong_values_block_binary",
+)
+
+ledare_values(
+    name = "wrong_variant_values",
+    block = ":child",
+    kind = "parameters",
+    tags = ["manual"],
+    values = {"sky130A": json.encode({})},
+)
+
+fails_to_build_test(
+    name = "wrong_variant_values_pdk_test",
+    message = "has no parameters on sky130A, only on gf180mcuD",
+    target_under_test = ":wrong_variant_values_sky130A",
+)
+
+# 5. Variant over `name_library` (no-spec block's `_library_facts` alias) and
+# variant over a hand-written alias with `<alias>_facts`.
+ledare_block(
+    name = "no_spec_base",
+    parameters_files = {"gf180mcuD": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = PDKS,
+    schematic = "child.schi.star",
+)
+
+rules_for_tests.facts(
+    name = "from_library_facts",
+    base_facts = ":no_spec_base_library_facts",
+    has_layout = False,
+    has_spec = False,
+    processes = ["gf180mcuD"],
+    target = "from_library",
+)
+
+build_test(
+    name = "library_facts_alias_test",
+    targets = [":from_library_facts"],
+)
+
+alias(
+    name = "child_alias",
+    actual = ":child",
+)
+
+alias(
+    name = "child_alias_facts",
+    actual = ":child_facts",
+    visibility = ["//ledare:__pkg__"],
+)
+
+alias(
+    name = "child_alias_schematic",
+    actual = ":child_schematic",
+    visibility = ["//ledare:__pkg__"],
+)
+
+alias(
+    name = "child_alias_measurement_types",
+    actual = ":child_measurement_types",
+    visibility = ["//ledare:__pkg__"],
+)
+
+ledare_variant(
+    name = "variant_of_alias",
+    block = ":child_alias",
+    has_layout = False,
+    processes = ["gf180mcuD"],
+)
+
+build_test(
+    name = "variant_of_alias_build_test",
+    targets = [
+        ":variant_of_alias",
+        ":variant_of_alias_gf180mcuD_parameters",
+    ],
+)
+
+# Miswired `<alias>_facts` pointing at a block with a different `ledare_pdk`
+# target for the same short name must be refused in `_block` (for variants)
+# and in `_sweep_estimates` (before merging a sweep's exception estimates),
+# naming both PDK labels.
+alias(
+    name = "miswired_alias",
+    actual = ":child",
+)
+
+alias(
+    name = "miswired_alias_facts",
+    actual = ":mismatched_parent_facts",
+    visibility = ["//ledare:__pkg__"],
+)
+
+rules_for_tests.facts(
+    name = "variant_miswired_facts",
+    base_facts = ":miswired_alias_facts",
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    target = "variant_miswired",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "variant_miswired_exceptions_extract",
+    facts = ":variant_miswired_facts",
+    tags = ["manual"],
+)
+
+rules_for_tests.block(
+    name = "variant_miswired",
+    block = "//ledare/tests/pdk_packages_test:variant_miswired",
+    exceptions = ":variant_miswired_exceptions_extract",
+    facts = ":variant_miswired_facts",
+    parameters_files = {"gf180mcuD": ":child_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":child_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":miswired_alias"],
+)
+
+fails_to_build_test(
+    name = "variant_miswired_alias_facts_test",
+    message = "facts (@@//ledare/tests/pdk_packages_test:variant_miswired_facts) map gf180mcuD to @@//ledare/tests/pdk_packages_test:alt_gf180mcuD, but base block //ledare/tests/pdk_packages_test:child maps gf180mcuD to @@//pdks/gf180mcuD:gf180mcuD",
+    target_under_test = ":variant_miswired",
+)
+
+rules_for_tests.facts(
+    name = "sweep_miswired_facts",
+    base_facts = ":miswired_alias_facts",
+    exceptions = "@@//ledare/tests/pdk_packages_test:sweep_empty_exceptions.txtpb",
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    target = "sweep_miswired",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "sweep_miswired_exceptions_extract",
+    exceptions = "sweep_empty_exceptions.txtpb",
+    facts = ":sweep_miswired_facts",
+    tags = ["manual"],
+)
+
+rules_for_tests.sweep_estimates(
+    name = "sweep_miswired_estimates",
+    block = ":miswired_alias",
+    exceptions = "sweep_empty_exceptions.txtpb",
+    extract = ":sweep_miswired_exceptions_extract",
+    pdk = "gf180mcuD",
+    sweep = "//ledare/tests/pdk_packages_test:sweep_miswired",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sweep_estimates_miswired_alias_facts_test",
+    message = "facts (@@//ledare/tests/pdk_packages_test:sweep_miswired_exceptions_extract) map gf180mcuD to @@//ledare/tests/pdk_packages_test:alt_gf180mcuD, but base block //ledare/tests/pdk_packages_test:child maps gf180mcuD to @@//pdks/gf180mcuD:gf180mcuD",
+    target_under_test = ":sweep_miswired_estimates",
+)
+
+# Miswired `<alias>_facts` exposing a PDK not present on the actual base block
+# is also refused at analysis.
+rules_for_tests.facts(
+    name = "other_pdk_facts",
+    has_layout = False,
+    has_spec = True,
+    pdks = {"sky130A": "//pdks/sky130A"},
+    processes = ["sky130A"],
+    tags = ["manual"],
+    target = "other_pdk",
+)
+
+rules_for_tests.facts(
+    name = "variant_missing_pdk_facts",
+    base_facts = ":other_pdk_facts",
+    has_layout = False,
+    has_spec = True,
+    processes = ["sky130A"],
+    tags = ["manual"],
+    target = "variant_missing_pdk",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "variant_missing_pdk_exceptions_extract",
+    facts = ":variant_missing_pdk_facts",
+    tags = ["manual"],
+)
+
+rules_for_tests.block(
+    name = "variant_missing_pdk",
+    block = "//ledare/tests/pdk_packages_test:variant_missing_pdk",
+    exceptions = ":variant_missing_pdk_exceptions_extract",
+    facts = ":variant_missing_pdk_facts",
+    parameters_files = {"sky130A": ":child_gf180mcuD_parameters"},
+    processes = ["sky130A"],
+    requirements_files = {"sky130A": ":child_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":miswired_alias"],
+)
+
+fails_to_build_test(
+    name = "variant_miswired_missing_pdk_test",
+    message = "facts (@@//ledare/tests/pdk_packages_test:variant_missing_pdk_facts) map sky130A to @@//pdks/sky130A:sky130A, but base block //ledare/tests/pdk_packages_test:child has no PDK sky130A (only gf180mcuD)",
+    target_under_test = ":variant_missing_pdk",
+)
+
+# 6. `no_dependency_test(forbidden_pdks = ...)` catches programs carrying a
+# PDK's installed files or models.
+py_binary(
+    name = "carries_pdk",
+    srcs = ["dummy.py"],
+    data = [
+        "//ledare/pdk:gf180mcuD_mismatch_models",
+        "//ledare/pdk:gf180mcuD_models",
+        "@gf180mcu//:gf180mcuD",
+    ],
+    main = "dummy.py",
+    python_version = PYTHON_VERSION,
+)
+
+no_dependency_test(
+    name = "forbidden_pdks_catches_installed_test",
+    size = "small",
+    expected = True,
+    forbidden_pdks = ":child_facts",
+    programs = [":carries_pdk"],
+    why = "Verify forbidden_pdks reads installed PDK targets from PdkSetInfo",
+)
+
+license_check(name = "license_query")

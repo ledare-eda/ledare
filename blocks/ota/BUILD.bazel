@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//blocks:pdks.bzl", "PDKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -115,6 +116,7 @@ ledare_block(
     layout_golden = "golden/ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.ota.OtaParameters",
+    pdks = PDKS,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
@@ -175,6 +177,7 @@ ledare_block(
     layout_golden = "golden/ota_low_offset_layout_golden.txtpb",
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
     parameters_message = "blocks.ota.OtaParameters",
+    pdks = PDKS,
     requirements_files = {
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
         "sky130A": "requirements/ota_low_offset/sky130A.txtpb",

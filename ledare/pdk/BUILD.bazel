@@ -36,10 +36,13 @@ py_test(
         "sky130A.txtpb",
         "sky130A_estimates.txtpb",
         "sky130A_signoff.txtpb",
-        "//ledare:listing.bzl",
+        "//ledare/tests:pdk_guidelines",
         "//third_party/drc/gf180mcuD:rules.txtpb",
         "//third_party/drc/sky130A:rules.txtpb",
     ],
+    env = {
+        "PDK_GUIDELINES": "$(rlocationpath //ledare/tests:pdk_guidelines)",
+    },
     python_version = PYTHON_VERSION,
     deps = [
         ":estimates_py_pb2",
@@ -122,6 +125,34 @@ py_library(
     )
     for pdk in PDKS
 ]
+
+rust_binary(
+    name = "validate_pdk_name",
+    srcs = ["validate_pdk_name.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "validate_pdk_name_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":validate_pdk_name",
+    edition = RUST_EDITION,
+)
+
+no_dependency_test(
+    name = "validate_pdk_name_no_python_test",
+    size = "small",
+    forbidden_suffixes = [".py"],
+    programs = [":validate_pdk_name"],
+    why = "The PDK name validator runs in Rust with no Python on the build path.",
+)
 
 # The PDKs' descriptors and sign-off files, which programs load only
 # compiled (`<pdk>_descriptor_binpb` and `<pdk>_signoff_binpb` below), are
@@ -1734,6 +1765,7 @@ py_test(
         out = pdk + "_model_bins.binpb",
         descriptor = ":" + pdk + "_descriptor_binpb",
         models = ":" + pdk + "_models",
+        visibility = ["//visibility:public"],
     )
     for pdk in PDKS
 ]

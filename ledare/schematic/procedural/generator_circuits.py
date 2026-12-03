@@ -37,6 +37,7 @@ from python.runfiles import runfiles
 from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 
 # The most lines of a difference that a failure prints.
 _LINES = 40
@@ -80,13 +81,21 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--description", required=True)
     parser.add_argument("--circuit", action="append", required=True, type=_circuit)
+    parser.add_argument("--pdk-descriptor", action="append", default=[], type=_circuit)
     args = parser.parse_args(argv)
     described = block_lib.load_description(args.description)
     generator = described.generator
+    descriptors = dict(args.pdk_descriptor)
     failures = 0
     for pdk, path in args.circuit:
         parameters = described.parameters(pdk, generator.parameters_type)
-        block = generator(parameters, pdk_lib.load(pdk))
+        if pdk in descriptors:
+            loaded_pdk = pdk_lib.Pdk(
+                pdk_pb2.Pdk.FromString(_located(descriptors[pdk]).read_bytes())
+            )
+        else:
+            loaded_pdk = pdk_lib.load(pdk)
+        block = generator(parameters, loaded_pdk)
         built = block.package.SerializeToString(deterministic=True)
         written = _located(path).read_bytes()
         if built == written:

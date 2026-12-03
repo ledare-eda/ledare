@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# bad_est_a declines estimated_hot_carriers, which is only on bad_est_b's pdk_b
+# (not bad_est_a's pdk_a).
+
+target: "bad_est_a"
+target: "bad_est_b"
+
+estimate_decline {
+  pdk: "gf180mcuD"
+  target: "bad_est_a"
+  estimate: "estimated_hot_carriers"
+  why: "not an estimate on bad_est_a's pdk_a"
+}

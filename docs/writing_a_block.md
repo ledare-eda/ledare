@@ -1373,6 +1373,7 @@ ledare_block(
     layout = "inverter.stk",
     schematic = "inverter.schi",
     parameters_message = "blocks.inverter.InverterParameters",
+    pdks = PDKS,
     verification = ":inverter_verification",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -1385,6 +1386,15 @@ ledare_block(
     deps = [":inverter_py_pb2"],
 )
 ```
+
+`pdks` maps each PDK's short name to its `ledare_pdk` target (typically loaded
+as `PDKS` from the project's `pdks.bzl`, such as `//blocks:pdks.bzl` in this
+repository or `//:pdks.bzl` in the project template). Every key in
+`parameters_files`, `processes` and `requirements_files` must appear in `pdks`;
+targets are only depended on for the block's own processes, so listing unused
+PDKs in a shared `PDKS` table does not fetch them. Variants (`ledare_variant`)
+and sweeps (`ledare_sweep`) inherit the PDK mapping from their base block and do
+not restate `pdks`.
 
 `verification` names the block's verification, a `ledare_verification`: its
 bench and the spec that its measurements are held to, the measurement types that
@@ -2436,8 +2446,9 @@ drawn one, which the parent's macro names by labels that it derives from the
 child's. Bazel checks those labels from Ledare's package, where the macros are
 defined, which sees every target that they make. A child named through an alias
 of the BUILD file's own is then the alias's name: declare an alias of each of
-those beside it, visible to Ledare's package, as a variant whose `block` is an
-alias needs `<alias>_schematic` and `<alias>_measurement_types`:
+those beside it, visible to Ledare's package, as a variant or sweep whose
+`block` is an alias needs `<alias>_facts`, `<alias>_schematic` and
+`<alias>_measurement_types`:
 
 ```python
 alias(

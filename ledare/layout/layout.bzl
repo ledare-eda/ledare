@@ -55,6 +55,7 @@ None of a layout that no fill action wrote.""",
 own fill and the marks that keep a chip's fill off it
 (layout/fill/fill.rs).""",
         "pdk": "The process, one of the block's.",
+        "pdk_info": "The `PdkInfo` provider of the layout's process.",
         "spice": """The File of the netlist that LVS compares the layout
 with: the schematic's, with the cells' dummies, and each MIM capacitor
 that its cell turns a quarter with its width and length swapped, as Magic
@@ -112,6 +113,7 @@ reads them alike.""",
         "block": "The block's label, as LedareBlockInfo's `block`.",
         "circuit": "The File of the schematic's circuit, a binary Package.",
         "pdk": "The process.",
+        "pdk_info": "The `PdkInfo` provider of the circuit's process.",
     },
 )
 
@@ -625,7 +627,7 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
         levels.insert(0, made)
     return levels
 
-def _stick_actions(ctx, info, pdk, made):
+def _stick_actions(ctx, info, pdk, descriptor, made):
     """The actions that draw a block's layout from its stick diagram.
 
     A step an action, each a program's run on build outputs, so that each
@@ -666,6 +668,7 @@ def _stick_actions(ctx, info, pdk, made):
       ctx: The rule's context.
       info: The block's LedareBlockInfo, whose `diagram` is set.
       pdk: The process.
+      descriptor: The PDK's binary descriptor file from `PdkInfo`.
       made: What the drawing writes, a struct of Files: `gds`, the drawn
         GDS, which the fill action fills, or a fixture's edit first
         (`_edit_action`); `cells`; and `drawing`, the golden's Drawing.
@@ -709,7 +712,6 @@ def _stick_actions(ctx, info, pdk, made):
     parameters = ctx.file.parameters_binary
     circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
     images = _single(ctx.attr.schematic_circuit, "_net_images.binpb")
-    descriptor = ctx.file.pdk_descriptor
     common = [
         "--block=" + info.block,
         "--variant=" + info.block.rpartition(":")[2],
@@ -863,7 +865,7 @@ def _stick_actions(ctx, info, pdk, made):
     lines = _drawing_lines(ctx, arguments, _outputs_of(arguments, outputs), inputs + [subcells], subcells, levels)
     return stick, [choices] + [made.choices for made in levels], view_inputs, lines
 
-def _script_actions(ctx, info, pdk, made):
+def _script_actions(ctx, info, pdk, descriptor, made):
     """The actions that draw a block's layout from its procedural layout.
 
     Two, each a program's run on build outputs, as a diagram's steps are
@@ -906,6 +908,7 @@ def _script_actions(ctx, info, pdk, made):
       ctx: The rule's context.
       info: The block's LedareBlockInfo, whose `layout_script` is set.
       pdk: The process.
+      descriptor: The PDK's binary descriptor file from `PdkInfo`.
       made: What the drawing writes, a struct of Files: `gds`, the drawn
         GDS, which the fill action fills, or a fixture's edit first
         (`_edit_action`); `cells`; and `drawing`, the golden's Drawing.
@@ -931,7 +934,6 @@ def _script_actions(ctx, info, pdk, made):
     ctx.actions.write(parameters_text, "# proto-message: %s\n" % info.script.parameters_message)
     parameters = ctx.file.parameters_binary
     circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
-    descriptor = ctx.file.pdk_descriptor
     variant = [script.file, script.descriptors, parameters_text, parameters, circuit, descriptor]
     children = _children_cells(info, pdk)
     cells = [c for _, _, c in children]
@@ -1119,6 +1121,8 @@ def _block_layout_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     check_layout(info)
+    pdk_info = info.pdks[pdk]
+    descriptor = pdk_info.descriptor
     parameters_file = info.parameters_files[pdk]
 
     # The layout as drawn, which the fill action fills.
@@ -1142,13 +1146,13 @@ def _block_layout_impl(ctx):
             drawing = ctx.actions.declare_file(stem + "_drawing.binpb"),
             drawn_circuit = drawn_circuit,
         )
-    stick, choices, stick_view, stick_lines = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [], None, None)
-    script, script_view, script_lines = _script_actions(ctx, info, pdk, made) if info.layout_script else ([], None, None)
+    stick, choices, stick_view, stick_lines = _stick_actions(ctx, info, pdk, descriptor, made) if info.diagram else ([], [], None, None)
+    script, script_view, script_lines = _script_actions(ctx, info, pdk, descriptor, made) if info.layout_script else ([], None, None)
     view = stick_view or script_view
     lines = stick_lines or script_lines
     if info.layout_edit:
-        _edit_action(ctx, info, pdk, parameters_file, made, edited)
-    _reference_netlist(ctx, drawn_circuit)
+        _edit_action(ctx, info, pdk, descriptor, parameters_file, made, edited)
+    _reference_netlist(ctx, descriptor, drawn_circuit)
 
     # What the fill left out of each placement of a block's fill, beside the
     # filled GDS (ledare/layout/fill/fill_removed.proto), and a separate action
@@ -1195,6 +1199,7 @@ def _block_layout_impl(ctx):
             fill_removed = fill_removed,
             gds = ctx.outputs.gds,
             pdk = pdk,
+            pdk_info = pdk_info,
             spice = ctx.outputs.spice,
         ),
         LedareLayoutViewInfo(
@@ -1213,7 +1218,7 @@ def _block_layout_impl(ctx):
         ),
     ]
 
-def _edit_action(ctx, info, pdk, parameters_file, made, edited):
+def _edit_action(ctx, info, pdk, descriptor, parameters_file, made, edited):
     """The action that runs a fixture's edit of what its layout drew.
 
     The edit is `layout_edit` of `ledare_block`, a fixture's own: it reads
@@ -1226,7 +1231,7 @@ def _edit_action(ctx, info, pdk, parameters_file, made, edited):
         arguments = [
             "--pdk=" + pdk,
             "--parameters-file=" + parameters_file.path,
-            "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+            "--pdk-descriptor=" + descriptor.path,
             "--cells-in=" + made.cells.path,
             "--gds-in=" + made.gds.path,
             "--drawing-in=" + made.drawing.path,
@@ -1234,13 +1239,13 @@ def _edit_action(ctx, info, pdk, parameters_file, made, edited):
             "--gds=" + edited.gds.path,
             "--drawing=" + edited.drawing.path,
         ],
-        inputs = [parameters_file, ctx.file.pdk_descriptor, made.cells, made.gds, made.drawing],
+        inputs = [parameters_file, descriptor, made.cells, made.gds, made.drawing],
         outputs = [edited.gds, edited.cells, edited.drawing],
         mnemonic = "LedareLayoutEdit",
         progress_message = "Editing the layout of %{label} by its fixture's own program",
     )
 
-def _reference_netlist(ctx, drawn_circuit):
+def _reference_netlist(ctx, descriptor, drawn_circuit):
     """The action that writes LVS's netlist of the circuit as drawn.
 
     So that one writer of SPICE writes it, whichever program drew the layout
@@ -1250,10 +1255,10 @@ def _reference_netlist(ctx, drawn_circuit):
         executable = ctx.attr._reference_netlist[DefaultInfo].files_to_run,
         arguments = [
             "--circuit=" + drawn_circuit.path,
-            "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+            "--pdk-descriptor=" + descriptor.path,
             "--spice=" + ctx.outputs.spice.path,
         ],
-        inputs = [drawn_circuit, ctx.file.pdk_descriptor],
+        inputs = [drawn_circuit, descriptor],
         outputs = [ctx.outputs.spice],
         mnemonic = "LedareReferenceNetlist",
         progress_message = "Writing the netlist that LVS compares the layout of %{label} with",
@@ -1353,7 +1358,6 @@ block_layout = rule(
         # Stick's programs and the host read it.
         "parameters_binary": attr.label(allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
-        "pdk_descriptor": attr.label(allow_single_file = [".binpb"]),
         "schematic_circuit": attr.label(),
         "spice": attr.output(mandatory = True),
         # The drawing program, which draws a block and each of its subcells
@@ -1457,6 +1461,7 @@ layout_drc = rule(
 
 def _layout_signoff_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
+    answers = layout.pdk_info.answers["signoff"]
     report = ctx.outputs.report
 
     # What the fill left out of the blocks' fill, and the counts where the
@@ -1473,10 +1478,10 @@ def _layout_signoff_impl(ctx):
             "--cells=" + layout.cells.path,
             "--circuit=" + layout.circuit.path,
             "--pdk=" + layout.pdk,
-            "--answers=" + ctx.file.answers.path,
+            "--answers=" + answers.path,
             "--report=" + report.path,
         ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
-        inputs = [layout.cells, layout.circuit, ctx.file.answers] + removed + mirrored,
+        inputs = [layout.cells, layout.circuit, answers] + removed + mirrored,
         outputs = [report],
         mnemonic = "LedareSignoff",
         progress_message = "Checking the cells of %{label} for what sign-off checks",
@@ -1493,13 +1498,10 @@ def _layout_signoff_impl(ctx):
 # GDS, which the sign-off table lists. Its program carries
 # every PDK's descriptor, as DRC's carries every PDK's decks, and reads the
 # catalogue filled from Ledare's estimates of the checks' figures from the
-# layout's PDK's answers file of them (`answers`).
+# layout's `PdkInfo.answers["signoff"]`.
 layout_signoff = rule(
     implementation = _layout_signoff_impl,
     attrs = {
-        # The layout's PDK's `//ledare/pdk:<pdk>_signoff_answers`
-        # (ledare/pdk/answers.bzl).
-        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
@@ -1509,6 +1511,7 @@ layout_signoff = rule(
 
 def _circuit_signoff_impl(ctx):
     circuit = ctx.attr.circuit[LedareCircuitInfo]
+    answers = circuit.pdk_info.answers["signoff"]
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     single_cpu_action(
         ctx,
@@ -1517,10 +1520,10 @@ def _circuit_signoff_impl(ctx):
             "circuit",
             "--circuit=" + circuit.circuit.path,
             "--pdk=" + circuit.pdk,
-            "--answers=" + ctx.file.answers.path,
+            "--answers=" + answers.path,
             "--report=" + report.path,
         ],
-        inputs = [circuit.circuit, ctx.file.answers],
+        inputs = [circuit.circuit, answers],
         outputs = [report],
         mnemonic = "LedareCircuitSignoff",
         progress_message = "Checking the circuit of %{label} for what sign-off checks without a layout",
@@ -1538,9 +1541,6 @@ def _circuit_signoff_impl(ctx):
 circuit_signoff = rule(
     implementation = _circuit_signoff_impl,
     attrs = {
-        # The PDK's `//ledare/pdk:<pdk>_signoff_answers`, as
-        # `layout_signoff`'s.
-        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The block's `name_<pdk>_schematic_circuit`.
         "circuit": attr.label(mandatory = True, providers = [LedareCircuitInfo]),
         "_signoff": attr.label(default = "//ledare/signoff:report", executable = True, cfg = "exec"),
@@ -1705,16 +1705,19 @@ layout_gds = rule(
 )
 
 def _layout_view_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
     view = ctx.attr.layout[LedareLayoutViewInfo]
+    pdk_info = layout.pdk_info
+    layer_files = pdk_info.layer_properties.to_list()
     html = ctx.outputs.html
     summary = ctx.outputs.summary
     pdk_root = None
-    for f in ctx.files.layer_files:
+    for f in layer_files:
         if f.basename == "PDK_ROOT":
             pdk_root = f.dirname
             break
     if pdk_root == None:
-        fail("no PDK_ROOT among %s" % ctx.attr.layer_files.label)
+        fail("no PDK_ROOT among %s's layer_properties" % pdk_info.label)
     title = view.block.rpartition(":")[2] or view.block
     probe_group = "%s@%s" % (view.block, view.pdk) if view.pdk else view.block
     mask_only = ctx.attr.mask_only or view.expanded == None
@@ -1722,7 +1725,7 @@ def _layout_view_impl(ctx):
         "--circuit=" + view.circuit.path,
         "--cells=" + view.cells.path,
         "--gds=" + view.gds.path,
-        "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+        "--pdk-descriptor=" + pdk_info.descriptor.path,
         "--pdk-root=" + pdk_root,
         "--title=" + title,
         "--pdk=" + view.pdk,
@@ -1733,8 +1736,8 @@ def _layout_view_impl(ctx):
         view.circuit,
         view.cells,
         view.gds,
-        ctx.file.pdk_descriptor,
-    ] + ctx.files.layer_files
+        pdk_info.descriptor,
+    ] + layer_files
     outputs = [html]
     if summary != None:
         args.append("--summary=" + summary.path)
@@ -1824,10 +1827,8 @@ layout_view = rule(
     implementation = _layout_view_impl,
     attrs = {
         "html": attr.output(mandatory = True),
-        "layer_files": attr.label(allow_files = True, mandatory = True),
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo, LedareLayoutViewInfo]),
         "mask_only": attr.bool(default = False),
-        "pdk_descriptor": attr.label(allow_single_file = [".binpb"], mandatory = True),
         "summary": attr.output(),
         "_layout_view": attr.label(
             default = "//ledare/view/layout:layout_view",

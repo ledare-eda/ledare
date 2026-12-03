@@ -407,23 +407,29 @@ a trade-off that a finished block accepts.
 
 ## PDKs and tools
 
-**Devices are selected by role, and PDKs by target.** A block asks the PDK for a
-device class; one that names a PDK-specific cell supports only that PDK. Each
-target is for one PDK, not a global flag, so one build checks every supported
-process. Corners vary MOSFETs only, and mixed corners are named NMOS first: "fs"
-is a fast NMOS with a slow PMOS. The resistors' and capacitors' corners are a
-dimension of their own, the resistance's letter first ("hl"), as SKY130 pairs
-them; a condition that names none has typical resistors and capacitors, and a
-circuit without the PDK's simulates at the typical ones whichever it names,
-which holds while no MOSFET's model reads their parameters (a conformance case
-on each PDK). [Details](decisions/pdks_and_tools.md#pdks).
+**Devices are selected by role, and PDKs by target via `ledare_pdk` and
+`PdkInfo`.** Each PDK is a `ledare_pdk` target in `pdks/<pdk>` (under
+Apache-2.0) returning `PdkInfo`. A block is given its project's PDK table via
+`pdks = PDKS` (short name to `ledare_pdk` label), keeps short names everywhere
+else, and carries its `PdkInfo` map on its `_facts` target and `LedareBlockInfo`
+so variants and sweeps inherit it without restating `pdks`. A block asks the PDK
+for a device class; one that names a PDK-specific cell supports only that PDK.
+Each target is for one PDK, not a global flag, so one build checks every
+supported process. Corners vary MOSFETs only, and mixed corners are named NMOS
+first: "fs" is a fast NMOS with a slow PMOS. The resistors' and capacitors'
+corners are a dimension of their own, the resistance's letter first ("hl"), as
+SKY130 pairs them; a condition that names none has typical resistors and
+capacitors, and a circuit without the PDK's simulates at the typical ones
+whichever it names, which holds while no MOSFET's model reads their parameters
+(a conformance case on each PDK). [Details](decisions/pdks_and_tools.md#pdks).
 
 **Ledare's Python names no PDK.** What differs between PDKs is in their files,
 so that a new PDK is added by data alone, and the DRC package's readings in its
-ledger, which its report carries; an aspect fails the build on a PDK's name, or
-its family's, in a string of Ledare's Python but its tests', `testonly` fixtures
-and blocks. A .bzl or BUILD file names a PDK only where loading needs it: the
-PDK's own targets, or a copy of its files that a test holds to them.
+ledger, which its report carries; an aspect (`//ledare/lint:pdk_names.bzl`)
+reading compiled descriptors from the label flag `//ledare/lint:pdk_descriptors`
+(empty by default for downstream modules; set to `//pdks:descriptors` in this
+repository's `.bazelrc`) fails the build on a PDK's name, or its family's, in a
+string of Ledare's Python but its tests', `testonly` fixtures and blocks.
 [Details](decisions/pdks_and_tools.md#pdks).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the

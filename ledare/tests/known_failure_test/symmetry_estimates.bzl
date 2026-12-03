@@ -11,6 +11,7 @@ arguments and inputs."""
 
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare/spec:simulation.bzl", "symmetry_pool")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 
 visibility("private")
@@ -54,6 +55,7 @@ def symmetry_estimates_tests(name, of, library, exceptions, pdks, absent):
         exceptions = "@@//%s:%s" % (package, exceptions),
         has_layout = True,
         has_spec = True,
+        pdks = {pdk: PDKS[pdk] for pdk in pdks},
         processes = pdks,
         target = name,
         tags = ["manual"],
@@ -70,6 +72,7 @@ def symmetry_estimates_tests(name, of, library, exceptions, pdks, absent):
         testonly = True,
         block = "//%s:%s" % (package, of),
         exceptions = ":" + name + "_exceptions_extract",
+        facts = ":" + name + "_facts",
         parameters_files = {pdk: ":%s_%s_parameters" % (of, pdk) for pdk in pdks},
         processes = pdks,
         requirements_files = {pdk: ":%s_%s_requirements" % (of, pdk) for pdk in pdks},
@@ -80,17 +83,12 @@ def symmetry_estimates_tests(name, of, library, exceptions, pdks, absent):
         drawn = dict(
             extraction = ":%s_%s_extraction" % (of, pdk),
             layout = ":%s_%s_layout" % (of, pdk),
-            descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
-            estimates = rules_for_tests.mismatch_estimate_files(pdk),
-            stress = rules_for_tests.stress_coefficient_files(pdk),
         )
         pool = "%s_%s_symmetry_simulations" % (name, pdk)
         symmetry_pool(
             name = pool,
             testonly = True,
             block = ":" + name,
-            models = "//ledare/pdk:%s_models" % pdk,
-            mismatch_models = "//ledare/pdk:%s_mismatch_models" % pdk,
             tags = ["manual"],
             **drawn
         )

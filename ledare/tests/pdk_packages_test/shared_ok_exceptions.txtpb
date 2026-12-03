@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Two readers that map the same short PDK name ("gf180mcuD") to two different
+# `ledare_pdk` targets with disjoint guideline checks, guideline matching rules,
+# and estimates. Each reader declines what its own `PdkInfo` provides.
+
+target: "reader_a"
+target: "reader_b"
+
+guideline_decline {
+  check: "well_bias"
+  pdk: "gf180mcuD"
+  target: "reader_a"
+  why: "well_bias is a guideline on reader_a's pdk_a"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "reader_a"
+  why: "same well is a guideline matching rule on reader_a's pdk_a"
+  item { name: "M1/M2: same well" }
+}
+
+estimate_decline {
+  pdk: "gf180mcuD"
+  target: "reader_a"
+  estimate: "estimated_resistor_mismatch"
+  why: "reader_a's pdk_a has estimated_resistor_mismatch"
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "reader_b"
+  why: "tap_contacts is a guideline on reader_b's pdk_b"
+  item { name: "substrate" at_most: 1.5 }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "reader_b"
+  why: "no MIM above is a guideline matching rule on reader_b's pdk_b"
+  item { name: "M1/M2: no MIM above" }
+}
+
+estimate_decline {
+  pdk: "gf180mcuD"
+  target: "reader_b"
+  estimate: "estimated_hot_carriers"
+  why: "reader_b's pdk_b has estimated_hot_carriers"
+}

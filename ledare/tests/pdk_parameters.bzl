@@ -10,6 +10,8 @@ length or passive dimensions into `.schi.star` files, a test package calls
 `ledare_block`, optionally merging on top of existing per-PDK `.txtpb` files.
 """
 
+load("//ledare/tests:pdks.bzl", "PDKS")
+
 visibility("//ledare/tests/...")
 
 def _pdk_parameters_file_impl(ctx):
@@ -74,22 +76,27 @@ def pdk_parameters_files(name, fields, pdks = None, base = None):
     if pdks == None:
         if not base:
             fail("%s: pass pdks or base" % name)
-        pdks = sorted(base.keys())
+        pdk_targets = {pdk: PDKS[pdk] for pdk in sorted(base.keys())}
+    elif type(pdks) == "dict":
+        if not pdks:
+            fail("%s: pdks must be non-empty" % name)
+        pdk_targets = pdks
     else:
         if not pdks:
             fail("%s: pdks must be non-empty" % name)
-        extra = [pdk for pdk in base if pdk not in pdks]
-        if extra:
-            fail("%s: base names PDKs not in pdks: %s" % (name, ", ".join(sorted(extra))))
+        pdk_targets = {pdk: PDKS[pdk] for pdk in pdks}
+    extra = [pdk for pdk in base if pdk not in pdk_targets]
+    if extra:
+        fail("%s: base names PDKs not in pdks: %s" % (name, ", ".join(sorted(extra))))
 
     files = {}
-    for pdk in pdks:
+    for pdk in sorted(pdk_targets):
         target = "%s_%s" % (name, pdk)
         _pdk_parameters_file(
             name = target,
             base = base.get(pdk),
             fields = fields,
-            pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            pdk_descriptor = pdk_targets[pdk],
             visibility = ["//visibility:private"],
         )
         files[pdk] = ":" + target

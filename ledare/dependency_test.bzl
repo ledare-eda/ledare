@@ -16,6 +16,7 @@ named build tools (`allowed_dependencies_test`)."""
 
 load("//ledare/sim/sessions:sessions.bzl", "sessions_reset")
 load(":internal.bzl", "INTERNAL")
+load(":pdk.bzl", "PdkSetInfo")
 
 visibility(INTERNAL)
 
@@ -64,8 +65,8 @@ def _own(targets, allowed):
 
 def _no_dependency_test_impl(ctx):
     patterns = ctx.attr.forbidden_suffixes + ctx.attr.forbidden_directories
-    if not ctx.attr.forbidden and not ctx.attr.forbidden_targets and not patterns:
-        fail("%s forbids nothing: give `forbidden`, `forbidden_targets`, `forbidden_suffixes` or `forbidden_directories`" % ctx.label)
+    if not ctx.attr.forbidden and not ctx.attr.forbidden_targets and not ctx.attr.forbidden_pdks and not patterns:
+        fail("%s forbids nothing: give `forbidden`, `forbidden_targets`, `forbidden_pdks`, `forbidden_suffixes` or `forbidden_directories`" % ctx.label)
     for directory in ctx.attr.forbidden_directories:
         if not directory.endswith("/"):
             fail("%s: a forbidden directory ends in /, as %s doesn't" % (ctx.label, directory))
@@ -73,6 +74,15 @@ def _no_dependency_test_impl(ctx):
     for target, paths in owned.items():
         if not paths:
             fail("%s: %s has no file of its own, but those of `allowed`, so the test can't tell" % (ctx.label, target))
+    if ctx.attr.forbidden_pdks != None:
+        excluded = {f.short_path: True for target in ctx.attr.allowed for f in _files(target)}
+        for pdk_info in ctx.attr.forbidden_pdks[PdkSetInfo].pdks.values():
+            for entry in pdk_info.installed:
+                if entry.label in owned:
+                    continue
+                paths = {f.short_path: True for f in entry.files.to_list() if f.short_path not in excluded}
+                if paths:
+                    owned[entry.label] = paths
     problems = []
     seen = {}
     for program in ctx.attr.programs:
@@ -140,6 +150,7 @@ no_dependency_test = rule(
         "expected": attr.bool(),
         "forbidden": attr.string_list(),
         "forbidden_directories": attr.string_list(),
+        "forbidden_pdks": attr.label(providers = [PdkSetInfo]),
         "forbidden_suffixes": attr.string_list(),
         "forbidden_targets": attr.label_list(allow_files = True),
         "programs": attr.label_list(mandatory = True),

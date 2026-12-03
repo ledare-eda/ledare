@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# bad_guide_a declines tap_contacts, which is a guideline only on bad_guide_b's
+# pdk_b (not bad_guide_a's pdk_a).
+
+target: "bad_guide_a"
+target: "bad_guide_b"
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "bad_guide_a"
+  why: "not a guideline on bad_guide_a's pdk_a"
+  item { name: "substrate" at_most: 1.5 }
+}

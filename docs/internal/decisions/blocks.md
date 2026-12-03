@@ -75,8 +75,8 @@ surface is explicitly `//visibility:public`.** Packages under `ledare/` set
 as `INTERNAL` for `.bzl` load `visibility()`). That keeps `third_party/drc/`
 independent of Ledare and keeps `framework_tests/public_api/` outside internal
 visibility so in-repo tests exercise the same visibility boundary as downstream
-Bazel modules. The public surface — block-authoring macros
-(`//ledare:ledare.bzl`, `//ledare:values.bzl`,
+Bazel modules. The public surface — block-authoring and PDK macros
+(`//ledare:ledare.bzl`, `//ledare:pdk.bzl`, `//ledare:values.bzl`,
 `//ledare/layout/stick/frontend:stick.bzl`, `//ledare/spec/runner:runner.bzl`,
 `//ledare/tables:tables.bzl`, `//ledare/layout/golden:spdx.bzl`), formatting and
 lint macros (`//ledare/format:defs.bzl`), measurement macros and built-in
@@ -125,10 +125,12 @@ stated and their package's alone. A block's targets name another block's by
 labels that they derive from a child's or a variant's block's label, which Bazel
 checks from //ledare, where the macros are defined: a child's `name_schematic`,
 `name_schematic_circuits`, `name_cells` and `name_schematic_views`, and a
-variant's block's `name_schematic` and `name_measurement_types`. So a
-hand-written alias of one of those, which a BUILD file declares where it names
-an alias as a child or as a variant's block, grants `//ledare:__pkg__` its
-visibility (ledare/tests/parameters_view_test's `leaf_alias_schematic` and
+variant's or sweep's block's `name_facts`, `name_schematic` and
+`name_measurement_types` (unfinished and no-spec blocks alias
+`name_library_facts` to `name_facts`). So a hand-written alias of one of those,
+which a BUILD file declares where it names an alias as a child or as a variant's
+or sweep's block, grants `//ledare:__pkg__` its visibility
+(ledare/tests/parameters_view_test's `leaf_alias_schematic` and
 `leaf_alias_schematic_circuits`; docs/writing_a_block.md, "Blocks of blocks"),
 as a measurement type's `name_library` and a target's `name_facts` grant it
 theirs. And a framework target that only the macros bind can be tightened to

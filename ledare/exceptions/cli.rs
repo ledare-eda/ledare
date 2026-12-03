@@ -34,7 +34,8 @@ use crate::validate::{
 const USAGE: &str = "usage: exceptions_extract [-h] --file=PATH --target=TARGET --reader=SPEC \
                      [--known-pdk=PDK] [--unfinished=PDK] [--check=SPEC] \
                      [--guideline-check=SPEC] [--guideline-matching-rule=SPEC] \
-                     [--estimate=SPEC] [--estimate-reader=SPEC] \
+                     [--estimate=SPEC] [--estimate-spec=SPEC] [--reader-pdk-estimates=SPEC] \
+                     [--estimate-reader=SPEC] \
                      [--out-check=SPEC] [--out-guidelines=SPEC] [--out-transient-figures=SPEC] \
                      [--out-estimates=SPEC] [--out-estimate-reasons=SPEC] [--out-opt-out=SPEC]";
 
@@ -124,6 +125,9 @@ fn parse_readers(
                 processes,
                 layout,
                 spec,
+                guideline_checks: None,
+                guideline_matching_rules: None,
+                pdk_estimates: None,
             },
         );
     }
@@ -197,11 +201,24 @@ pub(crate) fn check_opt_out_follows(checks: &BTreeMap<String, CheckSpec>) -> Res
     Ok(())
 }
 
-/// Ledare's estimates, of `--estimate` arguments,
-/// "<name>|<pdk>,...|<fills>|<figure>,...|<unit>|<plans:0|1>", and their
-/// readers, of `--estimate-reader` arguments, "<reader>|<estimate>,...",
-/// each naming estimates of `--estimate`.
-fn parse_estimates(raw_estimates: &[String], raw_readers: &[String]) -> Result<Estimates, String> {
+/// Ledare's estimates, from either `--estimate` arguments
+/// ("<name>|<pdk>,...|<fills>|<figure>,...|<unit>|<plans:0|1>") or
+/// `--estimate-spec` ("<name>|<fills>|<figure>,...|<unit>|<plans:0|1>") with
+/// per-reader `--reader-pdk-estimates` ("<reader>|<pdk>|<estimate>,..."), and
+/// their readers, of `--estimate-reader` arguments ("<reader>|<estimate>,...").
+fn parse_estimates(
+    raw_estimates: &[String],
+    raw_estimate_specs: &[String],
+    raw_reader_pdk_estimates: &[String],
+    raw_readers: &[String],
+    readers: &mut BTreeMap<String, TargetSpec>,
+) -> Result<Estimates, String> {
+    if !raw_estimates.is_empty() && !raw_estimate_specs.is_empty() {
+        return Err("--estimate and --estimate-spec may not be combined".to_string());
+    }
+    if !raw_estimates.is_empty() && !raw_reader_pdk_estimates.is_empty() {
+        return Err("--estimate and --reader-pdk-estimates may not be combined".to_string());
+    }
     let mut found = Estimates::default();
     for raw in raw_estimates {
         let parts: Vec<&str> = raw.split('|').collect();
@@ -243,6 +260,108 @@ fn parse_estimates(raw_estimates: &[String], raw_readers: &[String]) -> Result<E
         }
         found.estimates.insert(name.to_string(), spec);
     }
+    for raw in raw_estimate_specs {
+        let parts: Vec<&str> = raw.split('|').collect();
+        if parts.len() != 5 || parts[0].is_empty() {
+            return Err(format!(
+                "--estimate-spec={} must be <name>|<fills>|<figure>,...|<unit>|<plans:0|1>",
+                py_repr(raw)
+            ));
+        }
+        let name = parts[0];
+        if found.estimates.contains_key(name) {
+            return Err(format!(
+                "--estimate-spec names {} more than once",
+                py_repr(name)
+            ));
+        }
+        let flag = format!("--estimate-spec={raw}");
+        let fills = parts[1];
+        if !matches!(fills, "mismatch" | "stress" | "signoff") {
+            return Err(format!(
+                "{flag}: fills must be mismatch, stress or signoff, got {}",
+                py_repr(fills)
+            ));
+        }
+        let spec = EstimateSpec {
+            pdks: Vec::new(),
+            fills: fills.to_string(),
+            figures: if parts[2].is_empty() {
+                Vec::new()
+            } else {
+                parts[2].split(',').map(str::to_string).collect()
+            },
+            unit: parts[3].to_string(),
+            plans: parse_flag01(parts[4], &flag, "plans")?,
+        };
+        if spec.kind().is_some() && (!spec.figures.is_empty() || spec.unit.is_empty()) {
+            return Err(format!(
+                "{flag}: a simulation reads it, but it isn't of one figure, which a simulation's file holds"
+            ));
+        }
+        found.estimates.insert(name.to_string(), spec);
+    }
+    if !raw_estimate_specs.is_empty() || !raw_reader_pdk_estimates.is_empty() {
+        for target_spec in readers.values_mut() {
+            target_spec.pdk_estimates = Some(BTreeMap::new());
+        }
+        for raw in raw_reader_pdk_estimates {
+            let parts: Vec<&str> = raw.split('|').collect();
+            if parts.len() != 3 || parts[0].is_empty() || parts[1].is_empty() {
+                return Err(format!(
+                    "--reader-pdk-estimates={} must be <reader>|<pdk>|<estimate>,...",
+                    py_repr(raw)
+                ));
+            }
+            let (reader, pdk, raw_names) = (parts[0], parts[1], parts[2]);
+            let Some(target_spec) = readers.get_mut(reader) else {
+                return Err(format!(
+                    "--reader-pdk-estimates={}: reader {} is not among --reader targets",
+                    py_repr(raw),
+                    py_repr(reader)
+                ));
+            };
+            if pdk != py_trim(pdk) {
+                return Err(format!(
+                    "--reader-pdk-estimates={}: PDK {} is not trimmed",
+                    py_repr(raw),
+                    py_repr(pdk)
+                ));
+            }
+            let by_pdk = target_spec
+                .pdk_estimates
+                .as_mut()
+                .expect("initialized above");
+            if by_pdk.contains_key(pdk) {
+                return Err(format!(
+                    "--reader-pdk-estimates names ({}, {}) more than once",
+                    py_repr(reader),
+                    py_repr(pdk)
+                ));
+            }
+            let mut names = BTreeSet::new();
+            if !raw_names.is_empty() {
+                for name in raw_names.split(',') {
+                    if name.is_empty() {
+                        return Err(format!(
+                            "--reader-pdk-estimates={}: empty estimate name in {}",
+                            py_repr(raw),
+                            py_repr(raw_names)
+                        ));
+                    }
+                    if !found.estimates.contains_key(name) {
+                        return Err(format!(
+                            "--reader-pdk-estimates={}: {} is no --estimate-spec",
+                            py_repr(raw),
+                            py_repr(name)
+                        ));
+                    }
+                    names.insert(name.to_string());
+                }
+            }
+            by_pdk.insert(pdk.to_string(), names);
+        }
+    }
     for raw in raw_readers {
         let Some((reader, names)) = raw.split_once('|') else {
             return Err(format!(
@@ -278,24 +397,62 @@ fn parse_estimates(raw_estimates: &[String], raw_readers: &[String]) -> Result<E
     Ok(found)
 }
 
-fn parse_pair_map(
+type PerPdkSet = BTreeMap<String, BTreeSet<String>>;
+type GuidelineFieldAccessor = fn(&mut TargetSpec) -> &mut Option<PerPdkSet>;
+
+fn parse_guideline_map(
     raw_pairs: &[String],
     flag: &str,
-) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
-    let mut mapping: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    readers: &mut BTreeMap<String, TargetSpec>,
+    field: GuidelineFieldAccessor,
+) -> Result<PerPdkSet, String> {
+    let mut global_mapping: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut saw_global = false;
+    let mut saw_per_reader = false;
     for raw in raw_pairs {
-        let Some((pdk, item)) = raw.split_once('|') else {
-            return Err(format!("{flag}={} must be <pdk>|<name>", py_repr(raw)));
-        };
-        if pdk.is_empty() || item.is_empty() {
-            return Err(format!("{flag}={} must be <pdk>|<name>", py_repr(raw)));
+        let parts: Vec<&str> = raw.split('|').collect();
+        match parts.as_slice() {
+            [pdk, item] if !pdk.is_empty() && !item.is_empty() => {
+                saw_global = true;
+                global_mapping
+                    .entry((*pdk).to_string())
+                    .or_default()
+                    .insert((*item).to_string());
+            }
+            [reader, pdk, item] if !reader.is_empty() && !pdk.is_empty() && !item.is_empty() => {
+                saw_per_reader = true;
+                let Some(target_spec) = readers.get_mut(*reader) else {
+                    return Err(format!(
+                        "{flag}={}: reader {} is not among --reader targets",
+                        py_repr(raw),
+                        py_repr(reader)
+                    ));
+                };
+                field(target_spec)
+                    .get_or_insert_with(BTreeMap::new)
+                    .entry((*pdk).to_string())
+                    .or_default()
+                    .insert((*item).to_string());
+            }
+            _ => {
+                return Err(format!(
+                    "{flag}={} must be <pdk>|<name> or <reader>|<pdk>|<name>",
+                    py_repr(raw)
+                ));
+            }
         }
-        mapping
-            .entry(pdk.to_string())
-            .or_default()
-            .insert(item.to_string());
     }
-    Ok(mapping)
+    if saw_global && saw_per_reader {
+        return Err(format!(
+            "{flag} may not mix <pdk>|<name> and <reader>|<pdk>|<name>"
+        ));
+    }
+    if saw_per_reader {
+        for target_spec in readers.values_mut() {
+            field(target_spec).get_or_insert_with(BTreeMap::new);
+        }
+    }
+    Ok(global_mapping)
 }
 
 fn format_raw_spec(raw: &OsStr) -> String {
@@ -523,6 +680,8 @@ struct RawArgs {
     out_guidelines: Vec<OsString>,
     out_transient_figures: Vec<OsString>,
     estimates: Vec<String>,
+    estimate_specs: Vec<String>,
+    reader_pdk_estimates: Vec<String>,
     estimate_readers: Vec<String>,
     out_estimates: Vec<OsString>,
     out_estimate_reasons: Vec<OsString>,
@@ -575,6 +734,8 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "out-guidelines" => "--out-guidelines",
                     "out-transient-figures" => "--out-transient-figures",
                     "estimate" => "--estimate",
+                    "estimate-spec" => "--estimate-spec",
+                    "reader-pdk-estimates" => "--reader-pdk-estimates",
                     "estimate-reader" => "--estimate-reader",
                     "out-estimates" => "--out-estimates",
                     "out-estimate-reasons" => "--out-estimate-reasons",
@@ -595,6 +756,10 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "--out-estimate-reasons" => parsed.out_estimate_reasons.push(raw_value),
                     "--out-opt-out" => parsed.out_opt_outs.push(raw_value),
                     "--estimate" => parsed.estimates.push(require_utf8(flag, raw_value)?),
+                    "--estimate-spec" => parsed.estimate_specs.push(require_utf8(flag, raw_value)?),
+                    "--reader-pdk-estimates" => parsed
+                        .reader_pdk_estimates
+                        .push(require_utf8(flag, raw_value)?),
                     "--estimate-reader" => {
                         parsed.estimate_readers.push(require_utf8(flag, raw_value)?)
                     }
@@ -694,16 +859,31 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         out_estimate_reasons,
         out_opt_outs,
     ) = match (|| {
-        let readers = parse_readers(&raw.readers, &target)?;
+        let mut readers = parse_readers(&raw.readers, &target)?;
         let checks = parse_checks(&raw.checks)?;
-        let guideline_checks = parse_pair_map(&raw.guideline_checks, "--guideline-check")?;
-        let guideline_matching_rules =
-            parse_pair_map(&raw.guideline_matching_rules, "--guideline-matching-rule")?;
+        let guideline_checks = parse_guideline_map(
+            &raw.guideline_checks,
+            "--guideline-check",
+            &mut readers,
+            |spec| &mut spec.guideline_checks,
+        )?;
+        let guideline_matching_rules = parse_guideline_map(
+            &raw.guideline_matching_rules,
+            "--guideline-matching-rule",
+            &mut readers,
+            |spec| &mut spec.guideline_matching_rules,
+        )?;
         let out_checks = parse_out_checks(&raw.out_checks)?;
         let out_guidelines = parse_out_pdk_file(&raw.out_guidelines, "--out-guidelines")?;
         let out_transient_figures =
             parse_out_pdk_file(&raw.out_transient_figures, "--out-transient-figures")?;
-        let estimates = parse_estimates(&raw.estimates, &raw.estimate_readers)?;
+        let estimates = parse_estimates(
+            &raw.estimates,
+            &raw.estimate_specs,
+            &raw.reader_pdk_estimates,
+            &raw.estimate_readers,
+            &mut readers,
+        )?;
         let out_estimates = parse_out_pdk_key_file(&raw.out_estimates, "--out-estimates", "kind")?;
         let out_estimate_reasons = parse_out_pdk_key_file(
             &raw.out_estimate_reasons,

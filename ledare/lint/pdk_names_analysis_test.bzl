@@ -29,6 +29,17 @@ pdk_names_scanned_test = analysistest.make(
     extra_target_under_test_aspects = [pdk_names],
 )
 
+# Tests that the aspect emits no actions when `//ledare/lint:pdk_descriptors`
+# is left at its empty default (`//ledare/lint:no_pdk_descriptors`).
+pdk_names_unset_test = analysistest.make(
+    _scanned_impl,
+    attrs = {"read": attr.string_list(default = [])},
+    config_settings = {
+        str(Label("//ledare/lint:pdk_descriptors")): str(Label("//ledare/lint:no_pdk_descriptors")),
+    },
+    extra_target_under_test_aspects = [pdk_names],
+)
+
 def _refused_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.expect_failure(env, "has Python sources")
