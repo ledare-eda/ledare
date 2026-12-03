@@ -43,7 +43,7 @@ use rows::declarations::{
     self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Item, Meet, Pins,
     Resistors, Taps, Transistors,
 };
-use rows::messages::{gap_message, meet_message, row_message, value_message};
+use rows::messages::{gap_message, image_message, meet_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
 use rows::text::Value as Given;
 use starlark::environment::GlobalsBuilder;
@@ -258,11 +258,12 @@ fn pairs_refusal(layout: &Layout, declarations: &Declarations) -> Option<String>
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
     let inputs = layout.inputs;
-    let checked = rows_inputs::check_pairs_among(
+    let checked = rows_inputs::check_pairs_for(
         inputs.package(),
         inputs.module(),
         declarations,
         inputs.subcells(),
+        layout.subcell,
     );
     match checked {
         Ok(()) => None,
@@ -772,7 +773,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             )));
         }
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "place_rows", &keywords, &["gaps", "align"])?;
+        known_keywords(&call, "place_rows", &keywords, &["gaps", "align", "images"])?;
         let Some(list) = ListRef::from_value(rows) else {
             return Err(call.fail(format!("`rows` is {}: {ROWS}", described(rows))));
         };
@@ -781,6 +782,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             list.content(),
             keywords.given("gaps"),
             keywords.given("align"),
+            keywords.given("images"),
         )?;
         {
             let mut recorder = layout.recorder.borrow_mut();
@@ -874,6 +876,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 name: laid.name.clone(),
                 rows: natives.iter().map(row_message).collect(),
                 gaps: sourced.iter().map(sourced_gap).collect(),
+                images: laid.images.iter().map(image_message).collect(),
                 ..Default::default()
             });
             let stated: Vec<StatedGap> = sourced.into_iter().map(|(gap, _)| gap).collect();

@@ -283,6 +283,21 @@ pub fn check_pairs_among(
     declarations: &Declarations,
     subcells: &[message::Subcell],
 ) -> Result<(), Failure> {
+    check_pairs_for(package, module, declarations, subcells, false)
+}
+
+/// [`check_pairs_among`], with `in_subcell` stating whether these rows are
+/// a subcell's own layout rather than the block's: a subcell can't pair
+/// two different rows of capacitors top to bottom (`images` in a script,
+/// or a stick frame's `mirror_y`/`half_turn`), so its missing-pair
+/// message doesn't suggest doing so there.
+pub fn check_pairs_for(
+    package: &Package,
+    module: &Module,
+    declarations: &Declarations,
+    subcells: &[message::Subcell],
+    in_subcell: bool,
+) -> Result<(), Failure> {
     let parts: BTreeMap<&str, &Part> = subcells
         .iter()
         .filter_map(|s| s.part.as_option())
@@ -293,23 +308,34 @@ pub fn check_pairs_among(
         .iter()
         .filter(|frame| !frame.other)
         .collect();
-    let rows: Vec<Native> = frames
+    let framed_rows: Vec<(usize, Native)> = frames
         .iter()
-        .flat_map(|frame| frame.rows.iter().map(native_of))
+        .enumerate()
+        .flat_map(|(frame_index, frame)| {
+            frame
+                .rows
+                .iter()
+                .map(move |row| (frame_index, native_of(row)))
+        })
         .collect();
-    let cells: Vec<CellRow> = rows
+    let rows: Vec<Native> = framed_rows.iter().map(|(_, row)| row.clone()).collect();
+    let cells_with_frame: Vec<(usize, CellRow)> = framed_rows
         .iter()
-        .filter_map(|row| match row {
-            Native::Cell(cell) => Some(cell.clone()),
+        .filter_map(|(frame_index, row)| match row {
+            Native::Cell(cell) => Some((*frame_index, cell.clone())),
             _ => None,
         })
+        .collect();
+    let cells: Vec<CellRow> = cells_with_frame
+        .iter()
+        .map(|(_, cell)| cell.clone())
         .collect();
     // The rows that name each device or instance once, passive rows and
     // rows of cells, whose pairs are refused in a row without an axis
     // whatever the other rows.
-    let passive: Vec<&Native> = rows
+    let passive_with_frame: Vec<(usize, &Native)> = framed_rows
         .iter()
-        .filter(|row| {
+        .filter(|(_, row)| {
             matches!(
                 row,
                 Native::Resistors(_)
@@ -319,12 +345,23 @@ pub fn check_pairs_among(
                     | Native::Instances(_)
             )
         })
+        .map(|(frame_index, row)| (*frame_index, row))
         .collect();
+    let passive: Vec<&Native> = passive_with_frame.iter().map(|(_, row)| *row).collect();
     let listed: Vec<Native> = cells
         .iter()
         .cloned()
         .map(Native::Cell)
         .chain(passive.iter().map(|row| (*row).clone()))
+        .collect();
+    let frame_of_listed: Vec<usize> = cells_with_frame
+        .iter()
+        .map(|(frame_index, _)| *frame_index)
+        .chain(
+            passive_with_frame
+                .iter()
+                .map(|(frame_index, _)| *frame_index),
+        )
         .collect();
     // Each device in a mirrored row of `cells`, its image under the axis
     // (itself on the axis) and the number of the first row that mirrors
@@ -453,8 +490,11 @@ pub fn check_pairs_among(
         }
     }
     // Each device drawn, and the first row it is in: where no row has an
-    // axis, the passive rows' only.
+    // axis, the passive rows' only. Also record which rows and frames draw
+    // each device so missing-pair hints only suggest remedies the host allows.
     let mut drawn: BTreeMap<String, usize> = BTreeMap::new();
+    let mut drawn_rows: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    let mut drawn_frames: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     for (k, row) in listed.iter().enumerate() {
         let names: Vec<String> = match row {
             Native::Cell(CellRow::Transistors(t)) if axis => t.names().cloned().collect(),
@@ -478,7 +518,12 @@ pub fn check_pairs_among(
             _ => Vec::new(),
         };
         for name in names {
-            drawn.entry(name).or_insert(k);
+            drawn.entry(name.clone()).or_insert(k);
+            drawn_rows.entry(name.clone()).or_default().insert(k);
+            drawn_frames
+                .entry(name)
+                .or_default()
+                .insert(frame_of_listed[k]);
         }
     }
     for (device, &k) in &drawn {
@@ -490,6 +535,14 @@ pub fn check_pairs_among(
                 continue;
             }
             let owner = parts.values().find(|p| owns(p, device));
+            let different_frames = drawn_frames.get(paired).is_some_and(|other_frames| {
+                let own_frames = &drawn_frames[device];
+                own_frames.len() > 1 || other_frames.len() > 1 || own_frames != other_frames
+            });
+            let same_row_only = drawn_rows.get(paired).is_some_and(|other_rows| {
+                let own_rows = &drawn_rows[device];
+                own_rows.len() == 1 && own_rows == other_rows
+            });
             let why = if let Some(part) = owner {
                 if part.axis {
                     format!(
@@ -503,17 +556,87 @@ pub fn check_pairs_among(
                     )
                 }
             } else if matches!(listed[k], Native::Capacitors(_)) {
-                format!(
-                    "nothing makes their rows each other's images: a row of a capacitor has no \
-                     axis, so its frame must make its row the image of the row that draws \
-                     {paired} (in a stick diagram, a mirror_y, or a half_turn without about, of \
-                     the frame whose band order pairs the two rows)"
-                )
+                if in_subcell {
+                    let lead = if different_frames {
+                        format!(
+                            "{device} and {paired} stand in different frames, and a subcell \
+                             can't picture two capacitor rows top to bottom"
+                        )
+                    } else {
+                        "nothing makes their rows each other's images: a row of a capacitor has \
+                         no axis, and a subcell can't picture two capacitor rows top to bottom"
+                            .to_string()
+                    };
+                    format!(
+                        "{lead}: draw {device} and {paired} in one frame of the block's own \
+                         layout and make their rows each other's images there (in a stick \
+                         diagram, a mirror_y, or a half_turn without about, of the frame whose \
+                         band order pairs the two rows; in a script, `images` on `frame` or \
+                         single-frame `place_rows`), or in a script put {device} and {paired} in \
+                         one row of capacitor units with an axis (`|`), their units opposite each \
+                         other"
+                    )
+                } else if different_frames {
+                    format!(
+                        "{device} and {paired} stand in different frames: a row of a capacitor \
+                         has no axis, and row images pair two different rows within one frame of \
+                         the block's own layout (not a subcell's); put the rows that draw \
+                         {device} and {paired} in one frame and make them each other's images \
+                         there (in a stick diagram, a mirror_y, or a half_turn without about, of \
+                         the frame whose band order pairs the two rows; in a script, `images` on \
+                         `frame` or single-frame `place_rows`)"
+                    )
+                } else {
+                    format!(
+                        "nothing makes their rows each other's images: a row of a capacitor has \
+                         no axis, so its frame must make its row the image of the row that draws \
+                         {paired} (in a stick diagram, a mirror_y, or a half_turn without about, \
+                         of the frame whose band order pairs the two rows; in a script, `images` \
+                         on `frame` or single-frame `place_rows` for two different rows in one \
+                         frame of the block's own layout, not a subcell's)"
+                    )
+                }
             } else if matches!(listed[k], Native::CapacitorUnits(_)) {
-                format!(
-                    "{device} is in no row with an axis: put {device} and {paired} in a row with \
-                     an axis (`|`), their units opposite each other"
-                )
+                if in_subcell {
+                    if different_frames {
+                        format!(
+                            "{device} and {paired} stand in different frames, and a subcell can't \
+                             pair two different capacitor rows with `images`: put {device} and \
+                             {paired} in one row with an axis (`|`) in one frame, their units \
+                             opposite each other"
+                        )
+                    } else {
+                        format!(
+                            "{device} is in no row with an axis, and a subcell can't pair two \
+                             different capacitor rows with `images`: put {device} and {paired} in \
+                             one row with an axis (`|`), their units opposite each other"
+                        )
+                    }
+                } else if different_frames {
+                    format!(
+                        "{device} and {paired} stand in different frames: put {device} and \
+                         {paired} in one row with an axis (`|`), their units opposite each other, \
+                         or put their rows in one frame of the block's own layout (not a \
+                         subcell's) and pair those two different rows with `images` on `frame` or \
+                         single-frame `place_rows`"
+                    )
+                } else if same_row_only {
+                    format!(
+                        "{device} is in no row with an axis, and nothing makes its row another's \
+                         image: put {device} and {paired} in one row with an axis (`|`), their \
+                         units opposite each other, or draw them in two different rows in one \
+                         frame of the block's own layout (not a subcell's) and pair those rows \
+                         with `images` on `frame` or single-frame `place_rows`"
+                    )
+                } else {
+                    format!(
+                        "{device} is in no row with an axis, and nothing makes its row another's \
+                         image: put {device} and {paired} in one row with an axis (`|`), their \
+                         units opposite each other, or have their frame make those two different \
+                         rows in one frame of the block's own layout (not a subcell's) each \
+                         other's images (`images` on `frame` or single-frame `place_rows`)"
+                    )
+                }
             } else if matches!(listed[k], Native::Diodes(_)) {
                 "a row of a diode has no axis, so it mirrors no pair".to_string()
             } else {

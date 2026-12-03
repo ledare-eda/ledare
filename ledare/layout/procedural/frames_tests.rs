@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use placement_rust_proto::ledare::rows::{stated_gap, value};
+use circuit_rust_proto::ledare::{Intent, SymmetryPair, intent, module};
+use placement_rust_proto::ledare::rows::{RowImage, stated_gap, value};
 
-use crate::run;
-use crate::testing::{ROWS, error, inputs, program};
+use crate::testing::{ROWS, error, inputs, program, units_inputs};
+use crate::{describe, run};
 
 /// The two frames that the tests place: the pair over its ground rail,
 /// left, and the loads under their supply rail, right.
@@ -234,4 +235,205 @@ fn the_checks_after_the_run_refuse_a_frame_unplaced_and_frames_top_to_bottom() {
              of one frame alone",
         ]
     );
+}
+
+/// `units_inputs` with `CU` and `CV` declared a symmetric pair in the
+/// schematic, so that `place_rows` accepts rows that picture `(CU, CV)`.
+fn symmetric_units_inputs(text: &str) -> crate::Inputs {
+    let base = units_inputs(text);
+    let mut package = base.package().clone();
+    let fixture = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "fixture")
+        .expect("fixture module");
+    if let Some(module::Body::Netlist(netlist)) = &mut fixture.body {
+        netlist.intents.push(Intent {
+            kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                a: "CU".into(),
+                b: "CV".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    crate::Inputs::new(
+        crate::testing::NAME,
+        text.to_string(),
+        crate::testing::parameters(),
+        package,
+        crate::testing::pdk(),
+    )
+    .expect("inputs")
+}
+
+#[test]
+fn images_writes_row_images_on_place_rows_and_frame() {
+    // One frame via `place_rows`: `"mirror_y"` (default, reversed names
+    // normalised to upper-first) and `"half_turn"` on two rows of units.
+    let mirror = program(
+        "place_rows([\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"up\"),\n\
+             capacitor_units(\"lower\", \"CV CU\", legs = \"down\"),\n\
+         ], images = [(\"lower\", \"upper\")])\n",
+    );
+    let outputs = run(&symmetric_units_inputs(&mirror)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        outputs.declarations.frames[0].images,
+        vec![RowImage {
+            a: 0,
+            b: 1,
+            across: false,
+            ..Default::default()
+        }]
+    );
+    let text = describe(&outputs, crate::testing::NAME, &mirror);
+    assert!(
+        text.contains("    images (upper, lower, mirror_y)\n"),
+        "{text}"
+    );
+
+    // Under `half_turn`, place 0 of upper pairs with place 1 of lower:
+    // `"CU CV"` over `"CU CV"` pairs CU with CV.
+    let half = program(
+        "place_rows([\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"up\"),\n\
+             capacitor_units(\"lower\", \"CU CV\", legs = \"down\"),\n\
+         ], images = [(\"upper\", \"lower\", \"half_turn\")])\n",
+    );
+    let outputs = run(&symmetric_units_inputs(&half)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        outputs.declarations.frames[0].images,
+        vec![RowImage {
+            a: 0,
+            b: 1,
+            across: true,
+            ..Default::default()
+        }]
+    );
+    let text = describe(&outputs, crate::testing::NAME, &half);
+    assert!(
+        text.contains("    images (upper, lower, half_turn)\n"),
+        "{text}"
+    );
+
+    // Same legs are refused by placement's mirror check.
+    let same_legs = program(
+        "place_rows([\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"down\"),\n\
+             capacitor_units(\"lower\", \"CV CU\", legs = \"down\"),\n\
+         ], images = [(\"upper\", \"lower\")])\n",
+    );
+    let errors = run(&symmetric_units_inputs(&same_legs)).expect_err("same legs refused");
+    assert!(
+        errors[0].message.contains("legs leave on opposite sides"),
+        "{errors:?}"
+    );
+
+    // Side-by-side frames: `images` lives on the frame that holds the rows.
+    let framed = program(
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+         caps = frame(\"caps\", [\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"up\"),\n\
+             capacitor_units(\"lower\", \"CV CU\", legs = \"down\"),\n\
+         ], images = [(\"upper\", \"lower\", \"mirror_y\")])\n\
+         place_rows([mos, caps], align = \"bottom\")\n",
+    );
+    let outputs = run(&symmetric_units_inputs(&framed)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(outputs.declarations.frames[0].images.is_empty());
+    assert_eq!(
+        outputs.declarations.frames[1].images,
+        vec![RowImage {
+            a: 0,
+            b: 1,
+            across: false,
+            ..Default::default()
+        }]
+    );
+}
+
+#[test]
+fn images_refuses_bad_arguments_kinds_and_duplicates() {
+    let caps_body = |extra: &str| {
+        program(&format!(
+            "u = capacitor_units(\"upper\", \"CU\", legs = \"up\")\n\
+             m = capacitor_units(\"mid\", \"CL CL\", legs = \"up\")\n\
+             l = capacitor_units(\"lower\", \"CV\", legs = \"down\")\n\
+             t = rail(\"tie\", \"vss\")\n\
+             {extra}\n"
+        ))
+    };
+    let refuse = |extra: &str| {
+        let text = caps_body(extra);
+        let errors = run(&symmetric_units_inputs(&text)).expect_err(extra);
+        errors[0].message.clone()
+    };
+    for (extra, expected) in [
+        (
+            "f1 = frame(\"f1\", [capacitor_units(\"u2\", \"CU CU\", legs = \"up\")])\n\
+             f2 = frame(\"f2\", [capacitor_units(\"l2\", \"CV CV\", legs = \"down\")])\n\
+             place_rows([f1, f2], align = \"bottom\")",
+            "CU and CV stand in different frames: put CU and CV in one row with an axis (`|`), \
+             their units opposite each other, or put their rows in one frame of the block's own \
+             layout (not a subcell's) and pair those two different rows with `images` on `frame` \
+             or single-frame `place_rows`",
+        ),
+        (
+            "place_rows([u, l], images = 1)",
+            "`images` is an int: a list of pairs of rows of a capacitor or of capacitor units",
+        ),
+        (
+            "place_rows([u, l], images = [\"upper\"])",
+            "`images` holds a str: a list of pairs",
+        ),
+        (
+            "place_rows([u, l], images = [(\"upper\",)])",
+            "`images` holds a tuple: a list of pairs",
+        ),
+        (
+            "place_rows([u, l], images = [(\"upper\", \"lower\", \"mirror_x\")])",
+            "`images` holds kind \"mirror_x\": `images` pairs rows top to bottom",
+        ),
+        (
+            "place_rows([u, l], images = [(\"upper\", \"lower\", \"spin\")])",
+            "`images` holds kind \"spin\": a pair's kind is \"mirror_y\" or \"half_turn\"",
+        ),
+        (
+            "place_rows([u, l], images = [(\"upper\", \"missing\")])",
+            "`images` names `missing`, which is no row of `place_rows`' list",
+        ),
+        (
+            "place_rows([u, t, l], images = [(\"upper\", \"tie\")])",
+            "`images` names `tie`, a row of taps, not a row of a capacitor or of capacitor units",
+        ),
+        (
+            "place_rows([u, l], images = [(\"upper\", \"lower\"), (\"lower\", \"upper\")])",
+            "`images` pairs `upper` and `lower` twice",
+        ),
+        (
+            "place_rows([u, l], images = [(\"upper\", \"lower\"), (\"upper\", \"lower\", \"half_turn\")])",
+            "`images` pairs `upper` and `lower` twice",
+        ),
+        (
+            "place_rows([m], images = [(\"mid\", \"mid\"), (\"mid\", \"mid\")])",
+            "`images` names `mid` twice",
+        ),
+        (
+            "place_rows([u, m, l], images = [(\"upper\", \"lower\"), (\"upper\", \"mid\")])",
+            "`images` pairs `upper` with `mid`, and paired it with `lower` already",
+        ),
+        (
+            "f1 = frame(\"f1\", [u, l], images = [(\"upper\", \"missing\")])",
+            "`images` names `missing`, which is no row of the frame `f1`'s list",
+        ),
+        (
+            "f1 = frame(\"f1\", [u, l])\n\
+             f2 = frame(\"f2\", [t])\n\
+             place_rows([f1, f2], align = \"bottom\", images = [(\"upper\", \"lower\")])",
+            "`images` is given for frames: each frame's `images` pair rows of that frame",
+        ),
+    ] {
+        let got = refuse(extra);
+        assert!(got.contains(expected), "{extra}: got {got:?}");
+    }
 }

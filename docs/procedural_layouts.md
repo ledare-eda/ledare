@@ -172,8 +172,8 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `diodes` | the row's name, its pattern |  |
 | `cells` | the row's name, its pattern of instances, a subcell, a subcell's call, or a list of its cells | `mirrored = []`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows' or frames' names, nm or None |  |
-| `frame` | the frame's name, a list of its rows, from the top down | `gaps = []` |
-| `place_rows` | a list of the rows, from the top down, or of frames, left to right | `gaps = []`, `align = None` |
+| `frame` | the frame's name, a list of its rows, from the top down | `gaps = []`, `images = []` |
+| `place_rows` | a list of the rows, from the top down, or of frames, left to right | `gaps = []`, `align = None`, `images = []` |
 
 A pattern is the rows' own, `"M1 | M2"`, `|` the axis, as Python's and a
 diagram's; a row's name is a name as Python reads one. `turned` is a diagram's:
@@ -211,35 +211,54 @@ before it.
 
 **Frames stand side by side** where `place_rows` is given frames in place of
 rows, as a diagram's frames stand ([stick_format.md](stick_format.md)), placed
-by `place_rows`: `frame(name, rows, gaps = [...])` declares a frame, its rows
-from the top down with the gaps between them, which states nothing until
-`place_rows` takes it, and `place_rows` takes two frames or more, left to right,
-each placed about an axis of its own, the gaps between neighbouring frames in
-its `gaps`, each named by the two frames' names, and `align`, where they stand
-level: `"top"`, `"bottom"`, or a tuple of rows' names, one of each frame, left
-to right, whose rails stand at one height. The host writes declarations.proto's
-frames, each named, with the frames' `gaps` and `align`, each stated gap with
-its source, the script's file and the line of its word's call, as Stick's front
-end writes a diagram's, and each frame's name and place, so that a report of the
-lowering places a frame's offset, `$frame.<name>`, at its `frame`'s call and the
-calls of the script's functions that made it
-(`drawing/frames_conflict.stk.star`); a diagram's index of its frames' tracks
-and columns is its own, as a script has none. A row's name is the rows' own
-across the frames, a frame's the frames' own, so a frame may be named as one of
-its rows, as a diagram's front end names a frame without a label by its top
-labelled band. One frame, rows and frames in one list, a row in two frames or in
-a frame and the list, `align` left out of frames or given of rows, a frame that
-no `place_rows` takes, and `top_to_bottom` of frames, which a diagram's
-`mirror_y` states of one frame alone, are refused, at their calls or once the
-script has run; a frame's name and its rows the rows' crate checks, as Python's
-`frame` does. **A matched group's centroids** are held as Stick's expansion
-holds a diagram's, by the one check that both make, once the script has run: a
-group that asks for a common centroid or equal second moments, whose members
-stand on the two sides of a gap that the lowering derives, between rows or
-between frames, in unequal shares, is refused at its first member's row, as the
-gap could move their centroids apart, but where the gaps that `alike` holds
-equal move them back together (Holds). The host's fixture `frames.stk.star`
-places two:
+by `place_rows`: `frame(name, rows, gaps = [...], images = [...])` declares a
+frame, its rows from the top down with the gaps between them and any
+top-to-bottom row image pairs, which states nothing until `place_rows` takes it,
+and `place_rows` takes two frames or more, left to right, each placed about an
+axis of its own, the gaps between neighbouring frames in its `gaps`, each named
+by the two frames' names, and `align`, where they stand level: `"top"`,
+`"bottom"`, or a tuple of rows' names, one of each frame, left to right, whose
+rails stand at one height.
+
+**Row images** (`images = [...]` on `frame`, or on a single-frame `place_rows`)
+state that two rows of a capacitor or of capacitor units of that frame are each
+other's top-to-bottom images, writing the same `DeclaredFrame.images` that a
+stick diagram's `mirror_y` or `half_turn` writes
+([layout.md, Rows of resistors and of a capacitor](layout.md#rows-of-resistors-and-of-a-capacitor)).
+Each entry is a 2-tuple `(upper, lower)` for `"mirror_y"`, or a 3-tuple
+`(upper, lower, kind)` with `kind` one of `"mirror_y"` and `"half_turn"` (order
+of the two row names doesn't matter; a row may also be paired with itself as the
+middle band of an odd number). `images` on `place_rows` of frames (each frame
+states its own), `"mirror_x"` (a row of capacitor units uses `|` for a vertical
+axis), unknown or non-capacitor rows, duplicate or conflicting pairs, and
+pairing two different capacitor rows inside a subcell are refused at the call.
+Each pair is held as two rows that are images of each other as drawn, about
+their own midline: the keyword places no row, holds no gap equal, and states
+nothing of a frame-wide axis, wires, or cell fill. Where rows either side of a
+rail must stand at equal distances the script states `alike`, its wires'
+symmetry with `image` or `correspondence`, and top-to-bottom fill with
+`top_to_bottom()`. The host writes declarations.proto's frames, each named, with
+the frames' `gaps` and `align`, each stated gap with its source, the script's
+file and the line of its word's call, as Stick's front end writes a diagram's,
+and each frame's name and place, so that a report of the lowering places a
+frame's offset, `$frame.<name>`, at its `frame`'s call and the calls of the
+script's functions that made it (`drawing/frames_conflict.stk.star`); a
+diagram's index of its frames' tracks and columns is its own, as a script has
+none. A row's name is the rows' own across the frames, a frame's the frames'
+own, so a frame may be named as one of its rows, as a diagram's front end names
+a frame without a label by its top labelled band. One frame, rows and frames in
+one list, a row in two frames or in a frame and the list, `align` left out of
+frames or given of rows, a frame that no `place_rows` takes, and `top_to_bottom`
+of frames, which a diagram's `mirror_y` states of one frame alone, are refused,
+at their calls or once the script has run; a frame's name and its rows the rows'
+crate checks, as Python's `frame` does. **A matched group's centroids** are held
+as Stick's expansion holds a diagram's, by the one check that both make, once
+the script has run: a group that asks for a common centroid or equal second
+moments, whose members stand on the two sides of a gap that the lowering
+derives, between rows or between frames, in unequal shares, is refused at its
+first member's row, as the gap could move their centroids apart, but where the
+gaps that `alike` holds equal move them back together (Holds). The host's
+fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
@@ -393,12 +412,15 @@ common centroid): halves must have equal lengths, `-` mirrors `-`, a pair's
 units are turned a quarter both or neither, the row's axis and its units'
 plates' middles must lie on the grid so every leg mirrors across x = 0, and
 every unit of a capacitor must have units of one capacitor as its images across
-every row that draws it; @ledare//ledare/tests/capacitor_units_test's
-`pair_single`, `pair_double` and `pair_centroid` fixtures exercise it on both
-PDKs. A capacitor's units together are as many as its multiplier, in rows of
-units alone, which `place_rows` checks. `contacts(row, net)` gives a net's
-terminals in the row, left to right: each unit's pad over its top plate, `a`, on
-the top plates' net, and its leg's foot, `b`, on its bottom plate's;
+every row that draws it. Two rows of units with legs on opposite sides can also
+be paired top to bottom with `images` on `frame` or single-frame `place_rows`
+(`("upper", "lower")` for `"mirror_y"`, `("upper", "lower", "half_turn")` for
+`"half_turn"`), or combined with `|` when both agree;
+@ledare//ledare/tests/capacitor_units_test's `pair_*` fixtures exercise both
+forms on both PDKs. A capacitor's units together are as many as its multiplier,
+in rows of units alone, which `place_rows` checks. `contacts(row, net)` gives a
+net's terminals in the row, left to right: each unit's pad over its top plate,
+`a`, on the top plates' net, and its leg's foot, `b`, on its bottom plate's;
 `place_rows`' value names them `<row>.<capacitor>.<a or b>.<k>`. Before
 `place_rows`, `exclude_fill` of the rows merges the units' fill exclusions,
 which gf180mcuD's DE.4 asks, and a channel between rows whose members stand in
@@ -592,14 +614,16 @@ def layout():
   whose pattern has a `|` (a row of capacitor units' included, whose vertical
   axis the cut carries and whose pairs its parent's check credits, as of a
   mirrored row of resistors) or a row of cells that places a subcell with one,
-  turned no quarter, and is turned no quarter itself; a subcell is named after
-  no device or instance of the circuit, states no `pins_at`, as its pins are its
-  placer's to join, at no edge of the block's, waives
-  (`allow_unrelated_conductors`) only a matched group that it draws whole
-  itself, and states the same metal (`same_metal`) of its own rows' devices
-  alone, of the devices that it names directly, where the block's own layout may
-  name any: of a group whole, or, at `"none"`, of every member that its rows
-  draw of a group that other layouts draw too, as a diagram's subcell may
+  turned no quarter, and is turned no quarter itself (while pairing two
+  different capacitor rows via `images` inside a subcell is refused, as a
+  subcell's cut carries only its x = 0 axis); a subcell is named after no device
+  or instance of the circuit, states no `pins_at`, as its pins are its placer's
+  to join, at no edge of the block's, waives (`allow_unrelated_conductors`) only
+  a matched group that it draws whole itself, and states the same metal
+  (`same_metal`) of its own rows' devices alone, of the devices that it names
+  directly, where the block's own layout may name any: of a group whole, or, at
+  `"none"`, of every member that its rows draw of a group that other layouts
+  draw too, as a diagram's subcell may
   ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
   is refused at its statement, and one that leaves out a member that its rows
   draw after its run. A subcell's run doesn't see the block's own layout's

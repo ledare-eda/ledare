@@ -932,10 +932,13 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
 - The statement holds the pair's wires as it holds any points: write them as
   images, each strap or wire of one capacitor with its image at the other's, and
   the gaps to a rail between them are kept alike.
-- A procedural layout states no such pair yet, and a subcell's layout pictures
-  none: its cut carries one axis, across, which its parent credits with every
-  pair that it owns, so the statement that would picture one in a subcell is
-  refused; draw the two rows in the block's own layout.
+- A procedural layout states the same row pairs with `images` on `frame` or
+  single-frame `place_rows`
+  ([procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); a
+  subcell's layout pictures none: its cut carries one axis, across, which its
+  parent credits with every pair that it owns, so the statement that would
+  picture one in a subcell is refused; draw the two rows in the block's own
+  layout.
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
@@ -1024,10 +1027,12 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   declaration. Places mirror across the axis (the first of the left half with
   the last of the right), and a pair's units must be turned a quarter both or
   neither. Every unit of a capacitor must have units of one capacitor as its
-  images across every row that draws it; a mirrored row of units pictures its
-  pairs to `place_rows`, holds their plates to the circuit's symmetry as above,
-  and switches on the transistor rows' pair check as a row with an axis of its
-  own. A subcell of one frame that draws a capacitor pair in a mirrored row of
+  images across every row that draws it (whether mirrored by `|` or paired top
+  to bottom by `images`); a mirrored row of units pictures its pairs to
+  `place_rows`, holds their plates to the circuit's symmetry as above, and
+  switches on the transistor rows' pair check as a row with an axis of its own
+  (while two rows of units without `|` paired only by `images` do not). A
+  subcell of one frame that draws a capacitor pair in a mirrored row of
   capacitor units carries that vertical axis at x = 0 (as a subcell with a
   mirrored row of resistors does; a subcell of frames side by side has no one
   axis), so its parent's pairs check credits the pairs that it owns. The
@@ -1035,6 +1040,11 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   a net, markers aside) are their own mirror images about x = 0, and refuses a
   row whose span or whose units' drawn width across the row isn't a multiple of
   two grid steps so its axis or a leg's middle falls between grid points.
+- Two rows of capacitor units can also be stated as top-to-bottom images with
+  `images` on `frame` or single-frame `place_rows` (`"mirror_y"` or
+  `"half_turn"`), with legs on opposite sides (`"up"` and `"down"`), checked by
+  the same mirror check on netted shapes, pairs check and plates check; the two
+  forms combine when they agree on every unit's image.
 - A script leaves each foot by a stub to a via that an order holds beyond the
   row's bound; the host refuses a via on a foot, and a stub that no such order
   holds.
