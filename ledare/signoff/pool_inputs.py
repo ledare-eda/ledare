@@ -12,7 +12,7 @@ data's hooks are a build's target, `--spec-file`, which it holds the case's
 spec's class to, so that the BUILD file and the module name one spec.
 
 A fixture's pools are then planned, simulated and read by the pool rules
-that a block's are (fixture_pools.bzl; proposals/bazel_sweeps.md, the
+that a block's are (fixture_pools.bzl; proposals/done/bazel_sweeps.md, the
 lead's decision 10). Its program is an action's, so it holds no test's
 judging code (`no_judging_test` of each package's generator)."""
 

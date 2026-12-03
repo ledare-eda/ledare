@@ -8,7 +8,7 @@
 // A sweep is a BUILD file's `ledare_sweep`, whose table program writes a
 // SweepReport, its record, of its variants' reports, by its manifest, a
 // SweepManifest. The in-process sweep, whose sweep file was a textproto of
-// its own, went at proposals/bazel_sweeps.md's step 3; the fields that
+// its own, went at proposals/done/bazel_sweeps.md's step 3; the fields that
 // only it recorded stay, so that its records parse.
 
 syntax = "proto3";
@@ -128,7 +128,7 @@ message VariantReport {
   // lists the words under it; the variant's other columns stand. A check
   // whose report has such a field holds its failure there: a report's
   // `error`, an LVS report's `result`, a spec report's or the sign-off
-  // report's repeated `errors` (proposals/bazel_sweeps.md, "The table").
+  // report's repeated `errors` (proposals/done/bazel_sweeps.md, "The table").
   map<string, string> check_errors = 24;
 
   // Of a sweep of Bazel targets (`ledare_sweep`): each child whose fields

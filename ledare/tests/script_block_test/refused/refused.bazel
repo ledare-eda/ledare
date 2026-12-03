@@ -3,7 +3,7 @@
 
 # Sweeps of the five-stage parent that misstate its schedule, refused at
 # their variants' analysis, naming the sweep and the argument to state
-# (proposals/bazel_sweeps.md, step 2's gate). This file is this package's
+# (proposals/done/bazel_sweeps.md, step 2's gate). This file is this package's
 # BUILD.bazel for `check.sh`'s run alone, as their targets would fail
 # `bazel build //...`.
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Holds the tables and records that the readers of this package's sweeps
-wrote of one build's event file (check.sh) to how proposals/bazel_sweeps.md,
+wrote of one build's event file (check.sh) to how proposals/done/bazel_sweeps.md,
 "The table", attributes each failure: each report's into its own column,
 the variant's other columns standing; a shared stage's into each report that
 waited on it; a variant's own target's once, as its error; and each sweep's

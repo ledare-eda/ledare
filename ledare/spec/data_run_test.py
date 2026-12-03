@@ -57,7 +57,7 @@ _OPERATING_POINT = "ledare.spec.measurements.library.operating_point"
 # The loaded inverter's supply current at half its supply, through its load,
 # in A, as the spec's test measures it and the runner's report recorded it
 # of the same session, in process, before data_run.py's `run` went with the
-# in-process sweep (proposals/bazel_sweeps.md, step 3): what a call
+# in-process sweep (proposals/done/bazel_sweeps.md, step 3): what a call
 # answered alone gives, as its test measures it.
 _SUPPLY = 0.0002568107331384836
 

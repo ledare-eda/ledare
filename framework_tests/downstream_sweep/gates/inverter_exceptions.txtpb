@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Guideline declines and transient figures for the inverter (`inverter`) on
+# gf180mcuD: Ledare's own inverter's (its
+# blocks/inverter/inverter_exceptions.txtpb, which says more of each), as
+# this module's block is a copy of it.
+
+target: "inverter"
+
+transient_figure {
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.05
+  duty: 0.05
+  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period is "
+       "the logic blocks' measured worst rounded up with a margin, as Ledare's "
+       "own inverter takes it: the block's judgment, not GF's figure"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its NMOS and PMOS rows stand side by side: both butted, each one's "
+       "taps' implant would meet the other's beside them, which the rows "
+       "refuse"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "gf180mcuD"
+  why: "least length as drawn, not yet weighed against hot-carrier aging"
+  item { name: "MN: V_DS" at_most: 2.07 }
+  item { name: "MP: V_DS" at_most: 2.05 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the supply's landing and the output's access on the PMOS stand too "
+       "near for the lowering to prove two cuts' pads apart on both: with "
+       "vdd's one cut, y's vias hold two"
+  item { name: "vdd: via1" at_most: 1 }
+  item { name: "vdd: via2" at_most: 1 }
+}

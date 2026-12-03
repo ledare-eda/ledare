@@ -679,8 +679,8 @@ tests in an in-process sweep of the parameter files' design, of the sweep files
 `sweeps/gf180mcuD_layout.txtpb` and `sweeps/sky130A_layout.txtpb`, which
 selected area and gradient measurements; the rows engine's alternatives that
 they compared have no parameters now (Layout). The sweep files and the sweep
-went at proposals/bazel_sweeps.md's step 3; git keeps them, and the figures here
-are of their runs. A `ledare_sweep` of the same variants checks them again
+went at proposals/done/bazel_sweeps.md's step 3; git keeps them, and the figures
+here are of their runs. A `ledare_sweep` of the same variants checks them again
 ([Sweeps](../../docs/sweeps.md)). Run the entire selected design's electrical
 and physical acceptance with `bazel test //blocks/current_dac/...`. Build the
 manual `current_dac_<pdk>_render` targets to inspect the layouts, and
@@ -729,8 +729,8 @@ timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- \
 On sky130A, the same with `layout_sky130A` and `timeout 3600s`. Without
 `--parameters`, `--gds` and `--extracted`, the tool reads a directory that an
 in-process sweep saved, of the sweep files above, which a revision before
-proposals/bazel_sweeps.md's step 3 ran: its report `report.txtpb`, with each
-variant's parameters, and each variant's `layout.gds` and `extracted.spice`
+proposals/done/bazel_sweeps.md's step 3 ran: its report `report.txtpb`, with
+each variant's parameters, and each variant's `layout.gds` and `extracted.spice`
 beside it.
 
 Use a completed report for the full comparison. `--variant` selects its

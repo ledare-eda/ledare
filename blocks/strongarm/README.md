@@ -1084,7 +1084,7 @@ directory that the configuration's `sweep_report` names, as an in-process sweep
 of the sweep files `experiments/picture_<pdk>.txtpb` saved it: its report
 `report.txtpb`, with each variant's parameters, and each variant's `layout.gds`
 and `extracted.spice` beside it. The sweep files and that sweep went at
-proposals/bazel_sweeps.md's step 3 (git keeps them), and a directory that a
+proposals/done/bazel_sweeps.md's step 3 (git keeps them), and a directory that a
 revision before that step saved still runs. The tool checks the actual GDS bytes
 against passing LVS and the extraction fingerprint before simulating any
 baseline. Each capacitor intervention uses a renamed, explicitly **unverified

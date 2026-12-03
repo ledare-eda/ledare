@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@ledare//ledare/sweep:sweep.bzl", "ledare_sweep")
+
+# A sweep at the package path and name of Ledare's
+# //ledare/tests/estimates_test:parent_swept, whose variant changes the
+# child that `children` names, that sweep's child variant: a public
+# `ledare_sweep` makes a variant of the child that it names, which it then
+# places. Refused at analysis by the visibility of Ledare's private test
+# targets; were they visible, by the check of a variant's block, as no
+# variant may be of a sweep's. check.sh makes it the module's
+# ledare/tests/estimates_test/BUILD.bazel.
+ledare_sweep(
+    name = "parent_swept",
+    block = "@ledare//ledare/tests/estimates_test:parent_elsewhere",
+    child_simulation_stages = {"resistor": "1"},
+    children = {"resistor": "@ledare//ledare/tests/estimates_test:parent_swept_own_child_resistor-"},
+    children_without_layout = ["resistor"],
+    has_layout = False,
+    pdk = "gf180mcuD",
+    variants = {"own": json.encode({"resistor": {}})},
+)

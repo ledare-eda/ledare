@@ -3977,7 +3977,7 @@ py_test(
 # actions write them, their readings targets' files, through their aliases
 # `name_<pdk>_electromigration_readings_baseline` and
 # `name_<pdk>_symmetry_readings_baseline`, which only these tests see
-# (proposals/bazel_sweeps.md, the lead's decision 13). Their tests that ran
+# (proposals/done/bazel_sweeps.md, the lead's decision 13). Their tests that ran
 # the pools in process went with the in-process sweep (its step 3).
 proto_library(
     name = "python_baselines_proto",

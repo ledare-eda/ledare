@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+edition = "2023";
+
+// A copy of Ledare's own inverter (its blocks/inverter/inverter.proto, which
+// says more of each field), as a block of this module's.
+package gates;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+// A variant in another package may set the widths and the well tap between
+// the rows (ledare.variant); the length only the block's own package.
+message InverterParameters {
+  // Total widths of the NMOS and PMOS transistors.
+  ledare.Length wn = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
+  ledare.Length wp = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
+  // The channel length of both.
+  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
+  // Whether the layout draws a well tap between the PMOS and the NMOS as
+  // well (inverter.stk's `well` rail, `when = well_tap`).
+  bool well_tap_between_rows = 4 [(ledare.variant) = true];
+
+  reserved 5;
+}
+
+// What a use requires of the inverter: the load that it drives, how often
+// its input cycles and where its chip runs for its lifetime, and the
+// limits of its spec.
+message InverterRequirements {
+  // The load of the delay test.
+  ledare.Quantity load = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  // The longest delay driving the load, the average of the rising and the
+  // falling one.
+  ledare.Quantity max_delay = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  // The most energy that a cycle of the input may take from the supply, in
+  // units of the load's C V^2.
+  ledare.Quantity max_energy_per_load_cv2 = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  // The most area of the cell that the layout generator draws.
+  ledare.Quantity max_area = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
+  // The most cycles of the input a second, at which the electromigration
+  // check holds the layout's wires and cuts, driving `load`.
+  ledare.Quantity rate = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "Hz"
+  ];
+  // Where the use's chip runs for its lifetime: the junction temperature and
+  // the supplies.
+  ledare.Lifetime lifetime = 6;
+}

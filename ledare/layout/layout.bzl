@@ -100,7 +100,7 @@ LedareCircuitInfo = provider(
 draws no layout (`ledare_sweep`'s `layout = False`) read in the place of
 LedareLayoutInfo's `circuit`: the circuit's sign-off (`circuit_signoff`) and
 the electromigration check's pool, its readings and the checks beside it
-that read no cells (proposals/bazel_sweeps.md, the lead's decision 11).
+that read no cells (proposals/done/bazel_sweeps.md, the lead's decision 11).
 Its fields are LedareLayoutInfo's of the same names, so that what reads a
 layout's block, process and circuit (`layout_process`, `signoff_block_files`)
 reads them alike.""",

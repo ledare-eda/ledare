@@ -16,7 +16,7 @@ load(":actions.bzl", "no_layout_actions_test")
 load(":wildcard.bzl", "sweep_tests_manual_test")
 
 # Sweeps of a real block, the inverter, as Bazel targets (ledare/sweep/
-# sweep.bzl; proposals/bazel_sweeps.md, step 0), in a package of no special
+# sweep.bzl; proposals/done/bazel_sweeps.md, step 0), in a package of no special
 # name: what a sweep's record holds, which edges refuse its variants, and
 # that no wildcard runs their tests. attribution/ holds the sweeps whose
 # failures its reader attributes, and forgeries/ the ways to claim a sweep's
@@ -73,7 +73,7 @@ sweep_tests_manual_test(
 )
 
 # The inverter at its own parameters on gf180mcuD, drawing no layout
-# (`layout = False`; proposals/bazel_sweeps.md, step 1): its spec check
+# (`layout = False`; proposals/done/bazel_sweeps.md, step 1): its spec check
 # before layout, planned without the layout's cells, and its circuit-only
 # sign-off.
 ledare_sweep(
@@ -154,7 +154,7 @@ no_layout_actions_test(
 )
 
 # The inverter drawing no layout, with a verification of its own, a spec of
-# its tests that read no cells (`verification`; proposals/bazel_sweeps.md,
+# its tests that read no cells (`verification`; proposals/done/bazel_sweeps.md,
 # step 1's gate of `layout = False`): its spec reports before layout hold
 # each selected test's measurements, as the block's own check measures
 # them, and no error; its circuit-only sign-off, the five checks beside the
@@ -210,7 +210,7 @@ py_test(
 
 # The inverter drawing no layout, its spec checks planning and reporting the
 # tests that read no cells alone, of the block's own spec (`tests`, the
-# runner's `--test`; proposals/bazel_sweeps.md, step 2): its report holds
+# runner's `--test`; proposals/done/bazel_sweeps.md, step 2): its report holds
 # those tests' measurements, as the block's own check measures them, and no
 # error, as the sweep with a verification of its own does.
 ledare_sweep(
@@ -284,7 +284,7 @@ sweep_tests_manual_test(
 # that read the electromigration check's pool beside it, and its spec
 # reports before and after layout of the two tests alone, which measure the
 # cell that its layout action drew (the in-process sweep's case,
-# sweep_inverter_test.py's `test_sweep`, ported; proposals/bazel_sweeps.md,
+# sweep_inverter_test.py's `test_sweep`, ported; proposals/done/bazel_sweeps.md,
 # step 3). Small: it reads the build's outputs.
 ledare_sweep(
     name = "widths",
@@ -333,7 +333,7 @@ py_test(
 # limit on its supply current, within 25 % of what its bias sets, not 20 %:
 # the same simulations, each its own record of that limit (the in-process
 # sweep's cases, blocks/ota/ota_sweep_data_test.py's, ported;
-# proposals/bazel_sweeps.md, step 3).
+# proposals/done/bazel_sweeps.md, step 3).
 ledare_sweep(
     name = "ota_undrawable",
     block = "//blocks/ota",

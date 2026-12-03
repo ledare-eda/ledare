@@ -16,7 +16,7 @@
 //! sweep has two sign-off columns, ..."), so that the table program carries
 //! no check's judge. A record of the in-process sweep's cells that no
 //! target declares, which no sweep of Bazel targets records, is refused:
-//! the in-process sweep, which went at proposals/bazel_sweeps.md's step 3,
+//! the in-process sweep, which went at proposals/done/bazel_sweeps.md's step 3,
 //! rendered it.
 
 use std::collections::{HashMap, HashSet};

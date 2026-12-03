@@ -957,7 +957,7 @@ def _block_parameters_impl(ctx):
         # of a variant, or of an alias, is compared with the owner, not with
         # the target that it names. A sweep's variant, which only
         # `ledare_sweep` makes, may set any field (the lead's decision 4 on
-        # proposals/bazel_sweeps.md).
+        # proposals/done/bazel_sweeps.md).
         owner = Label(info.owner)
         if not sweep and (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
             variant.append("--exposed-by=" + info.owner)
@@ -6310,7 +6310,7 @@ def _sweep_entry_impl(ctx):
 # a variant, whose default outputs are that report's files, so that the
 # sweep's suite expands into a top-level target of each report, which Bazel
 # analyses and builds apart, and the build's events name each one's own root
-# causes (proposals/bazel_sweeps.md, "What the macro expands to").
+# causes (proposals/done/bazel_sweeps.md, "What the macro expands to").
 _sweep_entry_test = rule(
     implementation = _sweep_entry_impl,
     test = True,
@@ -6945,7 +6945,7 @@ ledare_sweep = macro(
     doc = """A sweep of a block's parameters on a PDK, as Bazel targets: a
 variant of the block for each variant, every check of the block at it, and
 the table of them (docs/sweeps.md, "A sweep as Bazel targets";
-proposals/bazel_sweeps.md). Load it from `@ledare//ledare/sweep:sweep.bzl`,
+proposals/done/bazel_sweeps.md). Load it from `@ledare//ledare/sweep:sweep.bzl`,
 in any package:
 
 ```python
@@ -9131,7 +9131,7 @@ _CIRCUIT_POOL_CHECKS = {check: traits for check, traits in _SWEPT_POOL_CHECKS.it
 def _circuit_checks(name, block, pdk, test_tags = []):
     """The circuit-only sign-off of a sweep's variant that draws no layout.
 
-    Of `ledare_sweep`'s `layout = False` (proposals/bazel_sweeps.md, the
+    Of `ledare_sweep`'s `layout = False` (proposals/done/bazel_sweeps.md, the
     lead's decision 11), each a report of the circuit from the schematic
     alone, `name_schematic_circuit`, which no layout action draws: the
     circuit's sign-off, `name_circuit_signoff_report` (`circuit_signoff`),

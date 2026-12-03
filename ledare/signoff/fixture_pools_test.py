@@ -16,7 +16,7 @@ Python's calibration and readings' program wrote (`calibration.catalog`,
 cover (`logic_200_gf180mcuD_pool`), each check's readings, to the
 Python's of an empty pool, which are what the spec declares and its use
 (`pool_readings.base`). They were local_pool_test.py's, of the pools run in
-process, until the lead's decision 10 of proposals/bazel_sweeps.md moved
+process, until the lead's decision 10 of proposals/done/bazel_sweeps.md moved
 them onto the pool rules."""
 
 from __future__ import annotations
