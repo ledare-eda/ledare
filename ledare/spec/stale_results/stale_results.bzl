@@ -23,16 +23,20 @@ https://github.com/bazelbuild/bazel/issues/33084.
 The workaround: an action per results' directory, `LedareRemoveStaleResults`,
 runs `remove_stale` (lib.rs), which removes each entry of the directory that
 is no current request's session's directory, but a kernel's own (below).
-It reads the requests, not the results, so it waits
-for no solver action and runs where one fails, and it adds no input to any
-solver action, so no solver action's key changes and no simulation of an
-unchanged request runs again. It is an action of the pool's stage's
-results, `<pool>_results_<n>`, which exposes the solver target's directories
-to the pool's later rounds and readers. Its stamp is an input of every action of the pool
-that reads the stage's results or plans after them (each later planning
-round and the runner's advances), which don't read it, so that none of
-them, run outside a sandbox, finds a result that the action is removing;
-every reader outside the pool reads the last round's plan.
+It reads the solver target's links to the requests (`solve/requests` and
+`solve/mismatch_requests`), the same artifacts that the solver's template
+reads, rather than the pool's own `requests_<n>` directories directly (so that
+Build without the Bytes doesn't fetch one directory concurrently under two
+names), and not the results, so it waits for no solver action and runs where
+one fails, and it adds no input to any solver action, so no solver action's
+key changes and no simulation of an unchanged request runs again. It is an
+action of the pool's stage's results, `<pool>_results_<n>`, which exposes the
+solver target's directories to the pool's later rounds and readers. Its stamp
+is an input of every action of the pool that reads the stage's results or
+plans after them (each later planning round and the runner's advances), which
+don't read it, so that none of them, run outside a sandbox, finds a result
+that the action is removing; every reader outside the pool reads the last
+round's plan.
 
 What it doesn't do:
 
@@ -92,9 +96,9 @@ What it doesn't do:
 To remove it once Bazel deletes a `map_directory` output directory's
 entries that no expanded action declares (the issue above), and the pinned
 Bazel (.bazelversion) has the fix: delete this package, the lines of
-ledare/spec/simulation.bzl that name `stale_results`, `STALE_RESULTS` or a
-round's `stale` (and `+ round.stale` in the runner's advance), and the
-decision entry that names this package
+ledare/spec/simulation.bzl that name `stale_results`, `STALE_RESULTS`, a
+round's `stale` (and `+ round.stale` in the runner's advance) or
+`_SolvedInfo`'s request links, and the decision entry that names this package
 (docs/internal/decisions/netlists_and_simulation.md).
 """
 
@@ -130,8 +134,9 @@ def stale_results_removed(ctx, requests, results, stamps):
     Args:
       ctx: The rule's context, with `_stale_results`
         (`STALE_RESULTS_ATTR`): of a pool's stage's results.
-      requests: The directories of a stage's requests, each the one whose
-        names the results of the same place in `results` take.
+      requests: The solver target's links to a stage's requests' directories,
+        each the one whose names the results of the same place in `results`
+        take, so that the removal and the solver's template read one artifact.
       results: The stage's results' directories, the solver target's.
       stamps: The stamps' paths, in the rule's package, each of the results
         of the same place in `results`.
