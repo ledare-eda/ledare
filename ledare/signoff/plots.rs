@@ -69,7 +69,10 @@ pub struct Rows {
 /// comes before a row at or before the start or after a row after it (the
 /// times [0, NaN, 0.2, 1] at a start of 0.5). The one scan of the readings
 /// action, which names a period's rows by it, and of a report, which holds
-/// a period's row to it.
+/// a period's row to it. `start` is a number: of one that isn't, every
+/// time is between the two and any plot would qualify, which the readings
+/// action never asks, as it refuses a period outside its transient first
+/// (measure/extract.rs's `stored_rows`).
 pub fn rows_of(times: &Series, start: f64) -> Option<Rows> {
     let (mut after, mut row) = (0usize, None);
     let mut at = 0usize;

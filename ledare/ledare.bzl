@@ -8131,9 +8131,16 @@ _POOL_CHECKS = {
         # 2,355 MB); raising it is a change of its own. Of its
         # periods, named in their plots' rows, what it allocates of their
         # waveforms doesn't grow with them: it reduces one period at a time,
-        # holding what enters each region that it measures (three sums, each
-        # the period's length) and, as it sums them, one terminal's whole
-        # series and its copy scaled by its part. What it keeps of each
+        # holding series of that period's length and none of another
+        # period's, as many for each region that it measures of it as its
+        # code makes and no more for more periods: among them what enters
+        # each region (three sums), a terminal's whole series, its copy
+        # scaled by its part and the sum being replaced as it adds them,
+        # and what it copies of the sums and of the period's times as it
+        # lays them out, carries and integrates them
+        # (electromigration/check.rs's `StoredEntering::regions`,
+        # measuring.rs's `wave`, `carried_over` and `figures_over`). What
+        # it keeps of each
         # period does grow, each plot's metadata, which it keeps mapped, and
         # the period's reductions (check_memory_test: 5.06 MB at most of one
         # period, 5.63 MB of 24, about 25 KB a period more, where held whole

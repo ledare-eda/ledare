@@ -1172,7 +1172,16 @@ fn a_periods_rows_are_a_range_of_its_plot_or_it_is_held_whole() {
         if let Some((rows, named_times, named_values)) = named {
             assert_eq!(rows.points, times.len(), "{name}");
             assert_eq!(bits(&named_times), bits(&held_times), "{name}'s times");
-            assert_eq!(bits(&named_values), bits(&held_values), "{name}'s values");
+            // The first point beside a time that isn't a number is a NaN
+            // that arithmetic made, whose bits the two calculations needn't
+            // share; every other value is the same bits.
+            assert_eq!(named_values.len(), held_values.len(), "{name}'s values");
+            for (k, (named, held)) in named_values.iter().zip(&held_values).enumerate() {
+                assert!(
+                    named.to_bits() == held.to_bits() || (named.is_nan() && held.is_nan()),
+                    "{name}'s value {k}: {named:?} where held whole it is {held:?}"
+                );
+            }
         }
     }
     // The period's refusals, `period`'s, before its rows.

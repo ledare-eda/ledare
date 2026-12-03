@@ -943,8 +943,15 @@ impl Derive for StoredEntering<'_> {
     /// over its parts, into the region out of the device, or its size
     /// left out of a quiet passive's, each sum from Python's float 0. It
     /// holds the sums, three of the period's length a region at most, and,
-    /// as it adds an inlet's, its terminal's whole series and its copy
-    /// scaled by its part: the check's bound of a period's waveforms.
+    /// as it adds an inlet's, its terminal's whole series, its copy scaled
+    /// by its part and the sum that the new one replaces. Its callers hold
+    /// more of the same period beside them, among it what measuring.rs's
+    /// `wave` copies of the sums as it lays them out by region, the
+    /// period's times, and what `carried_over` and `figures_over` copy of
+    /// them and work in: each of the period's length, and none of another
+    /// period's. The check's bound of a period's waveforms is so series of
+    /// one period's length, as many for each region that it measures of it
+    /// as this code makes, and no more for more periods.
     fn regions(&self, regions: &[i64]) -> Result<Derived, Built> {
         let wanted: HashMap<i64, usize> =
             (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();

@@ -232,14 +232,18 @@ message PoolReadings {
   // In a build, Bazel gives a check's report the very results that its
   // readings were read of. Before a report uses a period, it refuses a plot
   // that differs from what the readings action saw in what the check
-  // reads: the plot's `shape`; the partition of its time column at
-  // `start`, the readings action's own scan of it giving `row`; and of
+  // reads: the plot's `shape`; its time column, which the readings
+  // action's own scan must still find to qualify at `start` by the rule
+  // above, with its rows after `start` beginning at `row`; and of
   // each series that it reads, its value at `start`, interpolated of the
   // plot by the readings action's own calculation, against `first` (the
   // same bits, or both NaN, whose sign and payload the code that computes
-  // them leaves open). A plot that agrees in all of those and differs at a
-  // later sample isn't detected: the check is no digest of the plot's
-  // values, which a report would read whole to compute.
+  // them leaves open). A plot that agrees in all of those and differs
+  // elsewhere isn't detected, as at a later sample, or in its rows before
+  // `row` where they qualify still (the times [0.5, NaN, 1, 2] and
+  // [0.5, 0.5, 1, 2] at a start of 0.5 both begin at row 2): the check is
+  // no digest of the plot's values, which a report would read whole to
+  // compute.
   message Stored {
     // The results directory that holds the session: its position in the
     // list of the pool's results directories, in the order that the

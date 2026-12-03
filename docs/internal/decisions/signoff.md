@@ -1084,15 +1084,18 @@ sign and payload the code that computes it leaves open. In a build, Bazel gives
 a report the very results that its readings were read of. The check refuses, in
 words that say that the readings and the results aren't of one build, naming the
 plot, a plot that differs from what the readings action saw in its shape, in the
-partition of its time column at the start, or in the value at the start of a
-series that the report reads, as readings of one build and results of another
-after a change of a PDK's models, which leaves the requests' digests and the
-plots' names as they were, mostly would; a plot that agrees in all of those and
-differs at a later sample isn't detected. Its evidence is the plot's shape and
-the values that a first point depends on, read where a report reads anyway, and
-not a digest of the plot's values, which a report would read whole to compute.
-It costs a report the scan of the time column, about 1 ms a million points, and
-two rows of each series that it reads, each record batch that holds them decoded
+row at which its rows after the start begin, its time column no longer
+qualifying at the start among that, or in the value at the start of a series
+that the report reads, as readings of one build and results of another after a
+change of a PDK's models, which leaves the requests' digests and the plots'
+names as they were, mostly would; a plot that agrees in all of those and differs
+elsewhere isn't detected, as at a later sample, or in its rows before that row
+where they qualify still (the times [0.5, NaN, 1, 2] and [0.5, 0.5, 1, 2] at a
+start of 0.5 both begin at row 2). Its evidence is the plot's shape and the
+values that a first point depends on, read where a report reads anyway, and not
+a digest of the plot's values, which a report would read whole to compute. It
+costs a report the scan of the time column, about 1 ms a million points, and two
+rows of each series that it reads, each record batch that holds them decoded
 once (`Waveforms::values`): of a plot of 8 columns and 2,000,000 points, 0.6 µs
 a series, where reading its 200,000 rows after the start takes 177 µs; of a plot
 of 4,096 columns in 16 batches, 13 µs a series, where reading its 410 rows takes
@@ -1109,17 +1112,22 @@ are today's; the hot carrier check reads each period's samples a batch at a time
 into its frontier's points (`frontier_of`), which it gathers and sorts as
 before. What each allocates of the periods' waveforms doesn't grow with them:
 the hot carrier check a record batch of a period's series at a time; the
-electromigration check one period at a time, what enters each region that it
-measures (three sums of the period's length a region) and, as it sums them, one
-terminal's whole series and its copy scaled by its part; and the readings action
-none of a period that names its rows, where of one that falls back to a `Cycled`
-it reads the period whole and copies it into its record, as before. What still
-grows with the periods is each plot's metadata, which a report keeps mapped,
-what a check reduces each period to (the electromigration check's, about 25 KB a
-period in its test), and the hot carrier check's frontier's candidates, each
-period's samples that conduct beyond the tolerance, which it gathers and sorts
-as before. The readings action allocated 64 KB at most of the mirror's pools at
-one condition and 108 KB at 25, of transients of 6.08 MB
+electromigration check one period at a time, series of that period's length and
+none of another period's, as many for each region that it measures of it as its
+code makes and no more for more periods: among them what enters each region
+(three sums a region) and, as it adds an inlet's, its terminal's whole series,
+its copy scaled by its part and the sum that the new one replaces
+(`StoredEntering::regions`); the period's times and a copy of the sums laid out
+by region (measuring.rs's `wave`); and what carrying and integrating the period
+copy of them and work in (`carried_over`, `figures_over`); and the readings
+action none of a period that names its rows, where of one that falls back to a
+`Cycled` it reads the period whole and copies it into its record, as before.
+What still grows with the periods is each plot's metadata, which a report keeps
+mapped, what a check reduces each period to (the electromigration check's, about
+25 KB a period in its test), and the hot carrier check's frontier's candidates,
+each period's samples that conduct beyond the tolerance, which it gathers and
+sorts as before. The readings action allocated 64 KB at most of the mirror's
+pools at one condition and 108 KB at 25, of transients of 6.08 MB
 (`pool_readings_memory_test`); the electromigration check 5.06 MB at most of the
 inverter cycling at one condition and 5.63 MB at 24, where held whole it took
 5.60 and 24.31 MB (`check_memory_test`); the hot carrier check's frontier 167 KB
