@@ -347,11 +347,11 @@ that the part of Arrow that Ledare depends on is small:
   plot, its part (`ledare.waveforms.part`: `real` or `imaginary`). Its own name
   is the vector's, or of a complex plot `real(<name>)` and `imag(<name>)`, for
   the tools that show a file; a plot that repeats a name repeats a field's. A
-  reader finds a vector by its position, or by the name, or the name and the
-  kind, that the metadata holds, never by the field's own name: the first of
-  that name or the last, as each reader does today. The schema's metadata holds
-  the plot's name (`ledare.waveforms.plot`) and the format's version
-  (`ledare.waveforms.version`, `1`).
+  reader finds a vector by its position, or by what the metadata holds, never by
+  the field's own name: by its name, the first of that name or the last, as each
+  reader does today; or by its name and its kind, the first of both. The
+  schema's metadata holds the plot's name (`ledare.waveforms.plot`) and the
+  format's version (`ledare.waveforms.version`, `1`).
 - A complex plot (an AC analysis) has two columns for each vector.
   [Decision 3](#decisions-for-the-lead).
 - **A record batch is a range of consecutive points.** Of a plot of `C` columns,
@@ -367,7 +367,8 @@ that the part of Arrow that Ledare depends on is small:
 - **The bytes are the writer's.** The schema above, the rows of a batch and the
   writer's options and version fix the bytes that the writer writes, so that two
   writers of one plot write the same file ([The prototype](#the-prototype)).
-  Step 2's test of a small file's bytes holds them.
+  Step 2's test holds the bytes of two small files, a transient's and an AC
+  plot's.
 - **The reader requires less than the writer writes.** It refuses a file whose
   columns aren't float64 without nulls, that is compressed or has a dictionary,
   that breaks the 64 bytes, that is of another version, or whose fields lack
@@ -375,12 +376,13 @@ that the part of Arrow that Ledare depends on is small:
   and that every field's length is that count. It doesn't hold a batch's rows to
   the writer's rule: each batch may have rows of its own number.
 
-One crate, `waveforms` in `ledare/sim`, holds the writer and the reader, apart,
-and no other code names an Arrow type. The writer takes rows and writes batches.
-The reader maps the file, decodes only the columns that it is asked for, and
-gives a column as its batches' slices, or copied into one vector where a caller
-wants that. A single vector copied is small; the cost today is every vector at
-once.
+Two crates in `ledare/sim/waveforms`, `waveforms_write` and `waveforms_read`,
+hold the writer and the reader, and no other code names an Arrow type. The
+kernel links the writer alone, at step 3. The writer takes rows and writes
+batches. The reader maps the file, decodes only the columns that it is asked
+for, and gives a column as its batches' slices, or copied into one vector where
+a caller wants that. A single vector copied is small; the cost today is every
+vector at once.
 
 arrow-rs's decoded arrays borrow a mapped file's bytes, through its
 `FileDecoder` and `memmap2`, the map owning the buffer
@@ -846,10 +848,11 @@ a step, the step's brief carries
    pool again and reruns every pool's readings and reports; reruns no
    simulation. The Python that reads and builds readings in process, and the
    fixtures' generators and recordings, are carried with it while they stay.
-2. **The `waveforms` crate:** writer, reader, what the reader requires checked
-   as it opens a file ([The file](#the-file)), tests against `raw_testing.py`'s
-   oracle, and a test that holds the bytes of a small file, so that an upgrade
-   that moves them is seen. Nothing uses it yet.
+2. **The `waveforms` crates,** `waveforms_write` and `waveforms_read`: what the
+   reader requires checked as it opens a file ([The file](#the-file)), tests
+   against `raw_testing.py`'s oracle, and a test that holds the bytes of two
+   small files, a transient's and an AC plot's, so that an upgrade that moves
+   them is seen. Nothing uses them yet.
 3. **Results.** The kernel writes a session's protobuf and plots; every reader
    of [Its readers](#its-readers) reads them, in the same change, the readings
    action among them, which still writes each period into its readings. It
@@ -922,8 +925,8 @@ From Sol's third review, for the implementing steps and their own reviews:
   and its runfiles' repositories, which the Arrow crates don't change, as they
   are linked into its binary and enter a solver action's key through the
   binary's bytes. The pinned-bytes test of step 2 passes: it holds the bytes of
-  a file that the writer writes, which an upgrade can leave the same while it
-  changes the kernel.
+  the two files that the writer writes for it, a transient's and an AC plot's,
+  which an upgrade can leave the same while it changes the kernel.
 
 ## What it changes of the decisions
 
