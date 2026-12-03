@@ -88,7 +88,7 @@ const NOT_LISTED_WORDS: &str = "What is the chip's (pads, ESD, I/O latch-up, the
 /// page's marks and words: ratings, Share, strip marks in live, `≈` when any
 /// line carries it, and own transients when any line holds transients to the
 /// block's own figure).
-fn legend_dl(static_flags: Option<(bool, bool)>) -> Markup {
+fn legend_dl(static_flags: Option<(bool, bool, bool)>) -> Markup {
     html! {
         dl.legend-dl {
             div.legend-item {
@@ -130,7 +130,13 @@ fn legend_dl(static_flags: Option<(bool, bool)>) -> Markup {
                 }
             }
             @match static_flags {
-                Some((has_est, has_tr)) => {
+                Some((has_est, has_tr, has_notes)) => {
+                    @if has_notes {
+                        div.legend-item {
+                            dt { span.rate.quiet { "Note" } }
+                            dd { "an ungraded observation (not a pass or failure), left out of the heading's counts." }
+                        }
+                    }
                     @if has_est {
                         div.legend-item {
                             dt { span.est.legend-est { "\u{2248}" } }
@@ -145,6 +151,12 @@ fn legend_dl(static_flags: Option<(bool, bool)>) -> Markup {
                     }
                 }
                 None => {
+                    template x-if="hasNotes" {
+                        div.legend-item {
+                            dt { span.rate.quiet { "Note" } }
+                            dd { "an ungraded observation (not a pass or failure), left out of the heading's counts." }
+                        }
+                    }
                     template x-if="hasEstimates" {
                         div.legend-item {
                             dt { span.est.legend-est { "\u{2248}" } }
@@ -184,7 +196,7 @@ pub fn fallback(model: &PageModel) -> Markup {
                     }
                     span.title { "Legend" }
                 }
-                (legend_dl(Some((model.has_estimates, model.has_own_transients))))
+                (legend_dl(Some((model.has_estimates, model.has_own_transients, model.has_notes))))
             }
             div.frame.tframe {
                 table.lines.static-lines {

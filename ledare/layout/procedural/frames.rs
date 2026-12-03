@@ -638,9 +638,9 @@ pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
     if let (true, Some(place)) = (several, &recorder.top_to_bottom) {
         failures.push(Diagnostic::at(
             place,
-            "`top_to_bottom` is stated of frames side by side: the drawing is its own image top \
-             to bottom as a whole only of one frame of rows, as a diagram's `mirror_y` marks it \
-             of one frame alone"
+            "`top_to_bottom` is stated of frames side by side: fill mirroring across the middle \
+             row is asked only of one frame of rows, as a diagram's `mirror_y` asks for it of one \
+             frame alone"
                 .to_string(),
         ));
     }

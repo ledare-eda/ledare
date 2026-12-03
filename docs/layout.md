@@ -152,14 +152,14 @@ its own for each of its subcells ([Subcells](#subcells))
    rows again, placing a row of cells' cells as instances of its cell, checks
    them against step 2's rows, states the expansion's abutting edges, pin
    positions and statements, lowers the graph once, applies what the lowering
-   drew and marks the cell as its own image top to bottom where the expansion
-   says so, for its fill; then, where the rows stand once lowered, draws and
-   pins a copy of each passed pin's metal as its port, checks each meet's pins
-   touching on the drawn cell (refused at the meet's line where they don't),
-   records each fill exclusion, and runs `finish`. `draw` writes the finished
-   cell and its GDS (and the other layout files that the block's checks, golden,
-   tables and parents read) after `finish` succeeds. On refusal, a caller can
-   request diagnostic records.
+   drew and copies the expansion's fill-mirroring flag onto the cell where the
+   expansion says so; then, where the rows stand once lowered, draws and pins a
+   copy of each passed pin's metal as its port, checks each meet's pins touching
+   on the drawn cell (refused at the meet's line where they don't), records each
+   fill exclusion, and runs `finish`. `draw` writes the finished cell and its
+   GDS (and the other layout files that the block's checks, golden, tables and
+   parents read) after `finish` succeeds. On refusal, a caller can request
+   diagnostic records.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
@@ -1788,24 +1788,33 @@ of its neighbours; and the box then gets the PDK's marks, which keep a parent's
 fill and a chip's off it (SkyWater's waffle drops; GF180MCU's `Metal1_BLK` to
 `MetalT_BLK`, `PR_bndry` and two blockages of its diffusion and poly fill,
 `COMP_BLK` and `Poly2_BLK`). A block whose schematic declares mirror images gets
-fill that is its own image across its axis, x = 0. Where the layout also asks
-for fill mirrored across the middle (`Cell.top_to_bottom`: a `mirror_y` without
-`within` in a one-frame stick diagram, or `top_to_bottom()` in a procedural
-layout), the fill is mirrored into four quadrants about x = 0 and the drawn
-box's middle row, so it is invariant under a half turn about the centre too.
-That suits a drawing that is its own image top to bottom or by a half turn (for
-example, a bank whose crossing tracks are half-turn images). Nothing checks the
-drawn geometry against the flag: mirroring keeps fill off the union of real
-shapes and their images, so a stray flag cannot put fill on metal, but where the
-drawing is neither kind of image it can drop fill squares (down to none on a
-small top-to-bottom asymmetric block) and causes the fill action to refuse a
-well or oxide boundary that crosses the middle unevenly. When the fill is
-mirrored across the middle, the fill action also counts the polygons the layout
-would hold mirrored across its axis alone and writes both by fill layer beside
-the GDS (`<block>_<pdk>_fill_mirrored.binpb`, the `fill_mirrored` output group
-of `<block>_<pdk>_layout`), and the sign-off table lists them in its line "Fill
-mirrored across the middle" (a layout whose fill isn't mirrored across the
-middle has no such line). The render (`<block>_<pdk>_render`) hides the marks.
+fill mirrored across its axis, x = 0, inside the symmetric band `[-half, +half]`
+that its drawn box `(x0, y0, x1, y1)` spans on both sides of x = 0
+(`half = min(-x0, x1)`), with the generator's own fill beyond the band when
+`-x0 != x1`. Where the layout also asks for fill mirrored across the middle
+(`Cell.top_to_bottom`: a `mirror_y` without `within` in a one-frame stick
+diagram, or `top_to_bottom()` in a procedural layout), the fill is mirrored
+across the drawn box's middle row `y = (y0 + y1) / 2` as well: inside
+`[-half, +half]` it is mirrored across both x = 0 and the middle row (so
+invariant there under `mirror_x`, `mirror_y`, and a half turn about
+`(0, (y0 + y1) / 2)`), while beyond the band it is mirrored across the middle
+row alone (not across x = 0 or by a half turn). That suits a drawing that is its
+own image top to bottom or by a half turn (for example, a bank whose crossing
+tracks are half-turn images). Nothing checks the drawn geometry against the
+flag: mirroring keeps fill off the union of real shapes and their images, so a
+stray flag cannot put fill on metal, but where the drawing is neither kind of
+image it can drop fill squares (down to none on a small top-to-bottom asymmetric
+block) and causes the fill action to refuse a well or oxide boundary that
+crosses the middle unevenly. When the top cell's fill is mirrored across the
+middle, a separate counting action (`<block>_<pdk>_fill_mirrored.binpb`, the
+`fill_mirrored` output group of `<block>_<pdk>_layout`, consumed only by
+sign-off so a failure there cannot block the filled GDS) counts the top cell's
+own fill polygons (excluding placed children's fill) against mirroring across
+the axis alone, by fill layer, and the sign-off table lists them as an ungraded
+`Note` line "Fill mirrored across the middle" (left out of the Rules pass tally;
+a layout whose top cell's fill isn't mirrored across the middle, including a
+parent whose only flagged cell is a placed child, has no such line). The render
+(`<block>_<pdk>_render`) hides the marks.
 
 A parent fills its blocks first, as each fills itself, and then its own area
 around them. It routes over a block on any of `m1` to `m5`, the metals that

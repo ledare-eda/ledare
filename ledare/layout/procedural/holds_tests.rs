@@ -284,10 +284,10 @@ fn an_order_carries_the_label_that_the_script_gives_it_else_none() {
 }
 
 #[test]
-fn top_to_bottom_marks_the_drawing_its_own_image() {
+fn top_to_bottom_asks_for_fill_mirrored_across_the_middle() {
     assert!(
         graph("top_to_bottom()")
-            .contains("top to bottom: the drawing is its own image top to bottom as a whole\n")
+            .contains("top to bottom: asks for fill mirrored across the middle row\n")
     );
     assert!(!graph("").contains("top to bottom"));
 }

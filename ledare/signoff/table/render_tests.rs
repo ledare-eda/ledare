@@ -104,10 +104,15 @@ fn the_introduction_says_how_to_read_a_row() {
     }
     assert!(ESTIMATES_INTRO.contains("is not the foundry's sign-off"));
     assert!(OWN_TRANSIENTS_INTRO.contains("the block's judgment, not the foundry's"));
-    for text in [INTRO, ESTIMATES_INTRO, OWN_TRANSIENTS_INTRO] {
+    assert!(NOTE_INTRO.contains("ungraded observation"));
+    for text in [INTRO, ESTIMATES_INTRO, OWN_TRANSIENTS_INTRO, NOTE_INTRO] {
         assert!(!text.contains("  ") && !text.ends_with('\n'), "{text}");
     }
-    assert!(!ESTIMATES_INTRO.contains('\n') && !OWN_TRANSIENTS_INTRO.contains('\n'));
+    assert!(
+        !ESTIMATES_INTRO.contains('\n')
+            && !OWN_TRANSIENTS_INTRO.contains('\n')
+            && !NOTE_INTRO.contains('\n')
+    );
 }
 
 /// MainTest.test_rendered_table_uses_not_ok_in_rules_and_not_followed_in_
@@ -177,6 +182,19 @@ fn the_introductions_sentences() {
     own.own_transients = true;
     let text = render(&table(vec![part(Basis::RULE, "", vec![own])])).expect("rendered");
     assert!(text.contains(&format!("{INTRO}\n\n{OWN_TRANSIENTS_INTRO}\n")));
+    assert!(!text.contains(NOTE_INTRO));
+
+    let note_line = line(
+        "Fill mirrored across the middle",
+        Basis::RULE,
+        Rating::NOTE,
+        "",
+        "0 squares of the top cell's own fill mirrored across the middle, against 18 across the axis alone",
+        "count action",
+    );
+    let note_text = render(&table(vec![part(Basis::RULE, "", vec![note_line])])).expect("rendered");
+    assert!(note_text.contains(&format!("{INTRO}\n\n{NOTE_INTRO}\n")));
+    assert!(note_text.contains("| Fill mirrored across the middle: Note | "));
 }
 
 /// A line without a rating, which would be Unlisted, a part without its

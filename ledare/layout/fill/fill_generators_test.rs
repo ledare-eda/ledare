@@ -23,8 +23,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fill_testing::{
-    Box4, Drawn, Plan, Rect, descriptor, filled, filled_all, gds_layer as layer, holder, nm,
-    nm_box, polygons,
+    Box4, Drawn, Plan, Rect, descriptor, filled, filled_all, filled_and_counted,
+    gds_layer as layer, holder, nm, nm_box, polygons,
 };
 use pdk_rust_proto::ledare::{FillBoundary, Pdk};
 
@@ -1109,4 +1109,165 @@ fn a_boundary_wound_both_ways_cancels_no_other_shapes_metal() {
             .collect();
         assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
     }
+}
+
+#[test]
+fn counting_failure_does_not_block_the_filled_gds() {
+    // A broken generator path in the separate counting action fails only the
+    // mirrored-fill count for a flagged layout while `fill_program` still
+    // writes the valid filled GDS; for an unflagged layout, the counting
+    // action doesn't invoke any generator and writes an empty record cleanly.
+    let pdk = descriptor();
+    let mut flagged = BTreeMap::new();
+    flagged.insert(
+        "blk".to_string(),
+        Plan {
+            mirrored: true,
+            across_middle: true,
+        },
+    );
+    let (library, _, mirrored) =
+        filled_and_counted(&[block(&pdk, "blk", BOX)], "blk", &flagged, true)
+            .expect("fill_program still writes the GDS when counting fails");
+    let found = squares(&pdk, &polygons(holder(&library, "blk")));
+    assert!(!found.is_empty());
+    let err = mirrored.expect_err("counting action fails on broken generator tools");
+    assert!(!err.is_empty());
+
+    let mut unflagged = BTreeMap::new();
+    unflagged.insert(
+        "blk".to_string(),
+        Plan {
+            mirrored: true,
+            across_middle: false,
+        },
+    );
+    let (library_unflagged, _, mirrored_unflagged) =
+        filled_and_counted(&[block(&pdk, "blk", BOX)], "blk", &unflagged, true)
+            .expect("fill_program writes the GDS");
+    assert!(!squares(&pdk, &polygons(holder(&library_unflagged, "blk"))).is_empty());
+    let record = mirrored_unflagged.expect("unflagged count runs no generator");
+    assert!(!record.across_middle && record.layers.is_empty());
+}
+
+#[test]
+fn flagged_parent_counts_only_its_own_fill_not_its_children() {
+    // A flagged parent whose placed children keep their own fill:
+    // 1) when the parent has room for its own fill, `FillMirrored` records
+    //    only the parent's own squares (against the parent's axis-only run),
+    //    excluding the children's squares;
+    // 2) when the parent has no room for own fill while its placed child keeps
+    //    many squares, `FillMirrored` records 0 own squares (empty `layers`),
+    //    not the child's;
+    // 3) when only a placed child is flagged and the parent is unflagged, the
+    //    parent's `FillMirrored` is empty (`across_middle == false`).
+    let pdk = descriptor();
+    let spec = &pdk.verification.fill;
+    let blk = block(&pdk, "blk", BOX);
+
+    // Case 1: flagged parent with two placed children and room of its own.
+    let top_with_room = Drawn {
+        name: "top".to_string(),
+        rects: vec![rect(layer(&pdk, "m3"), nm_box((-90.0, -40.0, 90.0, -39.0)))],
+        placed: vec![
+            ("blk".to_string(), -45000, 0),
+            ("blk".to_string(), 45000, 0),
+        ],
+        polygons: Vec::new(),
+    };
+    let both_mid = plans(&[
+        ("blk", Plan::default()),
+        (
+            "top",
+            Plan {
+                mirrored: true,
+                across_middle: true,
+            },
+        ),
+    ]);
+    let both_axis = plans(&[
+        ("blk", Plan::default()),
+        (
+            "top",
+            Plan {
+                mirrored: true,
+                across_middle: false,
+            },
+        ),
+    ]);
+    let (mid_lib, _, mid_record) =
+        filled_all(&[top_with_room.clone(), blk.clone()], "top", &both_mid)
+            .expect("flagged parent filled");
+    let (axis_lib, _, axis_record) =
+        filled_all(&[top_with_room, blk.clone()], "top", &both_axis).expect("axis parent filled");
+    assert!(mid_record.across_middle);
+    assert!(!axis_record.across_middle && axis_record.layers.is_empty());
+    let child_own = squares(&pdk, &polygons(holder(&mid_lib, "blk")));
+    assert!(!child_own.is_empty(), "children keep their fill");
+    let top_mid_own = squares(&pdk, &polygons(holder(&mid_lib, "top")));
+    let top_axis_own = squares(&pdk, &polygons(holder(&axis_lib, "top")));
+    assert!(!top_mid_own.is_empty(), "parent has own fill too");
+    let expected: Vec<(&str, u64, u64)> = spec
+        .layers
+        .iter()
+        .filter_map(|f| {
+            let on = (f.gds.layer as u16, f.gds.datatype as u16);
+            let m = top_mid_own
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            let a = top_axis_own
+                .iter()
+                .filter(|&&(l, d, _)| (l, d) == on)
+                .count() as u64;
+            (m > 0 || a > 0).then_some((f.layer.as_str(), m, a))
+        })
+        .collect();
+    let recorded: Vec<(&str, u64, u64)> = mid_record
+        .layers
+        .iter()
+        .map(|l| (l.layer.as_str(), l.across_middle, l.across_axis))
+        .collect();
+    assert_eq!(recorded, expected);
+
+    // Case 2: flagged parent tightly wrapping one child — 0 own squares while
+    // the placed child keeps its fill.
+    let tight_top = Drawn {
+        name: "top".to_string(),
+        rects: Vec::new(),
+        placed: vec![("blk".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let (tight_lib, _, tight_record) =
+        filled_all(&[tight_top.clone(), blk.clone()], "top", &both_mid)
+            .expect("tight flagged parent filled");
+    assert!(
+        !squares(&pdk, &polygons(holder(&tight_lib, "blk"))).is_empty(),
+        "placed child keeps its fill"
+    );
+    assert!(
+        squares(&pdk, &polygons(holder(&tight_lib, "top"))).is_empty(),
+        "tight parent has no own fill"
+    );
+    assert!(tight_record.across_middle);
+    assert!(
+        tight_record.layers.is_empty(),
+        "tight parent counts 0 own squares, not its child's: {:?}",
+        tight_record.layers
+    );
+
+    // Case 3: unflagged parent placing a flagged child has no mirrored record.
+    let child_only_flagged = plans(&[
+        (
+            "blk",
+            Plan {
+                mirrored: true,
+                across_middle: true,
+            },
+        ),
+        ("top", Plan::default()),
+    ]);
+    let (_, _, parent_unflagged) =
+        filled_all(&[tight_top, blk], "top", &child_only_flagged).expect("child-only flagged");
+    assert!(!parent_unflagged.across_middle && parent_unflagged.layers.is_empty());
 }

@@ -4799,6 +4799,7 @@ fn serialized_json_omits_unread_and_default_fields() {
         "pdk",
         "probe_group",
         "has_own_transients",
+        "has_notes",
         "left_out_ok",
     ] {
         assert!(json.get(k).is_none(), "PageModel.{k} must not serialize");

@@ -2821,125 +2821,92 @@ diagram's or a procedural layout's, by which a block left a layer open, with no
 squares and no mark there, and the rule that a block leaves open only what every
 block that it places leaves open too (`fill_exclusion::open_over_blocks`); the
 inverter, which left `m3` and `m4` open for the buffer, gained its marks there.
-Where a block declares mirror images, its fill is its own image across the axis,
-x = 0, and across its drawn box's middle row too where the layout asks for it
-(`Fill.mirrored`, `Cell.top_to_bottom`): a stick diagram of one frame with a
-`mirror_y` without `within`, or a script that states `top_to_bottom()`, which
-its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
+Where a block declares mirror images, its fill is mirrored across the axis (over
+the symmetric band), and across the middle row too where the layout asks for it
+(`Fill.mirrored`, `Cell.top_to_bottom`; below): a stick diagram of one frame
+with a `mirror_y` without `within`, or a script that states `top_to_bottom`,
+which its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
 program sets on the cell (draw/applied.rs), so that a block marks its cell alike
-whichever draws it. With `Cell.top_to_bottom` set, the fill is mirrored into
-four quadrants about x = 0 and the middle of the drawn box
-(`y = (y0 + y1) / 2`), making it invariant under a half turn about the centre
-too. That suits a drawing that is its own image top to bottom or by a half turn,
-and nothing checks the drawn geometry against the flag: the flag exists for the
-mirror bank's half-turn output crossing (without it, the mirror bank's sky130A
-symmetry test fails at 4.0 times the limit, `C(outa,vss)`/`C(outb,vss)`
-1.049/1.135 fF against a 0.021 fF limit, and `C(ibias,outa)`/`C(ibias,outb)` at
-1.14 times; with it, the output-to-vss pair drops to 0.025 times and every pair
-passes, worst 0.25 times; and on the half-turn capacitor fixtures
-`pair_centroid` and `pair_imaged` on sky130A it makes the fill half-turn
-symmetric and lowers `C(bn,vss)`/`C(bp,vss)` asymmetry by 7.2x and 1.8x). Where
-a flagged drawing is neither kind of image, mirroring across the middle still
-cannot put fill on metal — the generator sees real shapes, their mirrored images
-and `hidden_rings` together — but phantom keep-outs and the midline band drop
-fill squares (from 18 metal squares to 0 on the OTA on sky130A in the 2026-12-03
-experiment), and a boundary layer that crosses the middle row unevenly fails the
-fill action (`mirrored.rs`'s `unsure`, whose refusal names `mirror_y` without
-`within` and `top_to_bottom()`). The sign-off table's "Fill mirrored across the
-middle" line shows the flagged layout's square counts against mirroring across
-the axis alone so any lost fill is visible in review. The generator fills the
-part that is mirrored with the images of the rest standing beside it, which may
-add exclusion but never hide a boundary that a rule measures from either side
-(`FillLayer.boundaries`: on GF180MCU the Nwell, DNWELL, LVPWELL and Dualgate
-boundaries, DCF.6a to DCF.6d and DPF.6a to DPF.6d; on SKY130 the style's guard
-bands around an n-well and a thick-oxide region): where an image's union with
-the shapes, or with another image, takes such a boundary inside it, around which
-the generator keeps nothing, the fill blocks the part of that boundary's ring
-that the generator misses, so a drawing that is its own image there fills as
-before (ledare/layout/fill/fill_generators_test.rs,
-layout/fill/fill_pattern_test.rs). The sky130A fill is the style's coarser
-passes, each metal's kept from the metals beside it (`MagicFill`): with every
-pass its squares filled gaps between wires and moved the StrongARM's outputs by
-28 % and its threshold scan. The PDK's tools are patched where they misread the
-marks (pdks_and_tools.md, "Ledare patches a PDK's fill generator and Magic's
-reading of its marks, ..."). The program fills as fill.py, which it replaced,
-filled, to the byte, and refuses by name what fill.py read through gdstk and no
-layout that Ledare draws holds (fill.rs's opening): a drawn GDS of another unit
-than 1 nm, a path, an array that gdstk wrote otherwise, a polygon that gdstk
-dropped or cut, a placement magnified, turned otherwise than by 0, 90, 180 or
-270 degrees, as Ledare's writer turns one (gdstk takes another multiple of 90
-degrees in radians), or of a fractional pitch, a cell that places itself, a
-descriptor whose numbers take the fill past 64 bits (a fill layer's edge that
-takes a block's box past them, a space whose negation, which halves into a
-mirrored fill's gap from the axis and the row, is past them, or a boundary's
-measures that take its ring past them), a mirrored block's boundary shape that
-isn't rectilinear, whose ring the regions of rectangles don't take; in a group
-of a boundary's parts joined at edges or corners that reaches across the axis or
-the middle row, a shape that isn't a rectangle reaching past it, where a polygon
-of gdstk's union could keep to one side of it (mirrored.rs's `unsure` gives the
-argument, from Clipper's contours, that no other shape can), such as two
-rectangles that meet exactly on the line, whose refusal says to draw one
-rectangle across it or two that overlap past it; a shape whose box ends exactly
-on a mirrored block's axis or middle row, where gdstk's builds would image it
-otherwise, its arm64 wheel fusing what its Linux wheel computes apart
-(mirrored.rs's `imaged`, whose argument bounds every other box's floats within a
-quarter of a nm); and, as that bound holds only so far, a layout placed more
-than 128 deep, or an array placement more than 2^31 units from its first, past
-which the fill doesn't bound the floating point by which its mirrored fill
-chooses the images. *Rejected:* gdstk's readings of those ported (its paths'
-outlines, its fracturing, its offsets and its polygons of a union, for shapes
-that neither the drawing nor the generators write, and for the last Clipper's
-own sweep built into the fill, a C++ build to reproduce cuts that no layout
-makes); a refusal that a sample of masks bore out (shapes touching at a corner,
-which let through a union that gdstk cut along an edge); refusing a mirrored
-block whose well crosses its axis or its middle row without being its own image
-there (a block's wells needn't be symmetric, and the PDK's deck doesn't check
-DCF.6 or DPF.6, so the refusal would be the only guard); every boundary's ring
-blocked, not only what the generator misses (on SKY130 the style grows a block
-by its pass's space, 500 nm for diffusion, more than its guard bands, so a
-mirrored block's diffusion fill would have lost squares beside every well whose
-boundary no image hides); and, each measured in proposals/done/block_fill.md,
-leaving the chip's generator no room with an exact check and a second pass of
-Ledare's own (off the generator's lattice on GF180MCU, against DCF.1c, DCF.2a,
-DCF.3, DPF.1 and DM.10; room across the edge stayed in 29 of 30 layouts, which a
-block's own fill can't take); squares across the edge accepted (a chip's fill in
-the block, out of its results); pocket marks only where a chip square could land
-(one generator's lattice; they cost 78 % of the blocks' own metal and poly
-fill); SkyWater's `.be` blockages and `prBndry` (metblk.1, metblk.2, metblk.6);
-NDMY and PMNDMY over the whole block (DCF.11a, DPF.18, DE.1, DE.3); the marks
-stripped before Ledare's tools, Magic unpatched (an integrator's stock LVS
-fails); rings as wide as the generator's space from metal alone (a neighbour's
-MIM capacitor or stated area beside the edge, against DM.8; the wider rings cost
-the GF blocks 23 % to 38 % of their m3 to m5 fill, a margin on the blocks that
-draw such areas 14.7 µm a side where a resistor's RES_MK keeps dummy poly2 19.7
-µm off); a parent's shape over a block's metal fill refused, a parent routing
-over a block only on the layers that the block leaves open (the block had to
-foresee its parents, leaving a layer open for good and for every parent, the
-statement cascading down a hierarchy: proposals/done/fill_under_parents.md,
-"Why"); that statement kept beside the rule that a block's fill gives way
-(nothing would need it, and the cascade and the lowering's two readings of a
-cell would stay: proposals/done/fill_under_parents.md, "Not chosen"); fill
-mirrored across the middle row for every mirrored block (it cost the DAC
-comparator all its own fill on gf180mcuD, and the sky130A blocks 20 % to 100 %
-of their metal fill by layer); a diagram's cell left unmarked (the mirror bank
-drawn from its diagram filled m4 unlike under and over its output crossing, and
-failed sky130A's symmetry check, C(outa,vss)/C(outb,vss) 1.047/1.132 fF against
-a limit of 0.021 on the difference, where marked it reads 1.038/1.038 at no cost
-in area); the mark derived in Python from the diagram's text (the expansion
-reads the symmetry statements, and the rule would be in two languages); a
-geometric check in `finish` or the fill action that refuses a flagged cell whose
-drawing isn't its own `mirror_y` reflection (in the 2026-12-03 survey of all 6
-flagged layouts, it would refuse the mirror bank — the one production block the
-flag exists for, which has 62/44 unreflected `outa`/`outb` crossing shapes and
-4/6 unreflected pins — plus both `py_test` fixtures, and even exact symmetric
-layouts carry `gf180mcuD` `mim_l_mk` markers and 5 nm implant-seam snaps);
-deriving `Cell.top_to_bottom` automatically from the drawn cell (neither exact
-`mirror_y` nor a global half turn about `(0, middle/2)` holds of the mirror
-bank, where only 0 of 62 gf180mcuD and 18 of 44 sky130A crossing shapes match
-global half turn, so a heuristic would be brittle and could silently break the
-mirror bank's symmetry test); renaming `Cell.top_to_bottom` and
-`top_to_bottom()` (churns every user, proto and test for little gain once the
-docs and the sign-off line state what the flag does).
+whichever draws it. The generator fills the part that is mirrored with the
+images of the rest standing beside it, which may add exclusion but never hide a
+boundary that a rule measures from either side (`FillLayer.boundaries`: on
+GF180MCU the Nwell, DNWELL, LVPWELL and Dualgate boundaries, DCF.6a to DCF.6d
+and DPF.6a to DPF.6d; on SKY130 the style's guard bands around an n-well and a
+thick-oxide region): where an image's union with the shapes, or with another
+image, takes such a boundary inside it, around which the generator keeps
+nothing, the fill blocks the part of that boundary's ring that the generator
+misses, so a drawing that is its own image there fills as before
+(ledare/layout/fill/fill_generators_test.rs, layout/fill/fill_pattern_test.rs).
+The sky130A fill is the style's coarser passes, each metal's kept from the
+metals beside it (`MagicFill`): with every pass its squares filled gaps between
+wires and moved the StrongARM's outputs by 28 % and its threshold scan. The
+PDK's tools are patched where they misread the marks (pdks_and_tools.md, "Ledare
+patches a PDK's fill generator and Magic's reading of its marks, ..."). The
+program fills as fill.py, which it replaced, filled, to the byte, and refuses by
+name what fill.py read through gdstk and no layout that Ledare draws holds
+(fill.rs's opening): a drawn GDS of another unit than 1 nm, a path, an array
+that gdstk wrote otherwise, a polygon that gdstk dropped or cut, a placement
+magnified, turned otherwise than by 0, 90, 180 or 270 degrees, as Ledare's
+writer turns one (gdstk takes another multiple of 90 degrees in radians), or of
+a fractional pitch, a cell that places itself, a descriptor whose numbers take
+the fill past 64 bits (a fill layer's edge that takes a block's box past them, a
+space whose negation, which halves into a mirrored fill's gap from the axis and
+the row, is past them, or a boundary's measures that take its ring past them), a
+mirrored block's boundary shape that isn't rectilinear, whose ring the regions
+of rectangles don't take; in a group of a boundary's parts joined at edges or
+corners that reaches across the axis or the middle row, a shape that isn't a
+rectangle reaching past it, where a polygon of gdstk's union could keep to one
+side of it (mirrored.rs's `unsure` gives the argument, from Clipper's contours,
+that no other shape can), such as two rectangles that meet exactly on the line,
+whose refusal says to draw one rectangle across it or two that overlap past it;
+a shape whose box ends exactly on a mirrored block's axis or middle row, where
+gdstk's builds would image it otherwise, its arm64 wheel fusing what its Linux
+wheel computes apart (mirrored.rs's `imaged`, whose argument bounds every other
+box's floats within a quarter of a nm); and, as that bound holds only so far, a
+layout placed more than 128 deep, or an array placement more than 2^31 units
+from its first, past which the fill doesn't bound the floating point by which
+its mirrored fill chooses the images. *Rejected:* gdstk's readings of those
+ported (its paths' outlines, its fracturing, its offsets and its polygons of a
+union, for shapes that neither the drawing nor the generators write, and for the
+last Clipper's own sweep built into the fill, a C++ build to reproduce cuts that
+no layout makes); a refusal that a sample of masks bore out (shapes touching at
+a corner, which let through a union that gdstk cut along an edge); refusing a
+mirrored block whose well crosses its axis or its middle row without being its
+own image there (a block's wells needn't be symmetric, and the PDK's deck
+doesn't check DCF.6 or DPF.6, so the refusal would be the only guard); every
+boundary's ring blocked, not only what the generator misses (on SKY130 the style
+grows a block by its pass's space, 500 nm for diffusion, more than its guard
+bands, so a mirrored block's diffusion fill would have lost squares beside every
+well whose boundary no image hides); and, each measured in
+proposals/done/block_fill.md, leaving the chip's generator no room with an exact
+check and a second pass of Ledare's own (off the generator's lattice on
+GF180MCU, against DCF.1c, DCF.2a, DCF.3, DPF.1 and DM.10; room across the edge
+stayed in 29 of 30 layouts, which a block's own fill can't take); squares across
+the edge accepted (a chip's fill in the block, out of its results); pocket marks
+only where a chip square could land (one generator's lattice; they cost 78 % of
+the blocks' own metal and poly fill); SkyWater's `.be` blockages and `prBndry`
+(metblk.1, metblk.2, metblk.6); NDMY and PMNDMY over the whole block (DCF.11a,
+DPF.18, DE.1, DE.3); the marks stripped before Ledare's tools, Magic unpatched
+(an integrator's stock LVS fails); rings as wide as the generator's space from
+metal alone (a neighbour's MIM capacitor or stated area beside the edge, against
+DM.8; the wider rings cost the GF blocks 23 % to 38 % of their m3 to m5 fill, a
+margin on the blocks that draw such areas 14.7 µm a side where a resistor's
+RES_MK keeps dummy poly2 19.7 µm off); a parent's shape over a block's metal
+fill refused, a parent routing over a block only on the layers that the block
+leaves open (the block had to foresee its parents, leaving a layer open for good
+and for every parent, the statement cascading down a hierarchy:
+proposals/done/fill_under_parents.md, "Why"); that statement kept beside the
+rule that a block's fill gives way (nothing would need it, and the cascade and
+the lowering's two readings of a cell would stay:
+proposals/done/fill_under_parents.md, "Not chosen"); fill mirrored across the
+middle row for every mirrored block (it cost the DAC comparator all its own fill
+on gf180mcuD, and the sky130A blocks 20 % to 100 % of their metal fill by
+layer); a diagram's cell left unmarked (the mirror bank drawn from its diagram
+filled m4 unlike under and over its output crossing, and failed sky130A's
+symmetry check, C(outa,vss)/C(outb,vss) 1.047/1.132 fF against a limit of 0.021
+on the difference, where marked it reads 1.038/1.038 at no cost in area); the
+mark derived in Python from the diagram's text (the expansion reads the symmetry
+statements, and the rule would be in two languages).
 
 **A placed block's fill gives way to the metal that its placers draw over it: it
 is the fill that the block has in its placer's own layout, less the squares that
@@ -3189,30 +3156,60 @@ sign-off's); counts of the whole layout alone (a parent's results say which
 placements gave way); the instance's name alone (an array's members, and the
 blocks below each, would share a path).
 
-**A layout's fill action writes its mirrored-across-middle polygon counts beside
-the GDS, `<layout>_fill_mirrored.binpb`, where `--mirrored` is given.** Where
-the layout's top cell has `Plan::across_middle` true and `--mirrored` is passed,
-the fill action runs the PDK's generator a second time for the top cell alone
-with `across_middle: false` (leaving `&library` and the written GDS untouched)
-and records `across_middle = true` plus, for every fill layer of the PDK's
-descriptor on which either run placed at least one polygon, its polygon counts
-across the middle and across the axis alone
-(ledare/layout/fill/fill_mirrored.proto). Where `across_middle` is false, it
-runs no second pass and writes an empty message (0 bytes). The layout rule gives
-the file as its output group `fill_mirrored`, not among its default files, and
-as `LedareLayoutInfo.fill_mirrored`, which the sign-off's report action reads
-(`--fill_mirrored`) and copies into `SignoffReport.mirrored_fill` only where
-`across_middle` is true — so every unflagged layout's sign-off report stays
-byte-identical — and the sign-off table prints it as a line of its own
-(signoff.md, "A layout whose fill is mirrored across its middle row has a line
-..."). A sweep, which reads neither `--removed` nor `--mirrored`, pays no second
-generator run. *Rejected:* running the axis-only pass for every layout (unneeded
-cost on unflagged layouts); packing the top cell's counts into
-`fill_removed.proto` (that file records placed children's pruning under parent
-metal, a different concern); estimating lost squares without running the
-generator (SkyWater's wafflefill lattice phase can also *gain* squares across
-the middle, as the mirror bank on sky130A holds 262 squares across the middle
-against 164 across the axis alone).
+**`Cell.top_to_bottom` asks for fill mirrored across the drawn box's middle row
+(without checking the drawing), and a separate action (`LedareFillMirrored`)
+counts the top cell's own squares against axis-only mirroring.** Given a drawn
+box `(x0, y0, x1, y1)` and `half = min(-x0, x1)`, mirrored fill (mirrored.rs)
+mirrors left to right over the symmetric band `[-half, +half]` and uses the
+generator's own beyond it; with `Cell.top_to_bottom` set (by a one-frame stick
+diagram's `mirror_y` without `within`, or a script's `top_to_bottom()`), fill
+inside `[-half, +half]` is mirrored across both x = 0 and `y = (y0 + y1) / 2`
+(so invariant there under `mirror_x`, `mirror_y` and a half turn about
+`(0, (y0 + y1) / 2)`), while fill beyond the band is mirrored across
+`y = (y0 + y1) / 2` alone (for example, on `sky130A`'s `mirror_bank`, the 240
+`m4` squares inside `[-33.37, +33.37]` µm have all four images while the 14
+`poly` and 8 `diff` squares beyond `+33.37` µm are mirrored across the middle
+row alone). Nothing checks the drawn geometry against the flag: it exists for
+the mirror bank's half-turn output crossing (without it, `mirror_bank` fails
+`sky130A` symmetry at 4.0× the limit, `C(outa,vss)`/`C(outb,vss)` 1.049/1.135 fF
+against 0.021 fF, and `C(ibias,outa)`/`C(ibias,outb)` at 1.14×; with it, every
+pair passes, worst 0.25×; and on the half-turn capacitor fixtures
+`pair_centroid` and `pair_imaged` on `sky130A` it lowers `C(bn,vss)`/`C(bp,vss)`
+asymmetry by 7.2× and 1.8×). Where a flagged drawing is neither top-to-bottom
+nor half-turn symmetric, mirroring still cannot put fill on metal — the
+generator sees real shapes, their images and `hidden_rings` together — but
+phantom keep-outs and the midline band can drop squares (from 18 metal squares
+to 0 on `ota` on `sky130A` in the 2026-12-03 experiment), and an uneven measured
+boundary across the middle row fails fill (`mirrored.rs`'s `unsure`, whose
+middle-row refusal names `mirror_y` without `within` and `top_to_bottom()`). To
+expose lost fill without ever risking the filled GDS, a separate action
+`LedareFillMirrored` (`fill_mirrored_program`, ledare/layout/layout.bzl) writes
+`<layout>_fill_mirrored.binpb` (fill_mirrored.proto, `fill_mirrored` output
+group, consumed only by `LedareSignoff`), leaving `LedareFill` identical to its
+inputs, command line and outputs without it. Because `Cell.top_to_bottom` lives
+in runtime `cells.binpb` (not analysis attributes), the action is declared for
+every layout; for unflagged top cells it checks `plans()` first and writes a
+0-byte `FillMirrored` without reading either GDS or spawning a generator
+(costing one short Rust process only when sign-off runs). For flagged top cells,
+it reads the top cell's own fill counts directly from `<top>_fill` in the filled
+GDS (excluding placed children's fill) and runs one axis-only generator pass for
+the top cell (filling placed child blocks bottom up first only when the flagged
+top cell places children). A counting failure fails `LedareFillMirrored` and
+thus that layout's sign-off report with the generator's log, never blocking the
+filled GDS, extraction, DRC, LVS or simulations. *Rejected:* running the
+axis-only pass inside `LedareFill` (a measurement failure could prevent writing
+a valid GDS and block extraction, DRC and LVS); a geometric check refusing a
+flagged cell whose drawing isn't its own `mirror_y` reflection (would refuse the
+mirror bank — 62/44 unreflected crossing shapes and 4/6 unreflected pins — plus
+`py_test` fixtures, `mim_l_mk` markers and 5 nm implant seams); deriving the
+flag from drawn geometry (neither exact `mirror_y` nor global half turn holds of
+the mirror bank's crossing shapes, where 0/62 `gf180mcuD` and 18/44 `sky130A`
+match global half turn); renaming `Cell.top_to_bottom` or `top_to_bottom()`
+(churns every proto, test and user once the docs, `.stkexp` text and sign-off
+line state what the flag does); catching generator errors in
+`LedareFillMirrored` to show a "couldn't be counted" note (a broken generator or
+fill bug would silently pass sign-off instead of failing loudly, whereas
+splitting the action already isolates the filled GDS and checks).
 
 ## GDS and rendering
 

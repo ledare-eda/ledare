@@ -930,7 +930,7 @@ fn frames(frames: &str) -> String {
 }
 
 #[test]
-fn a_whole_frames_mirror_y_marks_the_drawing_its_own_image_top_to_bottom() {
+fn a_whole_frames_mirror_y_asks_for_fill_mirrored_across_the_middle() {
     // A `mirror_y` of the whole frame: the cell's fill is mirrored across
     // its middle row too, as a picture's `mirror_y` without `within` sets.
     let whole = expanded(&frames(&mirrored_frame("                mirror_y(),\n"))).unwrap();
@@ -1038,8 +1038,8 @@ fn a_scoped_mirror_y_beside_one_that_marks_the_fill_marks_nothing_itself() {
 
 #[test]
 fn a_whole_frames_mirror_y_that_pairs_no_node_is_kept_only_where_it_marks_the_fill() {
-    // Alone, the frame's `mirror_y` marks the drawing its own image top to
-    // bottom, for the fill, though it pairs no node: it is kept.
+    // Alone, the frame's `mirror_y` asks for fill mirrored across the middle
+    // row, though it pairs no node: it is kept.
     let alone = expanded(&frames(&unrouted_frame("                mirror_y(),\n"))).unwrap();
     assert!(alone.top_to_bottom);
     assert!(alone.graph.as_option().unwrap().correspondences.is_empty());

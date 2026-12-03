@@ -236,30 +236,29 @@ Each pair is held as two rows that are images of each other as drawn, about
 their own midline: the keyword places no row, holds no gap equal, and states
 nothing of a frame-wide axis, wires, or cell fill. Where rows either side of a
 rail must stand at equal distances the script states `alike`, its wires'
-symmetry with `image` or `correspondence`, and four-quadrant fill (across the
-middle row as well as across the axis) with `top_to_bottom()`. The host writes
-declarations.proto's frames, each named, with the frames' `gaps` and `align`,
-each stated gap with its source, the script's file and the line of its word's
-call, as Stick's front end writes a diagram's, and each frame's name and place,
-so that a report of the lowering places a frame's offset, `$frame.<name>`, at
-its `frame`'s call and the calls of the script's functions that made it
-(`drawing/frames_conflict.stk.star`); a diagram's index of its frames' tracks
-and columns is its own, as a script has none. A row's name is the rows' own
-across the frames, a frame's the frames' own, so a frame may be named as one of
-its rows, as a diagram's front end names a frame without a label by its top
-labelled band. One frame, rows and frames in one list, a row in two frames or in
-a frame and the list, `align` left out of frames or given of rows, a frame that
-no `place_rows` takes, and `top_to_bottom` of frames, which a diagram's
-`mirror_y` states of one frame alone, are refused, at their calls or once the
-script has run; a frame's name and its rows the rows' crate checks, as Python's
-`frame` does. **A matched group's centroids** are held as Stick's expansion
-holds a diagram's, by the one check that both make, once the script has run: a
-group that asks for a common centroid or equal second moments, whose members
-stand on the two sides of a gap that the lowering derives, between rows or
-between frames, in unequal shares, is refused at its first member's row, as the
-gap could move their centroids apart, but where the gaps that `alike` holds
-equal move them back together (Holds). The host's fixture `frames.stk.star`
-places two:
+symmetry with `image` or `correspondence`, and top-to-bottom fill with
+`top_to_bottom()`. The host writes declarations.proto's frames, each named, with
+the frames' `gaps` and `align`, each stated gap with its source, the script's
+file and the line of its word's call, as Stick's front end writes a diagram's,
+and each frame's name and place, so that a report of the lowering places a
+frame's offset, `$frame.<name>`, at its `frame`'s call and the calls of the
+script's functions that made it (`drawing/frames_conflict.stk.star`); a
+diagram's index of its frames' tracks and columns is its own, as a script has
+none. A row's name is the rows' own across the frames, a frame's the frames'
+own, so a frame may be named as one of its rows, as a diagram's front end names
+a frame without a label by its top labelled band. One frame, rows and frames in
+one list, a row in two frames or in a frame and the list, `align` left out of
+frames or given of rows, a frame that no `place_rows` takes, and `top_to_bottom`
+of frames, which a diagram's `mirror_y` states of one frame alone, are refused,
+at their calls or once the script has run; a frame's name and its rows the rows'
+crate checks, as Python's `frame` does. **A matched group's centroids** are held
+as Stick's expansion holds a diagram's, by the one check that both make, once
+the script has run: a group that asks for a common centroid or equal second
+moments, whose members stand on the two sides of a gap that the lowering
+derives, between rows or between frames, in unequal shares, is refused at its
+first member's row, as the gap could move their centroids apart, but where the
+gaps that `alike` holds equal move them back together (Holds). The host's
+fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
@@ -1141,15 +1140,18 @@ states itself,** as it states its images:
 - **`top_to_bottom()`** asks for the block's fill to be mirrored across the
   drawn box's middle row as well as across its axis (`Expanded.top_to_bottom`,
   `Cell.top_to_bottom`), as a one-frame stick diagram does by `mirror_y` without
-  `within`: for a block whose schematic declares mirror images, the fill is
-  mirrored into four quadrants (so also by a half turn about the centre). It
-  suits a drawing that is its own image top to bottom or by a half turn; nothing
-  checks the drawing against it. Where the drawing is neither, mirroring across
-  the middle can drop fill squares (which the sign-off table's "Fill mirrored
-  across the middle" line shows) and fails the fill action if a boundary that a
-  fill rule measures crosses the middle unevenly, though it cannot put fill on
-  metal (see [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side
-  by side, is refused.
+  `within`: for a block whose schematic declares mirror images, fill inside the
+  symmetric band `[-half, +half]` is mirrored across both x = 0 and the middle
+  row (so invariant there under a half turn about the centre too), while fill
+  beyond the band is mirrored across the middle row alone. It suits a drawing
+  that is its own image top to bottom or by a half turn; nothing checks the
+  drawing against it. Where the drawing is neither, mirroring across the middle
+  can drop fill squares (shown for the top cell's own fill in the sign-off
+  table's ungraded `Note` line "Fill mirrored across the middle") and fails the
+  fill action if a boundary that a fill rule measures crosses the middle
+  unevenly, though it cannot put fill on metal (see
+  [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
+  is refused.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
   `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`

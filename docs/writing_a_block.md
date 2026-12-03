@@ -2922,16 +2922,17 @@ Transients; an empty quantity row is absent, as are other Unlisted rows. A
 whole-check opt-out makes every applicable row Unchecked with its reason. Two
 additional Rules lines report fill counts when they apply and are otherwise not
 listed: "Fill under the parent's metal" lists each placed child whose fill gave
-way under its placers' metal, and "Fill mirrored across the middle" lists a
-layout's fill polygon counts by layer against mirroring across the axis alone
-when the layout mirrors fill into four quadrants
-([layout.md, Fill](layout.md#fill)); both are rated OK, as no rule sets a square
-count and DRC and extraction check the filled layout. A heading counts the lines
-against Ledare's estimates within OK, Not OK and Not followed, and those with
-transients against the block's own figure within OK and Not OK, "sky130A rules:
-15 OK (2 against Ledare's estimates, 1 with transients against the block's own
-figure), 2 Not OK (1 against Ledare's estimate)" and "gf180mcuD guidelines: 12
-OK, 3 Not followed (1 against Ledare's estimate)".
+way under its placers' metal (rated OK), and "Fill mirrored across the middle"
+lists the top cell's own fill polygon counts (excluding placed children's fill)
+by layer against mirroring across the axis alone when the top cell mirrors fill
+across its drawn box's middle row ([layout.md, Fill](layout.md#fill)); it is
+marked `Note` (an ungraded observation, left out of the Rules heading's counts)
+because the count judges no rule. A heading counts the lines against Ledare's
+estimates within OK, Not OK and Not followed, and those with transients against
+the block's own figure within OK and Not OK, "sky130A rules: 15 OK (2 against
+Ledare's estimates, 1 with transients against the block's own figure), 2 Not OK
+(1 against Ledare's estimate)" and "gf180mcuD guidelines: 12 OK, 3 Not followed
+(1 against Ledare's estimate)".
 
 Each block and variant also has a private `manual` target per PDK,
 `<name>_<pdk>_signoff_data` (for example

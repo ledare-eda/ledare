@@ -106,22 +106,23 @@ message SignoffReport {
   // none of a layout that places no block or whose blocks' fill gave nothing
   // up, and none of a report written without the fill's record.
   repeated RemovedFill removed_fill = 20;
-  // Where the layout's top cell mirrored its fill across its box's middle
-  // row as well as across its axis (`FillMirrored.across_middle` in
-  // ledare/layout/fill/fill_mirrored.proto, `<layout>_fill_mirrored.binpb`),
-  // one entry carrying the polygon counts by fill layer across the middle
-  // against across the axis alone, which the sign-off table lists; empty
-  // where the fill wasn't mirrored across the middle, or of a report written
-  // without the fill's record.
+  // Where the layout's top cell mirrored its own fill across its drawn box's
+  // middle row as well as across its axis (`FillMirrored.across_middle` in
+  // ledare/layout/fill/fill_mirrored.proto, written by `LedareFillMirrored` as
+  // `<layout>_fill_mirrored.binpb`), one entry carrying the top cell's own
+  // fill polygon counts (excluding placed children's fill) by fill layer
+  // across the middle against across the axis alone, which the sign-off table
+  // lists as an ungraded note; empty where the top cell's fill wasn't mirrored
+  // across the middle, or of a report written without the count's record.
   repeated MirroredFill mirrored_fill = 21;
 }
 
-// A layout's fill mirrored across its box's middle row as well as across its
-// axis (`SignoffReport.mirrored_fill`).
+// The top cell's own fill mirrored across its drawn box's middle row as well
+// as across its axis (`SignoffReport.mirrored_fill`).
 message MirroredFill {
   // Every fill layer of the PDK's descriptor on which either run placed at
-  // least one polygon, in the descriptor's order; empty where both runs
-  // placed none.
+  // least one polygon in the top cell's own fill, in the descriptor's order;
+  // empty where both runs placed none.
   repeated MirroredFillLayer layers = 1;
 }
 

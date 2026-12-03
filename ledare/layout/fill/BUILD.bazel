@@ -34,9 +34,9 @@ py_proto_library(
     deps = [":fill_removed_proto"],
 )
 
-# Counts of fill polygons when a layout's fill is mirrored across its box's
-# middle row against across its axis alone (fill_mirrored.proto), which the
-# fill action writes beside the filled GDS.
+# Counts of the top cell's own fill polygons when its fill is mirrored across
+# its box's middle row against across its axis alone (fill_mirrored.proto),
+# written by a separate action (`LedareFillMirrored`) beside the filled GDS.
 proto_library(
     name = "fill_mirrored_proto",
     srcs = ["fill_mirrored.proto"],
@@ -127,6 +127,37 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Separate build action (`LedareFillMirrored`, ledare/layout/layout.bzl) that
+# counts the top cell's own fill polygons mirrored across the middle against
+# across the axis alone, consumed only by sign-off so a failure can never block
+# writing the filled GDS or running extraction, DRC or LVS.
+rust_binary(
+    name = "fill_mirrored_program",
+    srcs = ["fill_mirrored_main.rs"],
+    data = [
+        "//ledare/pdk:gf180mcuD_fill_files",
+        "//ledare/pdk:sky130A_fill_files",
+    ],
+    edition = RUST_EDITION,
+    deps = [
+        ":fill_mirrored_rust_proto",
+        ":fill_rust",
+        "//ledare:runfiles_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "fill_mirrored_program_test",
+    size = "small",
+    crate = ":fill_mirrored_program",
+    edition = RUST_EDITION,
+)
+
 # What a block's own fill is called in its GDS (fill.rs's `SUFFIX`), which
 # extraction reads without the fill's tools.
 py_library(
@@ -159,6 +190,7 @@ rust_library(
 # The runfiles that a test of the fill on a PDK's own generator runs and
 # reads, by the names that fill_testing.rs reads them by.
 _FILL_TEST_DATA = [
+    ":fill_mirrored_program",
     ":fill_program",
     "//third_party/klayout:strmrun",
     "//third_party/magic",
@@ -180,6 +212,7 @@ _FILL_TEST_DATA = [
         edition = RUST_EDITION,
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "FILL_MIRRORED_PROGRAM": "$(rlocationpath :fill_mirrored_program)",
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
             "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
             "MAGIC": "$(rlocationpath //third_party/magic)",

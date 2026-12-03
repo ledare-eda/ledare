@@ -53,6 +53,12 @@ pub const OWN_TRANSIENTS_INTRO: &str = "A line with transients against the block
 holds its devices' transients past their DC voltage figures to a peak and a time past them per \
 period given by a `transient_figure` entry in its exceptions file, with why: the block's judgment, not the foundry's or the PDK's figure.";
 
+/// What it adds where a line is an ungraded observation (`Rating::NOTE`):
+/// that it records information without judging a rule or guideline and is left
+/// out of the heading's counts.
+pub const NOTE_INTRO: &str = "A line marked **Note** records an ungraded observation (not a pass \
+or failure) and is left out of the heading's counts.";
+
 /// A part's name in its heading.
 fn part_words(basis: Basis) -> Result<&'static str, String> {
     match basis {
@@ -120,8 +126,9 @@ pub fn part_heading(pdk: &str, part: &Part) -> Result<String, String> {
 
 /// The parts of the table's introduction, in order: `INTRO` always,
 /// `ESTIMATES_INTRO` where a line of any process rests on an estimate or the
-/// block's own figure in its place, and `OWN_TRANSIENTS_INTRO` where a line
-/// rests on the block's own transients' figures.
+/// block's own figure in its place, `OWN_TRANSIENTS_INTRO` where a line
+/// rests on the block's own transients' figures, and `NOTE_INTRO` where a line
+/// is an ungraded observation (`Rating::NOTE`).
 pub fn introduction(processes: &[ProcessTable]) -> Vec<String> {
     let lines = || {
         processes
@@ -135,6 +142,9 @@ pub fn introduction(processes: &[ProcessTable]) -> Vec<String> {
     }
     if lines().any(|line| line.own_transients) {
         parts.push(OWN_TRANSIENTS_INTRO.to_string());
+    }
+    if lines().any(|line| line.rating.as_known() == Some(Rating::NOTE)) {
+        parts.push(NOTE_INTRO.to_string());
     }
     parts
 }

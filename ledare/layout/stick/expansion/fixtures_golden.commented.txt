@@ -535,7 +535,7 @@ correspondences:
     vss_col@tie ~ vss_col@tie
 statements:
   alike c1-tie, tie-c2: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   p_col.top: capacitor_pair_mirror_y.stk:15:17: the end of `p_col` at the cell's top edge
   n_col.bottom: capacitor_pair_mirror_y.stk:16:17: the end of `n_col` at the cell's bottom edge
@@ -641,7 +641,7 @@ statements:
   alike c1-tie_u, tie_l-c2: the diagram's symmetry statements keep the gaps each other's images
   alike tie_u-b, c-tie_l: the diagram's symmetry statements keep the gaps each other's images
   alike b-ground, ground-c: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   p_col.top: capacitor_pair_pinned_wide.stk:16:17: the end of `p_col` at the cell's top edge
   n_col.bottom: capacitor_pair_pinned_wide.stk:17:17: the end of `n_col` at the cell's bottom edge
@@ -3463,7 +3463,7 @@ withins:
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
   alike upper-middle, middle-lower: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   upper.outp.sd.1: centroids_held.stk:14:48: one of `upper`'s contacts of "outp"
   t_upper.outp/upper.outp.sd.1.via: centroids_held.stk:14:48: the via of the wire of "outp" on `t_upper` over one of `upper`'s contacts of "outp"
@@ -4659,7 +4659,7 @@ withins:
   left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   vss_col.top: edges_mirror_y.stk:9:17: the end of `vss_col` at the cell's top edge
   vss_col.bottom: edges_mirror_y.stk:9:17: the end of `vss_col` at the cell's bottom edge
@@ -4756,7 +4756,7 @@ withins:
   left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   vss_col@top.pin: edges_mirror_y_plain.stk:14:36: the pin of `top` where `vss_col` lands on `top`
   vss_col@top: edges_mirror_y_plain.stk:14:36: the via where `vss_col` lands on `top`
@@ -6376,7 +6376,7 @@ withins:
 statements:
   alike a-b, c-d: the diagram's symmetry statements keep the gaps each other's images
   alike b-ground, ground-c: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   vss_col.bottom: image_gaps.stk:9:17: the end of `vss_col` at the cell's bottom edge
   a.outp.sd.1: image_gaps.stk:15:48: one of `a`'s contacts of "outp"
@@ -6494,7 +6494,7 @@ withins:
 statements:
   alike a-b, c-d: the diagram's symmetry statements keep the gaps each other's images
   alike b-ground, ground-c: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   vss_col.bottom: image_gaps_apart.stk:9:17: the end of `vss_col` at the cell's bottom edge
   a.outp.sd.1: image_gaps_apart.stk:15:48: one of `a`'s contacts of "outp"
@@ -6612,7 +6612,7 @@ withins:
 statements:
   alike a-b, c-d: the diagram's symmetry statements keep the gaps each other's images
   alike b-ground, ground-c: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   vss_col.bottom: image_gaps_pinned.stk:11:17: the end of `vss_col` at the cell's bottom edge
   a.outp.sd.1: image_gaps_pinned.stk:17:48: one of `a`'s contacts of "outp"
@@ -6730,7 +6730,7 @@ withins:
 statements:
   alike a-b, c-d: the diagram's symmetry statements keep the gaps each other's images
   alike b-ground, ground-c: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   vss_col.bottom: image_gaps_pinned_short.stk:9:17: the end of `vss_col` at the cell's bottom edge
   a.outp.sd.1: image_gaps_pinned_short.stk:15:48: one of `a`'s contacts of "outp"
@@ -7550,7 +7550,7 @@ withins:
   left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   upper.tail.sd.1: mirror_y.stk:14:48: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: mirror_y.stk:14:48: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
@@ -7630,7 +7630,7 @@ correspondences:
     tail_col@t_middle ~ tail_col@t_middle
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   upper.tail.sd.1: mirror_y_about.stk:15:48: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: mirror_y_about.stk:15:48: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
@@ -11825,7 +11825,7 @@ correspondences:
     t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.1.via
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   upper.tail.sd.1: pinned_images.stk:16:61: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: pinned_images.stk:16:61: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
@@ -13801,7 +13801,7 @@ withins:
   left_end(lower), outn_col, right_end(lower)/outn_col/t_lower_outn-t_upper_outn: outn_col/t_lower_outn-t_upper_outn within row.lower, by its points, labelled left_end(lower), outn_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   upper.tail.sd.4: swapped_rows.stk:15:53: one of `upper`'s contacts of "tail"
   t_upper_tail.tail/upper.tail.sd.4.via: swapped_rows.stk:15:53: the via of the wire of "tail" on `t_upper_tail` over one of `upper`'s contacts of "tail"
@@ -13968,7 +13968,7 @@ withins:
   left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   upper.tail.sd.1: unequal_sets.stk:14:48: one of `upper`'s contacts of "tail"
   t_upper.tail/upper.tail.sd.1.via: unequal_sets.stk:14:48: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"

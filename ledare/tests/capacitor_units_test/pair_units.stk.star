@@ -15,8 +15,11 @@ both PDKs.
   outer-right) joined by symmetric pairs of top and bottom bridges (`mirror_x`
   for the channels and columns, `mirror_y` for the channel heights, and
   `half_turn` for the bridges). Calls `top_to_bottom()` to mirror the fill
-  into four quadrants (so also by a half turn about the centre, suiting the
-  half-turn bridges and balancing `bn`/`bp` fill coupling on sky130A).
+  across its drawn box's middle row as well as across `x = 0` (since this cell
+  is centred on `x = 0`, the symmetric band spans the whole box, making the
+  fill half-turn symmetric too; on sky130A this cuts `C(bn, vss)`/`C(bp, vss)`
+  asymmetry 60x, from `0.0646x` to `0.0011x` limit, with 100 squares against
+  116 across the axis alone).
 """
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
@@ -418,9 +421,11 @@ def layout():
     place_rows(rows)
 
     if has_lower:
-        # Ask for four-quadrant fill (across both x = 0 and the cell's middle
-        # row, hence also invariant under a half turn), suiting the half-turn
-        # bridges and keeping sky130A `bn`/`bp` fill coupling symmetric.
+        # Ask for fill mirrored across the drawn box's middle row as well as
+        # across x = 0 (since -x0 == x1 here, the symmetric band covers the
+        # whole box, making the fill half-turn symmetric too; on sky130A this
+        # cuts C(bn, vss)/C(bp, vss) asymmetry 60x, from 0.0646x to 0.0011x
+        # limit, with 100 squares against 116 across the axis alone).
         top_to_bottom()
         _route_centroid()
     else:

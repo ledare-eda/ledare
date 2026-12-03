@@ -1150,12 +1150,15 @@ def _block_layout_impl(ctx):
         _edit_action(ctx, info, pdk, parameters_file, made, edited)
     _reference_netlist(ctx, drawn_circuit)
 
-    # What the fill left out of each placement of a block's fill, and the
-    # counts when the layout's fill is mirrored across the middle, beside the
-    # filled GDS (ledare/layout/fill/fill_removed.proto, fill_mirrored.proto).
+    # What the fill left out of each placement of a block's fill, beside the
+    # filled GDS (ledare/layout/fill/fill_removed.proto), and a separate action
+    # that counts the top cell's own fill when mirrored across the middle
+    # against across the axis alone (fill_mirrored.proto), consumed only by
+    # sign-off so a failure there never blocks the filled GDS.
     fill_removed = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_removed.binpb")
+    _fill(ctx, pdk, drawn, fill_removed)
     fill_mirrored = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_mirrored.binpb")
-    _fill(ctx, pdk, drawn, fill_removed, fill_mirrored)
+    _fill_mirrored(ctx, pdk, drawn, fill_mirrored)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
@@ -1256,15 +1259,12 @@ def _reference_netlist(ctx, drawn_circuit):
         progress_message = "Writing the netlist that LVS compares the layout of %{label} with",
     )
 
-def _fill(ctx, pdk, drawn, fill_removed, fill_mirrored):
+def _fill(ctx, pdk, drawn, fill_removed):
     """The action that fills the drawn layout with the PDK's fill.
 
-    It writes the filled GDS and, beside it, `fill_removed` (what the fill
+    It writes the filled GDS and, beside it, `fill_removed`: what the fill
     left out of each placement of a block's fill under the metal that its
-    placers draw over it, ledare/layout/fill/fill_removed.proto) and
-    `fill_mirrored` (polygon counts where the layout's fill is mirrored across
-    the middle against across the axis alone,
-    ledare/layout/fill/fill_mirrored.proto).
+    placers draw over it (ledare/layout/fill/fill_removed.proto).
     """
     klayout = ctx.attr._klayout[DefaultInfo].files_to_run
     magic = ctx.attr._magic[DefaultInfo].files_to_run
@@ -1280,13 +1280,43 @@ def _fill(ctx, pdk, drawn, fill_removed, fill_mirrored):
             "--magic=" + magic.executable.path,
             "--gds=" + ctx.outputs.gds.path,
             "--removed=" + fill_removed.path,
-            "--mirrored=" + fill_mirrored.path,
         ],
         inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit],
-        outputs = [ctx.outputs.gds, fill_removed, fill_mirrored],
+        outputs = [ctx.outputs.gds, fill_removed],
         use_default_shell_env = True,
         mnemonic = "LedareFill",
         progress_message = "Filling the layout of %{label} with its PDK's fill",
+    )
+
+def _fill_mirrored(ctx, pdk, drawn, fill_mirrored):
+    """Counts the top cell's own fill when mirrored across the middle.
+
+    Runs in its own action (`LedareFillMirrored`), separate from `_fill` and
+    consumed only by sign-off (and the `fill_mirrored` output group), so a
+    failure here cannot block writing the filled GDS or running extraction,
+    DRC or LVS. For layouts whose top cell doesn't mirror fill across the
+    middle, writes an empty record without running any generator.
+    """
+    klayout = ctx.attr._klayout[DefaultInfo].files_to_run
+    magic = ctx.attr._magic[DefaultInfo].files_to_run
+    ctx.actions.run(
+        executable = ctx.attr._fill_mirrored[DefaultInfo].files_to_run,
+        tools = [klayout, magic],
+        arguments = [
+            "--drawn=" + drawn.path,
+            "--filled=" + ctx.outputs.gds.path,
+            "--cells=" + ctx.outputs.cells.path,
+            "--circuit=" + ctx.outputs.circuit.path,
+            "--pdk=" + pdk,
+            "--klayout=" + klayout.executable.path,
+            "--magic=" + magic.executable.path,
+            "--mirrored=" + fill_mirrored.path,
+        ],
+        inputs = [drawn, ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.circuit],
+        outputs = [fill_mirrored],
+        use_default_shell_env = True,
+        mnemonic = "LedareFillMirrored",
+        progress_message = "Counting mirrored-across-middle fill of %{label}",
     )
 
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn at its
@@ -1329,6 +1359,7 @@ block_layout = rule(
         # _script_actions).
         "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "exec"),
         "_fill": attr.label(default = "//ledare/layout/fill:fill_program", executable = True, cfg = "exec"),
+        "_fill_mirrored": attr.label(default = "//ledare/layout/fill:fill_mirrored_program", executable = True, cfg = "exec"),
         "_klayout": attr.label(default = "//third_party/klayout:strmrun", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
         # Stick's programs and the actions' own (_stick_actions).

@@ -550,6 +550,9 @@ pub struct PageModel {
     /// (`Line.own_transients`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_own_transients: bool,
+    /// Whether any line on the page is an ungraded observation (`Rating::NOTE`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_notes: bool,
     /// Strip legend entries drawn by the shared strip widget inside the live
     /// legend disclosure panel.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1200,6 +1203,7 @@ pub fn rating_words(rating: Rating) -> Result<&'static str, String> {
         Rating::NOT_FOLLOWED => Ok("Not followed"),
         Rating::UNCHECKED => Ok("Unchecked"),
         Rating::UNSUPPORTED => Ok("Unsupported"),
+        Rating::NOTE => Ok("Note"),
         Rating::RATING_UNSPECIFIED => Err("a line with unspecified rating".into()),
     }
 }
@@ -1213,12 +1217,13 @@ pub fn rating_class(rating: Rating) -> &'static str {
         Rating::NOT_FOLLOWED => "notf",
         Rating::UNCHECKED => "unch",
         Rating::UNSUPPORTED => "unsup",
+        Rating::NOTE => "quiet",
         Rating::RATING_UNSPECIFIED => "unch",
     }
 }
 
 /// Attention-first rating precedence: Not OK, Not followed, Unchecked,
-/// Unsupported, OK.
+/// Unsupported, OK, Note.
 #[must_use]
 pub fn rating_rank(rating: Rating) -> u8 {
     match rating {
@@ -1227,7 +1232,8 @@ pub fn rating_rank(rating: Rating) -> u8 {
         Rating::UNCHECKED => 2,
         Rating::UNSUPPORTED => 3,
         Rating::OK => 4,
-        Rating::RATING_UNSPECIFIED => 5,
+        Rating::NOTE => 5,
+        Rating::RATING_UNSPECIFIED => 6,
     }
 }
 
@@ -1287,6 +1293,11 @@ pub fn build_with_layout(
         .iter()
         .flat_map(|part| &part.lines)
         .any(|line| line.own_transients);
+    let has_notes = process
+        .parts
+        .iter()
+        .flat_map(|part| &part.lines)
+        .any(|line| line.rating.as_known() == Some(Rating::NOTE));
 
     let mut tabs = vec![TabModel {
         id: "lines".to_owned(),
@@ -1313,6 +1324,7 @@ pub fn build_with_layout(
         has_layout,
         has_estimates,
         has_own_transients,
+        has_notes,
         legend_strips: build_legend_strips(),
         tabs,
         parts,

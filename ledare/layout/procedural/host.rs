@@ -239,7 +239,8 @@ pub struct Outputs {
     /// The rows as placed.
     pub rows: Rows,
     /// The routing IR and the layout's statements, each name's provenance,
-    /// the abutting edges, the pins' places and whether the drawing is its own image top to bottom, of rows of cells
+    /// the abutting edges, the pins' places and whether the layout asks for
+    /// fill mirrored across the middle row, of rows of cells
     /// the pins passed through, the meets and the fill's exclusions, and
     /// the cells' pins that a correspondence lists as having no image
     /// (`unpaired`); of frames side by side, each frame's name and place

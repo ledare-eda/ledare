@@ -17,10 +17,13 @@ a substrate tie to vss at equal distances (`alike`), with symmetric wiring
   `bp` on the right in both rows, right side made as the exact `half_turn`
   image of the left side with symmetric `top` and `vss` columns on both sides.
 
-All three call `top_to_bottom()` to mirror their fill into four quadrants
-(across both x = 0 and the middle row, so also by a half turn about the
-centre), suiting both top-to-bottom and half-turn drawings (and keeping
-`pair_imaged`'s sky130A `bn`/`bp` fill coupling symmetric).
+All three are straddling-tie capacitor pairs; `pair_imaged_single` and
+`pair_half_turn` call `top_to_bottom()` to mirror their fill across the drawn
+box's middle row as well as across `x = 0` (inside the symmetric band
+`[-half, +half]`, so also invariant there under a half turn about the centre).
+`pair_imaged` leaves `top_to_bottom()` unset because measuring it on `sky130A`
+slightly widened `C(bn, vss)`/`C(bp, vss)` asymmetry (`0.0580x` limit with 72
+squares vs `0.0547x` limit with 64 squares without it).
 """
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
@@ -397,15 +400,17 @@ def layout():
         why = "the image rows stand at equal distances from the substrate tie",
     )
 
-    # Ask for four-quadrant fill (across both x = 0 and the cell's middle row,
-    # hence also invariant under a half turn), suiting both the mirror_y
-    # layouts and `pair_imaged`'s half-turn bridges (improving sky130A `bn`/`bp`
-    # fill coupling symmetry).
-    top_to_bottom()
-
     if p().images == "half_turn":
+        # Ask for fill mirrored across the drawn box's middle row as well as
+        # across x = 0 (invariant under mirror_x, mirror_y, and a half turn
+        # inside the symmetric band, and across the middle row beyond it).
+        top_to_bottom()
         _route_half_turn()
     elif len(p().upper.split()) == 1:
+        top_to_bottom()
         _route_imaged_single()
     else:
+        # `top_to_bottom()` is omitted here: measured on sky130A, it slightly
+        # widened C(bn, vss)/C(bp, vss) asymmetry (0.0580x limit with 72 squares
+        # vs 0.0547x limit with 64 squares without it).
         _route_imaged_quad()

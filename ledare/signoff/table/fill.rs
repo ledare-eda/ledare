@@ -10,13 +10,14 @@
 //!   and the sign-off report carries them (`SignoffReport.removed_fill`;
 //!   proposals/done/fill_under_parents.md, "What the results say"). Unlisted
 //!   where no placement gave anything up.
-//! - `fill_mirrored_line` ("Fill mirrored across the middle"): where the
-//!   layout's fill was mirrored across its box's middle row as well as across
-//!   its axis (`Cell.top_to_bottom`), how many fill squares the layout holds
-//!   against how many it would hold mirrored across the axis alone, by fill
-//!   layer (ledare/layout/fill/fill_mirrored.proto,
-//!   `SignoffReport.mirrored_fill`). Unlisted where the fill wasn't mirrored
-//!   across the middle.
+//! - `fill_mirrored_line` ("Fill mirrored across the middle"): where the top
+//!   cell's own fill was mirrored across its drawn box's middle row as well as
+//!   across its axis (`Cell.top_to_bottom`), how many fill squares the top
+//!   cell's own fill holds (excluding placed children's fill) against how many
+//!   it would hold mirrored across the axis alone, by fill layer
+//!   (ledare/layout/fill/fill_mirrored.proto, `SignoffReport.mirrored_fill`).
+//!   Rated `Note` (ungraded observation, left out of the heading's pass tally);
+//!   Unlisted where the top cell's fill wasn't mirrored across the middle.
 
 use report_rust_proto::ledare::{MirroredFillLayer, RemovedFill, SignoffReport};
 use signoff_table_rust_proto::ledare::signoff::table::{Family, Item, Line, Place, Rating};
@@ -118,10 +119,11 @@ pub fn fill_removed_line(report: &SignoffReport) -> Line {
 pub const MIRRORED_TITLE: &str = "Fill mirrored across the middle";
 
 /// What checked the mirrored-across-middle fill line.
-const MIRRORED_BY: &str = "The layout's fill action, which mirrors the fill across the drawn \
-                           box's middle row as well as across its axis (`Cell.top_to_bottom`) and \
-                           counts its polygons against mirroring across the axis alone, by fill \
-                           layer (`<layout>_fill_mirrored.binpb`)";
+const MIRRORED_BY: &str = "The layout's mirrored-fill count action, which counts the top cell's \
+                           own fill polygons (excluding placed children's fill) when mirrored \
+                           across its drawn box's middle row as well as across its axis \
+                           (`Cell.top_to_bottom`) against mirroring across the axis alone, by \
+                           fill layer (`<layout>_fill_mirrored.binpb`)";
 
 /// One layer's mirrored-fill words: "44 on m4 (against 46)".
 fn mirrored_layer_words(layer: &MirroredFillLayer) -> String {
@@ -131,12 +133,12 @@ fn mirrored_layer_words(layer: &MirroredFillLayer) -> String {
     )
 }
 
-/// The line of a layout whose fill was mirrored across its box's middle row
-/// as well as across its axis (`SignoffReport.mirrored_fill`): rated OK
-/// (informational — the table has no separate informational rating, no rule
-/// sets a fill square count, and mirroring across the middle is what the
-/// layout asked for, as with `fill_removed_line`), listing the total and each
-/// fill layer where either run placed squares; Unlisted where the fill wasn't
+/// The line of a layout whose top cell's own fill was mirrored across its
+/// drawn box's middle row as well as across its axis
+/// (`SignoffReport.mirrored_fill`): rated `Note` (an ungraded observation left
+/// out of the heading's pass/fail tally — the count judges no rule and must
+/// not look like a pass), listing the top cell's own total and each fill layer
+/// where either run placed squares; Unlisted where the top cell's fill wasn't
 /// mirrored across the middle.
 pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
     let keyed = |made: Line| Line {
@@ -158,7 +160,7 @@ pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
             value: l.across_middle as f64,
             unit: "squares".to_string(),
             detail: format!(
-                "{} across the middle, against {} across the axis alone",
+                "{} of the top cell's own fill across the middle, against {} across the axis alone",
                 squares(l.across_middle),
                 l.across_axis
             ),
@@ -167,14 +169,16 @@ pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
         .collect();
     let words = if mirrored.layers.is_empty() {
         format!(
-            "{} mirrored across the middle, against {} across the axis alone",
+            "{} of the top cell's own fill mirrored across the middle, against {} across the axis \
+             alone",
             squares(0),
             0
         )
     } else {
         let counts: Vec<String> = mirrored.layers.iter().map(mirrored_layer_words).collect();
         format!(
-            "{} mirrored across the middle, against {} across the axis alone: {}",
+            "{} of the top cell's own fill mirrored across the middle, against {} across the axis \
+             alone: {}",
             squares(total_middle),
             total_axis,
             and(&counts)
@@ -182,6 +186,6 @@ pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
     };
     keyed(Line {
         items,
-        ..line(MIRRORED_TITLE, MIRRORED_BY, vec![note(words)], Rating::OK)
+        ..line(MIRRORED_TITLE, MIRRORED_BY, vec![note(words)], Rating::NOTE)
     })
 }

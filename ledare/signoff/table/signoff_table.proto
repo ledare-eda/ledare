@@ -33,10 +33,11 @@ message SignoffTable {
   // The parts of the table's introduction, in order, each Markdown: the base
   // part always, a paragraph, the ratings' list and a paragraph; the estimates
   // paragraph where any line rests on a figure of Ledare's (or the block's own
-  // in its place, `Line.rests_on_figure`); and the own-transients paragraph
-  // where any line holds transients to the block's own figure
-  // (`Line.own_transients`). A blank line apart in the table's markdown, and
-  // kept repeated so a view can lay the parts out as it likes.
+  // in its place, `Line.rests_on_figure`); the own-transients paragraph where
+  // any line holds transients to the block's own figure (`Line.own_transients`);
+  // and the note paragraph where any line is an ungraded observation
+  // (`Rating.NOTE`). A blank line apart in the table's markdown, and kept
+  // repeated so a view can lay the parts out as it likes.
   repeated string introduction = 4;
 }
 
@@ -80,7 +81,8 @@ enum Basis {
 }
 
 // A line's rating (table.py's OK, NOT_OK, NOT_FOLLOWED, UNCHECKED,
-// UNSUPPORTED; Unlisted lines aren't kept).
+// UNSUPPORTED, plus NOTE for ungraded observations left out of the heading's
+// counts; Unlisted lines aren't kept).
 enum Rating {
   RATING_UNSPECIFIED = 0;
   OK = 1;
@@ -88,6 +90,9 @@ enum Rating {
   NOT_FOLLOWED = 3;
   UNCHECKED = 4;
   UNSUPPORTED = 5;
+  // An ungraded observation that judges no rule or guideline: listed plainly,
+  // left out of the part's heading counts (`Part.summary`, `Part.counts`).
+  NOTE = 6;
 }
 
 // Which kind of line it is, by the function that made it.
@@ -118,8 +123,9 @@ enum Family {
   SPEC_HELD = 22;          // `_resistor_size_line`, `_supply_wiring_line`
   FILL_REMOVED = 23;       // `fill_removed_line`, the blocks' fill that
                            // gave way under the layout's metal
-  FILL_MIRRORED = 24;      // `fill_mirrored_line`, fill mirrored across the
-                           // middle row against across the axis alone
+  FILL_MIRRORED = 24;      // `fill_mirrored_line`, the top cell's own fill
+                           // mirrored across the middle row against across
+                           // the axis alone
 }
 
 message Line {

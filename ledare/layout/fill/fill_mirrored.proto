@@ -1,39 +1,43 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Counts of fill polygons of a layout whose fill was mirrored across its
-// box's middle row as well as across its axis (`across_middle` true for the
-// top cell; fill.rs, mirrored.rs): what the layout holds, and what it would
-// hold with the top cell's fill mirrored across its axis alone. The fill
-// action writes it beside the filled GDS, `<layout>_fill_mirrored.binpb`
-// (`--mirrored`), and leaves it empty (`across_middle` false, no `layers`)
-// where the top cell's fill wasn't mirrored across the middle.
+// Counts of the top cell's own fill polygons when its fill is mirrored across
+// its drawn box's middle row as well as across its axis (`across_middle` true
+// for the top cell; fill.rs, mirrored.rs): what the top cell's own fill holds
+// (excluding placed children's fill), and what it would hold with the top
+// cell's fill mirrored across its axis alone. Written by the layout's
+// mirrored-fill count action (`LedareFillMirrored`, `<layout>_fill_mirrored.binpb`),
+// separate from the fill action so a failure cannot block the filled GDS, and
+// left empty (`across_middle` false, no `layers`) where the top cell's fill
+// wasn't mirrored across the middle.
 
 syntax = "proto3";
 
 package ledare.fill;
 
 // Whether the layout's top cell had its fill mirrored across its middle row,
-// and the polygon counts on each fill layer where either run placed a square.
+// and the top cell's own polygon counts on each fill layer where either run
+// placed a square.
 message FillMirrored {
   // Whether the top cell's fill was mirrored across the middle row
   // (`Plan::across_middle`).
   bool across_middle = 1;
   // Every fill layer of the PDK's descriptor on which either run placed at
-  // least one polygon, in the descriptor's order; empty where `across_middle`
-  // is false, or where both runs placed none.
+  // least one polygon in the top cell's own fill, in the descriptor's order;
+  // empty where `across_middle` is false, or where both runs placed none.
   repeated MirroredLayer layers = 2;
 }
 
-// Counts of polygons on one fill layer, mirrored across the middle against
-// mirrored across the axis alone.
+// Counts of the top cell's own fill polygons on one fill layer, mirrored
+// across the middle against mirrored across the axis alone.
 message MirroredLayer {
   // The drawn layer that the fill layer fills, as the descriptor names it
   // (`FillLayer.layer`): "m4".
   string layer = 1;
-  // Polygons placed when mirrored across both the axis and the middle row
-  // (what the layout holds).
+  // Polygons placed in the top cell's own fill when mirrored across both the
+  // axis (inside the symmetric band) and the middle row (what the layout holds).
   uint64 across_middle = 2;
-  // Polygons placed when mirrored across the axis alone.
+  // Polygons placed in the top cell's own fill when mirrored across the axis
+  // alone (inside the symmetric band, generator's own beyond it).
   uint64 across_axis = 3;
 }

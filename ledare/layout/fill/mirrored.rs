@@ -2,22 +2,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A mirrored block's fill: where the PDK asks for it (`Fill.mirrored`), a
-//! block whose schematic declares mirror images gets fill that is its own image
-//! across its axis, x = 0: the fill of the side left of the axis, mirrored,
-//! over the band that its box spans on both sides, and the generator's own
-//! beyond it; one that asks for the fill to be mirrored across its box's middle
-//! row too (`Plan::across_middle`, from `Cell.top_to_bottom`) gets fill
-//! mirrored into four quadrants (across x = 0 and y = middle/2, so also by a
-//! half turn about the centre), suiting a drawing that is its own image top to
-//! bottom or by a half turn — nothing checks the drawing against the flag. The
-//! generator fills that part with the images of the rest standing beside it, so
-//! that its squares, mirrored, keep its spaces from what stands there (so the
-//! flag can drop squares where the drawing isn't its own image, but can never
-//! put fill on metal), and the images never hide a boundary that a rule
-//! measures from either side: where an image's union with the shapes, or with
-//! another image, takes such a boundary inside it, around which the generator
-//! keeps nothing, the fill blocks the part of that boundary's ring that it
-//! misses (decisions/layout_library.md, "A block carries its own fill, ...").
+//! block whose schematic declares mirror images gets fill mirrored across its
+//! axis, x = 0: the fill of the side left of the axis, mirrored left to right
+//! over the symmetric band `[-half, +half]` that its drawn box spans on both
+//! sides of x = 0 (`half = min(-x0, x1)`), and the generator's own beyond the
+//! band; one that also asks for fill mirrored across its drawn box's middle
+//! row (`Plan::across_middle`, from `Cell.top_to_bottom`) gets fill mirrored
+//! across both x = 0 and `y = (y0 + y1) / 2` inside `[-half, +half]` (so
+//! invariant there under `mirror_x`, `mirror_y`, and a half turn about
+//! `(0, (y0 + y1) / 2)`), and across `y = (y0 + y1) / 2` alone beyond the band
+//! (not across x = 0 or by a half turn). That suits a drawing that is its own
+//! image top to bottom or by a half turn — nothing checks the drawing against
+//! the flag. The generator fills that part with the images of the rest standing
+//! beside it, so that its squares, mirrored, keep its spaces from what stands
+//! there (so the flag can drop squares where the drawing isn't its own image,
+//! but can never put fill on metal), and the images never hide a boundary that
+//! a rule measures from either side: where an image's union with the shapes, or
+//! with another image, takes such a boundary inside it, around which the
+//! generator keeps nothing, the fill blocks the part of that boundary's ring
+//! that it misses (decisions/layout_library.md, "A block carries its own fill,
+//! ...").
 //!
 //! The rings are regions of rectangles, as the generator reads only their
 //! region: a boundary's shapes grown by its outside space less them shrunk by

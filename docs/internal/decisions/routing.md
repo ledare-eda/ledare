@@ -7686,48 +7686,46 @@ two nets over two channels whose contacts, as placed, mirror onto the same net's
 it shows: a cell's pin without an image that it lists (`Expanded.unpaired`),
 from its sets or from a `pass_through`, a point that is its own image, or a
 `mirror_y` without `within` in a layout of one frame, which asks for fill
-mirrored across the middle row as well as across the axis (`Cell.top_to_bottom`;
-layout_library.md, "A block carries its own fill, ..."): in a layout of one
-frame alone, as no statement speaks of several frames as a whole (one in a frame
-among several, or one with `within` beside one that marks the fill, marks
-nothing itself, and is refused). A statement that compares no point, as a
-variant's `when` may leave it, is accepted. So, alike, a column that does
-nothing: one that no wire, rail or strap lists (`over` only places a column, and
-a pin of a row of cells joins one through the wire or strap that lists it) is
-drawn only from edge to edge, and only with a `pin`, as a net that the cell
-passes through, whose net its export names ("The lowering takes the net of a
-graph's component from its terminals, or, where it has none, from its exports");
-without one it is floating metal, and the front end refuses it at its place, in
-each variant where it holds, naming what would join it, a pin where its net is a
-port of the cell (a subcell's pin of a net that crosses no cut is refused), or
-dropping it. *Rejected:* leaving that column to the lowering, which refused it
-only by its graph's points, without the text's place (its "exactly one named
-net"), after the expansion; making it a pin by default (a column that the author
-forgot to list would become a pin that no parent asked for); a mirrored half
-generated from the other by a statement, which saves lines but not reading
-(above), and makes a diagram no easier to write than tools that edit it whole;
-listing a statement that pairs none rather than refusing it (it was listed only
-while the low-offset OTA had two such `half_turn`s; a statement that holds
-nothing tells a reader of a symmetry that the drawing doesn't keep, and the
-expansion, which skipped an empty correspondence in silence, left one that the
-front end pairs unlisted, as the low-offset OTA's and the mirror bank's
-net-swapped `half_turn`s); the expansion refusing every empty correspondence
-(the cells' pins without an image that a statement lists already show it, as the
-expansion lists them rather than refusing them, and a lone frame's `mirror_y`
-marks the fill); refusing a point without an image (it is the construction's,
-not an intent's shortfall, which the symmetry test judges); refusing a free end
-that no statement places (all eight blocks' diagrams that write `end()` have
-such ends: 38 in the survey of every variant that each block builds, 36 in the
-variants that framework_tests pins, the double tail's two further `clk` ends
-standing only where its `plain` holds; the OTA's and the Miller OTA's inputs,
-the ibias stubs, and the crossings of the StrongARM, the double tail, the folded
-cascode and both preamplifiers; a refusal would rewrite every block, and what it
-would demand, a place in the text, isn't missing: the lowering lengthens or
-shortens such an end, and the crossings' lengths balance their parasitics, so
-the listing marks it for a reader without calling it negligible); making a
-`half_turn` pair across directions (a point's image keeps its metal's directions
-mirrored, which every statement reads alike; a statement that keeps up and down
-is `mirror_x`).
+mirrored across the middle row (`Cell.top_to_bottom`): in one frame alone, as no
+statement speaks of several frames as a whole (one in a frame among several, or
+one with `within` beside one that marks the fill, marks nothing itself, and is
+refused). A statement that compares no point, as a variant's `when` may leave
+it, is accepted. So, alike, a column that does nothing: one that no wire, rail
+or strap lists (`over` only places a column, and a pin of a row of cells joins
+one through the wire or strap that lists it) is drawn only from edge to edge,
+and only with a `pin`, as a net that the cell passes through, whose net its
+export names ("The lowering takes the net of a graph's component from its
+terminals, or, where it has none, from its exports"); without one it is floating
+metal, and the front end refuses it at its place, in each variant where it
+holds, naming what would join it, a pin where its net is a port of the cell (a
+subcell's pin of a net that crosses no cut is refused), or dropping it.
+*Rejected:* leaving that column to the lowering, which refused it only by its
+graph's points, without the text's place (its "exactly one named net"), after
+the expansion; making it a pin by default (a column that the author forgot to
+list would become a pin that no parent asked for); a mirrored half generated
+from the other by a statement, which saves lines but not reading (above), and
+makes a diagram no easier to write than tools that edit it whole; listing a
+statement that pairs none rather than refusing it (it was listed only while the
+low-offset OTA had two such `half_turn`s; a statement that holds nothing tells a
+reader of a symmetry that the drawing doesn't keep, and the expansion, which
+skipped an empty correspondence in silence, left one that the front end pairs
+unlisted, as the low-offset OTA's and the mirror bank's net-swapped
+`half_turn`s); the expansion refusing every empty correspondence (the cells'
+pins without an image that a statement lists already show it, as the expansion
+lists them rather than refusing them, and a lone frame's `mirror_y` marks the
+fill); refusing a point without an image (it is the construction's, not an
+intent's shortfall, which the symmetry test judges); refusing a free end that no
+statement places (all eight blocks' diagrams that write `end()` have such ends:
+38 in the survey of every variant that each block builds, 36 in the variants
+that framework_tests pins, the double tail's two further `clk` ends standing
+only where its `plain` holds; the OTA's and the Miller OTA's inputs, the ibias
+stubs, and the crossings of the StrongARM, the double tail, the folded cascode
+and both preamplifiers; a refusal would rewrite every block, and what it would
+demand, a place in the text, isn't missing: the lowering lengthens or shortens
+such an end, and the crossings' lengths balance their parasitics, so the listing
+marks it for a reader without calling it negligible); making a `half_turn` pair
+across directions (a point's image keeps its metal's directions mirrored, which
+every statement reads alike; a statement that keeps up and down is `mirror_x`).
 
 **`resolve` judges a diagram's symmetry, its orders and its shields on the text
 alone, without distances, and leaves what needs them to the lowering and
@@ -9832,15 +9830,15 @@ diagram.py's functions ran them (proposals/done/layout_in_rust.md, step 8c):
    the layout's cell; fails where they differ from step 2's; states the
    expansion's edges, pins and statements, lowers the graph once, running the
    lowering's program, which it finds in its runfiles (draw/lowering.rs), copies
-   the expansion's fill-mirroring flag (`Expanded.top_to_bottom`) onto the cell,
-   and finishes the layout, a run that draws afresh and writes nothing of a
-   layout that a step refuses; then it writes what every layout action writes
-   (draw/finishing_files.rs): the cells, the Drawing, the circuit as drawn, of
-   which an action of its own writes LVS's netlist (layout_library.md, "A
-   layout's reference netlist ..."), the circuit and the drawn GDS, which the
-   fill action fills; and what its lowering chose, in the diagram's names,
-   `name_<pdk>_choices.txtpb`, which no step reads ("Each drawing of a diagram
-   writes what its lowering chose, ...").
+   the expansion's fill-mirroring flag onto the cell where the expansion says so
+   (`Expanded.top_to_bottom`), and finishes the layout, a run that draws afresh
+   and writes nothing of a layout that a step refuses; then it writes what every
+   layout action writes (draw/finishing_files.rs): the cells, the Drawing, the
+   circuit as drawn, of which an action of its own writes LVS's netlist
+   (layout_library.md, "A layout's reference netlist ..."), the circuit and the
+   drawn GDS, which the fill action fills; and what its lowering chose, in the
+   diagram's names, `name_<pdk>_choices.txtpb`, which no step reads ("Each
+   drawing of a diagram writes what its lowering chose, ...").
 
 **A diagram's subcells are drawn by chains of their own, one `map_directory`
 template per level of the block's `subcell_depth`, each subcell's steps on its

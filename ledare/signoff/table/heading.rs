@@ -38,6 +38,7 @@ pub fn rating_words(rating: Rating) -> &'static str {
         Rating::NOT_FOLLOWED => "Not followed",
         Rating::UNCHECKED => "Unchecked",
         Rating::UNSUPPORTED => "Unsupported",
+        Rating::NOTE => "Note",
     }
 }
 
@@ -99,13 +100,13 @@ fn counted(lines: &[Line], ratings: &[Rating]) -> (String, Vec<Count>) {
     (parts.join(", "), counts)
 }
 
-/// A part's counts of its lines, `lines` as `lines` gives them, Unlisted
-/// ones left out: its words, "15 OK (2 against Ledare's estimates), 2 Not
-/// OK; 3 Unsupported", "" where none (`Part.summary`), and the counts, a
-/// rating each, in the heading's order (`Part.counts`). Every count holds
-/// how many of its lines are against Ledare's estimates and with
-/// transients against the block's own figure; the words say so of OK, Not
-/// OK and Not followed alone, as table.py's do.
+/// A part's counts of its lines, `lines` as `lines` gives them, Unlisted and
+/// ungraded `Note` lines left out: its words, "15 OK (2 against Ledare's
+/// estimates), 2 Not OK; 3 Unsupported", "" where none (`Part.summary`), and
+/// the counts, a rating each, in the heading's order (`Part.counts`). Every
+/// count holds how many of its lines are against Ledare's estimates and with
+/// transients against the block's own figure; the words say so of OK, Not OK
+/// and Not followed alone, as table.py's do.
 pub fn summary(lines: &[Line]) -> (String, Vec<Count>) {
     let (rated, mut counts) = counted(
         lines,

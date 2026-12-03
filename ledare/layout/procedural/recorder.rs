@@ -380,8 +380,8 @@ impl Recorder {
     /// the order of the calls with each name's provenance, and the layout's
     /// statements in the order of their calls, then one of two cuts for
     /// each axis, at its vias in the order of their calls, then each
-    /// `alike`'s, in the order of their calls, whether the
-    /// drawing is its own image top to bottom, and of rows of cells the
+    /// `alike`'s, in the order of their calls, whether the layout asks for
+    /// fill mirrored across the middle row, and of rows of cells the
     /// cells' pins that `export` passes, each meet's sets as placed and each
     /// `exclude_fill`'s instances, in the order of their calls, as Stick's
     /// expansion writes a diagram's.

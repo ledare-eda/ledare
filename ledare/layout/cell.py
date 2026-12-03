@@ -378,8 +378,8 @@ class Cell(CellBase):
         self.gaps_alike: list[GapsAlikeStatement] = []
         self.no_end_pads: list[RelaxationStatement] = []
         self.least_rows: list[RelaxationStatement] = []
-        # Whether the drawing is its own image top to bottom (see
-        # cell.proto).
+        # Whether the layout asks for its fill to be mirrored across its drawn
+        # box's middle row as well as across its axis (see cell.proto).
         self.top_to_bottom = False
         # The edges at which the block states that the cell abuts its
         # neighbours (see cell.proto).

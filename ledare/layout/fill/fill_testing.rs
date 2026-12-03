@@ -303,21 +303,6 @@ pub fn filled_with(
     top: &str,
     planned: &BTreeMap<String, Plan>,
 ) -> Result<(Library, FillRemoved), String> {
-    filled_all(drawn, top, planned).map(|(library, removed, _)| (library, removed))
-}
-
-/// `drawn` filled as `filled` fills it, with both what the fill removed of
-/// each placement (fill_removed.proto) and the mirrored-across-middle counts
-/// (fill_mirrored.proto).
-///
-/// # Errors
-///
-/// What the program wrote to stderr where it failed.
-pub fn filled_all(
-    drawn: &[Drawn],
-    top: &str,
-    planned: &BTreeMap<String, Plan>,
-) -> Result<(Library, FillRemoved, FillMirrored), String> {
     let at = directory();
     let (cells, package) = stated(drawn, top, planned);
     std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
@@ -332,10 +317,6 @@ pub fn filled_all(
         .arg(format!("--magic={}", runfile("MAGIC").display()))
         .arg(format!("--gds={}", at.join("out.gds").display()))
         .arg(format!("--removed={}", at.join("removed.binpb").display()))
-        .arg(format!(
-            "--mirrored={}",
-            at.join("mirrored.binpb").display()
-        ))
         .output()
         .expect("the fill's program runs");
     if !done.status.success() {
@@ -352,10 +333,101 @@ pub fn filled_all(
         &std::fs::read(at.join("removed.binpb")).expect("what the fill removed"),
     )
     .expect("what the fill removed decodes");
-    let mirrored = FillMirrored::decode_from_slice(
-        &std::fs::read(at.join("mirrored.binpb")).expect("mirrored fill counts"),
+    Ok((library, removed))
+}
+
+/// Runs both `:fill_program` (writing the filled GDS and `FillRemoved`) and
+/// `:fill_mirrored_program` (the separate counting action writing
+/// `FillMirrored`), as Bazel's `LedareFill` and `LedareFillMirrored` actions
+/// do. Returns the filled GDS and `FillRemoved` separately from the counting
+/// action's `Result<FillMirrored, String>` when `bad_count_tools` is true so a
+/// test can verify a counting failure never blocks the filled GDS.
+///
+/// # Errors
+///
+/// What `fill_program` or `fill_mirrored_program` wrote to stderr on failure.
+pub fn filled_all(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+) -> Result<(Library, FillRemoved, FillMirrored), String> {
+    let (library, removed, mirrored) = filled_and_counted(drawn, top, planned, false)?;
+    Ok((library, removed, mirrored?))
+}
+
+/// Like [`filled_all`], returning the separate counting action's outcome so a
+/// test can inject broken generator paths into `fill_mirrored_program` alone
+/// and verify that `fill_program` still writes the filled GDS.
+///
+/// # Errors
+///
+/// What `fill_program` wrote to stderr on failure.
+pub fn filled_and_counted(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+    break_count_tools: bool,
+) -> Result<(Library, FillRemoved, Result<FillMirrored, String>), String> {
+    let at = directory();
+    let (cells, package) = stated(drawn, top, planned);
+    std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
+    std::fs::write(at.join("cells.binpb"), cells.encode_to_vec()).expect("the cells");
+    std::fs::write(at.join("circuit.binpb"), package.encode_to_vec()).expect("the circuit");
+    let done = Command::new(runfile("FILL_PROGRAM"))
+        .arg(format!("--drawn={}", at.join("drawn.gds").display()))
+        .arg(format!("--cells={}", at.join("cells.binpb").display()))
+        .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
+        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
+        .arg(format!("--magic={}", runfile("MAGIC").display()))
+        .arg(format!("--gds={}", at.join("out.gds").display()))
+        .arg(format!("--removed={}", at.join("removed.binpb").display()))
+        .output()
+        .expect("the fill's program runs");
+    if !done.status.success() {
+        return Err(String::from_utf8_lossy(&done.stderr).into_owned());
+    }
+    let bytes = std::fs::read(at.join("out.gds")).expect("the filled GDS");
+    let library = gds::read(&bytes).expect("the filled GDS reads");
+    assert_eq!(
+        gdstk_held::real(library.units.metres_per_database_unit),
+        1e-9,
+        "the filled GDS is of 1 nm"
+    );
+    let removed = FillRemoved::decode_from_slice(
+        &std::fs::read(at.join("removed.binpb")).expect("what the fill removed"),
     )
-    .expect("mirrored fill counts decode");
+    .expect("what the fill removed decodes");
+    let klayout = if break_count_tools {
+        at.join("no-such-klayout")
+    } else {
+        runfile("KLAYOUT")
+    };
+    let magic = if break_count_tools {
+        at.join("no-such-magic")
+    } else {
+        runfile("MAGIC")
+    };
+    let count_done = Command::new(runfile("FILL_MIRRORED_PROGRAM"))
+        .arg(format!("--drawn={}", at.join("drawn.gds").display()))
+        .arg(format!("--filled={}", at.join("out.gds").display()))
+        .arg(format!("--cells={}", at.join("cells.binpb").display()))
+        .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
+        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!("--klayout={}", klayout.display()))
+        .arg(format!("--magic={}", magic.display()))
+        .arg(format!(
+            "--mirrored={}",
+            at.join("mirrored.binpb").display()
+        ))
+        .output()
+        .expect("the mirrored-fill count program runs");
+    let mirrored = if count_done.status.success() {
+        let raw = std::fs::read(at.join("mirrored.binpb")).expect("mirrored fill counts");
+        Ok(FillMirrored::decode_from_slice(&raw).expect("mirrored fill counts decode"))
+    } else {
+        Err(String::from_utf8_lossy(&count_done.stderr).into_owned())
+    };
     Ok((library, removed, mirrored))
 }
 

@@ -803,7 +803,7 @@ statements:
   alike r5-r4, r1-r0: the diagram's symmetry statements keep the gaps each other's images
   alike r4-tap2, tap1-r1: the diagram's symmetry statements keep the gaps each other's images
   alike tap2-r3, r2-tap1: the diagram's symmetry statements keep the gaps each other's images
-top to bottom: the drawing is its own image top to bottom as a whole
+top to bottom: asks for fill mirrored across the middle row
 provenance:
   r5.ibias.gate.0: mirror_bank.stk:25:51: one of `r5`'s gate straps of "ibias"
   t_ibias_r5.ibias/r5.ibias.gate.0.via: mirror_bank.stk:25:51: the via of the wire of "ibias" on `t_ibias_r5` over one of `r5`'s gate straps of "ibias"

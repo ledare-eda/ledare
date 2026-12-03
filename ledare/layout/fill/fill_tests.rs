@@ -468,7 +468,6 @@ fn a_fill_holds_the_generators_squares_and_the_marks_after_the_drawn_cells() {
         &tools,
         &planned,
         &places,
-        false,
     )
     .unwrap();
     let bytes = filled.gds;
@@ -595,15 +594,7 @@ fn a_pdk_without_a_generator_and_a_layout_of_two_tops_are_refused() {
     let drawn = library(vec![structure("a", vec![]), structure("b", vec![])]);
     let bytes = drawn.write().unwrap();
     assert_eq!(
-        fill(
-            &bytes,
-            "x.gds",
-            &pdk,
-            &tools,
-            &BTreeMap::new(),
-            &places,
-            false
-        ),
+        fill(&bytes, "x.gds", &pdk, &tools, &BTreeMap::new(), &places),
         Err(Failure::Fill(FillError(
             "none's descriptor names no fill generator".to_string()
         )))
@@ -623,8 +614,7 @@ fn a_pdk_without_a_generator_and_a_layout_of_two_tops_are_refused() {
             &with_fill,
             &tools,
             &BTreeMap::new(),
-            &places,
-            false
+            &places
         ),
         Err(Failure::Fill(FillError(
             "x.gds must have one top cell".to_string()
@@ -677,7 +667,7 @@ fn filled_in(at: &Path, drawn: &[u8], tool: PathBuf, edge_nm: i64) -> Result<Vec
         pdk_root: at.to_path_buf(),
         runfiles: Vec::new(),
     };
-    fill(drawn, "t.gds", &pdk, &tools, &planned, &places, false).map(|filled| filled.gds)
+    fill(drawn, "t.gds", &pdk, &tools, &planned, &places).map(|filled| filled.gds)
 }
 
 #[test]
@@ -1133,8 +1123,7 @@ fn a_mirrored_fills_edge_past_64_bits_is_refused() {
             &pdk,
             &tools,
             &planned,
-            &places,
-            false
+            &places
         ),
         Err(Failure::Fill(FillError(
             "gf180mcuD's fill layer m1 has an edge of 9223372036854775807 nm, which takes t's \
@@ -1400,7 +1389,6 @@ fn pruned_mirroring(
         &tools,
         &planned,
         &places,
-        false,
     )
 }
 

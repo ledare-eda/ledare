@@ -360,11 +360,11 @@ class DiagramDrawerTest(unittest.TestCase):
             _diagram("transistor", diagrams.twice_pinned).draw(given, _gf180())
 
     def test_a_whole_frames_mirror_y_marks_the_cell_top_to_bottom(self) -> None:
-        """A diagram whose one frame is its own image top to bottom as a
-        whole, by a `mirror_y` without `within` (fixtures/mirrored.stk),
-        marks its cell so, for its fill;
-        the same diagram whose `mirror_y` is within its rows alone
-        (fixtures/mirrored_within.stk), and one without a `mirror_y`, don't.
+        """A one-frame diagram with a `mirror_y` without `within`
+        (fixtures/mirrored.stk) sets `top_to_bottom` on its cell, asking for
+        fill mirrored across the middle row; the same diagram whose `mirror_y`
+        is within its rows alone (fixtures/mirrored_within.stk), and one
+        without a `mirror_y`, don't.
         The mark is in the `Library` that the drawing program writes, as
         the fill reads it from there: read again, each cell's mark is as
         drawn."""

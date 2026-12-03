@@ -39,8 +39,8 @@ fn a_heading_counts_each_rating() {
         (&[NOT_OK, OK], "1 OK, 1 Not OK"),
         (&[NOT_FOLLOWED, OK, NOT_FOLLOWED], "1 OK, 2 Not followed"),
         (&[UNCHECKED, UNCHECKED], "2 Unchecked"),
-        // What the table doesn't list isn't counted.
-        (&[OK, crate::words::UNLISTED], "1 OK"),
+        // What the table doesn't list, and ungraded Note observations, aren't counted.
+        (&[OK, crate::words::UNLISTED, Rating::NOTE], "1 OK"),
     ];
     for (ratings, text) in cases {
         let lines: Vec<Line> = ratings.iter().map(|&r| line(r, "")).collect();

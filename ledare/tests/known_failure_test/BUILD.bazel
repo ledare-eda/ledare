@@ -885,7 +885,6 @@ layout_action_test(
     mnemonic = "LedareFill",
     outputs = {
         "--gds": "ledare/tests/known_failure_test/mismatched_gf180mcuD.gds",
-        "--mirrored": "ledare/tests/known_failure_test/mismatched_gf180mcuD_fill_mirrored.binpb",
         "--removed": "ledare/tests/known_failure_test/mismatched_gf180mcuD_fill_removed.binpb",
     },
     pdk = "gf180mcuD",

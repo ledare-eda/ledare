@@ -230,9 +230,9 @@ fn the_checks_after_the_run_refuse_a_frame_unplaced_and_frames_top_to_bottom() {
         [
             "the frame `spare` is in no `place_rows([...])`: a frame states nothing until \
              `place_rows` takes it with the frames beside it",
-            "`top_to_bottom` is stated of frames side by side: the drawing is its own image top \
-             to bottom as a whole only of one frame of rows, as a diagram's `mirror_y` marks it \
-             of one frame alone",
+            "`top_to_bottom` is stated of frames side by side: fill mirroring across the middle \
+             row is asked only of one frame of rows, as a diagram's `mirror_y` asks for it of one \
+             frame alone",
         ]
     );
 }

@@ -404,6 +404,7 @@ export function signoffComponent(data, sr, layoutView = null) {
     hasLayout,
     hasEstimates: Boolean(data.has_estimates),
     hasOwnTransients: Boolean(data.has_own_transients),
+    hasNotes: Boolean(data.has_notes),
     legendStrips,
     tabs,
     parts,
