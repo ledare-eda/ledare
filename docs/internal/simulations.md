@@ -289,10 +289,11 @@ For every pool and stage, `list --pairing`:
 - reads the current build's BEP `gate_artifacts` tree inventory for
   `requests_<n>` and `mismatch_requests_<n>` directly (never scanning
   `bazel-bin`), requiring exact set equality against the plan-derived inventory
-  and, for `stage < final_stage`, against the basenames of the solver target's
+  and, for `stage < final_stage`, against the sessions of the solver target's
   `results` and `mismatch_results` that the stage's results' target,
   `<pool>_results_<n>`, which it builds too, gives in its `default` output
-  group;
+  group, each a directory `<digest>/` of its `session.binpb` and its plots'
+  `<name>.arrow` files, listed as `<digest>.binpb`;
 - verifies `sha256(raw_bytes) == bep_digest == stem`, zero unknown protobuf
   fields, and canonical re-encoding equality on every request file;
 - unmerges every combined mismatch session

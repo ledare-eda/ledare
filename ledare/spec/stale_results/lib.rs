@@ -7,8 +7,8 @@
 //! the workaround).
 //!
 //! Each current request's session is a directory of its own, named by the
-//! request's digest, its name less `.binpb` (proposals/arrow_waveforms.md,
-//! "Results"). It keeps such a directory of each current request and
+//! request's digest, its name less `.binpb`, of its result and its plots
+//! (ledare/sim/solver). It keeps such a directory of each current request and
 //! removes every other entry directly in the directory: a file or a
 //! symlink, never what a symlink points to, and a directory of no current
 //! request with what it holds, following no symlink in it; but not an entry

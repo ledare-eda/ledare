@@ -7,8 +7,9 @@ The bug is Bazel's. The solver target fills each stage's `results` and
 `mismatch_results` in its own directories, in the configuration that names
 the stage's round, with `ctx.actions.map_directory`
 (ledare/spec/simulation.bzl, `sessions_solve`), one solver action a request,
-each of which owns one file, named as its request; readers read each stage's
-results from the solver target's own directories through `<pool>_results_<n>`.
+each of which owns its session's directory, of its result and its plots,
+named by its request's digest; readers read each stage's results from the
+solver target's own directories through `<pool>_results_<n>`.
 Bazel deletes only an action's
 own outputs before it runs it, so when the requests change, the results of
 the old ones stay on disk until `bazel clean`. Sandboxed readers never see
@@ -20,8 +21,8 @@ directory of sources keeps stale `.o` files). Reported as
 https://github.com/bazelbuild/bazel/issues/33084.
 
 The workaround: an action per results' directory, `LedareRemoveStaleResults`,
-runs `remove_stale` (lib.rs), which removes each file of the directory that no
-current request names. It reads the requests, not the results, so it waits
+runs `remove_stale` (lib.rs), which removes each entry of the directory that
+is no current request's session's directory. It reads the requests, not the results, so it waits
 for no solver action and runs where one fails, and it adds no input to any
 solver action, so no solver action's key changes and no simulation of an
 unchanged request runs again. It is an action of the pool's stage's
@@ -101,7 +102,7 @@ STALE_RESULTS_ATTR = attr.label(
 )
 
 def stale_results_removed(ctx, requests, results, stamps):
-    """Removes from each results' directory what no current request names.
+    """Removes from each results' directory what is no current session's.
 
     Each action runs outside the sandbox, as it writes a directory that it
     doesn't own, on this machine, and is never cached remotely or on disk,

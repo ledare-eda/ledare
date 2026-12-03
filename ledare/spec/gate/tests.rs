@@ -3609,7 +3609,7 @@ fn pairing_bound_execution_log_verification() {
   "commandArgs": [
     "bazel-out/cfg/bin/ledare/sim/solver/kernel",
     "--request=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_requests/a.binpb",
-    "--output=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_results/a.binpb",
+    "--output=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_results/a/session.binpb",
     "--model-root=bazel-out/cfg/bin/ledare/pdk/gf180mcuD_mismatch_models"
   ],
   "targetLabel": "@@//ledare/sim/sessions:solve",
@@ -3785,7 +3785,7 @@ EOF_LOG
   fi
   cat > "$bep" <<EOF_BEP
 {{"id":{{"started":{{}}}},"started":{{"uuid":"$uuid"}}}}
-{{"id":{{"namedSet":{{"id":"res"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{nom_d}.binpb"}},{{"name":"ledare/sim/sessions/solve/mismatch_results/$mcd.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}}],"fileSets":[{{"id":"res"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_0.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","uri":"file://$root/blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","digest":"$nsha"}},{{"name":"blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","uri":"file://$root/blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","digest":"$msha"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_0"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
+{{"id":{{"namedSet":{{"id":"res"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{nom_d}/session.binpb"}},{{"name":"ledare/sim/sessions/solve/results/{nom_d}/0_0.arrow"}},{{"name":"ledare/sim/sessions/solve/mismatch_results/$mcd/0_0.arrow"}},{{"name":"ledare/sim/sessions/solve/mismatch_results/$mcd/session.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}}],"fileSets":[{{"id":"res"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_0.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","uri":"file://$root/blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","digest":"$nsha"}},{{"name":"blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","uri":"file://$root/blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","digest":"$msha"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_0"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
 EOF_BEP
   exit 0
 fi
@@ -4769,7 +4769,7 @@ if [ "$cmd" = "build" ]; then
   : > "$elog"
   cat > "$bep" <<EOF_BEP
 {{"id":{{"started":{{}}}},"started":{{"uuid":"uuid-single-pool"}}}}
-{{"id":{{"namedSet":{{"id":"res0"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{d0}.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"res1"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{d1}.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_2.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_2.binpb","digest":"{p1_sha}"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_0.binpb","digest":"{p0_sha}"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_1.binpb","digest":"{p1_sha}"}},{{"name":"blocks/ota/ota_simulations/stage_2.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_2.binpb","digest":"{p1_sha}"}},{{"name":"blocks/ota/ota_simulations/requests_0/{d0}.binpb","uri":"file://{root}/blocks/ota/ota_simulations/requests_0/{d0}.binpb","digest":"{r0_sha}"}},{{"name":"blocks/ota/ota_simulations/requests_1/{d1}.binpb","uri":"file://{root}/blocks/ota/ota_simulations/requests_1/{d1}.binpb","digest":"{r1_sha}"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_0"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res0"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_1"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res1"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
+{{"id":{{"namedSet":{{"id":"res0"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{d0}/session.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"res1"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{d1}/session.binpb"}},{{"name":"ledare/sim/sessions/solve/results/{d1}/1_0.arrow"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_2.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_2.binpb","digest":"{p1_sha}"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_0.binpb","digest":"{p0_sha}"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_1.binpb","digest":"{p1_sha}"}},{{"name":"blocks/ota/ota_simulations/stage_2.binpb","uri":"file://{root}/blocks/ota/ota_simulations/stage_2.binpb","digest":"{p1_sha}"}},{{"name":"blocks/ota/ota_simulations/requests_0/{d0}.binpb","uri":"file://{root}/blocks/ota/ota_simulations/requests_0/{d0}.binpb","digest":"{r0_sha}"}},{{"name":"blocks/ota/ota_simulations/requests_1/{d1}.binpb","uri":"file://{root}/blocks/ota/ota_simulations/requests_1/{d1}.binpb","digest":"{r1_sha}"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_0"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res0"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_1"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res1"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
 EOF_BEP
   exit 0
 fi
@@ -5111,8 +5111,8 @@ fn execution_log_execute_once_keys_by_spawn_digest() {
     //    commandArgs (including mapped `--output`), env and inputs, whose
     //    `listedOutputs` carry different unmapped configuration prefixes,
     //    must derive the same execution key and fail as a duplicate.
-    let out1 = format!("ledare/sim/sessions/solve/mismatch_results/{d_a1}.binpb");
-    let out2 = format!("ledare/sim/sessions/solve/mismatch_results/{d_a2}.binpb");
+    let out1 = format!("ledare/sim/sessions/solve/mismatch_results/{d_a1}/session.binpb");
+    let out2 = format!("ledare/sim/sessions/solve/mismatch_results/{d_a2}/session.binpb");
     let log_mapped_listed_outputs = dir.path().join("exec_mapped_listed_outputs.json");
     fs::write(
         &log_mapped_listed_outputs,
@@ -5201,4 +5201,107 @@ fn execution_log_execute_once_keys_by_spawn_digest() {
             .duplicate_paths,
         vec![p1]
     );
+}
+
+/// The build events of `//blocks/ota:ota_simulations` of two stages, whose
+/// stage 0's results' target gives `results` (paths under the solver
+/// target's outputs).
+fn stage_results_events(dir: &Path, results: &[&str]) -> PathBuf {
+    let files: Vec<String> = results
+        .iter()
+        .map(|name| format!(r#"{{"name":"ledare/sim/sessions/solve/{name}"}}"#))
+        .collect();
+    let stage = |n: u32| {
+        format!(
+            r#"{{"name":"blocks/ota/ota_simulations/stage_{n}.binpb","uri":"file://{}"}}"#,
+            dir.join(format!("stage_{n}.binpb")).display()
+        )
+    };
+    let events = [
+        r#"{"id":{"started":{}},"started":{"uuid":"uuid-results"}}"#.to_string(),
+        format!(
+            r#"{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{},{}]}}}}"#,
+            stage(0),
+            stage(1)
+        ),
+        format!(
+            r#"{{"id":{{"namedSet":{{"id":"res"}}}},"namedSetOfFiles":{{"files":[{}]}}}}"#,
+            files.join(",")
+        ),
+        format!(
+            r#"{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{}]}}}}"#,
+            stage(1)
+        ),
+        r#"{"id":{"targetCompleted":{"label":"//blocks/ota:ota_simulations_results_0"}},"completed":{"success":true,"outputGroup":[{"name":"default","fileSets":[{"id":"res"}]}]}}"#.to_string(),
+        r#"{"id":{"targetCompleted":{"label":"//blocks/ota:ota_simulations"}},"completed":{"success":true,"outputGroup":[{"name":"default","fileSets":[{"id":"def"}]},{"name":"gate_artifacts","fileSets":[{"id":"ga"}]}]}}"#.to_string(),
+    ];
+    let path = dir.join("results_events.json");
+    fs::write(&path, events.join("\n") + "\n").unwrap();
+    path
+}
+
+#[test]
+fn pairing_lists_a_stage_s_sessions_by_their_directories() {
+    let dir = TestDir::new("session-directories");
+    let (a, b) = ("a".repeat(64), "b".repeat(64));
+    let listed = |results: &[&str]| {
+        let events = stage_results_events(dir.path(), results);
+        parse_build_events_pairing(&events, &strings(&["//blocks/ota:ota_simulations"]))
+            .map(|parsed| parsed.pools["//blocks/ota:ota_simulations"].clone())
+    };
+    let given = [
+        format!("results/{a}/session.binpb"),
+        format!("results/{a}/0_0.arrow"),
+        format!("results/{a}/0_1.arrow"),
+        format!("mismatch_results/{b}/0_0.arrow"),
+        format!("mismatch_results/{b}/session.binpb"),
+    ];
+    let pool = listed(&given.iter().map(String::as_str).collect::<Vec<_>>()).unwrap();
+    assert_eq!(
+        pool.default_results[&0],
+        BTreeSet::from([format!("{a}.binpb")])
+    );
+    assert_eq!(
+        pool.default_mismatch_results[&0],
+        BTreeSet::from([format!("{b}.binpb")])
+    );
+
+    // Plots of a session that gives no result.
+    let err = listed(&[
+        &format!("results/{a}/session.binpb"),
+        &format!("results/{b}/0_0.arrow"),
+    ])
+    .unwrap_err();
+    assert!(
+        err.contains(&format!(
+            "ota_simulations_results_0: results gives plots of {b} and not its session.binpb"
+        )),
+        "{err}"
+    );
+    // A result in the other kind's directory doesn't stand for it.
+    let err = listed(&[
+        &format!("mismatch_results/{a}/session.binpb"),
+        &format!("results/{a}/0_0.arrow"),
+    ])
+    .unwrap_err();
+    assert!(err.contains("results gives plots of"), "{err}");
+
+    // Anything else is no session's file: the former layout's result, a
+    // raw plot, a nested file, a plot without a name, or an unnamed session.
+    for stray in [
+        format!("results/{a}.binpb"),
+        format!("results/{a}/0_0.raw"),
+        format!("results/{a}/plots/0_0.arrow"),
+        format!("results/{a}/.arrow"),
+        "results//session.binpb".to_string(),
+        format!("requests/{a}/session.binpb"),
+    ] {
+        let err = listed(&[&format!("results/{a}/session.binpb"), &stray]).unwrap_err();
+        assert!(
+            err.contains(&format!(
+                "unexpected default output \"ledare/sim/sessions/solve/{stray}\""
+            )),
+            "{stray}: {err}"
+        );
+    }
 }
