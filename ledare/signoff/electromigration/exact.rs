@@ -482,7 +482,3 @@ pub(crate) fn near_f64_limit(r: &Rect) -> bool {
         || r.y0.unsigned_abs() >= LIMIT
         || r.y1.unsigned_abs() >= LIMIT
 }
-
-#[cfg(test)]
-#[path = "exact_tests.rs"]
-mod tests;

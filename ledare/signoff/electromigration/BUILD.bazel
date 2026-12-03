@@ -60,7 +60,6 @@ rust_library(
         "entering.rs",
         "entering_tests.rs",
         "exact.rs",
-        "exact_tests.rs",
         "figures.rs",
         "figures_tests.rs",
         "measuring.rs",
@@ -165,7 +164,7 @@ rust_binary(
 
 rust_test(
     name = "network_rust_test",
-    # Medium, as four times its fastbuild time (~49 s across 190 tests,
+    # Medium, as four times its fastbuild time (~59 s across 210 tests,
     # including corridor, comb, and Bentley-Ottmann stress regressions)
     # passes small's 60 s (decisions/netlists_and_simulation.md, "Test sizes").
     size = "medium",
@@ -1158,7 +1157,7 @@ license_check(name = "license_query")
 # holds to naming no passive corner.
 filegroup(
     name = "rust_sources",
-    srcs = glob(["*.rs"]),
+    srcs = glob(["**/*.rs"]),
     visibility = ["//ledare/signoff:__pkg__"],
 )
 
