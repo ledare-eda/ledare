@@ -1981,10 +1981,16 @@ So two columns can't be taken for one:
 | A device's share of them | `noise_total`, and of a MOSFET's channel `thermal_noise_total` and `flicker_noise_total` | the device's: `[DUT, M1]` | `DUT.M1[noise_total]` | `voltage` | `v(onoise_total.<device>)` with `.id` and `.1overf`, `v(onoise_total_<device>)` |
 | The capture of a solve that failed | `no_operating_point` | none | `no_operating_point` | `none` | `no_operating_point` |
 
-The label is what a column's field shows under either option of
-[the open question](#open-questions) on how the identity is carried: SPICE's
-notation over the path, its components joined by `.`. A kind has one unit, of
-the registry's (`ledare/quantity`):
+The label is the column's identity
+([The user's decisions](#the-users-decisions), 24): SPICE's notation over the
+path, its components joined by `.`, with a `\` before each `\`, `.`, `(`, `)`,
+`[` or `]` inside a component. The net `mid` inside `DUT` is `v(DUT.mid)`, and
+the testbench's own net `DUT.mid` is `v(DUT\.mid)`. It is the field's name and
+its metadata's `ledare.waveforms.name`, so what a person sees is what a reader
+matches, and two columns of different identities never show one name. A reader
+makes a label by one function of Ledare's, which the compile program uses too,
+and compares it whole; it never parses one. A kind has one unit, of the
+registry's (`ledare/quantity`):
 
 | Kind | Unit |
 | -- | -- |
@@ -2109,16 +2115,17 @@ its path, a list of components, its kind and its unit.
 **The solve program renames by it,** and reads nothing else of what it converts
 ([The user's decisions](#the-users-decisions), 19). Each column of a plot keeps
 its place, its values and its part, and takes the identity, the kind and the
-unit that its plot's role's table gives its vector, in its field's metadata as
-[the open question](#open-questions) decides, with its label as its field's
-name; the plot takes its role as its name, `ledare.waveforms.plot`. A column
-whose vector its role's table doesn't name fails the session, exit 1, naming the
-vector and the plot, as the kernel fails a plot whose header it refuses today;
-so no plot keeps a name of ngspice's, and no column moves: a reading that names
-a column by its position names the same column after step 6 as before. The Arrow
-format's version becomes 2, as what its metadata means changes; whether Ledare's
-reader still reads 1 is [an open question](#open-questions).
-`pinned_bytes_test`'s two files are written again.
+unit that its plot's role's table gives its vector, in its field's metadata,
+with its label, its identity, as its field's name and its
+`ledare.waveforms.name`; the plot takes its role as its name,
+`ledare.waveforms.plot`. A column whose vector its role's table doesn't name
+fails the session, exit 1, naming the vector and the plot, as the kernel fails a
+plot whose header it refuses today; so no plot keeps a name of ngspice's, and no
+column moves: a reading that names a column by its position names the same
+column after step 6 as before. The Arrow format's version becomes 2, as what its
+metadata means changes, and Ledare's reader refuses 1, a cutover
+([The user's decisions](#the-users-decisions), 25). `pinned_bytes_test`'s two
+files are written again.
 
 #### The session's result
 
@@ -2827,81 +2834,12 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
 
 ## Open questions
 
-Two, of step 5's section. Each changes what a person or an agent sees on opening
-a plot's Arrow file (arrow_waveforms.md's
-[Decision 1](done/arrow_waveforms.md#decisions-for-the-lead)), and each is
-decided before step 6, which writes every result once; deciding either later
-reruns every reader again.
+None remain. The two of step 5's section, how a column is identified and whether
+Arrow's format version 2 is a cutover, the user decided as recommended
+([The user's decisions](#the-users-decisions), 24 and 25).
 
-1. **How is a column identified, apart from how it is shown?** A column's
-   identity is its plot's role, its quantity and its path, a list of components
-   ([Ledare's names](#ledares-names)). It goes into the Arrow file's metadata, a
-   map of strings, so that a reader finds a column without parsing a label and
-   no two columns share one identity: neither the testbench's own net `DUT.mid`
-   and the net `mid` inside the instance `DUT`, nor a fixture's net
-   `onoise_total` and the total output noise. Under each option a column's field
-   is named by a label in SPICE's notation over the path, `v(DUT.X1.mid)`,
-   `i(VDD)`, `metered3[channel_current]`, which is what pyarrow, polars or
-   DuckDB show as the column's name.
-
-   - *(a) An escaped canonical string.* One key, `ledare.waveforms.name`, holds
-     the label itself, made unambiguous by escaping: in each component of the
-     path, a `\`, `.`, `(`, `)`, `[` or `]` takes a `\` before it. The net `mid`
-     inside `DUT` is `v(DUT.mid)`, and the testbench's net `DUT.mid` is
-     `v(DUT\.mid)`. The field's name is the same string, so what a person sees
-     is what a reader matches, and two columns of different identities never
-     show one name. A reader makes an identity's string by one function of
-     Ledare's, which the compile program uses too, and compares it whole; it
-     never parses one. The cost: a rule of escaping that every writer and reader
-     shares, and a `\` that a person sees in the rare name that holds one of
-     those characters, as a net's with a dot or a bracket.
-   - *(b) Structured metadata.* The identity is keys of its own: the quantity,
-     `ledare.waveforms.quantity`, `voltage`, and a key for each component of the
-     path, `ledare.waveforms.path.0`, `DUT`, and `ledare.waveforms.path.1`,
-     `mid`; the field's name is the label unescaped, `v(DUT.mid)`. A reader
-     matches the quantity and the components, and never reads the label. No
-     escaping, and every label reads as SPICE's; but two columns of different
-     identities may show one label, the two nets above both `v(DUT.mid)`, so
-     that a tool that takes columns by name may take the wrong one or refuse the
-     file. Readers compare several keys, a larger change of the reader's
-     interface (`waveforms_read`), and each column carries a key more for each
-     component of its path.
-
-   *Recommended:* (a). What a person sees is then the identity itself, one name
-   for one column but where ngspice writes one vector twice, and a tool that
-   takes columns by name takes the right one.
-
-2. **Arrow's format version 2: a cutover, or a reader of both?** Step 6 gives a
-   column's metadata a new meaning, Ledare's identities where ngspice's names
-   were, so the format's version becomes 2
-   ([The request's table, and the renaming](#the-requests-table-and-the-renaming)).
-   The public guide says that a session's result is an Arrow file that tools
-   such as pyarrow open (docs/simulations.md, "What every simulation keeps of
-   its operating point"); pyarrow opens a file of either version, as the version
-   decides only what Ledare's reader (`waveforms_read`) takes.
-
-   - *(a) Version 2 alone, a cutover.* The writer writes 2 and the reader
-     refuses 1. Step 6 rebuilds every result in Bazel's outputs, so no build of
-     Ledare's meets a file of 1. One outlives it only where someone keeps it
-     outside Bazel's outputs: a person or an agent who copied a session's
-     directory out of `bazel-bin`, as the guide invites; a downstream module's
-     own tool that reads results from its own `bazel-bin`, which its build makes
-     again once it takes Ledare's step 6; and the disk and remote caches, under
-     keys that no action of step 6 asks for. `pinned_bytes_test`'s two files
-     step 6 writes again; in-process callers write into directories of their own
-     that they remove, and `session_cache.py`'s is a test's. Such a file is made
-     again by building the commit before step 6, and pyarrow still opens it.
-   - *(b) A reader of both.* The reader keeps reading 1, whose names are
-     ngspice's: every reader that finds a column would need ngspice's spelling
-     beside Ledare's identities, which step 6 takes out of Ledare's readers, or
-     would read a file of 1 by positions alone. It costs two vocabularies in
-     every reader, tested for as long as they are kept, and gains that Ledare's
-     reader opens a copy kept from before.
-
-   *Recommended:* (a), a cutover.
-
-The others are decided: the first version's three, how the tests that load a PDK
-by name change, the PDKs' packages' licence and where the toolbox lives
+The others are decided too: the first version's three, how the tests that load a
+PDK by name change, the PDKs' packages' licence and where the toolbox lives
 ([The user's decisions](#the-users-decisions), 13 to 15); this revision's three,
 one action for each run of a tool, what `--test_filter` does with a key that a
 PDK doesn't list, and when to fold more of a block's targets (21 to 23); and the
@@ -3256,3 +3194,22 @@ sgtm":
     whatever the filter names.
 23. **Whether to fold more of a block's targets is decided after step 2,** by
     the targets and the analysis time that it measures.
+
+Of the two open questions of step 5's section, the user said on 2026-12-03 "Me
+too, please go with those", agreeing with the orchestrating agent, which had
+agreed with both recommendations:
+
+24. **A column's visible name is its identity, escaped.** Its label, SPICE's
+    notation over its path, with a `\` before each `\`, `.`, `(`, `)`, `[` or
+    `]` inside a component of the path, is both its field's name and its
+    metadata's `ledare.waveforms.name`; so what a person sees on opening a
+    plot's Arrow file is what a reader matches, and no two columns show one
+    name. Not chosen: the identity as metadata keys of its own, the quantity and
+    one key for each component of the path, with the label unescaped, under
+    which two columns may show one label, and every reader compares several
+    keys.
+25. **Arrow's format version 2 is a cutover.** The writer writes 2 and Ledare's
+    reader refuses 1. Step 6 rebuilds every result in Bazel's outputs; a copy
+    kept from before still opens in pyarrow, and building the commit before step
+    6 makes it again. Not chosen: a reader of both, which would keep ngspice's
+    names beside Ledare's identities in every reader that finds a column.
