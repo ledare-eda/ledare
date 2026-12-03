@@ -218,6 +218,8 @@ ledare_sweep(
     name = "sized_any",
     block = "//ledare/tests/variant_test:sized",
     pdk = "gf180mcuD",
+    # Its block's, which isn't Ledare's default.
+    simulation_stages = 3,
     variants = {"long": json.encode({"l": {"um": 1}})},
 )
 
@@ -304,6 +306,7 @@ ledare_sweep(
     block = ":sized_wide",
     clear = {"unfingered": ["fingers"]},
     pdk = "gf180mcuD",
+    simulation_stages = 3,
     variants = {"unfingered": json.encode({})},
 )
 

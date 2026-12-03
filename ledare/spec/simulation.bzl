@@ -811,6 +811,25 @@ def _pool(ctx, *, runner, args, files, schedule, of):
     )
     return _planned(ctx, round, manifest, request_dir).providers
 
+def _round_name(pool, stage):
+    return "%s_plan_%d" % (pool, stage)
+
+def _results_name(pool, stage):
+    return "%s_results_%d" % (pool, stage)
+
+def pool_target_names(pool, stages):
+    """The names of the targets that a pool of `stages` stages declares beside its own.
+
+    Args:
+      pool: The pool's name.
+      stages: Its number of stages.
+
+    Returns:
+      Its rounds but the last, `<pool>_plan_<stage>`, and its stages'
+      results, `<pool>_results_<stage>` (`_pool_targets`).
+    """
+    return [_round_name(pool, stage) for stage in range(stages)] + [_results_name(pool, stage) for stage in range(stages)]
+
 def _pool_targets(name, stages, planning, final, testonly, tags, visibility, **kwargs):
     """A pool's targets: a round of each stage, its results, and the pool.
 
@@ -836,20 +855,20 @@ def _pool_targets(name, stages, planning, final, testonly, tags, visibility, **k
     if type(stages) != "int" or stages < 1:
         fail("%s: a pool has a positive number of stages, not %r" % (name, stages))
     for stage in range(stages):
-        round = "%s_plan_%d" % (name, stage)
+        round = _round_name(name, stage)
         planning(
             name = round,
             pool = name,
             stage = stage,
             stages = stages,
-            previous = ":%s_plan_%d" % (name, stage - 1) if stage else None,
-            solved = ":%s_results_%d" % (name, stage - 1) if stage else None,
+            previous = ":" + _round_name(name, stage - 1) if stage else None,
+            solved = ":" + _results_name(name, stage - 1) if stage else None,
             testonly = testonly,
             tags = ["manual"],
             **kwargs
         )
         _stage_results(
-            name = "%s_results_%d" % (name, stage),
+            name = _results_name(name, stage),
             pool = name,
             stage = stage,
             round = ":" + round,
@@ -859,8 +878,8 @@ def _pool_targets(name, stages, planning, final, testonly, tags, visibility, **k
     final(
         name = name,
         stages = stages,
-        previous = ":%s_plan_%d" % (name, stages - 1),
-        solved = ":%s_results_%d" % (name, stages - 1),
+        previous = ":" + _round_name(name, stages - 1),
+        solved = ":" + _results_name(name, stages - 1),
         testonly = testonly,
         tags = tags,
         visibility = visibility,
@@ -1666,6 +1685,9 @@ electromigration_simulations = rule(
     attrs = dict(_ELECTROMIGRATION_POOL_ATTRS, **_ROUND_ATTRS),
 )
 
+# The number of the electromigration check's pool's stages.
+ELECTROMIGRATION_STAGES = _ELECTROMIGRATION_SCHEDULE.stages
+
 def electromigration_pool(name, testonly = True, tags = [], visibility = None, **kwargs):
     """The electromigration test's pool, `name`, and its rounds.
 
@@ -1713,6 +1735,9 @@ channel_simulations = rule(
     implementation = _channel_simulations_impl,
     attrs = dict(_CHANNEL_POOL_ATTRS, **_ROUND_ATTRS),
 )
+
+# The number of the hot carrier check's pool's stages.
+CHANNEL_STAGES = _CHANNEL_SCHEDULE.stages
 
 def channel_pool(name, testonly = True, tags = [], visibility = None, **kwargs):
     """The hot carrier test's pool, `name`, and its rounds.

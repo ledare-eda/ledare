@@ -3341,6 +3341,9 @@ _sweep_block = rule(
         # its block's, which the variant inherits (`_sweep_estimates`), or
         # none.
         "estimates": attr.label(providers = [_SweptEstimatesInfo]),
+        # How the sweep states the number of the block's stages, with `%d`
+        # for it, which the error of a wrong count names (`_stated_stages`).
+        "stages_argument": attr.string(),
         # The label of the `ledare_sweep` that made the variant, as `str`
         # of a Label gives it, its repository's name included.
         "sweep": attr.string(mandatory = True),
@@ -5538,11 +5541,13 @@ def _ledare_variant_impl(
         sweep = "",
         layout = True,
         estimates = None,
+        stages_argument = "",
+        tests = None,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_variant` has none (it states every one of
-    # `ledare_variant`'s). `sweep` and `layout` are `_sweep_variant`'s
-    # alone.
+    # `ledare_variant`'s). `sweep`, `layout`, `estimates`,
+    # `stages_argument` and `tests` are `_sweep_variant`'s alone.
     if kwargs:
         fail("%s: no variant takes %s" % (name, ", ".join(sorted(kwargs))))
 
@@ -5702,7 +5707,7 @@ def _ledare_variant_impl(
         stages = simulation_stages,
         verification = verification,
         visibility = library_visibility,
-        **({"estimates": estimates, "sweep": sweep} if sweep else {})
+        **({"estimates": estimates, "stages_argument": stages_argument, "sweep": sweep} if sweep else {})
     )
     _schematic(
         name = library + "_schematic",
@@ -5755,6 +5760,7 @@ def _ledare_variant_impl(
         # pools' rounds are declared, or Ledare's default where it states
         # none, which its `_block` holds to its block's (`_stated_stages`).
         stages = simulation_stages or DEFAULT_STAGES,
+        tests = tests or [],
     )
 
 ledare_variant = macro(
@@ -6012,9 +6018,22 @@ sign-off, and none of the layout's targets (`_block_checks`' `drawn`).""",
             default = True,
             configurable = False,
         ),
+        "stages_argument": attr.string(
+            doc = """How the sweep states the number of the variant's block's
+stages, with `%d` for it, which the variant's analysis names where the count
+is wrong (`_stated_stages`): `simulation_stages = %d` of the swept block's,
+`child_simulation_stages = {"<field>": "%d"}` of a child's.""",
+            configurable = False,
+        ),
         "sweep": attr.string(
             doc = "The label of the `ledare_sweep` that makes the variant, as `str` of a Label gives it.",
             mandatory = True,
+            configurable = False,
+        ),
+        "tests": attr.string_list(
+            doc = """The tests of its block's spec that its spec checks plan and
+report alone, each as a report names it, `test_<name>`, or none for every
+test: the sweep's `tests`, of a variant of the swept block.""",
             configurable = False,
         ),
     },
@@ -6174,7 +6193,7 @@ def _sweep_reports(has_layout, layout = True):
     ]
     return reports + [(check, check + "_report") for check in _SWEPT_POOL_CHECKS]
 
-def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = []):
+def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = [], stages = DEFAULT_STAGES, child_stages = {}):
     """Why `ledare_sweep`'s arguments can't make a sweep, or None.
 
     A variant's name is of `_SWEEP_NAME_CHARACTERS`, its fields a dict as
@@ -6203,6 +6222,10 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         (`rules_for_tests.sweep`'s `checks`).
       placements: The parents that a test's sweep declares
         (`rules_for_tests.sweep`'s `placements`).
+      stages: The number of its block's stages, which it states, by which
+        its variants' pools' rounds are declared.
+      child_stages: Dict from a field of its children to the number of the
+        child's stages, which it states.
 
     Returns:
       Why not, or None.
@@ -6226,6 +6249,8 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         children_without_layout = children_without_layout,
         exceptions = exceptions,
         placements = placements,
+        stages = stages,
+        child_stages = child_stages,
     )
     for target, whose in found.names.items():
         if len(whose) > 1:
@@ -6493,6 +6518,7 @@ def _ledare_sweep_impl(
         children_without_layout,
         clear,
         exceptions,
+        tests,
         stand_ins = None,
         own_stand_ins = None,
         checks = None,
@@ -6528,6 +6554,16 @@ def _ledare_sweep_impl(
             fail("child_simulation_stages: %s's count for `%s` is %s, not a positive int as a string, as `{\"%s\": \"3\"}`" % (name, field, json.encode(count), field))
         child_stages[field] = int(count)
 
+    # The tests that its variants' spec checks plan and report alone, as a
+    # report names them (the runner's `--test`), each once; the runner
+    # refuses one that the spec doesn't have, naming its tests.
+    tests = tests or []
+    for test in tests:
+        if not test.startswith("test_") or test == "test_":
+            fail("tests: %s names %s, not a test as a report names it, `test_<name>`" % (name, json.encode(test)))
+    if len(tests) != len({test: None for test in tests}):
+        fail("tests: %s names a test twice: %s" % (name, ", ".join(tests)))
+
     # Whether each child has a layout, a fact of the child's, which a
     # variant of it states, whatever its parent's (`has_layout`): a parent
     # without a layout may place a child with one.
@@ -6553,6 +6589,8 @@ def _ledare_sweep_impl(
         children_without_layout = children_without_layout,
         checks = checks,
         placements = list(_placements(placements or {})),
+        stages = simulation_stages or DEFAULT_STAGES,
+        child_stages = child_stages,
     )
     if problem:
         fail(problem)
@@ -6581,7 +6619,7 @@ def _ledare_sweep_impl(
             visibility = _private(),
         )
 
-    def variant_of(target, of, values, fields, variant_clear, stages, own_layout, own_children = {}, own_verification = None, own_estimates = None):
+    def variant_of(target, of, values, fields, variant_clear, stages, stages_argument, own_layout, own_children = {}, own_verification = None, own_estimates = None, own_tests = None):
         """A variant of `of` that the sweep makes, and its own targets.
 
         `target`, and its values, `values`, its own fields over its block's
@@ -6616,7 +6654,9 @@ def _ledare_sweep_impl(
             shard_count = 1,
             simulation_stages = stages,
             size = "small",
+            stages_argument = stages_argument,
             sweep = sweep,
+            tests = own_tests,
             unfinished = [],
             unsimulated = {},
             verification = own_verification,
@@ -6659,6 +6699,7 @@ def _ledare_sweep_impl(
                 child.fields,
                 child.clear,
                 child_stages.get(field, 0),
+                "`child_simulation_stages = {\"%s\": \"%%d\"}`" % field,
                 field not in children_without_layout,
             )
             placed[field] = ":" + child_target
@@ -6674,10 +6715,12 @@ def _ledare_sweep_impl(
             found.fields,
             found.clear,
             simulation_stages,
+            "`simulation_stages = %d`",
             has_layout,
             own_children = placed,
             own_verification = verification,
             own_estimates = estimates,
+            own_tests = tests,
         ) + mine
         own += ["%s|%s" % (label(each), variant) for each in mine]
         if variant in own_stand_ins:
@@ -7002,6 +7045,15 @@ variant that it makes of the block (`ledare_variant`'s), where it isn't
 Ledare's default, 1; or 0, the default, which states none. A variant's
 analysis fails where it differs from the block's, naming the sweep and
 this argument.""",
+            configurable = False,
+        ),
+        "tests": attr.string_list(
+            doc = """The tests of the spec that each variant's spec checks plan
+and report alone, each as a report names it, `test_<name>`, as a spec
+test's `--test` names them: `["test_gain", "test_offset"]`; none, the
+default, for every test. A test that the spec doesn't have fails the
+checks' planning, naming the spec's tests. The variants of children that
+it makes check every test of their own.""",
             configurable = False,
         ),
         "variants": attr.string_dict(

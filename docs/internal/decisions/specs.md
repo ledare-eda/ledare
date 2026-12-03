@@ -5867,6 +5867,26 @@ the circuit, on which a rule that reads cells would fail on a None, where
 report, which a drawn sweep whose every DRC report failed to build would lose
 with its `error`.
 
+**A sweep of Bazel targets checks the spec's tests that its `tests` names alone,
+`test_<name>`, by the runner's `--test`, which its variants' spec checks' pools
+plan with and their reports report with (proposals/bazel_sweeps.md, step 2).**
+It is a sweep file's `tests` as Bazel targets: `_sweep_variant`'s `tests` reach
+`_block_checks`, which only a sweep's variant may give them, and the pool's
+`tests` (`spec_simulations`), whose first round's `spec_runner plan` takes
+`--test` for each, as does each shard's `spec_runner report`, from the pool's
+`RunnerPoolInfo`. The runner selects them after it reads and checks the bench
+and the spec, as `ledare.spec._runner`'s constructor does, refusing a name that
+the spec doesn't have with its tests' names; in its `main.rs` alone, as the
+crate's library is in sign-off's planners and readers, which a change of it
+would rerun. A pool that names none plans every test, with the same arguments as
+before. The sweep refuses a name that isn't `test_<name>`, or one given twice,
+when its BUILD file loads; the variants of children that it makes check every
+test of their own, which `tests`, of the swept spec, doesn't name. *Rejected:* a
+verification of the tests in question (`verification`), which a sweep can still
+give, as the only way (a spec file to write for each selection, where a sweep
+file named them); selecting in the report alone (every test's sessions would
+still be simulated).
+
 **A sweep's variants share their sessions' results within a run, and its spec
 after layout simulates alone.** A sweep that varies the layout keeps the
 schematic, so its variants simulate alike the spec before layout, the
