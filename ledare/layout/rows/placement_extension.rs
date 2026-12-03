@@ -507,9 +507,21 @@ mod _placement {
             Ok(declared::capacitor_units_repr(&read_capacitor_units(row)?))
         }
 
-        /// Each capacitor of a mirrored row of units and its mirror image.
-        fn unit_images(&self, row: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
-            Ok(declared::unit_images(&read_capacitor_units(row)?))
+        /// Each capacitor of a mirrored row of units and its mirror image, or
+        /// a `RowsError` where a capacitor mirrors onto two different ones.
+        fn unit_images(
+            &self,
+            py: Python<'_>,
+            row: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(String, String)>> {
+            let row = read_capacitor_units(row)?;
+            declared::unit_images(&row).map_err(|wrong| {
+                let code = declared::capacitor_units_repr(&row);
+                self.rows_error(
+                    py,
+                    declared::located(&row.source, &format!("{code}: {wrong}")),
+                )
+            })
         }
 
         /// The sides of `instances(names, name=..., ...)`, written at

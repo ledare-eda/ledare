@@ -170,6 +170,32 @@ class PlacementTest(unittest.TestCase):
                 self.assertEqual(a0.shape.rect.x0, -a1.shape.rect.x1)
                 self.assertEqual(a0.shape.rect.x1, -a1.shape.rect.x0)
 
+    def test_empty_token_legacy_declaration_is_refused(self) -> None:
+        with self.assertRaises(RowsError) as raised:
+            native.CapacitorUnits(("- -",), "caps", "down")
+        self.assertIn("it names no capacitor", str(raised.exception))
+
+    def test_conflicting_unit_images_are_refused(self) -> None:
+        for left, right, expected in (
+            (
+                ("A", "A"),
+                ("B", "C"),
+                "A is mirrored to C and to B; every unit of a capacitor must "
+                "mirror onto units of one capacitor",
+            ),
+            (
+                ("A", "B"),
+                ("C", "C"),
+                "C is mirrored to A and to B; every unit of a capacitor must "
+                "mirror onto units of one capacitor",
+            ),
+        ):
+            with self.subTest(left=left, right=right):
+                row = native.CapacitorUnits(left, "caps", "down", right=right)
+                with self.assertRaises(RowsError) as raised:
+                    row.images()
+                self.assertIn(expected, str(raised.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -329,13 +329,11 @@ fn check_mirrored(tech: &Tech, shapes: &[Shape], refused: &dyn Fn(String) -> Err
         .map(|(layer, _)| layer.as_str())
         .collect();
     Err(refused(format!(
-        "on {}'s {} nm grid, its halves aren't mirror images about the axis on {}; a plate's \
-         middle or an array of cuts may fall between grid points when a drawn extent isn't a \
-         multiple of two grid steps ({} nm), so it reflects off the grid",
+        "on {}'s {} nm grid, its halves aren't mirror images about the axis on {}; an array of \
+         cuts or a feature snapped to one side of its plate may break symmetry across the axis",
         tech.name(),
         tech.grid(),
-        differing.into_iter().collect::<Vec<_>>().join(", "),
-        2 * tech.grid()
+        differing.into_iter().collect::<Vec<_>>().join(", ")
     )))
 }
 

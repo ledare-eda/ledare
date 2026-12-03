@@ -10,11 +10,11 @@ both PDKs.
   `bp` (right) route to opposite sides as exact `mirror_x` images, with
   symmetric `top` and `vss` columns on both sides.
 - Two rows (`pair_centroid`): `upper` (`legs = "up"`) and `lower`
-  (`legs = "down"`) straddle `tie` at equal distances (`alike`,
-  `top_to_bottom()`), with four symmetric columns (`bn` outer-left and
-  inner-right; `bp` inner-left and outer-right) joined by symmetric pairs of
-  top and bottom bridges (`mirror_x` for the channels and columns, `mirror_y`
-  for the channel heights, and `half_turn` for the bridges).
+  (`legs = "down"`) straddle `tie` at equal distances (`alike`), with four
+  symmetric columns (`bn` outer-left and inner-right; `bp` inner-left and
+  outer-right) joined by symmetric pairs of top and bottom bridges (`mirror_x`
+  for the channels and columns, `mirror_y` for the channel heights, and
+  `half_turn` for the bridges).
 """
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
@@ -152,7 +152,6 @@ def _route_centroid():
         [("upper", "tie"), ("tie", "lower")],
         why = "the mirrored rows stand at equal distances from the substrate tie",
     )
-    top_to_bottom()
 
     upper_top = _join_top("upper")
     lower_top = _join_top("lower")

@@ -270,20 +270,31 @@ pub fn unit_count(row: &CapacitorUnits, capacitor: &str) -> usize {
 
 /// Each capacitor of a mirrored row of units and its mirror image, the one at
 /// the mirrored place of the other half, skipping empty places, in the order
-/// of a dict filled from the left half; none for a row without an axis.
-pub fn unit_images(row: &CapacitorUnits) -> Vec<(String, String)> {
+/// of a dict filled from the left half; none for a row without an axis; or
+/// what is wrong where a capacitor mirrors onto two different capacitors.
+pub fn unit_images(row: &CapacitorUnits) -> Result<Vec<(String, String)>, Wrong> {
     let Some(right) = &row.right else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let mut found = InOrder::default();
     for (a, b) in row.places.iter().zip(right.iter().rev()) {
         if a == EMPTY_PLACE || b == EMPTY_PLACE {
             continue;
         }
-        found.insert(a.clone(), b.clone());
-        found.insert(b.clone(), a.clone());
+        for (from, to) in [(a, b), (b, a)] {
+            if let Some((_, existing)) = found.0.iter().find(|(k, _)| k == from) {
+                if existing != to {
+                    return wrong(format!(
+                        "{from} is mirrored to {existing} and to {to}; every unit of a capacitor \
+                         must mirror onto units of one capacitor"
+                    ));
+                }
+            } else {
+                found.insert(from.clone(), to.clone());
+            }
+        }
     }
-    found.0
+    Ok(found.0)
 }
 
 /// The turn of `capacitor`'s units in a row of units, `row`, 0 where it
@@ -1525,7 +1536,8 @@ pub fn unit_sides(left: &[String], right: Option<&[String]>) -> Result<(), Wrong
     }
     if all
         .iter()
-        .all(|place| place.trim().is_empty() || *place == EMPTY_PLACE)
+        .flat_map(|place| split(place))
+        .all(|word| word == EMPTY_PLACE)
     {
         return wrong(format!(
             "it names no capacitor; a row of units names a capacitor at one place at least, and \

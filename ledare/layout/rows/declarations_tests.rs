@@ -505,11 +505,54 @@ fn a_row_of_units_names_a_capacitor_or_none_at_each_place() {
     );
     assert_eq!(
         unit_images(&mirrored(&[])),
-        vec![
+        Ok(vec![
             ("CD".to_string(), "CD".to_string()),
             ("C1".to_string(), "C2".to_string()),
             ("C2".to_string(), "C1".to_string()),
-        ]
+        ])
+    );
+    // Conflicting images within a mirrored row (A A | B C and A B | C C)
+    // are refused when the map is built, naming both candidates.
+    let conflict_left = CapacitorUnits {
+        places: strs(&["A", "A"]),
+        right: Some(strs(&["B", "C"])),
+        name: Value::from("caps"),
+        legs: Value::from("down"),
+        turned: Vec::new(),
+        source: None,
+    };
+    assert_eq!(
+        unit_images(&conflict_left).unwrap_err().0,
+        "A is mirrored to C and to B; every unit of a capacitor must mirror onto units of one \
+         capacitor"
+    );
+    let conflict_right = CapacitorUnits {
+        places: strs(&["A", "B"]),
+        right: Some(strs(&["C", "C"])),
+        name: Value::from("caps"),
+        legs: Value::from("down"),
+        turned: Vec::new(),
+        source: None,
+    };
+    assert_eq!(
+        unit_images(&conflict_right).unwrap_err().0,
+        "C is mirrored to A and to B; every unit of a capacitor must mirror onto units of one \
+         capacitor"
+    );
+    // Legacy declaration with space-separated empty places in a single entry
+    // (`("- -",)` with no right half) is still refused as naming no capacitor.
+    let empty_tokens = CapacitorUnits {
+        places: strs(&["- -"]),
+        right: None,
+        name: Value::from("caps"),
+        legs: Value::from("down"),
+        turned: Vec::new(),
+        source: None,
+    };
+    assert_eq!(
+        check_capacitor_units(&empty_tokens).unwrap_err().0,
+        "it names no capacitor; a row of units names a capacitor at one place at least, and \"-\" \
+         at an empty one"
     );
     assert_eq!(
         capacitor_units_repr(&mirrored(&[])),
