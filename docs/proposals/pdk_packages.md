@@ -44,13 +44,15 @@ aspect's PDKs on where it can; and it answers Sol's review of `9b023579b`: an
 acyclic source of a variant's PDKs for shared exceptions, sweeps' entries kept
 apart, the sources of the keys that each validator reads, the solver's two model
 roles kept until step 6, and the estimates made conditional on what they assume.
-A third, the same day, answers Sol's re-check of `316fba7a7`: a check's fault
-fails that check's sweep entries alone, at analysis too; step 6 compares
-sessions, decks and decoded results, not requests' bytes; status entries are no
-report; the `pdk_names` aspect's scope in each setting; and the facts of a base
-named by its `name_library` or an alias. It records decisions 21 to 23, which
-settle the three open questions as they were recommended, and leaves one
-([Open questions](#open-questions)). It rewrites
+A third, the same day, answers Sol's re-check of `316fba7a7`: a fault that the
+sign-off rule finds in one check fails that check's sweep entries alone; step 6
+compares sessions, decks and decoded results, not requests' bytes; status
+entries are no report; the `pdk_names` aspect's scope in each setting; and the
+facts of a base named by its `name_library` or an alias. It records decisions 21
+to 23, which settle the three open questions as they were recommended, and
+leaves one ([Open questions](#open-questions)). A fourth, after the re-check of
+`6ea473b00`, states each failure's scope in a sweep, the run as the boundary of
+a check's, and a sweep's reader that depends on no `PdkInfo`. It rewrites
 [How a block names its PDKs](#how-a-block-names-its-pdks),
 [The checks](#the-checks), [The simulator](#the-simulator) and the
 [Steps](#steps) for them, adds
@@ -748,11 +750,14 @@ every entry but those. The entries that it doesn't judge are skipped cases. A
 key that the PDK doesn't list judges nothing there, so that one filter runs
 across blocks whose PDKs list different checks
 ([The user's decisions](#the-users-decisions), 22), at the cost that a misspelt
-key passes everywhere. A run that judges no entry passes, and says so where a
-user looks: its log's last line, "judged none of the 25 entries of gf180mcuD:
-the filter `drc` names no entry that it lists", and its `test.xml`, whose suite
-counts every case skipped. Bazel gives the filter to every test of the
-invocation, so a run of one check across blocks names the sign-off tests alone:
+key passes everywhere. That is once the test runs: every report that it reads,
+and what each report needs, builds first, whatever the filter names, so a report
+that fails to build fails the test before any filter applies. A run that judges
+no entry passes, and says so where a user looks: its log's last line, "judged
+none of the 25 entries of gf180mcuD: the filter `drc` names no entry that it
+lists", and its `test.xml`, whose suite counts every case skipped. Bazel gives
+the filter to every test of the invocation, so a run of one check across blocks
+names the sign-off tests alone:
 
 ```shell
 bazel test //blocks:signoff_tests --test_filter=drc
@@ -823,17 +828,24 @@ So the entries stay:
 
 - **An entry for each key that a sweep tabulates,** each projecting its key's
   files from the sign-off reports' target's provider: the report of the run that
-  answers it. Two entries of keys that one run answers project the same report.
-  Under `--keep_going`, two projections of one target's outputs get completion
-  events of their own when one of the target's actions fails (shown on Bazel
-  9.3.3 by the review of this proposal), so a failed run fails the entries of
-  its keys alone.
+  answers it. Under `--keep_going`, projections of one target's outputs get
+  completion events of their own when one of the target's actions fails (shown
+  on Bazel 9.3.3 by the review of this proposal), so a failed run fails the
+  entries of its own keys alone. The boundary is the run, not the key: two keys
+  that one run answers, as `drc` and `antenna`, project the same report, and
+  both fail when the run does, which follows from one action for each run
+  ([The user's decisions](#the-users-decisions), 21).
 - **The keys that a sweep tabulates** are named when its BUILD file loads, as
   its entries are targets: Ledare's invariants', the keys that the toolbox's
   tools answer, which are today's, and any that the sweep's `checks` adds, as of
-  a PDK's own program. A key that the PDK lists and that has no entry is named
-  in the sweep's manifest, which a rule writes at analysis from `PdkInfo`, and
-  the table says that it isn't tabulated.
+  a PDK's own program.
+- **The reader depends on no `PdkInfo`.** The manifest of the sweep's entries'
+  labels is built from what the BUILD file states, as `_sweep_manifest` is
+  today, so that an analysis failure of a PDK doesn't keep the reader from
+  opening the event file. What the PDK gives, each key's words, the entries'
+  statuses and the keys that it lists and the sweep doesn't tabulate, is a file
+  of its own, which the reader reads where it built and does without where it
+  didn't, naming the keys by themselves.
 - **An entry of a key that the PDK doesn't list,** or lists as unimplemented,
   builds a small status file of its own that says so, with the PDK's reason
   where it gives one. The table reads it as no result, never as a pass or a
@@ -847,33 +859,37 @@ So the entries stay:
   circuit's sign-off and of the checks that read the layout pools and no cells,
   projected from its circuit-only sign-off target, and the pools above.
 
-**A check's fault fails at execution, not at analysis.** Bazel aborts every
-projection of a target whose analysis fails, as it aborts every target that
-depends on one, so the completion events that the reader attributes by
-(`events.rs`) would name no healthy report. Today each report is a target of its
+**Each failure's scope.** Bazel resolves a target's dependencies and their
+mandatory providers before the target's rule runs, and aborts every projection
+of a target whose analysis fails, so the completion events that the reader
+attributes by (`events.rs`) would name no healthy report of it. The sign-off
+reports' rule can keep apart only what it finds itself. So, where each check is
+validated and what a failure takes with it:
+
+- **Isolated to its check:** a problem that the sign-off reports' rule finds in
+  one entry's configuration, or in what the block gives that check. The rule
+  declares that check's outputs from an action that fails with the message, in
+  place of `fail()`, so only that check's projections fail, each with the
+  message, and the reader attributes it to that check; with the run's other
+  keys, where the run answers several.
+- **Fails what depends on it, as today:** a failure of a prerequisite, as a
+  pool's planning or solving, or an input of a pool that is the variant's. It
+  fails every check that reads that prerequisite, and the reader attributes a
+  shared stage's failure to each report that waited on it, as it does today.
+- **Fails the variant's sign-off whole:** an error of meaning in the variant's
+  exceptions, which the extraction finds as its action runs, which every check
+  of the variant reads. Where no report of the variant built, the reader shows
+  it once, as the variant's error.
+- **Fails every report on the PDK:** an analysis failure of `ledare_pdk` itself,
+  as a list whose tool reads a pool that it doesn't name, or of one of the PDK's
+  tool targets. Neither is a variant's own fault.
+
+The sweep's guarantee narrows to that list: today each report is a target of its
 own, analysed apart, and one report's failure "at analysis or after, leaves the
 others" ([bazel_sweeps.md](done/bazel_sweeps.md), "What the macro expands to").
-To keep that for the faults that are a check's:
-
-- **The sign-off reports' rule never fails its own analysis for one check.**
-  Where an entry's configuration doesn't hold, or the block's exceptions don't
-  fit the check, or the block or variant gives the check something that it can't
-  read, the rule declares that check's outputs from an action that fails with
-  the message, in place of `fail()`. Only that check's projections fail, each
-  with the message, and the reader attributes it to that check. A fault of what
-  every check reads, as an exceptions file that doesn't parse, which its
-  extraction's action finds, still fails every report that reads it, as it does
-  today.
-- **What still fails together:** an analysis failure of a PDK's tool target
-  itself, as a `ledare_check_tool` whose program fails to analyse. It is the
-  same for every block and variant on that PDK, so it is no variant's own fault,
-  and every entry of every variant on the PDK fails with it. The sweep's
-  guarantee narrows to say so: a report's failure, at analysis or after, leaves
-  the others, but for an analysis failure of a PDK's tool, which fails each
-  report on that PDK. Step 2 states it in the sweep decision (specs.md, "Sweeps
-  run the block's own spec, through layout, as Bazel targets: ...") and in
-  `docs/sweeps.md`, and notes it in done/bazel_sweeps.md's "What the macro
-  expands to".
+Step 2 states the list in the sweep decision (specs.md, "Sweeps run the block's
+own spec, through layout, as Bazel targets: ...") and in `docs/sweeps.md`, and
+notes it in done/bazel_sweeps.md's "What the macro expands to".
 
 #### Where each reader's keys come from
 
@@ -1374,13 +1390,13 @@ Steps 4 to 6 are written on Arrow's results.
    the electromigration check's answers target, and 10 families' tags and suites
    go; the layout pools declared for every PDK and planning nothing where
    unlisted, and kept for a sweep that draws no layout; a sweep's entries, each
-   projecting its key's report from the sign-off target, a check's fault
-   declared as a failing action rather than a failed analysis, status entries
-   that are no report, and the sweep's guarantee narrowed for an analysis
-   failure of a PDK's tool, in specs.md, `docs/sweeps.md` and a note in
-   done/bazel_sweeps.md ([Sweeps](#sweeps)); the exceptions' validation,
-   `unfinished`, the tables, the sign-off view and the rules index's validator
-   on the sources of
+   projecting its key's report from the sign-off target, a fault that the
+   sign-off rule finds in one check declared as a failing action rather than a
+   failed analysis, status entries that are no report, a reader that depends on
+   no `PdkInfo`, and the sweep's guarantee narrowed to each failure's scope, in
+   specs.md, `docs/sweeps.md` and a note in done/bazel_sweeps.md
+   ([Sweeps](#sweeps)); the exceptions' validation, `unfinished`, the tables,
+   the sign-off view and the rules index's validator on the sources of
    [Where each reader's keys come from](#where-each-readers-keys-come-from); the
    framework's inventories of layouts on `//blocks:lvs_tests`, and the guide's
    command; the catalogue and its test go. The toolbox's sign-off checks, with
@@ -1492,10 +1508,13 @@ Steps 4 to 6 are written on Arrow's results.
     `--output_groups=<key>` builds that entry's run alone;
   - a sweep's attribution fixture, under `--keep_going`, records:
     - of a variant whose one run's action fails, the failure in the entries of
-      that run's keys alone, and the other entries' reports;
-    - of a variant that misconfigures one check, so that the check couldn't
-      analyse, that check's failure, with the rule's message, in its own entries
+      that run's keys alone, both keys of a run that answers two among them, and
+      the other entries' reports;
+    - of a variant that misconfigures one check, which the sign-off rule finds,
+      that check's failure, with the rule's message, in its own run's entries
       alone, and every other report of the variant intact;
+    - of a sweep whose PDK-derived file failed to build, the table of its
+      entries all the same, its keys named by themselves;
     - of an entry of a key that the PDK doesn't list, or lists as unimplemented,
       its status, not a report;
     - of a variant whose own target fails before any report builds, while its
@@ -1546,7 +1565,7 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | [blocks.md](../internal/decisions/blocks.md), "`ledare_block` states a block's loading-time facts, and makes its checks from its target." | A block is given its project's table of PDKs, whose `PdkInfo` its facts carry; a variant's come from its block's facts; what a PDK lists is decided at analysis, inside the sign-off's target, and decides no target | 1, 2 |
 | blocks.md, "Generated checks have a tag per check and aggregate suites over the real blocks and their variants." | The checks that a PDK lists have no tag or suite of their own: one sign-off test per block and PDK, tagged `ledare_check_signoff`, judges them, and one check across blocks is `--test_filter` on `//blocks:signoff_tests`. The invariants' and the framework's tags and suites stand | 2 |
 | [layout_library.md](../internal/decisions/layout_library.md), "A block's golden test is opt-in via `layout_golden`, ..." | The layouts that must opt in are found through `//blocks:lvs_tests`, not `//blocks:drc_tests` | 2 |
-| [specs.md](../internal/decisions/specs.md), "Sweeps run the block's own spec, through layout, as Bazel targets: ..." | A sweep's entries project their keys' reports from the sign-off target; a check's fault fails its own entries, at analysis or after, but an analysis failure of a PDK's tool fails every report on that PDK; a status entry is no report | 2 |
+| [specs.md](../internal/decisions/specs.md), "Sweeps run the block's own spec, through layout, as Bazel targets: ..." | A sweep's entries project their keys' reports from the sign-off target; each failure's scope is stated: a fault that the sign-off rule finds in one check fails that check's run's entries, a prerequisite's fails what reads it, the variant's exceptions' fail its sign-off whole, and an analysis failure of `ledare_pdk` or a PDK's tool fails every report on the PDK; a status entry is no report; the reader depends on no `PdkInfo` | 2 |
 | "Every PDK answers every hazard of `Signoff`: ..." | Replaced: a PDK lists its checks, and may list one as unimplemented with a reason. The second sentence, on figures that the foundry didn't publish, stands | 2 |
 | [signoff.md](../internal/decisions/signoff.md), "Every check of a layout is a build action that writes its report, whether or not the layout passes, and a test that reads it." | For a PDK's checks: a run of each tool is an action of the block's sign-off target, in an output group of each entry that it answers, and one test reads them all. Ledare's invariants keep a test each | 2 |
 | signoff.md, "A block that lists what a foundry or its use rejects is unfinished: ..." | The PDK's list says which checks' shortfalls mark a block unfinished; an unimplemented check marks none. A shortfall of `postlayout` does on every PDK, as Ledare's invariant | 2 |
@@ -1610,7 +1629,7 @@ DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
   load and analyse faster, but nothing was timed; step 2 measures both.
 - **A sweep's entries rest on Bazel's completion events of a projection.** Each
   entry projects its key's report from the sign-off target, and a failed run
-  fails the entries of its keys alone only because Bazel 9.3.3 gives each
+  fails the entries of its own keys alone only because Bazel 9.3.3 gives each
   projection of a target's outputs a completion event of its own under
   `--keep_going`, which the review showed. A Bazel that changed that would fail
   every entry of a variant with one run. Step 2's attribution fixture holds it.
@@ -1786,8 +1805,8 @@ The review of decision 20 raised the one that remains.
 - Checks of a PDK's own that are simulation-backed, written on the measurement
   API, and pool kinds of a PDK's own, whose stages a block would have to
   declare.
-- Folding more of a block's targets by stage ([Open questions](#open-questions),
-  3).
+- Folding more of a block's targets by stage, decided after step 2 by what it
+  measures ([The user's decisions](#the-users-decisions), 23).
 - A third PDK, through the interfaces alone, with no edit of `ledare`: a block
   built on it through layout, DRC, LVS and the post-layout spec, with every
   change in the PDK's own package. Both PDKs here share one toolchain, so it is
@@ -1921,15 +1940,15 @@ each:
 19. **The results use Ledare's names.** The solve program renames its outputs by
     a table that the compile program writes into the request, at step 6, which
     changes the solve program anyway, as this proposal had it.
-20. **The `pdk_names` aspect's flag is optional, and `project_template/` sets
-    it.** Ledare's module loads without it; the template gains a filegroup of
-    its PDKs' descriptors and a `.bazelrc` line, not commented out, that points
-    the flag at it. "Ok. I don't like .bazelrc lines but I don't see a way to do
-    without this so I'll accept it. Even though it is optional I would still
-    have it on by default in the project_template if possible." The re-check of
-    `316fba7a7` found that the aspect reads only the main repository's `ledare`
-    packages, so the template's line would scan nothing; whether it stays is
-    [Open questions](#open-questions), 1.
+20. **The `pdk_names` aspect's flag is optional, and `project_template/` sets it
+    if that does anything.** Ledare's module loads without it; the template was
+    to gain a filegroup of its PDKs' descriptors and a `.bazelrc` line, not
+    commented out, that points the flag at it. "Ok. I don't like .bazelrc lines
+    but I don't see a way to do without this so I'll accept it. Even though it
+    is optional I would still have it on by default in the project_template if
+    possible." The re-check of `316fba7a7` found that the aspect reads only the
+    main repository's `ledare` packages, so the template's line would scan
+    nothing; whether it stays is [Open questions](#open-questions), 1.
 
 Of the three open questions that remained, the user said "The recommendations
 sgtm":
@@ -1940,6 +1959,8 @@ sgtm":
 22. **`--test_filter` of a key that a PDK doesn't list judges nothing on that
     PDK,** says so in the log and in `test.xml`, and passes, so that one filter
     runs across blocks whose PDKs list different checks; a misspelt key then
-    passes everywhere, the trade-off accepted.
+    passes everywhere, the trade-off accepted. It passes once the test runs:
+    every report that the test reads, and what each report needs, builds first,
+    whatever the filter names.
 23. **Whether to fold more of a block's targets is decided after step 2,** by
     the targets and the analysis time that it measures.
