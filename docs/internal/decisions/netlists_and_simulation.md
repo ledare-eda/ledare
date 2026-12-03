@@ -1384,12 +1384,14 @@ that touches the filesystem after, so that it checks what the caller will find
 (a session's directory given within the one where ngspice ran goes with it, and
 so fails the check). One that doesn't, as a path too long to open whose
 directory was short enough to rename, fails the session as the machine's (exit
-4), in words that name the path and the error, and leaves the directory
-published as it is, whole, since removing it could fail as the open did and the
-caller, told of the failure, reads none of it. It fails where the Python kernel
-failed, with its messages, reading a plot's header with Python's semantics
-(`int`, `repr`, `splitlines`), and a variable's line of no name besides, which
-no plot of ngspice's has; its plots hold ngspice's values bit for bit:
+4), in words that name the path and the error, and the kernel removes nothing of
+what it published: where the session's directory still exists it is whole, and
+it may already be gone, where it was given within a directory that the kernel's
+cleanup removes. Removing it could fail as the open did, and the caller, told of
+the failure, reads none of it. It fails where the Python kernel failed, with its
+messages, reading a plot's header with Python's semantics (`int`, `repr`,
+`splitlines`), and a variable's line of no name besides, which no plot of
+ngspice's has; its plots hold ngspice's values bit for bit:
 solver/kernel_test.py holds both, for sessions that take every branch, where it
 pinned the bytes that the Python wrote until the kernel came to write Arrow
 files. The merge request that made the change measured what a solver action's

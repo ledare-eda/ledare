@@ -1561,6 +1561,43 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
     fs::remove_dir_all(made(0)).unwrap();
     assert_eq!(beside(), Vec::<String>::new());
 
+    // Where it can't tell the two apart, it fails as the machine's, saying
+    // why, and removes the directory that it made; where it can't remove that
+    // either, it says both. The test's check fails, and the second time puts a
+    // file in the directory first.
+    let told = format!(
+        "can't tell {} from {}, the directory that the kernel writes the session in: refused by \
+         the test",
+        target.display(),
+        made(0).display()
+    );
+    for kept in [false, true] {
+        let mut numbers = 0..;
+        let found = Session::numbered(
+            &target,
+            || numbers.next().unwrap(),
+            |_, written| {
+                if kept {
+                    fs::write(written.join("kept"), b"").unwrap();
+                }
+                Err(io::Error::other("refused by the test"))
+            },
+        )
+        .err();
+        if kept {
+            let both = format!("{told}; and {prefix}");
+            assert!(
+                matches!(&found, Some(Error::Io(message)) if message.starts_with(&both)),
+                "{found:?}"
+            );
+            fs::remove_dir_all(made(0)).unwrap();
+        } else {
+            assert_eq!(found, Some(Error::Io(told.clone())));
+        }
+        assert!(!target.exists());
+        assert_eq!(beside(), Vec::<String>::new());
+    }
+
     // The check itself, of an alias that the test's filesystem has: a
     // symbolic link is the directory that it names; another directory, or
     // an absent path, isn't.

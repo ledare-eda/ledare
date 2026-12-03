@@ -1551,13 +1551,15 @@ fn published(session: Session, result: &SessionResult) -> Result<(), Error> {
 /// that it was given. One that doesn't fails the session as the machine's
 /// (`Error::Io`, exit 4), in words that name the path and the error.
 fn opened(files: &Files, open: impl Fn(&Path) -> io::Result<File>) -> Result<(), Error> {
-    // Where a file doesn't open, the directory published is left as it
-    // is, whole: removing it could fail as the open did, the path being the
-    // one that failed (as one too long for the filesystem to open, though
-    // the rename beside it took a shorter one), and a caller that the
-    // failure tells reads none of it, as Bazel keeps no output of a failed
-    // action and an in-process caller gives each execution a fresh
-    // directory.
+    // Where a file doesn't open, the kernel removes nothing of what it
+    // published: where the session's directory still exists it is whole,
+    // and it may already be gone, where it was given within a directory
+    // that the kernel's cleanup removed. Removing it could fail as the open
+    // did, the path being the one that failed (as one too long for the
+    // filesystem to open, though the rename beside it took a shorter one),
+    // and a caller that the failure tells reads none of it, as Bazel keeps
+    // no output of a failed action and an in-process caller gives each
+    // execution a fresh directory.
     for path in std::iter::once(&files.session).chain(&files.plots) {
         open(path).map_err(|cause| {
             Error::Io(format!(
@@ -1644,11 +1646,13 @@ fn outputs(
 /// command line is what it checks itself before it exits 0: the session's
 /// directory appears whole, by one rename of the directory that it wrote,
 /// which it checked, by identity, not to be the session's directory
-/// ([`Session::numbered`]); and, published, each
-/// file that it was asked for opens at exactly the path that it was given,
-/// where one that doesn't fails it as the machine's (exit 4), its
-/// directory left whole: its last act, after all of its cleanup
-/// ([`opened`]). A solver action
+/// ([`Session::numbered`]); and, published, each file that it was asked
+/// for opens at exactly the path that it was given, which it checks as its
+/// last act, after all of its cleanup, where one that doesn't fails it as
+/// the machine's (exit 4) ([`opened`]). Then the kernel removes nothing of
+/// what it published: where the session's directory still exists it is
+/// whole, and it may already be gone, where it was given within a
+/// directory that the kernel's cleanup removes. A solver action
 /// gives these and the models alone, each path a file that its template
 /// declares, and the kernel runs the ngspice of its runfiles with their
 /// environment; an in-process caller (`kernel.execute`) gives its ngspice
