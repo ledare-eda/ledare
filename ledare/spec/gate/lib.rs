@@ -1297,8 +1297,6 @@ struct SpawnExec {
     #[serde(default)]
     inputs: Vec<SpawnInput>,
     #[serde(default)]
-    listed_outputs: Vec<String>,
-    #[serde(default)]
     target_label: String,
     #[serde(default)]
     cache_hit: bool,
@@ -1321,10 +1319,32 @@ fn hash_framed(hasher: &mut Sha256, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
+/// Extracts `--output` argument values from a spawn's `commandArgs` (mapped
+/// when path mapping is on, unlike `listedOutputs` which Bazel logs with
+/// unmapped configuration prefixes).
+fn spawn_output_args(command_args: &[String]) -> Vec<&str> {
+    let mut outputs = Vec::new();
+    let mut i = 0;
+    while i < command_args.len() {
+        let arg = command_args[i].as_str();
+        if let Some(val) = arg.strip_prefix("--output=") {
+            outputs.push(val);
+        } else if arg == "--output"
+            && let Some(val) = command_args.get(i + 1)
+        {
+            outputs.push(val.as_str());
+            i += 1;
+        }
+        i += 1;
+    }
+    outputs.sort();
+    outputs
+}
+
 /// Returns Bazel's `SpawnExec.digest.hash` when present, or derives a
-/// deterministic SHA-256 from the spawn's raw arguments, environment, inputs
-/// and listed outputs when Bazel omits `digest` (e.g. a local build with no
-/// disk or remote cache).
+/// deterministic SHA-256 from the spawn's arguments (including mapped
+/// `--output`, never unmapped `listedOutputs`), environment, and inputs when
+/// Bazel omits `digest` (e.g. a local build with no disk or remote cache).
 fn spawn_digest_for(exec: &SpawnExec) -> String {
     if let Some(d) = &exec.digest
         && !d.hash.is_empty()
@@ -1382,8 +1402,7 @@ fn spawn_digest_for(exec: &SpawnExec) -> String {
         hasher.update([u8::from(is_tool)]);
         hash_framed(&mut hasher, symlink.as_bytes());
     }
-    let mut outputs: Vec<&str> = exec.listed_outputs.iter().map(String::as_str).collect();
-    outputs.sort();
+    let outputs = spawn_output_args(&exec.command_args);
     hash_framed(&mut hasher, b"outputs");
     hasher.update((outputs.len() as u64).to_le_bytes());
     for out in outputs {
@@ -3523,9 +3542,10 @@ impl Comparison {
             if let Some(log) = &self.execution_log {
                 let _ = writeln!(
                     out,
-                    "Execution log ({}): {} expected LedareSimulate action(s) matched 1-to-1 ({} cache_hit, {} executed).",
+                    "Execution log ({}): {} expected request path(s) covered by {} matched LedareSimulate spawn(s) ({} cache_hit, {} executed).",
                     log.invocation_id,
                     log.expected_paths,
+                    log.matched_cache_hits + log.matched_executed,
                     log.matched_cache_hits,
                     log.matched_executed
                 );
@@ -3639,7 +3659,7 @@ impl Comparison {
             }
             let _ = writeln!(
                 out,
-                "Execution log ({}): {} expected, {} matched ({} cache_hit, {} executed), {} unexpected, {} missing, {} duplicate, {} target mismatch.",
+                "Execution log ({}): {} expected request path(s), {} matched spawn(s) ({} cache_hit, {} executed), {} unexpected, {} missing, {} duplicate, {} target mismatch.",
                 log.invocation_id,
                 log.expected_paths,
                 log.matched_cache_hits + log.matched_executed,
@@ -4478,7 +4498,10 @@ fn verify_execution_log(
 /// - pools inside `allow_dealt_mismatch` undergo Decided 4 pairing comparison
 ///   and full normalized `Preparation` deterministic-bytes comparison;
 /// - `after`'s bound `ExecutionLog` is verified against the exact derived set
-///   of changed after-side `--request` paths with 1-to-1 multiplicity.
+///   of changed after-side `--request` paths: every expected normalized
+///   request path must be covered, every `LedareSimulate` action must belong
+///   to the solver target and match an expected path, and each spawn digest
+///   may execute at most once.
 pub fn compare_listings(
     before: &PoolListing,
     after: &PoolListing,

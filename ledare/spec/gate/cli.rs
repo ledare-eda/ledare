@@ -72,7 +72,8 @@ Commands:
            --allow-dealt-mismatch=<scope> permits Decided 4 dealt-Monte Carlo
            pairing only for 'spec' (spec_simulations) or 'symmetry'
            (symmetry_simulations), requiring pairing (.binpb) listings and
-           verifying the after listing's bound execution log 1-to-1.
+           verifying the after listing's bound execution log against expected
+           changed request paths and per-spawn execute-once counts.
            Exits 0 on pass, 1 on diff.
 ";
 

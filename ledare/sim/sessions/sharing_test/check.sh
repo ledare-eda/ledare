@@ -29,20 +29,32 @@ bazel test "$@" \
   "$target"
 
 # 2. Negative case: with no shared cache, `--assert-reuse` must fail because
-#    stage 0 and stage 1 execute separately and get distinct nonces. Running
-#    this with no cache also guarantees step 3 executes fresh spawns against
-#    its empty disk cache instead of hitting a pre-existing local action cache.
-if bazel test "$@" \
+#    stage 0 and stage 1 execute separately and get distinct nonces. Require
+#    both Bazel's test-failure exit status (3) and the reuse assertion text so
+#    analysis/build/CLI errors cannot pass this leg. Running this with no cache
+#    also guarantees step 3 executes fresh spawns against its empty disk cache
+#    instead of hitting a pre-existing local action cache.
+no_cache_log="$tmp/no_cache.log"
+status=0
+bazel test "$@" \
   --experimental_output_paths=strip \
   --remote_cache= \
   --disk_cache= \
   --nocache_test_results \
+  --test_output=errors \
   --test_arg=--assert-reuse \
-  "$target" >/dev/null 2>&1; then
-  echo "FAIL: --assert-reuse passed without a shared cache" >&2
+  "$target" >"$no_cache_log" 2>&1 || status=$?
+if [ "$status" -ne 3 ]; then
+  cat "$no_cache_log" >&2
+  echo "FAIL: expected bazel test exit status 3 without a shared cache, got $status" >&2
   exit 1
 fi
-echo "ok   --assert-reuse failed without a shared cache"
+if ! grep -qF "sessions of x were not reused" "$no_cache_log"; then
+  cat "$no_cache_log" >&2
+  echo "FAIL: no-cache run did not emit 'sessions of x were not reused'" >&2
+  exit 1
+fi
+echo "ok   --assert-reuse failed with exit 3 without a shared cache"
 
 # 3. Positive case: with path mapping and a fresh shared disk cache, stage 1
 #    reuses stage 0's cached output for "x" and observes the identical nonce.

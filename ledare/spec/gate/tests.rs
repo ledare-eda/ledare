@@ -4887,7 +4887,14 @@ fn execution_log_execute_once_keys_by_spawn_digest() {
         &allow_dealt(&["spec"]),
     )
     .unwrap();
-    assert!(ok.passed(), "{}", ok.format_report());
+    let ok_report = ok.format_report();
+    assert!(ok.passed(), "{ok_report}");
+    assert!(
+        ok_report.contains("2 expected request path(s) covered by 3 matched")
+            || ok_report.contains("2 expected request path(s), 3 matched spawn(s)"),
+        "{ok_report}"
+    );
+    assert!(!ok_report.contains("1-to-1"), "{ok_report}");
     let log_ver = ok.execution_log.as_ref().unwrap();
     assert_eq!(log_ver.expected_paths, 2);
     assert_eq!(log_ver.matched_executed, 3);
@@ -5078,7 +5085,7 @@ fn execution_log_execute_once_keys_by_spawn_digest() {
     )
     .unwrap();
     let after_unmapped_dup = PoolListing {
-        pools: vec![pool_a],
+        pools: vec![pool_a.clone()],
         invocation_id: "inv-unmapped-dup".to_string(),
         execution_log: MessageField::some(parsed_unmapped_dup),
         ..Default::default()
@@ -5093,6 +5100,101 @@ fn execution_log_execute_once_keys_by_spawn_digest() {
     assert!(!cmp_unmapped_dup.passed());
     assert_eq!(
         cmp_unmapped_dup
+            .execution_log
+            .as_ref()
+            .unwrap()
+            .duplicate_paths,
+        vec![p1.clone()]
+    );
+
+    // 5. Regression: two path-mapped, digest-less entries with identical
+    //    commandArgs (including mapped `--output`), env and inputs, whose
+    //    `listedOutputs` carry different unmapped configuration prefixes,
+    //    must derive the same execution key and fail as a duplicate.
+    let out1 = format!("ledare/sim/sessions/solve/mismatch_results/{d_a1}.binpb");
+    let out2 = format!("ledare/sim/sessions/solve/mismatch_results/{d_a2}.binpb");
+    let log_mapped_listed_outputs = dir.path().join("exec_mapped_listed_outputs.json");
+    fs::write(
+        &log_mapped_listed_outputs,
+        format!(
+            r#"{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/cfg/bin/{p1}",
+    "--output=bazel-out/cfg/bin/{out1}",
+    "--model-root=bazel-out/cfg/bin/ledare/pdk/sky130A_mismatch_models"
+  ],
+  "environmentVariables": [{{"name": "LEDARE_WORKERS", "value": "1"}}],
+  "inputs": [{{"path": "bazel-out/cfg/bin/{p1}", "digest": {{"hash": "{d_a1}", "sizeBytes": "10", "hashFunctionName": "SHA-256"}}}}],
+  "listedOutputs": ["bazel-out/k8-fastbuild-ST-aaa/bin/{out1}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/cfg/bin/{p1}",
+    "--output=bazel-out/cfg/bin/{out1}",
+    "--model-root=bazel-out/cfg/bin/ledare/pdk/sky130A_mismatch_models"
+  ],
+  "environmentVariables": [{{"name": "LEDARE_WORKERS", "value": "1"}}],
+  "inputs": [{{"path": "bazel-out/cfg/bin/{p1}", "digest": {{"hash": "{d_a1}", "sizeBytes": "10", "hashFunctionName": "SHA-256"}}}}],
+  "listedOutputs": ["bazel-out/k8-fastbuild-ST-bbb/bin/{out1}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}
+{{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/cfg/bin/{p2}",
+    "--output=bazel-out/cfg/bin/{out2}",
+    "--model-root=bazel-out/cfg/bin/ledare/pdk/sky130A_mismatch_models"
+  ],
+  "environmentVariables": [{{"name": "LEDARE_WORKERS", "value": "1"}}],
+  "inputs": [{{"path": "bazel-out/cfg/bin/{p2}", "digest": {{"hash": "{d_a2}", "sizeBytes": "10", "hashFunctionName": "SHA-256"}}}}],
+  "listedOutputs": ["bazel-out/k8-fastbuild-ST-aaa/bin/{out2}"],
+  "targetLabel": "{solver}",
+  "cacheHit": false
+}}"#
+        ),
+    )
+    .unwrap();
+    let parsed_mapped_dup = parse_execution_log(
+        &log_mapped_listed_outputs,
+        "inv-mapped-listed-outputs",
+        &strings(&["//blocks/ota:ota_simulations"]),
+    )
+    .unwrap();
+    let p1_digests: Vec<&str> = parsed_mapped_dup
+        .simulate_actions
+        .iter()
+        .filter(|a| a.request_path == p1)
+        .map(|a| a.spawn_digest.as_str())
+        .collect();
+    assert_eq!(p1_digests.len(), 2);
+    assert_eq!(
+        p1_digests[0], p1_digests[1],
+        "mapped digest-less spawns differing only in listedOutputs must share one execution key"
+    );
+    let after_mapped_dup = PoolListing {
+        pools: vec![pool_a],
+        invocation_id: "inv-mapped-listed-outputs".to_string(),
+        execution_log: MessageField::some(parsed_mapped_dup),
+        ..Default::default()
+    };
+    let cmp_mapped_dup = compare_listings(
+        &before,
+        &after_mapped_dup,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_mapped_dup.passed());
+    assert_eq!(
+        cmp_mapped_dup
             .execution_log
             .as_ref()
             .unwrap()

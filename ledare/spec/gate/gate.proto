@@ -55,8 +55,9 @@ message SimulateAction {
   bool cache_hit = 3;
   // Spawn action digest identifying the exact action key for the execute-once
   // check: Bazel's `SpawnExec.digest.hash` when logged, or a SHA-256 derived
-  // from the spawn's raw arguments, environment, inputs and listed outputs
-  // when Bazel omits `digest` (e.g. a local build with no disk/remote cache).
+  // from the spawn's arguments (including mapped `--output`), environment and
+  // inputs when Bazel omits `digest` (e.g. a local build with no disk/remote
+  // cache).
   string spawn_digest = 4;
 }
 
