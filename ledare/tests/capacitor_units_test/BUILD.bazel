@@ -245,9 +245,8 @@ py_test(
 )
 
 # Capacitor unit pairs fixtures (docs/proposals/capacitor_pairs.md, step 2):
-# mirrored rows of capacitor units (`|`) and two rows of capacitor units paired
-# by `place_rows(..., images = ...)`, drawn through DRC, LVS and matching on
-# both PDKs.
+# mirrored rows of capacitor units (`|`), drawn through DRC, LVS and matching
+# on both PDKs.
 ledare_exceptions(
     name = "pair_units_shared_exceptions",
     src = "pair_units_exceptions.txtpb",
@@ -255,9 +254,6 @@ ledare_exceptions(
         ":pair_single",
         ":pair_double",
         ":pair_centroid",
-        ":pair_imaged_single",
-        ":pair_imaged",
-        ":pair_half_turn",
     ],
 )
 
@@ -316,67 +312,7 @@ fixture_block(
     deps = [":units_py_pb2"],
 )
 
-fixture_block(
-    name = "pair_imaged_single",
-    exceptions = ":pair_units_shared_exceptions",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
-    layout = "pair_units.stk.star",
-    layout_golden = "pair_imaged_single_layout_golden.txtpb",
-    parameters = {pdk: {
-        "images": "mirror_y",
-        "lower": "C2",
-        "lower_legs": "down",
-        "unit_length": {"um": 5},
-        "unit_width": {"um": 5},
-        "upper": "C1",
-        "upper_legs": "up",
-    } for pdk in _PAIR_PDKS},
-    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
-    schematic = "pair_units.schi.star",
-    deps = [":units_py_pb2"],
-)
-
-fixture_block(
-    name = "pair_imaged",
-    exceptions = ":pair_units_shared_exceptions",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
-    layout = "pair_units.stk.star",
-    layout_golden = "pair_imaged_layout_golden.txtpb",
-    parameters = {pdk: {
-        "images": "mirror_y",
-        "lower": "C2 C1",
-        "lower_legs": "down",
-        "unit_length": {"um": 5},
-        "unit_width": {"um": 5},
-        "upper": "C1 C2",
-        "upper_legs": "up",
-    } for pdk in _PAIR_PDKS},
-    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
-    schematic = "pair_units.schi.star",
-    deps = [":units_py_pb2"],
-)
-
-fixture_block(
-    name = "pair_half_turn",
-    exceptions = ":pair_units_shared_exceptions",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
-    layout = "pair_units.stk.star",
-    layout_golden = "pair_half_turn_layout_golden.txtpb",
-    parameters = {pdk: {
-        "images": "half_turn",
-        "lower": "C1 C2",
-        "lower_legs": "down",
-        "unit_length": {"um": 5},
-        "unit_width": {"um": 5},
-        "upper": "C1 C2",
-        "upper_legs": "up",
-    } for pdk in _PAIR_PDKS},
-    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
-    schematic = "pair_units.schi.star",
-    deps = [":units_py_pb2"],
-)
-
-# Script-level refusals for mirrored rows of units and `images` on both PDKs.
+# Script-level refusals for mirrored rows of units on both PDKs.
 # Small: each case stops at declaration or placement.
 py_test(
     name = "pair_refusals_test",
@@ -429,6 +365,143 @@ py_test(
     data = [
         ":%s_%s%s" % (fixture, pdk, suffix)
         for fixture in ("pair_single", "pair_double", "pair_centroid")
+        for pdk in _PAIR_PDKS
+        for suffix in ("_schematic_circuit.binpb", "_symmetry_report")
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Two rows of capacitor units paired by `place_rows(..., images = ...)` in
+# their own script (`imaged_units.stk.star`), drawn through DRC, LVS, matching
+# and symmetry on both PDKs.
+ledare_exceptions(
+    name = "imaged_units_shared_exceptions",
+    src = "imaged_units_exceptions.txtpb",
+    targets = [
+        ":pair_imaged_single",
+        ":pair_imaged",
+        ":pair_half_turn",
+    ],
+)
+
+fixture_block(
+    name = "pair_imaged_single",
+    exceptions = ":imaged_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "imaged_units.stk.star",
+    layout_golden = "pair_imaged_single_layout_golden.txtpb",
+    parameters = {pdk: {
+        "images": "mirror_y",
+        "lower": "C2",
+        "lower_legs": "down",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1",
+        "upper_legs": "up",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "pair_imaged",
+    exceptions = ":imaged_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "imaged_units.stk.star",
+    layout_golden = "pair_imaged_layout_golden.txtpb",
+    parameters = {pdk: {
+        "images": "mirror_y",
+        "lower": "C2 C1",
+        "lower_legs": "down",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 C2",
+        "upper_legs": "up",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "pair_half_turn",
+    exceptions = ":imaged_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "imaged_units.stk.star",
+    layout_golden = "pair_half_turn_layout_golden.txtpb",
+    parameters = {pdk: {
+        "images": "half_turn",
+        "lower": "C1 C2",
+        "lower_legs": "down",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 C2",
+        "upper_legs": "up",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+# Script-level refusals for top-to-bottom `images` on both PDKs.
+# Small: each case stops at declaration or placement.
+py_test(
+    name = "imaged_refusals_test",
+    size = "small",
+    srcs = ["imaged_refusals_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--descriptors=$(rlocationpath :pair_imaged_single_parameters_descriptors)",
+        "--script=$(rlocationpath imaged_units.stk.star)",
+    ],
+    data = [
+        "imaged_units.stk.star",
+        ":pair_imaged_single_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":pair_imaged_single_description",
+        ":units_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:errors",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Checks that pair_imaged_single, pair_imaged and pair_half_turn declare
+# parasitic_symmetry() and pass symmetry with non-zero comparisons of bn/bp on
+# both PDKs (imaged_symmetry_test.py). Small: reads built outputs.
+py_test(
+    name = "imaged_symmetry_test",
+    size = "small",
+    srcs = ["imaged_symmetry_test.py"],
+    args = [
+        "--%s=%s_%s|$(rlocationpath :%s_%s%s)" % (flag, fixture, pdk, fixture, pdk, suffix)
+        for fixture in ("pair_imaged_single", "pair_imaged", "pair_half_turn")
+        for pdk in _PAIR_PDKS
+        for flag, suffix in (
+            ("circuit", "_schematic_circuit.binpb"),
+            ("symmetry", "_symmetry_report"),
+        )
+    ],
+    data = [
+        ":%s_%s%s" % (fixture, pdk, suffix)
+        for fixture in ("pair_imaged_single", "pair_imaged", "pair_half_turn")
         for pdk in _PAIR_PDKS
         for suffix in ("_schematic_circuit.binpb", "_symmetry_report")
     ],

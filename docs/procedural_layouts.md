@@ -232,31 +232,33 @@ middle band of an odd number). `images` on `place_rows` of frames (each frame
 states its own), `"mirror_x"` (a row of capacitor units uses `|` for a vertical
 axis), unknown or non-capacitor rows, duplicate or conflicting pairs, and
 pairing two different capacitor rows inside a subcell are refused at the call.
-`images` speaks only to the rows' placement and pairs check, and says nothing
-about wires or cell fill: a script still states wire symmetry with `image` and
-`correspondence`, and top-to-bottom fill with `top_to_bottom()`. The host writes
-declarations.proto's frames, each named, with the frames' `gaps` and `align`,
-each stated gap with its source, the script's file and the line of its word's
-call, as Stick's front end writes a diagram's, and each frame's name and place,
-so that a report of the lowering places a frame's offset, `$frame.<name>`, at
-its `frame`'s call and the calls of the script's functions that made it
-(`drawing/frames_conflict.stk.star`); a diagram's index of its frames' tracks
-and columns is its own, as a script has none. A row's name is the rows' own
-across the frames, a frame's the frames' own, so a frame may be named as one of
-its rows, as a diagram's front end names a frame without a label by its top
-labelled band. One frame, rows and frames in one list, a row in two frames or in
-a frame and the list, `align` left out of frames or given of rows, a frame that
-no `place_rows` takes, and `top_to_bottom` of frames, which a diagram's
-`mirror_y` states of one frame alone, are refused, at their calls or once the
-script has run; a frame's name and its rows the rows' crate checks, as Python's
-`frame` does. **A matched group's centroids** are held as Stick's expansion
-holds a diagram's, by the one check that both make, once the script has run: a
-group that asks for a common centroid or equal second moments, whose members
-stand on the two sides of a gap that the lowering derives, between rows or
-between frames, in unequal shares, is refused at its first member's row, as the
-gap could move their centroids apart, but where the gaps that `alike` holds
-equal move them back together (Holds). The host's fixture `frames.stk.star`
-places two:
+Each pair is held as two rows that are images of each other as drawn, about
+their own midline: the keyword places no row, holds no gap equal, and states
+nothing of a frame-wide axis, wires, or cell fill. Where rows either side of a
+rail must stand at equal distances the script states `alike`, its wires'
+symmetry with `image` or `correspondence`, and top-to-bottom fill with
+`top_to_bottom()`. The host writes declarations.proto's frames, each named, with
+the frames' `gaps` and `align`, each stated gap with its source, the script's
+file and the line of its word's call, as Stick's front end writes a diagram's,
+and each frame's name and place, so that a report of the lowering places a
+frame's offset, `$frame.<name>`, at its `frame`'s call and the calls of the
+script's functions that made it (`drawing/frames_conflict.stk.star`); a
+diagram's index of its frames' tracks and columns is its own, as a script has
+none. A row's name is the rows' own across the frames, a frame's the frames'
+own, so a frame may be named as one of its rows, as a diagram's front end names
+a frame without a label by its top labelled band. One frame, rows and frames in
+one list, a row in two frames or in a frame and the list, `align` left out of
+frames or given of rows, a frame that no `place_rows` takes, and `top_to_bottom`
+of frames, which a diagram's `mirror_y` states of one frame alone, are refused,
+at their calls or once the script has run; a frame's name and its rows the rows'
+crate checks, as Python's `frame` does. **A matched group's centroids** are held
+as Stick's expansion holds a diagram's, by the one check that both make, once
+the script has run: a group that asks for a common centroid or equal second
+moments, whose members stand on the two sides of a gap that the lowering
+derives, between rows or between frames, in unequal shares, is refused at its
+first member's row, as the gap could move their centroids apart, but where the
+gaps that `alike` holds equal move them back together (Holds). The host's
+fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])

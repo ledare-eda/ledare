@@ -87,14 +87,16 @@ evidence-based plates check and axis handling, `procedural/rows.rs`, `plan.rs`,
 top-to-bottom row images with `images = [...]` on `frame` or single-frame
 `place_rows` (`procedural/frames.rs`, `rows.rs`, `recorder.rs`, `describe.rs`),
 refusing two different capacitor rows paired inside a subcell as Stick does. Six
-drawn fixtures (`pair_single`, `pair_double`, `pair_centroid`,
-`pair_imaged_single`, `pair_imaged`, `pair_half_turn`) and a script-level
-refusal test (`pair_refusals_test`) in `ledare/tests/capacitor_units_test` pass
-DRC, LVS, matching (including common centroid on `pair_centroid` and
-`pair_imaged`), symmetry, and layout goldens on both PDKs; all existing layouts
-remain byte-identical. Open questions 1 and 2 were decided following the
-proposal's leanings (for the user to confirm). Differences from the initial
-sketch:
+drawn fixtures across two scripts (`pair_units.stk.star`: `pair_single`,
+`pair_double`, `pair_centroid`; `imaged_units.stk.star`: `pair_imaged_single`,
+`pair_imaged`, `pair_half_turn`), `pair_symmetry_test`, `imaged_symmetry_test`,
+`pair_refusals_test`, and `imaged_refusals_test` in
+`ledare/tests/capacitor_units_test` pass DRC, LVS, matching (including common
+centroid on `pair_centroid` and `pair_imaged`), symmetry (3, 6, 18, 3, 6, and 6
+comparisons respectively with 0 mismatches on both PDKs, no waivers), and layout
+goldens on both PDKs; all existing layouts remain byte-identical. Open questions
+1 and 2 were decided following the proposal's leanings (for the user to
+confirm). Differences from the initial sketch:
 
 - `images` on `frame` and single-frame `place_rows` takes 2-tuples `(a, b)` for
   `"mirror_y"` or 3-tuples `(a, b, kind)` for `"mirror_y"` / `"half_turn"`, and
@@ -593,7 +595,8 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | [routing.md](../internal/decisions/routing.md#native-rows-and-frames), "A row of a capacitor is drawn as `passives.capacitor` draws one, ..." | Stands, "several capacitors in a row" rejected as before. Adds that two rows of the same side are images top to bottom in their netted shapes | 1b |
 | [routing.md](../internal/decisions/routing.md#stick-diagrams), "Everything in a stick diagram is written out, ...; a symmetry is a statement, ..." | Adds that a top-to-bottom statement's pairs of capacitor rows reach the rows' placement, which holds them | 1b |
 | [layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | Stands; a diagram's statement names passive rows as a script's does | 1a |
-| [routing.md](../internal/decisions/routing.md#procedural-layouts), "A row of capacitor units is a script's word, `capacitor_units`, which no diagram writes yet; ..." | Stands. Adds the script's statement for row images | 2 |
+| [routing.md](../internal/decisions/routing.md#procedural-layouts), "A row of capacitor units is a script's word, `capacitor_units`, which no diagram writes yet; ..." | Stands; records the mirrored-row (\` | `) and `images\` fixtures |
+| [routing.md](../internal/decisions/routing.md#procedural-layouts), "A procedural layout states that two capacitor rows are each other's images with `images` on `frame` or single-frame `place_rows`, ..." | New entry: `images` keyword syntax, validation, subcell guard, and per-pair midline scope (leaving row placement, `alike`, wire symmetry and `top_to_bottom()` to the script) | 2 |
 
 ## Risks
 
