@@ -133,7 +133,7 @@ class LayoutFalseRecordTest(unittest.TestCase):
             return
         self.assertEqual([error.test for error in swept.errors], [_AREA])
         self.assertIn(
-            "has no layout generator, so its spec can't measure its layout",
+            "has no layout cells, so its spec can't measure its layout",
             swept.errors[0].message,
         )
         self.assertNotIn(_AREA, [found.test for found in swept.measurements])

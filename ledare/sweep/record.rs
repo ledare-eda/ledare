@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use buffa::{DecodeOptions, Message};
-use buffa_descriptor::generated::descriptor::{DescriptorProto, FileDescriptorSet};
 use buffa_descriptor::{DescriptorPool, DynamicMessage};
 use cell_library::BodyRead;
 use exceptions_rust_proto::ledare::TakenEstimates;
@@ -58,41 +57,14 @@ pub fn parsed<M: Message + Default>(name: &str, text: &str, what: &str) -> Resul
     decoded(&bytes, what)
 }
 
-/// The pool by which the record is written in the text format: sweep.proto's
-/// descriptors with each map's entry an ordinary message, so that a map is
-/// a repeated field of its entries, which `reports::text_format` writes as
-/// Python writes a map's, each entry's key and value where they aren't their
-/// defaults, in the order of the wire's entries, which the record's
-/// `BTreeMap`s write in their keys' order, as Python sorts a map's keys of
-/// strs. `reports::text_format` finds a map's entry type of its message
-/// only where the message is its file's first (`entry_type`, whose search
-/// advances its iterator of the name's parts for each message that it
-/// passes), which no map of the record's is: a fix there rebuilds the
-/// runner, whose crate it is, and so every spec pool's actions, which this
-/// change keeps as they are.
-static TEXT_POOL: LazyLock<Arc<DescriptorPool>> = LazyLock::new(|| {
-    fn plain(message: &mut DescriptorProto) {
-        if let Some(options) = message.options.as_option_mut() {
-            options.map_entry = None;
-        }
-        message.nested_type.iter_mut().for_each(plain);
-    }
-    let mut set = FileDescriptorSet::decode_from_slice(DESCRIPTORS)
-        .expect("sweep.proto's descriptors decode");
-    for file in &mut set.file {
-        file.message_type.iter_mut().for_each(plain);
-    }
-    Arc::new(DescriptorPool::new(set).expect("sweep.proto's descriptors, their maps plain, link"))
-});
-
 /// `message`, a `name`, in the text format, as Python's protobuf writes
 /// it (`text_format.MessageToString`).
 pub fn text<M: Message>(name: &str, message: &M) -> String {
-    let index = TEXT_POOL
+    let index = POOL
         .message_index(name)
         .unwrap_or_else(|| panic!("sweep.proto's descriptors hold {name}"));
     let dynamic = DynamicMessage::decode_with_options(
-        Arc::clone(&TEXT_POOL),
+        Arc::clone(&POOL),
         index,
         &message.encode_to_vec(),
         &DecodeOptions::new().with_element_memory_limit(usize::MAX),

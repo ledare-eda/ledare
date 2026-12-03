@@ -56,3 +56,17 @@ message Proto3 {
   map<uint64, string> uint_strings = 35;
   repeated int64 int64s = 36;
 }
+
+// A message that isn't its file's first, with a map field and a nested
+// message with one, so that `entry_type` finds map entries past the first
+// message in a file.
+message LaterProto3 {
+  message First {}
+
+  message Nested {
+    map<string, int32> string_ints = 1;
+  }
+
+  map<string, string> string_strings = 1;
+  Nested nested = 2;
+}

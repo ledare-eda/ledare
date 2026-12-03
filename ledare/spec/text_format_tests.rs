@@ -559,6 +559,57 @@ fn a_maps_entries_are_in_the_order_of_their_keys() {
 }
 
 #[test]
+fn a_map_in_a_message_that_is_not_first_in_its_file_finds_its_entry_type() {
+    let nested = with(
+        empty("LaterProto3.Nested"),
+        "string_ints",
+        map(vec![
+            (MapKey::String("b".to_owned()), Value::I32(2)),
+            (MapKey::String(String::new()), Value::I32(0)),
+            (MapKey::String("a".to_owned()), Value::I32(1)),
+        ]),
+    );
+    let message = with(
+        empty("LaterProto3"),
+        "string_strings",
+        map(vec![
+            (
+                MapKey::String("z".to_owned()),
+                Value::String("last".to_owned()),
+            ),
+            (MapKey::String(String::new()), Value::String(String::new())),
+            (
+                MapKey::String("a".to_owned()),
+                Value::String("first".to_owned()),
+            ),
+        ]),
+    );
+    let message = with(message, "nested", Value::Message(nested));
+    assert_eq!(
+        text(&message),
+        "string_strings {\n}\nstring_strings {\n  key: \"a\"\n  value: \"first\"\n}\n\
+         string_strings {\n  key: \"z\"\n  value: \"last\"\n}\n\
+         nested {\n  string_ints {\n  }\n  string_ints {\n    key: \"a\"\n    value: 1\n  }\n\
+         \x20 string_ints {\n    key: \"b\"\n    value: 2\n  }\n}\n"
+    );
+    // An edition's non-first message still finds its entry message's explicit
+    // presence, keeping default keys and values.
+    let edition = with(
+        empty("LaterEdition"),
+        "string_ints",
+        map(vec![
+            (MapKey::String("k".to_owned()), Value::I32(7)),
+            (MapKey::String(String::new()), Value::I32(0)),
+        ]),
+    );
+    assert_eq!(
+        text(&edition),
+        "string_ints {\n  key: \"\"\n  value: 0\n}\n\
+         string_ints {\n  key: \"k\"\n  value: 7\n}\n"
+    );
+}
+
+#[test]
 fn a_group_like_field_is_named_by_its_type_and_an_extension_in_brackets() {
     let group = |x: i32| with(empty("Edition.Group"), "x", Value::I32(x));
     let message = with(empty("Edition"), "group", Value::Message(group(1)));

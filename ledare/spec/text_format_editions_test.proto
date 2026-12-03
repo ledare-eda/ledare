@@ -56,3 +56,9 @@ extend Edition {
   int32 extra = 100;
   string extra_string = 101;
 }
+
+// A message that isn't its file's first, with a map field whose entry
+// fields have explicit presence.
+message LaterEdition {
+  map<string, int32> string_ints = 1;
+}
