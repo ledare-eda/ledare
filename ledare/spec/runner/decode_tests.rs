@@ -658,6 +658,34 @@ fn a_private_copy_that_cant_be_unlinked_is_given_to_no_map() {
     assert_eq!(std::fs::read(&named).expect("the named copy"), b"");
     std::fs::remove_file(&named).expect("removed");
     std::fs::remove_dir(named.parent().expect("its directory")).expect("removed");
+
+    // The copy unlinked, but its directory not removed, as the test puts a
+    // file in it: it fails, in words that say so, having read nothing of the
+    // plot, which a handle that shares the source's offset shows.
+    let opened = std::fs::File::open(&source).expect("opened");
+    let mut offset = opened.try_clone().expect("cloned");
+    let kept = std::cell::RefCell::new(None);
+    let refused = crate::results::private_copy(opened, |path| {
+        std::fs::remove_file(path)?;
+        let other = path.with_file_name("other");
+        std::fs::write(&other, b"")?;
+        *kept.borrow_mut() = Some(other);
+        Ok(())
+    })
+    .expect_err("a copy whose directory is still there");
+    let other = kept.into_inner().expect("the file put in its directory");
+    let directory_of = other.parent().expect("its directory");
+    assert!(
+        refused.starts_with(&format!("{}: ", directory_of.display()))
+            && refused.ends_with(
+                "; a private copy of a plot whose directory can't be removed isn't mapped"
+            ),
+        "{refused}"
+    );
+    assert_eq!(offset.stream_position().expect("the offset"), 0);
+    std::fs::remove_file(&other).expect("removed");
+    std::fs::remove_dir(directory_of).expect("removed");
+
     let mut copy =
         crate::results::private_copy(std::fs::File::open(&source).expect("opened"), |path| {
             std::fs::remove_file(path)

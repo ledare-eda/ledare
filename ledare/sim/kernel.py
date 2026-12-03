@@ -9,9 +9,12 @@ action runs alone (ledare/spec/simulation.bzl), so whatever it holds is
 in every solver action's key: kernel_closure_test pins that. `execute` runs
 the same binary, so that what its in-process callers simulate, a block's
 bench test or characterization script (through data_run) and Ledare's
-tests, is the pool's to the byte; a sweep's variant simulates through its
-pool. The action gives it no deadline; `execute`'s is for in-process
-callers.
+tests, is the pool's to the byte where the request is the same: where the
+merge tool made one session of several requests, it prefixed the members'
+outputs, and so the request differs, and with it the digest in the session's
+protobuf, from that of a member simulated alone. A sweep's variant
+simulates through its pool. The action gives it no deadline; `execute`'s is
+for in-process callers.
 
 A session's result is a directory: its protobuf, `session.binpb`
 (`SESSION`), of the request's digest and its text outputs, and each plot's

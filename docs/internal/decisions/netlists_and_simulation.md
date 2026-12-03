@@ -1067,12 +1067,18 @@ needs no promise, and each plot of a private copy of its file, made as the plot
 is reached, as `waveforms_dump` makes one: a file of mode 0600 in a directory of
 mode 0700, the file unlinked and the directory removed before the plot is copied
 into it, and refused, with words that say so, where either removal fails, so
-that no other process can name what it maps; so it refuses what `read` refuses,
-in the same order and words. A Python function can't be `unsafe`, so the
-bindings that take a session's or a pool's directories (`_decode`, `_runner`)
-are private to the framework: `_decode` reads of copies but where decode.py says
-that the directory is one that the framework made and keeps (its `_Owned`), and
-the function that the framework offers its callers, decode.py's
+that no other process can name what it maps. That rests on an assumption, which
+it states: the copy's mode excludes other users' processes, and a process of the
+same user that opened the copy while it was empty, before the unlink, could
+still write through what it opened, which no file's permissions prevent; the
+framework trusts the processes of its own user. It refuses what `read` refuses,
+in the same order and words, and, besides, fails as the machine's where it can't
+make a plot's private copy, as where the system's temporary directory can't be
+written, of a plot that `read` would read. A Python function can't be `unsafe`,
+so the bindings that take a session's or a pool's directories (`_decode`,
+`_runner`) are private to the framework: `_decode` reads of copies but where
+decode.py says that the directory is one that the framework made and keeps (its
+`_Owned`), and the function that the framework offers its callers, decode.py's
 `simulation_result`, says so of an `_Owned` directory alone. Their oracle is the
 tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from its
 offset and assigns a complex value's parts as the file holds them:
@@ -1311,10 +1317,16 @@ own, and which, once made and before anything is written into it, it checks by
 identity (device and inode) not to be the session's directory, which it is where
 a filesystem folds case and the session's directory is named `.<pid>-0.WRITING`:
 one that is it removes, as the empty directory that it made, failing as the
-machine's (exit 4) where it can't, and takes the next number, and after four
-tries it fails as the machine's (exit 4). Once every file is written it renames
-that directory to the session's, by the one rename that is atomic: onto a
-session's directory that is absent or an empty directory, as Bazel makes the
+machine's (exit 4) where it can't, and takes the next number. A name that is
+taken it passes over too, taking the next number, and leaves what holds it as it
+is: where path mapping is off, a stopped run's directory, which the removal of
+stale results spares, stays, and the system may give its process's number to a
+later kernel, which would otherwise fail a valid build; the kernel never removes
+nor writes into a directory that it didn't make. After four tries it fails as
+the machine's (exit 4), in words that say whether every name was taken, every
+one the session's directory, or some of each. Once every file is written it
+renames that directory to the session's, by the one rename that is atomic: onto
+a session's directory that is absent or an empty directory, as Bazel makes the
 parent of an action's outputs. A session's directory that is anything else, a
 directory with entries or a file, it refuses as its caller's mistake before
 ngspice runs (exit 2, a `ValueError` of `kernel.execute`), and touches nothing;

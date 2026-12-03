@@ -1609,6 +1609,102 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
     fs::remove_dir_all(&directory).unwrap();
 }
 
+#[test]
+fn a_name_that_is_taken_is_passed_over_and_its_directory_left_as_it_is() {
+    // A directory of the name that the kernel tries first, as a stopped run
+    // of a process of the same number leaves where the removal of stale
+    // results spares it: the kernel writes in the next, publishes the session
+    // whole, and leaves the other as it was. Where every name is taken, or
+    // taken or the session's directory, it fails as the machine's (exit 4),
+    // saying so, and leaves nothing of its own.
+    let directory = scratch("kernel-taken-name");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let process = std::process::id();
+    let made = |n: u64| directory.join(format!(".{process}-{n}.writing"));
+    let leave = |n: u64| {
+        fs::create_dir(made(n)).unwrap();
+        fs::write(made(n).join("0_0.arrow"), b"another run's").unwrap();
+    };
+    let left = |n: u64| -> Vec<(String, Vec<u8>)> {
+        listed(&made(n))
+            .into_iter()
+            .map(|name| {
+                let data = fs::read(made(n).join(&name)).unwrap();
+                (name, data)
+            })
+            .collect()
+    };
+    let untouched = vec![("0_0.arrow".to_string(), b"another run's".to_vec())];
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+
+    leave(0);
+    let mut numbers = 0..;
+    let session = Session::numbered(&target, || numbers.next().unwrap(), one_directory).unwrap();
+    assert_eq!(session.written, made(1));
+    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    published(session, &result).unwrap();
+    opened(&files, |path| File::open(path)).unwrap();
+    assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(left(0), untouched);
+    assert!(!made(1).exists());
+
+    // Every name taken.
+    fs::remove_dir_all(&target).unwrap();
+    for n in 1..4 {
+        leave(n);
+    }
+    let before = beside();
+    let mut numbers = 0..;
+    let found = Session::numbered(&target, || numbers.next().unwrap(), one_directory).err();
+    let tried = (0..4)
+        .map(|n| made(n).display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert_eq!(
+        found,
+        Some(Error::Io(format!(
+            "{}: every name that the kernel tried for the directory that it writes the session \
+             in was taken: {tried}",
+            target.display()
+        )))
+    );
+    assert!(!target.exists());
+    assert_eq!(beside(), before);
+    for n in 0..4 {
+        assert_eq!(left(n), untouched);
+    }
+
+    // The first taken, and each of the others that it makes the session's
+    // directory, as the test's check of identity says.
+    for n in 1..4 {
+        fs::remove_dir_all(made(n)).unwrap();
+    }
+    let mut numbers = 0..;
+    let found = Session::numbered(&target, || numbers.next().unwrap(), |_, _| Ok(true)).err();
+    assert_eq!(
+        found,
+        Some(Error::Io(format!(
+            "{}: no name that the kernel tried for the directory that it writes the session in \
+             was free: {} were taken, and the others were the session's directory on this \
+             filesystem",
+            target.display(),
+            made(0).display()
+        )))
+    );
+    assert_eq!(beside(), [format!(".{process}-0.writing")]);
+    assert_eq!(left(0), untouched);
+    fs::remove_dir_all(&directory).unwrap();
+}
+
 /// A raw plot of `name`, of one real vector `v(out)` of one point, `value`.
 fn plot_of(name: &str, value: f64) -> Vec<u8> {
     let mut raw = format!(

@@ -57,7 +57,10 @@ fn folded(name: &OsStr) -> Vec<u8> {
 /// Whether `name` has the form of the name of the directory that the
 /// kernel writes a session in, beside the session's, before it renames it
 /// to the session's (ledare/sim/solver, `Session::numbered`):
-/// `.<pid>-<n>.writing`, both numbers decimal. The one statement of the
+/// `.<pid>-<n>.writing`, a dot, the process's number, a hyphen, a count,
+/// `.writing`, both numbers decimal without a leading zero, as the kernel
+/// writes them, so that it spares no name that the kernel can't write. The
+/// one statement of the
 /// form: `kernel_staging_test` runs the kernel and holds the name that it
 /// takes to it, as the kernel's own tests hold its numbering.
 ///
@@ -68,7 +71,13 @@ fn folded(name: &OsStr) -> Vec<u8> {
 /// until the output tree is cleaned, which no reader takes for a session
 /// (stale_results.bzl says why).
 pub fn is_staging(name: &OsStr) -> bool {
-    let number = |digits: &[u8]| !digits.is_empty() && digits.iter().all(u8::is_ascii_digit);
+    // A number as the kernel writes one: decimal, without a leading zero
+    // but of zero itself.
+    let number = |digits: &[u8]| {
+        !digits.is_empty()
+            && digits.iter().all(u8::is_ascii_digit)
+            && (digits.len() == 1 || digits[0] != b'0')
+    };
     name.as_bytes()
         .strip_prefix(b".")
         .and_then(|rest| rest.strip_suffix(b".writing"))

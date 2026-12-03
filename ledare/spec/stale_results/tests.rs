@@ -215,10 +215,21 @@ fn spares_the_directory_that_a_kernel_writes_a_session_in() {
 
 #[test]
 fn the_form_of_a_kernels_staging_directorys_name() {
-    for name in [".1-0.writing", ".4242-17.writing", ".0-0.writing"] {
+    for name in [
+        ".1-0.writing",
+        ".4242-17.writing",
+        ".0-0.writing",
+        ".10-0.writing",
+        ".1-10.writing",
+    ] {
         assert!(is_staging(OsStr::new(name)), "{name}");
     }
     for name in [
+        ".0007-00.writing",
+        ".01-0.writing",
+        ".1-00.writing",
+        ".1-01.writing",
+        ".00-1.writing",
         ".writing",
         ".-0.writing",
         ".1-.writing",

@@ -141,13 +141,21 @@ impl SessionFiles {
 
     /// The session's files in `directory`, of whichever request its
     /// protobuf says, as `read` gives them, but each plot read of a private
-    /// copy of its file, which no other process can name and none of
-    /// another user's reach, as `waveforms_dump` reads a file: so that what
-    /// it maps no other writer changes, of a directory that anyone may
-    /// write. Its protobuf, which it reads whole into memory and maps not,
-    /// as `read` does, and each plot's file, which it copies as it opens it,
-    /// it reads in place, in the order that `read` would, so that what it
-    /// refuses, and in what words, is what `read` would.
+    /// copy of its file (`private_copy`), as `waveforms_dump` reads a
+    /// file, so that what it maps no writer of `directory`, a directory that
+    /// anyone may write, changes. That rests on what the copy is: a file
+    /// created with a mode that excludes other users' processes, and
+    /// unlinked before the plot is copied into it. A process of this user
+    /// that opened the copy while it was empty, before the unlink, could
+    /// still write through what it opened, which no file's permissions
+    /// prevent: the framework trusts the processes of its own user. Its
+    /// protobuf, which it reads whole into memory and maps not, as `read`
+    /// does, and each plot's file, which it copies as it opens it, it reads
+    /// in place, in the order that `read` would, so that it refuses what
+    /// `read` refuses, in the same words; and, besides, it fails, as the
+    /// machine's, where it can't make a plot's private copy, as where the
+    /// system's temporary directory can't be written, of a plot that `read`
+    /// would read.
     pub fn copying(directory: &Path) -> Result<SessionFiles, Unread> {
         SessionFiles::loaded(directory, true)
     }
@@ -320,8 +328,11 @@ impl SessionFiles {
         // (`SessionFiles::open`, `SessionFiles::read`), what this returns
         // being read of it; or `file` is a private copy that no other
         // process can name, as it was unlinked, and its directory removed,
-        // before anything was copied into it (`SessionFiles::copying`,
-        // `private_copy`).
+        // before anything was copied into it, and that no other user's
+        // process could open, by its mode (`SessionFiles::copying`,
+        // `private_copy`); a process of this user that opened it while it was
+        // empty could write through that, which the framework, trusting its
+        // own user's processes, doesn't guard against.
         let found = unsafe { Waveforms::open_file(&file) }.map_err(|error| {
             // What the filesystem fails to give apart from what the reader
             // says of the file's contents: a map that the system refuses.
@@ -350,7 +361,9 @@ static COPIES: AtomicU64 = AtomicU64::new(0);
 /// the plot. Where either removal fails, it fails, in words that say so,
 /// and gives nothing to map: a file that still has a name is no private
 /// copy. A process of this user could open it in the moment before the
-/// unlink, when it is empty, which no file's permissions can exclude.
+/// unlink, when it is empty, and write through what it opened after,
+/// which no file's permissions can exclude: the framework trusts the
+/// processes of its own user.
 pub(crate) fn private_copy(
     mut source: std::fs::File,
     unlink: impl Fn(&Path) -> std::io::Result<()>,

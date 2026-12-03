@@ -816,7 +816,7 @@ static NAMED: AtomicU64 = AtomicU64::new(0);
 
 /// The numbers that the kernel tries for the directory that it writes a
 /// session in, each its own name, before it gives up on finding one that
-/// isn't the session's directory ([`Session::numbered`]).
+/// isn't taken and isn't the session's directory ([`Session::numbered`]).
 const NAMES: u64 = 4;
 
 /// Whether `target` resolves to the directory `written`, by identity, their
@@ -880,11 +880,15 @@ impl Session {
     /// `.<pid>-0.writing`. A directory that is `target`'s is removed, as
     /// the empty directory that it is, failing as the machine's where it
     /// can't be, and the next number taken; a name equal to `target`'s own,
-    /// byte for byte, is passed over before it is made. So the directory
-    /// that it writes is never the session's, which then appears whole by
-    /// the rename ([`Session::publish`]) whatever its name and its aliases;
-    /// where none of [`NAMES`] numbers gives one, the session fails as the
-    /// machine's (`Error::Io`, exit 4).
+    /// byte for byte, is passed over before it is made; and so is a name
+    /// that is taken, as by the directory of a stopped run of a process of
+    /// the same number, which the removal of stale results spares, which it
+    /// leaves as it is, as it never removes nor writes into a directory that
+    /// it didn't make. So the directory that it writes is its own and never
+    /// the session's, which then appears whole by the rename
+    /// ([`Session::publish`]) whatever its name and its aliases; where none
+    /// of [`NAMES`] numbers gives one, the session fails as the machine's
+    /// (`Error::Io`, exit 4), in words that say why.
     fn numbered(
         target: &Path,
         mut next: impl FnMut() -> u64,
@@ -892,16 +896,29 @@ impl Session {
     ) -> Result<Session, Error> {
         let process = std::process::id();
         let mut last = PathBuf::new();
+        // The names found taken, whose directories it leaves as they are,
+        // and the number of those that it made and found the session's.
+        let mut taken: Vec<PathBuf> = Vec::new();
+        let mut same = 0;
         for _ in 0..NAMES {
             let name = OsString::from(format!(".{process}-{}.writing", next()));
             last = target.with_file_name(&name);
             if target.file_name() == Some(name.as_os_str()) {
                 continue;
             }
-            fs::DirBuilder::new()
-                .mode(0o755)
-                .create(&last)
-                .map_err(|cause| Error::Io(format!("can't write {}: {cause}", target.display())))?;
+            match fs::DirBuilder::new().mode(0o755).create(&last) {
+                Ok(()) => {}
+                Err(cause) if cause.kind() == io::ErrorKind::AlreadyExists => {
+                    taken.push(last.clone());
+                    continue;
+                }
+                Err(cause) => {
+                    return Err(Error::Io(format!(
+                        "can't write {}: {cause}",
+                        target.display()
+                    )));
+                }
+            }
             // A directory that it doesn't take, empty, it removes as one,
             // where a removal of all that it holds would have to open it,
             // and fails where it can't.
@@ -922,7 +939,10 @@ impl Session {
                         published: false,
                     });
                 }
-                Ok(true) => removed().map_err(Error::Io)?,
+                Ok(true) => {
+                    removed().map_err(Error::Io)?;
+                    same += 1;
+                }
                 Err(cause) => {
                     let told = format!(
                         "can't tell {} from {}, the directory that the kernel writes the session \
@@ -937,12 +957,32 @@ impl Session {
                 }
             }
         }
-        Err(Error::Io(format!(
-            "{} and {}, the session's directory and the one that the kernel writes it in, are one \
-             directory on this filesystem, in each of its {NAMES} tries",
-            target.display(),
-            last.display()
-        )))
+        let tried = taken
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        Err(Error::Io(if taken.is_empty() {
+            format!(
+                "{} and {}, the session's directory and the one that the kernel writes it in, are \
+                 one directory on this filesystem, in each of its {NAMES} tries",
+                target.display(),
+                last.display()
+            )
+        } else if same == 0 {
+            format!(
+                "{}: every name that the kernel tried for the directory that it writes the session \
+                 in was taken: {tried}",
+                target.display()
+            )
+        } else {
+            format!(
+                "{}: no name that the kernel tried for the directory that it writes the session in \
+                 was free: {tried} were taken, and the others were the session's directory on this \
+                 filesystem",
+                target.display()
+            )
+        }))
     }
 
     /// The path at which it writes the file `name` of the session.
