@@ -286,8 +286,11 @@ reason than a failure, as `SKIPPED`, says so where its report didn't build.
   with **every measurement at every condition**, not only the worst, and the
   mismatches of Ledare's choosing that its Monte Carlo tests rest on (`chosen`),
   which the table's legend says in a sentence each. To see why a variant fails,
-  look for its measurements with `passed: false`, or render a point with
-  `@ledare//ledare/spec:datasheet -- --sweep-variant <name> <record>`.
+  look for its measurements with `passed: false`, or render the variant's
+  datasheet from the record:
+  `bazel run @ledare//ledare/spec:datasheet -- --sweep-variant wn1p2um_wp3p0um bazel-bin/scratch/sweeps/inverter/widths_all.txtpb`,
+  with one record for each PDK, each its own sweep's, for a datasheet of
+  several.
 - Each variant's own reports and outputs, which are its targets', under
   `bazel-bin/<package>/<name>_<variant>_<pdk>_*`: the spec reports
   (`_report_0.txtpb`, `_postlayout_report_0.txtpb`), the GDS (`.gds`), the

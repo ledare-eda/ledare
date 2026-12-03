@@ -2743,14 +2743,19 @@ remain visible; each error is listed with its test, its condition, if it has
 one, and its message, as the test's log gives it. Different blocks or variants
 in one column are refused, so that one cannot silently replace another.
 
-For a sizing or routing qualification point from a sweep, render its
-`SweepReport` files with `@ledare//ledare/spec:datasheet`, giving the variant's
-name with `--sweep-variant`:
+For a sizing or routing qualification point from a sweep, render its records
+with `@ledare//ledare/spec:datasheet`, giving the variant's name with
+`--sweep-variant`: one record for each PDK, each its own sweep's
+`<name>_all.txtpb` (see [Sweeps](sweeps.md#results)), here of the sweeps
+`qualification_sky130A` and `qualification_gf180mcuD` in
+`scratch/sweeps/mirror`:
 
 ```sh
+bazel build //scratch/sweeps/mirror:qualification_sky130A_all \
+    //scratch/sweeps/mirror:qualification_gf180mcuD_all
 bazel run @ledare//ledare/spec:datasheet -- \
     --sweep-variant base --output scratch/mirror_qualification.md \
-    scratch/mirror_qualification/{sky130A,gf180mcuD}/report.txtpb
+    bazel-bin/scratch/sweeps/mirror/qualification_{sky130A,gf180mcuD}_all.txtpb
 ```
 
 The table includes the point's dimensions, DRC, LVS, geometric matching and

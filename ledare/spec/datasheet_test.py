@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -459,6 +460,88 @@ class DatasheetTest(unittest.TestCase):
             datasheet.render_variant([sweep], "base")
         with self.assertRaisesRegex(ValueError, "expected one variant"):
             datasheet.render_variant([sweep], "missing")
+
+    def _ledare_sweep(self, pdk: str, sweep: str) -> sweep_pb2.SweepReport:
+        """A `ledare_sweep`'s record of its variant `wide`, as
+        `<sweep>_all.txtpb` holds it, as
+        //framework_tests/private/sweeps:widths_all's does: of the block
+        that it sweeps, whose variant's spec reports name the variant's own
+        target, `<sweep>_wide`, and which records no parameters."""
+        record = sweep_pb2.SweepReport(block="//blocks/inverter:inverter", pdk=pdk)
+        variant = record.variants.add(name="wide", width_um=3.51, height_um=8.44)
+        variant.schematic.CopyFrom(
+            text_format.Parse(
+                _REPORT.replace("sky130A", pdk), spec_report_pb2.SpecReport()
+            )
+        )
+        variant.schematic.block = f"//framework_tests/private/sweeps:{sweep}_wide"
+        variant.drc.SetInParent()
+        variant.lvs.netlists_match = True
+        variant.lvs.properties_match = True
+        variant.extracted.CopyFrom(variant.schematic)
+        variant.extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        variant.extracted.lvs.CopyFrom(variant.lvs)
+        return record
+
+    def test_a_ledare_sweeps_variant_is_named_by_its_own_target(self) -> None:
+        """A `ledare_sweep`'s record names the swept block, and its
+        variant's spec reports the variant's own target, which the datasheet
+        holds them to, and renders under the swept block."""
+        widths = self._ledare_sweep("gf180mcuD", "widths")
+        rendered = datasheet.render_variant([widths], "wide")
+        self.assertTrue(rendered.startswith("# wide\n"), rendered)
+        self.assertIn("| gf180mcuD | 3.51 × 8.44 | 0 | pass |", rendered)
+        self.assertIn("# //blocks/inverter:inverter\n", rendered)
+        self.assertIn("| gf180mcuD post-layout |", rendered)
+        self.assertNotIn("UNVERIFIED", rendered)
+
+        # Each PDK's record, of a sweep of its own, in one datasheet.
+        both = datasheet.render_variant(
+            [widths, self._ledare_sweep("sky130A", "widths_sky130A")], "wide"
+        )
+        self.assertIn("| gf180mcuD post-layout | sky130A |", both)
+
+        # The documented command, on the record's file.
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "widths_all.txtpb").write_text(
+                text_format.MessageToString(widths)
+            )
+            printed = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"BUILD_WORKING_DIRECTORY": directory}),
+                contextlib.redirect_stdout(printed),
+            ):
+                self.assertEqual(
+                    datasheet.main(["--sweep-variant=wide", "widths_all.txtpb"]), 0
+                )
+            self.assertEqual(printed.getvalue(), rendered)
+
+    def test_a_ledare_sweeps_variant_of_another_target_is_refused(self) -> None:
+        for target, pdk, words in (
+            (
+                "//framework_tests/private/sweeps:widths_narrow",
+                "gf180mcuD",
+                "spec identity differs from sweep: "
+                "//framework_tests/private/sweeps:widths_narrow on gf180mcuD, not "
+                "//blocks/inverter:inverter or a variant named wide of it on gf180mcuD",
+            ),
+            ("//framework_tests/private/sweeps:widths_wide", "sky130A", "on sky130A"),
+            ("widths_wide", "gf180mcuD", "spec identity differs"),
+            ("//blocks/inverter:inverter_x3", "gf180mcuD", "spec identity differs"),
+        ):
+            record = self._ledare_sweep("gf180mcuD", "widths")
+            variant = record.variants[0]
+            for report in (variant.schematic, variant.extracted):
+                report.block = target
+                report.pdk = pdk
+            with self.assertRaisesRegex(ValueError, re.escape(words)):
+                datasheet.render_variant([record], "wide")
+        record = self._ledare_sweep("gf180mcuD", "widths")
+        record.variants[
+            0
+        ].extracted.block = "//framework_tests/private/sweeps:other_wide"
+        with self.assertRaisesRegex(ValueError, "name different targets"):
+            datasheet.render_variant([record], "wide")
 
     def test_a_label_in_two_units_shows_its_error_not_a_pass(self) -> None:
         """An offset recorded in mV at one corner and in V at another, in a

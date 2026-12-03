@@ -317,6 +317,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//blocks/inverter:inverter_py_pb2",
+        "//ledare/spec:datasheet",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
         "//third_party/python:protobuf",

@@ -5786,8 +5786,13 @@ targets showed. The sweep's entries are the spec check before layout, the
 circuit's sign-off as its `signoff`, and each of those checks; its table, given
 `--no-layout`, has no column of a layout's checks, and those checks alone count
 in `volts`. A variant's own sign-off table and views read no circuit-only
-report, as they are a layout's. *Rejected:* the layout's sign-off report alone
-(decision 6's other option), which draws the layout; the variant's
+report, as they are a layout's; their arguments take `drawn` too
+(`_signoff_table_arguments`), so that a variant that draws none states no
+`--layout` and its table is a block's without a layout, rather than asking for
+the DRC report that it has none of, which failed each such variant's manual
+`signoff_table_consistency_test` until step 3; every other block's and variant's
+arguments, of `drawn` True, are as they were. *Rejected:* the layout's sign-off
+report alone (decision 6's other option), which draws the layout; the variant's
 `has_layout = False`, which its parameters refuse of a block with a layout, and
 which would run no sign-off; a LedareLayoutInfo without cells in the place of
 the circuit, on which a rule that reads cells would fail on a None, where

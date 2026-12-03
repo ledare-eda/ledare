@@ -26,7 +26,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from blocks.inverter.inverter_pb2 import InverterParameters
-from ledare.spec import spec_report_pb2
+from ledare.spec import datasheet, spec_report_pb2
 from ledare.sweep import sweep_pb2
 
 _ARGS = argparse.Namespace()
@@ -47,8 +47,10 @@ def _of(paths: list[str], suffix: str) -> list[Path]:
 class WidthsRecordTest(unittest.TestCase):
     def setUp(self) -> None:
         (record_path,) = _of(_ARGS.sweep, ".txtpb")
-        record = text_format.Parse(record_path.read_text(), sweep_pb2.SweepReport())
-        (self.wide,) = record.variants
+        self.record = text_format.Parse(
+            record_path.read_text(), sweep_pb2.SweepReport()
+        )
+        (self.wide,) = self.record.variants
         (table_path,) = _of(_ARGS.sweep, ".txt")
         self.table = table_path.read_text()
 
@@ -144,6 +146,25 @@ class WidthsRecordTest(unittest.TestCase):
         self.assertEqual(extracted_area.worst.value, schematic_area.worst.value)
         self.assertAlmostEqual(
             schematic_area.worst.value / (wide.width_um * wide.height_um * 1e-12), 1
+        )
+
+    def test_its_datasheet(self) -> None:
+        """The datasheet of the variant, of the record as the sweep wrote
+        it, whose spec reports name the variant's own target and the record
+        the inverter (docs/sweeps.md, "Results")."""
+        self.assertEqual(self.record.block, "//blocks/inverter:inverter")
+        self.assertEqual(
+            {self.wide.schematic.block, self.wide.extracted.block},
+            {"//framework_tests/private/sweeps:widths_wide"},
+        )
+        rendered = datasheet.render_variant([self.record], "wide")
+        self.assertIn(
+            "| gf180mcuD | %g × %g | 0 | pass | 0 |"
+            % (self.wide.width_um, self.wide.height_um),
+            rendered,
+        )
+        self.assertIn(
+            "| Test | Expectation | gf180mcuD | gf180mcuD post-layout |", rendered
         )
 
     def test_its_row(self) -> None:
