@@ -7,23 +7,24 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-03, based on `main` at `334c78472` (after PR #78's
 matching-report solver/memory improvements and PR #80's diagonal cross-section
-support). Revised after Sol xhigh's round-1 review of `98ac35ef3` and round-2
-review of `a7368d5a7`, closing: Stage-2 combined final-mesh pin/cut attachment
-equivalence across subdivision and multi-array interactions; Stage-3 pin-exit
-midpoint bisection (preventing closed-corner pin shorting); final electrical
-graph KCL coboundary certificates for PR #80 diagonal pruning and ring-chord
-distinctions; piece-local exact FVM coordinates with representable world-`f64`
-bounds (`<= 2^(53 - m) nm`) and legacy `parts()` `-inf`/`+inf` semantics;
-worst-case-phase MIM cell-count bounds on an explicit fixture geometry without
-sliver-refinement cascades; Stage-1 initial-pass flat waveform reads,
-single-period `over_periods_seen` fast path, output-figure-aware row tiling,
-`DropsBatch` first-NaN `argmax` accumulation, `BatchRecorder` edge cases and
-worst-case space bound, `solve_columns_with` / zero-unknown boundary contracts,
-consistent `poly` fixed-offset sampling, whole-section reflected center ties,
-padded-root phase sweeps, and `MOST_ORTHO_STEPS` / `wires()` / `Drawn` work
-accounting. Nothing in this proposal has been implemented or benchmarked yet;
-cell-count and memory figures for the 1,024-unit MIM array are analytical
-estimates from the GF180MCU geometry and source code at `334c78472`.
+support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
+`a7368d5a7` (round 2), and `cc6bc8ae4` (round 3), closing: Stage-2 bidirectional
+terminal-partition equality (`Π_fp == Π_raw`) on combined meshes; Stage-3 exact
+piece-local doubled-integer pin lookup and explicit final terminal-partition /
+refusal rules; the exact signed-face identity
+`faces(C_H) - faces(C_L) == ∂_G(R_reassigned)` for collapsing `{C_L, C_H}`;
+fixed physical refinement halos with exact, simulated counts on a fully
+specified 1,024-unit GF180MCU MIM array fixture; Stage-1 `O(times)` streaming
+accumulators for `no_pin`, `gross` metadata validation,
+`sum_sparse(&[]) == +0.0`, and `B = 1` threshold wording; narrowed reflection
+invariance under `figures.rs`'s existing `higher` exact peak-tie rule; bbox vs.
+interval subnormal-negative `size` validation and `-inf`; conservative
+single-subset diagonal pruning with isolated pruning step budgets; one-sided
+Neumann boundary stencils and chord-vs.-run distinctions for `poly`;
+`max(W, H_box) + 2 * h_coarse` phase-sweep root padding; and accurate `wires()`
+/ `Drawn::crossed` output-sensitive complexity bounds. No production code has
+been changed yet; the 1,024-unit cell counts were computed by running the exact
+specified quadtree/clipping rules over the concrete fixture geometry.
 
 ## What
 
@@ -41,37 +42,38 @@ independently shippable stages:
    reductions; add `Factored::solve_columns_with` in `sparse` so column-chunked
    solves handle short trailing chunks and exact logical column indices after
    pre-validating all kept RHS columns; eliminate dead switching-waveform copies
-   (both in `measure_net`'s initial pass and in `figures_over`, plus skipping
-   single-period bit-key copies in `figures::over_periods_seen`) and eliminate
-   the 3× switching sensitivity copies via a single bounded (and row-tileable,
-   sized for both response and output figures) `response` buffer while
-   preserving full-batch `worst::record` and `poly::Drops::add` selection;
-   separate streaming per-net cell budgets from a cumulative work guard; and
-   enrich refusal errors with net, layer, and contributor diagnostics.
+   (in `measure_net`'s initial pass, `figures_over`, `no_pin` via `O(times)`
+   streaming accumulators, and single-period `figures::over_periods_seen`) and
+   eliminate the 3× switching sensitivity copies via a single bounded (and
+   output-figure-aware row-tileable) `response` buffer while preserving
+   full-batch `worst::record` and `poly::Drops::add` selection; separate
+   streaming per-net cell budgets from a cumulative work guard; and enrich
+   refusal errors with net, layer, and contributor diagnostics.
 2. **Stage 2 — Compact cut-array footprinting before meshing.** Move cut
    clustering and `Builder::compact` ahead of `meshed_raw` while distinguishing
    raw projected obstacles (`joining`) from attached cut arrays (`cuts`). When a
    compact via array on a wire layer satisfies four exact soundness guards
    (exact `u128` containment in the piece's union, symmetric disjointness from
    every other raw cut obstacle and candidate footprint on that layer, closed
-   `f64` pin-exit exclusion plus combined final-mesh pin/cut attachment
-   equivalence, and exact `u128` `ceil(gap / 2)` distance cover), pass its
-   single bounding rectangle to the mesher instead of every individual cut
-   rectangle.
+   `f64` pin-exit exclusion plus bidirectional terminal-partition equality
+   `Π_fp == Π_raw` on the combined final mesh, and exact `u128` `ceil(gap / 2)`
+   distance cover), pass its single bounding rectangle to the mesher instead of
+   every individual cut rectangle.
 3. **Stage 3 — Locally refined, width-adaptive, orientation-symmetric quadtree
    mesh.** Replace the piece-global Cartesian tensor-product grid in `mesh.rs`
-   with a sparse, 2:1-balanced quadtree anchored symmetrically on each piece's
-   exact rectilinear union bounding box, refined locally using exact maximal
-   horizontal and vertical union strips (`w_local`) and size-adaptive cut/face
-   boundary targets (`h_cut(B)`, `h_face(F)`) so narrow wires, small cuts, pin
-   exits (bisected strictly between distinct exits), and concave corners refine
-   to `h_fine = least * size` while wide plates and large equipotential via
-   footprints stay coarse up to `h_coarse = 2^K * h_fine`. Construct orthogonal
-   cross-sections on final electrical roots (with root-validated coboundary
-   completion across both interior-crossing and collinear chord segments and
-   consistent fixed-offset length-weighted `poly` averaging), and port PR #80's
-   diagonal discovery onto `H_strips` with sound pruning certified strictly by
-   an exact signed boundary identity on the final electrical root graph.
+   with a sparse, 2:1-balanced piece-local quadtree anchored symmetrically on
+   each piece's exact rectilinear union bounding box, refined locally using
+   exact maximal horizontal and vertical union strips (`w_local`), fixed
+   physical singularity halos (`h_fine` around pin exits and concave corners,
+   with exact doubled-integer pin lookup and midpoint bisection), and
+   size-adaptive cut/face targets (`h_cut(B)`, `h_face(F)`) so narrow wires,
+   small cuts, pins, and corners refine to `h_fine = least * size` while wide
+   plates and large equipotential via footprints stay coarse up to
+   `h_coarse = 2^K * h_fine`. Construct orthogonal cross-sections on final
+   electrical roots (with root-validated coboundary completion and consistent
+   fixed-offset `poly` sampling), and port PR #80's diagonal discovery onto
+   `H_strips` with conservative pruning certified strictly by an exact signed
+   boundary identity on the final electrical root graph.
 
 Hierarchical macromodeling (reusing reduced N-port stamps for repeated child
 cells) is explicitly deferred until chip-scale arrays (10,000+ elements) exceed
@@ -96,9 +98,9 @@ MemoryError: the meshes of a cell's nets, more than 16777216 cells
 ```
 
 To keep all verification reproducible in-tree without depending on that
-out-of-tree branch, Stage 3b defines a self-contained, fully specified synthetic
-1,024-unit GF180MCU MIM array stress fixture matching those physical parameters
-(see [Acceptance criteria and benchmarks](#acceptance-criteria-and-benchmarks)).
+out-of-tree branch, Section 3.4 specifies a self-contained synthetic 1,024-unit
+GF180MCU MIM array stress fixture with exact layer coordinates, bus dimensions,
+and via geometry.
 
 Inspection of the current pipeline at `334c78472` shows four distinct scaling
 bottlenecks that stack multiplicatively on large arrays:
@@ -142,13 +144,17 @@ bottlenecks that stack multiplicatively on large arrays:
      scaling as `3 × (sections + cuts) × regions × 8 B`, and `figures_over`
      retains all `active.len()` four-figure output arrays simultaneously (plus
      `by_key` copies).
-   - For derived switching periods, **both** the initial switching pass
+   - For derived switching periods, **three** code paths hold multiple dense
+     `regions × time_points × 8 B` buffers (`~781 MiB` each at
+     `1,024 × 100,000`) at once: (i) the initial switching pass
      (`measuring.rs:1066-1077`, calling full `wave()` + flattening `w` in
-     `carried_over` while `gross` is live) **and** `figures_over` (calling full
-     `wave()`, flattening `w`, and allocating a waveform-sized `Vec<u64>` bit
-     key inside `figures::over_periods_seen` even for a single period!) hold
-     three to four dense `regions × time_points × 8 B` buffers at once
-     (`~2.29–3.05 GiB` for 1,024 regions × 100,000 time points).
+     `carried_over` while `gross` is live, `~2.29 GiB`); (ii) `figures_over`
+     (calling full `wave()`, flattening `w`, and allocating a waveform-sized
+     `Vec<u64>` bit key inside `figures::over_periods_seen` even for a single
+     period, `~3.05 GiB`); and (iii) pinless `no_pin` (`measuring.rs:1421`,
+     calling full `wave()` over all `feeds.regions` and materializing a
+     `piece.here × points` zero-filled `outs` matrix even when `left_out` is
+     absent, `~2.29 GiB`).
 
 Fixing only the limit or only the mesher leaves the remaining bottlenecks to
 fail on the next larger block. The three stages dismantle all four in order of
@@ -163,11 +169,13 @@ risk and return.
 - `ledare/signoff/electromigration/mesh.rs` (quadtree meshing, cross-sections,
   PR #80 diagonal discovery/finalization on `H_strips`, and explicit budgets).
 - `ledare/signoff/electromigration/network.rs` (cut planning, compact-array
-  footprinting with combined final-mesh verification, per-net vs. cumulative
-  budgets, canonical `min_width_nm == 0` fallback, and diagnostics).
+  footprinting with bidirectional combined final-mesh verification, per-net vs.
+  cumulative budgets, canonical `min_width_nm == 0` fallback, exact piece-local
+  pin lookup, and diagnostics).
 - `ledare/signoff/electromigration/measuring.rs` (streaming `measure_states`,
   sparse `Feeds` + exact sparse pairwise summation, chunked column solves, flat
-  current-only derived waveform reads in both switching passes, single/tiled
+  current-only derived waveform reads in initial pass and `figures_over`,
+  `O(times)` streaming `no_pin` accumulators, output-figure-aware single/tiled
   `response`, and streaming full-batch `worst::record`).
 - `ledare/signoff/electromigration/figures.rs` (single-period fast path in
   `over_periods_seen` skipping bit-key allocation when `periods.len() == 1`).
@@ -188,8 +196,9 @@ risk and return.
 - Hierarchical N-port macromodeling of repeated subcells (deferred; see
   [Not chosen and deferred](#not-chosen-and-deferred)).
 - Changes to PDK electromigration rules, temperatures, `FLOOR`, `KCL_TOLERANCE`,
-  `TIES`, `NOISE`, `WIRING` (10%), or simulation planning (`plan_crates_test`
-  still links no network crate).
+  `TIES`, `NOISE`, `WIRING` (10%), `figures.rs`'s existing `higher` exact
+  peak-tie convention, or simulation planning (`plan_crates_test` still links no
+  network crate).
 
 ## Where the code stands
 
@@ -210,12 +219,13 @@ Counted from `main` at `334c78472`:
     `MOST_BLOCKS = 1 << 28`, `MOST_DIAGONALS = 1 << 16`,
     `MOST_RAW_DIAGONALS = 1 << 18`, `MOST_DIAGONAL_FACES = 1 << 22`,
     `MOST_DIAGONAL_STEPS = 1 << 26`, `MOST_PREFIX_ENTRIES = 1 << 20`.
-  - `parts` (`mesh.rs:408`) raises `Overflow` when `span / size` overflows to
-    `±inf` (e.g., `size = -1e-320`), clamps finite negative or `+inf` quotients
-    to `1` part per original edge interval (leaving `divisions(w, h, aspect)`
-    active on each kept block), and `meshed_raw` (`mesh.rs:726-734`) rejects
-    falling `f64` grid lines (`pair[1] < pair[0]`) as `Overflow` while allowing
-    equal collapsed edges (`pair[1] == pair[0]`) to reach later code.
+  - `parts` (`mesh.rs:408`) checks each edge interval individually, raises
+    `Overflow` when `interval / size` overflows to `±inf` (e.g.,
+    `size = -1e-320`), clamps finite negative or `±inf` quotients to `1` part
+    per original edge interval (leaving `divisions(w, h, aspect)` active on each
+    kept block), and `meshed_raw` (`mesh.rs:726-734`) rejects falling `f64` grid
+    lines (`pair[1] < pair[0]`) as `Overflow` while allowing equal collapsed
+    edges (`pair[1] == pair[0]`) to reach later code.
   - `meshed_raw` builds a dense `inside: Vec<bool>` of size `columns * rows`,
     counts `p * q` via `divisions`, emits `Mesh` blocks/cells/faces and
     orthogonal `Span::Axis` runs, and runs `find_diagonals`—whose normal path
@@ -242,7 +252,10 @@ Counted from `main` at `334c78472`:
   - `Builder::build` runs `self.cuts()` (selecting the first overlapping
     `node_layer` if any, else `shapes[below[0]].layer` in rule order),
     `self.faces()` (creating one `(node, area)` entry per overlapping cell),
-    `self.pin()`, root numbering, and `collect_specials` + `finalize_diagonals`.
+    `self.pin()` (computing both rounded `f64` and exact doubled integer
+    `(x2, y2)` exits in `pin_exits`, `network.rs:602`, and currently querying
+    `Mesh::at` in rounded `f64`), root numbering, and `collect_specials` +
+    `finalize_diagonals`.
   - `Index` hashes rectangles into inclusive `BUCKET = 2000` nm squares
     (`x0.div_euclid(2000)..=x1.div_euclid(2000)`) with `MOST_ENTRIES = 1 << 24`
     (an aligned `1 mm × 1 mm` box spans `501 × 501 = 251,001` entries, so 67
@@ -259,15 +272,19 @@ Counted from `main` at `334c78472`:
     `carried_over` (which flattens `w` while `gross` is live), computes
     component `share` with NumPy pairwise `sum`
     (`third_party/numpy/numpy.rs:106, 165`) over all `on`-component rows
-    (including zeros), copies `feeds.shares` into dense `entering`, solves all
-    kept columns via `Solved::potentials` (handling `size == 0` while preserving
-    logical deduplication and zero readouts), expands `cuts` and `sections` via
+    (including zeros), runs pinless `no_pin` (`measuring.rs:1421`) calling full
+    `wave()` over all `feeds.regions` + allocating `piece.here × times` `outs`,
+    copies `feeds.shares` into dense `entering`, solves all kept columns via
+    `Solved::potentials` (handling `size == 0` while preserving logical
+    deduplication and zero readouts), expands `cuts` and `sections` via
     `spread`, scales into `response`, and calls `figures_over`.
   - `figures.rs` integrates rows in `LANES = 4` tiles across the concatenated
     `sections ++ cuts` matrix using exact `BigInt` cancellation and `higher`
-    peak tie-breaking; `Seen` counts work while deduplication builds full
-    `Vec<u64>` bit keys per period in `over_periods_seen` (`figures.rs:134`) and
-    `by_key` in `figures_over` (`measuring.rs:1330`), both rebuilt per call.
+    peak tie-breaking (note `higher` breaks exact positive/negative peak ties in
+    favor of `+`, `figures.rs:250, 349`); `Seen` counts work while deduplication
+    builds full `Vec<u64>` bit keys per period in `over_periods_seen`
+    (`figures.rs:134`) and `by_key` in `figures_over` (`measuring.rs:1330`),
+    both rebuilt per call.
   - `worst.rs`'s `record` computes per-row `most = max(current_row)` across the
     whole batch before selecting the earliest column within `ROUNDING = 1e-9` of
     `most` (falling back to column `0` when no column qualifies or `most` is
@@ -451,23 +468,26 @@ the same net).
   `0.5 + 2^-53`, whereas sequential nonzero summation gives `0.5`). Implement a
   `sum_sparse(len, &[(pos, val)])` helper over `region_shares[k]` mapped to
   on-component positions `0..ons.len()` that mirrors
-  `third_party/numpy/numpy.rs`'s exact `BUFFER = 8192` block loop (joining block
-  totals with `Keep::Right`), `half = (n/2) - (n/2) % 8` pairwise split (joining
-  recursive halves with depth-dependent `Keep::Right` when
-  `depth >= 2 && depth % 2 == 0`, else `Keep::Left`), 8-lane (`pos % 8`,
-  explicit `+0.0` initial lanes) + `joins(depth, call)` + tail reduction for
-  `8 <= n <= 128`, and linear fold from `-0.0` for `n < 8`, short-circuiting any
-  empty subrange to `+0.0` in `O(1)` (or `-0.0` for an empty `n == 0` slice).
-  This matches `signoff_numpy::sum` **bit-for-bit** (including NaN payload
-  selection) in `O(nnz_k * log(ons.len()))` time and `O(log(ons.len()))` stack
-  space with zero dense allocation.
+  `third_party/numpy/numpy.rs`:
+  - Returns **`+0.0`** when `len == 0` (matching public
+    `signoff_numpy::sum(&[])`, `numpy.rs:109`).
+  - Splits top-level chunks of `BUFFER = 8192` joining block totals with
+    `Keep::Right`, splits recursive halves (`n > 128`) at
+    `half = (n/2) - (n/2) % 8` joining with `Keep::Right` when
+    `depth >= 2 && depth % 2 == 0` (else `Keep::Left`), uses explicit `+0.0`
+    8-lane accumulators + `joins(depth, call)` + tail for `8 <= n <= 128`, and
+    folds sequentially from internal identity `-0.0` for `1 <= n < 8` (short-
+    circuiting any non-empty all-zero subrange to `+0.0` in `O(1)`). This
+    matches `signoff_numpy::sum` **bit-for-bit** (including NaN payload
+    selection) in `O(nnz_k * log(ons.len()))` time and `O(log(ons.len()))` stack
+    space with zero dense allocation.
 - **Preserve `poly.rs`'s floor reductions:** Keep `poly.rs`'s exact distinction
   between global `carried` (pairwise when 1 state, sequential row-by-row when
   > 1 states), per-component `sum(&sizes)`, and the `floor_sum` exact fallback.
 - Provide a small `#[cfg(test)]` constructor from dense shares for existing unit
   tests that construct `Feeds` literals (such as `poly_tests.rs:356`).
 
-### 1.4 Chunked solves, flat derived waves, single/tiled `response`, and memory model
+### 1.4 Chunked solves, flat derived waves, `no_pin` streaming, and tiled `response`
 
 Stage 1 eliminates the unbounded solve, sensitivity, output-figure, and
 derived-waveform copies while preserving bit-exact results and error precedence:
@@ -510,10 +530,12 @@ derived-waveform copies while preserving bit-exact results and error precedence:
      (`>= size.next_multiple_of(64) * B * 8`) are two separate allocations,
      compute `per_col = 2 * size.next_multiple_of(64) * 8` (minimum 1) and
      choose `B = (SOLVE_BUDGET_BYTES / per_col).clamp(1, kept.len())` (when
-     `size > 0 && !kept.is_empty()`). Note that `B` hits its single-column floor
-     of `1` at `size ≈ 4.19M` unknowns (`2 * 4,194,304 * 8 = 64 MiB`); above
-     that, one column + workspace allocates fallibly via `try_reserve_exact` and
-     `factored.workspace(1)?` (mapping OOM to `solve::Error::OutOfMemory`).
+     `size > 0 && !kept.is_empty()`). Specifically, `B` reaches `1` just above
+     `size = 2,097,152` (~2.10M) unknowns (`2 * per_col > 64 MiB`), and a single
+     padded RHS-plus-workspace column fills the 64 MiB cap at `4,194,304`
+     (~4.19M) unknowns; above that, `B = 1` allocates fallibly via
+     `try_reserve_exact` and `factored.workspace(1)?` (mapping OOM to
+     `solve::Error::OutOfMemory`).
    - For each chunk `k_start..k_end`, fill `rhs` sparsely, call
      `factored.solve_columns_with(&mut rhs[..size * count], count, k_start, &mut ws)?`,
      and immediately project the readout rows (`self.cuts`, `self.sections`, and
@@ -556,24 +578,40 @@ derived-waveform copies while preserving bit-exact results and error precedence:
      it updates only on strict `spread > best_val`. Only at batch end does it
      apply `if best_val > drops.most[i]` (which is `false` for `NaN`), matching
      unchunked `Drops::add` bit-for-bit.
-5. **Flat current-only derived waveforms in BOTH switching passes +
+5. **Flat current-only derived waveforms + `O(times)` streaming `no_pin` +
    single-period `over_periods_seen` fast path:**
    - Add a `wave_currents_only` helper in `measuring.rs` that reads only
      `amperes` from a `State::Derived` Arrow store directly into a single flat
-     `Vec<f64>` of length `regions * times.len()` (skipping `gross`, `left_out`,
-     and the `Vec<Vec<f64>> → Vec<f64>` flatten copy).
+     `Vec<f64>` of length `regions * times.len()` (skipping `gross` and
+     `left_out` materialization and the `Vec<Vec<f64>> → Vec<f64>` flatten
+     copy), while preserving `gross` validation via a lightweight metadata check
+     (verifying `gross` key presence and row length against `times.len()`
+     without allocating the `gross` `Vec<Vec<f64>>` matrix, matching
+     `measuring.rs:931`!).
    - Use `wave_currents_only` in **both**:
      1. `measure_net`'s initial switching pass (`measuring.rs:1066-1077`), which
         computes only `points`, `period_carried` (directly on the flat buffer),
         and `switched_on` (on flat row slices)—dropping that pass's peak on
-        `1,024 × 100,000` from `~2.29 GiB` (`w` + `gross` + flattened `values`)
-        to **1× flat buffer (`~781 MiB`)**; and
-     2. `figures_over`'s derived-period loop (`measuring.rs:1339`), which
-        likewise reads only `w` and `times`.
+        `1,024 × 100,000` from `~2.29 GiB` to **1× flat buffer (`~781 MiB`)**;
+        and
+     2. `figures_over`'s derived-period loop (`measuring.rs:1339`).
    - In `figures::over_periods_seen` (`figures.rs:134`), add a 3-line fast path
      when `periods.len() == 1` that calls `integrated(response, periods, seen)`
      directly without allocating a waveform-sized `Vec<u64>` deduplication key
-     (eliminating another `~781 MiB` copy on every derived period!).
+     (eliminating another `~781 MiB` copy on every derived period).
+   - **Streaming `O(times)` `no_pin` (`measuring.rs:1421-1465`):** For an active
+     switching component with no pin (`leaving.is_empty()`), instead of calling
+     full `wave()` over all `feeds.regions` and materializing `w`, `gross`, and
+     a zero-filled `piece.here × times` `outs` matrix (`~2.29 GiB` at
+     `1,024 × 100,000`), allocate only **three 1D accumulators of length
+     `times`** (`left`, `scale`, `left_out`: `~2.4 MiB` total) and stream
+     regions `k ∈ piece.here` in small bounded chunks (e.g., 16 regions at a
+     time from `State::Derived`, or borrowing slices from `State::Held`),
+     accumulating `piece.share[&k] * v` in exact `piece.here` order and skipping
+     `left_out` addition when `left_out[k]` is `None` (while preserving exact
+     length-mismatch `ValueError` validation when `left_out[k]` is present!).
+     This keeps the pinless switching path within the same bounded memory model
+     with zero extra waveform cliff.
 6. **Single switching `response` buffer + output-figure-aware 4-row-aligned
    tiling:**
    - Let `n_sec = network.sections.len()`, `n_cut = network.cuts.len()`,
@@ -586,7 +624,7 @@ derived-waveform copies while preserving bit-exact results and error precedence:
      bytes_per_row = (regions + 2 * FIGURES * n_act) * 8
      ```
      so a 1-region, 1,000,000-row net with 100 activities (`response` `< 8 MiB`
-     but figures `~3.2 GiB`) still tiles cleanly!
+     but figures `~3.2 GiB`) still tiles cleanly.
    - **Common case (`total_rows * bytes_per_row <= RESPONSE_BUDGET_BYTES`):**
      Allocate a single flat `response: Vec<f64>` of length
      `total_rows * regions` (fallibly via `try_reserve_exact`), scatter each
@@ -689,43 +727,42 @@ is permitted **if and only if all four conditions hold**:
    simultaneously makes conflict rejection 100% symmetric and independent of
    iteration order, protecting staggered `via1`/`via2` landings (such as the
    preamplifier `vss` `m2` pad) and stacked via arrays.
-3. **Closed `f64` pin-exit exclusion + combined final-mesh pin/cut attachment
-   equivalence.** Evaluate every pin exit `(px, py)` on `(net, L)` using the
-   exact rounded `f64` coordinates that `Builder::at` / `Mesh::at` queries
-   (`pin_exits(r)` in `network.rs:602`):
+3. **Closed `f64` pin-exit exclusion + bidirectional combined final-mesh
+   terminal-partition equality (`Π_fp == Π_raw`).** Evaluate every pin exit
+   `(px, py)` on `(net, L)` using the exact rounded `f64` coordinates that
+   `Builder::at` / `Mesh::at` queries (`pin_exits(r)` in `network.rs:602`):
    - *(a) Closed `f64` exclusion & `near_f64_limit`:* Reject footprinting
      `(A, L)` if any pin exit `(px, py)` on `(net, L)` lies in `closed(B)` in
      `f64`
      (`B.x0 as f64 <= px && px <= B.x1 as f64 && B.y0 as f64 <= py && py <= B.y1 as f64`),
      or if any coordinate of `B`, `A.shapes`, or a pin exit on the piece is
      `near_f64_limit` (`>= 2^52 nm`).
-   - *(b) Combined final-mesh attachment verification:* Removing interior cut
-     edges changes interval lengths and therefore **changes regenerated `size`
-     and `aspect` subdivision lines**, and two disjoint footprints in different
-     `y` bands can each depend on an interior `x` line projected by the other.
+   - *(b) Bidirectional combined final-mesh terminal-partition equality:*
+     Removing interior cut edges shifts regenerated `size` and `aspect`
+     subdivision lines and can both **merge** formerly distinct pin exits and
+     **split** formerly shared pin/cut electrical roots (and two disjoint
+     footprints in different `y` bands can interact via projected `x` lines).
      Therefore, after building the piece's **combined footprinted mesh `M_fp`**
      from all accepted footprints on piece `P`, whenever `P` holds any pin exits
-     `pins_P` (typically 0–6 points on the entire net!), verify directly on
-     `M_fp` using `M_fp.at(px, py)`:
-     1. Every pin exit `p ∈ pins_P` touches zero cells of any footprinted `B_k`
-        (guaranteed by 3(a) since `B_k`'s edges are grid lines).
-     2. Compute the closed-cell overlap graph on `pins_P` in `M_fp` (whether any
-        two distinct pin exits `p1, p2` share a cell in
-        `M_fp.at(p1) ∩ M_fp.at(p2)`, or merge into the same electrical root via
-        shared closed cells and cuts). Whenever any pair `(p1, p2)` merges in
-        `M_fp`, check directly whether `(p1, p2)` already merged in the raw
-        piece grid (evaluating only the 1D `xs_raw`/`ys_raw` lines and the 1–2
-        raw blocks containing `p1` and `p2`—never allocating a 2D `inside` grid!
-        —and conservatively treating `MOST_LINES` overflow as unmerged). If
-        `M_fp` creates **any** pin-to-pin or pin-to-cut equivalence not present
-        in the raw grid, reject footprinting on piece `P` and fall back cleanly
-        to individual cuts on `P` (or keep only the single separating coordinate
-        and re-verify `M_fp`).
-     - *Why this is complete:* `Builder::side` only unions `over(&cut)` (open
-       interior cells, strictly bounded by cut edges), while `Builder::point`
-       unions `at(p)` (closed cells). Verifying the combined final mesh `M_fp`
-       directly against `M_fp.at` eliminates every subdivision-shift,
-       exterior-cell-coarsening, and multi-array projection pin-shorting hazard.
+     `pins_P` (typically 0–6 points on the entire net; when `pins_P` is empty,
+     Guard 2 already guarantees disjointness of footprints from all other cuts
+     so the cut partition is unchanged in `O(1)`):
+     1. Let `T_P` be the set of all terminals on `P`: every pin exit
+        `p ∈ pins_P` plus every cut array (footprinted or individual) attached
+        to `P`.
+     2. Compute the equivalence partition `Π_fp` over `T_P` induced by
+        union-find over `M_fp.at(p)` (for every `p ∈ pins_P`) and
+        `M_fp.over(cut_or_footprint)` (for every attached cut/footprint).
+     3. Compute the corresponding equivalence partition `Π_raw` over `T_P` on
+        the raw piece grid (following BOTH cut unions and pin unions using 1D
+        `xs_raw`/`ys_raw` and the exact local raw block aspect subdivisions
+        around `pins_P` and any cuts overlapping those blocks—never allocating a
+        2D `inside` grid—and conservatively rejecting footprinting on `P` if
+        `MOST_LINES` is exceeded).
+     4. **Accept footprinting on piece `P` if and only if `Π_fp == Π_raw`**
+        (exact bidirectional equality: zero new merges AND zero splits of any
+        existing pin/cut electrical root). If `Π_fp != Π_raw`, fall back cleanly
+        to individual cuts on piece `P`.
 4. **Exact `u128` `L_∞` distance cover (widened, clipped growth).** Compute
    `r = (i128::from(A.gap) + 1) / 2` in `i128`, grow each cut `c ∈ A.shapes` in
    `i128` by `±r` and clip to `B` before running an `O(m log m)` exact `u128`
@@ -828,29 +865,45 @@ For every connected piece `rects` of a wire layer (with Stage-2 cut footprints
 
 ### 3.2 Piece-anchored, sparse, 2:1-balanced quadtree and coordinate contract
 
-- **Legacy `size` and `aspect` validation (`mesh.rs:386-426`):** Preserve
-  existing refusal semantics exactly:
+- **`size` and `aspect` validation:**
   - `size == 0.0` → `Raised::ZeroDivision`;
   - `size.is_nan()` → `Raised::Value`;
   - `aspect < 0.0` → `Raised::Value`;
-  - `(max(W, H_box) as f64) / size` overflowing to `±inf` (including tiny
-    negative sizes such as `size = -1e-320` on a `1 nm` span, where `parts()`
-    raises `Overflow` from `ceil(-inf)`) → `Raised::Overflow`;
-  - Finite negative `size` or `size == +inf` → no size-driven quadtree
-    subdivision (`D = 0` root covering `U`), while local boundary/cut clipping
-    and `aspect` subdivision still run on each clipped rectangle (matching
-    legacy `parts()` keeping each original interval and running `divisions`).
-- **Piece-local scaled-integer anchoring:** Let `[bx0, bx1] × [by0, by1]` be
-  `U`'s exact integer bounding box with `W = bx1 - bx0`, `H_box = by1 - by0` (in
-  `i128`), `h_fine = least * size`, and `h_coarse = h_fine * 2^K` (default
-  candidate `K = 3`, i.e. `8 × h_fine`, benchmarked against `K = 4`). Choose
-  `D >= 0` as the smallest integer with `2^D * h_fine >= max(W, H_box)` and
-  anchor the root square of side `S = 2^D * h_fine` symmetrically on `U`'s
-  bounding-box midpoint `(cx, cy) = ((bx0 + bx1) / 2, (by0 + by1) / 2)`.
-  - **Piece-local geometry, FVM, and lookup:** Perform all quadtree subdivision,
-    leaf clipping, neighbor adjacency, FVM edge lengths/gaps (`shared / gap`),
-    and `Mesh::over` / `Mesh::at` queries in **piece-local coordinates**
-    relative to `(bx0, by0)` (storing `origin = (bx0, by0)` on `Mesh`).
+  - `(max(W, H_box) as f64) / size` overflowing to `±inf` (e.g.,
+    `size = -1e-320` or `1e-320`) → `Raised::Overflow`. *Intentional narrow
+    difference from legacy `parts()` (`mesh.rs:408`):* legacy `parts()` checked
+    overflow per edge interval rather than over the piece bounding box, so two
+    adjacent `1 nm` intervals at `size = -1e-308` accepted individually whereas
+    `2 / (-1e-308)` overflows; checking against `max(W, H_box)` matches the
+    quadtree's bounding-span formulation and differs only on contrived subnormal
+    negative `size` near `-f64::MIN_POSITIVE`.
+  - Finite negative `size` or `size.is_infinite()` (both **`+inf` and `-inf`**)
+    → no size-driven quadtree subdivision (`D = 0` root covering `U`), while
+    local boundary/cut clipping and `aspect` subdivision still run on each
+    clipped rectangle (matching legacy `parts()` keeping each interval and
+    running `divisions`).
+- **Piece-local scaled-integer anchoring and exact pin lookup:** Let
+  `[bx0, bx1] × [by0, by1]` be `U`'s exact integer bounding box with
+  `W = bx1 - bx0`, `H_box = by1 - by0` (in `i128`), `h_fine = least * size`, and
+  `h_coarse = h_fine * 2^K` (default candidate `K = 3`, i.e. `8 × h_fine`,
+  benchmarked against `K = 4`). Choose `D >= 0` as the smallest integer with
+  `2^D * h_fine >= max(W, H_box)` and anchor the root square of side
+  `S = 2^D * h_fine` symmetrically on `U`'s bounding-box midpoint
+  `(cx, cy) = ((bx0 + bx1) / 2, (by0 + by1) / 2)`.
+  - **Piece-local geometry, FVM, and exact doubled-integer pin lookup:** Perform
+    all quadtree subdivision, leaf clipping, neighbor adjacency, FVM edge
+    lengths/gaps (`shared / gap`), and `Mesh::over` / `Mesh::at_exact` queries
+    in **piece-local coordinates** relative to `(bx0, by0)` (storing
+    `origin = (bx0, by0)` on `Mesh`).
+    - For pin lookup in `Builder::pin`, use `pin_exits`'s **exact doubled
+      integer coordinates `(x2, y2)`** (`network.rs:602`), shifted by
+      `(2 * bx0, 2 * by0)` into piece-local doubled coordinates `(dx2, dy2)`,
+      rather than rounded world `f64` `(x2 as f64 / 2.0, y2 as f64 / 2.0)`. This
+      prevents world `f64` rounding from shifting a half-integer exit such as
+      `(2^52 + 1.5)` onto the cell edge `2^52 + 2.0` even when every integer
+      cell edge is exact in `f64`. (Recorded in
+      [What it changes of the decisions](#what-it-changes-of-the-decisions);
+      public `Mesh::at(f64, f64)` remains available for standalone callers.)
     - Whenever `h_fine` is an exact dyadic rational `k / 2^m` with small `m`
       (e.g., `m <= 10`, covering `MESH_SIZE = 1.0`, halving `0.5`, `0.25`,
       `1.5`, odd `least`, and `D = 0`, such as `D = 0, h_fine = 1.5 nm, [0,1]²`
@@ -861,22 +914,17 @@ For every connected piece `rects` of a wire layer (with Stage-2 cut footprints
     - For non-dyadic `size` (e.g., `0.3`), build piece-local coordinates in
       `f64` relative to `(cx, cy)`.
   - **World `f64` conversion and narrowed exact-invariance contract:**
-    - Because translating `[0, 1]²` (`size = 0.5`, local split at `0.5 nm`) by
-      `2^52 nm` places `2^52 + 0.5` where `f64` ULP is `1.0` (rounding to `2^52`
-      even though all coordinates are `< 2^53 nm`!), **world `f64` coordinates**
-      in `Mesh.cells` and `Span::Axis` are exact and translation-invariant only
-      within the **representable range of the emitted sub-nm coordinates**:
-      `|world_coord| <= 2^(53 - m) nm` for dyadic resolution `2^-m nm` (i.e.,
-      `<= 2^53 nm` for integer-nm coordinates, `<= 2^52 nm` for half-nm
-      coordinates, etc.).
-    - Keeping internal FVM conductances (`shared / gap`), adjacency, and
-      `over`/`at` queries in piece-local coordinates preserves translation
-      invariance for the **electrical network** even past `2^(53 - m) nm`, while
-      refusing with `Raised::Overflow` if any emitted world `f64` cell edge
-      falls (`x1 < x0` or `y1 < y0`) or collapses (`x1 == x0` or `y1 == y0` when
-      local span `> 0`)—and stating explicitly that exact world-coordinate
-      translation/rotation/reflection invariance applies within
-      `|world_coord| <= 2^(53 - m) nm` under dyadic `size`.
+    - World `f64` coordinates in `Mesh.cells` and `Span::Axis` are exact and
+      translation-invariant within the **representable range of the emitted
+      sub-nm coordinates**: `|world_coord| <= 2^(53 - m) nm` for dyadic
+      resolution `2^-m nm` (i.e., `<= 2^53 nm` for integer-nm coordinates,
+      `<= 2^52 nm` for half-nm coordinates, etc.).
+    - Keeping internal FVM conductances (`shared / gap`), adjacency, `over`, and
+      doubled-integer `at_exact` queries in piece-local coordinates preserves
+      translation invariance for the **electrical network** even past
+      `2^(53 - m) nm`, while refusing with `Raised::Overflow` if any emitted
+      world `f64` cell edge falls (`x1 < x0` or `y1 < y0`) or collapses
+      (`x1 == x0` or `y1 == y0` when local span `> 0`).
 - **Sparse top-down construction with explicit budgets:** Discard any node `Q`
   disjoint from `U` immediately (tested via `H_strips` BVH)—zero memory is
   allocated for empty space inside an L-shape, ring, or meander, eliminating
@@ -886,7 +934,7 @@ For every connected piece `rects` of a wire layer (with Stage-2 cut footprints
   `MOST_NET_CELLS` / `total_cells_left`, `MOST_ORTHO_STEPS`, and
   `MOST_SECTION_FACES`) before allocating.
 
-### 3.3 Refinement rules, size-adaptive cut/face targets, and 2:1 balancing
+### 3.3 Refinement rules, fixed physical halos, and 2:1 balancing
 
 For any cut footprint `B` (individual cut or Stage-2 compact footprint) and any
 `Face` rectangle `F`, define their size-adaptive target leaf sizes (in powers of
@@ -911,28 +959,32 @@ where `pow2_floor_mult(x, h_fine)` is the largest `2^j * h_fine <= x` (or
   both targets clamp to `10,075 nm`.
 
 Subdivide an intersecting quadtree node `Q` of side `H > h_fine` into 4 children
-whenever **any** of the following holds:
+whenever **any** of the following holds (using **fixed physical halos**, NOT
+level-dependent `H` halos, and letting Rule 4's 2:1 balance provide the minimal
+graded transition outward):
 
 1. **Coarse ceiling:** `H > h_coarse`.
-2. **Proximity to singularities (without over-refining equipotential
-   interiors):**
-   - **Pin exit point `(px, py)`** (in `f64` lookup coordinates): refine to
-     `h_fine` whenever `Q` grown by `H` holds `(px, py)`. Furthermore, if a leaf
-     `Q` (even at `H <= h_fine`) contains **two or more distinct pin exits** on
-     `(net, L)`, continue subdividing `Q` (or bisecting strictly at the midpoint
-     between distinct pin exits, up to a bounded depth cap for distinct `f64`
-     coordinates) until every leaf holds **at most one distinct pin
-     exit**—guaranteeing two distinct pin exits never share a closed leaf or
-     clipped corner cell (see Section 3.4).
-   - **Concave corner of `∂U`:** refine to `h_fine` whenever `Q` grown by `H`
-     holds a concave corner.
+2. **Proximity to singularities (fixed physical radius, no equipotential
+   interior halo):**
+   - **Pin exit point `(dx2, dy2)`** (in exact piece-local doubled integers):
+     refine to `h_fine` whenever `Q` grown by fixed radius **`h_fine`** holds
+     `(dx2, dy2)`. Furthermore, if a leaf `Q` (even at `H <= h_fine`) contains
+     **two or more distinct pin exits** on `(net, L)`, continue subdividing `Q`
+     (bisecting strictly between distinct pin exits—guaranteed to terminate in
+     `<= ceil(log2(2 * h_fine))` levels since doubled-integer coordinates differ
+     by at least `0.5 nm`) until every leaf holds **at most one distinct pin
+     exit**.
+   - **Concave corner of `∂U`:** refine to `h_fine` whenever `Q` grown by fixed
+     radius **`h_fine`** holds a concave corner (2:1 balance then grades
+     smoothly from `h_fine` → `2 * h_fine` → `4 * h_fine` outward without
+     over-refining wide plates).
    - **Cut footprint boundary `∂B_k`:** refine only while `H > h_cut(B_k)` when
-     `Q` intersects `∂B_k` or lies outside `B_k` within distance `H` of `∂B_k`.
-     **Do not** apply a halo into the equipotential interior of `B_k` (a leaf
-     wholly contained in `B_k` subdivides only as required by 2:1 balance or
-     `H > h_coarse`).
+     `Q` grown by fixed radius **`h_cut(B_k)`** intersects `B_k` AND `Q` is not
+     wholly contained inside `B_k` (**no** halo into the equipotential interior
+     of `B_k`).
    - **`Face` boundary `∂F_k`:** refine only while `H > h_face(F_k)` when `Q`
-     intersects `∂F_k`.
+     intersects `∂F_k` (no halo needed since `Builder::faces()` computes exact
+     fractional overlap area on every cell).
 3. **Orientation-symmetric local metal width (`w_local`):** Query static 2D BVHs
    over `H_strips` (annotated with subtree `min(w_x)`) and `V_strips` (annotated
    with subtree `min(w_y)`):
@@ -949,7 +1001,7 @@ whenever **any** of the following holds:
    segment inside `U`) differ by more than one quadtree level
    (`H_a / H_b ∈ {1/2, 1, 2}`).
 
-### 3.4 Leaf clipping, pin separation, sliver floor, and FVM stencil
+### 3.4 Leaf clipping, pin separation, sliver floor, FVM stencil, and verified fixture count
 
 For each leaf square `Q` of the balanced quadtree (note: **no** additional
 quadtree sliver cascade is run after balancing; leaf sizes are fixed solely by
@@ -962,30 +1014,34 @@ Rules 1–4 above):
   intersecting `Q`'s interior) to produce pairwise-disjoint rectangular
   sub-cells that partition `U ∩ Q` exactly and never straddle any `∂B_k` or
   `∂U`.
-- **Pin-exit separation without shared closed corners:** Do **not** clip a leaf
-  at raw pin coordinates `(px, py)` (clipping `[1, 5]²` at `(2.5, 2.5)` and
-  `(4.5, 4.5)` creates `[2.5, 4.5]²`, whose closed rectangle merges both exits
-  under `Mesh::at`!). Instead:
-  1. Rule 2 already ensures each leaf `Q` contains **at most one** distinct pin
-     exit `p = (px, py)`, with a split line strictly between every pair of
-     distinct pin exits (so neither lies on the separating line and their closed
-     cell sets are strictly disjoint).
+- **Pin-exit separation, expected final terminal partition, and failure
+  behavior:** Do **not** clip a leaf at raw pin coordinates `(px, py)` (which
+  can create a shared closed corner cell bridging two exits). Instead:
+  1. Rule 2 guarantees every leaf `Q` contains **at most one** distinct pin exit
+     `p = (dx2, dy2)`, with a split line strictly between every pair of distinct
+     pin exits so their bare-metal closed cell sets are strictly disjoint.
   2. If a leaf `Q` containing that single pin exit `p` is crossed by a distinct
-     critical chord line `x_c != px` (or `y_c != py`) strictly inside `Q`, split
-     `Q` along `x_c` (or `y_c`)—NOT at `px`/`py`—putting `p` strictly on its
-     true side of the chord with `Mesh::at(p)` touching zero cells on the
-     opposite side.
-  3. After `Builder::pin`, validate final attachment roots explicitly (just as
-     PR #80 validates pin roots in `collect_specials`).
+     critical chord line `x_c` (`2 * x_c != dx2`, or symmetrically `y_c`)
+     strictly inside `Q`, split `Q` along `x_c`—NOT at `p`—placing `p` strictly
+     on its true side of `x_c` with `Mesh::at_exact(p)` touching zero cells on
+     the opposite side.
+  3. **Expected final terminal partition after union-find:** Two distinct pin
+     exits `p1, p2` on `(net, L)` share a final electrical root **if and only
+     if** they coincide in exact doubled integers (`p1 == p2`) or touch the same
+     cut / compact-array electrical root `v_B` (transitively across touching
+     cuts/pins on `∂B`, preserving voltage-divider `vin` `m1` head-contact
+     merging)—never merely because a bare metal cell happened to straddle both
+     `p1` and `p2`.
+  4. **Failure behavior:** If any pin exit falls outside `U` (zero cells hit),
+     `Builder::pin` refuses with `Raised::Electromigration` (exact existing
+     error); if a final root merges opposite-side pin exits across a required
+     diagonal constriction leaving zero unshorted crossing faces, PR #80's
+     `diagonal_run` validation (`mesh.rs:2186-2204`) refuses with
+     `Raised::Electromigration`.
 - **Sliver aspect floor (local to clipped leaf only):** When subdividing any
   clipped rectangle `[w, h]` inside `Q` for `aspect`, replace
   `divisions(long, short, aspect)` with `effective_short = short.max(h_fine)`
-  (preserving `aspect == 0.0`, `f64::INFINITY`, and `< 0.0` behavior). Because
-  this never triggers extra quadtree levels, a `1,760 × 1,760 nm` `m5` leaf
-  (`h_fine = 440 nm`) clipped along `∂B` to any sliver width splits into at most
-  `ceil(1,760 / (3 * 440)) = 2` sub-cells (a clean 2:1 interface!), and a
-  `2,240 × 2,240 nm` `m4` leaf (`h_fine = 280 nm`) splits into at most
-  `ceil(2,240 / (3 * 280)) = 3` sub-cells.
+  (preserving `aspect == 0.0`, `f64::INFINITY`, and `< 0.0` behavior).
 - **Leaf balance vs. emitted-cell thickness ratio (explicit):** 2:1 leaf balance
   bounds adjacent *quadtree leaves*, **not** adjacent clipped boundary cells:
   clipping equal-size `100 × 100` leaves against a boundary 1 nm inside one leaf
@@ -1007,53 +1063,67 @@ Rules 1–4 above):
     around localized features inside wider buses and are validated directly in
     the `//blocks/...` halving benchmark.
 
-#### Worst-case-phase analytical cell count on the defined 1,024-unit fixture
+#### Exact simulated cell count on a fully specified 1,024-unit GF180MCU fixture
 
-Define the reproducible in-tree synthetic GF180MCU 1,024-unit MIM array fixture
-explicitly so every layer and net count can be audited:
+To make the `< 250,000` shared-net and `< 500,000` total-cell gates concrete and
+auditable, Stage 3b defines this exact synthetic GF180MCU 1,024-unit MIM array
+fixture (all coordinates in integer nanometres, matching `cdac.stk.star`'s
+row-bar top-plate topology scaled to 1,024 units):
 
-- **Array layout:** `16 × 64` grid (`1,024` units) of `10,075 × 10,390 nm`
-  `capm`/`m4` MIM plates at `12,000 × 12,000 nm` center-to-center pitch (1,925
-  nm horizontal gap, 1,610 nm vertical gap; total array footprint
-  `~192 × 768 µm`), each with a centered `12 × 13` grid of 156 `capm_via` cuts
-  (`size_nm = 260`, `space_nm = 500`, Stage-2 footprint `B = 8,620 × 9,380 nm`).
-- **Top-plate net (`top`, shared `m5` + all 1,024 `capm` plates):** A continuous
-  `m5` top-plate strap grid covering every plate (`10.075 µm` wide vertical
-  columns joined by `10.39 µm` wide horizontal rows on `m5`, with
-  `1.925 × 1.61 µm` openings between plates, and one top-level `m5` pin along
-  one edge—NOT 1,024 separate long minimum-width stems).
-- **Bottom-plate nets (`b0`..`b11`, `bd` grouped by bit, or 16 leaf-level buses
-  on `m4`/`m3`):** Each `m4` bottom plate (`10,075 × 10,390 nm`) connects via a
-  short `1 µm` `m4` escape stub (`~1–2 µm` long, `4–8` cells) and `via3` array
-  to `m3` bit buses (`>= 2 µm` wide) running along the 16 columns.
-
-Worst-case-phase analytical cell counts with `W_FACTOR = 4`, `K = 3`, and local
-`short.max(h_fine)` clipping (no sliver cascade):
-
+- **Array grid:** `16` columns (`col = 0..15`) × `64` rows (`row = 0..63`) =
+  `1,024` MIM units at `12,000 × 12,000 nm` center-to-center pitch. Plate
+  `(col, row)` occupies
+  `[12,000*col, 12,000*col + 10,075] × [12,000*row, 12,000*row + 10,390]` on
+  both `capm` and `m4` (array body `[0, 190,075] × [0, 766,390]`). Each plate
+  holds a centered `12 × 13` grid of 156 `capm_via` cuts (`size_nm = 260`,
+  `space_nm = 500`, Stage-2 footprint `B` of `8,620 × 9,380 nm` inset `728 nm` /
+  `727 nm` in `x` and `505 nm` in `y`).
 - **Shared `top` net (`m5` + all 1,024 `capm` plates):**
-  - `m5` (`h_fine = 440 nm`, `h_cut(B) = 1,760 nm`): each `10.075 × 10.39 µm`
-    plate cell region spans at most `7 × 7 = 49` leaves (`<= 23` interior +
-    `<= 22` edge leaves splitting to `<= 3` cells each + `4` corner leaves
-    splitting to `<= 6` cells each = `<= 113` cells/plate worst-case phase,
-    typical `~75–90`), giving `<= 115,712` cells across all 1,024 plates, plus
-    `~30,000–50,000` cells around the `1.925 × 1.61 µm` inter-plate grid
-    openings (their concave corners refine locally to `440 nm`) and pin →
-    **`~145,000–166,000` cells on `m5`**.
-  - `capm` (`least_piece = 10,075 nm` per isolated plate): 1 root leaf clipped
-    by `B` (`8,620 × 9,380 nm`) yields `5–9` cells per plate → **`~5,000–9,216`
-    cells** across all 1,024 `capm` plates.
-  - **Combined `top` net (`m5` + `capm`):** **`~150,000–175,000` cells**
-    (comfortably below `< 250,000`).
-- **Bottom-plate nets (`m4` plates + short escapes + `m3` bit buses):**
-  - `m4` (`h_fine = 280 nm`, `h_face(F) = 2,240 nm`): each `10.075 × 10.39 µm`
-    plate spans at most `6 × 6 = 36` leaves (`<= 16` interior + `<= 16` edge
-    leaves `× <= 3` + `4` corners `× <= 6` = `<= 88` cells/plate worst-case
-    phase, typical `~55–70`) → `<= 90,112` cells across all 1,024 plates, plus
-    short escapes/vias and `m3` bit buses (`~40,000–70,000`) →
-    **`~130,000–160,000` cells** across all bottom-plate nets.
-- **Grand total across every net and layer:** **`~280,000–335,000` cells**
-  (versus `>16,777,216` today—a `>50×` reduction, within the `< 250,000` shared
-  `top`-net and `< 500,000` total targets even at worst-case phase).
+  - 1,024 isolated `capm` plates (`10,075 × 10,390 nm` each).
+  - One connected `m5` comb: 64 horizontal row bars
+    (`[0, 190,075] × [12,000*row, 12,000*row + 10,390]`) joined on the left by
+    one `10,000 nm` wide vertical collector spine
+    (`[-10,000, 0] × [0, 766,390]`, creating 126 concave corners along `x = 0`),
+    with one `10,000 × 10,000 nm` pin at `[-10,000, 0] × [0, 10,000]`.
+- **16 bottom-plate column nets (`col0..col15`, 64 plates per net, on `m4` +
+  `m3`):**
+  - Each `m4` plate `(col, row)` has one `1,000 × 1,200 nm` escape tab on its
+    bottom edge
+    (`[12,000*col + 4,538, 12,000*col + 5,538] × [12,000*row - 1,200, 12,000*row]`,
+    2 concave corners per plate) holding a centered `2 × 2` `via3` array
+    (`size_nm = 260`, `space_nm = 260`, Stage-2 footprint
+    `[12,000*col + 4,648, 12,000*col + 5,428] × [12,000*row - 990, 12,000*row - 210]`,
+    `780 × 780 nm`).
+  - Each column net has one vertical `m3` bus (`2,400 nm` wide × `767,590 nm`
+    tall, `[12,000*col + 3,838, 12,000*col + 6,238] × [-1,200, 766,390]`)
+    connecting all 64 `via3` arrays of that column, with one `2,400 × 2,400 nm`
+    pin at its bottom end (`y ∈ [-1,200, 1,200]`).
+
+Running the exact Rules 1–4 + 2:1 balance + local `short.max(h_fine)` clipping
+rules (`W_FACTOR = 4`, `K = 3`, GF180MCU `m5 = 440 nm`, `m4 = 280 nm`,
+`m3 = 280 nm`, `capm` `least_piece = 10,075 nm`) in a standalone Python
+simulation over this exact geometry (using exact `H_strips`/`V_strips`) gives:
+
+- **Shared `top` net (`m5` comb + all 1,024 `capm` plates):**
+  - `m5` comb (`h_fine = 440 nm`, `h_cut(B) = 1,760 nm`): **`51,347` leaves,
+    `103,655` emitted cells**.
+  - 1,024 isolated `capm` plates (`least_piece = 10,075 nm`, `D = 1` → 4
+    quadrants each clipped by `B` into 4 sub-cells = `16` cells/plate):
+    **`4,096` leaves, `16,384` emitted cells**.
+  - **Total `top` net (`m5` + `capm`):** **`120,039` cells** (more than 2×
+    headroom under the `< 250,000` gate).
+- **16 bottom-plate column nets (`m4` + `m3`):**
+  - 1,024 `m4` plates + escape tabs + `via3` footprints (`h_fine = 280 nm`,
+    `h_face = 2,240 nm`, `h_cut(via3) = 280 nm`): **`100` leaves, `136`
+    cells/plate → `139,264` emitted cells**.
+  - 16 vertical `m3` buses (`h_fine = 280 nm`, `w_local = 2,400 nm` → `560 nm`
+    away from `via3`, `280 nm` at `via3` and pin): **`10,858` leaves, `12,100`
+    cells/bus → `193,600` emitted cells**.
+- **Exact grand total across all 17 nets and all 4 wire layers:** **`452,903`
+  cells** (below `< 500,000`, a `>37×` reduction from hitting `16,777,216`).
+  *(By contrast, a slotted `m5` grid with 945 inter-plate openings under the
+  same `h_fine` corner halo measures `~133,120` plate-body `m5` cells + `16,384`
+  `capm` = `~150,000` `top`-net cells—still well under `250,000`.)*
 
 ### 3.5 Final-root orthogonal cross-sections, coboundary completion, and `poly`
 
@@ -1075,11 +1145,12 @@ already does:
    electrical graph (Section 3.6).
 2. **Critical-coordinate chord completion (`X_crit`, `Y_crit`):** Collect every
    vertical `∂U` segment x-coordinate, every `∂B_k` vertical edge, and every pin
-   exit `px` on the piece into `X_crit` (symmetrically `Y_crit` for horizontal
-   edges and `py`). For each `x_c ∈ X_crit`, decompose `{x_c} ∩ interior(U)`
-   into maximal contiguous vertical chords `C = {x_c} × [y_lo, y_hi]` (excluding
-   degenerate exterior-only chords). Charge every chord inspection and root
-   deformation visit (including rejected chords!) to an explicit work budget
+   exit `dx2` (when even, or flanking chords) on the piece into `X_crit`
+   (symmetrically `Y_crit` for horizontal edges and `dy2`). For each
+   `x_c ∈ X_crit`, decompose `{x_c} ∩ interior(U)` into maximal contiguous
+   vertical chords `C = {x_c} × [y_lo, y_hi]` (excluding degenerate
+   exterior-only chords). Charge every chord inspection and root deformation
+   visit (including rejected chords) to an explicit work budget
    `MOST_ORTHO_STEPS` (e.g. `1 << 26` per net) and every emitted face entry to
    `MOST_SECTION_FACES` (e.g. `1 << 24` per net).
    - If `C` already has a natural collinear edge-to-edge run covering
@@ -1117,16 +1188,21 @@ already does:
          past that end so only the interior flank carries wire current; if `B`
          covers an isolated metal pad from end to end, all current enters and
          leaves vertically through the cut itself).
-     - **When to emit `{C_L, C_H}` vs. `C_L` alone:** On a valid local cut where
-       **every** reassigned root between `C_L` and `C_H` is strictly source-free
-       (no `Face`, cut, or pin injection), KCL guarantees `I(C_L) == I(C_H)` up
-       to solver rounding, so emitting `C_L` alone already gives
-       reflection-invariant EM current (note: KCL does **not** equate potential
-       samples or hold if a reassigned root carries an injection!). Whenever any
-       reassigned root carries a `Face`/cut/pin injection (or on `poly`, where
-       potential samples are measured), emit **both** whole-section cuts
-       `{C_L, C_H}` (keeping `Network.signs: Vec<i8>` unchanged) so reflection
-       exchanges the pair identically.
+     - **Exact signed-face condition for collapsing `{C_L, C_H}` to `C_L`:** Let
+       `R_reassigned` be the set of final roots assigned to `Low` in `C_L` and
+       to `High` in `C_H`. Collapse `{C_L, C_H}` to the single representative
+       `C_L` **if and only if all three hold**:
+       1. The layer is non-`poly` (potential samples are not required);
+       2. Every root `u ∈ R_reassigned` is strictly source-free (no `Face`, cut,
+          or pin injection); **and**
+       3. In the final electrical root graph `G`, the exact signed face
+          difference `faces(C_H) - faces(C_L)` **equals** `∂_G(R_reassigned)`
+          (every incident edge of `R_reassigned` in `G`—including any transverse
+          branch face past a chord endpoint, such as a north face into a T-arm—
+          is accounted for with zero leftover edges). Whenever any of (1)–(3)
+          fails, emit **both** whole-section cuts `{C_L, C_H}` (keeping
+          `Network.signs: Vec<i8>` unchanged) so reflection exchanges the pair
+          identically.
      - **Distributed `Face` source bound:** On source-free wire layers
        (`m1`–`m3`, `m5`, `poly` outside gates), a root-clean local cut measures
        the exact current crossing that arm across `{x_c} × [y_lo, y_hi]`. On
@@ -1140,19 +1216,33 @@ already does:
      `Drawn::crossed` attribute any section using its **nominal `Span`
      geometry** (consistent with PR #80's existing attribution of
      coboundary-deformed `Span::Diagonal` cuts).
-   - **Consistent fixed-offset `poly` sampling across collinear and coboundary
-     paths:** Using adjacent cell centers on collinear sections and `x_c ± d` on
-     coboundary sections causes the drop across an affine potential to jump if a
-     section switches from coboundary to collinear under mesh halving
+   - **Consistent fixed-offset `poly` sampling with explicit Neumann boundary
+     stencil:** Using adjacent cell centers on collinear sections and `x_c ± d`
+     on coboundary sections causes the drop across an affine potential to jump
+     if a section switches from coboundary to collinear under mesh halving
      (`size = 0.5`). Therefore, for **every** `poly` `Span::Axis` section at
      `x_c` (whether collinear or coboundary-completed), use **one consistent
-     rule**: record length-weighted linear-interpolated `SectionEnds` along the
-     **fixed physical sampling lines** `x_c - d` and `x_c + d` across
-     `[y_lo, y_hi]`, where `d = min(poly_min_width / 2, dist_left, dist_right)`
-     (fixed physical distance independent of `size` and mesh resolution,
-     matching today's adjacent cell centers `x_c ± h_fine / 2` on uniform
-     `size = 1.0` poly wires while staying invariant when halved to `size = 0.5`
-     or switching between coboundary and collinear extraction!).
+     rule** recording length-weighted `SectionEnds` along the **fixed physical
+     sampling lines** `x_L = x_c - d` and `x_R = x_c + d` across `[y_lo, y_hi]`,
+     where `d = min(poly_min_width / 2, dist_left, dist_right)`:
+     - *Exact stencil (including hanging nodes and `∂U` boundaries):* Partition
+       `[y_lo, y_hi]` into vertical sub-segments `Δy` lying inside each cell `c`
+       intersected by the sampling line `x = x_s` (further split by neighbor
+       overlap intervals along the face toward `x_s` whenever `c` meets a
+       hanging-node interface!). On each sub-segment `Δy`: if a face-adjacent
+       metal neighbor `n` exists on the `x_s` side of `c`'s center (`cx_c`),
+       linearly interpolate between `V(c)` and `V(n)` across `[cx_c, cx_n]`;
+       where `x_s` lies between `cx_c` and an **exterior boundary `∂U`** (for
+       example when `d = dist_left` puts `x_L` right on `∂U`), evaluate as
+       constant `V(c)` (the exact first-order zero-flux Neumann boundary
+       condition `∂V / ∂n = 0` on `∂U`, matching `mesh.rs:2238`).
+     - *Scope distinction:* This guarantees **per-chord sampling consistency**
+       (the same fixed chord `x_c` samples the same two physical lines across
+       both collinear and coboundary extraction paths and under mesh halving).
+       Because `Drops::add` (`poly.rs:717`) takes `max - min` across *all*
+       sampled sections of a run, halving `size = 0.5` can still add sections
+       closer to a run's ends and slightly move the full run's drop (bounded by
+       the separate `poly` halving baseline).
 
 ### 3.6 Integration with PR #80 diagonal cross-sections
 
@@ -1166,8 +1256,8 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
    exact `H_strips` union decomposition (eliminating both the dense `inside`
    array and `find_diagonals_exact_i64`'s coarse tensor-product grid), charging
    every step to `DiagonalBudget`.
-2. **Exact final-electrical-graph KCL pruning certificate (replacing Cartesian
-   pre-cut pruning):**
+2. **Conservative final-electrical-graph KCL pruning certificate (with isolated
+   pruning step budget):**
    - Disable legacy Cartesian grid-based `CrossingSums` / `pair_certificates`
      completely.
    - Perform current-density diagonal pruning strictly in the post-cut
@@ -1175,31 +1265,37 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
      vertices are final electrical roots `u` and whose edges are unshorted mesh
      faces `e = (root(a), root(b))`), after all `Span::Axis` sections and final
      diagonal candidate readouts `faces(D)` are known:
-   - **Soundness theorem:** A diagonal candidate `D` may be pruned by a set of
-     **actually emitted** `Span::Axis` sections `{S_1, ..., S_k}` **if and only
-     if**:
-     1. There exists a finite subset `R` of vertices (final electrical roots) of
-        `G` such that **every root `u ∈ R` is strictly source-free** (not in
-        `cut_roots`, not in `pin_roots`, and touched by zero `Face` contacts);
-     2. In `G`, the exact signed edge coboundary `∂_G(R)` (all edges incident to
-        `R` with one endpoint in `R` and one outside `R`, signed outward) equals
+   - **Conservative sufficient policy (single-subset boundary identity):** A
+     diagonal candidate `D` may be pruned by a set of **actually emitted**
+     `Span::Axis` sections `{S_1, ..., S_k}` **if**:
+     1. There exists a single finite subset `R` of vertices (final electrical
+        roots) of `G` such that **every root `u ∈ R` is strictly source-free**
+        (not in `cut_roots`, not in `pin_roots`, and touched by zero `Face`
+        contacts);
+     2. In `G`, the exact signed edge coboundary `∂_G(R)` equals
         `faces(D) ⊔ (- ∑_i s_i · faces(S_i))` (`s_i ∈ {+1, -1}`) with **zero
-        unexplained residual edges** (so detoured faces, ring return arms, and
-        roots extending outside the nominal box are verified directly in `G`—any
-        escaping edge or source-bearing root immediately rejects pruning!); and
+        unexplained residual edges**; and
      3. The reported lengths of `{S_1, ..., S_k}` satisfy
         `cutset_fits(sum_i S_i.length(), multi_factor, D.length())` (preserving
         PR #80's bidirectional `1 + steady / reversing` switching inflation).
-   - Every root and edge visit during certificate construction is charged to
-     `DiagonalBudget`; any candidate whose certificate fails or exceeds its step
-     budget is kept and finalized conservatively.
+        *(This single-subset test is sufficient, not necessary: two source-free
+        branches can satisfy `∂{u} - ∂{v}` without being the boundary of a
+        single vertex subset `R`. Any candidate failing this conservative test
+        simply declines pruning and is finalized as a diagonal section.)*
+   - **Budget isolation:** Charge pruning certificate searches against a
+     **separate per-candidate / pruning step allowance** (`pruning_steps_left`)
+     so abandoning a costly pruning attempt never starves `diagonal_run`
+     finalization. If the main `DiagonalBudget` itself (`diagonals_left`,
+     `faces_left`, `steps_left`) is exhausted during discovery or finalization,
+     refuse cleanly with `Raised::Memory` (never silently dropping a required
+     diagonal).
 3. **`collect_specials` and `diagonal_run` on quadtree cells:** Generalize
    `SpecialNode` and `diagonal_run` from `(i, j)` Cartesian block indices to
    piece-local cell bounding boxes and quadtree overlap queries over the
    diagonal's bounding box, retaining PR #80's exact root-level coboundary
    deformation, unshorted-face validation (`mesh.rs:2186-2204`), `poly`
    `KeepAllDiagonals` policy, and fixed overlap-box `SectionEnds`. Charge every
-   discovery, pruning, deformation, and face-storage visit to `DiagonalBudget`.
+   discovery, deformation, and face-storage visit to `DiagonalBudget`.
 
 ### 3.7 `matching` (`same_wiring`) symmetry and phase-invariance
 
@@ -1217,13 +1313,16 @@ Stage 3:
   bus's resistance (current can detour into the tail along its attachment span
   even with zero net current leaving the tail), while also shifting `(cx, cy)`.
   Stage 3 tests these two effects **separately**:
-  1. **Isolated numerical phase-shift test (fixed geometry, padded root):** Hold
-     a symmetric matched pair on a shared wide bus (`4–10 µm`) completely fixed
-     in geometry, use a **padded root (`D + 1`, side `2 * S`)** so the piece
-     stays strictly inside the root even if `max(W, H_box) == S` along one axis,
-     and shift the root anchor `(cx + δx, cy + δy)` across `[0, h_coarse)²` in
-     `h_fine / 4` steps to measure pure discretization phase asymmetry (target
-     `< 0.2%`, hard gate `< 0.5%`).
+  1. **Isolated numerical phase-shift test (fixed geometry, offset-padded
+     root):** Hold a symmetric matched pair on a shared wide bus (`4–10 µm`)
+     completely fixed in geometry, size the padded root depth `D_pad` as the
+     smallest integer satisfying
+     **`2^(D_pad) * h_fine >= max(W, H_box) + 2 * h_coarse`** (guaranteeing at
+     least `h_coarse` margin on every side of the piece even when
+     `S == h_coarse` along one axis!), and shift the root anchor
+     `(cx + δx, cy + δy)` across `[0, h_coarse)²` in `h_fine / 4` steps to
+     measure pure discretization phase asymmetry (target `< 0.2%`, hard gate
+     `< 0.5%`).
   2. **Physical asymmetric-tail test vs. fine reference:** Attach an asymmetric
      tail to the shared bus and compare the quadtree matching spread against a
      `size = 0.25` fine reference mesh of the exact same geometry.
@@ -1242,23 +1341,24 @@ Both `network.rs:251` and `measuring.rs:1944` (`wires()`) use the fixed
 `501 × 501 = 251,001` entries—so 64 such boxes fit (`16,064,064 < 2^24`), while
 67 trip `MOST_ENTRIES`. Replacing `Index` in both `network.rs` and
 `measuring.rs::wires` with the lightweight static 2D BVH already built for Stage
-3 removes the quadratic area hazard on millimetre-scale rings, plates, and
-buses.
+3 removes the quadratic bucket-entry hazard on millimetre-scale rings, plates,
+and buses.
 
-Additionally, two remaining scans in `measuring.rs` must be tracked when
-substantiating runtime on large arrays:
+Additionally, two remaining scans in `measuring.rs` must be accounted for
+accurately when substantiating runtime on large arrays:
 
 - **`wires()` axis-run active-list scan (`measuring.rs:1977-1997`):** Scales as
   `O(|over| * active_runs)` for over-limit EM sections (zero work on passing
-  layers, and `O(|poly_sections| * active_runs)` in `poly.rs`). If a layout with
-  thousands of failing sections or wide poly grids hits this loop, sorting
-  active runs by span interval (interval tree / sweep) brings it to
-  `O(N log N)`.
+  layers, and `O(|poly_sections| * active_runs)` in `poly.rs`). Even with an
+  interval index over active runs, many overlapping spans along one axis can
+  still yield up to quadratically many candidate pairs before `covered()`
+  filters them—so worst-case runtime remains output/overlap-sensitive on heavily
+  failing layers, while passing layers pay zero cost.
 - **`Drawn::holder` / `Drawn::crossed` (`measuring.rs:482-501`):** Currently
-  linearly scans `drawn.rects(&section.layer)` per reported section. On a
-  1,024-unit passing array, this runs only once per layer's worst section
-  (microseconds); indexing `Drawn.shapes` with the Stage-3 2D BVH keeps it
-  `O(log N)` even on layouts with hundreds of over-limit wires or poly runs.
+  linearly scans `drawn.rects(&section.layer)` per reported section. Indexing
+  `Drawn.shapes` with the Stage-3 2D BVH improves queries from `O(N)` to
+  output-sensitive **`O(log N + k)`** (where `k` is the number of crossed shapes
+  returned per reported section).
 
 ## Steps
 
@@ -1278,8 +1378,8 @@ Each stage ships as one or two focused PRs with clean rollback boundaries:
      `poly_currents`, and `narrow_poly` reports; unit tests for diagnostics,
      multi-net streaming, and all four diagonal counters.
 2. **PR 2 (Stage 1b — `sparse::solve_columns_with`, sparse `Feeds`, chunked
-   solves, flat derived waves, and output-figure-aware single/tiled
-   `response`):**
+   solves, flat derived waves, streaming `no_pin`, and output-figure-aware
+   single/tiled `response`):**
    - Add `Factored::solve_columns_with` in `ledare/signoff/sparse/lib.rs` (with
      `workspace.n`, `columns <= workspace.columns`, `column_offset` overflow,
      and scratch-fit checks).
@@ -1287,21 +1387,24 @@ Each stage ships as one or two focused PRs with clean rollback boundaries:
      duplicate accumulation order, non-finite dense fallback in `product()`,
      `no_pin`, `poly.rs::exactly`, and `poly.rs::left_out_on`, `-0.0` key
      preservation, and exact `sum_sparse` matching `third_party/numpy/numpy.rs`
-     (including depth-dependent and `Keep::Right` buffer-join NaN rules).
+     (returning `+0.0` on empty slice and preserving depth-dependent and
+     `Keep::Right` buffer-join NaN rules).
    - Implement logical-order pre-solve RHS validation, zero-unknown
      (`size == 0`) metadata preservation, combined `rhs + Workspace` chunk
      sizing, `worst::BatchRecorder`, `poly::DropsBatch`, flat
-     `wave_currents_only` in **both** `measure_net`'s initial pass and
-     `figures_over`, the `periods.len() == 1` fast path in
+     `wave_currents_only` (with lightweight `gross` metadata validation) in
+     **both** `measure_net`'s initial pass and `figures_over`, `O(times)`
+     streaming `no_pin` accumulators, the `periods.len() == 1` fast path in
      `figures::over_periods_seen`, and output-figure-aware concatenated
      `LANES = 4`-aligned row tiling via `Store::record_range`.
    - Gate: bit-for-bit identical figures on all `//blocks/...` reports + unit
      tests covering `kept.len() == 0`, `size == 0` all-grounded, `B = 1`,
      `B = 2` with `5` kept columns, col-0 overflow vs. col-1 `NaN`, `sum_sparse`
-     against dense `signoff_numpy::sum` (including
+     against dense `signoff_numpy::sum` (including `&[] == +0.0`,
      `[0.5, 0, 0, 0, 0, 0, 2^-54, 2^-54]`, `n < 8`, `8..=128`, `> 128`, `8192`,
      and NaN payloads), `BatchRecorder` on `[1.0, 1.0 + 0.75e-9, 1.0 + 1.5e-9]`,
      all-negative `[-2, -1]`, and `[+1.0, NaN]`, `DropsBatch` on `[1.0, NaN]`,
+     streaming `no_pin` (with and without `left_out` and mismatched lengths),
      concatenated `T = 4` tiling with `n_sec % 4 != 0` and high-activity
      low-region nets, and `-0.0` from `poly.rs::exact_dot`.
 3. **PR 3 (Stage 2 — Compact cut-array footprinting before meshing):**
@@ -1309,42 +1412,47 @@ Each stage ships as one or two focused PRs with clean rollback boundaries:
      projected obstacles (`joining`) distinct from attached arrays (`cuts`).
    - Implement all four exact soundness guards (`wide_area()` `u128`
      containment, symmetric disjointness including raw projected obstacles,
-     closed `f64` pin-exit exclusion + combined final-mesh `M_fp` pin/cut
-     equivalence + `near_f64_limit` guard, and widened/clipped `i128` `u128`
-     `ceil(gap / 2)` cover).
+     closed `f64` pin-exit exclusion + bidirectional `Π_fp == Π_raw` combined
+     final-mesh check + `near_f64_limit` guard, and widened/clipped `i128`
+     `u128` `ceil(gap / 2)` cover).
    - Run the full `//blocks/...` EM, `poly_currents`, `narrow_poly`, and
      `matching` benchmark (recording a fresh `poly_currents`/`narrow_poly`
      `size = 0.5` halving baseline first) and add unit tests covering Sol's
-     `(7,7)+(9,10)`, `(8,7)+(8,13)`, `4000×4000` subdivision-shift
-     `(1400,2820)+(1600,2820)`, multi-array `y`-band projection, filled grids,
-     hollow rings, L-shapes, staggered `via1`/`via2`, overlapping candidate
-     footprints, and unattached raw cut obstacles.
+     `(7,7)+(9,10)`, `(8,7)+(8,13)`, `4000×4000` subdivision-merge
+     `(1400,2820)+(1600,2820)`, `4000×4000` subdivision-split
+     `(1300,2820)+(1350,2820)+(1400,2820)`, multi-array `y`-band projection,
+     filled grids, hollow rings, L-shapes, staggered `via1`/`via2`, overlapping
+     candidate footprints, and unattached raw cut obstacles.
 4. **PR 4 (Stage 3a — Quadtree mesh core, final-root coboundaries, PR #80
    `H_strips` diagonal integration, and consistent `poly` fixed-offset
    sampling):**
    - Implement the sparse, 2:1-balanced, symmetrically anchored piece-local
-     quadtree in `mesh.rs` with scaled exact `i128` dyadic coordinates,
-     `H_strips`/`V_strips` `min_width` BVHs, canonical per-piece `least_piece`,
+     quadtree in `mesh.rs` with scaled exact `i128` dyadic coordinates, exact
+     piece-local doubled-integer pin lookup, `H_strips`/`V_strips` `min_width`
+     BVHs, canonical per-piece `least_piece`, fixed physical halos +
      size-adaptive `h_cut(B)` / `h_face(F)`, pin-exit midpoint bisection,
      local-only sliver aspect floor `short.max(h_fine)`, `MOST_ORTHO_STEPS`,
      `MOST_SECTION_FACES`, and final-root collinear + coboundary `Span::Axis`
-     extraction (with whole-section `{C_L, C_H}` reflection-equivariant ties).
+     extraction (with whole-section `{C_L, C_H}` and the
+     `faces(C_H) - faces(C_L) == ∂_G(R_reassigned)` collapse rule).
    - Port PR #80 concave corners and `TrapezoidMap` visibility directly onto
-     `H_strips`; replace legacy Cartesian pre-cut pruning with exact
-     final-electrical-graph `∂_G(R)` KCL certificates; generalize
-     `collect_specials` and `diagonal_run` to quadtree cells; switch `poly`
-     `Span::Axis` averaging to consistent fixed-offset `x_c ± d` `SectionEnds`.
+     `H_strips`; replace legacy Cartesian pre-cut pruning with conservative
+     final-electrical-graph `∂_G(R)` KCL certificates under an isolated
+     `pruning_steps_left` budget; generalize `collect_specials` and
+     `diagonal_run` to quadtree cells; switch `poly` `Span::Axis` averaging to
+     consistent fixed-offset `x_c ± d` `SectionEnds` with the one-sided Neumann
+     boundary stencil.
    - Benchmark `K = 3` vs. `K = 4` (with `W_FACTOR = 4`) across all
      `//blocks/...` (`electromigration`, `poly_currents`, `narrow_poly`,
-     `matching`), mesh-halving, rotation/reflection invariance, and padded-root
-     fixed-geometry phase sweep.
+     `matching`), mesh-halving, rotation/reflection invariance, and
+     offset-padded fixed-geometry phase sweep.
 5. **PR 5 (Stage 3b — In-tree synthetic 1,024-unit MIM array stress suite,
    `Index`/`Drawn` BVH hardening, and decision updates):**
    - Add the reproducible in-tree synthetic 1,024-unit GF180MCU MIM array
-     fixture defined in Section 3.4 verifying `electromigration_report` and
+     fixture specified in Section 3.4 verifying `electromigration_report` and
      `matching_report` cell counts, peak RSS, and single-CPU wall time.
    - Replace `Index` in `network.rs` and `measuring.rs::wires` (and index
-     `Drawn.shapes` if profiling shows scan cost) with the Stage-3 2D BVH.
+     `Drawn.shapes` with the Stage-3 2D BVH for `O(log N + k)` queries).
    - Update `docs/internal/decisions/signoff.md` with measured accuracy,
      halving, runtime, and RSS numbers.
 
@@ -1356,8 +1464,9 @@ Before Stage 2 or Stage 3 merges, every gate below must pass:
    electromigration, `poly_currents`, `narrow_poly`, and `matching` reports
    match `main` at `334c78472` bit-for-bit; all forced-chunking (`B = 1`,
    `B = 2` with remainder), concatenated row-tiling (`T = 4` with
-   `n_sec % 4 != 0`), `sum_sparse`, `BatchRecorder`, `DropsBatch`, zero-unknown,
-   and non-finite/`-0.0` unit tests match reference runs bit-for-bit.
+   `n_sec % 4 != 0`), `sum_sparse`, `BatchRecorder`, `DropsBatch`, streaming
+   `no_pin`, zero-unknown, and non-finite/`-0.0` unit tests match reference runs
+   bit-for-bit.
 2. **Electromigration accuracy across all blocks (`//blocks/...`):** Compared
    against the current `MESH_SIZE = 1.0` grid mesh (and validated with a
    mesh-halving pass `size = 0.5`):
@@ -1371,18 +1480,21 @@ Before Stage 2 or Stage 3 merges, every gate below must pass:
      - **Close opposite-side stubs on a wide bus** (two `0.5 µm` stubs separated
        by `0.5 µm` on opposite sides of a `10 µm` bus): final-root coboundary
        completion captures the exact current between them within `< 1%`.
-     - **Ring arm chord (`[0,12]² \ [4,8]²`)**, **full-width compact cut
+     - **Ring arm chord (`[0,12]² \ [4,8]²`)**, **T-junction tied-cell north
+       face (`([-3,5]×[0,2]) ∪ ([-3,0]×[2,4])`)**, **full-width compact cut
        straddling a chord (interior and flush-end)**, and **pin-merged cells on
        a chord**: local arm reading works without misclassifying as a global
-       cutset, diagonal pruning rejects any non-zero residual boundary, and
+       cutset, `{C_L, C_H}` does not falsely collapse across transverse branch
+       faces, diagonal pruning rejects any non-zero residual boundary, and
        flanking interior `∂B` chords capture wire current.
      - **Preamplifier staggered `via1`/`via2` corner-to-corner landing**: zero
        short-circuiting, matching the current `0.16` of limit reading.
-     - **Voltage divider `vin` `m1` pin over head contacts**, Stage-2 pin
-       isolation cases (`(7,7)+(9,10)`, `(8,7)+(8,13)`, `4000×4000`
-       `(1400,2820)+(1600,2820)`, multi-array `y`-band projection), and Stage-3
-       pin bisection (`[0,10]²`, `h_fine = 4`, `(2.5,2.5)+(4.5,4.5)`): zero
-       spurious zero-ohm pin shorts.
+     - **Voltage divider `vin` `m1` pin over head contacts**, Stage-2
+       bidirectional pin-partition cases (`(7,7)+(9,10)`, `(8,7)+(8,13)`,
+       `4000×4000` merge and split cases, multi-array `y`-band projection), and
+       Stage-3 pin bisection (`[0,10]²`, `h_fine = 4`, `(2.5,2.5)+(4.5,4.5)`) +
+       translated half-integer pin lookup (`[1,2]²` shifted by `2^52 nm`): exact
+       expected terminal partitions with zero spurious zero-ohm pin shorts.
      - **PR #80 diagonal constrictions** (two `1.5 µm` wires overlapping
        `0.3 × 0.3 µm`, stepped corners, `poly` diagonal voltage drops): exact
        same diagonal endpoints, zero unsound pruning under `∂_G(R)` validation,
@@ -1396,8 +1508,9 @@ Before Stage 2 or Stage 3 merges, every gate below must pass:
    `narrow_poly` across all `//blocks/...`. Stages 2 and 3 must stay within that
    measured poly halving band with zero verdict regressions, including
    diagonal-only poly runs and wide poly junctions under consistent fixed-offset
-   `x_c ± d` sampling (verifying continuity when a section switches from
-   coboundary to collinear under halving!).
+   `x_c ± d` sampling (verifying per-chord continuity when a section switches
+   from coboundary to collinear under halving, and verifying the one-sided
+   Neumann stencil when `d = dist_left`).
 4. **Matching (`same_wiring`) accuracy, symmetry, and isolated phase sweep:**
    - All `//blocks/...` matching spreads stay within `<= 0.5` percentage points
      of current values with no verdict flips (noting the tightest existing block
@@ -1406,27 +1519,38 @@ Before Stage 2 or Stage 3 merges, every gate below must pass:
      and `9.84%` vs. the `10%` limit).
    - **Pure symmetry test:** Mirrored and 90°-rotated pairs on symmetric pieces
      measure `0.000%` spread (exact symmetry).
-   - **Isolated numerical phase-shift test (fixed geometry, padded root):**
-     Shifting the padded (`D + 1`) quadtree root anchor `(cx + δx, cy + δy)`
-     across `[0, h_coarse)²` on a fixed symmetric matched pair sharing a wide
-     (`4–10 µm`) bus keeps phase-induced resistance mismatch `< 0.5%` (target
-     `< 0.2%`).
+   - **Isolated numerical phase-shift test (fixed geometry, offset-padded
+     root):** Shifting the offset-padded (\`2^(D_pad) * h_fine >= max(W, H_box)
+     - 2 * h_coarse`) quadtree root anchor `(cx + δx, cy + δy)`across`\[0,
+       h_coarse)²\` on a fixed symmetric matched pair sharing a wide (\`4–10
+       µm\`) bus keeps phase-induced resistance mismatch \`< 0.5%\` (target \`\<
+       0.2%\`).
    - **Physical asymmetric-tail test:** A symmetric pair on a shared wide bus
      with an asymmetric tail agrees with a `size = 0.25` fine reference mesh
      within `< 0.5%`.
-5. **90° rotation and X/Y reflection invariance:** Under dyadic `size` (`1.0`,
-   `0.5`) within the representable world-`f64` range `|coord| <= 2^(53 - m) nm`,
-   rotating or reflecting any test piece leaves cell count, worst wire/cut EM
-   figures, and `same_wiring` resistances invariant within solver rounding
-   (`<= 1e-12` relative).
+5. **90° rotation and X/Y reflection invariance (sign-reversal-invariant
+   contract):** Under dyadic `size` (`1.0`, `0.5`) within the representable
+   world-`f64` range `|coord| <= 2^(53 - m) nm`, rotating (90°) or reflecting
+   any test piece leaves mesh cell count, piece-local FVM resistance network,
+   `same_wiring` resistances, DC wire/cut EM figures, and all
+   sign-reversal-invariant switching EM figures (`average`, `each direction`,
+   `rms`, plus `bidirectional` whenever positive and negative waveform peaks do
+   not tie exactly) invariant within solver rounding (`<= 1e-12` relative).
+   *(Note: `figures.rs`'s existing `higher` tie-breaker breaks exact equal
+   positive/negative waveform peaks in favor of `+`, `figures.rs:250, 349`, so
+   an asymmetric tied-peak waveform such as `[1, 1, -1, 1]` changes its
+   bidirectional figure when negated by reflection—an existing `figures.rs`
+   property outside this proposal's scope.)*
 6. **Reproducible in-tree 1,024-unit GF180MCU MIM array scaling gate:** On the
-   explicit synthetic fixture defined in Section 3.4 (`16 × 64` plates of
-   `10.075 × 10.39 µm` at `12 × 12 µm` pitch, `12 × 13` = 156 `capm_via` cuts
-   per plate at `260/500 nm`, continuous `m5` top-plate strap grid, short `m4`
-   bottom-plate escapes to `m3` bit buses, realistic switching activity):
-   - Shared `top` net (`m5` + all 1,024 `capm` plates) `< 250,000` cells and
-     full cell `< 500,000` cells (worst-case-phase analytical estimate:
-     `~150k–175k` on `top`, `~280k–335k` total).
+   exact synthetic fixture specified in Section 3.4 (`16 × 64` plates of
+   `10,075 × 10,390 nm` at `12,000 × 12,000 nm` pitch, 64-row `m5` comb with
+   `10,000 nm` spine and `10 × 10 µm` pin, 1,024 isolated `capm` plates, 1,024
+   `m4` plates with `1,000 × 1,200 nm` tabs and `780 × 780 nm` `2 × 2` `via3`
+   arrays, 16 vertical `2,400 × 767,590 nm` `m3` column buses, and switching
+   activity):
+   - Shared `top` net (`m5` + all 1,024 `capm` plates) `< 250,000` cells
+     (simulated exact count: `120,039` cells) and full cell `< 500,000` cells
+     (simulated exact count: `452,903` cells).
    - Peak RSS `< 1 GiB` for both `electromigration_report` (excluding any single
      flat derived waveform exceeding ~500 MiB on ultra-long transients, tracked
      separately) and `matching_report`.
@@ -1445,26 +1569,29 @@ When implemented, this proposal updates two entries in
   ("Each net's current is split over a mesh of its drawn metal..."):**
   - Supersedes the piece-global Cartesian grid built on every raw shape and raw
     cut edge with: (i) Stage-2 compact cut-array footprinting under the four
-    exact soundness guards (including combined final-mesh pin/cut verification),
-    and (ii) Stage-3's sparse, 2:1-balanced, symmetrically anchored piece-local
-    quadtree mesh with size-adaptive `h_cut`/`h_face`, pin-exit midpoint
-    bisection, local-only sliver aspect floor, canonical per-piece `least_piece`
-    when `min_width_nm == 0` (`capm`), and final-root coboundary completion.
+    exact soundness guards (including bidirectional `Π_fp == Π_raw` combined
+    final-mesh verification), and (ii) Stage-3's sparse, 2:1-balanced,
+    symmetrically anchored piece-local quadtree mesh with fixed physical halos,
+    size-adaptive `h_cut`/`h_face`, exact piece-local doubled-integer pin lookup
+    and midpoint bisection, local-only sliver aspect floor, canonical per-piece
+    `least_piece` when `min_width_nm == 0` (`capm`), and final-root coboundary
+    completion.
   - Preserves every rejected design rationale already recorded (piece-local
     isolation, cut boundary alignment, orientation symmetry, no point-density
     checking, no fixed-axis slabs, and PR #80 diagonal cross-section soundness
-    certified by exact `∂_G(R)` boundary identities on the final electrical
-    graph).
+    certified by exact conservative `∂_G(R)` boundary identities on the final
+    electrical graph).
   - Records the streaming per-net (`MOST_NET_CELLS`) vs. cumulative work
     (`MOST_TOTAL_CELLS`) budgets, per-net vs. cumulative `DiagonalBudget`
-    splits, `MOST_ORTHO_STEPS` / `MOST_SECTION_FACES`, and the bounded
-    chunked-solve / output-figure-aware row-tiled memory model.
+    splits, isolated `pruning_steps_left`, `MOST_ORTHO_STEPS` /
+    `MOST_SECTION_FACES`, and the bounded chunked-solve / `O(times)` `no_pin` /
+    output-figure-aware row-tiled memory model.
 - **[The poly checks](../internal/decisions/signoff.md#the-poly-checks):**
   - Notes that all `poly` `Span::Axis` cross-sections use consistent
     fixed-offset (`x_c ± d`) length-weighted `SectionEnds` potential averaging
-    (matching diagonal `SectionEnds`), keeping `narrow_poly` voltage drops
-    invariant under mesh refinement and across collinear vs. coboundary
-    extraction.
+    with a one-sided zero-flux Neumann boundary stencil (matching diagonal
+    `SectionEnds`), keeping per-chord `narrow_poly` sampling consistent across
+    collinear and coboundary extraction and under mesh refinement.
 
 `The matching test` decisions remain unchanged (matching continues calling
 `em_network::networks_without_sections` and keeping PR #78's dead-end
@@ -1482,8 +1609,8 @@ contraction, LRU factor cache, and single-RHS solve).
 - **Quadtree phase shift on asymmetric shared pieces in `matching`:** Shifting
   `(cx, cy) mod h_coarse` can introduce a small resistance asymmetry on a shared
   wide bus. Mitigated by narrow-wire refinement to `h_fine`, exact boundary
-  clipping, and the mandatory padded-root fixed-geometry phase-sweep gate (with
-  `K` / buffer-width tuning if needed).
+  clipping, and the mandatory offset-padded fixed-geometry phase-sweep gate
+  (with `K` / buffer-width tuning if needed).
 - **Stage-2 perimeter-recess and multi-exit current shift:** Making compact
   via-array perimeters flush can slightly change local spreading resistance and
   current split when another exit exists in parallel. Mitigated by the four
@@ -1495,9 +1622,9 @@ contraction, LRU factor cache, and single-RHS solve).
   nets pass), and Stage 2 moves `checked_grown`/cut-index errors ahead of
   meshing. Unit tests will be audited explicitly in PR 1 and PR 3.
 - **Derived transient waveform memory on very long simulations:** Even after
-  eliminating the 3–4× duplicate copies in both switching passes and
-  `over_periods_seen`, a single flat derived period of `R` regions × `P` time
-  points still requires `8 * R * P` bytes (`~781 MiB` for
+  eliminating duplicate copies in the initial switching pass, `figures_over`,
+  `no_pin`, and `over_periods_seen`, a single flat derived period of `R` regions
+  × `P` time points still requires `8 * R * P` bytes (`~781 MiB` for
   `R = 1,024, P = 100,000`). If future activities grow further in `R × P`,
   streaming time chunks into `figures.rs`'s incremental trapezoid integrator is
   a clean follow-up outside this proposal.
@@ -1536,7 +1663,7 @@ contraction, LRU factor cache, and single-RHS solve).
 ## Not chosen and deferred
 
 - **Raising `MOST_CELLS` alone:** Masks the symptom while exposing dense
-  `Feeds`, `Potentials.right`, derived-waveform, output-figure, and 3×
+  `Feeds`, `Potentials.right`, derived-waveform, `no_pin`, output-figure, and 3×
   `response` OOM cliffs and leaving minute- to hour-long factorizations on
   multi-million-node plates.
 - **Globally raising `MESH_SIZE` (e.g., from `1.0` to `4.0`):** Coarsens narrow
