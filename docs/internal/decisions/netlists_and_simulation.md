@@ -1237,62 +1237,62 @@ what a solver action's sandbox links (11 runfiles, where the Python's were
 the Python took 160 ms), and found that both kernels wrote the bytes that the
 pools' cached results held, for 594 requests of eight pools on both PDKs and the
 50 of the inverter's two, and failed alike on six broken ones. `kernel.execute`,
-for in-process callers (the loop of a pool's stages in process, stages.py, a
-call answered alone, data_run.py, the PDKs' conformance and the tests), runs the
-same binary, found in its runfiles, and gives it its ngspice and environment and
-its deadline (`--ngspice`, `--env`, `--timeout-s`), which a solver action's
-command line has none of; past the deadline the kernel kills ngspice, which it
-doesn't exec, as it validates and normalizes its plots after it, and returns at
-the deadline, as Python's `subprocess.run` did, waiting for no process that
-ngspice started (a deck's `shell` command) and that holds its pipes; and it
-exits with a status of its own, which `execute` raises as `SimulationTimeout`,
-which session_cache doesn't keep. Where the kernel's own I/O fails rather than
-the session (a full disk, too many open files, no temporary directory), it exits
-with another status of its own, which `execute` raises as `OSError`, as the
-Python kernel raised it, which session_cache doesn't keep either, so that it
-isn't raised to the run's other askers of the session as a failure of ngspice's
-is. Beside the plots, it returns a text output, which a command's output sent
-there writes (`Output.text`), as it is, where it is UTF-8, as what ngspice reads
-back of its instances; it writes the session's directory in the deck as `.`,
-where ngspice runs, as ngspice lower-cases the path to which a command's output
-is sent, so that under a temporary directory whose path had a capital letter the
-file was lost without a word; and it fails a session whose ngspice printed a
-line that begins as ngspice 47's messages of an error do: "error", in any case,
-then a colon and a space or the line's end, a comma and a space, a spaced dash,
-a space and a parenthesis, a bracketed or parenthesized name and a colon, or one
-or two spaces and a word (lib.rs, `error_message`), or that ends with "no such
-command available in ngspice", though ngspice exited 0 and wrote its outputs, as
-it does after most errors in a `.control` script and for a deck that a
-`.title *ng_script` line makes a script, which runs its `.control` lines on
-another circuit; a warning fails nothing, as every session of GF180MCU's models
-prints one, nor a line of its tables of nodes, as the initial transient
-solution's, which begins with a node's name, "error" or "error_amp" as any
-other. Before the change none printed one: of the pools' 11,226 requests, every
-distinct circuit of gf180mcuD's, 2,229, and 640 of sky130A's 2,151 loaded, and
-the smallest request of each stage's directory, 444, simulated whole. Its build
-is reproducible, so that every machine's solver actions have one key: its bytes
-name no path of the build's. What the rest of Ledare needs to know about a
-session and the solver doesn't, such as its models, travels in its plan
-(`PreparedSession`, preparation.proto), which merging and readers read and no
-solver action does, so it changes no solver action's key; session.proto holds
-what the kernel reads and writes, and says how. *Rejected:* the Python kernel
-(Python's closure, 1,928 files, in every key, so that an upgrade of Python or of
-the protobuf wheel reran every simulation, and its start in every action); a
-launcher around the kernel (a second program in every key: f484c67b changed the
-one that planning had to report other actions' phases, and so reran every
-simulation); a protobuf codec of the kernel's own, decoding and encoding
-session.proto's messages by hand so that neither prost nor the generated code is
-in the closure (a second reader of one schema to keep in step; prost's code is
-generated from session.proto, as the Python's was, so it is the schema's own
-codec, and rules_rust_prost pins prost, so that its upgrade is as rare as the
-protobuf wheel's was, and would rerun the merging too); the Python kernel kept
-for in-process callers (two implementations of one byte format, whose drift
-would make a sweep's results differ from the pool's); the kernel exec'ing
-ngspice, so that a deadline kills the process that the caller started (the
-kernel works after ngspice ends); a `genquery` of the kernel's `deps()` as the
-pin (it doesn't follow toolchains, and it holds rules that never reach the key);
-any line that begins with "error" as ngspice's error (a valid transient of a
-node "error" failed, by the initial solution's line of it).
+for in-process callers (a call answered alone, data_run.py, the PDKs'
+conformance and the tests), runs the same binary, found in its runfiles, and
+gives it its ngspice and environment and its deadline (`--ngspice`, `--env`,
+`--timeout-s`), which a solver action's command line has none of; past the
+deadline the kernel kills ngspice, which it doesn't exec, as it validates and
+normalizes its plots after it, and returns at the deadline, as Python's
+`subprocess.run` did, waiting for no process that ngspice started (a deck's
+`shell` command) and that holds its pipes; and it exits with a status of its
+own, which `execute` raises as `SimulationTimeout`, which session_cache doesn't
+keep. Where the kernel's own I/O fails rather than the session (a full disk, too
+many open files, no temporary directory), it exits with another status of its
+own, which `execute` raises as `OSError`, as the Python kernel raised it, which
+session_cache doesn't keep either, so that it isn't raised to the run's other
+askers of the session as a failure of ngspice's is. Beside the plots, it returns
+a text output, which a command's output sent there writes (`Output.text`), as it
+is, where it is UTF-8, as what ngspice reads back of its instances; it writes
+the session's directory in the deck as `.`, where ngspice runs, as ngspice
+lower-cases the path to which a command's output is sent, so that under a
+temporary directory whose path had a capital letter the file was lost without a
+word; and it fails a session whose ngspice printed a line that begins as ngspice
+47's messages of an error do: "error", in any case, then a colon and a space or
+the line's end, a comma and a space, a spaced dash, a space and a parenthesis, a
+bracketed or parenthesized name and a colon, or one or two spaces and a word
+(lib.rs, `error_message`), or that ends with "no such command available in
+ngspice", though ngspice exited 0 and wrote its outputs, as it does after most
+errors in a `.control` script and for a deck that a `.title *ng_script` line
+makes a script, which runs its `.control` lines on another circuit; a warning
+fails nothing, as every session of GF180MCU's models prints one, nor a line of
+its tables of nodes, as the initial transient solution's, which begins with a
+node's name, "error" or "error_amp" as any other. Before the change none printed
+one: of the pools' 11,226 requests, every distinct circuit of gf180mcuD's,
+2,229, and 640 of sky130A's 2,151 loaded, and the smallest request of each
+stage's directory, 444, simulated whole. Its build is reproducible, so that
+every machine's solver actions have one key: its bytes name no path of the
+build's. What the rest of Ledare needs to know about a session and the solver
+doesn't, such as its models, travels in its plan (`PreparedSession`,
+preparation.proto), which merging and readers read and no solver action does, so
+it changes no solver action's key; session.proto holds what the kernel reads and
+writes, and says how. *Rejected:* the Python kernel (Python's closure, 1,928
+files, in every key, so that an upgrade of Python or of the protobuf wheel reran
+every simulation, and its start in every action); a launcher around the kernel
+(a second program in every key: f484c67b changed the one that planning had to
+report other actions' phases, and so reran every simulation); a protobuf codec
+of the kernel's own, decoding and encoding session.proto's messages by hand so
+that neither prost nor the generated code is in the closure (a second reader of
+one schema to keep in step; prost's code is generated from session.proto, as the
+Python's was, so it is the schema's own codec, and rules_rust_prost pins prost,
+so that its upgrade is as rare as the protobuf wheel's was, and would rerun the
+merging too); the Python kernel kept for in-process callers (two implementations
+of one byte format, whose drift would make a sweep's results differ from the
+pool's); the kernel exec'ing ngspice, so that a deadline kills the process that
+the caller started (the kernel works after ngspice ends); a `genquery` of the
+kernel's `deps()` as the pin (it doesn't follow toolchains, and it holds rules
+that never reach the key); any line that begins with "error" as ngspice's error
+(a valid transient of a node "error" failed, by the initial solution's line of
+it).
 
 **A solver session is keyed by its request: every pool's stage's sessions are
 solved by one target, //ledare/sim/sessions:solve, in a configuration that a
@@ -1426,15 +1426,13 @@ finger's stress, the seed's read-back of it, which reads the circuit again with
 every dealt value negated, runs once after them, whose outputs are every
 member's (`CombinedSession.shared_outputs`). The plans name the session with its
 requests, each stage's with the earlier stages' (`Preparation.combined`), by
-which planning and readers read a request's result from its session's, and the
-pools that tests run in process merge with the same tool ("Merging is a Rust
-program, ..."; "A pool's stages run in process through one loop, ..."). A
-request's results are those of its request simulated alone, to the bit, as
-ngspice carries nothing from one request's analyses to the next's that moves
-them (combined_test.py, on both PDKs, with Monte Carlo seeds and without). So a
-measurement of each figure under Monte Carlo costs no session more, two
-measurements' analyses of a chunk taking 28 to 51 % less time together than
-apart (the OTAs' chunks of 8 seeds, an operating point and an AC analysis a
+which planning and readers read a request's result from its session's ("Merging
+is a Rust program, ..."). A request's results are those of its request simulated
+alone, to the bit, as ngspice carries nothing from one request's analyses to the
+next's that moves them (combined_test.py, on both PDKs, with Monte Carlo seeds
+and without). So a measurement of each figure under Monte Carlo costs no session
+more, two measurements' analyses of a chunk taking 28 to 51 % less time together
+than apart (the OTAs' chunks of 8 seeds, an operating point and an AC analysis a
 seed, which the merge request that made the change timed), and the points of a
 transfer that differ in their sources' values, as a DAC's codes, are each its
 own testbench, which share a session at each condition and each chunk of seeds:
@@ -1496,18 +1494,17 @@ catalog (the sign-off planners' in ledare/signoff/measure/prepared.rs, every
 stored entry of a pool of a check of a layout, signoff.md's "A sign-off pool of
 a check of a layout plans, simulates and reads one stored entry ...", and the
 spec runner's), and the stage's `LedareMerge` action merges its plan ("Merging
-is a Rust program, ..."), as the loop of a pool's stages in process plans and
-merges a test's ("A pool's stages run in process through one loop, ..."). The
-StrongARM and the double tail planned in 16 batches a stage, and each batch took
-about as long as a round that only copied finished work, as long as their
-variant's one action a round that planned all of it: the batches bought no time,
-and cost 75 actions a pool (the merge request that made the change measured
-them). A stage's merged plan doesn't depend on how it is dealt, as the merge
-sorts the invocations by id and keys requests and sessions by digest, so the
-change reran no simulation. *Rejected:* the batches kept, as a knob set to 1 (a
-number that nothing needs, and that nothing measures before someone tunes it);
-batches for a large catalog (no pool's planning takes long; one whose
-preparation did would split that, not the start that every action repeats).
+is a Rust program, ..."). The StrongARM and the double tail planned in 16
+batches a stage, and each batch took about as long as a round that only copied
+finished work, as long as their variant's one action a round that planned all of
+it: the batches bought no time, and cost 75 actions a pool (the merge request
+that made the change measured them). A stage's merged plan doesn't depend on how
+it is dealt, as the merge sorts the invocations by id and keys requests and
+sessions by digest, so the change reran no simulation. *Rejected:* the batches
+kept, as a knob set to 1 (a number that nothing needs, and that nothing measures
+before someone tunes it); batches for a large catalog (no pool's planning takes
+long; one whose preparation did would split that, not the start that every
+action repeats).
 
 **A planning round whose previous plan has every invocation complete is copied
 by a Rust program, which writes the bytes that the planner would write, and runs
@@ -1556,9 +1553,8 @@ over protobufs, which the Python spent most of each action on, besides the
 sandbox's linking of its runfiles, most of them the hermetic interpreter's
 standard library, at some 600 actions of a sign-off rebuild; compiled, it takes
 milliseconds on most stages (the merge request that made the change measured
-both). The loop of a pool's stages in process (ledare/spec/stages.py) and the
-tests merge by running the same binary (`preparation.merge`, found in the
-runfiles), so a test's sessions in process are the pool's. What it writes is in
+both). The tests that exercise merging (`combined_test.py`, `merge/copy_test.py`
+and `merge/merge_test.py`) run the same binary directly. What it writes is in
 every solver action's key, so a change of a byte reruns every simulation of
 every block: its encoding is prost's, which is protobuf's deterministic one for
 these messages (no maps; prost writes a message's fields in the order of their
@@ -1581,34 +1577,6 @@ sessions and results, as they were, differ from the pool's); merging in the
 planner's last batch, when stages planned in several (merging read every batch,
 which planned in parallel).
 
-**A pool's stages run in process through one loop, ledare/spec/stages.py, as a
-pool's actions run them, for the tests of the Rust planners and readers that
-sign-off's pools run (ledare/signoff/local_pool.py) and of the recorded plans
-(recorded_plans.py) alone, until proposals/bazel_sweeps.md's step 4 deletes
-them: each stage planned by its caller into its plan and requests, merged by the
-pool's merge tool and, but the last, its sessions simulated through the session
-cache, under the pool's names.** The in-process sweep ran its spec checks
-through it by the runner's steps (data_run.py's `run`) and its sign-off pools by
-the planners and readers, and went at the proposal's step 3, its pools now its
-variants' targets; the sign-off checks' fixtures' pools, which ran here too, are
-the pool rules' targets (signoff.md, "A sign-off check's test fixture's pools
-are the pool rules' targets, ..."). So the pools that ran in process were their
-blocks' pools, request for request and reading for reading, and the loop of
-planning, merging and simulating, which names a failed session's invocations and
-keeps a session's deadline, is written once (proposals/done/measurement_api.md,
-step 7e). The driver takes a block alone, as a sweep's pools always did: it
-gives the programs no child's declarations, so that a parent's electromigration
-readings map no instance to a child's target, and the whole spec of data where
-an action gives its hooks' bundle, so that a pool's identity may differ from its
-action's. *Rejected:* a loop of the Rust planners' own beside data_run.py's (two
-implementations of one lifecycle, whose drift would make a sweep's sign-off
-pools differ from its specs'); `preparation.local` extended to run the Rust
-programs (its planning was the Python catalog's, which step 8 deleted with the
-Python planners, and after step 7e nothing but that code and its own tests
-called it); the sign-off planners in process through an extension (each
-planner's crates linked into Python, where a sweep needs only their programs'
-files, as a pool's actions do).
-
 **A simulation pool's actions and a spec check's report actions have no deadline
 of their own.** Planning, merging, solver and report actions run until they
 finish, and a command's outer timeout (AGENTS.md, "Bazel") stops one that hangs,
@@ -1618,10 +1586,9 @@ Starlark's `execution_requirements`, and `--modify_execution_info` sets no
 value), so the deadline was the kernel's and a launcher's; on a loaded machine a
 session that took about 200 s on a quiet one exceeded its 300 s, and its spec's
 test failed to build with the cause only in the build's output. In-process
-simulation keeps its deadline: `kernel.execute` takes one from each caller, the
-loop of a pool's stages in process (local_pool.py's own tests) and a call
-answered alone (data_run.py, and measured.py's for the tests), and gives it to
-the kernel (`--timeout-s`), which a solver action's command line, and so its
+simulation keeps its deadline: `kernel.execute` takes one from each caller, a
+call answered alone (data_run.py, and measured.py's for the tests), and gives it
+to the kernel (`--timeout-s`), which a solver action's command line, and so its
 key, has none of ("A solver action runs the kernel alone, ..."). The report
 actions of a layout's checks have none either (signoff.md, "A report action has
 no deadline of its own, ..."). *Rejected:* deadlines measured per block (the

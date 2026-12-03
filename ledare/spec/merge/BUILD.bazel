@@ -94,6 +94,7 @@ py_test(
     srcs = ["copy_test.py"],
     data = [
         "testdata/copy.txtpb",
+        ":preparation_merge",
         ":preparation_plan",
     ],
     python_version = PYTHON_VERSION,
@@ -101,7 +102,6 @@ py_test(
         "//ledare:runfiles",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
-        "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec:recorded_plans",
         "@rules_python//python/runfiles",

@@ -254,6 +254,7 @@ py_test(
 # Not the kernel's, so editing it reruns no solver action.
 py_library(
     name = "session_cache",
+    testonly = True,
     srcs = ["session_cache.py"],
     deps = [
         ":kernel_lib",

@@ -469,30 +469,30 @@ and a quantity of dimension `any`, each in the unit that its sweep states; the
 numbers `temperature_c`, `supply` and `values` are reserved, numbers and names,
 so that no reader reads a number where a quantity now is. `NamedQuantity` is a
 message of its own, as `NamedValue` is the state that tests' measurements keep
-(the recorded stages that spec/stages_test.py replays). `sweep(name, *values)`
-takes quantities of one dimension, a fraction of the supply, as the double
-tail's `common_mode`, or an index, as the current DAC's `output_case`, in `1`, a
-current in `A`, and `condition[name]` gives them, which a test reads in the unit
-that it names, `value_in(condition["iin"], "A")`; so a figure that a bench is
-given from a condition converts as a requirement's does. `conditions.Condition`
-keeps its `temperature_c` and `vdd`, numbers in °C and V, as benches give them
-to circuits, and its swept values as their names, values and units, no message
-that a test could change in a frozen condition, as `condition[name]` makes a
-quantity of each that is the test's own; two conditions are one where their
-values are, in the same unit: 2e-05 A and 20 uA are two, each recorded as
-stated. A condition prints, in reports, the spec test's log and its cases'
-names, the tables and the checks that key their readings by it
-(`reading.describe_condition`, `conditions.Condition.describe`), with its value
-as before, `:g`, and its unit joined as a measurement's is (`prefixes.joined`),
-none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05 A", "tt, 27 °C, vdd
-1.8 V, common_mode=0.5"; temperature and supply print as they did. *Rejected:*
-the prefix that `with_prefix` chooses, as tables write figures ("iin=20 uA" of a
-sweep in A; a condition is where the spec measured, as it states it, and a
-writer who wants µA sweeps in µA); a condition's values compared in their
-normative unit (two conditions would be one whose reports state either unit);
-`NamedValue` with a quantity beside its number (tests' state would carry a
-report's field); the condition's numbers kept with a unit string beside each (a
-unit that nothing checks).
+(the recorded stages that `spec/merge/copy_test.py` replays).
+`sweep(name, *values)` takes quantities of one dimension, a fraction of the
+supply, as the double tail's `common_mode`, or an index, as the current DAC's
+`output_case`, in `1`, a current in `A`, and `condition[name]` gives them, which
+a test reads in the unit that it names, `value_in(condition["iin"], "A")`; so a
+figure that a bench is given from a condition converts as a requirement's does.
+`conditions.Condition` keeps its `temperature_c` and `vdd`, numbers in °C and V,
+as benches give them to circuits, and its swept values as their names, values
+and units, no message that a test could change in a frozen condition, as
+`condition[name]` makes a quantity of each that is the test's own; two
+conditions are one where their values are, in the same unit: 2e-05 A and 20 uA
+are two, each recorded as stated. A condition prints, in reports, the spec
+test's log and its cases' names, the tables and the checks that key their
+readings by it (`reading.describe_condition`, `conditions.Condition.describe`),
+with its value as before, `:g`, and its unit joined as a measurement's is
+(`prefixes.joined`), none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05
+A", "tt, 27 °C, vdd 1.8 V, common_mode=0.5"; temperature and supply print as
+they did. *Rejected:* the prefix that `with_prefix` chooses, as tables write
+figures ("iin=20 uA" of a sweep in A; a condition is where the spec measured, as
+it states it, and a writer who wants µA sweeps in µA); a condition's values
+compared in their normative unit (two conditions would be one whose reports
+state either unit); `NamedValue` with a quantity beside its number (tests' state
+would carry a report's field); the condition's numbers kept with a unit string
+beside each (a unit that nothing checks).
 
 **The crate evaluates expressions of quantities from a tree that the parser of
 the file that holds them builds, never from text, and checks the tree's units
@@ -5186,16 +5186,17 @@ on a block under test that no block's target writes declares a spec check of its
 own, whose program writes that block under test (proposals/bazel_sweeps.md, step
 3).** The in-process sweep ran a check's rounds in process through the runner's
 crate, `data_run.run`, each round merged and simulated by the loop of a pool's
-stages in process (stages.py) through the run's session cache, so that a
-variant's report was what the spec check of its parameters writes; it went with
-that sweep, whose variants are now the block's own targets'. Its other callers,
-which ran a spec on a circuit of their own, are spec checks of their own:
-`rules_for_tests.spec_check_report` takes a test's own program of the block
-under test, `dut_module` with its library in `dut_deps`, which takes the
-arguments of ledare/spec/dut/dut.py's `main` and writes the block under test of
-a circuit that the test derives, as the OTA's plain pair, its fingers dealt to
-the members by their side of the axis (blocks/ota/plain_pair_dut.py), and the
-Miller OTA's sensitivity circuit, its extraction without the MIM's overlap
+stages in process (`stages.py`, deleted at step 4) through the run's session
+cache, so that a variant's report was what the spec check of its parameters
+writes; it went with that sweep, whose variants are now the block's own
+targets'. Its other callers, which ran a spec on a circuit of their own, are
+spec checks of their own: `rules_for_tests.spec_check_report` takes a test's own
+program of the block under test, `dut_module` with its library in `dut_deps`,
+which takes the arguments of ledare/spec/dut/dut.py's `main` and writes the
+block under test of a circuit that the test derives, as the OTA's plain pair,
+its fingers dealt to the members by their side of the axis
+(blocks/ota/plain_pair_dut.py), and the Miller OTA's sensitivity circuit, its
+extraction without the MIM's overlap
 (blocks/miller_ota/sky130_overlap_sensitivity.py). Its pool plans and simulates
 as a check's does, and its rounds are targets that a test reads, as the overlap
 check's plan test reads its first round's merged plan without a simulation. A
@@ -5218,10 +5219,10 @@ builds, its schematic, its extracted netlist or a copy of either that a
 diagnostic changes: each instance's parameters resolved at each condition, and
 the fixtures that place the block. `answered_alone` plans each with a fresh
 instance of the type's class, compiles its plans through `compile_bytes`,
-simulates each of its simulations alone through the session cache, with the
-models that its session takes, holds each session to what ngspice read back of
-Ledare's estimate of each finger's stress, by the PDK's coefficients, as the
-pool holds it before a measurement reads it, through the pool's own check
+simulates each of its simulations alone through the kernel (`kernel.execute`),
+with the models that its session takes, holds each session to what ngspice read
+back of Ledare's estimate of each finger's stress, by the PDK's coefficients, as
+the pool holds it before a measurement reads it, through the pool's own check
 (`preparation.check_read_back`), of every seed that the session simulated,
 decodes each simulation's raw plots through `decode.simulation_result` (the
 runner's Rust decoder, given the call's fixture and planned probes), the one way

@@ -28,10 +28,10 @@ from python.runfiles import runfiles
 
 from ledare.runfiles import own_path
 from ledare.sim import kernel, session_pb2
-from ledare.spec import preparation as prep
 from ledare.spec import preparation_pb2, recorded_plans
 
 _TOOL = own_path("ledare/spec/merge/preparation_plan")
+_MERGE = own_path("ledare/spec/merge/preparation_merge")
 _STAGES = 2
 
 # A planner that writes its arguments, a line each, into the file that
@@ -48,11 +48,11 @@ _RAW = (
 )
 
 
-def _tool() -> str:
+def _tool(location: str = _TOOL) -> str:
     files = runfiles.Create()
-    path = files.Rlocation(_TOOL) if files is not None else None
+    path = files.Rlocation(location) if files is not None else None
     if path is None:
-        raise RuntimeError(f"cannot find the planning tool ({_TOOL}) in runfiles")
+        raise RuntimeError(f"cannot find {location} in runfiles")
     return path
 
 
@@ -112,9 +112,21 @@ class CopyTest(unittest.TestCase):
                 False: self.root / f"requests_{stage}",
                 True: self.root / f"mismatch_requests_{stage}",
             }
-            merged = prep.merge(manifest, planned, sessions[False], sessions[True])
-            self.merged.append(self.root / f"stage_{stage}.binpb")
-            self.merged[-1].write_bytes(merged.SerializeToString(deterministic=True))
+            merged_path = self.root / f"stage_{stage}.binpb"
+            completed = subprocess.run(
+                [
+                    _tool(_MERGE),
+                    f"--manifest={manifest}",
+                    f"--requests={planned}",
+                    f"--output={merged_path}",
+                    f"--requests-output={sessions[False]}",
+                    f"--mismatch-requests-output={sessions[True]}",
+                ],
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr.decode())
+            self.merged.append(merged_path)
             results = {
                 dealt: self.root / f"{'mismatch_' * dealt}results_{stage}"
                 for dealt in (False, True)

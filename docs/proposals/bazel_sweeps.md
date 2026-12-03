@@ -223,6 +223,40 @@ sweep of Bazel targets without layout, ..."); and the comments of the parameter
 and requirement files that cite a deleted sweep file stay, as an edit of them
 reruns their blocks' merges.
 
+Step 4's second part landed on 2026-12-03: `ledare/signoff/local_pool.py`,
+`ledare/spec/stages.py`, their tests (`local_pool_test.py`, `stages_test.py`)
+and testdata fixtures, `ledare/spec/preparation.py`'s `merge` and `_merge_tool`
+(with `preparation_test.py`, which tested `preparation.merge` alone, already
+held by `merge_test.py` and `ledare/spec/merge/tests.rs`),
+`ledare/spec/recorded_plans.py`'s `planning`, and
+`ledare/spec/runner_extension.rs`'s sweep-only `Runner` methods (`gather`,
+`advance`, `extract`, `report`) are deleted. `combined_test.py` and
+`ledare/spec/merge/copy_test.py` invoke `//ledare/spec/merge:preparation_merge`
+directly; `data_run.py` calls `kernel.execute` directly;
+`reading_measuring_imports_found_test` depends on
+`//ledare/spec/measurements/framework:sessions` in place of
+`//ledare/spec:stages`; and `ledare/spec/merge/main.rs`'s comment drops
+`preparation.merge` keeping its line count, leaving the `preparation_merge`
+binary byte-for-byte identical. Where it departs from the step as written:
+`ledare/sim/session_cache.py` stays, marked `testonly = True` with its
+implementation untouched, for the three in-process tests that share sessions
+(`conformance_test.py`, `stress_subcircuits_test.py`, and
+`monte_carlo_test.py`), rather than duplicating multi-threaded single-flight
+memoization into each test or colliding with
+[arrow_waveforms.md](arrow_waveforms.md)'s step 3, which adapts
+`session_cache.py` for directory-backed session results. Its gate: `pool_gate`
+found 0 differences across 1,320 pools, 3,515 stages, and 13,099 requests, with
+only `Rustc` on `//ledare/spec/merge:preparation_merge` (producing the
+byte-identical binary) in the pass-2 execution log and zero `LedareSimulate` or
+pool actions (and a 0-byte execution log on a repeat pass); `aquery` on
+`//blocks/inverter:all` was unchanged; all 24 sign-off fixture targets' 53
+reading `.binpb` files and 22 `.readings.*` recordings matched `main`
+byte-for-byte; all 56 `tests(rdeps(//..., //ledare/sim:kernel_lib))` passed; all
+150 `data_run.answered_alone` responses across the 6 block bench tests matched
+their before-change SHA-256s byte-for-byte; and the three session-sharing tests
+simulated each distinct shared request once (0 duplicate `kernel.execute`
+calls).
+
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 
 1. **Sweeps become Bazel targets,** declared in packages of the user's own that
@@ -1236,16 +1270,14 @@ own and the deck and conformance tests (measured.py). What they need:
 | ledare/spec/measurements/framework/sessions.py | 94 | all | nothing |
 | ledare/spec/measurements/framework/measured.py | 330 | all, `shown`'s terminal state and decoded results with it (:291-318, `_executed`) | nothing |
 | compile_rust.py, decode.py, framework/protocol.py | 133, 122, 128 | all: wrappers of `_compile` and `_decode`, and the protos of Python's blocks and conditions | nothing |
-| ledare/spec/preparation.py | 228 | `check_read_back`, `checked`, `seeds`, `raise_problems` over `_readback`; `merge`, until stages.py goes at step 4 (Decision 5) | `merge`, with stages.py |
-| ledare/spec/data_run.py | 551 | `measurement_types`, `layout_reads`, `test_names`, `calls`, `answered_alone`, `call`, `_at`, `parameters_of`, `with_parameters`, `measured` | `run` and its helpers |
-| ledare/sim/session_cache.py | 200 | what stages.py calls, until step 4 (Decision 5) | the rest; the three tests that share sessions within their process memoize a result by its request's digest |
+| ledare/spec/preparation.py | 160 | `check_read_back`, `checked`, `seeds`, `raise_problems` over `_readback` | `merge` and `_merge_tool` (deleted at step 4) |
+| ledare/spec/data_run.py | 424 | `measurement_types`, `layout_reads`, `test_names`, `calls`, `answered_alone`, `call`, `_at`, `parameters_of`, `with_parameters`, `measured` | `run` and its helpers (deleted at step 3); `session_cache` dispatch (deleted at step 4) |
+| ledare/sim/session_cache.py | 155 | `testonly = True` single-flight `share`/`execute` for `conformance_test.py`, `stress_subcircuits_test.py`, and `monte_carlo_test.py` | ranks, `spread`, and `alone` (deleted at step 3); production callers (deleted at step 4) |
 
-Some 1,500 lines stay, by `wc -l` of the parts kept (the lead counted about
-1,400, some 600 of them wrappers of the Rust), for the 115 tests that carry
-kernel_lib: `tests(rdeps(//..., //ledare/sim:kernel_lib))` gives 103 `py_test`s
-and 12 more, 3 `no_dependency_test`, 5 `no_judging_test` and 4 `rust_test` of
-the sign-off fixtures, which is how the lead's 115 and the first draft's 103
-differ. Revisited once Bazel sweeps exist (decision 3).
+After step 4's second part, 1,681 lines stay across these nine modules (1,526
+excluding `testonly` `session_cache.py`), for the 56 tests that still carry
+`//ledare/sim:kernel_lib` (originally 115 before step 3 and step 4's deletions).
+Revisited once Bazel sweeps exist (decision 3).
 
 ### Sign-off's fixture tests that simulate in process
 

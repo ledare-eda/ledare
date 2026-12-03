@@ -3,7 +3,7 @@
 
 //! Merges a stage's plan and makes its solver sessions
 //! (`preparation_merge::merge`), as simulation.bzl's `LedareMerge` actions
-//! and `preparation.merge` run it:
+//! run it:
 //!
 //!     preparation_merge --manifest=<plan> --requests=<directory>
 //!         --output=<plan> --requests-output=<directory>

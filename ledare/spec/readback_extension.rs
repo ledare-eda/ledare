@@ -5,10 +5,9 @@
 //! estimate of each finger's stress, of the runner's crate's `readback`
 //! (ledare/spec/runner/readback.rs), the one implementation, by which a
 //! pool's rounds and sign-off's prepared sessions hold a session, and which
-//! preparation.py wraps for the sessions simulated in process, the loop of
-//! a pool's stages and a sweep's and a test's calls; an extension of its
-//! own, private to its package, not the sweep's `_runner`, so that they load
-//! none of the runner's other steps. A result's outputs cross as a dict of
+//! preparation.py wraps for the sessions simulated in process by tests and
+//! characterization scripts; an extension of its own, private to its package,
+//! not `_runner`, so that they load none of the runner's other steps. A result's outputs cross as a dict of
 //! their bytes by their names, a cell's coefficients as KVTH0, KU0, WKVTH0,
 //! WKU0 and SAREF, seeds and counts as a session's uint32 fields, and what
 //! the check found as its counts, its scales and its problems. Where the

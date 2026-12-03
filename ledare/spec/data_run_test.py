@@ -34,7 +34,7 @@ from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.sim import readback, session_cache, session_pb2
+from ledare.sim import kernel, readback, session_pb2
 from ledare.spec import data_run, data_spec, data_spec_pb2
 from ledare.spec.dut import dut
 from ledare.spec.measurements import description_pb2, protocol_pb2
@@ -376,10 +376,10 @@ class DataRunTest(unittest.TestCase):
         (request,) = planned.requests.requests
         answered = data_run.answered_alone(OperatingPoint, planned, self.pdk)
         self.assertEqual(answered[request.id].WhichOneof("outcome"), "result")
-        execute = session_cache.execute
+        execute = kernel.execute
 
         def reading_back(read: bytes | None) -> Any:
-            """`session_cache.execute`, its result's read-back `read`, or
+            """`kernel.execute`, its result's read-back `read`, or
             none, its analyses' outputs as ngspice wrote them."""
 
             def executed(*args: Any, **kwargs: Any) -> session_pb2.SessionResult:
@@ -403,7 +403,7 @@ class DataRunTest(unittest.TestCase):
 
         for read in (b"garbage\n", None):
             with self.subTest(read=read):
-                with patch.object(session_cache, "execute", reading_back(read)):
+                with patch.object(kernel, "execute", reading_back(read)):
                     with self.assertRaisesRegex(
                         readback.ReadbackError, rf"{request.id}: session "
                     ):
