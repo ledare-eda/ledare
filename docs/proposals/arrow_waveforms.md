@@ -347,10 +347,11 @@ that the part of Arrow that Ledare depends on is small:
   plot, its part (`ledare.waveforms.part`: `real` or `imaginary`). Its own name
   is the vector's, or of a complex plot `real(<name>)` and `imag(<name>)`, for
   the tools that show a file; a plot that repeats a name repeats a field's. A
-  reader finds a vector by the metadata, by its position, or by its name: the
-  first of that name or the last, as each reader does today. The schema's
-  metadata holds the plot's name (`ledare.waveforms.plot`) and the format's
-  version (`ledare.waveforms.version`, `1`).
+  reader finds a vector by its position, or by the name, or the name and the
+  kind, that the metadata holds, never by the field's own name: the first of
+  that name or the last, as each reader does today. The schema's metadata holds
+  the plot's name (`ledare.waveforms.plot`) and the format's version
+  (`ledare.waveforms.version`, `1`).
 - A complex plot (an AC analysis) has two columns for each vector.
   [Decision 3](#decisions-for-the-lead).
 - **A record batch is a range of consecutive points.** Of a plot of `C` columns,
@@ -370,8 +371,9 @@ that the part of Arrow that Ledare depends on is small:
 - **The reader requires less than the writer writes.** It refuses a file whose
   columns aren't float64 without nulls, that is compressed or has a dictionary,
   that breaks the 64 bytes, that is of another version, or whose fields lack
-  their metadata. It doesn't hold a file to the rows of a batch: it reads
-  batches of any lengths.
+  their metadata. Of a batch it requires that its count of rows isn't negative
+  and that every field's length is that count. It doesn't hold a batch's rows to
+  the writer's rule: each batch may have rows of its own number.
 
 One crate, `waveforms` in `ledare/sim`, holds the writer and the reader, apart,
 and no other code names an Arrow type. The writer takes rows and writes batches.
@@ -678,9 +680,9 @@ columns after requesting eviction that reads 4.7 times as many bytes from the
 disk through readahead, 107 MiB against 23. Against 1 MiB, a column is eight
 times fewer slices, the file is 0.48% larger than its values rather than 3.8%,
 and the first column read maps 16 MiB of pages rather than 110. A smaller plot,
-or one of fewer columns, is fewer batches, and a plot of no more rows than a
-batch's is one. Each percentage is what the file has beyond its values' bytes,
-over those bytes.
+or one of fewer columns, is fewer batches, and a plot of some points, and no
+more rows than a batch's, is one. Each percentage is what the file has beyond
+its values' bytes, over those bytes.
 
 ### Are the bytes stable?
 
@@ -698,7 +700,10 @@ thread. What the writer must pin:
 - the metadata's order, which arrow-schema 60.2.0's `Metadata` keeps sorted by
   key (*documented*: its source); a version that iterated a hash map would order
   two keys differently from run to run;
-- arrow-rs's version, which step 2's test of a small file's bytes holds.
+- arrow-rs's version, which the crate repository's configuration pins. Step 2's
+  test compares two files that the writer writes, a transient's and an AC
+  plot's, with copies checked in, and so shows an upgrade that moves those
+  files' bytes.
 
 ### Can another implementation read the file?
 
@@ -942,12 +947,14 @@ From Sol's third review, for the implementing steps and their own reviews:
 
 ## Risks
 
-- **An Arrow upgrade reruns every simulation,** as a prost upgrade does today:
-  it changes the kernel's binary, which is in every solver action's key. The
-  crates are pinned, so it happens when someone chooses to upgrade. No test
-  compares the kernel's binary: `kernel_closure_test` holds its files' paths and
-  its repositories' names, and the pinned-bytes test the bytes of the files that
-  the writer writes, which shows an upgrade that moves those.
+- **An Arrow upgrade that changes the kernel's executable reruns every
+  simulation,** as such an upgrade of prost does today: the executable is in
+  every solver action's key. The crate repository's configuration pins Arrow's
+  version, so it happens when someone chooses to upgrade. No test compares the
+  kernel's executable. `kernel_closure_test` compares the exact paths of the
+  kernel's files in this repository and the canonical names of the repositories
+  of its other files. The pinned-bytes test compares two files that the writer
+  writes with copies checked in, which shows an upgrade that moves those.
 - **arrow-rs's mapped reading is its lower-level interface.** At 60.2.0 it
   copies nothing and its validation reads no value (*prototyped*). An upgrade
   could change either, so step 2's tests hold that a column's slices lie in the
