@@ -50,6 +50,22 @@ build --nobuild_runfile_links
 # Print test logs automatically on failure.
 test --test_output=errors
 
+# OPTIONAL: key each simulation session by its request, so that a session that
+# one pool simulated is a cache hit for every pool, stage, block and branch that
+# asks for it, in the local cache and a remote one: path mapping, for Ledare's
+# solver actions (`LedareSimulate`) alone, which need a sandboxed or remote
+# spawn (`--spawn_strategy=local` fails them). Without these lines, a session is
+# keyed by its pool and its stage, correct, and simulated again in each. They
+# act on the whole build: the first maps every action that supports path
+# mapping, which changes the bytes of every Rust binary that rules_rust builds
+# once; the second keeps every other action unmapped, this project's own too,
+# unless their mnemonics are added to its exception, as
+# `^(?!(LedareSimulate|MyMnemonic)$).*$`. Turning them on changes the keys of
+# every Rust, C++ autoconf and Clippy action once, whose outputs stay the same,
+# so that a disk or remote cache answers them.
+# build --experimental_output_paths=strip
+# build --modify_execution_info=^(?!LedareSimulate$).*$=-supports-path-mapping
+
 # Run `bazel build --config=lint //...` without building blocks, protos, or
 # running simulations.
 build:lint --output_groups=rules_lint_human,-quantity_dimensions

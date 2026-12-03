@@ -82,3 +82,10 @@ test --test_env=VECLIB_MAXIMUM_THREADS=1
 test --test_env=LEDARE_WORKERS=1
 
 test --test_output=errors
+
+# Sessions keyed by their requests: path mapping, for the solver alone, so
+# that no other action's output changes for it (ledare/spec/simulation.bzl,
+# `sessions_solve`; project_template/.bazelrc, which carries them commented
+# out). //ledare/sim/sessions/sharing_test fails where they stop sharing.
+build --experimental_output_paths=strip
+build --modify_execution_info=^(?!LedareSimulate$).*$=-supports-path-mapping

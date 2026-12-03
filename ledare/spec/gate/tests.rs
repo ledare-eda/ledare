@@ -2413,14 +2413,14 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
         false,
         None,
     );
-    let spec_req_path = format!("blocks/ota/ota_simulations/mismatch_requests_0/{mc_a_d}.binpb");
+    let spec_req_path = format!("ledare/sim/sessions/solve/mismatch_requests/{mc_a_d}.binpb");
     let before_spec = make_pairing_listing(vec![spec_b.clone()], "inv-b", vec![]);
     let after_spec = make_pairing_listing(
         vec![spec_a.clone()],
         "inv-a",
         vec![sim_action(
             &spec_req_path,
-            "//blocks/ota:ota_simulations",
+            "//ledare/sim/sessions:solve",
             false,
         )],
     );
@@ -2479,15 +2479,14 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
         false,
         None,
     );
-    let sym_req_path =
-        format!("blocks/ota/ota_symmetry_simulations/mismatch_requests_0/{mc_a_d}.binpb");
+    let sym_req_path = format!("ledare/sim/sessions/solve/mismatch_requests/{mc_a_d}.binpb");
     let before_sym = make_pairing_listing(vec![sym_b], "inv-sb", vec![]);
     let after_sym = make_pairing_listing(
         vec![sym_a],
         "inv-sa",
         vec![sim_action(
             &sym_req_path,
-            "//blocks/ota:ota_symmetry_simulations",
+            "//ledare/sim/sessions:solve",
             true,
         )],
     );
@@ -2540,7 +2539,7 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
             "ia",
             vec![sim_action(
                 &spec_req_path,
-                "//blocks/ota:ota_simulations",
+                "//ledare/sim/sessions:solve",
                 false,
             )],
         ),
@@ -2582,13 +2581,13 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
         false,
         None,
     );
-    let ne_path = format!("blocks/ota/ota_simulations/mismatch_requests_0/{no_ev_a_d}.binpb");
+    let ne_path = format!("ledare/sim/sessions/solve/mismatch_requests/{no_ev_a_d}.binpb");
     let cmp_ne = compare_listings(
         &make_pairing_listing(vec![ne_b], "ib", vec![]),
         &make_pairing_listing(
             vec![ne_a],
             "ia",
-            vec![sim_action(&ne_path, "//blocks/ota:ota_simulations", false)],
+            vec![sim_action(&ne_path, "//ledare/sim/sessions:solve", false)],
         ),
         &AllowIdentityChanges::none(),
         &allow_dealt(&["spec"]),
@@ -2620,7 +2619,7 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
             "ia",
             vec![sim_action(
                 &spec_req_path,
-                "//blocks/ota:ota_simulations",
+                "//ledare/sim/sessions:solve",
                 false,
             )],
         ),
@@ -2680,7 +2679,7 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
             "ia",
             vec![sim_action(
                 &spec_req_path,
-                "//blocks/ota:ota_simulations",
+                "//ledare/sim/sessions:solve",
                 false,
             )],
         ),
@@ -2714,7 +2713,7 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
             "ia",
             vec![sim_action(
                 &spec_req_path,
-                "//blocks/ota:ota_simulations",
+                "//ledare/sim/sessions:solve",
                 false,
             )],
         ),
@@ -2767,7 +2766,7 @@ fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
             "ia",
             vec![sim_action(
                 &spec_req_path,
-                "//blocks/ota:ota_simulations",
+                "//ledare/sim/sessions:solve",
                 false,
             )],
         ),
@@ -2952,16 +2951,12 @@ fn pairing_combined_reordering_remerge_auth_and_carried_forward_prefix() {
     );
 
     // Digest-driven member reordering passes across BOTH stage 0 and carried-forward stage 1.
-    let comb_path = format!("blocks/dac/dac_simulations/mismatch_requests_0/{comb_a_d}.binpb");
+    let comb_path = format!("ledare/sim/sessions/solve/mismatch_requests/{comb_a_d}.binpb");
     let listing_b = make_pairing_listing(vec![pool_b.clone()], "inv-b", vec![]);
     let listing_a = make_pairing_listing(
         vec![pool_a.clone()],
         "inv-a",
-        vec![sim_action(
-            &comb_path,
-            "//blocks/dac:dac_simulations",
-            false,
-        )],
+        vec![sim_action(&comb_path, "//ledare/sim/sessions:solve", false)],
     );
     let cmp = compare_listings(
         &listing_b,
@@ -3059,12 +3054,12 @@ fn pairing_deterministic_bytes_full_plan_checks() {
         false,
         Some(&[0.0f64]),
     );
-    let req_path = format!("blocks/ota/ota_simulations/mismatch_requests_0/{mc_a_d}.binpb");
+    let req_path = format!("ledare/sim/sessions/solve/mismatch_requests/{mc_a_d}.binpb");
     let base_b = make_pairing_listing(vec![pool_b], "inv-b", vec![]);
     let base_a = make_pairing_listing(
         vec![pool_a],
         "inv-a",
-        vec![sim_action(&req_path, "//blocks/ota:ota_simulations", false)],
+        vec![sim_action(&req_path, "//ledare/sim/sessions:solve", false)],
     );
     assert!(
         compare_listings(
@@ -3353,17 +3348,19 @@ fn pairing_bound_execution_log_verification() {
         false,
         None,
     );
-    let p1 = format!("blocks/ota/ota_simulations/mismatch_requests_0/{d_a1}.binpb");
-    let p2 = format!("blocks/ota/ota_simulations/mismatch_requests_0/{d_a2}.binpb");
+    // The solver target's paths, which name no pool and no stage.
+    let p1 = format!("ledare/sim/sessions/solve/mismatch_requests/{d_a1}.binpb");
+    let p2 = format!("ledare/sim/sessions/solve/mismatch_requests/{d_a2}.binpb");
+    let solver = "//ledare/sim/sessions:solve";
     let before = make_pairing_listing(vec![pool_b.clone()], "inv-before", vec![]);
 
-    // Exact 1-to-1 match separating cache_hit: true from cache_hit: false.
+    // Every expected path logged, separating cache_hit: true from false.
     let good_after = make_pairing_listing(
         vec![pool_a.clone()],
         "inv-after",
         vec![
-            sim_action(&p1, "//blocks/ota:ota_simulations", true),
-            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+            sim_action(&p1, solver, true),
+            sim_action(&p2, solver, false),
         ],
     );
     let ok = compare_listings(
@@ -3380,6 +3377,26 @@ fn pairing_bound_execution_log_verification() {
     assert_eq!(log_ver.matched_executed, 1);
     let report = ok.format_report();
     assert!(report.contains("1 cache_hit, 1 executed"), "{report}");
+
+    // A session that another pool or stage asks for too, keyed by its
+    // request, runs once and is a cache hit for the others.
+    let shared_after = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action(&p1, solver, false),
+            sim_action(&p1, solver, true),
+            sim_action(&p2, solver, false),
+        ],
+    );
+    let shared = compare_listings(
+        &before,
+        &shared_after,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(shared.passed(), "{}", shared.format_report());
 
     // 1. Missing execution_log fails.
     let mut missing_log = good_after.clone();
@@ -3448,14 +3465,15 @@ fn pairing_bound_execution_log_verification() {
         "{err}"
     );
 
-    // 4. Duplicate LedareSimulate entries for the same --request path fail.
+    // 4. A session executed twice for the same --request path fails: it
+    //    wasn't shared.
     let dup_after = make_pairing_listing(
         vec![pool_a.clone()],
         "inv-after",
         vec![
-            sim_action(&p1, "//blocks/ota:ota_simulations", true),
-            sim_action(&p1, "//blocks/ota:ota_simulations", false),
-            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+            sim_action(&p1, solver, false),
+            sim_action(&p1, solver, false),
+            sim_action(&p2, solver, false),
         ],
     );
     let cmp = compare_listings(
@@ -3471,20 +3489,20 @@ fn pairing_bound_execution_log_verification() {
         vec![p1.clone()]
     );
 
-    // 5. Same-basename request from another pool fails.
-    let other_pool_path =
-        format!("blocks/other/other_simulations/mismatch_requests_0/{d_a1}.binpb");
-    let wrong_pool_after = make_pairing_listing(
+    // 5. A request under a pool's own paths, as before sessions were keyed
+    //    by their requests, isn't the solver target's, and fails.
+    let pool_path = format!("blocks/ota/ota_simulations/mismatch_requests_0/{d_a1}.binpb");
+    let pool_after = make_pairing_listing(
         vec![pool_a.clone()],
         "inv-after",
         vec![
-            sim_action(&other_pool_path, "//blocks/other:other_simulations", false),
-            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+            sim_action(&pool_path, "//blocks/ota:ota_simulations", false),
+            sim_action(&p2, solver, false),
         ],
     );
     let cmp = compare_listings(
         &before,
-        &wrong_pool_after,
+        &pool_after,
         &AllowIdentityChanges::none(),
         &allow_dealt(&["spec"]),
     )
@@ -3499,38 +3517,39 @@ fn pairing_bound_execution_log_verification() {
         1
     );
 
-    // 6. Same-basename request from another stage fails.
-    let wrong_stage_path = format!("blocks/ota/ota_simulations/mismatch_requests_1/{d_a1}.binpb");
-    let wrong_stage_after = make_pairing_listing(
+    // 6. An expected path logged under another target than the solver's
+    //    fails.
+    let wrong_owner_after = make_pairing_listing(
         vec![pool_a.clone()],
         "inv-after",
         vec![
-            sim_action(&wrong_stage_path, "//blocks/ota:ota_simulations", false),
-            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+            sim_action(&p1, "//blocks/ota:ota_simulations", false),
+            sim_action(&p2, solver, false),
         ],
     );
     let cmp = compare_listings(
         &before,
-        &wrong_stage_after,
+        &wrong_owner_after,
         &AllowIdentityChanges::none(),
         &allow_dealt(&["spec"]),
     )
     .unwrap();
     assert!(!cmp.passed());
     assert_eq!(
-        cmp.execution_log.as_ref().unwrap().missing_paths,
-        vec![p1.clone()]
-    );
-    assert_eq!(
-        cmp.execution_log.as_ref().unwrap().unexpected_actions.len(),
+        cmp.execution_log.as_ref().unwrap().target_mismatches.len(),
         1
     );
 
-    // 7. Missing expected path fails.
+    // 7. Missing expected path fails, and a session that no pool changed
+    //    is unexpected.
+    let unchanged = "ledare/sim/sessions/solve/requests/unchanged.binpb";
     let missing_path_after = make_pairing_listing(
         vec![pool_a],
         "inv-after",
-        vec![sim_action(&p1, "//blocks/ota:ota_simulations", false)],
+        vec![
+            sim_action(&p1, solver, false),
+            sim_action(unchanged, solver, false),
+        ],
     );
     let cmp = compare_listings(
         &before,
@@ -3541,15 +3560,22 @@ fn pairing_bound_execution_log_verification() {
     .unwrap();
     assert!(!cmp.passed());
     assert_eq!(cmp.execution_log.as_ref().unwrap().missing_paths, vec![p2]);
-
-    // 8. `parse_execution_log` and `normalize_request_arg_path` unit checks.
     assert_eq!(
-        normalize_request_arg_path(
-            "bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/abc.binpb"
-        )
-        .unwrap(),
-        "blocks/ota/ota_simulations/mismatch_requests_0/abc.binpb"
+        cmp.execution_log.as_ref().unwrap().unexpected_actions.len(),
+        1
     );
+
+    // 8. `parse_execution_log` and `normalize_request_arg_path` unit checks:
+    //    a path-mapped path, and one of a round's configuration.
+    for raw in [
+        "bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_requests/abc.binpb",
+        "bazel-out/k8-fastbuild-ST-0123456789ab/bin/ledare/sim/sessions/solve/mismatch_requests/abc.binpb",
+    ] {
+        assert_eq!(
+            normalize_request_arg_path(raw).unwrap(),
+            "ledare/sim/sessions/solve/mismatch_requests/abc.binpb"
+        );
+    }
     assert!(normalize_request_arg_path("").is_err());
     assert!(normalize_request_arg_path("/abs/path.binpb").is_err());
     assert!(normalize_request_arg_path("bazel-out/k8-fastbuild/no-bin/a.binpb").is_err());
@@ -3566,21 +3592,32 @@ fn pairing_bound_execution_log_verification() {
 {
   "mnemonic": "LedareSimulate",
   "commandArgs": [
-    "bazel-out/k8-opt-exec/bin/ledare/sim/solver/kernel",
-    "--request=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/a.binpb",
-    "--output=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_results_0/a.binpb"
+    "bazel-out/cfg/bin/ledare/sim/solver/kernel",
+    "--request=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_requests/a.binpb",
+    "--output=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_results/a.binpb",
+    "--model-root=bazel-out/cfg/bin/ledare/pdk/gf180mcuD_mismatch_models"
   ],
-  "targetLabel": "@@//blocks/ota:ota_simulations",
+  "targetLabel": "@@//ledare/sim/sessions:solve",
   "cacheHit": true
 }
 {
   "mnemonic": "LedareSimulate",
   "commandArgs": [
     "kernel",
-    "--request=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/a.binpb"
+    "--request=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_requests/a.binpb"
   ],
-  "targetLabel": "//blocks/ota:ota_simulations",
+  "targetLabel": "//ledare/sim/sessions:solve",
   "cacheHit": false
+}
+{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_requests/a.binpb"
+  ],
+  "targetLabel": "//ledare/sim/sessions:solve",
+  "cacheHit": false,
+  "runner": "deduplicated"
 }"#,
     )
     .unwrap();
@@ -3590,9 +3627,11 @@ fn pairing_bound_execution_log_verification() {
         &strings(&["//blocks/ota:ota_simulations"]),
     )
     .unwrap();
-    assert_eq!(parsed_log.simulate_actions.len(), 2);
+    // The spawn that another in flight satisfied ran no kernel: a hit.
+    assert_eq!(parsed_log.simulate_actions.len(), 3);
     assert!(!parsed_log.simulate_actions[0].cache_hit);
     assert!(parsed_log.simulate_actions[1].cache_hit);
+    assert!(parsed_log.simulate_actions[2].cache_hit);
 
     // Refuses LedareSimulate lacking a single --request=<path>.
     let bad_log = dir.path().join("bad_exec.json");
@@ -3691,7 +3730,10 @@ set -eu
 cmd="$1"
 shift
 if [ "$cmd" = "query" ]; then
-  printf '%s\n' "spec_simulations rule //blocks/ota:ota_simulations"
+  case "$*" in
+    *_stage_results*) printf '%s\n' "//blocks/ota:ota_simulations_results_0" "//blocks/other:other_results_0" ;;
+    *) printf '%s\n' "spec_simulations rule //blocks/ota:ota_simulations" ;;
+  esac
   exit 0
 fi
 if [ "$cmd" = "build" ]; then
@@ -3723,12 +3765,12 @@ if [ "$cmd" = "build" ]; then
     mcd="{mc_a_d}"
     uuid="uuid-after-002"
     cat > "$elog" <<EOF_LOG
-{{"mnemonic":"LedareSimulate","commandArgs":["kernel","--request=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb"],"targetLabel":"//blocks/ota:ota_simulations","cacheHit":false}}
+{{"mnemonic":"LedareSimulate","commandArgs":["kernel","--request=bazel-out/cfg/bin/ledare/sim/sessions/solve/mismatch_requests/$mcd.binpb"],"targetLabel":"//ledare/sim/sessions:solve","cacheHit":false}}
 EOF_LOG
   fi
   cat > "$bep" <<EOF_BEP
 {{"id":{{"started":{{}}}},"started":{{"uuid":"$uuid"}}}}
-{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/results_0/{nom_d}.binpb"}},{{"name":"blocks/ota/ota_simulations/mismatch_results_0/$mcd.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_0.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","uri":"file://$root/blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","digest":"$nsha"}},{{"name":"blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","uri":"file://$root/blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","digest":"$msha"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
+{{"id":{{"namedSet":{{"id":"res"}}}},"namedSetOfFiles":{{"files":[{{"name":"ledare/sim/sessions/solve/results/{nom_d}.binpb"}},{{"name":"ledare/sim/sessions/solve/mismatch_results/$mcd.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}}],"fileSets":[{{"id":"res"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_0.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","uri":"file://$root/blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","digest":"$nsha"}},{{"name":"blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","uri":"file://$root/blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","digest":"$msha"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations_results_0"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"res"}}]}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
 EOF_BEP
   exit 0
 fi
@@ -3951,8 +3993,8 @@ fn pairing_rejects_fixed_parameter_override_outside_seeded_draw_block() {
         vec![pool_ov_a],
         "inv-ov-a",
         vec![sim_action(
-            &format!("blocks/res/res_gf180mcuD_simulations/mismatch_requests_0/{d_ov_a}.binpb"),
-            "//blocks/res:res_gf180mcuD_simulations",
+            &format!("ledare/sim/sessions/solve/mismatch_requests/{d_ov_a}.binpb"),
+            "//ledare/sim/sessions:solve",
             false,
         )],
     );
@@ -4492,10 +4534,10 @@ fn pairing_accepts_valid_digest_driven_reorder_in_mixed_combined_slice() {
         "inv-mixed-a",
         vec![sim_action(
             &format!(
-                "blocks/current_dac/current_dac_sky130A_simulations/mismatch_requests_0/{}.binpb",
+                "ledare/sim/sessions/solve/mismatch_requests/{}.binpb",
                 cs_elig_a.digest
             ),
-            "//blocks/current_dac:current_dac_sky130A_simulations",
+            "//ledare/sim/sessions:solve",
             false,
         )],
     );
@@ -4560,18 +4602,18 @@ fn pairing_accepts_valid_digest_driven_reorder_in_mixed_combined_slice() {
         vec![
             sim_action(
                 &format!(
-                    "blocks/current_dac/current_dac_sky130A_simulations/mismatch_requests_0/{}.binpb",
+                    "ledare/sim/sessions/solve/mismatch_requests/{}.binpb",
                     cs_elig_a.digest
                 ),
-                "//blocks/current_dac:current_dac_sky130A_simulations",
+                "//ledare/sim/sessions:solve",
                 false,
             ),
             sim_action(
                 &format!(
-                    "blocks/current_dac/current_dac_sky130A_simulations/mismatch_requests_0/{}.binpb",
+                    "ledare/sim/sessions/solve/mismatch_requests/{}.binpb",
                     cs_fixed_mut.digest
                 ),
-                "//blocks/current_dac:current_dac_sky130A_simulations",
+                "//ledare/sim/sessions:solve",
                 false,
             ),
         ],

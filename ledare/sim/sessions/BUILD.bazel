@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Every pool's sessions, solved by one target in a configuration of each
+# pool's round (ledare/spec/simulation.bzl, `sessions_solve`): its paths
+# name no pool and no stage, so that with path mapping a session is keyed by
+# its request, the models and the kernel alone, and shared by every pool,
+# stage, block and branch that asks for it
+# (decisions/netlists_and_simulation.md, "A solver session is keyed by its
+# request, ..."). Its package and name are in every session's key: moving
+# them reruns every simulation.
+
+load("//ledare/spec:simulation.bzl", "sessions_solve")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
+
+# The round whose sessions the solver target solves, which a pool's
+# `<pool>_results_<n>` sets by a transition, and every round's own target
+# resets as it is entered, so that each is analysed once. Public, as a pool
+# may be in any package of any module.
+label_flag(
+    name = "which",
+    build_setting_default = ":none",
+    visibility = ["//visibility:public"],
+)
+
+# No round: the solver target, built in the build's own configuration,
+# fails, saying to build a pool.
+filegroup(
+    name = "none",
+    visibility = ["//visibility:public"],
+)
+
+# Manual, as it solves nothing outside a round's configuration; testonly, as
+# every round is.
+sessions_solve(
+    name = "solve",
+    testonly = True,
+    round = ":which",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+license_check(name = "license_query")

@@ -10,7 +10,7 @@ the exceptions file or a file of the reasons, as analysis tests read their
 arguments and inputs."""
 
 load("//ledare:ledare.bzl", "rules_for_tests")
-load("//ledare/spec:simulation.bzl", "symmetry_simulations")
+load("//ledare/spec:simulation.bzl", "symmetry_pool")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 
 visibility("private")
@@ -85,7 +85,7 @@ def symmetry_estimates_tests(name, of, library, exceptions, pdks, absent):
             stress = rules_for_tests.stress_coefficient_files(pdk),
         )
         pool = "%s_%s_symmetry_simulations" % (name, pdk)
-        symmetry_simulations(
+        symmetry_pool(
             name = pool,
             testonly = True,
             block = ":" + name,

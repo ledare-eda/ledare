@@ -69,6 +69,15 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
         children.setdefault(variant, []).append(field)
         if rules["%s_%s_parameters" % (child.rpartition(":")[2], pdk)].get("layoutless"):
             without[field] = None
+
+    # The number of stages that its variants state, and each child's
+    # variants, of their `name`s, `_sweep_block`'s `stages`, 0 for
+    # Ledare's default.
+    stages = rules[sweep + "_" + variants[0]].get("stages") or 1
+    child_stages = {}
+    for found in table.get("children", []):
+        _, field, child = found.split("|")
+        child_stages[field] = rules[child.rpartition(":")[2]].get("stages") or 1
     expected = sweep_targets(
         sweep,
         variants,
@@ -80,6 +89,8 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
         children_without_layout = list(without),
         exceptions = table.get("estimates") != None,
         placements = placements,
+        stages = stages,
+        child_stages = child_stages,
     )
 
     # What its macro declared, in this package, as its `generator_name`
