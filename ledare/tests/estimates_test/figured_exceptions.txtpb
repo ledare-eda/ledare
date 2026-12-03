@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Two targets that share one file, each with a figure of its own for its core
+# devices' transients, by `target:` (`figured` and `figured_other` in
+# BUILD.bazel): a variant that inherits its block's estimates
+# (`inherit_estimates`) takes its block's figure alone.
+
+target: "figured"
+target: "figured_other"
+
+transient_figure {
+  pdk: "gf180mcuD"
+  target: "figured"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "a test's figure of one reader of a shared file"
+}
+
+transient_figure {
+  pdk: "gf180mcuD"
+  target: "figured_other"
+  device_class: "core"
+  peak: 1.2
+  duty: 0.04
+  why: "a test's figure of the other reader, which a variant of it inherits"
+}

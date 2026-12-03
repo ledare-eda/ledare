@@ -504,3 +504,150 @@ fn cli_child_errors_unexposed_extension_and_partial_quantity_overrides() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cli_variant_clear() {
+    let dir = temp_dir("clear");
+    let fds = runfile("TEST_DESCRIPTORS");
+    let base_bin = compile_txtpb(
+        &dir,
+        "base",
+        "ledare.parameters_test.Parameters",
+        r#"input { w { um: 2 } fingers: 3 } tail { w { um: 1 } fingers: 4 } pins { port: "a" } dummies: true name: "x""#,
+    );
+    let var_bin = compile_txtpb(
+        &dir,
+        "var",
+        "ledare.parameters_test.Parameters",
+        r#"tail { w { um: 5 } }"#,
+    );
+    let child_bin = compile_txtpb(
+        &dir,
+        "child",
+        "ledare.parameters_test.Size",
+        r#"w { um: 7 } fingers: 2"#,
+    );
+    let variant = |clears: &[&str], exposed: bool, child: bool, out: &Path| -> Output {
+        let mut args = vec![
+            "--kind=parameters".to_owned(),
+            format!("--descriptor-set={}", fds.display()),
+            "--message=ledare.parameters_test.Parameters".to_owned(),
+            "--source=//v:var on pdk".to_owned(),
+            format!("--file-binpb={}", var_bin.display()),
+            "--file-path=v/var.txtpb".to_owned(),
+            format!("--base-binpb={}", base_bin.display()),
+            "--base-path=a/base.binpb".to_owned(),
+            "--variant-of=//a:block".to_owned(),
+        ];
+        if exposed {
+            args.push("--exposed-by=//a:block".to_owned());
+        }
+        if child {
+            args.push(format!(
+                "--child=input|//c:input|ledare.parameters_test.Size|{}",
+                child_bin.display()
+            ));
+        }
+        args.extend(clears.iter().map(|path| format!("--clear={path}")));
+        args.push(format!("--out-binpb={}", out.display()));
+        run_cli(&args)
+    };
+
+    // A sub-field, a repeated field and a singular one, which a file can't
+    // unset, cleared before the variant's file merges.
+    let out = dir.join("out.binpb");
+    let ok = variant(&["tail.fingers", "pins", "dummies"], false, false, &out);
+    assert!(
+        ok.status.success(),
+        "clear failed: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let expected = compile_txtpb(
+        &dir,
+        "expected",
+        "ledare.parameters_test.Parameters",
+        r#"input { w { um: 2 } fingers: 3 } tail { w { um: 5 } } name: "x""#,
+    );
+    assert_eq!(fs::read(&out).unwrap(), fs::read(&expected).unwrap());
+
+    // In another package, an exposed field's path, but no other.
+    let exposed_out = dir.join("exposed.binpb");
+    let ok = variant(&["tail.fingers"], true, false, &exposed_out);
+    assert!(
+        ok.status.success(),
+        "exposed clear failed: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let refused = |clears: &[&str], exposed: bool, child: bool, words: &str| {
+        let bad = dir.join("bad.binpb");
+        let output = variant(clears, exposed, child, &bad);
+        assert_eq!(output.status.code(), Some(1), "{clears:?} was not refused");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(words), "{clears:?}: stderr: {stderr}");
+        assert!(!bad.exists(), "{clears:?} left an output");
+    };
+    refused(
+        &["dummies"],
+        true,
+        false,
+        "//v:var on pdk: clear 'dummies': //a:block doesn't expose dummies to variants in \
+         other packages, which may set or clear only the fields of \
+         ledare.parameters_test.Parameters with [(ledare.variant) = true] (tail, input_pair)",
+    );
+    refused(
+        &["input.fingers"],
+        false,
+        true,
+        "//v:var on pdk: clear 'input.fingers': input is //c:input's parameters, which the \
+         build fills in from //a:block's children, so a variant can't clear it",
+    );
+    refused(
+        &["input"],
+        false,
+        false,
+        "//v:var on pdk: clear 'input': input is a required field of \
+         ledare.parameters_test.Parameters, which the base would then lack",
+    );
+    refused(
+        &["tail.w"],
+        false,
+        false,
+        "//v:var on pdk: clear 'tail.w': w is a required field of \
+         ledare.parameters_test.Size, which the base would then lack",
+    );
+    refused(
+        &["nope"],
+        false,
+        false,
+        "//v:var on pdk: clear 'nope': ledare.parameters_test.Parameters has no field nope",
+    );
+
+    // Only a variant's parameters clear a field of their base.
+    let no_variant = run_cli(&[
+        "--kind=parameters".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.parameters_test.Parameters".to_owned(),
+        "--source=//a:block on pdk".to_owned(),
+        format!("--file-binpb={}", base_bin.display()),
+        "--clear=dummies".to_owned(),
+        format!("--out-binpb={}", dir.join("no_variant.binpb").display()),
+    ]);
+    assert_eq!(no_variant.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&no_variant.stderr).contains("--clear requires --variant-of"));
+    let requirements = run_cli(&[
+        "--kind=requirements".to_owned(),
+        format!("--descriptor-set={}", fds.display()),
+        "--message=ledare.requirements_test.Requirements".to_owned(),
+        "--source=//a:block on pdk".to_owned(),
+        format!("--base-binpb={}", base_bin.display()),
+        "--variant-of=//a:block".to_owned(),
+        "--clear=load".to_owned(),
+        format!("--out-binpb={}", dir.join("requirements.binpb").display()),
+    ]);
+    assert_eq!(requirements.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&requirements.stderr)
+            .contains("--clear is only valid with --kind=parameters")
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

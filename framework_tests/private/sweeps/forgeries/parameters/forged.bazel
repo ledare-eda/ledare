@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The rule of a variant's parameters that Ledare's tests make on their own,
+# given a sweep's label, by which a variant would set any field and place
+# the sweep's child variants: refused when the file loads, as only a sweep's
+# variant's own rule, private to ledare.bzl, has `sweep` (check.sh).
+load("//ledare:ledare.bzl", "rules_for_tests")
+
+rules_for_tests.block_parameters(
+    name = "claimed_gf180mcuD_parameters",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    source = "//framework_tests/private/sweeps/forgeries/parameters:claimed on gf180mcuD",
+    sweep = "@@//framework_tests/private/sweeps:own",
+)

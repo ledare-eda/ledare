@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The test fixture's parents of a sweep's own, which declare a sweep's
+# variant's `name` and parameters directly, in a package that isn't one of
+# Ledare's own tests': refused when the file loads, as a module that uses
+# Ledare would be by its repository too (check.sh).
+load("//ledare:ledare.bzl", "rules_for_tests")
+
+rules_for_tests.sweep(
+    name = "claimed",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    placements = {"parent|load": "//blocks/inverter"},
+    variants = {"base": json.encode({})},
+)

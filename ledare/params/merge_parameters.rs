@@ -15,17 +15,25 @@
 //!                  --source=<display source>
 //!                  [--file-binpb=<compiled.binpb>] [--file-path=<short_path>]
 //!                  [--base-binpb=<base.binpb> --base-path=<path>
-//!                   --variant-of=<block> [--exposed-by=<block>]]
+//!                   --variant-of=<block> [--exposed-by=<block>]
+//!                   [--clear=<field path>]...]
 //!                  [--child=<field>|<target>|<child_message_type>|<child.binpb>]...
 //!                  --out-binpb=<out.binpb>
 //! ```
+//!
+//! A variant's parameters' `--clear`, each a path of field names joined by
+//! `.`, clears that field of the base before the variant's file merges over
+//! it (`ledare_variant`'s `clear`), a singular one too, which a file can't
+//! unset.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use buffa_descriptor::reflect::DynamicMessage;
+use buffa_descriptor::{FieldKind, SingularKind};
 use ledare_params::{
-    ChildInput, ParamError, Schema, VariantInput, check_fields, encode_deterministic,
-    merge_parameters, merge_requirements,
+    ChildInput, ParamError, Schema, VariantInput, check_fields, cleared, encode_deterministic,
+    exposed_fields, merge_parameters, merge_requirements,
 };
 use ledare_params_cli::{next_flag_value, read_bytes, write_atomic};
 
@@ -55,6 +63,7 @@ struct CliArgs {
     base_path: Option<String>,
     variant_of: Option<String>,
     exposed_by: Option<String>,
+    clear: Vec<String>,
     children: Vec<RawChildArg>,
     out_binpb: PathBuf,
 }
@@ -85,6 +94,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
     let mut base_path: Option<String> = None;
     let mut variant_of: Option<String> = None;
     let mut exposed_by: Option<String> = None;
+    let mut clear: Vec<String> = Vec::new();
     let mut children: Vec<RawChildArg> = Vec::new();
     let mut out_binpb: Option<PathBuf> = None;
 
@@ -135,6 +145,15 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
             "--exposed-by" => {
                 exposed_by = Some(next_flag_value(flag, inline, &mut iter)?);
             }
+            "--clear" => {
+                let val = next_flag_value(flag, inline, &mut iter)?;
+                if val.is_empty() || val.split('.').any(str::is_empty) {
+                    return Err(ParamError::new(format!(
+                        "invalid --clear {val:?}: expected a path of field names joined by '.'"
+                    )));
+                }
+                clear.push(val);
+            }
             "--child" => {
                 let val = next_flag_value(flag, inline, &mut iter)?;
                 children.push(parse_child_arg(&val)?);
@@ -169,6 +188,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
     if exposed_by.is_some() && variant_of.is_none() {
         return Err(ParamError::new("--exposed-by requires --variant-of"));
     }
+    if !clear.is_empty() && variant_of.is_none() {
+        return Err(ParamError::new("--clear requires --variant-of"));
+    }
     if file_path.is_some() && file_binpb.is_none() {
         return Err(ParamError::new("--file-path requires --file-binpb"));
     }
@@ -181,6 +203,11 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
         if exposed_by.is_some() {
             return Err(ParamError::new(
                 "--exposed-by is only valid with --kind=parameters",
+            ));
+        }
+        if !clear.is_empty() {
+            return Err(ParamError::new(
+                "--clear is only valid with --kind=parameters",
             ));
         }
     }
@@ -196,9 +223,101 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, ParamEr
         base_path,
         variant_of,
         exposed_by,
+        clear,
         children,
         out_binpb,
     })
+}
+
+/// The base of a variant's parameters with the fields that it clears
+/// (`--clear`) cleared, each a path of `message`'s fields, after checking the
+/// base whole, as the merge checks a base, and each path: its first field
+/// one that the variant may set, one that its block exposes where `exposed_by`
+/// names the block, as a variant in another package sets only those, and none
+/// that a child fills in, which the merge fills in again; and its last no
+/// required field, which the base would then lack, as the merge checks the
+/// base that it is given.
+#[allow(clippy::too_many_arguments)]
+fn cleared_base(
+    schema: &Schema,
+    message: &str,
+    base: &DynamicMessage,
+    base_path: &str,
+    paths: &[String],
+    source: &str,
+    variant_of: &str,
+    exposed_by: Option<&str>,
+    children: &[RawChildArg],
+) -> Result<DynamicMessage, ParamError> {
+    check_fields(schema, base, base_path)?;
+    let msg_idx = schema.message_index(message)?;
+    let exposed = match exposed_by {
+        Some(_) => exposed_fields(schema, message)?,
+        None => Vec::new(),
+    };
+    for path in paths {
+        let quoted = ledare_literals::quoted(path);
+        let names: Vec<&str> = path.split('.').collect();
+        let first = names[0];
+        if let Some(child) = children.iter().find(|child| child.field == first) {
+            return Err(ParamError::new(format!(
+                "{source}: clear {quoted}: {first} is {}'s parameters, which the build \
+                 fills in from {variant_of}'s children, so a variant can't clear it",
+                child.target
+            )));
+        }
+        if let Some(block) = exposed_by
+            && !exposed.iter().any(|name| name == first)
+        {
+            let allowed = if exposed.is_empty() {
+                "it has none".to_owned()
+            } else {
+                exposed.join(", ")
+            };
+            return Err(ParamError::new(format!(
+                "{source}: clear {quoted}: {block} doesn't expose {first} to variants in \
+                 other packages, which may set or clear only the fields of {message} with \
+                 [(ledare.variant) = true] ({allowed}); a variant in its package may clear any"
+            )));
+        }
+
+        // The last field's message, through the singular messages that the
+        // path names; a path that names no field `cleared` refuses, naming it.
+        let pool = schema.pool();
+        let mut cur_idx = msg_idx;
+        let mut leaf = None;
+        for (at, &name) in names.iter().enumerate() {
+            let Some(fd) = pool
+                .message(cur_idx)
+                .field_by_name(name)
+                .filter(|fd| fd.name() == name)
+            else {
+                break;
+            };
+            if at + 1 == names.len() {
+                leaf = Some((cur_idx, fd.number(), fd.name().to_owned()));
+                break;
+            }
+            match fd.kind() {
+                FieldKind::Singular(SingularKind::Message(sub_idx)) => cur_idx = sub_idx,
+                _ => break,
+            }
+        }
+        if let Some((leaf_idx, number, name)) = leaf
+            && schema
+                .field_meta(leaf_idx, number)
+                .is_some_and(|meta| meta.required)
+        {
+            return Err(ParamError::new(format!(
+                "{source}: clear {quoted}: {name} is a required field of {}, which the base \
+                 would then lack: set it in the variant's values instead, as a value that a \
+                 variant sets replaces the base's",
+                pool.message(leaf_idx).full_name()
+            )));
+        }
+    }
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    cleared(schema, base, &refs, source)
 }
 
 fn run(args: CliArgs) -> Result<(), ParamError> {
@@ -256,10 +375,39 @@ fn run(args: CliArgs) -> Result<(), ParamError> {
                 .or(base_path_fallback.as_deref())
                 .unwrap_or("");
 
-            let variant_input = match (&args.variant_of, &base_msg) {
+            // The base with what the variant clears cleared, which the merge
+            // checks as the base, named so.
+            let cleared_msg = match (&args.variant_of, &base_msg) {
+                (Some(block), Some(msg)) if !args.clear.is_empty() => Some(cleared_base(
+                    &schema,
+                    &args.message,
+                    msg,
+                    base_path_str,
+                    &args.clear,
+                    &args.source,
+                    block,
+                    args.exposed_by.as_deref(),
+                    &args.children,
+                )?),
+                _ => None,
+            };
+            let cleared_path = format!(
+                "{base_path_str}, cleared of {}",
+                args.clear
+                    .iter()
+                    .map(|path| ledare_literals::quoted(path))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            let variant_input = match (&args.variant_of, cleared_msg.as_ref().or(base_msg.as_ref()))
+            {
                 (Some(block), Some(msg)) => Some(VariantInput {
                     block,
-                    base_path: base_path_str,
+                    base_path: if cleared_msg.is_some() {
+                        &cleared_path
+                    } else {
+                        base_path_str
+                    },
                     base_msg: msg,
                     exposed_by: args.exposed_by.as_deref(),
                 }),

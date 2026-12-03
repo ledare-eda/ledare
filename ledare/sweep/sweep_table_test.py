@@ -11,6 +11,7 @@ figures for its devices' transients are read from its extraction's file."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 import unittest
@@ -301,6 +302,135 @@ class SweepTableTest(unittest.TestCase):
         )
         header, row = sweep.table(record, _POOL, {}, layout=False).splitlines()[:2]
         self.assertEqual(row.split(), ["base", "-", "error", "0"])
+
+    def test_the_reader_renders_the_others_where_the_estimates_failed(self) -> None:
+        """The reader of a sweep with an exceptions file of its own, whose
+        extraction failed, as an estimate that no PDK has fails it: it reads
+        the sweep's estimates by the build's events, as a report, not from
+        its runfiles, so that it runs, renders every check that built, and
+        says why the estimates didn't build."""
+        manifest = sweep_pb2.SweepManifest(sweep="@@//p:s", pdk="gf180mcuD")
+        manifest.variants.append("a")
+        for variant, check in (("a", "drc"), ("a", "lvs"), ("", "estimates")):
+            entry = f"s_{variant}_{check}_entry" if variant else f"s_{check}_entry"
+            manifest.entries.add(label=f"@@//p:{entry}", variant=variant, check=check)
+        manifest_path = self.write(
+            "s_manifest.txtpb", text_format.MessageToString(manifest).encode()
+        )
+        reports = {check: path for _, check, path in self.reports("a")}
+        configuration = {"id": "c0ffee"}
+        written = [
+            {
+                "id": {"namedSet": {"id": "0"}},
+                "namedSetOfFiles": {
+                    "files": [
+                        {"name": path.name, "uri": path.as_uri()}
+                        for path in (reports["drc"],)
+                    ]
+                },
+            },
+            {
+                "id": {"namedSet": {"id": "1"}},
+                "namedSetOfFiles": {
+                    "files": [
+                        {"name": path.name, "uri": path.as_uri()}
+                        for path in (reports["lvs"],)
+                    ]
+                },
+            },
+            *[
+                {
+                    "id": {
+                        "targetCompleted": {
+                            "label": f"//p:s_a_{check}_entry",
+                            "configuration": configuration,
+                        }
+                    },
+                    "completed": {
+                        "success": True,
+                        "outputGroup": [
+                            {"name": "default", "fileSets": [{"id": named}]}
+                        ],
+                    },
+                }
+                for check, named in (("drc", "0"), ("lvs", "1"))
+            ],
+            {
+                "id": {
+                    "actionCompleted": {
+                        "primaryOutput": "bazel-out/k8-fastbuild/bin/p/s_exceptions_extract/electromigration_opt_out.binpb",
+                        "label": "//p:s_exceptions_extract",
+                        "configuration": configuration,
+                    }
+                },
+                "action": {
+                    "exitCode": 1,
+                    "label": "//p:s_exceptions_extract",
+                    "type": "LedareExceptions",
+                    "failureDetail": {
+                        "message": "s_exceptions.txtpb:9: estimate_decline: no estimate "
+                        "'estimated_nothing' on gf180mcuD"
+                    },
+                },
+            },
+            {
+                "id": {
+                    "targetCompleted": {
+                        "label": "//p:s_estimates_entry",
+                        "configuration": configuration,
+                    }
+                },
+                "children": [
+                    {
+                        "actionCompleted": {
+                            "primaryOutput": "bazel-out/k8-fastbuild/bin/p/s_exceptions_extract/electromigration_opt_out.binpb",
+                            "label": "//p:s_exceptions_extract",
+                            "configuration": configuration,
+                        }
+                    }
+                ],
+                "completed": {"failureDetail": {"message": "its action failed"}},
+            },
+        ]
+        events_path = self.write(
+            "events.json",
+            "".join(json.dumps(event) + "\n" for event in written).encode(),
+        )
+        table = self.directory / "s.txt"
+        record = self.directory / "s.txtpb"
+        self.assertEqual(
+            sweep_table.main(
+                [
+                    "--block=//b:block",
+                    "--pdk=gf180mcuD",
+                    f"--events={events_path}",
+                    f"--manifest={manifest_path}",
+                    f"--table={table}",
+                    f"--record={record}",
+                ]
+            ),
+            0,
+        )
+        found = text_format.Parse(record.read_text(), sweep_pb2.SweepReport())
+        (variant,) = found.variants
+        self.assertEqual(variant.name, "a")
+        self.assertEqual(variant.error, "")
+        self.assertTrue(variant.HasField("drc"))
+        self.assertTrue(variant.lvs.netlists_match)
+        self.assertEqual(list(found.declined_estimates), [])
+        self.assertIn(
+            "no estimate 'estimated_nothing' on gf180mcuD", found.estimates_error
+        )
+        text = table.read_text()
+        self.assertTrue(text.startswith("variant  size µm  DRC  LVS"))
+        self.assertIn("\na        -        0    ok", text)
+        self.assertIn(
+            "Estimates: the sweep's own declines and overrides of Ledare's estimates "
+            "failed to build, so the legend can't say which are the sweep's:\n"
+            "  s_exceptions.txtpb:9: estimate_decline: no estimate 'estimated_nothing' "
+            "on gf180mcuD\n",
+            text,
+        )
 
 
 if __name__ == "__main__":
