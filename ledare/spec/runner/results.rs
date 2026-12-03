@@ -44,7 +44,8 @@ pub const SESSION: &str = "session.binpb";
 /// it (its `plot_file`); none of a name that doesn't end with `.raw`, which
 /// no plot's does.
 pub fn plot_file(name: &str) -> Option<String> {
-    name.strip_suffix(".raw").map(|stem| format!("{stem}.arrow"))
+    name.strip_suffix(".raw")
+        .map(|stem| format!("{stem}.arrow"))
 }
 
 /// The `plot_prefix` of a `Noise` analysis (the deck compiler's
@@ -220,7 +221,11 @@ impl SessionFiles {
     /// request has it; or what the filesystem fails to say of it.
     pub fn plot_path(&self, name: &str) -> Result<Option<PathBuf>, Unread> {
         let mut found = None;
-        for file in self.in_session(name).iter().filter_map(|own| plot_file(own)) {
+        for file in self
+            .in_session(name)
+            .iter()
+            .filter_map(|own| plot_file(own))
+        {
             let path = self.directory.join(file);
             match std::fs::metadata(&path) {
                 Ok(_) => found = Some(path),
@@ -243,7 +248,8 @@ impl SessionFiles {
         };
         let machine = |error: String| Unread::Io(format!("{}: {error}", path.display()));
         let file = std::fs::File::open(&path).map_err(|error| machine(error.to_string()))?;
-        file.metadata().map_err(|error| machine(error.to_string()))?;
+        file.metadata()
+            .map_err(|error| machine(error.to_string()))?;
         // SAFETY: a session's files are a solver action's outputs, which no
         // build modifies or truncates while it reads them, or the files that
         // the kernel wrote in the directory that an in-process caller gave

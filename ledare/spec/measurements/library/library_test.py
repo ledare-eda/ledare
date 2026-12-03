@@ -373,8 +373,7 @@ def _simulated(
     planned = compile_responses(compile_inputs, run(path, plan_requests)).responses
     results = {
         response.id: [
-            _decoded(simulation, fixture)
-            for simulation in response.planned.simulations
+            _decoded(simulation, fixture) for simulation in response.planned.simulations
         ]
         for response in planned
         if response.WhichOneof("outcome") == "planned"
@@ -1701,7 +1700,6 @@ class LibraryTest(unittest.TestCase):
             "thermal noise",
             _refused("output_noise", pdk_params, built),
         )
-
 
 
 def _decoded(

@@ -72,8 +72,9 @@ pub fn write_plot(path: &Path, raw: &[u8]) -> bool {
 /// removes after it.
 fn scratch() -> PathBuf {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
-    let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
-    let path = PathBuf::from(base).join(format!(
+    let base: PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let path = base.join(format!(
         "session_testing-{}-{}",
         std::process::id(),
         COUNT.fetch_add(1, Ordering::Relaxed)
@@ -98,7 +99,8 @@ pub fn plot(raw: &[u8]) -> Waveforms {
 pub fn plot_file(name: &str) -> String {
     format!(
         "{}.arrow",
-        name.strip_suffix(".raw").expect("a plot's output ends with .raw")
+        name.strip_suffix(".raw")
+            .expect("a plot's output ends with .raw")
     )
 }
 
@@ -139,7 +141,12 @@ pub fn simulate(kernel: &Path, request: &Path, directory: &Path, models: &Path) 
         .outputs
         .iter()
         .filter(|output| !output.text)
-        .map(|output| format!("--plot={}", directory.join(plot_file(&output.name)).display()))
+        .map(|output| {
+            format!(
+                "--plot={}",
+                directory.join(plot_file(&output.name)).display()
+            )
+        })
         .collect();
     Command::new(kernel)
         .arg(format!("--request={}", request.display()))

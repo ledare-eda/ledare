@@ -436,9 +436,8 @@ impl Files {
         let wanted: BTreeSet<String> = plots.iter().filter_map(|name| plot_file(name)).collect();
         let found: BTreeSet<String> = given.keys().cloned().collect();
         if wanted != found {
-            let list = |names: &BTreeSet<String>| {
-                names.iter().cloned().collect::<Vec<_>>().join(", ")
-            };
+            let list =
+                |names: &BTreeSet<String>| names.iter().cloned().collect::<Vec<_>>().join(", ");
             return Err(Error::Usage(format!(
                 "the plots' files given, [{}], aren't the request's, [{}]",
                 list(&found),
@@ -770,7 +769,9 @@ pub fn execute(
         .map(|output| output.name.as_str())
         .collect();
     if let Some(name) = plots.iter().find(|name| plot_file(name).is_none()) {
-        return failed(format!("{name} is a plot, whose output's name ends with .raw"));
+        return failed(format!(
+            "{name} is a plot, whose output's name ends with .raw"
+        ));
     }
     let targets = files.of(&plots)?;
     let failure = |what: &str, cause: io::Error| Error::Io(format!("{what}: {cause}"));
@@ -816,9 +817,8 @@ pub fn execute(
     let mut written = Written(Vec::new());
     let found = outputs(request, directory, &targets, &log, &mut written).and_then(|result| {
         written.0.push(files.session.clone());
-        fs::write(&files.session, result.encode_to_vec()).map_err(|cause| {
-            Error::Io(format!("can't write {}: {cause}", files.session.display()))
-        })
+        fs::write(&files.session, result.encode_to_vec())
+            .map_err(|cause| Error::Io(format!("can't write {}: {cause}", files.session.display())))
     });
     if found.is_err() {
         written.remove();

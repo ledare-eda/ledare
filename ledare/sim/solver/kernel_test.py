@@ -134,8 +134,7 @@ def _plot(
         b"Command: ngspice-45.2 /tmp/ledare-sim-x/deck.cir",
         b"Variables:",
         *(
-            b"\t%d\t%s\tvoltage"
-            % (index, names[index] if names else b"v(n%d)" % index)
+            b"\t%d\t%s\tvoltage" % (index, names[index] if names else b"v(n%d)" % index)
             for index in range(variables if listed is None else listed)
         ),
     ]
@@ -201,7 +200,11 @@ _CASES = {
     ),
     "carriage returns": _Case({"0_0.raw": _plot(newline=b"\r\n")}),
     "special values": _Case(
-        {"0_0.raw": _plot(b"Transient Analysis", variables=2, points=4, payload=_SPECIAL)},
+        {
+            "0_0.raw": _plot(
+                b"Transient Analysis", variables=2, points=4, payload=_SPECIAL
+            )
+        },
         [("0_0.raw", "transient")],
     ),
     "special complex values": _Case(

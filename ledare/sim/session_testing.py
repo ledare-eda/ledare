@@ -210,9 +210,7 @@ def plot(path: Path) -> raw_testing.Plot:
     return raw_testing.Plot(name, names, vectors, complex_, kinds, in_order)
 
 
-def write_session(
-    directory: Path, digest: str, outputs: Mapping[str, bytes]
-) -> None:
+def write_session(directory: Path, digest: str, outputs: Mapping[str, bytes]) -> None:
     """A session's files in `directory`, which is made, as the kernel writes
     them, of `outputs` by their names: its protobuf of `digest` and of each
     output that isn't a `.raw` one, its text; and each `.raw` output's Arrow
@@ -238,4 +236,6 @@ def write_session(
                 shutil.move(written[0], target)
             else:
                 target.write_bytes(data)
-    (directory / kernel.SESSION).write_bytes(result.SerializeToString(deterministic=True))
+    (directory / kernel.SESSION).write_bytes(
+        result.SerializeToString(deterministic=True)
+    )

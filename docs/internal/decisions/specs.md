@@ -1787,43 +1787,43 @@ Sibling limits from multiple lines of one `each(...)` expectation that share
 identical bounds on one field and axis collapse into one sibling line. The call
 is the protocol's `Show`, beside plan, advance and extract, made by the view's
 rule (`_view_figures`) from the pool's last plan, first round, simulated stages'
-plans (`RunnerPoolInfo.plans`), results (each plot read from its Arrow file
-and decoded as `extract` decodes it) and extractions, of a type whose description says that it shows,
-so that building a check runs nothing more and no simulation reruns; a type
-without `show` describes itself as before. A curve's `kind` (`CurveKind`: line
-by default, `POINTS` for discrete samples) lets a figure draw discrete
-measurements such as a DAC's codes or a capacitor array's weights without
-segments suggesting values between them, while keeping line curves' serialized
-bytes unchanged when unset; discrete point series are never thinned by the view
-(so a type uses `POINTS` only for series few enough to read as points). A figure
-places every quantity (singular or collection) of its type's result on an axis,
-or its type's test lists it, with why, as a rate that is no position on a figure
-against time, which a marker gives as its value instead (`Marker.value`), or an
-input-referred noise of a figure of the output's; and where a line judges a
-field that its figure doesn't place, or an expression of fields, the page says
-so in a sentence under the figure, so that a sibling's limit is never the only
-limit on it unexplained (the Miller OTA's unity-gain and phase-margin lines
-showed only `dc_gain`'s). _Rejected:_ the figure in `extract`'s result (every
-report and sign-off check would rerun at each change of a figure, and carry its
-curves); the view reading the curves by each type's name (the type's knowledge
-in the view, twice); a show call in the pool (a check would run it whether a
-view is built or not); limits drawn on expressions of fields (a statistic's
-bound is no point of the figure); a rate's limit drawn as a slope (a slope's
-angle reads as no value); a separate `Points` message beside `Curve` (duplicates
-coordinates and forces every consumer to encode, thin and merge two parallel
-lists); per-member keys or indices before a collection on `FieldPlace` (unneeded
-when all members share one axis and would make a single collection's placed path
-ambiguous); drawing every collection member's marker at once (clutters a panel
-with 8 or 13 overlapping labels); two free collections in `FieldPlace` such as
-unindexed `outputs.settling` (two free collections cannot be keyed by one
-`Marker.key` or `Curve.key` string, and different indices of a repeated list
-such as 1% and 0.2% settling carry distinct limits); slices in `FieldPlace` (the
-collection is one whole axis, and the runner keys sliced elements by their
-whole-list indices); per-member ink colours for sibling curves (duplicates roles
-and breaks the figure's palette); a type cropping its curves (hides data
-silently, and markers and captions then depend on the crop); an inset map of the
-whole curve (takes plot area in small panels); the view choosing the opening
-range itself (it does not know what is judged).
+plans (`RunnerPoolInfo.plans`), results (each plot read from its Arrow file and
+decoded as `extract` decodes it) and extractions, of a type whose description
+says that it shows, so that building a check runs nothing more and no simulation
+reruns; a type without `show` describes itself as before. A curve's `kind`
+(`CurveKind`: line by default, `POINTS` for discrete samples) lets a figure draw
+discrete measurements such as a DAC's codes or a capacitor array's weights
+without segments suggesting values between them, while keeping line curves'
+serialized bytes unchanged when unset; discrete point series are never thinned
+by the view (so a type uses `POINTS` only for series few enough to read as
+points). A figure places every quantity (singular or collection) of its type's
+result on an axis, or its type's test lists it, with why, as a rate that is no
+position on a figure against time, which a marker gives as its value instead
+(`Marker.value`), or an input-referred noise of a figure of the output's; and
+where a line judges a field that its figure doesn't place, or an expression of
+fields, the page says so in a sentence under the figure, so that a sibling's
+limit is never the only limit on it unexplained (the Miller OTA's unity-gain and
+phase-margin lines showed only `dc_gain`'s). _Rejected:_ the figure in
+`extract`'s result (every report and sign-off check would rerun at each change
+of a figure, and carry its curves); the view reading the curves by each type's
+name (the type's knowledge in the view, twice); a show call in the pool (a check
+would run it whether a view is built or not); limits drawn on expressions of
+fields (a statistic's bound is no point of the figure); a rate's limit drawn as
+a slope (a slope's angle reads as no value); a separate `Points` message beside
+`Curve` (duplicates coordinates and forces every consumer to encode, thin and
+merge two parallel lists); per-member keys or indices before a collection on
+`FieldPlace` (unneeded when all members share one axis and would make a single
+collection's placed path ambiguous); drawing every collection member's marker at
+once (clutters a panel with 8 or 13 overlapping labels); two free collections in
+`FieldPlace` such as unindexed `outputs.settling` (two free collections cannot
+be keyed by one `Marker.key` or `Curve.key` string, and different indices of a
+repeated list such as 1% and 0.2% settling carry distinct limits); slices in
+`FieldPlace` (the collection is one whole axis, and the runner keys sliced
+elements by their whole-list indices); per-member ink colours for sibling curves
+(duplicates roles and breaks the figure's palette); a type cropping its curves
+(hides data silently, and markers and captions then depend on the crop); an
+inset map of the whole curve (takes plot area in small panels); the view
+choosing the opening range itself (it does not know what is judged).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -1918,15 +1918,14 @@ An advance's or extraction's request holds the last stage's decoded results
 `input_noise` and required `ground`), which the runner decodes from each
 analysis's plot, its Arrow file in the session's result, given the fixture's
 nets, ground, voltage sources and the stage's planned probes
-(`spec_decode::results::simulation_result`), reading the vectors that it
-decodes alone, the plot named by the seed and index that the planned session
-names,
-and `measurement_type.Result` converts each requested series to a read-only
-NumPy array lazily on read (requiring `ground` with no fallback); the program
-checks the result as a bench's reading is checked: a message of the type's
-result type whose quantities are of their fields' dimensions. What ngspice read
-back of Ledare's estimate of each finger's stress (`PreparedSession.read_back`)
-the runner holds to the estimate before it decodes and gives an advance or
+(`spec_decode::results::simulation_result`), reading the vectors that it decodes
+alone, the plot named by the seed and index that the planned session names, and
+`measurement_type.Result` converts each requested series to a read-only NumPy
+array lazily on read (requiring `ground` with no fallback); the program checks
+the result as a bench's reading is checked: a message of the type's result type
+whose quantities are of their fields' dimensions. What ngspice read back of
+Ledare's estimate of each finger's stress (`PreparedSession.read_back`) the
+runner holds to the estimate before it decodes and gives an advance or
 extraction its results: a type's program reads neither a PDK's coefficients nor
 ngspice's raw plots. An error names files by their paths in the runfiles, as a
 report's does, and an OSError or a MemoryError fails the program, so that a
@@ -5050,26 +5049,26 @@ checks' reading calls too and preparation.py through `ledare.spec._readback`, in
 the words of the Python check that it replaced), and after each analysis's plot,
 its Arrow file of the session's result, is decoded (`spec_decode`: `results.rs`
 and `lookup.rs`, through `waveforms_read`) by the fixture's nets, ground,
-voltage sources and the stage's planned probes
-(`--plans`, from each simulated round's uncompiled `<type>_plans.binpb`, keeping
-the lookup out of every plan and first-round call); a session that fails either
-fails an advance's round, as a sign-off check's pool's planning fails, and
-refuses its call's extraction, which keeps the error by its id, which the report
-records as the test's; and a result that the filesystem fails to give, as too
-many open files or an I/O error, or anything but a file in its place, fails the
-action wherever it is read, as block.py's `raise_transient` fails dut's, so that
-Bazel caches no refusal of the machine's.** A result missing, of another
-request, that doesn't decode, or that lacks an expected vector, plot prefix or
-resolvable probe is the data's, a refusal (`Unread::Data` of results.rs), in
-words that name no path of a plot, so that a report that records it is the same
-wherever it is made; a plot's file that won't open or map is the machine's. A
-type's program reads neither a PDK's coefficients nor a session's plots ("A
-measurement type is a program of its own, ..."), so both checks and decoding are
-the runner's; the spec views' curves (`ledare/view/spec/curves.rs`) read each
-analysis's plot directly via `results::analysis_plots`. *Rejected:* the read-back
-held in a Python program of the framework's beside the types' (a Python start
-each round, for arithmetic); held after the extraction (a type would read
-results that its netlist's stress didn't give).
+voltage sources and the stage's planned probes (`--plans`, from each simulated
+round's uncompiled `<type>_plans.binpb`, keeping the lookup out of every plan
+and first-round call); a session that fails either fails an advance's round, as
+a sign-off check's pool's planning fails, and refuses its call's extraction,
+which keeps the error by its id, which the report records as the test's; and a
+result that the filesystem fails to give, as too many open files or an I/O
+error, or anything but a file in its place, fails the action wherever it is
+read, as block.py's `raise_transient` fails dut's, so that Bazel caches no
+refusal of the machine's.** A result missing, of another request, that doesn't
+decode, or that lacks an expected vector, plot prefix or resolvable probe is the
+data's, a refusal (`Unread::Data` of results.rs), in words that name no path of
+a plot, so that a report that records it is the same wherever it is made; a
+plot's file that won't open or map is the machine's. A type's program reads
+neither a PDK's coefficients nor a session's plots ("A measurement type is a
+program of its own, ..."), so both checks and decoding are the runner's; the
+spec views' curves (`ledare/view/spec/curves.rs`) read each analysis's plot
+directly via `results::analysis_plots`. *Rejected:* the read-back held in a
+Python program of the framework's beside the types' (a Python start each round,
+for arithmetic); held after the extraction (a type would read results that its
+netlist's stress didn't give).
 
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
@@ -5251,8 +5250,8 @@ pool holds it before a measurement reads it, through the pool's own check
 (`preparation.check_read_back`), of every seed that the session simulated,
 decodes each simulation's plots, the session's files that the kernel wrote in a
 directory of the call's own, through `decode.simulation_result` (the runner's
-Rust decoder, given the call's fixture and planned probes), the one way
-that a call is simulated in process, which Ledare's tests share
+Rust decoder, given the call's fixture and planned probes), the one way that a
+call is simulated in process, which Ledare's tests share
 (ledare/spec/measurements/framework/sessions.py), and extracts its result with
 another, or gives the error that the type, deck compiler or decoder gives; of a
 search, each stage after its plan's is an advance of the one before, from its

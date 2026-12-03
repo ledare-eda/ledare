@@ -324,8 +324,7 @@ class LatchTest(unittest.TestCase):
                 ).responses
                 self.assertEqual(plan.WhichOneof("outcome"), "planned")
                 sim_results = [
-                    _decoded(sim, fixture)
-                    for sim in plan.planned.simulations
+                    _decoded(sim, fixture) for sim in plan.planned.simulations
                 ]
                 (extracted,) = run(
                     path,
@@ -578,7 +577,6 @@ class LatchTest(unittest.TestCase):
                         -source,
                         delta=0.1e-6 if source == 0 else 0.2e-6,
                     )
-
 
 
 def _decoded(

@@ -45,8 +45,9 @@ fn raw(plot: &str, values: &[(&str, f64)]) -> Vec<u8> {
 
 fn outputs(files: &[(&str, Vec<u8>)]) -> SessionFiles {
     static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
-    let directory = std::path::PathBuf::from(base).join(format!(
+    let base: std::path::PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let directory = base.join(format!(
         "op_tests_{}_{}",
         std::process::id(),
         COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)

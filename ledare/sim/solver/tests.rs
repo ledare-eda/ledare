@@ -504,7 +504,11 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
     };
     // A plot without its file, a file of no plot, and a file of a text
     // output.
-    for plots in [&[][..], &["point.arrow", "other.arrow"], &["0_devices.arrow"]] {
+    for plots in [
+        &[][..],
+        &["point.arrow", "other.arrow"],
+        &["0_devices.arrow"],
+    ] {
         assert!(
             matches!(usage(&given, &files_in(&directory, plots)), Error::Usage(_)),
             "{plots:?}"
@@ -519,7 +523,10 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
     elsewhere.plots.push(directory.join("other/point.arrow"));
     assert!(matches!(usage(&given, &elsewhere), Error::Usage(_)));
     assert!(matches!(
-        usage(&given, &files_in(&directory, &["point.arrow", "point.arrow"])),
+        usage(
+            &given,
+            &files_in(&directory, &["point.arrow", "point.arrow"])
+        ),
         Error::Usage(_)
     ));
     // A plot output whose name doesn't end with `.raw` fails the session.
@@ -708,8 +715,13 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
         "kernel-io-output",
         "#!/bin/sh\n: > point.raw\nchmod 000 point.raw\n",
     );
-    let error =
-        execute(&request("* deck\n"), &directory, &solver(unreadable), &files).unwrap_err();
+    let error = execute(
+        &request("* deck\n"),
+        &directory,
+        &solver(unreadable),
+        &files,
+    )
+    .unwrap_err();
     assert!(
         matches!(&error, Error::Io(message) if message.starts_with("point.raw: ")),
         "{error:?}"

@@ -646,8 +646,7 @@ impl<'a> Reader<'a> {
         if files.digest() != session.digest {
             return false;
         }
-        let mut plots: Vec<(&str, Option<Waveforms>)> =
-            Vec::with_capacity(session.commands.len());
+        let mut plots: Vec<(&str, Option<Waveforms>)> = Vec::with_capacity(session.commands.len());
         for (index, command) in session.commands.iter().enumerate() {
             let name = format!("{}_{index}.raw", session.seed);
             match files.plot(&name) {
@@ -1001,9 +1000,9 @@ fn call_curves(
         return found;
     };
     for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
-        let analyses = reader.result(session).and_then(|result| {
-            analysis_plots(session, &result).map_err(|why| why.to_string())
-        });
+        let analyses = reader
+            .result(session)
+            .and_then(|result| analysis_plots(session, &result).map_err(|why| why.to_string()));
         match analyses {
             Ok(analyses) => {
                 for analysis in &analyses {
@@ -1178,13 +1177,19 @@ fn kind_of(plot: &str, command: &str) -> Option<(&'static str, String)> {
     }
 }
 
-/// The real values of the vector at `index` of `plot`, of a complex plot
-/// its real parts; or of a complex vector, its real and imaginary parts.
-fn values_of(plot: &Waveforms, index: usize) -> Result<Result<Vec<f64>, Vec<(f64, f64)>>, String> {
+/// A vector's values, copied out of its plot: real, or of a complex plot,
+/// each its real and imaginary parts.
+enum Copied {
+    Real(Vec<f64>),
+    Complex(Vec<(f64, f64)>),
+}
+
+/// The values of the vector at `index` of `plot`.
+fn values_of(plot: &Waveforms, index: usize) -> Result<Copied, String> {
     Ok(match plot.vector(index).map_err(|e| e.to_string())? {
-        Values::Real(series) => Ok(series.to_vec()),
+        Values::Real(series) => Copied::Real(series.to_vec()),
         Values::Complex { real, imaginary } => {
-            Err(real.to_vec().into_iter().zip(imaginary.to_vec()).collect())
+            Copied::Complex(real.to_vec().into_iter().zip(imaginary.to_vec()).collect())
         }
     })
 }
@@ -1207,8 +1212,8 @@ fn curves_of(
     // The x axis, the first vector of its name, its real parts.
     let x = match plot.first(&vectors[0].name) {
         Some(index) => match values_of(plot, index)? {
-            Ok(values) => values,
-            Err(values) => values.into_iter().map(|(re, _)| re).collect(),
+            Copied::Real(values) => values,
+            Copied::Complex(values) => values.into_iter().map(|(re, _)| re).collect(),
         },
         None => Vec::new(),
     };
@@ -1224,7 +1229,7 @@ fn curves_of(
     let mut columns: Vec<(String, String, String, Vec<f64>, bool)> = Vec::new();
     for (index, variable) in vectors.iter().enumerate().skip(1) {
         match values_of(plot, index)? {
-            Err(values) => {
+            Copied::Complex(values) => {
                 let unit = unit_of(&variable.kind).to_string();
                 let db: Vec<f64> = values
                     .iter()
@@ -1245,7 +1250,7 @@ fn curves_of(
                     false,
                 ));
             }
-            Ok(values) if kind == "noise" => {
+            Copied::Real(values) if kind == "noise" => {
                 columns.push((
                     variable.name.clone(),
                     "V/Hz^(1/2)".into(),
@@ -1261,7 +1266,7 @@ fn curves_of(
                     true,
                 ));
             }
-            Ok(values) => {
+            Copied::Real(values) => {
                 columns.push((
                     variable.name.clone(),
                     unit_of(&variable.kind).to_string(),

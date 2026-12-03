@@ -645,7 +645,6 @@ def _finger_current(
     return abs(result.scalar_i("VD"))
 
 
-
 def _outputs(
     request: session_pb2.SessionRequest,
     root: Path,
@@ -672,6 +671,7 @@ def _outputs(
                     Path(directory) / kernel.plot_file(output.name)
                 ).read_bytes()
     return found
+
 
 class ConformanceTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -1074,7 +1074,9 @@ class ConformanceTest(unittest.TestCase):
         ) -> dict[str, bytes] | kernel.SimulationError:
             # A cell that fails to simulate fails its own subtest.
             try:
-                return _outputs(request, pdk_lib.mismatch_root(pdk), ngspice, environment)
+                return _outputs(
+                    request, pdk_lib.mismatch_root(pdk), ngspice, environment
+                )
             except kernel.SimulationError as error:
                 return error
 

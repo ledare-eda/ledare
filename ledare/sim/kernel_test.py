@@ -93,7 +93,12 @@ class KernelTest(unittest.TestCase):
         written = self.directory / "session"
         written.mkdir()
         result = kernel.execute(
-            request, Path("/models"), ngspice, environment, timeout=17, directory=written
+            request,
+            Path("/models"),
+            ngspice,
+            environment,
+            timeout=17,
+            directory=written,
         )
         self.assertEqual(result.request_digest, kernel.digest(request))
         self.assertEqual(list(result.waveforms), [])
@@ -117,7 +122,12 @@ class KernelTest(unittest.TestCase):
         ngspice = self.stand_in("#!/bin/sh\necho 'Error: no such model'\nexit 1\n")
         with self.assertRaises(kernel.SimulationError) as raised:
             kernel.execute(
-                _request(), self.directory, ngspice, {}, timeout=None, directory=self.out
+                _request(),
+                self.directory,
+                ngspice,
+                {},
+                timeout=None,
+                directory=self.out,
             )
         self.assertNotIsInstance(raised.exception, kernel.SimulationTimeout)
         self.assertEqual(str(raised.exception), "ngspice failed:\nError: no such model")
@@ -136,7 +146,12 @@ class KernelTest(unittest.TestCase):
         missing = str(self.directory / "missing")
         with self.assertRaises(OSError) as raised:
             kernel.execute(
-                _request(), self.directory, missing, {}, timeout=None, directory=self.out
+                _request(),
+                self.directory,
+                missing,
+                {},
+                timeout=None,
+                directory=self.out,
             )
         self.assertNotIsInstance(raised.exception, kernel.SimulationError)
         self.assertEqual(

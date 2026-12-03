@@ -502,6 +502,7 @@ def _sessions_solve_impl(ctx):
     if _SessionsInfo not in ctx.attr.round:
         fail("%s solves a pool's round in the configuration that names it (`which`), which the pool's `<pool>_results_<stage>` enters: build a pool, not this target" % ctx.label)
     sessions = ctx.attr.round[_SessionsInfo]
+
     # The markers of the round's sessions' plots, of either models, linked
     # as the requests are, a directory that the merge always writes.
     plots = ctx.actions.declare_directory(ctx.label.name + "/plots")

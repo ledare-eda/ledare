@@ -1020,39 +1020,39 @@ its line's third word, as `raw_plot` and the tests' reader do; it links no map
 and no decoder ("A simulated series is an Arrow IPC file, ..."). The readers,
 each through `spec_decode`'s `SessionFiles` (ledare/spec/runner/results.rs),
 which gives a session's files, of a member of a session of several its own
-outputs without their prefix and the shared ones, copying nothing: the
-runner's decoder (`decode_analysis`, which reads the vectors that it decodes
-alone, a name that a plot repeats its last vector's) for advances, extractions
-and `Show` calls, and through the extension `_decode` for the Python that
-simulates in process; the spec views' curves (ledare/view/spec/curves.rs, the
-vectors by their positions, the x axis the first vector of the first's name);
-the operating point's reader (ledare/sim/op_point.rs, a name's first vector);
-and sign-off's measurements (ledare/signoff/measure/extract.rs, a plot read
-whole, `raw_plot_of`, until step 4 of proposals/arrow_waveforms.md reads it in
-place). What a plot's file says wrong is the data's, in words that name the
-plot and its request and no path, so that a report or a reading that records
-them is the same wherever it is made; what the filesystem fails to give, a
-file that won't open or map, is the machine's (`Unread::Io`), which fails the
-action. Their oracle is the tests' own reader, ledare/sim/raw_testing.py, which
-unpacks each value from its offset and assigns a complex value's parts as the
-file holds them: `raw_plot_test` holds `raw_plot` to it bit for bit on
-ngspice's own plots; solver/kernel_test.py holds each Arrow file that the
-kernel writes to the raw plot that its stand-in for ngspice wrote, bit for bit,
-signed zeros, infinities and NaNs with payloads among them, of real and complex
-plots, and of a plot that repeats a name in capitals; and
+outputs without their prefix and the shared ones, copying nothing: the runner's
+decoder (`decode_analysis`, which reads the vectors that it decodes alone, a
+name that a plot repeats its last vector's) for advances, extractions and `Show`
+calls, and through the extension `_decode` for the Python that simulates in
+process; the spec views' curves (ledare/view/spec/curves.rs, the vectors by
+their positions, the x axis the first vector of the first's name); the operating
+point's reader (ledare/sim/op_point.rs, a name's first vector); and sign-off's
+measurements (ledare/signoff/measure/extract.rs, a plot read whole,
+`raw_plot_of`, until step 4 of proposals/arrow_waveforms.md reads it in place).
+What a plot's file says wrong is the data's, in words that name the plot and its
+request and no path, so that a report or a reading that records them is the same
+wherever it is made; what the filesystem fails to give, a file that won't open
+or map, is the machine's (`Unread::Io`), which fails the action. Their oracle is
+the tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from
+its offset and assigns a complex value's parts as the file holds them:
+`raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots;
+solver/kernel_test.py holds each Arrow file that the kernel writes to the raw
+plot that its stand-in for ngspice wrote, bit for bit, signed zeros, infinities
+and NaNs with payloads among them, of real and complex plots, and of a plot that
+repeats a name in capitals; and
 `//ledare/spec/measurements/framework:decode_test` holds the decoded
 `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
 Noise, of ngspice's own plots replayed through the kernel
-(ledare/sim/session_testing.py, `simulated`), so that the decoder reads the
-very plots that the oracle reads. `Result` converts a complex series as
-rawfile.py's reader did until step 8 of proposals/done/measurement_api.md,
+(ledare/sim/session_testing.py, `simulated`), so that the decoder reads the very
+plots that the oracle reads. `Result` converts a complex series as rawfile.py's
+reader did until step 8 of proposals/done/measurement_api.md,
 `real + 1j * imag`, and `decode_test` holds that conversion of signed zeros,
 infinities and NaNs to the bits that rawfile.py gave on main before step 8.
-_Rejected:_ the kernel's reader made public (it validates and converts, and
-its crate is the kernel's); a reader in the spec view's crate (a second reader
-of the format for the next tool to copy); the plots read in Python (the view
-is Rust); the kernel's raw plots kept, in a protobuf, as before (each reader
-copied a whole plot twice, and the kernel held each twice); an action after the
+_Rejected:_ the kernel's reader made public (it validates and converts, and its
+crate is the kernel's); a reader in the spec view's crate (a second reader of
+the format for the next tool to copy); the plots read in Python (the view is
+Rust); the kernel's raw plots kept, in a protobuf, as before (each reader copied
+a whole plot twice, and the kernel held each twice); an action after the
 kernel's that converts a result's plots (every result on disk twice: the
 proposal's Decision 6); a path in a plot's error (a report's bytes would depend
 on where its action ran).
@@ -1148,21 +1148,21 @@ prototype", on a plot of 810 vectors and 276,600 points): arrow-rs's mapped
 reading copies nothing and its validation reads no value; batches of 8 MiB hold
 the writer to about 20 MiB, where 64 MiB took about 130, and their metadata, 48
 bytes a column, to 0.48% of the file, where 1 MiB took 3.8%; a column is 215
-slices; and pyarrow, Arrow's C++ library, read the files bit for bit. The
-kernel writes a session's plots so, a batch of points at a time ("A solver
-action runs the kernel alone, ..."), and every reader of a result reads them
-through the reader ("ngspice's raw plots are read by the solver's kernel, ...").
-*Rejected:* a file of Ledare's own, an index and raw columns
-(about a hundred lines, nothing in the kernel's closure, but no other tool reads
-it, where an agent or a person may want to); Parquet (its pages are encoded and
-compressed, so a reader decodes them into memory: a format for storage, not for
-mapping); compression (a compressed buffer is decoded into memory, and simulated
-doubles compress little: the prototype's plot by 5%); one table for every
-result, a row for each vector and a list of its values (a batch couldn't be a
-range of points, so the writer couldn't write a plot a part at a time); the
-library's default options (a default that changed would move the bytes unseen);
-the writer and the reader in one crate (the kernel would link the map and the
-decoder, and an edit of the reader would rerun every simulation).
+slices; and pyarrow, Arrow's C++ library, read the files bit for bit. The kernel
+writes a session's plots so, a batch of points at a time ("A solver action runs
+the kernel alone, ..."), and every reader of a result reads them through the
+reader ("ngspice's raw plots are read by the solver's kernel, ..."). *Rejected:*
+a file of Ledare's own, an index and raw columns (about a hundred lines, nothing
+in the kernel's closure, but no other tool reads it, where an agent or a person
+may want to); Parquet (its pages are encoded and compressed, so a reader decodes
+them into memory: a format for storage, not for mapping); compression (a
+compressed buffer is decoded into memory, and simulated doubles compress little:
+the prototype's plot by 5%); one table for every result, a row for each vector
+and a list of its values (a batch couldn't be a range of points, so the writer
+couldn't write a plot a part at a time); the library's default options (a
+default that changed would move the bytes unseen); the writer and the reader in
+one crate (the kernel would link the map and the decoder, and an edit of the
+reader would rerun every simulation).
 
 ## Running bench measurements in Bazel
 
@@ -1256,8 +1256,8 @@ simulation, and a solver action neither links an interpreter's runfiles nor
 starts one. A session's result is a directory of its own
 (proposals/arrow_waveforms.md, "Results"): its protobuf, `session.binpb`, the
 request's digest and its text outputs, whose encoding is prost's, protobuf's
-deterministic one for these messages, as the merge tool's is ("Merging is a
-Rust program, ..."); and each plot's Arrow file, its output's name with `.raw`
+deterministic one for these messages, as the merge tool's is ("Merging is a Rust
+program, ..."); and each plot's Arrow file, its output's name with `.raw`
 replaced by `.arrow`, which the kernel writes a batch of points at a time from
 ngspice's raw plot, holding the batch that it reads and the batch that it
 writes, about two batches of 8 MiB of values and never a whole plot, written
@@ -1269,35 +1269,35 @@ runs. It fails where the Python kernel failed, with its messages, reading a
 plot's header with Python's semantics (`int`, `repr`, `splitlines`), and a
 variable's line of no name besides, which no plot of ngspice's has; its plots
 hold ngspice's values bit for bit: solver/kernel_test.py holds both, for
-sessions that take every branch, where it pinned the bytes that the Python
-wrote until the kernel came to write Arrow files. The merge request that made
-the change measured
-what a solver action's sandbox links (11 runfiles, where the Python's were
-1,928) and the kernel's time a request (3 ms with a stand-in for ngspice, where
-the Python took 160 ms), and found that both kernels wrote the bytes that the
-pools' cached results held, for 594 requests of eight pools on both PDKs and the
-50 of the inverter's two, and failed alike on six broken ones. `kernel.execute`,
-for in-process callers (the loop of a pool's stages in process, stages.py, a
-call answered alone, data_run.py, the PDKs' conformance and the tests), runs the
-same binary, found in its runfiles, and gives it its ngspice and environment and
-its deadline (`--ngspice`, `--env`, `--timeout-s`), which a solver action's
-command line has none of, and the files of a directory that its caller gives,
-which nothing else writes and which the caller keeps as it is until it has
-decoded the session, as the reader's map requires; past the deadline the kernel kills ngspice, which it
-doesn't exec, as it validates and converts its plots after it, and returns at
-the deadline, as Python's `subprocess.run` did, waiting for no process that
-ngspice started (a deck's `shell` command) and that holds its pipes; and it
-exits with a status of its own, which `execute` raises as `SimulationTimeout`,
-which session_cache doesn't keep. Where the kernel's own I/O fails rather than
-the session (a full disk, too many open files, no temporary directory), it exits
-with another status of its own, which `execute` raises as `OSError`, as the
-Python kernel raised it, which session_cache doesn't keep either, so that it
-isn't raised to the run's other askers of the session as a failure of ngspice's
-is. Beside the plots, it keeps a text output, which a command's output sent
-there writes (`Output.text`), in the session's protobuf as it is, where it is
-UTF-8, as what ngspice reads back of its instances; it writes the session's directory in the deck as `.`,
-where ngspice runs, as ngspice lower-cases the path to which a command's output
-is sent, so that under a temporary directory whose path had a capital letter the
+sessions that take every branch, where it pinned the bytes that the Python wrote
+until the kernel came to write Arrow files. The merge request that made the
+change measured what a solver action's sandbox links (11 runfiles, where the
+Python's were 1,928) and the kernel's time a request (3 ms with a stand-in for
+ngspice, where the Python took 160 ms), and found that both kernels wrote the
+bytes that the pools' cached results held, for 594 requests of eight pools on
+both PDKs and the 50 of the inverter's two, and failed alike on six broken ones.
+`kernel.execute`, for in-process callers (the loop of a pool's stages in
+process, stages.py, a call answered alone, data_run.py, the PDKs' conformance
+and the tests), runs the same binary, found in its runfiles, and gives it its
+ngspice and environment and its deadline (`--ngspice`, `--env`, `--timeout-s`),
+which a solver action's command line has none of, and the files of a directory
+that its caller gives, which nothing else writes and which the caller keeps as
+it is until it has decoded the session, as the reader's map requires; past the
+deadline the kernel kills ngspice, which it doesn't exec, as it validates and
+converts its plots after it, and returns at the deadline, as Python's
+`subprocess.run` did, waiting for no process that ngspice started (a deck's
+`shell` command) and that holds its pipes; and it exits with a status of its
+own, which `execute` raises as `SimulationTimeout`, which session_cache doesn't
+keep. Where the kernel's own I/O fails rather than the session (a full disk, too
+many open files, no temporary directory), it exits with another status of its
+own, which `execute` raises as `OSError`, as the Python kernel raised it, which
+session_cache doesn't keep either, so that it isn't raised to the run's other
+askers of the session as a failure of ngspice's is. Beside the plots, it keeps a
+text output, which a command's output sent there writes (`Output.text`), in the
+session's protobuf as it is, where it is UTF-8, as what ngspice reads back of
+its instances; it writes the session's directory in the deck as `.`, where
+ngspice runs, as ngspice lower-cases the path to which a command's output is
+sent, so that under a temporary directory whose path had a capital letter the
 file was lost without a word; and it fails a session whose ngspice printed a
 line that begins as ngspice 47's messages of an error do: "error", in any case,
 then a colon and a space or the line's end, a comma and a space, a spaced dash,
@@ -1348,51 +1348,51 @@ round (`to_round`, ledare/sim/sessions/sessions.bzl); each round is entered with
 built once in the build's configuration, whichever asks for it. The solver
 target links the round's requests under its own `requests` and
 `mismatch_requests` and solves them into `results` and `mismatch_results`, one
-`LedareSimulate` a session, each session's result a directory of its digest,
-its protobuf, `<digest>/session.binpb`, and each plot's Arrow file,
+`LedareSimulate` a session, each session's result a directory of its digest, its
+protobuf, `<digest>/session.binpb`, and each plot's Arrow file,
 `<digest>/<name>.arrow`, which the template declares one by one, as Bazel
 9.3.3's template has no `declare_subdirectory`, from the markers of the plots
-that the merge writes (`plots_<n>`, `<digest>/<name>.raw`, linked as the
-solver target's `plots`), in their names' order, a spawn's inputs its request
-and the models alone (proposals/arrow_waveforms.md, "Results"), each path a
-File of the action's arguments, so that
-with `--experimental_output_paths=strip` every pool's and stage's spawn for a
-request has the same paths, `bazel-out/cfg/bin/ledare/sim/sessions/solve/...`,
-and the same key: the request's bytes, the copy of the models that it simulates
-with, the kernel's closure, the action's environment and command line, and the
-execution platform; not the pool, its stage, its block, its package or the
-configuration that names the stage. A session that one pool simulated is then a
-disk or remote cache hit, or deduplicated in flight, for every pool, stage,
-block and branch that asks for it (the lead's decision 6 of
-proposals/bazel_sweeps.md, its Decision 1, option B). The kernel and the copies
-of the models reach the solver target from the round, which its pool's rule
-gives them (`_SessionsInfo`), in the build's configuration, so that no round's
-setting reaches the exec configuration that builds the kernel, which a Starlark
-flag otherwise does, and the kernel, the models and the solver target's other
-inputs are built once (the lead's decision 7, the effect of the forwarding rules
-that it chose, without a target of their own). The pool's later rounds, its
-readers and its reports read each stage's results where the solver target wrote
-them, in the configuration of the stage's round, through `<pool>_results_<n>`,
-which also removes their stale results ("Stale results are removed ..."); the
-pool keeps its name and every other path, so its first round's actions kept
-their keys when the solver moved. An aspect that follows every attribute visits
-the solver target in each round's configuration, so what such an aspect depends
-on itself is entered with `which` reset: the inventory of judging libraries,
-which `no_judging_test`'s aspect reads, configured the judging libraries'
-dependencies again in each round's configuration, 179,273 targets for the
-inverter's package where main configured 69,977, and the whole repository's
-analysis ran out of a 15.5 GB heap, where with it the repository analyses with
-710 MB retained, 69 MB more than before. The two lines are a project's choice
-(project_template/.bazelrc carries them commented out, as they act on the
-project's own actions that opt into path mapping too): without them a session is
-keyed by its round's configuration, correct, and simulated again in each pool
-and stage that asks for it. Path mapping needs a sandboxed or remote spawn
-(`--spawn_strategy=local` fails a `LedareSimulate`), and the flag is
-experimental: //ledare/sim/sessions/sharing_test, in `bazel test //...`, holds
-that two pools' sessions of one request, at stage 0 and at stage 1, have one key
-where the build maps paths, by a stand-in for the kernel that writes its command
-line, environment and inputs, that two requests that differ by a byte don't, and
-that without path mapping each round's has its own; so an upgrade of Bazel that
+that the merge writes (`plots_<n>`, `<digest>/<name>.raw`, linked as the solver
+target's `plots`), in their names' order, a spawn's inputs its request and the
+models alone (proposals/arrow_waveforms.md, "Results"), each path a File of the
+action's arguments, so that with `--experimental_output_paths=strip` every
+pool's and stage's spawn for a request has the same paths,
+`bazel-out/cfg/bin/ledare/sim/sessions/solve/...`, and the same key: the
+request's bytes, the copy of the models that it simulates with, the kernel's
+closure, the action's environment and command line, and the execution platform;
+not the pool, its stage, its block, its package or the configuration that names
+the stage. A session that one pool simulated is then a disk or remote cache hit,
+or deduplicated in flight, for every pool, stage, block and branch that asks for
+it (the lead's decision 6 of proposals/bazel_sweeps.md, its Decision 1, option
+B). The kernel and the copies of the models reach the solver target from the
+round, which its pool's rule gives them (`_SessionsInfo`), in the build's
+configuration, so that no round's setting reaches the exec configuration that
+builds the kernel, which a Starlark flag otherwise does, and the kernel, the
+models and the solver target's other inputs are built once (the lead's decision
+7, the effect of the forwarding rules that it chose, without a target of their
+own). The pool's later rounds, its readers and its reports read each stage's
+results where the solver target wrote them, in the configuration of the stage's
+round, through `<pool>_results_<n>`, which also removes their stale results
+("Stale results are removed ..."); the pool keeps its name and every other path,
+so its first round's actions kept their keys when the solver moved. An aspect
+that follows every attribute visits the solver target in each round's
+configuration, so what such an aspect depends on itself is entered with `which`
+reset: the inventory of judging libraries, which `no_judging_test`'s aspect
+reads, configured the judging libraries' dependencies again in each round's
+configuration, 179,273 targets for the inverter's package where main configured
+69,977, and the whole repository's analysis ran out of a 15.5 GB heap, where
+with it the repository analyses with 710 MB retained, 69 MB more than before.
+The two lines are a project's choice (project_template/.bazelrc carries them
+commented out, as they act on the project's own actions that opt into path
+mapping too): without them a session is keyed by its round's configuration,
+correct, and simulated again in each pool and stage that asks for it. Path
+mapping needs a sandboxed or remote spawn (`--spawn_strategy=local` fails a
+`LedareSimulate`), and the flag is experimental:
+//ledare/sim/sessions/sharing_test, in `bazel test //...`, holds that two pools'
+sessions of one request, at stage 0 and at stage 1, have one key where the build
+maps paths, by a stand-in for the kernel that writes its command line,
+environment and inputs, that two requests that differ by a byte don't, and that
+without path mapping each round's has its own; so an upgrade of Bazel that
 changes path mapping fails it. *Rejected:* remote cache key scrubbing (an
 output's path stays in the key, and scrubbed actions never execute remotely);
 one store of every pool's stage `n` (every pool's stage waits for every other's
@@ -1799,52 +1799,52 @@ configuration of each pool's stage's round ("A solver session is keyed by its
 request, ..."), and the removal an action of the stage's results' target,
 `<pool>_results_<n>`, in the build's configuration, so that its program is built
 once. An action per results' directory, `LedareRemoveStaleResults`, runs a Rust
-program that keeps the session's directory of each current request, named by
-its digest, of the directory's own models, and removes every other entry
-directly in it: a file or a symlink, as a result of the format before a
-session's result was a directory (proposals/arrow_waveforms.md, step 3), and a
-directory of no current request with what it holds, following no symlink in it;
-never what a symlink names, nor a name that differs from a current one only in
-case, nor anything of a directory that resolves outside `bazel-out`. It reads the requests, not the results, so it waits for no solver
-action, runs where one fails and changes no solver action's key, so that no
-simulation of an unchanged request runs again. Its stamp is an input of every
-action of the pool that reads the stage's results or plans after them, which
-doesn't read it, so that what it writes is as it was where it runs in a sandbox,
-so that no reader outside a sandbox finds a result that it is removing, and so
-that whatever reads the results, through the last round's plan, removes the
-stale ones. It runs where Bazel's action cache doesn't hold its stamp, as where
-a stage's requests change: stale results that a build which never reached it
-left stay until they next change, and the directories of stages that a pool no
-longer has stay. It runs locally and outside the sandbox, in an execution group
-of this machine's platform, so that its program is built for this machine where
-the pool's other actions run on remote workers of another (a group names its
-platform by the host's operating system and CPU alone, which a registered
-platform of remote workers of this machine's kind shares, whatever constraints
-of its own it has besides, so that a build that registers it first needs a
-toolchain for it whose programs run on this machine too: stale_results.bzl says
-more); a build whose strategies allow neither needs
-`--strategy=LedareRemoveStaleResults=local`; what it can't remove it leaves, and
-says so. Going back to an earlier set of requests fetches their results from the
-disk cache, or simulates them again without one, where Bazel would have found
-them in place. The package holds all of it and simulation.bzl names it in its
-lines, so that removing it is deleting both (stale_results.bzl says how).
-*Rejected:* the stamp in the `_validation` output group (a target that reads
-only a pool's first round, as framework_tests' `viewed_first_*` do, would
-simulate every stage but the last, as a later stage's removal needs its requests
-planned); the stamp in the last round alone (an earlier reader outside a
-sandbox, as the runner's advance, found a stale copy of a result in an earlier
-stage's directory as it was removed); the results as the action's input (it
-would wait for every solver action, not run where one fails, and fetch every
-result that Build without the Bytes left in the cache); a shell script (`ls`
-split a name with a newline into names to remove, and `cd` followed a symlink
-out of the directory); removing relative to directories opened without following
-symlinks, with `openat` and `unlinkat` (unsafe calls of `libc` against a race
-that nothing in a build makes, a directory of `bazel-out` replaced while the
-action runs); a command run with `bazel run` (only those who know of it would
-run it, and only the build knows each directory's current entries); failing the
-build where an entry can't be removed (a failure that no change to a block
-fixes); the code spread through simulation.bzl (a workaround that is hard to
-find is hard to remove).
+program that keeps the session's directory of each current request, named by its
+digest, of the directory's own models, and removes every other entry directly in
+it: a file or a symlink, as a result of the format before a session's result was
+a directory (proposals/arrow_waveforms.md, step 3), and a directory of no
+current request with what it holds, following no symlink in it; never what a
+symlink names, nor a name that differs from a current one only in case, nor
+anything of a directory that resolves outside `bazel-out`. It reads the
+requests, not the results, so it waits for no solver action, runs where one
+fails and changes no solver action's key, so that no simulation of an unchanged
+request runs again. Its stamp is an input of every action of the pool that reads
+the stage's results or plans after them, which doesn't read it, so that what it
+writes is as it was where it runs in a sandbox, so that no reader outside a
+sandbox finds a result that it is removing, and so that whatever reads the
+results, through the last round's plan, removes the stale ones. It runs where
+Bazel's action cache doesn't hold its stamp, as where a stage's requests change:
+stale results that a build which never reached it left stay until they next
+change, and the directories of stages that a pool no longer has stay. It runs
+locally and outside the sandbox, in an execution group of this machine's
+platform, so that its program is built for this machine where the pool's other
+actions run on remote workers of another (a group names its platform by the
+host's operating system and CPU alone, which a registered platform of remote
+workers of this machine's kind shares, whatever constraints of its own it has
+besides, so that a build that registers it first needs a toolchain for it whose
+programs run on this machine too: stale_results.bzl says more); a build whose
+strategies allow neither needs `--strategy=LedareRemoveStaleResults=local`; what
+it can't remove it leaves, and says so. Going back to an earlier set of requests
+fetches their results from the disk cache, or simulates them again without one,
+where Bazel would have found them in place. The package holds all of it and
+simulation.bzl names it in its lines, so that removing it is deleting both
+(stale_results.bzl says how). *Rejected:* the stamp in the `_validation` output
+group (a target that reads only a pool's first round, as framework_tests'
+`viewed_first_*` do, would simulate every stage but the last, as a later stage's
+removal needs its requests planned); the stamp in the last round alone (an
+earlier reader outside a sandbox, as the runner's advance, found a stale copy of
+a result in an earlier stage's directory as it was removed); the results as the
+action's input (it would wait for every solver action, not run where one fails,
+and fetch every result that Build without the Bytes left in the cache); a shell
+script (`ls` split a name with a newline into names to remove, and `cd` followed
+a symlink out of the directory); removing relative to directories opened without
+following symlinks, with `openat` and `unlinkat` (unsafe calls of `libc` against
+a race that nothing in a build makes, a directory of `bazel-out` replaced while
+the action runs); a command run with `bazel run` (only those who know of it
+would run it, and only the build knows each directory's current entries);
+failing the build where an entry can't be removed (a failure that no change to a
+block fixes); the code spread through simulation.bzl (a workaround that is hard
+to find is hard to remove).
 
 ## In-process worker budgets
 

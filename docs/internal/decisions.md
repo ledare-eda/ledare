@@ -165,18 +165,17 @@ directory beside the session's protobuf, which the request's output names; the
 solver writes it a batch of points at a time and a reader maps it and reads the
 columns that it needs, copying none, where a protobuf is decoded whole, and
 other tools read it, where a format of Ledare's own would be its alone. Nothing
-else of Ledare's is an Arrow file.
-Block parameters and requirements use protobuf editions, so that a field can be
-required or have a default, where proto3 reads an unset number as 0; the
-framework's own protos stay proto3. A PDK's files reach programs compiled to
-binary, private to their package, and a block's parameters and requirements
-merged, so that an edit that changes no value, as a comment's, reruns that
-action alone. A block's stick diagram, `<block>.stk`, isn't protobuf: people and
-agents read and write it, as a text in Python's expression syntax; nor is a
-schematic script, `<block>.schi.star`, or a procedural layout,
-`<block>.stk.star`, Starlark that its host evaluates, nor a drawn schematic's
-file, `<block>.schi`, in Python's syntax, which its front end reads.
-[Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
+else of Ledare's is an Arrow file. Block parameters and requirements use
+protobuf editions, so that a field can be required or have a default, where
+proto3 reads an unset number as 0; the framework's own protos stay proto3. A
+PDK's files reach programs compiled to binary, private to their package, and a
+block's parameters and requirements merged, so that an edit that changes no
+value, as a comment's, reruns that action alone. A block's stick diagram,
+`<block>.stk`, isn't protobuf: people and agents read and write it, as a text in
+Python's expression syntax; nor is a schematic script, `<block>.schi.star`, or a
+procedural layout, `<block>.stk.star`, Starlark that its host evaluates, nor a
+drawn schematic's file, `<block>.schi`, in Python's syntax, which its front end
+reads. [Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
 protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
 [stick diagrams](decisions/routing.md#stick-diagrams);

@@ -308,8 +308,13 @@ fn missing_expected_vector_is_refused() {
     assert!(err.contains("v(xDUT.R1.b)"), "{err}");
 
     // Wrong plot prefix is refused.
-    let wrong_prefix = decode_analysis("op", "dc transfer characteristic", &plot(&missing_probe), &lookup)
-        .expect_err("wrong prefix refused");
+    let wrong_prefix = decode_analysis(
+        "op",
+        "dc transfer characteristic",
+        &plot(&missing_probe),
+        &lookup,
+    )
+    .expect_err("wrong prefix refused");
     assert!(wrong_prefix.contains("isn't one plot of"), "{wrong_prefix}");
 }
 
@@ -332,7 +337,8 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
         &[10.0, 1e-9, 2e-9, 100.0, 3e-9, 4e-9],
         2,
     );
-    let decoded = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &lookup).expect("noise");
+    let decoded =
+        decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &lookup).expect("noise");
     assert_eq!(decoded.sweep.real, vec![10.0, 100.0]);
     assert!(decoded.sweep.imaginary.is_empty());
     assert_eq!(decoded.output_noise.real, vec![2e-9, 4e-9]);
@@ -345,8 +351,8 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
     // A custom ground name is also preserved on a Noise analysis.
     let vss_fixture = fixture_of(bench_with_dut("vss", "halves", vec![schematic_halves()]));
     let vss_lookup = Lookup::for_fixture(&vss_fixture, None, &[]).expect("vss lookup");
-    let vss_decoded =
-        decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &vss_lookup).expect("vss noise");
+    let vss_decoded = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &vss_lookup)
+        .expect("vss noise");
     assert_eq!(vss_decoded.ground, "vss");
 
     // A Noise plot missing one spectrum is refused.
@@ -522,7 +528,8 @@ fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
         ],
         2,
     );
-    let decoded = decode_analysis("ac dec 1 1e3 1e6", "ac analysis", &plot(&raw), &lookup).expect("ac");
+    let decoded =
+        decode_analysis("ac dec 1 1e3 1e6", "ac analysis", &plot(&raw), &lookup).expect("ac");
     // Complex sweep preserves both real and imaginary components so Python can
     // compute `np.real(real + 1j * imag)`, whose bits decode_test.py holds.
     assert_eq!(decoded.sweep.real.len(), 2);
@@ -542,8 +549,9 @@ fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
 
 /// A directory of the test's own, `name`, made empty.
 fn scratch(name: &str) -> std::path::PathBuf {
-    let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
-    let path = std::path::PathBuf::from(base).join(format!("{name}_{}", std::process::id()));
+    let base: std::path::PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let path = base.join(format!("{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).expect("a directory");
     path
@@ -690,7 +698,8 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, 0.5, -1e-3, -2e-3, 0.25, 0.1, 0.9],
         1,
     );
-    let decoded = decode_analysis("op", "operating point", &plot(&complete), &lookup).expect("decoded");
+    let decoded =
+        decode_analysis("op", "operating point", &plot(&complete), &lookup).expect("decoded");
     assert_eq!(
         decoded
             .voltages
@@ -742,8 +751,13 @@ fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
         &[1.0, 0.5, -1e-3, 0.25],
         1,
     );
-    let err = decode_analysis("op", "operating point", &plot(&missing_long_source), &lookup)
-        .expect_err("missing >500-char source must be refused");
+    let err = decode_analysis(
+        "op",
+        "operating point",
+        &plot(&missing_long_source),
+        &lookup,
+    )
+    .expect_err("missing >500-char source must be refused");
     assert!(err.contains(&long_source), "{err}");
 
     let missing_long_probe = raw_plot_bytes(
@@ -790,7 +804,8 @@ fn duplicate_raw_vectors_and_sweep_pick_last_column() {
         ],
         2,
     );
-    let decoded = decode_analysis("ac dec 1 1 2", "ac analysis", &plot(&raw), &lookup).expect("decoded");
+    let decoded =
+        decode_analysis("ac dec 1 1 2", "ac analysis", &plot(&raw), &lookup).expect("decoded");
     assert_eq!(decoded.sweep.real, vec![100.0, 200.0]);
     assert_eq!(decoded.voltages[0].values.real, vec![20.0, 21.0]);
     assert_eq!(decoded.currents[0].values.real, vec![-1e-3, -2e-3]);
@@ -889,7 +904,11 @@ fn results_give_a_sessions_files_and_a_members_own() {
     write_session(
         &directory.join("t"),
         "t",
-        &[("0_0.raw", &a), ("0_1.raw", &b), ("0_devices.show", b"listed")],
+        &[
+            ("0_0.raw", &a),
+            ("0_1.raw", &b),
+            ("0_devices.show", b"listed"),
+        ],
     );
     write_session(
         &directory.join("s"),

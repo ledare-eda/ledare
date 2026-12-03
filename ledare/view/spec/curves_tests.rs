@@ -354,7 +354,8 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
         vec![("good", vec![("0_0.raw", transient(10, 1.0))])],
     );
     let bad = std::path::Path::new(
-        &std::env::var("TEST_TMPDIR").unwrap_or_else(|_| std::env::temp_dir().display().to_string()),
+        &std::env::var("TEST_TMPDIR")
+            .unwrap_or_else(|_| std::env::temp_dir().display().to_string()),
     )
     .join("curves_missing/bad");
     std::fs::create_dir_all(&bad).expect("a session's directory");

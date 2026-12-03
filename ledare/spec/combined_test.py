@@ -143,7 +143,9 @@ def _outputs(
     found = {wave.name: wave.raw for wave in result.waveforms}
     for output in request.outputs:
         if not output.text:
-            found[output.name] = (directory / kernel.plot_file(output.name)).read_bytes()
+            found[output.name] = (
+                directory / kernel.plot_file(output.name)
+            ).read_bytes()
     return found
 
 

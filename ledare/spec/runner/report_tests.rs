@@ -10,7 +10,7 @@
 //! and read back of a finger's stress, each session once.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use buffa::{EnumValue, Message, MessageField};
@@ -1717,7 +1717,7 @@ fn stressed(digest: &str, mismatch_models: bool, fingers: u32, scale: f64) -> St
 /// The result of a session that read back `fingers` fingers at `scale`,
 /// of each of `seeds`, written to `directory`.
 fn read_back_result(
-    directory: &PathBuf,
+    directory: &Path,
     digest: &str,
     seeds: &[(u32, bool)],
     fingers: usize,

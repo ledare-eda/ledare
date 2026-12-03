@@ -72,7 +72,9 @@ def _numbered(
             for output in request.outputs
         },
     )
-    return session_pb2.SessionResult.FromString((directory / kernel.SESSION).read_bytes())
+    return session_pb2.SessionResult.FromString(
+        (directory / kernel.SESSION).read_bytes()
+    )
 
 
 # Each stage written as the Python catalog planned it of a declaration,
