@@ -4,10 +4,11 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "rules_for_tests")
+load("//ledare:ledare.bzl", "ledare_verification", "rules_for_tests")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":actions.bzl", "no_layout_actions_test")
@@ -138,20 +139,101 @@ no_layout_actions_test(
     ],
 )
 
+# The inverter drawing no layout, with a verification of its own, a spec of
+# its tests that read no cells (`verification`; proposals/bazel_sweeps.md,
+# step 1's gate of `layout = False`): its spec reports before layout hold
+# each selected test's measurements, as the block's own check measures
+# them, and no error; its circuit-only sign-off, the five checks beside the
+# pool that read no cells among it; its table their columns; and no layout's
+# action reached.
+ledare_verification(
+    name = "inverter_no_area_verification",
+    bench = "//blocks/inverter:inverter.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    spec = "inverter_no_area.spec",
+    deps = ["//blocks/inverter:inverter_proto"],
+)
+
+ledare_sweep(
+    name = "circuit_selected",
+    block = "//blocks/inverter",
+    layout = False,
+    pdk = "gf180mcuD",
+    variants = {"base": json.encode({})},
+    verification = ":inverter_no_area_verification",
+)
+
+py_test(
+    name = "circuit_selected_record_test",
+    size = "small",
+    srcs = ["layout_false_record_test.py"],
+    args = [
+        "--selected",
+        "--sweep",
+        "$(rlocationpaths :circuit_selected_all)",
+        "--schematic",
+        "$(rlocationpaths //blocks/inverter:inverter_gf180mcuD_report)",
+    ],
+    data = [
+        ":circuit_selected_all",
+        "//blocks/inverter:inverter_gf180mcuD_report",
+    ],
+    main = "layout_false_record_test.py",
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Nor of the sweep with a verification of its own.
+no_layout_actions_test(
+    name = "circuit_selected_actions_test",
+    size = "small",
+    expected = [
+        "LedareCircuitSignoff",
+        "LedareDiodeBiasReport",
+        "LedareHotCarriersReport",
+        "LedarePoolReadings",
+        "LedarePreferredResistorCurrentsReport",
+        "LedareResistorCurrentsReport",
+        "LedareRunnerPlan",
+        "LedareSweepTable",
+        "LedareVoltagesReport",
+    ],
+    targets = [
+        ":circuit_selected",
+        ":circuit_selected_all",
+        ":circuit_selected_manifest",
+        ":circuit_selected_table",
+    ],
+)
+
 sweep_tests_manual_test(
     name = "circuit_only_tests_manual_test",
     sweep = "circuit_only",
 )
 
-# The edges that build a block on another, each refusing the sweep's
-# variant, naming it and its sweep, whatever the package; and through a
-# public alias in the sweep's own package, as visibility isn't the guard
-# (decisions/blocks.md, "A sweep's variant is placed only by its own sweep's
-# variants, ..."). Each refused target is made by the rule that the macros
-# use for it (`rules_for_tests`), manual, as a block or a variant that the
-# build refuses would fail `bazel build //...`.
+# The edges between sweeps, which `testonly` doesn't refuse, as a sweep's
+# targets may depend on each other's: each that builds a block on another
+# refuses the sweep's variant on its provider, naming it and its sweep,
+# whatever the package; and through a public alias in the sweep's own
+# package, as visibility isn't the guard (decisions/blocks.md, "A sweep's
+# targets are `testonly`, ..."). Each refused target is made by the rule that
+# the macros use for it (`rules_for_tests`), `testonly`, as another sweep's
+# would be, and manual, as a block or a variant that the build refuses would
+# fail `bazel build //...`.
 alias(
     name = "pub",
+    testonly = True,
     actual = ":own_base",
     visibility = ["//visibility:public"],
 )
@@ -177,6 +259,7 @@ _PARAMETERS = {"gf180mcuD": ":own_base_gf180mcuD_parameters"}
 [
     rules_for_tests.block(
         name = name,
+        testonly = True,
         block = "//framework_tests/private/sweeps:" + name,
         children = {"first": child},
         exceptions = _EXCEPTIONS,
@@ -205,6 +288,7 @@ _PARAMETERS = {"gf180mcuD": ":own_base_gf180mcuD_parameters"}
 
 rules_for_tests.block_parameters(
     name = "no_child_parameters",
+    testonly = True,
     children = {"first": ":own_base"},
     descriptors = ":own_base_gf180mcuD_parameters",
     message = "blocks.buffer.BufferParameters",
@@ -221,6 +305,7 @@ fails_to_build_test(
 
 generator_file(
     name = "no_child_generator",
+    testonly = True,
     children = {"first": ":own_base"},
     descriptors = ":own_base_gf180mcuD_parameters",
     host = "//ledare/schematic/format:schi_declarations",
@@ -242,6 +327,7 @@ fails_to_build_test(
 [
     rules_for_tests.block(
         name = name,
+        testonly = True,
         block = "//framework_tests/private/sweeps:" + name,
         exceptions = _EXCEPTIONS,
         parameters_files = _PARAMETERS,
@@ -258,6 +344,7 @@ fails_to_build_test(
 [
     rules_for_tests.schematic(
         name = name + "_schematic",
+        testonly = True,
         block = ":" + name,
         tags = ["manual"],
         deps = [":own_base_schematic"],
@@ -271,6 +358,7 @@ fails_to_build_test(
 [
     rules_for_tests.block_parameters(
         name = name + "_gf180mcuD_parameters",
+        testonly = True,
         block = base,
         pdk = "gf180mcuD",
         source = "//framework_tests/private/sweeps:%s on gf180mcuD" % name,
@@ -285,6 +373,7 @@ fails_to_build_test(
 [
     rules_for_tests.block_proto_binary(
         name = name + "_gf180mcuD_parameters_file_binary",
+        testonly = True,
         src = ":own_values_base_gf180mcuD",
         out = name + "_gf180mcuD_parameters_file.binpb",
         block = base,
@@ -302,6 +391,7 @@ fails_to_build_test(
 [
     rules_for_tests.variant_requirements(
         name = name + "_gf180mcuD_requirements",
+        testonly = True,
         block = base,
         pdk = "gf180mcuD",
         source = "//framework_tests/private/sweeps:%s on gf180mcuD" % name,
@@ -336,6 +426,57 @@ fails_to_build_test(
         name + "_gf180mcuD_requirements",
     ]
 ]
+
+# A variant's values (`ledare_values`), of the variant's block, which no
+# sweep's variant is, manual as the values that the build refuses.
+ledare_values(
+    name = "values_on_variant",
+    testonly = True,
+    block = ":own_base",
+    kind = "parameters",
+    tags = ["manual"],
+    values = {"gf180mcuD": json.encode({})},
+)
+
+fails_to_build_test(
+    name = "values_on_variant_test",
+    message = "//framework_tests/private/sweeps:values_on_variant_gf180mcuD: its block, %s, is a variant that the sweep %s made, which no variant can be a variant of" % (_VARIANT, _SWEEP),
+    target_under_test = ":values_on_variant_gf180mcuD",
+)
+
+# Every other target that reaches a sweep's, which isn't `testonly`, as no
+# block, no variant that no sweep made and none of their targets is, Bazel
+# refuses, through any attribute, at any depth, naming the first that isn't
+# `testonly` and the sweep's target that it depends on: a block's code, its
+# verification, what it reads, generated by a rule or not, a variant's
+# parameters and values among them (the reviews of step 1's first part, each
+# of which found an input that an aspect tracing a block's missed). Each
+# block here names exceptions and parameters of no sweep's, so that the edge
+# that it tests is the one that is refused.
+rules_for_tests.facts(
+    name = "plain_facts",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    target = "plain",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "plain_exceptions_extract",
+    facts = ":plain_facts",
+    tags = ["manual"],
+)
+
+_PLAIN_EXCEPTIONS = ":plain_exceptions_extract"
+
+_PLAIN_PARAMETERS = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_parameters"}
+
+# What Bazel says of the first target that isn't `testonly` and depends on
+# the variant, directly or through the alias.
+_REFUSED = "non-test target '//framework_tests/private/sweeps:%s' depends on testonly target '//framework_tests/private/sweeps:own_base'"
+
+_REFUSED_ALIAS = "non-test target '//framework_tests/private/sweeps:%s' depends on testonly alias '//framework_tests/private/sweeps:pub' referring to target '//framework_tests/private/sweeps:own_base'"
 
 # A block's code: a library that depends on the variant, directly, through
 # the alias, through another library, and as data, also through a filegroup's
@@ -401,8 +542,8 @@ py_library(
     rules_for_tests.block(
         name = name,
         block = "//framework_tests/private/sweeps:" + name,
-        exceptions = _EXCEPTIONS,
-        parameters_files = _PARAMETERS,
+        exceptions = _PLAIN_EXCEPTIONS,
+        parameters_files = _PLAIN_PARAMETERS,
         processes = ["gf180mcuD"],
         tags = ["manual"],
         deps = [code],
@@ -421,34 +562,255 @@ py_library(
 [
     fails_to_build_test(
         name = name + "_test",
-        message = "//framework_tests/private/sweeps:%s: its code depends on %s, a variant that the sweep %s made, which no block's code can use" % (name, _VARIANT, _SWEEP),
+        message = (_REFUSED_ALIAS if alias else _REFUSED) % refused,
         target_under_test = ":" + name,
     )
-    for name in [
-        "no_library",
-        "no_library_alias",
-        "no_library_transitive",
-        "no_library_data",
-        "no_library_filegroup",
-        "no_library_genrule",
-        "no_library_generated_file",
+    for name, refused, alias in [
+        ("no_library", "uses_variant", False),
+        ("no_library_alias", "uses_alias", True),
+        ("no_library_transitive", "uses_variant", False),
+        ("no_library_data", "uses_data", False),
+        ("no_library_filegroup", "variant_files", True),
+        ("no_library_genrule", "variant_tool", True),
+        ("no_library_generated_file", "variant_tool", True),
     ]
 ]
 
-# A variant's values (`ledare_values`), of the variant's block, which no
-# sweep's variant is, manual as the values that the build refuses.
-ledare_values(
-    name = "values_on_variant",
-    block = ":own_base",
-    kind = "parameters",
+# A verification whose libraries depend on the variant: its gradients'
+# module, which its programs import (the review of step 1's first part).
+# Refused by the rule of a variant's `name` that takes it as its own
+# (`verification`), and by that of the measurement types that it forwards.
+py_library(
+    name = "gradients_of_variant",
     tags = ["manual"],
-    values = {"gf180mcuD": json.encode({})},
+    deps = [":own_base"],
+)
+
+ledare_verification(
+    name = "verification_of_variant",
+    bench = "//blocks/inverter:inverter.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    process = ":gradients_of_variant",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    spec = "inverter_no_area.spec",
+    tags = ["manual"],
+    deps = ["//blocks/inverter:inverter_proto"],
+)
+
+rules_for_tests.block(
+    name = "no_verification",
+    block = "//framework_tests/private/sweeps:no_verification",
+    exceptions = _PLAIN_EXCEPTIONS,
+    parameters_files = _PLAIN_PARAMETERS,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    verification = ":verification_of_variant",
+    deps = ["//blocks/inverter"],
+)
+
+rules_for_tests.verification_measurement_types(
+    name = "no_verification_measurement_types",
+    tags = ["manual"],
+    verification = ":verification_of_variant",
+)
+
+[
+    fails_to_build_test(
+        name = name + "_test",
+        message = _REFUSED % "gradients_of_variant",
+        target_under_test = ":" + name,
+    )
+    for name in [
+        "no_verification",
+        "no_verification_measurement_types",
+    ]
+]
+
+# And a verification whose spec a rule generates, with the variant among its
+# sources: its spec of data reads it, as the programs that check the block do
+# (the check of the re-review of step 1's first part).
+genrule(
+    name = "spec_of_variant",
+    srcs = [
+        "inverter_no_area.spec",
+        ":own_base",
+    ],
+    outs = ["spec_of_variant.spec"],
+    cmd = "cp $(execpath inverter_no_area.spec) $@",
+    tags = ["manual"],
+)
+
+ledare_verification(
+    name = "generated_spec_verification",
+    bench = "//blocks/inverter:inverter.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    spec = "spec_of_variant.spec",
+    tags = ["manual"],
+    deps = ["//blocks/inverter:inverter_proto"],
+)
+
+rules_for_tests.block(
+    name = "no_generated_spec",
+    block = "//framework_tests/private/sweeps:no_generated_spec",
+    exceptions = _PLAIN_EXCEPTIONS,
+    parameters_files = _PLAIN_PARAMETERS,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    verification = ":generated_spec_verification",
+    deps = ["//blocks/inverter"],
 )
 
 fails_to_build_test(
-    name = "values_on_variant_test",
-    message = "//framework_tests/private/sweeps:values_on_variant_gf180mcuD: its block, %s, is a variant that the sweep %s made, which no variant can be a variant of" % (_VARIANT, _SWEEP),
-    target_under_test = ":values_on_variant_gf180mcuD",
+    name = "no_generated_spec_test",
+    message = _REFUSED % "spec_of_variant",
+    target_under_test = ":no_generated_spec",
 )
+
+# A block's schematic file that a rule generates from what a sweep built,
+# its variant's parameters (the check of step 1's first part, which found a
+# `.schi` and a layout's file that a genrule wrote of a sweep's unguarded).
+genrule(
+    name = "schematic_of_sweep",
+    srcs = [":own_base_gf180mcuD_parameters"],
+    outs = ["schematic_of_sweep.schi"],
+    cmd = "touch $@",
+    tags = ["manual"],
+)
+
+rules_for_tests.block(
+    name = "no_generated_schematic",
+    block = "//framework_tests/private/sweeps:no_generated_schematic",
+    exceptions = _PLAIN_EXCEPTIONS,
+    parameters_files = _PLAIN_PARAMETERS,
+    processes = ["gf180mcuD"],
+    script = ":schematic_of_sweep.schi",
+    tags = ["manual"],
+    deps = [":code"],
+)
+
+fails_to_build_test(
+    name = "no_generated_schematic_test",
+    message = "non-test target '//framework_tests/private/sweeps:schematic_of_sweep' depends on testonly target '//framework_tests/private/sweeps:own_base_gf180mcuD_parameters'",
+    target_under_test = ":no_generated_schematic",
+)
+
+# A variant's parameters over the inverter's, whose file is a sweep's
+# variant's values, as `ledare_variant`'s merge takes a file; and values
+# (`ledare_variant`'s overlay) whose file is that sweep's too.
+rules_for_tests.block_parameters(
+    name = "overlay_of_sweep_gf180mcuD_parameters",
+    block = "//blocks/inverter",
+    file = ":own_values_base_gf180mcuD",
+    pdk = "gf180mcuD",
+    source = "//framework_tests/private/sweeps:overlay_of_sweep on gf180mcuD",
+    tags = ["manual"],
+)
+
+ledare_values(
+    name = "values_of_sweep",
+    block = "//blocks/inverter",
+    files = {"gf180mcuD": ":own_values_base_gf180mcuD"},
+    kind = "parameters",
+    tags = ["manual"],
+)
+
+[
+    fails_to_build_test(
+        name = name + "_test",
+        message = "non-test target '//framework_tests/private/sweeps:%s' depends on testonly target '//framework_tests/private/sweeps:own_values_base_gf180mcuD'" % name,
+        target_under_test = ":" + name,
+    )
+    for name in [
+        "overlay_of_sweep_gf180mcuD_parameters",
+        "values_of_sweep_gf180mcuD",
+    ]
+]
+
+# A sweep's output file, named by its own label rather than its rule's, which
+# Bazel holds to `testonly` with `--incompatible_check_testonly_for_output_files`
+# (.bazelrc) and lets through without it: a variant's parameters over the
+# inverter's, whose overlay a genrule writes from the sweep's variant's merged
+# parameters; a filegroup of that file; and an alias to it (the review of
+# testonly in step 1's first part, which named each without the flag).
+genrule(
+    name = "overlay_of_output",
+    srcs = [":own_base_gf180mcuD_parameters.binpb"],
+    outs = ["overlay_of_output.txtpb"],
+    cmd = "touch $@",
+    tags = ["manual"],
+)
+
+rules_for_tests.block_parameters(
+    name = "overlay_of_output_gf180mcuD_parameters",
+    block = "//blocks/inverter",
+    file = ":overlay_of_output.txtpb",
+    pdk = "gf180mcuD",
+    source = "//framework_tests/private/sweeps:overlay_of_output on gf180mcuD",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "output_files",
+    srcs = [":own_base_gf180mcuD_parameters.binpb"],
+    tags = ["manual"],
+)
+
+alias(
+    name = "output_alias",
+    actual = ":own_base_gf180mcuD_parameters.binpb",
+    tags = ["manual"],
+)
+
+[
+    fails_to_build_test(
+        name = name + "_test",
+        message = "non-test target '//framework_tests/private/sweeps:%s' depends on the output file target '//framework_tests/private/sweeps:own_base_gf180mcuD_parameters.binpb' of a testonly rule //framework_tests/private/sweeps:own_base_gf180mcuD_parameters" % refused,
+        target_under_test = ":" + name,
+    )
+    for name, refused in [
+        ("overlay_of_output_gf180mcuD_parameters", "overlay_of_output"),
+        ("output_files", "output_files"),
+    ]
+]
+
+# What names the alias, as a test can't name an alias of a file, which Bazel
+# refuses for it, as the alias forwards the file.
+filegroup(
+    name = "output_alias_files",
+    srcs = [":output_alias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "output_alias_files_test",
+    message = "non-test target '//framework_tests/private/sweeps:output_alias_files' depends on the output file alias '//framework_tests/private/sweeps:output_alias' referring to target '//framework_tests/private/sweeps:own_base_gf180mcuD_parameters.binpb' of a testonly rule //framework_tests/private/sweeps:own_base_gf180mcuD_parameters",
+    target_under_test = ":output_alias_files",
+)
+
+# That each sweep here declares the targets whose names its variants' are
+# checked against when the BUILD file loads (`sweep_problem`), and no other
+# (ledare/sweep/sweep_targets_test.bzl).
+[
+    sweep_targets_test(
+        name = sweep + "_targets_test",
+        sweep = sweep,
+    )
+    for sweep in [
+        "own",
+        "circuit_only",
+        "circuit_selected",
+    ]
+]
 
 license_check(name = "license_query")

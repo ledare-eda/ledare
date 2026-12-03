@@ -62,7 +62,8 @@ parent's schematic file reads (from the child's
 `name_<pdk>_schematic_circuit`); and `symbols`, a dict from each of the
 child's processes to the File of its schematic symbol
 (`name_<pdk>_symbol.binpb`) (never its `scene`). Empty for a block that
-names no children; a variant's are its block's.""",
+names no children; a variant's are its block's, with its own in place of
+some (`ledare_variant`'s `children`).""",
         "diagram": """For a block whose layout is its stick diagram
 (`ledare_block`'s `layout`, a `.stk` file), a struct of what draws it:
 `file`, the diagram; `descriptors`, the descriptor set of the protos of the
@@ -89,8 +90,10 @@ its exceptions file (`estimate_decline`, `estimate_override`) with why, and
 of a check's figures its own figures, which the spec tests, the checks'
 tests, the qualification and sign-off tables and the sign-off view's
 manual data action (`name_<pdk>_signoff_data`) read. Empty for a target
-without an `exceptions` file; a variant's are its own. None of its files
-reach the runfiles of what depends on the block.""",
+without an `exceptions` file; a variant's are its own, or its block's where
+it inherits them (`inherit_estimates`), with a sweep's own over them, of a
+sweep's variant. None of its files reach the runfiles of what depends on
+the block.""",
         "estimates": """Dict from process to dict from a kind of
 `ESTIMATE_KINDS` (ledare/listing.bzl), `mismatch`, `stress` or `planned`,
 to the extracted binary `TakenEstimates` File (`name_exceptions_extract`):
@@ -102,8 +105,9 @@ report (`_planned_answers` in ledare.bzl), and the sweep read. Every
 target has them on every process, empty files where it takes none or has
 no `exceptions` file, at the same paths, so that a simulation's inputs
 don't change when a target gains its first exceptions file. A variant's
-are its own. None of its files reach the runfiles of what depends on the
-block.""",
+are its own, or its block's where it inherits them (`inherit_estimates`),
+with a sweep's own over them, of a sweep's variant (`<sweep>_estimates`).
+None of its files reach the runfiles of what depends on the block.""",
         "exceptions": """Dict from process to dict from check key to the
 extracted binary `CheckExceptions` File (`name_exceptions_extract`), for a target
 with an `exceptions` file; empty otherwise. None of its files reach the
@@ -207,7 +211,10 @@ simulates.""",
 data's, "ledare.spec.data_spec:<path>", `<path>` its hooks' file's in the
 runfiles (`spec_file`), which a program that has the file in its runfiles
 imports as a spec's class (ledare/spec/data_spec.py); or None for a block
-without a spec, which has no spec checks.""",
+without a spec, which has no spec checks. A variant's is its block's, or
+its own verification's (`ledare_variant`'s `verification`), as are
+`spec_data`, `spec_file`, `spec_libraries`, `process` and
+`process_library`.""",
         "spec_data": """The block's spec as data, its verification's bench,
 spec and the files that read them, a LedareSpecDataInfo
 (ledare/spec/runner/runner.bzl),
@@ -236,14 +243,16 @@ its repository's name included, as `str` of a Label gives it, e.g.
 "@@//scratch/sweeps/inverter:widths"; "" for every other block and
 variant. Only `ledare_sweep` sets it, through a private constructor of
 ledare.bzl, and every edge that builds a block on another checks it: such a
-variant is a child only of a variant of the same sweep, no variant's block,
-and in no block's code (decisions/blocks.md, "A sweep's variant is placed
-only by its own sweep's variants, ...").""",
+variant is a child only of a variant of the same sweep and no variant's block.
+Every target of it is `testonly`, which Bazel refuses to every target that
+isn't, a block's code among them (decisions/blocks.md, "A sweep's targets are
+`testonly`, ...").""",
         "symmetry_simulations": """The symmetry test's schedule, a struct of
 `stages` as `simulations`, Ledare's own.""",
         "transient_figures_files": """Dict from process to the extracted binary
 `TransientFigures` File (`name_exceptions_extract`), for a target with an
-`exceptions` file; empty otherwise. Reaches the voltage test, the block's
+`exceptions` file; empty otherwise; a variant's block's where it inherits
+its estimates (`inherit_estimates`). Reaches the voltage test, the block's
 sweep, the sign-off table and the sign-off view's manual data action
 (`name_<pdk>_signoff_data`) alone, never the voltage check's action. None of
 its files reach the runfiles of what depends on the block.""",

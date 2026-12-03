@@ -40,6 +40,7 @@ exports_files([
     "proto_sets.bzl",
     "single_cpu.bzl",
     "testdata/hypot_cpython.commented.txt",
+    "values_rule.bzl",
 ])
 
 exports_files(

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A rule of the values' writer of a project's own, given a sweep's label:
+# refused when the file loads, as the writer's implementation is in a file
+# that only Ledare's packages load (check.sh).
+load(":forge.bzl", "forged")
+
+forged(
+    name = "claimed_gf180mcuD",
+    block = "//blocks/inverter",
+    kind = "parameters",
+    pdk = "gf180mcuD",
+    sweep = "@@//framework_tests/private/sweeps:own",
+    values = "{\"l\": {\"um\": 1}}",
+)

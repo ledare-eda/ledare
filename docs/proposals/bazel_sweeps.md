@@ -10,12 +10,13 @@ decisions on its first draft, which proposed a driver of the build's programs
 for the in-process path ([Not chosen](#not-chosen) says why it went), and
 revised after Sol's three reviews of the rewrite. It is the later proposal that
 [measurement_api.md](done/measurement_api.md)'s "What stays open" names for the
-Python that its step 8 kept. Step 0 is built (below); a prototype, uncommitted,
-shows the parts that the design rests on ([The prototype](#the-prototype)).
-Figures were measured on 2026-12-01 at main `a150faf0e`, on this machine: 32
-CPUs, Bazel 9.3.3. The lead decided its Decisions 1 to 8 on 2026-12-02 (below).
-Step 4's first part landed on 2026-12-02: the sign-off checks' fixtures' pools
-are the pool rules' targets, their readings the same bytes as in process
+Python that its step 8 kept. Step 0 and step 1's first part are built (below); a
+prototype, uncommitted, shows the parts that the design rests on
+([The prototype](#the-prototype)). Figures were measured on 2026-12-01 at main
+`a150faf0e`, on this machine: 32 CPUs, Bazel 9.3.3. The lead decided its
+Decisions 1 to 8 on 2026-12-02 (below). Step 4's first part landed on
+2026-12-02: the sign-off checks' fixtures' pools are the pool rules' targets,
+their readings the same bytes as in process
 ([Sign-off's fixture tests that simulate in process](#sign-offs-fixture-tests-that-simulate-in-process));
 local_pool.py and stages.py stay for the in-process sweep, which step 3 deletes.
 Step 1's sweep without layout landed on 2026-12-02 (specs.md, "A sweep of Bazel
@@ -28,8 +29,8 @@ checks' reports take in the place of a layout (`circuit`); the table has no
 column of a layout's checks, `sym`, `match` and `em` too, for such a sweep. Its
 gate's second case is framework_tests/private/sweeps' `circuit_only`, whose
 reachable actions a test holds to none of a layout's; its first case, a spec
-through step 1's `verification`, waits on that option. The rest of step 1 is
-apart.
+through step 1's `verification`, is `circuit_selected` there, which came with
+step 1's first part.
 
 Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
 made `ledare_block` and `ledare_variant` symbolic macros. What that changes
@@ -67,11 +68,12 @@ is left; the reader keeps Bazel's reason for an entry that it stopped without a
 failure, as `SKIPPED`, keys each cause by its event's kind, label and
 configuration, and names a report that built but that it can't read, as a remote
 cache's `bytestream://` one; `sweep` is on a rule of its own, `_sweep_block`, as
-`rules_for_tests` gives `_block` to every package; a block's code is checked by
+`rules_for_tests` gives `_block` to every package; a block's code was checked by
 an aspect of its own, `_swept`, through every attribute that forwards a
 dependency, a filegroup's `srcs` and a genrule's `tools` among them, apart from
-`_depended_on`, whose gathering stays as it was; `generator_file`'s children and
-`ledare_values`' block are checked too; the constructor inherits
+`_depended_on`, whose gathering stays as it was, until step 1's first part made
+every target of a sweep's `testonly` in its place; `generator_file`'s children
+and `ledare_values`' block are checked too; the constructor inherits
 `ledare_variant`'s attributes, which `ledare_sweep` states each of; the edges
 are refused by the rules that the macros use, made manual, as a refused
 `ledare_block` would fail `bazel build //...`; and the forgeries that fail when
@@ -83,8 +85,48 @@ package's BUILD file for the script's run alone, so that no wildcard builds its
 variants. The record's variants have no `parameters`, which each variant's
 `_parameters` target holds; `volts` counts against the swept block's figures for
 its transients, as the in-process sweep does. The case of a sweep of the same
-name in another package placing another sweep's child waits on step 1's
-`children`.
+name in another package placing another sweep's child came with step 1's
+`children` (ledare/tests/estimates_test/elsewhere).
+
+Step 1's first part landed on 2026-12-02: `ledare_variant`'s `verification`,
+`children`, `clear` (`//ledare/params:merge_parameters --clear`) and
+`inherit_estimates`; a sweep's variant's any field (Decision 4), through private
+rules of ledare.bzl's own for its values and its merge, `_sweep_values` and
+`_sweep_parameters`; and `ledare_sweep`'s `verification`, `children`,
+`child_simulation_stages`, `clear` and own declines and overrides over the
+block's, whose child variants its table and record name (blocks.md, "A variant
+may put its own children and verification in place of its block's, ..."). Its
+second part, `layout = False` (Decision 6), landed apart (above); `tests` and
+the runner's `--test` land with step 2. Where it departs from the step as
+written: `child_simulation_stages`' counts are strings, `{"load": "3"}`, as no
+attribute of a symbolic macro holds a dict of ints; a sweep's own declines and
+overrides are an exceptions file of its package's, its `exceptions`, of
+`estimate_decline` and `estimate_override` entries alone, each with its reason,
+as a block's are stated since symbolic_block_macros.md's step 7, which the sweep
+extracts as a target's and merges over its block's extraction's files
+(`<name>_estimates`), rather than the macro's dicts; its `clear` is a dict by
+variant, as a sweep file's is a variant's; a child variant is
+`<name>_<variant>_child_<field>-`, its values
+`<name>_values_<variant>_child_<field>-`, so that no child's field names one of
+its parent's targets, nor one child's targets another's (the field ends with
+`-`, which no field's name holds), and is checked as of the code of the block's
+child that it replaces, by its generator file, as the block's generator file
+holds the child's; it states its own block's `has_layout`, a layout where
+`children_without_layout` names not its field, whatever its parent's, as a
+parent without a layout may place a child with one; a variant with
+`inherit_estimates` names no exceptions file of its own; a required field can't
+be cleared, as the merge checks the base that it clears; and the edges that a
+child variant opens are held in ledare/tests/estimates_test, on the resistor and
+its parent, by `rules_for_tests.sweep`'s `placements`, parents of the fixture's
+own sweep given the children to place, manual, which only Ledare's own test
+packages may declare, beside a sweep of the buffer in
+framework_tests/private/sweeps/children whose variant places its child variant.
+The sweep's merge of its estimates is a Rust binary of the exceptions crate
+(ledare/exceptions/sweep_estimates.rs), and its reader reads them by the build's
+events, as an entry of the sweep's suite, so that it runs where their extraction
+failed; a sweep declines and overrides the estimates that its simulations and
+the pool's planning read alone, and refuses one of a check's figure, which no
+column of its would follow.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 
@@ -405,12 +447,15 @@ that made it, which does three things, wherever the package is:
     guard in `_block` alone. Its `name_measurement_types` depends on the base's
     measurement types' library, the block's own code, which carries no
     LedareBlockInfo;
-  - **library dependencies:** no block's code depends on a sweep's variant,
-    through `deps` or `data`, at any depth: `_block`'s `deps` takes the
-    `_depended_on` aspect, which already gathers the LedareBlockInfo of every
-    block that a block's code depends on for its children and matching tests
-    (:3027-3057), and which then carries `sweep` too, so that `_block` refuses
-    one, and anything that depends on the block fails with it.
+  - **every other dependency:** every target that the sweep declares is
+    `testonly`, so Bazel refuses it to every target that isn't, through any
+    attribute at any depth: a block's code, its verification, a variant's
+    parameters and values' files, and a file that a rule generates of a sweep's.
+    `ledare_block` and `ledare_variant` take no `testonly`. The checks above are
+    of the edges between sweeps, whose `testonly` targets may depend on each
+    other. An aspect that followed a block's inputs, `_swept`, did this at steps
+    0 and 1 until four reviews kept finding inputs that it didn't follow
+    (decisions/blocks.md, "A sweep's targets are `testonly`, ...").
 
   Visibility isn't the guard: the review aliased a sweep's private library in
   its own package, made the alias public and built a public variant on it. The
@@ -452,11 +497,12 @@ refused, all of which the edge toy shows:
 | A `ledare_sweep` whose variant names another sweep's variant as a child | that variant is this sweep's, so the child is refused at analysis |
 
 What a rule of the user's can still do is drop the provider rather than forge
-it: forward a variant's code, its PyInfo alone, under an attribute that
-`_depended_on` doesn't follow. That carries no LedareBlockInfo, so the target
-can be no child and no base, and the code that it carries is the block's own,
-which a variant forwards unchanged (`_forwarded`, :2266-2299): what it hides is
-a build dependency on the sweep's package, not a variant's parameters.
+it: forward a variant's code, its PyInfo alone. That carries no LedareBlockInfo,
+so the target can be no child and no base, and the code that it carries is the
+block's own, which a variant forwards unchanged (`_forwarded`, :2266-2299); and
+the rule's target, which depends on a sweep's, must be `testonly` too, so no
+block or variant can depend on it. Membership is what the checks between sweeps
+read; a target of no sweep's can't depend on a sweep's target at all.
 
 What one variant runs, measured on the inverter on gf180mcuD (170 actions, 9.7 s
 of action time): 80 `LedareSimulate`, 18 `LedareMeasurementCalls`, 13
@@ -1233,7 +1279,9 @@ oracle, with a negative check on a modified copy of its input.
      `name_<pdk>_requirements` and `name_<pdk>_parameters_file_binary`, as the
      review built `_parameters` past a guard in `_block` alone; and a block's
      library dependency, directly, through an alias, through another library and
-     as `data`;
+     as `data`, which Bazel refuses since step 1's first part, as every target
+     of a sweep's is `testonly`, the provider's checks then of `testonly`
+     fixtures, as another sweep's targets would be;
    - forged membership, each refused: `ledare_variant(sweep = ...)`, the
      review's, when the file loads; the constructor loaded; a rule of the user's
      that loads block_info.bzl; two sweeps of one name in a package;
@@ -1327,7 +1375,15 @@ oracle, with a negative check on a modified copy of its input.
    tests now name the passive corners (landed before step 3), and its tool goes
    here. The sweep file's `schematic_only` goes with the rest, once step 1's
    gate has shown `layout = False` drawing no layout and giving the circuit's
-   sign-off.
+   sign-off. As the in-process sweep goes, its table program
+   (ledare/sweep/sweep_table.py), its reader of a build's events (events.py) and
+   the renderer that both use (`sweep.table`) are ported to Rust (decided by the
+   user on 2026-12-02). And before the in-process sweep goes, what it does that
+   `ledare_sweep`'s `clear` and `children` don't yet is accounted for (step 1a's
+   review): its clearing of a required field that its variant then sets again,
+   which `clear` refuses, and its changing a descendant deeper than a child,
+   which a child variant of the sweep's can't, as its own children are its
+   block's.
 
 4. **The sign-off fixtures on the pool rules, and the in-process path trimmed**
    (the lead's decision 10). In this order: each simulated fixture's circuit,
@@ -1521,7 +1577,9 @@ Each in the step that makes it untrue:
   variants, checked on its provider at each edge, and that `ledare_sweep` alone
   makes a variant a sweep's, with the alias that visibility didn't stop and the
   public `sweep` argument that a consumer could claim as the rejected
-  alternatives.
+  alternatives; rewritten at step 1's first part, "A sweep's targets are
+  `testonly`, ...", the provider's checks then those of the edges between
+  sweeps, and the aspect that followed a block's inputs rejected.
 - [blocks.md](../internal/decisions/blocks.md), at step 2, as the lead's
   decision 5 makes a variant state its block's schedule: "A variant is made from
   its block's target: ..." (:847), whose "Its simulations' schedule, which is in

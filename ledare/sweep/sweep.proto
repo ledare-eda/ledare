@@ -96,6 +96,11 @@ message SweepReport {
   // exceptions file.
   repeated string declined_estimates = 4;
   map<string, double> estimate_overrides = 5;
+  // Of a sweep of Bazel targets with an exceptions file of its own: why its
+  // extraction of that file, which `declined_estimates` and
+  // `estimate_overrides` are read from, failed, as its reader read the
+  // build's events; empty where it built. The table says so under it.
+  string estimates_error = 6;
 }
 
 message VariantReport {
@@ -190,6 +195,14 @@ message VariantReport {
   // `error`, an LVS report's `result`, a spec report's or the sign-off
   // report's repeated `errors` (proposals/bazel_sweeps.md, "The table").
   map<string, string> check_errors = 24;
+
+  // Of a sweep of Bazel targets (`ledare_sweep`): each child whose fields
+  // the variant changes, by its field of the block's parameters, to the
+  // label of the variant of the child that the sweep made at them,
+  // `<sweep>_<variant>_child_<field>`, which the variant places there in
+  // place of the block's child, so that no cell is undeclared. The table
+  // lists them under it.
+  map<string, string> children = 25;
 }
 
 // The targets of a sweep of Bazel targets, `ledare_sweep`'s
