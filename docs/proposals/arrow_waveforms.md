@@ -598,12 +598,13 @@ the account to rely on; this is their outline.
   created exclusively, into a directory beside the session's,
   `.<pid>-<n>.writing`, and publishes it by one rename, into a destination that
   is absent or an empty directory; any other destination is refused before
-  ngspice runs. A staging name spelled as the destination it doesn't try; one
-  that is taken it leaves; and one that it has created it checks, by identity
-  and not by spelling, not to be the session's own directory. In each case it
-  goes on to the next number, of four at most. Its last act before success,
-  after every cleanup, is to open each file that it was asked for at the path
-  that it was given.
+  ngspice runs. It writes in the first directory that it creates and that isn't
+  the session's own: a staging name spelled as the destination it doesn't try;
+  one that is taken it leaves; and one that it has created and that proves, by
+  identity and not by spelling, to be the session's own directory it removes,
+  empty as it is. After each of these it goes on to the next number, of four at
+  most. Its last act before success, after every cleanup, is to open each file
+  that it was asked for at the path that it was given.
 - **A raw plot's header is read as a stream.** The kernel keeps the plot's name,
   whether it is complex, its two counts and each declared variable's name and
   kind, and reads past every other line, however long. On three headers that
@@ -639,9 +640,9 @@ the account to rely on; this is their outline.
   no bytes is no plot, in the words that it had. A file whose content the reader
   refuses is, in sign-off, a `RawFileError` still, in the reader's words, which
   name the plot and its session and no path. A file that can't be opened, mapped
-  or copied is the machine's, as before, and its words may name a path. A result
-  that the kernel wrote is none of these; the fixtures of malformed plots have
-  the new words.
+  or copied is the machine's, as before, and its words may name a path. The
+  kernel writes plots that aren't empty and that the reader takes; the fixtures
+  of malformed plots have the new words.
 - **Sign-off still reads a plot whole,** and the readings action still copies
   each period into its readings, until step 4.
 - **The Python that calls the kernel in process** gives it a new directory for
