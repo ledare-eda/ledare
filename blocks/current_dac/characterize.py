@@ -38,6 +38,7 @@ from typing import Literal
 
 import numpy as np
 from google.protobuf import text_format
+from google.protobuf.message import DecodeError
 
 from blocks.current_dac import bench_calls
 from blocks.current_dac.current_dac_pb2 import (
@@ -230,6 +231,24 @@ class PhysicalVariant:
     lvs: reports_pb2.LvsReport
 
 
+def _parameters_of(data: bytes, path: Path) -> CurrentDacParameters:
+    """The parameters in `data`, the bytes of the file `path`, as
+    `parameters.read_file` reads that file: deterministic binary
+    (`.binpb`), every required field set, every bounded number within its
+    range and every quantity whole and of its field's dimension
+    (`parameters.check_fields`), or textproto (`parameters.parse`)."""
+    source = str(path)
+    if path.suffix != ".binpb":
+        return parameters.parse(data.decode(), CurrentDacParameters, source)
+    params = CurrentDacParameters()
+    try:
+        params.ParseFromString(data)
+    except DecodeError as error:
+        raise parameters.ParameterError(f"{source}: {error}") from error
+    parameters.check_fields(params, source)
+    return params
+
+
 def variants_parameters(
     variant: sweep_pb2.VariantReport, path: Path
 ) -> CurrentDacParameters:
@@ -239,9 +258,12 @@ def variants_parameters(
     parameters that it embeds. Raises ValueError where they aren't, as the
     report's LVS report binds the GDS and the extraction but not the
     parameters, whose reference current the bench reads too."""
-    params = parameters.read_file(path, CurrentDacParameters, str(path))
+    # One read of the file, whose bytes are both hashed and parsed, so that
+    # the parameters measured are those whose digest is held.
+    data = path.read_bytes()
+    params = _parameters_of(data, path)
     if variant.parameters_sha256:
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = hashlib.sha256(data).hexdigest()
         if digest != variant.parameters_sha256:
             raise ValueError(
                 f"{path}: its sha256 {digest} isn't that of the variant "

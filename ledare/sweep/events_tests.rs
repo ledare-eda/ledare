@@ -435,6 +435,81 @@ fn a_variant_whose_parameters_alone_built_failed_whole() {
     );
 }
 
+/// A named set of `files`, each with the digest and the length that the
+/// event file records of it, as Bazel writes them, or none.
+fn named_with(named: &str, files: &[(&Path, Option<&str>, Option<&str>)]) -> Value {
+    let files: Vec<Value> = files
+        .iter()
+        .map(|(file, digest, length)| {
+            let mut found = json!({
+                "name": file.file_name().unwrap().to_string_lossy(),
+                "uri": uri(file),
+            });
+            if let Some(digest) = digest {
+                found["digest"] = json!(digest);
+            }
+            if let Some(length) = length {
+                found["length"] = json!(length);
+            }
+            found
+        })
+        .collect();
+    json!({"id": {"namedSet": {"id": named}}, "namedSetOfFiles": {"files": files}})
+}
+
+/// A variant's merged parameters' file is held to what the event file
+/// records of the build's: `a`'s, replaced at its path after the build, is
+/// its entry's failure, of no digest; `b`'s, whose bytes are the build's,
+/// gives the digest of those bytes; and `c`'s, of an event file that
+/// records no digest of it, the digest of the bytes at its path.
+#[test]
+fn a_parameters_file_is_the_builds() {
+    let directory = Directory::new();
+    let a = directory.write("s_a_gf180mcuD_parameters.binpb", b"later!");
+    let b = directory.write("s_b_gf180mcuD_parameters.binpb", b"b-params");
+    let c = directory.write("s_c_gf180mcuD_parameters.binpb", b"c-params");
+    let built_a = crate::record::sha256_hex(b"built");
+    let later_a = crate::record::sha256_hex(b"later!");
+    let digest_b = crate::record::sha256_hex(b"b-params");
+    let digest_c = crate::record::sha256_hex(b"c-params");
+    let written = [
+        named_with("0", &[(&a, Some(&built_a), Some("5"))]),
+        built("//p:s_a_parameters_entry", "0"),
+        named_with("1", &[(&b, Some(&digest_b), Some("8"))]),
+        built("//p:s_b_parameters_entry", "1"),
+        named_with("2", &[(&c, None, None)]),
+        built("//p:s_c_parameters_entry", "2"),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
+    assert_eq!(
+        found.reports,
+        vec![report("b", "parameters", &b), report("c", "parameters", &c)]
+    );
+    assert_eq!(
+        found.digests,
+        BTreeMap::from([(b.clone(), digest_b), (c.clone(), digest_c)])
+    );
+    assert_eq!(
+        found.failures,
+        failures(&[(
+            ("a", "parameters"),
+            &format!(
+                "//p:s_a_parameters_entry built, but the reader can't read it: its file \
+                 s_a_gf180mcuD_parameters.binpb at {} isn't the one that the build wrote: 6 \
+                 bytes, not the build's 5, its sha256 {later_a}, not the build's digest \
+                 {built_a}; a later build may have replaced it: build the sweep again",
+                a.display()
+            )
+        )])
+    );
+    assert_eq!(found.errors, BTreeMap::new());
+}
+
 /// Each abort's words by its event's kind, label and configuration, as a
 /// target's two configurations fail apart.
 #[test]

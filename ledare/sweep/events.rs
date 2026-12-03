@@ -64,7 +64,11 @@ const ANALYSIS: [&str; 2] = ["ANALYSIS_FAILURE", "LOADING_FAILURE"];
 /// (`VariantReport.parameters_sha256`), and the sweep's own estimates, of
 /// no variant. A variant of which only these built built no report, as the
 /// rule of a variant that failed whole counts them.
-pub const NOT_REPORTS: [&str; 2] = ["parameters", "estimates"];
+pub const NOT_REPORTS: [&str; 2] = [PARAMETERS, "estimates"];
+
+/// The check of a variant's entry of its merged parameters on the process,
+/// whose file's digest its record holds.
+pub const PARAMETERS: &str = "parameters";
 
 /// What a remote build of a sweep needs, so that the event file names its
 /// reports by their local paths, which it downloads (docs/sweeps.md).
@@ -103,12 +107,16 @@ pub fn canonical(label: &str) -> String {
 /// What an event file says of a sweep's entries: each file of each entry
 /// that built, its variant, its check and its path; each entry's failure
 /// that is its own report's, its words, by variant and check; and each
-/// variant's own failure, its words, by variant.
+/// variant's own failure, its words, by variant; and of each variant's
+/// merged parameters' file among the reports, the SHA-256 of the bytes that
+/// the reader read of it, by its path, which the record holds
+/// (`parameters_files`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Read {
     pub reports: Vec<(String, String, PathBuf)>,
     pub failures: BTreeMap<(String, String), String>,
     pub errors: BTreeMap<String, String>,
+    pub digests: BTreeMap<PathBuf, String>,
 }
 
 /// A map that keeps its keys in the order that first named them, as
@@ -307,6 +315,81 @@ fn files<'a>(sets: &'a HashMap<String, Value>, ids: &[String]) -> Vec<&'a Map<St
 /// default outputs: those that the reader can read, by their local paths,
 /// and why each other can't be.
 fn report_files(sets: &HashMap<String, Value>, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
+    let (found, unread) = located_reports(sets, ids);
+    (found.into_iter().map(|(path, _)| path).collect(), unread)
+}
+
+/// The merged parameters' files among the files of the named sets `ids`,
+/// a variant's entry `parameters`, each with the SHA-256 of the bytes of
+/// one read of it, which the record holds as the variant's; and why each
+/// other can't be read. A file whose bytes aren't those that the event file
+/// records of it, its `length` and its `digest`, which Bazel writes by its
+/// digest function, SHA-256 unless a build's `--digest_function` names
+/// another, isn't the one that the build wrote, as a later build may have
+/// replaced it at its path: that is its entry's failure, and the record
+/// holds no digest of it. Of an event file that records no digest of a
+/// file, the bytes that are at its path are taken, as the reader takes a
+/// report's.
+fn parameters_files(
+    sets: &HashMap<String, Value>,
+    ids: &[String],
+) -> (Vec<(PathBuf, String)>, Vec<String>) {
+    let (found, mut unread) = located_reports(sets, ids);
+    let mut readable = Vec::new();
+    for (path, file) in found {
+        let name = string(file, "name");
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                unread.push(format!(
+                    "its file {name} at {} can't be read: {error}",
+                    path.display()
+                ));
+                continue;
+            }
+        };
+        let digest = crate::record::sha256_hex(&bytes);
+        let recorded = string(file, "digest");
+        let length = match file.get("length") {
+            Some(Value::String(length)) => length.parse::<u64>().ok(),
+            Some(Value::Number(length)) => length.as_u64(),
+            _ => None,
+        };
+        let mut differs = Vec::new();
+        if let Some(length) = length
+            && length != bytes.len() as u64
+        {
+            differs.push(format!("{} bytes, not the build's {length}", bytes.len()));
+        }
+        if !recorded.is_empty() && recorded != digest {
+            differs.push(format!(
+                "its sha256 {digest}, not the build's digest {recorded}"
+            ));
+        }
+        if differs.is_empty() {
+            readable.push((path, digest));
+        } else {
+            unread.push(format!(
+                "its file {name} at {} isn't the one that the build wrote: {}; a later build may \
+                 have replaced it: build the sweep again",
+                path.display(),
+                differs.join(", ")
+            ));
+        }
+    }
+    (readable, unread)
+}
+
+/// A report's local path with what the event file says of its file.
+type Located<'a> = (PathBuf, &'a Map<String, Value>);
+
+/// The reports among the files of the named sets `ids`, an entry's
+/// default outputs, each that the reader can read by its local path, with
+/// its file's event, and why each other can't be.
+fn located_reports<'a>(
+    sets: &'a HashMap<String, Value>,
+    ids: &[String],
+) -> (Vec<Located<'a>>, Vec<String>) {
     let mut readable = Vec::new();
     let mut unread = Vec::new();
     for file in files(sets, ids) {
@@ -324,7 +407,7 @@ fn report_files(sets: &HashMap<String, Value>, ids: &[String]) -> (Vec<PathBuf>,
                  removed: build the sweep again",
                 path.display()
             )),
-            Some(path) => readable.push(path),
+            Some(path) => readable.push((path, file)),
         }
     }
     if readable.is_empty() && unread.is_empty() {
@@ -554,8 +637,19 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     // What built: each readable report, and of an entry whose report can't
     // be read, why, as its failure, which no report it built overrides.
     let mut reports = Vec::new();
+    let mut digests = BTreeMap::new();
     for (place, ids) in &built.entries {
-        let (readable, unread) = report_files(&sets, ids);
+        let (readable, unread) = if place.1 == PARAMETERS {
+            let (found, unread) = parameters_files(&sets, ids);
+            let mut paths = Vec::new();
+            for (path, digest) in found {
+                digests.insert(path.clone(), digest);
+                paths.push(path);
+            }
+            (paths, unread)
+        } else {
+            report_files(&sets, ids)
+        };
         reports.extend(
             readable
                 .into_iter()
@@ -680,6 +774,7 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     }
     Ok(Read {
         reports,
+        digests,
         failures,
         errors: errors
             .entries

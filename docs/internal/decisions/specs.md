@@ -5861,22 +5861,28 @@ names none. Its `parameters_sha256` is the SHA-256 of its merged parameters on
 the process, `<variant>_<pdk>_parameters.binpb`, the file that its checks were
 built from, which each variant's entry `parameters` gives the table program as
 it gives a report, so that `<name>_all`'s action and the reader of a build's
-events read it alike, and a failure of the merge stays the variant's own; the
-entry is no report for the reader's rule of a variant that failed whole
-(`NOT_REPORTS` in events.rs), so that a variant whose parameters built but whose
-own target failed before any report did, its requirements' merge or its
-analysis, still fails whole, its error once; the StrongARM's and the current
-DAC's characterization tools hold a given `--parameters` to it before they
-measure, and to the parameters that an in-process sweep's record embeds, as the
-record's LVS report binds the GDS and the extraction but not the parameters,
-which the benches read too. The fields change only the sweeps' records, not
-their tables. *Rejected:* the variant's target by its name's suffix (an
-unrelated target of the variant's name passed); the parameters in the record as
-text, as the in-process sweep wrote them (every record would carry every
-variant's parameters, which its own targets hold); the parameters' files as the
-reader's data (`bazel run` of the reader would build them, and fail where a
-merge did, which the reader must run to report); a digest of the decoded message
-(a file's bytes are what a tool is given).
+events read it alike, and a failure of the merge stays the variant's own. The
+reader holds the bytes that it reads of the file to the digest and the length
+that the event file records of the build's (`parameters_files` in events.rs),
+and the record takes the digest of those bytes, so that a file that a later
+build replaced at its path is its entry's failure rather than another digest;
+`<name>_all`'s action hashes the file that Bazel gives it, and the reader of an
+event file that records no digest, the bytes at its path. The tools hash and
+parse one read of a given file. The entry is no report for the reader's rule of
+a variant that failed whole (`NOT_REPORTS` in events.rs), so that a variant
+whose parameters built but whose own target failed before any report did, its
+requirements' merge or its analysis, still fails whole, its error once; the
+StrongARM's and the current DAC's characterization tools hold a given
+`--parameters` to it before they measure, and to the parameters that an
+in-process sweep's record embeds, as the record's LVS report binds the GDS and
+the extraction but not the parameters, which the benches read too. The fields
+change only the sweeps' records, not their tables. *Rejected:* the variant's
+target by its name's suffix (an unrelated target of the variant's name passed);
+the parameters in the record as text, as the in-process sweep wrote them (every
+record would carry every variant's parameters, which its own targets hold); the
+parameters' files as the reader's data (`bazel run` of the reader would build
+them, and fail where a merge did, which the reader must run to report); a digest
+of the decoded message (a file's bytes are what a tool is given).
 
 ## Area, power and delay
 

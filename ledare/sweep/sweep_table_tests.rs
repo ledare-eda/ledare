@@ -168,6 +168,7 @@ fn assembled(
         errors,
         &[],
         &[],
+        &BTreeMap::new(),
     )
     .expect("the record assembles")
 }

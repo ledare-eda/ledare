@@ -348,10 +348,12 @@ fn merge(variant: &mut VariantReport, check: &str, bytes: &[u8]) -> Result<(), E
 /// `variants`, in their order, then any other that a report names; its
 /// reports' files, each (variant, check, path); each failure of a report,
 /// by variant and check; each variant's own error; its child variants,
-/// each (variant, field, label); and what the sweep's own file declines
-/// and overrides of Ledare's estimates.
+/// each (variant, field, label); what the sweep's own file declines and
+/// overrides of Ledare's estimates; and the digests of the merged
+/// parameters' files that the reader of an event file read, by path
+/// (`events::Read`'s `digests`).
 // Its arguments as sweep_table.py's `assemble` took them, each a part of
-// the record.
+// the record, and the parameters' digests.
 #[allow(clippy::too_many_arguments)]
 pub fn assemble(
     block: &str,
@@ -362,6 +364,7 @@ pub fn assemble(
     errors: &BTreeMap<String, String>,
     children: &[(String, String, String)],
     estimates: &[TakenEstimates],
+    digests: &BTreeMap<PathBuf, String>,
 ) -> Result<SweepReport, Error> {
     let mut report = SweepReport {
         block: block.to_owned(),
@@ -412,14 +415,20 @@ pub fn assemble(
             }
         } else if check == "parameters" {
             // The variant's merged parameters, which the record holds by
-            // their file's digest alone.
+            // their file's digest alone: the reader's, of the bytes that it
+            // read and held to the event file's digest of the build's file
+            // (`events::parameters_files`), or, of `<name>_all`'s action,
+            // which Bazel gives the file that it built, the file's own.
             let [path] = paths.as_slice() else {
                 return Err(Error(format!(
                     "{} files of {name}'s parameters, not one",
                     paths.len()
                 )));
             };
-            variant.parameters_sha256 = sha256_hex(&read(path)?);
+            variant.parameters_sha256 = match digests.get(path) {
+                Some(digest) => digest.clone(),
+                None => sha256_hex(&read(path)?),
+            };
         } else if check == "layout" {
             let [path] = paths.as_slice() else {
                 return Err(Error(format!(

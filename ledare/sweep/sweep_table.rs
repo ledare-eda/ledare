@@ -412,6 +412,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let mut variants = args.variants.clone();
     let mut failures = BTreeMap::new();
     let mut errors = BTreeMap::new();
+    let mut digests = BTreeMap::new();
     let mut estimate_paths: Vec<PathBuf> = args
         .sweep_estimates_files
         .iter()
@@ -449,6 +450,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         }
         failures = found.failures;
         errors = found.errors;
+        digests = found.digests;
         estimates_error = failures
             .remove(&(ESTIMATES.0.to_owned(), ESTIMATES.1.to_owned()))
             .unwrap_or_default();
@@ -481,6 +483,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         &errors,
         &children,
         &estimates,
+        &digests,
     )?;
     record::name_targets(&mut report, &args.targets)?;
     report.estimates_error = estimates_error;
