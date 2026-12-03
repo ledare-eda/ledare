@@ -8123,11 +8123,12 @@ _POOL_CHECKS = {
         cells = True,
         children = True,
         # Too low: the action's peak in Bazel's execution log, at most
-        # 2,355 MB over the 256 reports (the buck stage's on sky130A,
-        # 2026-12-03), is above the 1,024 MB that it reserves. It is the
-        # meshing's, as much before its activities' periods named their
-        # plots' rows as after (of its readings held whole the same report
-        # peaked at 2,355 MB); raising it is a change of its own. Of its
+        # 2,327 MB over the 256 reports (the buck stage's on sky130A,
+        # 2026-12-03; 2,355 MB before the network's solver changed in #78),
+        # is above the 1,024 MB that it reserves. It is the meshing's, as
+        # much before its activities' periods named their plots' rows as
+        # after (of its readings held whole the same report peaked at
+        # 2,355 MB); raising it is a change of its own. Of its
         # periods, named in their plots' rows, what it allocates of their
         # waveforms doesn't grow with them, one period's sums of what enters
         # a net's regions at a time, read a record batch at a time; what it
@@ -8393,9 +8394,9 @@ def _pool_report_impl(ctx):
         # What it reserves, `memory` of the check's traits: the peaks in
         # Bazel's execution log over the repository's reports on
         # 2026-12-03, each reading its activities' periods of their plots,
-        # were the electromigration check's 2,355 MB, above the 1,024 MB
+        # were the electromigration check's 2,327 MB, above the 1,024 MB
         # that it reserves, and the hot carrier check's 152 MB (beside their
-        # traits), the poly checks' 836 and 831 MB, the voltage check's
+        # traits), the poly checks' 828 MB each, the voltage check's
         # 87 MB, the high-voltage wells' 39 MB, the resistor currents' and
         # their guideline's 24 MB and the diode bias's 5 MB.
         inputs = cells + [layout.circuit, readings] + pool_answers + answers + pdk_files +

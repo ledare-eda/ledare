@@ -460,19 +460,19 @@ the tests got from `--test_env` and an action doesn't: numpy's BLAS took up to
 512 MB, and the electromigration check's and the poly checks' 1024: the
 electromigration check's action's peak in Bazel's execution log was at most 553
 MB over the 57 reports when it was chosen (the Miller OTA's on gf180mcuD, commit
-1ac7d29a4), and the poly checks' are at most 836 MB. That is too low for the
+1ac7d29a4), and the poly checks' are at most 828 MB. That is too low for the
 electromigration check now: its report of the buck stage on sky130A peaks at
-about 2.3 GiB of resident memory (2,349 and 2,355 MB in Bazel's execution logs
-of two builds, 2026-12-03), its meshing's, as much before its activities'
-periods named their plots' rows as after (2,355 MB of the same readings held
-whole); raising its reservation is a change of its own. *Rejected:* a deadline
-in the check's code (a loaded machine exceeds one that a quiet one meets,
-failing a build for the load, as "... have no deadline of their own" found of
-simulations); the programs capping their own threads (the environment caps every
-action alike; of the programs run outside Bazel, the in-process sweep's capped
-its own, netlists_and_simulation.md, "Every Bazel action and test uses one CPU
-unless it declares more", and a check's run by hand is framework_feedback.md's
-proposal).
+about 2.3 GiB of resident memory (2,327 MB in Bazel's execution log, 2026-12-03,
+and 2,355 MB before the network's solver changed in #78), its meshing's, as much
+before its activities' periods named their plots' rows as after (2,355 MB of the
+same readings held whole); raising its reservation is a change of its own.
+*Rejected:* a deadline in the check's code (a loaded machine exceeds one that a
+quiet one meets, failing a build for the load, as "... have no deadline of their
+own" found of simulations); the programs capping their own threads (the
+environment caps every action alike; of the programs run outside Bazel, the
+in-process sweep's capped its own, netlists_and_simulation.md, "Every Bazel
+action and test uses one CPU unless it declares more", and a check's run by hand
+is framework_feedback.md's proposal).
 
 **A report action fails where its check can't run; what the check finds of the
 block, its errors among them, is in its report, which the test fails on.** DRC's
