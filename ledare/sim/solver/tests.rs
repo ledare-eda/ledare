@@ -417,6 +417,11 @@ fn wide(title: &str, variables: usize, points: usize, names: impl Fn(usize) -> S
     raw
 }
 
+/// The file at `path`, created, as a session's are.
+fn create(path: &Path) -> Result<File, Error> {
+    File::create_new(path).map_err(|cause| Error::Io(format!("{}: {cause}", path.display())))
+}
+
 /// What `convert` does of the raw plot `data`, a transient's, in a file of
 /// the test's directory `name`, and the most that it held meanwhile: the
 /// Arrow file's bytes, or why it failed.
@@ -427,11 +432,12 @@ fn converted(name: &str, data: &[u8]) -> (Result<Vec<u8>, String>, usize) {
     let path = directory.join("0_0.raw");
     fs::write(&path, data).unwrap();
     let written = directory.join("0_0.arrow");
-    let (found, held) = held_at_most(|| convert(&path, "transient", &written, &written));
+    let (found, held) = held_at_most(|| convert(&path, "transient", || create(&written)));
     let found = match found {
         Ok(()) => Ok(fs::read(&written).unwrap()),
         Err(PlotError::Failed(why)) => Err(why),
         Err(PlotError::Io(cause)) => panic!("{cause}"),
+        Err(PlotError::Kernel(error)) => panic!("{error}"),
     };
     fs::remove_dir_all(&directory).unwrap();
     (found, held)
@@ -637,9 +643,10 @@ fn headers_that_ngspice_never_writes_are_refused_with_the_kernels_words() {
         let path = directory.join("0_0.raw");
         fs::write(&path, data).unwrap();
         let written = directory.join("0_0.arrow");
-        let found = match convert(&path, "operating point", &written, &written) {
+        let found = match convert(&path, "operating point", || create(&written)) {
             Err(PlotError::Failed(why)) => why,
             Err(PlotError::Io(cause)) => panic!("{cause}"),
+            Err(PlotError::Kernel(error)) => panic!("{error}"),
             Ok(()) => panic!("converted"),
         };
         fs::remove_dir_all(&directory).unwrap();
@@ -1180,7 +1187,7 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
 }
 
 #[test]
-fn files_given_that_are_misnamed_or_one_file_are_a_wrong_command_line() {
+fn files_given_other_than_the_kernel_derives_them_are_a_wrong_command_line() {
     // Checked before ngspice runs: an ngspice that isn't there would fail
     // the session as the machine's, not as a wrong command line.
     let solver = Solver {
@@ -1199,38 +1206,61 @@ fn files_given_that_are_misnamed_or_one_file_are_a_wrong_command_line() {
         assert_eq!(listed(&directory), ["run"]);
         found
     };
-    let at = |name: &str| session.join(name);
-    // The protobuf named as a plot's file is, or anything else.
-    let mut given = request("* deck\n");
-    for name in ["point.arrow", "result.binpb", "Session.binpb"] {
-        let files = Files {
-            session: at(name),
-            plots: vec![at("point.arrow")],
-        };
+    let run = session.display().to_string();
+    let given_as = |output: &str, plots: &[&str]| Files {
+        session: PathBuf::from(output),
+        plots: plots.iter().map(PathBuf::from).collect(),
+    };
+    let point = format!("{run}/point.arrow");
+    let given = request("* deck\n");
+    // The protobuf's path: named otherwise, with a separator after it,
+    // doubled, of a `.` component, or of no directory.
+    for output in [
+        format!("{run}/point.arrow"),
+        format!("{run}/result.binpb"),
+        format!("{run}/Session.binpb"),
+        format!("{run}/session.binpb/"),
+        format!("{run}//session.binpb"),
+        format!("{run}/./session.binpb"),
+        "session.binpb".to_string(),
+    ] {
         assert_eq!(
-            refused(&given, &files),
+            refused(&given, &given_as(&output, &[&point])),
             Error::Usage(format!(
-                "{} isn't named session.binpb, the session's protobuf's name",
-                at(name).display()
-            ))
+                "--output={output} isn't a session's directory's path, of names, then \
+                 /session.binpb"
+            )),
+            "{output}"
         );
     }
-    // A plot's file named as the protobuf is, where case is ignored.
-    let files = Files {
-        session: at(SESSION),
-        plots: vec![at("SESSION.BINPB")],
-    };
+    // A plot's path other than the one derived: with a separator after it,
+    // doubled, of a `.` component, in another directory, or named
+    // otherwise, as the protobuf in another case is.
+    let output = format!("{run}/session.binpb");
+    for plot in [
+        format!("{run}/point.arrow/"),
+        format!("{run}//point.arrow"),
+        format!("{run}/./point.arrow"),
+        format!("{}/point.arrow", directory.display()),
+        format!("{run}/Point.arrow"),
+        format!("{run}/SESSION.BINPB"),
+    ] {
+        assert_eq!(
+            refused(&given, &given_as(&output, &[&plot])),
+            Error::Usage(format!(
+                "--plot={plot} isn't the path of one of the request's plots' files, [{point}]"
+            )),
+            "{plot}"
+        );
+    }
     assert_eq!(
-        refused(&given, &files),
-        Error::Usage(format!(
-            "{} and {} are one file where case is ignored",
-            at(SESSION).display(),
-            at("SESSION.BINPB").display()
-        ))
+        refused(&given, &given_as(&output, &[&point, &point])),
+        Error::Usage(format!("--plot={point} is given twice"))
     );
     // Two plots' files that are one where case is ignored, though the
     // request's outputs differ.
-    given.outputs = ["Point.raw", "point.raw"]
+    let mut two = request("* deck\n");
+    two.outputs = ["Point.raw", "point.raw"]
         .into_iter()
         .map(|name| Output {
             name: name.to_string(),
@@ -1238,18 +1268,67 @@ fn files_given_that_are_misnamed_or_one_file_are_a_wrong_command_line() {
             text: false,
         })
         .collect();
-    let files = Files {
-        session: at(SESSION),
-        plots: vec![at("Point.arrow"), at("point.arrow")],
-    };
+    let upper = format!("{run}/Point.arrow");
     assert_eq!(
-        refused(&given, &files),
+        refused(&two, &given_as(&output, &[&upper, &point])),
         Error::Usage(format!(
-            "{} and {} are one file where case is ignored",
-            at("Point.arrow").display(),
-            at("point.arrow").display()
+            "{upper} and {point} are one file where case is ignored"
         ))
     );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_nothing() {
+    // The kernel's creation of a session's file meets an entry of its name,
+    // as where the filesystem takes two of the session's names for one: the
+    // test makes that entry by hand. The session fails as the machine's,
+    // naming both, publishes nothing, and its directory is gone.
+    let directory = scratch("kernel-taken");
+    let _ = fs::remove_dir_all(&directory);
+    let ran = directory.join("ran");
+    fs::create_dir_all(&ran).unwrap();
+    fs::write(ran.join("0_0.raw"), plot_of("Operating Point", 1.5)).unwrap();
+    fs::write(ran.join("0_1.raw"), plot_of("Operating Point", 2.5)).unwrap();
+    let mut given = request("* deck\n");
+    given.outputs = ["0_0.raw", "0_1.raw"]
+        .into_iter()
+        .map(|name| Output {
+            name: name.to_string(),
+            plot_prefix: "operating point".to_string(),
+            text: false,
+        })
+        .collect();
+    let target = directory.join("session");
+    let files = Files {
+        session: target.join(SESSION),
+        plots: vec![target.join("0_0.arrow"), target.join("0_1.arrow")],
+    };
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+    for taken in ["0_1.arrow", SESSION] {
+        let session = Session::create(&target).unwrap();
+        fs::write(session.file(OsStr::new(taken)), b"another").unwrap();
+        let found = outputs(&given, &ran, &targets, "", &session)
+            .and_then(|result| published(session, &result))
+            .unwrap_err();
+        let path = target.join(taken);
+        assert_eq!(
+            found,
+            Error::Io(format!(
+                "{} and {}, two of the session's files, are one file on this filesystem",
+                path.display(),
+                path.display()
+            ))
+        );
+        assert!(!target.exists());
+        assert_eq!(beside(), Vec::<String>::new());
+    }
     fs::remove_dir_all(&directory).unwrap();
 }
 

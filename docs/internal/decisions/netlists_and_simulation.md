@@ -1346,17 +1346,28 @@ on for its reader to refuse; variables listed before their count is declared, or
 a count raised after them, "raw plot has an invalid variable count", as it keeps
 no variable past the count declared so far; and a line `Values:` before a
 `Binary:` line, "ngspice did not write a binary raw plot", as it ends its
-reading there. Its caller gives it each file to write (`--output`, the protobuf,
-named `session.binpb`, which the readers look for, and a `--plot` of each plot,
-beside it), as the solver's template declares them, and it refuses, as a wrong
-command line (exit 2), before ngspice runs and writing nothing, files that
-aren't the request's plots, each once, a protobuf of another name, and two files
-that are one where case is ignored, as two names that are equal ignoring ASCII
-case, a plot's and the protobuf's or two plots', so that a session that passes
-has written every file that it was given. It fails where the Python kernel
-failed, with its messages, reading a plot's header with Python's semantics
-(`int`, `repr`, `splitlines`), and a variable's line of no name besides, which
-no plot of ngspice's has; its plots hold ngspice's values bit for bit:
+reading there. Its caller gives it each file to write as the solver's template
+declares them, and it derives each path that it expects and requires the
+arguments to be exactly those, byte for byte: the protobuf's (`--output`), the
+session's directory's path, one separator and `session.binpb`, which the readers
+look for, the directory's path spelled once (not empty, of names, none `.` or
+`..`, one separator between them); and each plot's (`--plot`), the directory's
+path, one separator and its output's name with `.raw` replaced by `.arrow`, each
+once, and no other. Any other spelling, a trailing or doubled separator, a `.`
+component, another directory or name, is a wrong command line (exit 2), refused
+before ngspice runs, writing nothing, as are two of the session's names equal
+ignoring ASCII case, for an early message. What holds whatever names a
+filesystem takes for one is that it creates each file of the session exclusively
+in the directory that it writes, which is new and its own: a name found taken is
+one that the filesystem equates with another of the session's, and the session
+fails as the machine's (exit 4, an `OSError` of `kernel.execute`, which no cache
+keeps as the session's failure, as it is the filesystem's where the kernel runs
+and not the request's), naming both, publishing nothing. So a kernel that exits
+0 has published, at exactly the paths that it was given, every file that it was
+asked for, each written once. It fails where the Python kernel failed, with its
+messages, reading a plot's header with Python's semantics (`int`, `repr`,
+`splitlines`), and a variable's line of no name besides, which no plot of
+ngspice's has; its plots hold ngspice's values bit for bit:
 solver/kernel_test.py holds both, for sessions that take every branch, where it
 pinned the bytes that the Python wrote until the kernel came to write Arrow
 files. The merge request that made the change measured what a solver action's

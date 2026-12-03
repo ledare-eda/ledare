@@ -26,11 +26,12 @@
 //! ngspice printed an error, even if ngspice exited 0 and wrote its outputs
 //! (`reported_error`).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -747,14 +748,18 @@ pub fn parsed_header(data: &[u8]) -> Option<Header> {
 }
 
 /// Checks the binary raw plot at `path` (`Header::plot`), whose name begins
-/// with `prefix`, and writes its Arrow file at `written`, the file `target`
-/// of the session's directory as the kernel writes it ([`Session`]), a batch
-/// of its points at a time (`waveforms_write::write_points`), holding what
-/// it keeps of its header, the batch that it reads and the batch that it
-/// writes. A plot that doesn't check fails the session, in the Python
-/// kernel's words; what the file system fails to give or take is the
-/// kernel's, in words that name `target`.
-fn convert(path: &Path, prefix: &str, written: &Path, target: &Path) -> Result<(), PlotError> {
+/// with `prefix`, and writes its Arrow file into the file that `output`
+/// creates, the plot's of the session's directory as the kernel writes it
+/// ([`Session::create_file`]), a batch of its points at a time
+/// (`waveforms_write::write_points`), holding what it keeps of its header,
+/// the batch that it reads and the batch that it writes. A plot that doesn't
+/// check fails the session, in the Python kernel's words; what the file
+/// system fails to give or take is the kernel's.
+fn convert(
+    path: &Path,
+    prefix: &str,
+    output: impl FnOnce() -> Result<File, Error>,
+) -> Result<(), PlotError> {
     let file = File::open(path).map_err(PlotError::Io)?;
     let length = file.metadata().map_err(PlotError::Io)?.len();
     let mut input = BufReader::new(file);
@@ -763,21 +768,18 @@ fn convert(path: &Path, prefix: &str, written: &Path, target: &Path) -> Result<(
         .ok_or_else(|| PlotError::Failed("ngspice did not write a binary raw plot".to_string()))?;
     let payload = length.saturating_sub(header.length + BINARY.len() as u64);
     let (plot, points) = header.plot(payload, prefix).map_err(PlotError::Failed)?;
-    let output = File::create(written).map_err(|cause| {
-        PlotError::Io(io::Error::new(
-            cause.kind(),
-            format!("can't write {}: {cause}", target.display()),
-        ))
-    })?;
+    let output = output().map_err(PlotError::Kernel)?;
     write_points(&plot, points, input.take(payload), output)
         .map(drop)
         .map_err(|error| PlotError::Io(io::Error::other(error.0)))
 }
 
-/// Why a plot wasn't written: it doesn't check, or the file system failed.
+/// Why a plot wasn't written: it doesn't check, the file system failed to
+/// give or take it, or its file couldn't be made ([`Session::create_file`]).
 enum PlotError {
     Failed(String),
     Io(io::Error),
+    Kernel(Error),
 }
 
 /// A session's directory as the kernel writes it: a directory of its own
@@ -859,6 +861,54 @@ impl Session {
         self.written.join(name)
     }
 
+    /// The file `name` of the session, created, where no entry of the
+    /// directory that it writes holds the name: exclusively, so that no file
+    /// of the session is written over another. The directory is new and its
+    /// own, so a name found taken is one that the filesystem takes for
+    /// another of the session's, as one that ignores case takes `Å` and `å`;
+    /// then the session fails as the machine's (`Error::Io`, exit 4), as
+    /// whether two names are one is the filesystem's, where the kernel runs,
+    /// and not the request's, which a run elsewhere writes, so that no cache
+    /// keeps it as the session's failure.
+    fn create_file(&self, name: &OsStr) -> Result<File, Error> {
+        let path = self.file(name);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => Ok(file),
+            Err(cause) if cause.kind() == io::ErrorKind::AlreadyExists => {
+                let other = self.taken(&path).unwrap_or_else(|| name.to_os_string());
+                Err(Error::Io(format!(
+                    "{} and {}, two of the session's files, are one file on this filesystem",
+                    self.target.join(other).display(),
+                    self.target.join(name).display()
+                )))
+            }
+            Err(cause) => Err(Error::Io(format!(
+                "can't write {}: {cause}",
+                self.target.join(name).display()
+            ))),
+        }
+    }
+
+    /// The name of the entry of the directory that it writes that is the
+    /// file at `path`, as the filesystem found it.
+    fn taken(&self, path: &Path) -> Option<OsString> {
+        use std::os::unix::fs::MetadataExt;
+        let found = fs::metadata(path).ok()?;
+        fs::read_dir(&self.written)
+            .ok()?
+            .filter_map(Result::ok)
+            .find(|entry| {
+                entry
+                    .metadata()
+                    .is_ok_and(|other| (other.dev(), other.ino()) == (found.dev(), found.ino()))
+            })
+            .map(|entry| entry.file_name())
+    }
+
     /// Renames the directory that it wrote to the session's, which is
     /// absent or an empty directory, which the rename replaces at once.
     /// Where it isn't by now, what holds it is left as it is.
@@ -890,80 +940,108 @@ pub struct Files {
 }
 
 impl Files {
-    /// The session's directory, its protobuf's, which the kernel replaces
-    /// with the one that it writes ([`Session`]).
+    /// The session's directory, its protobuf's path as given less its last
+    /// separator and [`SESSION`], which the kernel replaces with the one
+    /// that it writes ([`Session`]); empty where the protobuf's path isn't
+    /// so (`of` refuses it).
     fn directory(&self) -> &Path {
-        self.session.parent().unwrap_or(Path::new(""))
+        let given = self.session.as_os_str().as_bytes();
+        let directory = given
+            .strip_suffix(SESSION.as_bytes())
+            .and_then(|rest| rest.strip_suffix(b"/"))
+            .unwrap_or_default();
+        Path::new(OsStr::from_bytes(directory))
     }
 
-    /// The files of the request's plots, by their outputs' names, where
-    /// `self.plots` are those of the request's plot outputs, `plots`, each
-    /// once, every one in the session's directory, and no other; the
-    /// session's protobuf is named [`SESSION`], in a directory of its own,
-    /// named; and no two files given are one, as a filesystem that ignores
-    /// case would take them: each name differs from every other's, and from
-    /// the protobuf's, ignoring ASCII case. So that a session that passes has
-    /// written every file that it was given.
+    /// The files of the request's plots, by their outputs' names, where the
+    /// paths given are exactly, byte for byte, those that the kernel derives:
+    /// the protobuf's, a session's directory's path, one separator and
+    /// [`SESSION`]; and the plots', that directory's path, one separator and
+    /// each plot output's name with `.raw` replaced by `.arrow`, each once,
+    /// and no other. The directory's path is spelled once: not empty, of
+    /// names, none `.` or `..`, separated by one separator, a leading one
+    /// aside. So that what the kernel writes is at the very paths given; and,
+    /// for a message where the plots' names would be one file where case is
+    /// ignored, no two of the session's files' names, the protobuf's among
+    /// them, are equal ignoring ASCII case. (What holds whatever names a
+    /// filesystem takes for one is that each file is created exclusively,
+    /// [`Session::create_file`].)
     fn of(&self, plots: &[&str]) -> Result<HashMap<String, PathBuf>, Error> {
-        if !matches!(
-            self.directory().components().next_back(),
-            Some(Component::Normal(_))
-        ) {
+        let directory = self.directory().as_os_str().as_bytes();
+        let spelled = {
+            let names = directory.strip_prefix(b"/").unwrap_or(directory);
+            !names.is_empty()
+                && names
+                    .split(|&byte| byte == b'/')
+                    .all(|name| !name.is_empty() && name != b"." && name != b"..")
+        };
+        if !spelled {
             return Err(Error::Usage(format!(
-                "{} isn't in a session's directory of its own",
+                "--output={} isn't a session's directory's path, of names, then /{SESSION}",
                 self.session.display()
             )));
         }
-        if self.session.file_name() != Some(OsStr::new(SESSION)) {
-            return Err(Error::Usage(format!(
-                "{} isn't named {SESSION}, the session's protobuf's name",
-                self.session.display()
-            )));
-        }
-        let directory = self.session.parent();
-        let mut given: HashMap<String, PathBuf> = HashMap::new();
-        // The files' names ignoring case, the protobuf's among them.
-        let mut folded: HashMap<String, PathBuf> =
-            HashMap::from([(SESSION.to_ascii_lowercase(), self.session.clone())]);
-        for path in &self.plots {
-            let name = path.file_name().map(|name| name.to_string_lossy());
-            match name {
-                Some(name) if path.parent() == directory => {
-                    if given.insert(name.to_string(), path.clone()).is_some() {
-                        return Err(Error::Usage(format!("{} is given twice", path.display())));
-                    }
-                    if let Some(other) = folded.insert(name.to_ascii_lowercase(), path.clone()) {
-                        return Err(Error::Usage(format!(
-                            "{} and {} are one file where case is ignored",
-                            other.display(),
-                            path.display()
-                        )));
-                    }
-                }
-                _ => {
-                    return Err(Error::Usage(format!(
-                        "{} isn't in the session's directory, {}'s",
-                        path.display(),
-                        self.session.display()
-                    )));
-                }
+        // Each plot's path that the kernel derives, by its output's name.
+        let mut derived: BTreeMap<Vec<u8>, String> = BTreeMap::new();
+        for name in plots {
+            if let Some(file) = plot_file(name) {
+                let mut path = directory.to_vec();
+                path.push(b'/');
+                path.extend_from_slice(file.as_bytes());
+                derived.insert(path, name.to_string());
             }
         }
-        let wanted: BTreeSet<String> = plots.iter().filter_map(|name| plot_file(name)).collect();
-        let found: BTreeSet<String> = given.keys().cloned().collect();
-        if wanted != found {
-            let list =
-                |names: &BTreeSet<String>| names.iter().cloned().collect::<Vec<_>>().join(", ");
+        let listed = |paths: &mut dyn Iterator<Item = &Vec<u8>>| {
+            paths
+                .map(|path| String::from_utf8_lossy(path).into_owned())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let mut given: HashMap<String, PathBuf> = HashMap::new();
+        for path in &self.plots {
+            let bytes = path.as_os_str().as_bytes();
+            let Some(name) = derived.get(bytes) else {
+                return Err(Error::Usage(format!(
+                    "--plot={} isn't the path of one of the request's plots' files, [{}]",
+                    path.display(),
+                    listed(&mut derived.keys())
+                )));
+            };
+            if given.insert(name.clone(), path.clone()).is_some() {
+                return Err(Error::Usage(format!(
+                    "--plot={} is given twice",
+                    path.display()
+                )));
+            }
+        }
+        if given.len() != derived.len() {
+            let file = |name: &str| plot_file(name).unwrap_or_default();
+            let mut found: Vec<String> = given.keys().map(|name| file(name)).collect();
+            found.sort();
+            let wanted: Vec<String> = derived.values().map(|name| file(name)).collect();
             return Err(Error::Usage(format!(
                 "the plots' files given, [{}], aren't the request's, [{}]",
-                list(&found),
-                list(&wanted)
+                found.join(", "),
+                wanted.join(", ")
             )));
         }
-        Ok(plots
-            .iter()
-            .filter_map(|name| Some((name.to_string(), given[&plot_file(name)?].clone())))
-            .collect())
+        // The files' names ignoring ASCII case, the protobuf's among them.
+        let mut folded: HashMap<String, PathBuf> =
+            HashMap::from([(SESSION.to_ascii_lowercase(), self.session.clone())]);
+        for path in derived
+            .keys()
+            .map(|path| PathBuf::from(OsStr::from_bytes(path)))
+        {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if let Some(other) = folded.insert(name.to_ascii_lowercase(), path.clone()) {
+                return Err(Error::Usage(format!(
+                    "{} and {} are one file where case is ignored",
+                    other.display(),
+                    path.display()
+                )));
+            }
+        }
+        Ok(given)
     }
 }
 
@@ -1334,8 +1412,23 @@ pub fn execute(
     }
     let session = Session::create(files.directory())?;
     let result = outputs(request, directory, &targets, &log, &session)?;
-    fs::write(session.file(OsStr::new(SESSION)), result.encode_to_vec())
-        .map_err(|cause| Error::Io(format!("can't write {}: {cause}", files.session.display())))?;
+    published(session, &result)
+}
+
+/// Writes `result`, the session's protobuf, into the directory that
+/// `session` writes, created as each of its files is
+/// ([`Session::create_file`]), and publishes the session.
+fn published(session: Session, result: &SessionResult) -> Result<(), Error> {
+    let name = OsStr::new(SESSION);
+    session
+        .create_file(name)?
+        .write_all(&result.encode_to_vec())
+        .map_err(|cause| {
+            Error::Io(format!(
+                "can't write {}: {cause}",
+                session.target.join(name).display()
+            ))
+        })?;
     session.publish()
 }
 
@@ -1373,10 +1466,15 @@ fn outputs(
             continue;
         }
         let target = &targets[&output.name];
-        let written = session.file(target.file_name().unwrap_or_default());
-        convert(&path, &output.plot_prefix, &written, target).map_err(|error| match error {
-            PlotError::Failed(error) => Error::Failed(format!("{}: {error}\n{log}", output.name)),
-            PlotError::Io(cause) => io(cause),
+        let name = target.file_name().unwrap_or_default();
+        convert(&path, &output.plot_prefix, || session.create_file(name)).map_err(|error| {
+            match error {
+                PlotError::Failed(error) => {
+                    Error::Failed(format!("{}: {error}\n{log}", output.name))
+                }
+                PlotError::Io(cause) => io(cause),
+                PlotError::Kernel(error) => error,
+            }
         })?;
     }
     Ok(result)
@@ -1388,12 +1486,20 @@ fn outputs(
 ///         [--plot=<directory>/<name>.arrow ...] --model-root=<directory>
 ///         [--ngspice=<path> [--env=<name>=<value>] ...] [--timeout-s=<seconds>]
 ///
-/// `--output` is the session's protobuf, named `session.binpb`, in the
-/// session's directory, which is absent or empty; each `--plot` the Arrow
-/// file of one of the request's plot outputs, each once, beside it, its
-/// name its output's with `.raw` replaced by `.arrow`; and no two of them
-/// one file where case is ignored ([`Files`]). Files given otherwise are a
-/// wrong command line, refused before ngspice runs (exit 2). A solver action
+/// `--output` is the session's protobuf: byte for byte, the path of the
+/// session's directory, then one `/`, then `session.binpb`. The directory's
+/// path is spelled once: not empty, of names, none `.` or `..`, each after
+/// one `/` but the first, which a leading `/` may come before; the
+/// directory is absent or empty. Each `--plot` is the Arrow file of one of
+/// the request's plot outputs: byte for byte, the directory's path, then
+/// one `/`, then the output's name with `.raw` replaced by `.arrow`; each
+/// once, every such path given, and no other; and no two of the session's
+/// files' names, the protobuf's among them, equal ignoring ASCII case
+/// ([`Files`]). Files given otherwise are a wrong command line, refused
+/// before ngspice runs (exit 2). The kernel creates each file of the
+/// session exclusively, so that where a filesystem takes two of its names
+/// for one, the session fails as the machine's (exit 4), publishing
+/// nothing ([`Session::create_file`]). A solver action
 /// gives these and the models alone, each path a file that its template
 /// declares, and the kernel runs the ngspice of its runfiles with their
 /// environment; an in-process caller (`kernel.execute`) gives its ngspice

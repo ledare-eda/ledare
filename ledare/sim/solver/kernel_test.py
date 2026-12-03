@@ -692,9 +692,10 @@ class KernelTest(unittest.TestCase):
         self,
     ) -> None:
         """The plots' files that the caller gives, as the solver's template
-        declares them, are the request's plot outputs', beside the session's
-        protobuf, each once: where they aren't, the kernel exits with status
-        2, of a wrong command line, before ngspice runs."""
+        declares them, are exactly the paths that the kernel derives of the
+        request's plot outputs, beside the session's protobuf, each once:
+        where they aren't, the kernel exits with status 2, of a wrong
+        command line, before ngspice runs."""
         request = _request(_CASES["a session of several"])
         path = self.directory / "request.binpb"
         path.write_bytes(request.SerializeToString(deterministic=True))
@@ -709,8 +710,9 @@ class KernelTest(unittest.TestCase):
             (
                 "a file elsewhere",
                 ["0_0.arrow", "0_1.arrow", "../1_0.arrow"],
-                f"{self.session}/../1_0.arrow isn't in the session's directory, "
-                f"{session}'s",
+                f"--plot={self.session}/../1_0.arrow isn't the path of one of the "
+                f"request's plots' files, [{self.session}/0_0.arrow, "
+                f"{self.session}/0_1.arrow, {self.session}/1_0.arrow]",
             ),
         ):
             with self.subTest(case=case):
