@@ -466,7 +466,8 @@ class DatasheetTest(unittest.TestCase):
         `<sweep>_all.txtpb` holds it, as
         //framework_tests/private/sweeps:widths_all's does: of the block
         that it sweeps, whose variant's spec reports name the variant's own
-        target, `<sweep>_wide`, and which records no parameters."""
+        target, `<sweep>_wide`, which the record names, and which records no
+        parameters."""
         record = sweep_pb2.SweepReport(block="//blocks/inverter:inverter", pdk=pdk)
         variant = record.variants.add(name="wide", width_um=3.51, height_um=8.44)
         variant.schematic.CopyFrom(
@@ -474,7 +475,8 @@ class DatasheetTest(unittest.TestCase):
                 _REPORT.replace("sky130A", pdk), spec_report_pb2.SpecReport()
             )
         )
-        variant.schematic.block = f"//framework_tests/private/sweeps:{sweep}_wide"
+        variant.target = f"//framework_tests/private/sweeps:{sweep}_wide"
+        variant.schematic.block = variant.target
         variant.drc.SetInParent()
         variant.lvs.netlists_match = True
         variant.lvs.properties_match = True
@@ -517,17 +519,26 @@ class DatasheetTest(unittest.TestCase):
             self.assertEqual(printed.getvalue(), rendered)
 
     def test_a_ledare_sweeps_variant_of_another_target_is_refused(self) -> None:
+        """Each spec report must name the variant's own target, as its
+        record names it, exactly: an unrelated target of the variant's name
+        is refused, as is the record of a `ledare_sweep` built before it
+        named its variants' targets."""
         for target, pdk, words in (
+            (
+                "//unrelated:unrelated_wide",
+                "gf180mcuD",
+                "gf180mcuD/wide: spec identity differs from sweep: its schematic "
+                "report is of //unrelated:unrelated_wide on gf180mcuD, not "
+                "//framework_tests/private/sweeps:widths_wide on gf180mcuD",
+            ),
             (
                 "//framework_tests/private/sweeps:widths_narrow",
                 "gf180mcuD",
-                "spec identity differs from sweep: "
-                "//framework_tests/private/sweeps:widths_narrow on gf180mcuD, not "
-                "//blocks/inverter:inverter or a variant named wide of it on gf180mcuD",
+                "widths_narrow on gf180mcuD",
             ),
             ("//framework_tests/private/sweeps:widths_wide", "sky130A", "on sky130A"),
             ("widths_wide", "gf180mcuD", "spec identity differs"),
-            ("//blocks/inverter:inverter_x3", "gf180mcuD", "spec identity differs"),
+            ("//blocks/inverter:inverter", "gf180mcuD", "spec identity differs"),
         ):
             record = self._ledare_sweep("gf180mcuD", "widths")
             variant = record.variants[0]
@@ -536,11 +547,20 @@ class DatasheetTest(unittest.TestCase):
                 report.pdk = pdk
             with self.assertRaisesRegex(ValueError, re.escape(words)):
                 datasheet.render_variant([record], "wide")
+
+        # One report of another target.
         record = self._ledare_sweep("gf180mcuD", "widths")
-        record.variants[
-            0
-        ].extracted.block = "//framework_tests/private/sweeps:other_wide"
-        with self.assertRaisesRegex(ValueError, "name different targets"):
+        record.variants[0].extracted.block = "//unrelated:unrelated_wide"
+        with self.assertRaisesRegex(
+            ValueError, "its extracted report is of //unrelated"
+        ):
+            datasheet.render_variant([record], "wide")
+
+        # A record that names no variant's target holds its reports to the
+        # sweep's block, as an in-process sweep's.
+        record = self._ledare_sweep("gf180mcuD", "widths")
+        record.variants[0].target = ""
+        with self.assertRaisesRegex(ValueError, "build again one that names none"):
             datasheet.render_variant([record], "wide")
 
     def test_a_label_in_two_units_shows_its_error_not_a_pass(self) -> None:

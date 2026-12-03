@@ -18,6 +18,7 @@ sweep's case, sweep_inverter_test.py's `test_sweep`, ported.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 import unittest
 from pathlib import Path
@@ -60,6 +61,11 @@ class WidthsRecordTest(unittest.TestCase):
         (path,) = _of(_ARGS.parameters, ".binpb")
         parameters = InverterParameters.FromString(path.read_bytes())
         self.assertEqual(parameters.wn.um, 2)
+        # The record holds the file by its digest, which a tool given it
+        # holds it to.
+        self.assertEqual(
+            self.wide.parameters_sha256, hashlib.sha256(path.read_bytes()).hexdigest()
+        )
 
     def test_its_layouts_checks(self) -> None:
         wide = self.wide
@@ -154,7 +160,7 @@ class WidthsRecordTest(unittest.TestCase):
         the inverter (docs/sweeps.md, "Results")."""
         self.assertEqual(self.record.block, "//blocks/inverter:inverter")
         self.assertEqual(
-            {self.wide.schematic.block, self.wide.extracted.block},
+            {self.wide.target, self.wide.schematic.block, self.wide.extracted.block},
             {"//framework_tests/private/sweeps:widths_wide"},
         )
         rendered = datasheet.render_variant([self.record], "wide")
@@ -166,6 +172,16 @@ class WidthsRecordTest(unittest.TestCase):
         self.assertIn(
             "| Test | Expectation | gf180mcuD | gf180mcuD post-layout |", rendered
         )
+        # Its spec reports of an unrelated target of the variant's name.
+        unrelated = sweep_pb2.SweepReport()
+        unrelated.CopyFrom(self.record)
+        for report in (
+            unrelated.variants[0].schematic,
+            unrelated.variants[0].extracted,
+        ):
+            report.block = "//unrelated:unrelated_wide"
+        with self.assertRaisesRegex(ValueError, "spec identity differs from sweep"):
+            datasheet.render_variant([unrelated], "wide")
 
     def test_its_row(self) -> None:
         header, row = self.table.splitlines()[:2]

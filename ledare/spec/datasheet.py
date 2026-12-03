@@ -230,33 +230,24 @@ def render(
     return "\n".join(lines) + "\n"
 
 
-def _of_variant(
-    spec: spec_report_pb2.SpecReport, report: sweep_pb2.SweepReport, name: str
-) -> bool:
-    """Whether `spec`, a spec report of the variant `name` in the sweep's
-    record `report`, names that variant on the record's PDK: by the sweep's
-    block, as an in-process sweep's record's reports do, as it checked its
-    variants as the block, or by the variant's own target,
-    `<sweep>_<name>` in the sweep's package, as a `ledare_sweep`'s do, whose
-    record names the block that it sweeps."""
-    if spec.pdk != report.pdk:
-        return False
-    if spec.block == report.block:
-        return True
-    package, colon, target = spec.block.rpartition(":")
-    return (
-        bool(colon) and package.startswith(("//", "@")) and target.endswith("_" + name)
-    )
+def _variant_block(
+    report: sweep_pb2.SweepReport, variant: sweep_pb2.VariantReport
+) -> str:
+    """The block that the spec reports of `variant`, of the sweep's record
+    `report`, must name: the variant's own target, which a `ledare_sweep`'s
+    record names (`VariantReport.target`), or, of an in-process sweep's
+    record, which names none, the sweep's block, as it checked its variants
+    as the block."""
+    return variant.target or report.block
 
 
 def render_variant(reports: Sequence[sweep_pb2.SweepReport], name: str) -> str:
     """A sweep point's checks and electrical results, across its PDKs.
 
-    Each report of the variant must name it (`_of_variant`), and its two
-    spec reports the same target; a `ledare_sweep`'s, of the variant's own
-    target, render under the swept block, as an in-process sweep's did, so
-    that the columns of its PDKs, each of a sweep of its own, are one
-    block's."""
+    Each spec report of the variant must name it on the record's PDK
+    (`_variant_block`); a `ledare_sweep`'s, of the variant's own target,
+    render under the swept block, as an in-process sweep's did, so that the
+    columns of its PDKs, each of a sweep of its own, are one block's."""
     if len({report.pdk for report in reports}) != len(reports):
         raise ValueError("supply one SweepReport per PDK")
     specs: list[spec_report_pb2.SpecReport] = []
@@ -314,25 +305,22 @@ def render_variant(reports: Sequence[sweep_pb2.SweepReport], name: str) -> str:
             raise ValueError(
                 f"{report.pdk}/{name}: variant has errors or undeclared children; inspect its SweepReport"
             )
-        named = {
-            getattr(variant, field).block
-            for field in ("schematic", "extracted")
-            if variant.HasField(field)
-        }
-        if len(named) > 1:
-            raise ValueError(
-                f"{report.pdk}/{name}: its spec reports name different targets: "
-                + ", ".join(sorted(named))
-            )
+        block = _variant_block(report, variant)
         for field in ("schematic", "extracted"):
             if variant.HasField(field):
                 spec = spec_report_pb2.SpecReport()
                 spec.CopyFrom(getattr(variant, field))
-                if not _of_variant(spec, report, name):
+                if (spec.block, spec.pdk) != (block, report.pdk):
                     raise ValueError(
                         f"{report.pdk}/{name}: spec identity differs from sweep: "
-                        f"{spec.block} on {spec.pdk or 'no PDK'}, not {report.block} "
-                        f"or a variant named {name} of it on {report.pdk}"
+                        f"its {field} report is of {spec.block} on "
+                        f"{spec.pdk or 'no PDK'}, not {block} on {report.pdk}"
+                        + (
+                            ""
+                            if variant.target
+                            else " (a ledare_sweep's record names each variant's "
+                            "target; build again one that names none)"
+                        )
                     )
                 if field == "extracted" and spec.lvs != variant.lvs:
                     raise ValueError(f"{report.pdk}/{name}: inconsistent LVS reports")
