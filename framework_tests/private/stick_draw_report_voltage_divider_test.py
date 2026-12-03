@@ -54,7 +54,7 @@ from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.stick import diagram
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.search import draw_report_pb2 as pb
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
 PREAMP = block_lib.load("//blocks/preamp:preamp")
@@ -410,7 +410,7 @@ class VoltageDividerTest(unittest.TestCase):
                 with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                     _preamp(path).draw(
                         PREAMP.parameters("gf180mcuD", PreampParameters),
-                        pdks.load("gf180mcuD"),
+                        pdk_testing.load("gf180mcuD"),
                     )
                 self.assertEqual(
                     found.outcome.message, f"ConstraintError: {raised.exception}"
@@ -460,7 +460,7 @@ class VoltageDividerTest(unittest.TestCase):
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _preamp(path).drawn(
                 PREAMP.parameters("gf180mcuD", PreampParameters),
-                pdks.load("gf180mcuD"),
+                pdk_testing.load("gf180mcuD"),
                 limits=limits,
             )
         self.assertIsInstance(raised.exception.lowering, ConstraintError)

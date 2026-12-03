@@ -25,7 +25,7 @@ import sys
 import unittest
 
 from ledare.pdk import mismatch_estimates
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.spec import reading
 from ledare.spec.sampling_error import assert_sigma
@@ -44,7 +44,7 @@ OWN: list[float] = [0.0]
 class ResistorReportTest(unittest.TestCase):
     def setUp(self) -> None:
         (self.report,) = reading.merge(reading.read(REPORTS))
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         (self.estimate,) = mismatch_estimates.load(self.pdk)
         self.own = OWN[0]
 

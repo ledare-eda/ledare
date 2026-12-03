@@ -20,7 +20,7 @@ from google.protobuf.message import DecodeError
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import PdkError
 from ledare.runfiles import own_path
 from ledare.signoff import programs
@@ -196,7 +196,9 @@ class RunTest(unittest.TestCase):
             {
                 "circuit": b"\xff",
                 "empty": b"",
-                "descriptor": pdk_lib.load("gf180mcuD").descriptor.SerializeToString(),
+                "descriptor": pdk_testing.load(
+                    "gf180mcuD"
+                ).descriptor.SerializeToString(),
             },
             ["report"],
         )
@@ -268,7 +270,7 @@ class RunTest(unittest.TestCase):
                 {
                     "circuit": package.SerializeToString(),
                     "empty": b"",
-                    "descriptor": pdk_lib.load(
+                    "descriptor": pdk_testing.load(
                         "gf180mcuD"
                     ).descriptor.SerializeToString(),
                 },
@@ -282,6 +284,7 @@ class RunTest(unittest.TestCase):
         """The sign-off program's error on a runfiles manifest that isn't
         UTF-8, via `@rules_rust//rust/runfiles`."""
         program = programs.located(own_path("ledare/signoff/program/signoff"))
+        pdk_manifest = pdk_testing.manifest_path("gf180mcuD")
         root = Path(os.environ["TEST_TMPDIR"])
         manifest = b"_main/ledare/pdk /tmp\nx \xff\n"
         (root / "MANIFEST").write_bytes(manifest)
@@ -298,7 +301,7 @@ class RunTest(unittest.TestCase):
                 "report",
                 f"--cells={root / 'empty'}",
                 f"--circuit={root / 'empty'}",
-                "--pdk=gf180mcuD",
+                f"--pdk-manifest={pdk_manifest}",
                 f"--answers={root / 'empty'}",
                 f"--report={root / 'report'}",
             ],
@@ -342,7 +345,7 @@ class RunTest(unittest.TestCase):
                 {
                     "circuit": given,
                     "empty": b"",
-                    "descriptor": pdk_lib.load(
+                    "descriptor": pdk_testing.load(
                         "gf180mcuD"
                     ).descriptor.SerializeToString(),
                 },
@@ -354,7 +357,7 @@ class RunTest(unittest.TestCase):
         """The voltage program's KeyError of a module that its circuit lacks,
         raised again of the module's name, a str, however it reads as a
         literal: "32000" and "None" too."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         for name in ("lost", "32000", "None", "it's"):
             package = circuit_pb2.Package(top="top")
             package.modules.add(name="top").netlist.instances.add(

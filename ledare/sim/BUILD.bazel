@@ -124,6 +124,7 @@ py_test(
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -361,6 +362,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:section_files",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim/compile:netlister_testing",
@@ -380,6 +382,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_model_sources",
+        "//ledare/pdk:testing",
         "//ledare/sim/compile:subcircuits",
     ],
 )

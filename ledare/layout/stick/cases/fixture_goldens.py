@@ -65,6 +65,7 @@ from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Generator
 from third_party.python.shard import Shard
@@ -308,7 +309,7 @@ class Fixture:
             raise ValueError(f"{self.name} draws on {', '.join(self.pdks)} alone")
         if self.at_fixture_tap_distance:
             return fixture_pdk(pdk_name)
-        return pdk_lib.load(pdk_name)
+        return pdk_testing.load(pdk_name)
 
     def block(self, pdk_name: str) -> Block:
         """The case's schematic on `pdk_name`."""

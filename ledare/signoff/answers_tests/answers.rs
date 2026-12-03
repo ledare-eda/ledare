@@ -12,11 +12,11 @@
 //! ...").
 //!
 //! ```text
-//! answers_reading drc --report=<rlocation> --files=<rlocation>
+//! answers_reading drc --report=<rlocation> --pdk-manifest=<rlocation> --files=<rlocation>
 //!     [--listed=drc|<rlocation> ...] [--listed=<hazard>|<rlocation> ...]
 //!     [--listed-guidelines=<rlocation> ...] [--signoff-report=<rlocation>]
-//! answers_reading signoff --report=<rlocation> [--listed=<hazard>|<rlocation> ...]
-//!     [--estimates=<pdk>|<rlocation> ...]
+//! answers_reading signoff --report=<rlocation> --pdk-manifest=<rlocation>
+//!     [--listed=<hazard>|<rlocation> ...] [--estimates=<pdk>|<rlocation> ...]
 //! answers_reading counts --check=signoff --report=<path> --out=<path>
 //! ```
 //!
@@ -52,7 +52,11 @@ pub const COMMANDS: [&str; 2] = ["drc", "signoff"];
 /// The options of `command`'s parser, in the order that
 /// answers_reading.py adds them, `-h` first.
 fn options(command: &str) -> Vec<Option_> {
-    let mut found = vec![Option_::help(), Option_::stored("--report", true)];
+    let mut found = vec![
+        Option_::help(),
+        Option_::stored("--report", true),
+        Option_::stored("--pdk-manifest", true),
+    ];
     if command == "drc" {
         found.extend([
             Option_::stored("--files", true),

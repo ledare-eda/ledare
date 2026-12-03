@@ -58,7 +58,7 @@ rust_library(
     deps = [
         "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
-        "//ledare:runfiles_rust",
+        "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:answers_reading_rust",
@@ -91,6 +91,7 @@ rust_test(
     edition = RUST_EDITION,
     deps = [
         "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:manifest_rust_proto",
         "//third_party/drc:report_rust_proto",
     ],
 )

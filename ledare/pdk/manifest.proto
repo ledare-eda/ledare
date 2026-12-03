@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A PDK's paths, written by `ledare_pdk` (ledare/pdk.bzl) so that runtime
+// programs and test helpers load a PDK's files from its manifest instead of
+// deriving paths from the PDK's short name. Because the manifest carries path
+// strings alone (no file contents), editing any PDK file leaves the manifest's
+// bytes unchanged, so each action reruns only when an input it actually reads
+// changes.
+
+syntax = "proto3";
+
+package ledare;
+
+message PdkManifest {
+  enum PathKind {
+    PATH_KIND_UNSPECIFIED = 0;
+    // Paths relative to the Bazel execution root (`File.path`), for build
+    // actions.
+    EXEC_PATH = 1;
+    // Runfiles lookup keys (`rlocationpath`), resolved through the runfiles
+    // library, for tests and `bazel run` binaries.
+    RLOCATION_PATH = 2;
+  }
+
+  // The PDK's short name (`PdkInfo.name`).
+  string name = 1;
+
+  // How every path field below is interpreted.
+  PathKind path_kind = 2;
+
+  // Compiled `ledare.Pdk` descriptor `.binpb`.
+  string descriptor = 3;
+
+  // Compiled `ledare.Signoff` catalogue `.binpb`, or empty if absent.
+  string signoff = 4;
+
+  // Compiled `ledare.CellDevices` `.binpb`, or empty if absent.
+  string cell_devices = 5;
+
+  // Compiled `ledare.ModelBins` `.binpb`, or empty if absent.
+  string model_bins = 6;
+
+  // The PDK's `PDK_ROOT` marker file (its parent directory is `PDK_ROOT`),
+  // or empty if absent.
+  string root = 7;
+
+  // Directory of Ledare's copy of the PDK's models (contains `PDK_ROOT`),
+  // or empty if absent.
+  string models_root = 8;
+
+  // Directory of Ledare's mismatch copy of the PDK's models (contains
+  // `PDK_ROOT`), or empty if absent.
+  string mismatch_models_root = 9;
+
+  // Compiled read-part `.binpb` files of this PDK's estimates, keyed by
+  // estimate name.
+  map<string, string> estimate_read_files = 10;
+
+  // Compiled stress-coefficients `.binpb` files of this PDK's stress
+  // estimates, keyed by estimate name.
+  map<string, string> stress_coefficients = 11;
+
+  // KLayout layer properties (`.lyp`) file, or empty if absent.
+  string layer_properties = 12;
+}
+
+// A test-only map from PDK short name to its `RLOCATION_PATH` manifest's
+// rlocationpath, written by `pdk_test_catalog` (ledare/pdk.bzl) for
+// `//ledare/pdk:testing`.
+message PdkCatalog {
+  map<string, string> manifests = 1;
+}

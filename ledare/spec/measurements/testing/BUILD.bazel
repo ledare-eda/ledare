@@ -27,6 +27,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",

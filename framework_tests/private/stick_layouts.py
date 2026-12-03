@@ -67,7 +67,7 @@ from ledare.layout.stick import choices_pb2
 from ledare.layout.stick import diagram as diagram_lib
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
@@ -337,7 +337,7 @@ def draw(
     timeouts bound."""
     outcome = Outcome(variant)
     params = parameters(variant)
-    pdk = pdk_lib.load(variant.pdk)
+    pdk = pdk_testing.load(variant.pdk)
     drawn_from = diagram_lib.Diagram(
         Path(diagram.path),
         Path(diagram.descriptors),
@@ -559,7 +559,7 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
     report gives them (`mismatches`)."""
     layout = outcome.layout
     assert outcome.stage is None and layout is not None
-    pdk = pdk_lib.load(outcome.variant.pdk)
+    pdk = pdk_testing.load(outcome.variant.pdk)
     directory.mkdir(parents=True, exist_ok=True)
     drawing = directory / "layout.gds"
     spice = directory / "schematic.spice"

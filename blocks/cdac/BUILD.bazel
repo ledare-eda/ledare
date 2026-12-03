@@ -178,6 +178,7 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic/procedural:script",
         "@rules_python//python/runfiles",
     ],

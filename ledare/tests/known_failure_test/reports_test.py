@@ -29,6 +29,7 @@ from pathlib import Path
 from unittest import mock
 
 from ledare import exceptions_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.reading_tests import processes
 from ledare.spec import reading as spec_reading
 
@@ -127,6 +128,7 @@ class ReportsTest(unittest.TestCase):
             processes.ANSWERS,
             "drc",
             f"--report={ARGS.drc}",
+            f"--pdk-manifest={pdk_testing.manifest_path('gf180mcuD')}",
             f"--files={files}",
             f"--signoff-report={ARGS.drc_signoff}",
         )
@@ -336,6 +338,7 @@ class UnfinishedTest(unittest.TestCase):
             processes.ANSWERS,
             "drc",
             f"--report={report}",
+            f"--pdk-manifest={pdk_testing.manifest_path(pdk)}",
             f"--files={files}",
             f"--signoff-report={ARGS.unfinished_signoff[pdk]}",
             *_listed_args(known=known),

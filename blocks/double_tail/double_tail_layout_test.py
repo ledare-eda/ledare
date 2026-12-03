@@ -33,7 +33,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
 double_tail = DOUBLE_TAIL.generator
@@ -99,7 +99,7 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # accesses uncrossed (step 8).
         areas = {"gf180mcuD": 257.61, "sky130A": 142.18}
         for pdk_name in PDKS:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name):
                 p = params(pdk_name)
                 p.ClearField("dummy_switches")
@@ -121,7 +121,7 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # schematic: drawn, this MD11's clk column crosses M1's gates by
         # more than MP.10's 1 %, as some size variants' do
         # (//framework_tests/private:double_tail_size_variants_golden).
-        pdk = pdks.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         p = params("sky130A")
         p.dummy_switches.tail2.denominator = 4
         schematic = double_tail(p, pdk)

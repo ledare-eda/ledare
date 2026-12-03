@@ -51,6 +51,7 @@ from ledare.layout.cell import Cell, NamedCut, Shape, SingleCutsStatement
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import fixture_files, placed_rows
@@ -78,7 +79,7 @@ class _Via1:
     and by m2, the same on its sides and on its ends."""
 
     def __init__(self) -> None:
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         self.size, self.space = tech.cut("via1").size_nm, tech.cut("via1").space_nm
         enclosure = tech.enclosure("m1", "via1")
         assert tech.enclosure("m2", "via1") == enclosure
@@ -117,7 +118,7 @@ def _cell(make: Callable[[_Via1], Cell]) -> fixture_files.Case:
     a circuit of no module."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         return Fixture(make(_Via1()).library(pdk.name), circuit_pb2.Package(), pdk)
 
     return case
@@ -273,7 +274,7 @@ def _three_vias(at: tuple[str, ...]) -> fixture_files.Case:
     `:three_vias_fixture`."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         files = runfiles.Create()
         located = files.Rlocation(_THREE_VIAS) if files is not None else None
         if located is None or not Path(located).exists():
@@ -320,7 +321,7 @@ def _inverter_block(pdk: pdk_lib.Pdk) -> Block:
 
 
 def _inverter(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = _inverter_block(pdk)
     cell = placed_rows.of_block(block, "inverter.stk", pdk)
     return Fixture(cell.library(pdk.name), block.package, pdk)

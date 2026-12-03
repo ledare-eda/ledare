@@ -50,6 +50,8 @@ and 5 (`RULES`), on both PDKs, as guard_rings_test held both to them; but
 
 from __future__ import annotations
 
+import dataclasses
+
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, subcells
 from ledare.layout.cell import Cell, GuardRingStatement, Shape
@@ -58,12 +60,13 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
 # The tests' rules: gf180mcuD's answer, by 14.3.4 items 4 and 5.
-RULES = signoff_lib.load(pdk_lib.load("gf180mcuD")).guard_rings
+RULES = signoff_lib.load(pdk_testing.load("gf180mcuD")).guard_rings
 
 
 def _block(pdk: pdk_lib.Pdk, fingers: int = 2) -> Block:
@@ -367,7 +370,7 @@ def _case(
     """The rows that `_rows` draws, as drawn."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _rows(pdk, up, gap, contact_rows, fingers)
         return _of(cell, block, pdk)
 
@@ -379,7 +382,7 @@ def _changed(change: str, up: bool = True, contact_rows: int = 1) -> fixture_fil
     `short`, `without_contact` or `without_m1`."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _rows(pdk, up, 0, contact_rows, 2)
         if change == "taken":
             cell = _taken(cell, Tech(pdk))
@@ -396,7 +399,7 @@ def _changed(change: str, up: bool = True, contact_rows: int = 1) -> fixture_fil
 
 def _flat(turn: str, short: bool = False) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _drawn(pdk)
         if short:
             cell = _without(cell, "contact", "left")
@@ -407,7 +410,7 @@ def _flat(turn: str, short: bool = False) -> fixture_files.Case:
 
 def _gap(name: str) -> Fixture:
     """`gap`, its report by the PDK's own answer."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _drawn(pdk, gap=2000)
     return Fixture(cell.library(pdk.name), block.package, pdk)
 
@@ -417,7 +420,7 @@ def _feed(name: str) -> Fixture:
     leaves room within the ring, and an m1 feed on vss over the rail, three
     times as long as the ring is wide, with another net's metal beside its
     ends beyond the ring."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     tech = Tech(pdk)
     block, drawn = _drawn(pdk, gap=2000)
     top = _nring(drawn).top
@@ -474,7 +477,7 @@ def _jogged(gone: bool) -> fixture_files.Case:
     closed above it."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         tech = Tech(pdk)
         block, drawn = _drawn(pdk, contact_rows=4)
         top = _nring(drawn).top
@@ -511,7 +514,7 @@ def _long(name: str) -> Fixture:
     at its right, each m1's least width, and between them one along half
     the tap that spans both heights; other nets' metal beside the low and
     high sections' far ends, by the columns, both ways."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     tech = Tech(pdk)
     block, drawn = _drawn(pdk, contact_rows=4, block=_block(pdk, 16))
     nring = _nring(drawn)
@@ -549,7 +552,7 @@ def _widening(name: str) -> Fixture:
     contacts, one continuous rail: m1's least width either side of a square
     widening in its middle three times as wide, closed; other nets' metal
     beside the narrow stretches' far ends; its tap rows recorded."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     tech = Tech(pdk)
     block, drawn = _drawn(pdk, contact_rows=4, block=_block(pdk, 16))
     nring = _nring(drawn)
@@ -584,7 +587,7 @@ def _placed(joined: str) -> fixture_files.Case:
     the room below MN's ring's top tap, a contact's pitch down."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         tech = Tech(pdk)
         child = _child(pdk)
         parent = _parent(pdk, child, joined)
@@ -612,7 +615,7 @@ def _placed(joined: str) -> fixture_files.Case:
 
 
 def _ringless(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, drawn = _drawn(pdk)
     cell = Cell(drawn.name)
     cell.shapes = list(drawn.shapes)
@@ -623,7 +626,7 @@ def _ringless(name: str) -> Fixture:
 def _deep(name: str) -> Fixture:
     """`up` placing a chain of 1,100 cells, each the next, each module the
     next's, an m2 shape at its bottom on vss."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, drawn = _drawn(pdk)
     library = drawn.library(pdk.name)
     package = circuit_pb2.Package()
@@ -646,7 +649,7 @@ def _deep(name: str) -> Fixture:
 def _wide_top(name: str) -> Fixture:
     """`up` with its first ring's top from -2^62 - 100,000 to 2^62 +
     100,000: its ends within 64 bits, its width not."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, drawn = _drawn(pdk)
     library = drawn.library(pdk.name)
     top = library.cells[0].geometry.guard_rings[0].top
@@ -659,13 +662,14 @@ def _negative_pitch(name: str) -> Fixture:
     """A cell of a tap on vss and a ring of it whose top holds contacts in a
     region 1 nm wide at 2^63 - 201, on `name`'s descriptor with contacts
     1,000 nm square 1,001 nm apart less, on a grid of 1 nm."""
+    base = pdk_testing.load(name)
     descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(pdk_lib.load(name).descriptor)
+    descriptor.CopyFrom(base.descriptor)
     descriptor.grid_nm = 1
     for cut in descriptor.layout.cuts:
         if cut.name == "contact":
             cut.size_nm, cut.space_nm, cut.array_space_nm = 1000, -1001, 0
-    pdk = pdk_lib.Pdk(descriptor)
+    pdk = dataclasses.replace(base, descriptor=descriptor)
     enclosure = Tech(pdk).enclosure("tap", "contact")
     x0 = (1 << 63) - 201
     top = Rect(

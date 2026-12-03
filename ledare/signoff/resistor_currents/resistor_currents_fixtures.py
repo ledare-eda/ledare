@@ -46,6 +46,7 @@ from ledare import units, units_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.signoff import fixture_files, pool_readings, recordings
@@ -132,7 +133,7 @@ _GUIDELINE = signoff_pb2.ResistorCurrents(
 
 
 def _unanswered(name: str) -> PoolFixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     spec = loaded_spec(pdk)
     unchecked = signoff_pb2.ResistorCurrents(unchecked=pdk_pb2.Unchecked(reason="r"))
     return PoolFixture(
@@ -149,7 +150,7 @@ def _unloaded(with_spec: bool) -> fixture_files.Case:
     state, or without one, its readings without their pool's part."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         p = units.um(2)
         # The loaded inverter's use.
         use = loaded_spec(pdk).requirements
@@ -174,7 +175,7 @@ def _loaded(
     its use without a lifetime where not `lifetime`."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         spec = loaded_spec(pdk)
         if not lifetime:
             spec.requirements.ClearField("lifetime")
@@ -196,7 +197,7 @@ def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
 def _simulated(name: str) -> PoolFixture:
     """The loaded inverter at its nominal supply, its readings simulated by
     its pools, recorded."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     readings = recordings.read(PACKAGE, "simulated", name, PoolReadings)
     return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings)
 

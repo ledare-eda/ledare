@@ -28,6 +28,7 @@ from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
@@ -48,7 +49,7 @@ def _inverter_block(pdk: pdk_lib.Pdk) -> Block:
 
 
 def _inverter(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = _inverter_block(pdk)
     cell = placed_rows.of_block(block, "inverter.stk", pdk)
     return Fixture(cell.library(pdk.name), block.package, pdk)
@@ -56,7 +57,7 @@ def _inverter(name: str) -> Fixture:
 
 def _placed(name: str) -> Fixture:
     """The inverter placed as X1 in a parent."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child = _inverter_block(pdk)
     cell = placed_rows.of_block(child, "inverter.stk", pdk)
     netlist = Netlist()
@@ -71,7 +72,7 @@ def _placed(name: str) -> Fixture:
 
 
 def _l_of_li(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     w = 170
     cell = Cell("l_of_li")
     cell.add("li", Rect(0, 0, 8 * w, w), "a")
@@ -120,7 +121,7 @@ def _draw_region(
 
 def _region(contacts: str, width: int) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         cell = Cell(f"dmf4_{contacts}")
         _draw_region(cell, Tech(pdk), contacts, width)
         cell.freeze()
@@ -130,7 +131,7 @@ def _region(contacts: str, width: int) -> fixture_files.Case:
 
 
 def _columns(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     tech = Tech(pdk)
     cell = Cell("dmf4_columns")
     for k, width in enumerate(COLUMN_WIDTHS):

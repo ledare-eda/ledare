@@ -5,11 +5,11 @@
 //! `:<block>_<pdk>_signoff_report` action (ledare/layout/layout.bzl), in
 //! Rust (proposals/done/layout_in_rust.md, step 15g6):
 //!
-//!     signoff report --cells=<path> --circuit=<path> --pdk=gf180mcuD
-//!         --answers=<path> --report=<path> [--fill_removed=<path>]
-//!         [--fill_mirrored=<path>]
-//!     signoff circuit --circuit=<path> --pdk=gf180mcuD --answers=<path>
-//!         --report=<path>
+//!     signoff report --cells=<path> --circuit=<path> --pdk-manifest=<path>
+//!         --answers=<path> --report=<path> [--bins=<path>]
+//!         [--fill_removed=<path>] [--fill_mirrored=<path>]
+//!     signoff circuit --circuit=<path> --pdk-manifest=<path> --answers=<path>
+//!         --report=<path> [--bins=<path>]
 //!
 //! `report` writes the SignoffReport of a layout's cells and circuit,
 //! binary, as main.py wrote it, with, where `--fill_removed` names the
@@ -20,13 +20,12 @@
 //! (ledare/layout/fill/fill_mirrored.proto), its entry when `across_middle`
 //! holds (`SignoffReport.mirrored_fill`); `circuit` that of a circuit alone, for a
 //! sweep that draws no layout, as main.py's `measure_circuit` gave it. The
-//! PDK's descriptor and its models' bins are the program's runfiles, every
-//! PDK's, as main.py found them by rules_python's runfiles library: the
-//! descriptor by the command line's name, the bins by the name that the
-//! descriptor gives (`files::runfile`). Its answers file is the catalogue
-//! filled from Ledare's estimates (ledare/pdk/answers.bzl). Each path is
-//! opened as given by `OsStr`, and its I/O error is reported as
-//! `<path>: <io::Error>` under Python's matching `OSError` subclass (`files`).
+//! PDK's descriptor and its models' bins are resolved from `--pdk-manifest`
+//! (a binary `ledare.PdkManifest`), or passed directly via `--descriptor` and
+//! `--bins`. Its answers file is the catalogue filled from Ledare's estimates
+//! (ledare/pdk/answers.bzl). Each path is opened as given by `OsStr`, and its
+//! I/O error is reported as `<path>: <io::Error>` under Python's matching
+//! `OSError` subclass (`files`).
 //!
 //!     signoff cells --cells=<path> --circuit=<path>
 //!
@@ -35,7 +34,7 @@
 //! that refuses them before its answers' fill (measuring.py).
 //!
 //! `report` and `circuit` take `--descriptor=<path>` and `--bins=<path>`, a PDK's
-//! descriptor and its models' bins as files, in place of its runfiles', as
+//! descriptor and its models' bins as files, in place of `--pdk-manifest`, as
 //! a caller that measures a PDK of its own gives them (measuring.py).
 //!
 //! An error that main.py let through ends the program with status 1, its
@@ -43,17 +42,18 @@
 //! gives them, `<class>: <words>`, the words to the end and one line's end
 //! after them. Its command line is read by the sign-off programs' parser
 //! (`signoff_command`): each option exactly `--option=value`, once, a path
-//! as the system gives it and the PDK's name UTF-8, and `report` and
-//! `circuit` given one of `--pdk` and `--descriptor`; one that it doesn't read ends
-//! it with its usage and why, `signoff ...: error: ...`, and status 2.
+//! as the system gives it, and `report` and `circuit` given one of
+//! `--pdk-manifest` and `--descriptor`; one that it doesn't read ends it with
+//! its usage and why, `signoff ...: error: ...`, and status 2.
 //! `-h` and `--help` print its usage, each command's, and end it with
 //! status 0.
 
+use std::cell::OnceCell;
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::ExitCode;
 
+use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_program::files;
 use signoff_program::{Files, Raised};
@@ -71,10 +71,9 @@ const STYLE: Style = Style {
 };
 
 /// `command`'s options: `cells`' the cells and the circuit; `report`'s and
-/// `circuit`'s the PDK, by its name (`--pdk`) or its descriptor's file
-/// (`--descriptor`), which may leave out the name, its answers, where the
-/// report goes, and its models' bins as a file (`--bins`), `report`'s the
-/// cells too. The paths any bytes, the PDK's name a text.
+/// `circuit`'s the PDK, by its manifest (`--pdk-manifest`) or its descriptor's
+/// file (`--descriptor`), its answers, where the report goes, and its models'
+/// bins as a file (`--bins`), `report`'s the cells too. All values are paths.
 fn options(command: &str) -> Vec<Option_> {
     let path = |name: &'static str, required: bool| {
         Option_::stored(name, required).path().metavar("<path>")
@@ -89,10 +88,7 @@ fn options(command: &str) -> Vec<Option_> {
     }
     found.extend([
         path("--circuit", true),
-        Option_::stored("--pdk", false)
-            .metavar("<name>")
-            .nonempty()
-            .one_of("pdk"),
+        path("--pdk-manifest", false).nonempty().one_of("pdk"),
         path("--descriptor", false).one_of("pdk"),
         path("--answers", true),
         path("--report", true),
@@ -105,24 +101,23 @@ fn options(command: &str) -> Vec<Option_> {
     found
 }
 
-/// The file of the program's runfiles at `path`, resolved through
-/// `@rules_rust//rust/runfiles`.
-fn located(path: &OsStr) -> Result<PathBuf, Raised> {
-    files::runfile(path)
-}
-
-/// The bytes of the file of the program's runfiles at `path`.
-fn runfile(path: &OsStr) -> Result<Vec<u8>, Raised> {
-    files::read(located(path)?.as_os_str())
-}
-
-/// The path, under the runfiles' root, of the PDK's file named `name`
-/// followed by `suffix`.
-fn pdk_file(name: &[u8], suffix: &str) -> OsString {
-    let mut path = ledare_runfiles::own_path("ledare/pdk/").into_bytes();
-    path.extend_from_slice(name);
-    path.extend_from_slice(suffix.as_bytes());
-    OsString::from_vec(path)
+fn manifest_raised(error: ManifestError) -> Raised {
+    match error {
+        ManifestError::Io(path, io_err) => files::os_error(&io_err, &path),
+        ManifestError::Decode(path, words) => Raised::new(
+            "google.protobuf.message.DecodeError",
+            format!("{}: invalid PdkManifest: {words}", path.display()),
+        ),
+        ManifestError::MissingField { pdk, field } => Raised::new(
+            "FileNotFoundError",
+            format!("PDK manifest for '{pdk}' has no {field}"),
+        ),
+        ManifestError::NotFound(words) => Raised::new("FileNotFoundError", words),
+        ManifestError::RunfilesIo(io_err) => {
+            Raised::new(files::os_class(&io_err), format!("runfiles: {io_err}"))
+        }
+        ManifestError::Other(words) => Raised::new("ValueError", words),
+    }
 }
 
 fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
@@ -130,45 +125,56 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
     let command = given.command.as_str();
     let option = |name: &str| given.path(name).map(OsStr::to_os_string);
     let path = |name: &str| option(name).unwrap_or_default();
-    let (pdk, cells, circuit, answers, report) = (
-        path("--pdk"),
+    let (cells, circuit, answers, report) = (
         path("--cells"),
         path("--circuit"),
         path("--answers"),
         path("--report"),
     );
-    let (descriptor, bins) = (option("--descriptor"), option("--bins"));
+    let (pdk_manifest, descriptor, bins) = (
+        option("--pdk-manifest"),
+        option("--descriptor"),
+        option("--bins"),
+    );
     let removed = option("--fill_removed");
     let mirrored = option("--fill_mirrored");
+    let manifest_cell: OnceCell<LoadedManifest> = OnceCell::new();
+    let load_manifest = || -> Result<&LoadedManifest, Raised> {
+        if let Some(loaded) = manifest_cell.get() {
+            return Ok(loaded);
+        }
+        let manifest_path = pdk_manifest
+            .as_deref()
+            .expect("manifest required when --descriptor is omitted");
+        let loaded = LoadedManifest::load(Path::new(manifest_path)).map_err(manifest_raised)?;
+        let _ = manifest_cell.set(loaded);
+        Ok(manifest_cell.get().expect("just initialized"))
+    };
     let files = Files {
         cells: &|| files::read(&cells),
         circuit: &|| files::read(&circuit),
         descriptor: &|| match &descriptor {
             Some(given) => files::read(given),
-            None => runfile(&pdk_file(pdk.as_bytes(), ".binpb")),
+            None => {
+                let manifest = load_manifest()?;
+                let desc_path = manifest.descriptor_path().map_err(manifest_raised)?;
+                files::read(desc_path.as_os_str())
+            }
         },
         answers: &|| files::read(&answers),
-        // By the descriptor's name, as main.py's `model_bins.load` found
-        // them, naming their library where the runfiles don't have them.
         bins: &|name| {
             if let Some(given) = &bins {
                 return files::read(given);
             }
-            let path = pdk_file(name.as_bytes(), "_model_bins.binpb");
-            let found = located(&path).map_err(|e| {
-                if e.class == "FileNotFoundError" {
-                    Raised::new(
-                        &e.class,
-                        format!(
-                            "{} {name}'s model bins are //ledare/pdk:{name}_model_bins'",
-                            e.words
-                        ),
-                    )
-                } else {
-                    e
-                }
-            })?;
-            files::read(found.as_os_str())
+            if pdk_manifest.is_some() {
+                let manifest = load_manifest()?;
+                let bins_path = manifest.model_bins_path().map_err(manifest_raised)?;
+                return files::read(bins_path.as_os_str());
+            }
+            Err(Raised::new(
+                "FileNotFoundError",
+                format!("{name}'s model bins were not given (--bins or --pdk-manifest)"),
+            ))
         },
     };
     let found = match command {

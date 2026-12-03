@@ -46,7 +46,7 @@ from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 
 RESISTOR_PREAMP = block_lib.load("//blocks/resistor_preamp:resistor_preamp")
@@ -92,7 +92,7 @@ def _layout() -> diagram_drawer.DiagramLayout:
 
 def _draw(p: ResistorPreampParameters) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram at `p`."""
-    return _layout().draw(p, pdks.load(_PDK))
+    return _layout().draw(p, pdk_testing.load(_PDK))
 
 
 @functools.cache
@@ -351,7 +351,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # of the edge that the pin reaches, to an m4 track beyond it, the
         # parent's port. vdd's and vss's two pins each, of which a diagram
         # can't pick one, are passed through (`pass_through`).
-        pdk = pdks.load(_PDK)
+        pdk = pdk_testing.load(_PDK)
         built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
         children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
         drawn = diagram_drawer.DiagramLayout(
@@ -375,7 +375,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # a via on each, passing the others' pins through. The child joins
         # each pair inside it, so `finish` would pass with one of them taken:
         # each pin's run and via are asserted.
-        pdk = pdks.load(_PDK)
+        pdk = pdk_testing.load(_PDK)
         built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
         children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
         drawn = script_drawer.ScriptLayout(

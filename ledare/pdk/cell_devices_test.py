@@ -23,6 +23,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
@@ -122,7 +123,7 @@ class CellDevicesTest(unittest.TestCase):
     def test_each_subcircuit_cell_lists_what_ngspice_builds_of_it(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 bench, cells = _bench(pdk)
                 listed = _listed(pdk)
                 # One entry of each subcircuit cell, and of no other.

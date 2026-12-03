@@ -43,6 +43,7 @@ from ledare.layout.geometry import Rect, Transform
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -103,7 +104,7 @@ def _circuit(
     circuit alone."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block = _inverter(pdk, pmos=pmos, nmos=nmos, ports=ports)
         return Fixture(None, block.package, pdk)
 
@@ -115,7 +116,7 @@ def _divider(body: str) -> fixture_files.Case:
     `body`."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         resistor = pdk.resistor_class("poly_high").resistor(l=10000)
         netlist = Netlist()
         netlist.add("R1", resistor, a="vdd", b="y", body=body)
@@ -148,12 +149,12 @@ def _diodes(pdk: pdk_lib.Pdk) -> Block:
 
 
 def _diodes_case(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     return Fixture(None, _diodes(pdk).package, pdk)
 
 
 def _diodes_parent(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     netlist = Netlist()
     netlist.add("X1", _diodes(pdk), y="y", vdd="vdd", vss="vss")
     parent = netlist.build("parent", (out("y"), supply("vdd"), ground("vss")))
@@ -177,12 +178,12 @@ def _placed_block(pdk: pdk_lib.Pdk) -> Block:
 
 
 def _placed(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     return Fixture(None, _placed_block(pdk).package, pdk)
 
 
 def _placed_grandparent(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     netlist = Netlist()
     netlist.add("XP", _placed_block(pdk), a="a", y="y", vdd="vdd", vss="vss")
     return Fixture(None, netlist.build("grandparent", PORTS).package, pdk)
@@ -214,7 +215,7 @@ def _spice(answer: signoff_pb2.WellBias | None) -> fixture_files.Case:
     catalogue, with `answer` of the well bias where given."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         package = _spiced(_inverter(pdk).package)
         answers = None if answer is None else _answered(pdk, answer)
         return Fixture(None, package, pdk, answers)
@@ -245,7 +246,7 @@ def _ringed_cell(pdk: pdk_lib.Pdk, net: str) -> tuple[Block, Cell]:
 
 def _ringed(net: str) -> fixture_files.Case:
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _ringed_cell(pdk, net)
         return Fixture(cell.library(pdk.name), block.package, pdk)
 
@@ -257,7 +258,7 @@ def _flattened(net: str) -> fixture_files.Case:
     cell's nets, turned and moved."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, cell = _ringed_cell(pdk, net)
         sub = Cell(cell.name)
         sub.add("m1", Rect(0, 0, 2000, 2000), "vdd")
@@ -278,7 +279,7 @@ def _child_ring(joined: str) -> fixture_files.Case:
     `joined`."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         child, child_cell = _ringed_cell(pdk, "vdd")
         core = pdk.device_class("core")
         netlist = Netlist()
@@ -309,21 +310,21 @@ def _drawn(pdk: pdk_lib.Pdk) -> Fixture:
 
 def _inverter_case(name: str) -> Fixture:
     """The inverter, its cells drawn, or its circuit alone."""
-    return _drawn(pdk_lib.load(name))
+    return _drawn(pdk_testing.load(name))
 
 
 def _sky130_answer(name: str) -> Fixture:
     """The drawn inverter, by the PDK's catalogue with sky130A's answer of
     the well bias."""
-    pdk = pdk_lib.load(name)
-    answer = signoff_lib.load(pdk_lib.load("sky130A")).well_bias
+    pdk = pdk_testing.load(name)
+    answer = signoff_lib.load(pdk_testing.load("sky130A")).well_bias
     return dataclasses.replace(_drawn(pdk), answers=_answered(pdk, answer))
 
 
 def _role_signal(name: str) -> Fixture:
     """The drawn inverter, its supply's role a signal's in the circuit,
     which the cell doesn't see."""
-    drawn = _drawn(pdk_lib.load(name))
+    drawn = _drawn(pdk_testing.load(name))
     package = circuit_pb2.Package()
     package.CopyFrom(drawn.circuit)
     (top,) = [m for m in package.modules if m.name == package.top]
@@ -337,7 +338,7 @@ def _spice_cells(answer: signoff_pb2.WellBias | None) -> fixture_files.Case:
     catalogue, with `answer` of the well bias where given."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         drawn = _drawn(pdk)
         answers = None if answer is None else _answered(pdk, answer)
         return dataclasses.replace(
@@ -348,7 +349,7 @@ def _spice_cells(answer: signoff_pb2.WellBias | None) -> fixture_files.Case:
 
 
 def _tied(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     return Fixture(None, _inverter(pdk, pmos=("tail", "tail")).package, pdk)
 
 

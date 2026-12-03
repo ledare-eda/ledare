@@ -19,7 +19,7 @@ from typing import Any, cast
 import numpy as np
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
@@ -63,7 +63,7 @@ from ledare.spec.preparation_pb2 import PreparedSession, WorkflowState
 
 
 def _pdk() -> Pdk:
-    return pdk_lib.load("gf180mcuD")
+    return pdk_testing.load("gf180mcuD")
 
 
 def _conditions(pdk: Pdk) -> list[Condition]:

@@ -15,7 +15,7 @@ from __future__ import annotations
 import unittest
 
 from ledare.parameters_pb2 import NoParameters, NoRequirements
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, inout
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import (
@@ -31,7 +31,7 @@ from ledare.spec.spec import (
     typical_state,
 )
 
-_PDK = pdk_lib.load("gf180mcuD")
+_PDK = pdk_testing.load("gf180mcuD")
 
 
 def _bench(name: str) -> Block:

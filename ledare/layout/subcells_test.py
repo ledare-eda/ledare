@@ -49,7 +49,7 @@ from ledare.layout.cell import (
 )
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 class SubcellFilesRefusedTest(unittest.TestCase):
@@ -59,7 +59,7 @@ class SubcellFilesRefusedTest(unittest.TestCase):
     draw_test's `child_owned` cases hold."""
 
     def test_no_file_holds_a_subcells_cell(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         sub = Cell("chain/first")
         sub.add("m2", Rect(200, 1400, 1800, 1800), "a")
         sub.pin("a", "m2", Rect(200, 1400, 1800, 1800))

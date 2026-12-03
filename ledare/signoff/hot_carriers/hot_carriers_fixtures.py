@@ -55,6 +55,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import check_estimates, pdk_pb2, signoff_answers_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import AgingCritical
 from ledare.schematic.schematic import Netlist, ground, inp, out, supply
 from ledare.signoff import fixture_files, pool_program, pool_readings, recordings
@@ -82,7 +83,7 @@ _TARGET = "//t"
 def _parent(name: str) -> Fixture:
     """A child that states its M1 aging-critical, placed as X1 and X2 in a
     parent that states its own M3, as the schematic builds it."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     core = pdk.device_class("core")
     child = Netlist()
     for device in ("M1", "M2"):
@@ -182,7 +183,7 @@ def _inverter(stated: bool = False) -> fixture_files.Case:
     its channels made up, by the PDK's answers file."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         spec = _stated_spec(pdk) if stated else inverter_spec(cls=LogicSpec, pdk=pdk)
         return PoolFixture(spec.dut.package, pdk, _whole(spec))
 
@@ -190,7 +191,7 @@ def _inverter(stated: bool = False) -> fixture_files.Case:
 
 
 def _unanswered(name: str) -> PoolFixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     spec = inverter_spec(cls=LogicSpec, pdk=pdk)
     readings = HotCarriersReadings(
         pool=pool_readings.base(spec, _TARGET, pdk.name, _CHECK)
@@ -206,7 +207,7 @@ def _bare(unanswered: bool) -> fixture_files.Case:
     unchecked."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         package = circuit_pb2.Package(
             top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
         )
@@ -221,7 +222,7 @@ def _bare(unanswered: bool) -> fixture_files.Case:
 
 def _unfilled(name: str) -> PoolFixture:
     """The cycling inverter by the PDK's own answer, unfilled."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     spec = inverter_spec(cls=LogicSpec, pdk=pdk)
     answers = _answers(check_estimates.Filled(signoff_lib.load(pdk), ()))
     return PoolFixture(spec.dut.package, pdk, _whole(spec), answers=answers)
@@ -236,7 +237,7 @@ def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
 def _simulated(name: str) -> PoolFixture:
     """The cycling inverter at its nominal supply, its readings, the DC
     states' and the channels, simulated by its pools, recorded."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     readings = recordings.read(PACKAGE, "simulated", name, HotCarriersReadings)
     return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings)
 

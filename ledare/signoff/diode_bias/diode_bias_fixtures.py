@@ -53,6 +53,7 @@ verdict.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -62,9 +63,9 @@ from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.layout import names
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 from ledare.signoff import fixture_files, pool_readings, recordings
@@ -234,7 +235,7 @@ def _measured(
     sign-off file, its answer to the hazard `answer` where given."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         made = spec(pdk)
         if read is None:
             readings = recordings.read(PACKAGE, recorded, pdk.name, PoolReadings)
@@ -244,7 +245,7 @@ def _measured(
             changed = pdk_pb2.Pdk()
             changed.CopyFrom(pdk.descriptor)
             descriptor(changed)
-            pdk = pdk_lib.Pdk(changed)
+            pdk = dataclasses.replace(pdk, descriptor=changed)
         signoff = None
         if answer is not None:
             signoff = signoff_pb2.Signoff()
@@ -259,7 +260,7 @@ def _unread(spec: Callable[[Pdk], Spec[Any, Any]]) -> fixture_files.Case:
     """`spec`'s block, its readings without their pool's part."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         made = spec(pdk)
         readings = pool_readings.base(made, TARGET, pdk.name, _CHECK)
         return PoolFixture(
@@ -291,7 +292,7 @@ def _action_spec(pdk: Pdk) -> Spec[Any, Any]:
 def _action(name: str) -> PoolFixture:
     """The protected inverter's DC state at the nominal supply, its
     readings simulated by its pools, recorded."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     readings = recordings.read(PACKAGE, "action", name, PoolReadings)
     return PoolFixture(_action_spec(pdk).dut.package, pdk, readings, target=TARGET)
 

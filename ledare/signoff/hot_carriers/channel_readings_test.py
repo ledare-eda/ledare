@@ -24,7 +24,7 @@ import unittest
 import numpy as np
 from google.protobuf.message import DecodeError
 
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import fixture_pools, fresh_processes, pool_readings
 from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
@@ -37,7 +37,7 @@ from ledare.signoff.readings import Readings, VoltageReadings, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.sim.rawfile import RawFileError
 
-SKY130 = pdk_lib.load("sky130A")
+SKY130 = pdk_testing.load("sky130A")
 
 # Doubles that a decimal or a float32 would round: their bits are the test.
 _AWKWARD = (0.1 + 0.2, 1e-300, -5e-324, 1.0 / 3.0, 2.0**-1074, 1e308)

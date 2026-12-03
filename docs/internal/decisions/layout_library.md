@@ -3474,17 +3474,18 @@ descriptor's pin layers are shown even where the `.lyp` hides them, as
 GF180MCU's does, so a change of the pins is visible too, and the marks that a
 block's own fill draws over its whole box (`Fill.marks`) are hidden, as they
 would cover the layout. Every other display property stays as the PDK supplies
-it. The descriptor names the file (`klayout_layer_properties`); the PDK's
-KLayout files are otherwise left out of its targets, so of them the tool's
-runfiles get only the `.lyp`. The tool, ledare/view/layout/render.py, stands
-beside the GDS view that is held to its images (the next entry). Each block gets
-a `<block>_<pdk>_render` genrule, tagged manual: it is cheap, but nothing checks
-it, and building every block's images in `//...` would be waste. *Rejected:*
-drawing polygons with matplotlib or gdstk's SVG output (own colour scheme, and
-SVG is not an image agents can read); the KLayout we build from source (it is
-limited to `strmrun`, without the layout view, libpng or Python); a test that
-writes the image to its outputs (a render is not a check, and tests are for
-checks).
+it. The PDK's manifest names the file (`layer_properties`, from `ledare_pdk`'s
+attribute of that name; decisions/pdks_and_tools.md), and the tool resolves it
+through the manifest; the PDK's KLayout files are otherwise left out of its
+targets, so of them the tool's runfiles get only the `.lyp`. The tool,
+ledare/view/layout/render.py, stands beside the GDS view that is held to its
+images (the next entry). Each block gets a `<block>_<pdk>_render` genrule,
+tagged manual: it is cheap, but nothing checks it, and building every block's
+images in `//...` would be waste. *Rejected:* drawing polygons with matplotlib
+or gdstk's SVG output (own colour scheme, and SVG is not an image agents can
+read); the KLayout we build from source (it is limited to `strmrun`, without the
+layout view, libpng or Python); a test that writes the image to its outputs (a
+render is not a check, and tests are for checks).
 
 **A GDS file is shown by Ledare's unified layout viewer (`layout_view` +
 `gds_render.mjs`), used by `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`, and

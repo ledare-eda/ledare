@@ -33,6 +33,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist
 from ledare.signoff import measuring
 
@@ -1552,11 +1553,11 @@ def _us(shapes: list[Shape], name: str) -> list[str]:
     cell.freeze()
     package = circuit_pb2.Package(top="taps")
     package.modules.add(name="taps").netlist.SetInParent()
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     answers = signoff_pb2.Signoff()
     answers.CopyFrom(signoff_lib.load(pdk))
     answers.u_shaped_diffusion.CopyFrom(
-        signoff_lib.load(pdk_lib.load("gf180mcuD")).u_shaped_diffusion
+        signoff_lib.load(pdk_testing.load("gf180mcuD")).u_shaped_diffusion
     )
     found = measuring.measure(cell.library(pdk.name), package, pdk, answers)
     if any(e.hazard == "u_shaped_diffusion" for e in found.errors):

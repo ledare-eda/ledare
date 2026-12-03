@@ -31,7 +31,7 @@ import argparse
 import hashlib
 import os
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
@@ -39,6 +39,7 @@ from typing import Literal
 import numpy as np
 from google.protobuf import text_format
 from google.protobuf.message import DecodeError
+from python.runfiles import runfiles
 
 from blocks.current_dac import bench_calls
 from blocks.current_dac.current_dac_pb2 import (
@@ -579,8 +580,33 @@ def _diagnostics(
     _static(label + ":short_vss_returns", Bench.of(found, variant, shorted.block, pdk))
 
 
+def _load_pdk(name: str, entries: Sequence[str]) -> Pdk:
+    """Loads PDK `name` from `--pdk-manifest=<name>=<rlocationpath>` entries."""
+    manifests: dict[str, str] = {}
+    for entry in entries:
+        pdk_name, sep, rlocation = entry.partition("=")
+        if not sep or not pdk_name or not rlocation:
+            raise ValueError(
+                f"expected --pdk-manifest=<name>=<rlocationpath>, got {entry!r}"
+            )
+        manifests[pdk_name] = rlocation
+    if name not in manifests:
+        available = ", ".join(sorted(manifests)) or "none"
+        raise ValueError(
+            f"no --pdk-manifest given for PDK {name!r} (given: {available})"
+        )
+    files = runfiles.Create()
+    located = files.Rlocation(manifests[name]) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{manifests[name]} is not in the runfiles")
+    return pdk_lib.from_manifest(Path(located))
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        allow_abbrev=False,
+    )
     parser.add_argument("report", type=Path, help="physical SweepReport textproto")
     parser.add_argument(
         "--phase",
@@ -607,6 +633,14 @@ def main() -> None:
         help="the block's spec of data, by its path in the runfiles, which the BUILD gives",
     )
     parser.add_argument(
+        "--pdk-manifest",
+        action="append",
+        default=[],
+        dest="pdk_manifests",
+        metavar="NAME=RLOCATION",
+        help="runfiles PdkManifest for a PDK, as <name>=<rlocationpath>, which the BUILD gives",
+    )
+    parser.add_argument(
         "--updates",
         type=_update,
         nargs="+",
@@ -623,7 +657,10 @@ def main() -> None:
         files = VariantFiles(*(root / path for path in given))
     report_path = root / args.report
     report = text_format.Parse(report_path.read_text(), sweep_pb2.SweepReport())
-    pdk = pdk_lib.load(report.pdk)
+    try:
+        pdk = _load_pdk(report.pdk, args.pdk_manifests)
+    except ValueError as error:
+        parser.error(str(error))
     found = data_spec.found_of(args.spec)
     base = _variant(report, report_path.parent, args.variant, pdk, files)
     label = report.pdk + ":" + base.name

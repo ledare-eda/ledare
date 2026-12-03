@@ -20,6 +20,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes
@@ -43,7 +44,13 @@ def _signoff(report: report_pb2.SignoffReport) -> tuple[int, list[str]]:
         path = Path(directory) / "signoff_report.binpb"
         path.write_bytes(report.SerializeToString())
         code, printed = processes.run(
-            processes.ANSWERS, ["signoff", f"--report={path}"], directory
+            processes.ANSWERS,
+            [
+                "signoff",
+                f"--report={path}",
+                f"--pdk-manifest={pdk_testing.manifest_path(report.pdk)}",
+            ],
+            directory,
         )
     return code, _problems(printed)
 

@@ -37,7 +37,7 @@ from ledare.layout.drawers.script_drawer import ScriptLayout
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
 from ledare.layout.stick.diagram import Diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import SchematicError
 
@@ -146,7 +146,7 @@ _CHAINS: list[tuple[str, tuple[int, int] | None]] = [
 class DividerProceduralLayoutTest(unittest.TestCase):
     def test_every_unit_drawn_with_its_pins(self) -> None:
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
@@ -168,7 +168,7 @@ class DividerProceduralLayoutTest(unittest.TestCase):
         top legs' parity differs from the whole chain's, so that out's edge
         follows the bottom leg's, not the chain's."""
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for target, legs in _CHAINS:
                 with self.subTest(pdk=pdk_name, target=target, legs=legs):
                     p = params(target, pdk_name)
@@ -220,7 +220,7 @@ class DividerProceduralLayoutTest(unittest.TestCase):
         # beyond it, vin's and vss's at the top and out's at its own edge,
         # up to an m4 track, the parent's port, and finishes.
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
@@ -240,7 +240,7 @@ class DividerProceduralLayoutTest(unittest.TestCase):
         # are, so the script's own `fail` stays a guard that a drawing
         # never reaches.
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for target in _TARGETS:
                 for leg in ("top_units", "bottom_units"):
                     with self.subTest(pdk=pdk_name, target=target, leg=leg):

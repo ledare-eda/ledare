@@ -14,11 +14,11 @@ import unittest
 
 from ledare.circuit import external_spice
 from ledare.circuit.external_spice import SpiceError, number, parse, vocabulary
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 
-_GF180 = vocabulary(pdk_lib.load("gf180mcuD").descriptor)
-_SKY130 = vocabulary(pdk_lib.load("sky130A").descriptor)
+_GF180 = vocabulary(pdk_testing.load("gf180mcuD").descriptor)
+_SKY130 = vocabulary(pdk_testing.load("sky130A").descriptor)
 
 # As Magic extracts a block on gf180mcuD, and Ledare names its nets and
 # gives its transistors their diffusion.
@@ -65,7 +65,7 @@ class VocabularyTest(unittest.TestCase):
 
     def test_a_descriptor_may_not_give_the_netlisters_parameter(self) -> None:
         descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
+        descriptor.CopyFrom(pdk_testing.load("gf180mcuD").descriptor)
         descriptor.simulation.mosfet_parameters.append("ledare_stress_on")
         with self.assertRaisesRegex(ValueError, "only the netlister writes"):
             vocabulary(descriptor)

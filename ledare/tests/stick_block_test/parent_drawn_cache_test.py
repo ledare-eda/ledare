@@ -23,7 +23,7 @@ from ledare import parameters
 from ledare.layout import cell_pb2, child_cells, references
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 _ARGUMENTS: list[str] = []
 
@@ -54,7 +54,7 @@ class CacheTest(unittest.TestCase):
             references.resolver(_runfile),
         )
         parent = references.resolve(reference, _runfile)
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         given = parameters.read_binary(
             _runfile(rlocation), parent.schematic.parameters_type, rlocation
         )

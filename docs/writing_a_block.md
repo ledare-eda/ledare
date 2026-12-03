@@ -1140,22 +1140,43 @@ but not for one that fails the checks of `finish` (a short, an open, a missing
 pin), which has no GDS; its error gives the places in um, in the cell's frame,
 and the rows' description.
 
-To zoom in, or to render another layout, run the tool directly. It prints the
-cell's extent in micrometers, the coordinates `--window` takes, and the cells it
-instantiates. Build the layout target explicitly first so its GDS is available
-even when the render target was served from cache:
+To zoom in, or to render another layout, run the PDK's render target directly.
+It prints the cell's extent in micrometers, the coordinates `--window` takes,
+and the cells it instantiates. Build the layout target explicitly first so the
+GDS is present even when the render target was served from cache:
 
 ```sh
 bazel build //blocks/strongarm:strongarm_sky130A_layout
-bazel run @ledare//ledare/view/layout:render -- \
-    --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds --pdk=sky130A \
+bazel run @ledare//pdks/sky130A:render -- \
+    --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds \
     --out=scratch/strongarm.png --window=0,0,8,8 --size=1200
 ```
 
-`--cell` renders another cell of the GDS, such as an instantiated block's.
-Relative paths are relative to where `bazel run` was invoked. Labels, such as
-pins' net names, are too small to read unless zoomed far in. The descriptor's
-pin layers are visible even where the PDK's layer properties hide them.
+Each PDK package provides a `:render` program bound to its PDK's runfiles
+manifest, descriptor, and KLayout layer properties (carrying only what rendering
+reads, with no simulator models or model bins). A project that uses Ledare as a
+Bazel module runs Ledare's bundled PDKs as `@ledare//pdks/<pdk>:render` (for
+example, `@ledare//pdks/gf180mcuD:render` or `@ledare//pdks/sky130A:render`;
+inside a Ledare checkout, `//pdks/<pdk>:render` is equivalent). A project with
+its own `ledare_pdk` target declares one in its PDK package with
+`ledare_pdk_render` (its `layer_properties` `.lyp` file is resolved through the
+manifest and does not need to sit beside `PDK_ROOT`):
+
+```starlark
+load("@ledare//ledare:pdk.bzl", "ledare_pdk_render")
+
+ledare_pdk_render(
+    name = "render",
+    pdk = ":my_pdk",
+)
+```
+
+`--cell` renders another cell of the GDS, such as an instantiated block's, and
+`--layer-properties` overrides the `.lyp` file for one invocation (the bound PDK
+itself cannot be overridden with `--pdk-manifest`). Relative paths are relative
+to where `bazel run` was invoked. Labels, such as pins' net names, are too small
+to read unless zoomed far in. The descriptor's pin layers are visible even where
+the PDK's layer properties hide them.
 
 To pan and zoom, look at the GDS view: one HTML page with everything inline,
 which opens from `bazel-bin` in a browser and shows in a T3 Code reply given its

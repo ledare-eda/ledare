@@ -34,7 +34,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Instance, from_library
 from ledare.layout.geometry import Transform
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import measuring
 from ledare.signoff.matching import matching_report_pb2
 
@@ -105,7 +105,7 @@ class TurnedChecksTest(unittest.TestCase):
                 xm = _instance(d.cell(), "XM")
                 self.assertEqual(xm.transform.rotation, 90)
                 box = xm.bbox
-                grid = pdk_lib.load(pdk).descriptor.grid_nm
+                grid = pdk_testing.load(pdk).descriptor.grid_nm
                 self.assertLessEqual(abs(box.x0 + box.x1), grid)
                 # Its own x = 0, where it stands unturned, is off the axis.
                 self.assertNotEqual(xm.transform.x, 0)
@@ -118,7 +118,7 @@ class TurnedChecksTest(unittest.TestCase):
 
     def test_the_guard_ring_reads_the_turned_child_above_it(self) -> None:
         d = self.drawn["gf180mcuD"]
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
 
         def items(cell: Cell) -> set[str]:
             # The guard rings as the sign-off program reports them, by
@@ -178,7 +178,7 @@ class TurnedChecksTest(unittest.TestCase):
         its top, not upright at its left."""
         for pdk, d in self.drawn.items():
             with self.subTest(pdk=pdk):
-                rules = pdk_lib.load(pdk)
+                rules = pdk_testing.load(pdk)
 
                 def m5(cell: Cell) -> float:
                     # The tap distance as the sign-off program reports it.

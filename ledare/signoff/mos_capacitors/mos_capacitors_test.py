@@ -21,7 +21,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.signoff import measuring, report_pb2
@@ -80,7 +80,7 @@ class EstimateTest(unittest.TestCase):
         source, on each PDK."""
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 answer = measuring.checked_answers(pdk).answers.mos_capacitor_area
                 self.assertEqual(answer.WhichOneof("answer"), "limits")
                 self.assertGreater(value_in(answer.limits.at_most, "um^2"), 0)
@@ -130,7 +130,12 @@ class SignoffTestTest(unittest.TestCase):
     def _test(self, *arguments: str) -> tuple[int, str]:
         code, printed = processes.run(
             processes.ANSWERS,
-            ["signoff", f"--report={self.report}", *arguments],
+            [
+                "signoff",
+                f"--report={self.report}",
+                f"--pdk-manifest={pdk_testing.manifest_path('gf180mcuD')}",
+                *arguments,
+            ],
             self.outputs,
         )
         return code, " ".join(printed.split())

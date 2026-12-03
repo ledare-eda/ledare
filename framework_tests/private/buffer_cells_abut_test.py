@@ -40,6 +40,7 @@ from ledare.layout.cell import Cell, from_library
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import placed_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 BUFFER = block_lib.load("//blocks/buffer:buffer")
 buffer = BUFFER.generator
@@ -253,7 +254,7 @@ class BufferCellsAbutTest(unittest.TestCase):
         cache: dict[tuple[str, str], Cell] = {}
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 parameters = BUFFER.parameters(name, BufferParameters)
                 # The buffer's own inverters each abut at their left and
                 # right edges, but the second, three times as wide, is the

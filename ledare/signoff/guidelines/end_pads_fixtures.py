@@ -62,7 +62,7 @@ from ledare.layout.cell import (
     from_library,
 )
 from ledare.layout.geometry import Rect, Transform
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import fixture_files
 from ledare.signoff.fixture_files import Fixture
 
@@ -89,7 +89,7 @@ def _fixture(top: Cell, pdk: str) -> Fixture:
         netlist.SetInParent()
         for placement in cell.geometry.placements:
             netlist.instances.add(name=placement.name, module=placement.cell)
-    return Fixture(library, package, pdk_lib.load(pdk))
+    return Fixture(library, package, pdk_testing.load(pdk))
 
 
 def _perpendicular(

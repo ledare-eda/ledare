@@ -79,7 +79,9 @@ def _call(
     if request.WhichOneof("call") in ("plan", "advance"):
         assert condition is not None
         responses = compile_responses(
-            _compile_inputs(fixture, pdk, request.id, condition), responses
+            _compile_inputs(fixture, pdk, request.id, condition),
+            responses,
+            pdk=pdk,
         )
     (response,) = responses.responses
     return response
@@ -130,6 +132,7 @@ def compiled(
     (response,) = compile_responses(
         _compile_inputs(fixture, condition.pdk, call, condition, session_seeds),
         plans,
+        pdk=condition.pdk,
     ).responses
     if response.WhichOneof("outcome") == "error":
         raise ProtocolError(response.error)

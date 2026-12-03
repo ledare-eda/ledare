@@ -258,6 +258,7 @@ py_library(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:testing",
     ],
@@ -288,6 +289,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -335,6 +337,7 @@ py_test(
         "//ledare:units",
         "//ledare/layout:cells",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
     ],
 )
@@ -456,11 +459,14 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/rows/taps",
         "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:estimated",
         "//ledare/signoff:measuring",

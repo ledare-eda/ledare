@@ -33,6 +33,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
@@ -430,7 +431,7 @@ class PlacedLandingTest(unittest.TestCase):
         statement: the parent's finishing reads the block's m1 end there,
         which it may pad where it has room, but its own statement of m1
         gives it no reason, as the parent draws no m1 there."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         cell = lands_layout(pdk)
         (placed,) = cell.instances
         block = {
@@ -459,7 +460,7 @@ class OwnViaOnABlocksRailTest(unittest.TestCase):
     def _theirs(self, drawn: Callable[[pdk_lib.Pdk], Cell]) -> list[EndPadOutcome]:
         """The parent's outcomes at its via on m1, as `drawn` draws it on
         gf180mcuD."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         cell = drawn(pdk)
         own = [s.rect for s in cell.shapes if s.layer == "via1" and not s.relaxed_strip]
         self.assertTrue(own)
@@ -550,7 +551,7 @@ class OwnShapesByDrawingTest(unittest.TestCase):
         wires under `"X1"` (producing no parent G13 space finding for X1's
         290 nm internal pair), whereas an unscoped parent-drawn wire at the
         same 290 nm spacing from X1's other wire produces a space finding."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         child = close_pins_layout(pdk)
         block = passed_child(units.um(1), pdk)
         expand_bin = placed_rows_testing.runfile(_STICK_EXPAND)
@@ -674,7 +675,7 @@ class SpaceAcrossChildrenTest(unittest.TestCase):
         different nets nearer than m3's relaxed space, 310 nm on gf180mcuD,
         that neither child's own check sees: at 290 nm a finding that
         nothing explains, at 310 none."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         for gap, found in ((290, 1), (310, 0)):
             with self.subTest(gap=gap):
                 cell = strips_layout(gap, pdk)

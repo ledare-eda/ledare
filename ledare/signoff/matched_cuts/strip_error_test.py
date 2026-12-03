@@ -19,8 +19,8 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import measuring, report_pb2
 
@@ -46,7 +46,7 @@ class StripErrorTest(unittest.TestCase):
         self.assertTrue(
             words.startswith(f"{library.top}: its matched resistors' strips"), words
         )
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         answers = signoff_lib.load(pdk)
         answers.matched_cuts.Clear()
         answers.matched_cuts.limits.SetInParent()

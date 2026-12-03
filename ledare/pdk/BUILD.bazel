@@ -11,6 +11,7 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare:pdk.bzl", "pdk_test_catalog")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -217,11 +218,76 @@ filegroup(
     srcs = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
 )
 
+proto_library(
+    name = "manifest_proto",
+    srcs = ["manifest.proto"],
+    visibility = ["//visibility:public"],
+)
+
+py_proto_library(
+    name = "manifest_py_pb2",
+    deps = [":manifest_proto"],
+)
+
+buffa_rust_library(
+    name = "manifest_rust_proto",
+    ordered_maps = True,
+    proto = ":manifest_proto",
+)
+
+rust_library(
+    name = "manifest_rust",
+    srcs = ["manifest.rs"],
+    crate_name = "pdk_manifest",
+    edition = RUST_EDITION,
+    deps = [
+        ":manifest_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "manifest_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":manifest_rust",
+    edition = RUST_EDITION,
+)
+
+pdk_test_catalog(
+    name = "test_catalog",
+    testonly = True,
+    pdks = {
+        "gf180mcuD": "//pdks/gf180mcuD",
+        "sky130A": "//pdks/sky130A",
+    },
+)
+
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    data = [":test_catalog"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":manifest_py_pb2",
+        ":pdk",
+        "//ledare:runfiles",
+        "//pdks/gf180mcuD:test_library",
+        "//pdks/sky130A:test_library",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_library(
     name = "pdk",
     srcs = ["pdk.py"],
     visibility = ["//visibility:public"],
     deps = [
+        ":manifest_py_pb2",
         "//ledare:literals",
         "//ledare:parameters_py_pb2",
         "//ledare:runfiles",
@@ -456,6 +522,7 @@ py_test(
     deps = [
         ":gf180mcuD",
         ":gf180mcuD_model_sources",
+        ":manifest_py_pb2",
         ":mismatch_models",
         ":pdk",
         ":pdk_py_pb2",
@@ -465,6 +532,7 @@ py_test(
         ":sky130A",
         ":sky130A_model_sources",
         ":sky130A_signoff",
+        ":testing",
         "//ledare:units",
         "//ledare/quantity",
         "//ledare/spec",
@@ -1241,8 +1309,11 @@ py_test(
         ":signoff",
         ":signoff_py_pb2",
         ":stress_estimates",
+        ":testing",
+        "//ledare:runfiles",
         "//ledare/quantity",
         "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
         ":" + pdk + "_signoff"
         for pdk in PDKS
@@ -1346,6 +1417,7 @@ py_test(
         ":sky130A",
         ":stress_estimates",
         ":stress_models",
+        ":testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -1379,6 +1451,7 @@ py_test(
         ":section_files",
         ":sky130A",
         ":stress_estimates",
+        ":testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -1410,6 +1483,7 @@ py_test(
         ":gf180mcuD",
         ":pdk",
         ":sky130A",
+        ":testing",
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/schematic",
@@ -1433,6 +1507,7 @@ py_test(
         ":gf180mcuD",
         ":pdk",
         ":sky130A",
+        ":testing",
         "//ledare/circuit:external_spice",
     ],
 )
@@ -1502,6 +1577,7 @@ py_test(
             ":pdk_py_pb2",
             ":section_files",
             ":stress_estimates",
+            ":testing",
             "//ledare:parallel",
             "//ledare:units",
             "//ledare/circuit:circuit_py_pb2",
@@ -1981,6 +2057,7 @@ py_test(
         ":pool_estimates_listed",
         ":signoff",
         ":signoff_answers",
+        ":testing",
         "@rules_python//python/runfiles",
     ] + [":%s_estimates_listed" % reader for reader in ESTIMATE_READERS] + [
         ":%s_%s" % (pdk, name)

@@ -14,13 +14,9 @@ estimates.bzl), so that an estimate of another kind reruns none of them
 
 from __future__ import annotations
 
-import functools
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from python.runfiles import runfiles
-
-from ledare import runfiles as ledare_runfiles
 from ledare.pdk import _estimates, estimate_part_pb2, estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.stress_estimates_listing import ESTIMATES
@@ -73,42 +69,28 @@ def coefficients(
     what ngspice simulated holds each instance (ledare/sim/readback.py):
     of `parts`, the estimates that a program loaded (`load`), or without,
     of the parts that hold their coefficients alone, which the copies of
-    the models write into the PDK's subcircuits, from their libraries
-    (`//ledare/pdk:<pdk>_<name>_coefficients`, on which the PDK's own
-    library depends), which must be in the runfiles."""
-    loaded = _coefficients(pdk.name) if parts is None else parts
+    the models write into the PDK's subcircuits, from `pdk`'s manifest."""
+    if parts is not None:
+        loaded: Sequence[estimate_part_pb2.EstimatePart] = parts
+    else:
+        loaded = tuple(
+            estimate_part_pb2.EstimatePart.FromString(path.read_bytes())
+            for path in coefficient_files(pdk)
+        )
     stresses = {part.name: part.stress for part in loaded}
     return {cell: found for cell, (_, found) in cells(pdk, stresses).items()}
 
 
-def coefficient_files(name: str) -> list[Path]:
-    """The files of the parts of the PDK `name`'s estimates of a finger's
-    stress that hold their coefficients alone, in their estimates' names'
-    order, from their libraries (`//ledare/pdk:<pdk>_<name>_coefficients`),
-    which must be in the runfiles: what a pool's action gives sign-off's
-    planners and readers (`--stress-coefficients`), as a program in process
-    gives them too (ledare/signoff/local_pool.py)."""
-    found = []
-    files = runfiles.Create()
-    for estimate, listed in sorted(LISTED.items()):
-        if name not in listed.pdks:
-            continue
-        path = ledare_runfiles.own_path(
-            f"ledare/pdk/{name}_{estimate}_coefficients.binpb"
+def coefficient_files(pdk: pdk_lib.Pdk) -> list[Path]:
+    """The files of the parts of `pdk`'s estimates of a finger's stress that
+    hold their coefficients alone, in their estimates' names' order, resolved
+    from `pdk`'s manifest."""
+    manifest = pdk_lib.manifest_of(pdk)
+    return [
+        pdk_lib.resolve(
+            pdk,
+            manifest.stress_coefficients[estimate],
+            f"stress coefficients for {estimate}",
         )
-        located = files.Rlocation(path) if files is not None else None
-        if located is None or not Path(located).exists():
-            raise FileNotFoundError(
-                f"{path} is not in the runfiles: depend on "
-                f"//ledare/pdk:{name}_{estimate}_coefficients"
-            )
-        found.append(Path(located))
-    return found
-
-
-@functools.cache
-def _coefficients(name: str) -> tuple[estimate_part_pb2.EstimatePart, ...]:
-    return tuple(
-        estimate_part_pb2.EstimatePart.FromString(path.read_bytes())
-        for path in coefficient_files(name)
-    )
+        for estimate in sorted(manifest.stress_coefficients)
+    ]

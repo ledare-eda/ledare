@@ -21,6 +21,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -156,7 +157,7 @@ class NetlisterTestingTest(unittest.TestCase):
     def test_a_cell_and_its_samples_draws_on_each_pdk(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 package = _bench(_cell(pdk))
                 self.assertEqual(
                     netlister_testing.circuit(package, pdk.descriptor),
@@ -170,7 +171,7 @@ class NetlisterTestingTest(unittest.TestCase):
         self.assertEqual(netlister_testing.circuit(_ideal(), None), _IDEAL)
 
     def test_a_module_of_spice_text_at_a_scale_of_stress(self) -> None:
-        descriptor = pdk_lib.load("gf180mcuD").descriptor
+        descriptor = pdk_testing.load("gf180mcuD").descriptor
         self.assertEqual(
             netlister_testing.circuit(_extracted(), descriptor, {"ext": 0.5}),
             _golden("netlister_stressed_gf180mcuD"),
@@ -180,7 +181,7 @@ class NetlisterTestingTest(unittest.TestCase):
         self.assertEqual(str(raised.exception), _UNSCALED)
 
     def test_messages_that_dont_decode_are_refused(self) -> None:
-        descriptor = pdk_lib.load("gf180mcuD").descriptor.SerializeToString()
+        descriptor = pdk_testing.load("gf180mcuD").descriptor.SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
             _netlister.circuit(b"\x0a", descriptor)
         with self.assertRaisesRegex(

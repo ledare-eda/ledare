@@ -16,6 +16,7 @@ from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, turned
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, inout
 
 # The pair's capacitors' top plates in its own frame: C1's, which the pair
@@ -52,7 +53,7 @@ def _module(package: circuit_pb2.Package, prefix: str) -> str:
 
 
 def _plate() -> str:
-    return pdk_lib.load("gf180mcuD").descriptor.layout.capacitors[0].plate
+    return pdk_testing.load("gf180mcuD").descriptor.layout.capacitors[0].plate
 
 
 def _library(
@@ -86,7 +87,7 @@ def _library(
 
 class ByModuleTest(unittest.TestCase):
     def test_the_cells_that_turn_devices(self) -> None:
-        package = _two(pdk_lib.load("gf180mcuD")).package
+        package = _two(pdk_testing.load("gf180mcuD")).package
         library = _library(package, (0, False), (0, False))
         self.assertEqual(
             turned.by_module(library), {_module(package, "pair"): {"C1", "R1"}}
@@ -98,7 +99,7 @@ class BoundaryTest(unittest.TestCase):
     other with a TypeError that names its type, never read another way."""
 
     def setUp(self) -> None:
-        self.package = _two(pdk_lib.load("gf180mcuD")).package
+        self.package = _two(pdk_testing.load("gf180mcuD")).package
         self.library = _library(self.package, (90, False), (0, False))
 
     def test_each_refusal(self) -> None:

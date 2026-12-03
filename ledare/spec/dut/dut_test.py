@@ -19,7 +19,7 @@ from typing import Any
 from google.protobuf import descriptor_pb2, message_factory
 
 from ledare.pdk import mismatch_estimates
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut
 
@@ -53,7 +53,7 @@ class ChosenMismatchTest(unittest.TestCase):
     def test_dut_writes_these_records(self) -> None:
         """Of every estimate that each PDK loads, as dealt, declined and
         overridden."""
-        gf180 = pdk_lib.load("gf180mcuD")
+        gf180 = pdk_testing.load("gf180mcuD")
         (estimate,) = mismatch_estimates.load(gf180)
         name = estimate.name
         for declined, overrides, expected in [
@@ -65,7 +65,7 @@ class ChosenMismatchTest(unittest.TestCase):
                 self.assertEqual(
                     dut.chosen_mismatch(estimate, declined, overrides), expected
                 )
-        self.assertEqual(mismatch_estimates.load(pdk_lib.load("sky130A")), [])
+        self.assertEqual(mismatch_estimates.load(pdk_testing.load("sky130A")), [])
 
 
 class RequirementsClassTest(unittest.TestCase):

@@ -12,7 +12,7 @@ read unless zoomed far in.
 Usage (see ledare/ledare.bzl, and "Looking at a layout" in
 docs/writing_a_block.md):
 
-    render --gds=<path> --pdk=sky130A --out=<out.png>
+    render --gds=<path> --pdk-manifest=<path> --out=<out.png>
            [--size=<pixels>] [--window=x1,y1,x2,y2] [--cell=<name>]
            [--layer-properties=<file.lyp>] [--bare]
 
@@ -159,13 +159,35 @@ def render(
     view.save_image_with_options(str(out), width, height, 0, 0, 0, box, False)
 
 
+class _OnceAction(argparse.Action):
+    """Rejects a flag supplied more than once (e.g. overriding a bound PDK)."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[object] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(
+                f"{option_string} may not be specified more than once "
+                "(a PDK-bound renderer's PDK cannot be overridden)"
+            )
+        setattr(namespace, self.dest, values)
+
+
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        allow_abbrev=False,
+    )
     parser.add_argument("--gds", required=True, help="the layout")
     parser.add_argument(
-        "--pdk",
+        "--pdk-manifest",
         required=True,
-        help="its PDK, as pdks.bzl names it, for the layers' colours",
+        action=_OnceAction,
+        help="compiled ledare.PdkManifest .binpb for the PDK",
     )
     parser.add_argument("--out", required=True, help="the PNG to write")
     parser.add_argument(
@@ -191,14 +213,11 @@ def main(argv: Sequence[str]) -> int:
     )
     args = parser.parse_args(argv)
 
-    pdk = pdk_lib.load(args.pdk)
+    pdk = pdk_lib.from_manifest(_user_path(args.pdk_manifest))
     if args.layer_properties:
         properties = _user_path(args.layer_properties)
     else:
-        layer_properties = pdk.descriptor.klayout_layer_properties
-        if not layer_properties:
-            raise ValueError(f"{args.pdk}'s descriptor has no klayout_layer_properties")
-        properties = pdk_lib.root(pdk) / layer_properties
+        properties = pdk_lib.layer_properties_path(pdk)
     render(
         _user_path(args.gds),
         properties,

@@ -38,6 +38,7 @@ from ledare.pdk import (
     voltages_estimates_listing,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.signoff import fixture_files, items, pool
@@ -52,8 +53,8 @@ from ledare.signoff.voltages import (
 from ledare.sim.tolerances import TRANSIENT_RELTOL
 from ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 
-GF180 = pdk_lib.load("gf180mcuD")
-SKY130 = pdk_lib.load("sky130A")
+GF180 = pdk_testing.load("gf180mcuD")
+SKY130 = pdk_testing.load("sky130A")
 
 # A MOSFET's quantities, one for each field of its polarity's voltage
 # figures, which voltages_fixtures_test.rs holds the crate's to.
@@ -272,7 +273,7 @@ class MeasureTargetTest(unittest.TestCase):
                 if r.device_class == device_class
             ]
             self.assertEqual(value_in(held.at_most, "V"), 5.0)
-        descriptor = _limits(pdk_lib.load("gf180mcuD"))
+        descriptor = _limits(pdk_testing.load("gf180mcuD"))
         for mosfets in descriptor.mosfets:
             for polarity in (mosfets.nmos, mosfets.pmos):
                 self.assertTrue(polarity.forward_bias.HasField("unchecked"))

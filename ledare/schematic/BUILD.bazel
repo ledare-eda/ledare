@@ -59,6 +59,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -79,6 +80,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -94,6 +96,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
     ],
 )
 

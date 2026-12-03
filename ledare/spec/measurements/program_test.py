@@ -16,7 +16,7 @@ import numpy as np
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -67,7 +67,7 @@ from ledare.spec.measurements.protocol import (
 from ledare.spec.measurements.roles_pb2 import Net, Source
 from ledare.spec.preparation_pb2 import WorkflowState
 
-_PDK = pdk_lib.load("gf180mcuD")
+_PDK = pdk_testing.load("gf180mcuD")
 
 
 def _testbench(vin: parts.IdealPart | None = None) -> Block:
@@ -149,7 +149,9 @@ def _answers(
         )
         if pdk:
             compile_inputs.pdk.CopyFrom(_PDK.descriptor)
-        responses = compile_responses(compile_inputs, responses)
+        responses = compile_responses(
+            compile_inputs, responses, pdk=_PDK if pdk else None
+        )
     return list(responses.responses)
 
 
@@ -195,6 +197,7 @@ def _compile_plan_proto(
                 )
             ]
         ),
+        pdk=_PDK,
     )
     (resp,) = compiled.responses
     assert resp.WhichOneof("outcome") == "planned", resp
@@ -671,6 +674,7 @@ class DriveTest(unittest.TestCase):
                         ],
                     ),
                     protocol_pb2.Responses(responses=[raw]),
+                    pdk=_PDK,
                 )
                 (found,) = compiled.responses[0].planned.simulations
                 self.assertEqual(found, plain)
@@ -723,6 +727,7 @@ class DriveTest(unittest.TestCase):
                         ],
                     ),
                     protocol_pb2.Responses(responses=[raw]),
+                    pdk=_PDK,
                 )
                 (found,) = compiled.responses[0].planned.simulations
                 self.assertEqual(found, plain_noise)

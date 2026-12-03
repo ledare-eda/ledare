@@ -9,7 +9,7 @@ import unittest
 
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare import block as block_lib
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.symmetry import symmetry_program
 
 STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
@@ -23,7 +23,7 @@ def _params(pdk: str) -> StrongArmParameters:
 class ElectricalContractTest(unittest.TestCase):
     def test_only_named_output_loads_are_exempt(self) -> None:
         for name in STRONGARM.processes:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             block = strongarm(_params(name), pdk)
             ports = " ".join(port.name for port in block.module.ports)
             for net in ("vdd", "vss", "clk", "inp", "vsub", "new_node"):

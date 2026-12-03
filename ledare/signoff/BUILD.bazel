@@ -564,6 +564,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:testing",
     ],
@@ -1074,6 +1075,7 @@ py_test(
         "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/signoff/electromigration:inverter_pools",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
@@ -1117,6 +1119,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:testing",
         "//ledare/signoff/voltages:voltages_program",
         "//third_party/python:protobuf",
     ],
@@ -1147,6 +1150,7 @@ py_test(
         "//ledare/pdk:signoff",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
@@ -1657,6 +1661,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/electromigration:at",
@@ -1777,6 +1782,7 @@ py_test(
         "//ledare/pdk:answers_tool",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "@rules_python//python/runfiles",
     ],
@@ -1902,6 +1908,7 @@ py_library(
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers_py_pb2",
@@ -1932,10 +1939,12 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -1956,6 +1965,7 @@ alias(
 # as it does carry.
 py_library(
     name = "estimated",
+    testonly = True,
     deps = [
         "//ledare/pdk:%s_%s" % (pdk, estimate)
         for pdk in PDKS
@@ -1969,6 +1979,7 @@ py_library(
 # one's command line.
 py_library(
     name = "planned",
+    testonly = True,
     deps = [
         "//ledare/pdk:%s_%s" % (pdk, estimate)
         for pdk in PDKS
@@ -1995,7 +2006,9 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
@@ -2076,6 +2089,7 @@ py_test(
         "//ledare/layout:errors",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
     ],
@@ -2143,6 +2157,7 @@ py_library(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//third_party/python:protobuf",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -2164,6 +2179,7 @@ py_test(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
         "//ledare/spec:conditions",
@@ -2278,6 +2294,7 @@ py_library(
     deps = [
         "//ledare:taken_estimates",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/spec",
         "//ledare/spec:data_spec",
         "//ledare/spec:data_spec_py_pb2",
@@ -2417,6 +2434,7 @@ py_binary(
         "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:signoff",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:testing",
@@ -2604,6 +2622,7 @@ py_library(
             "//ledare/pdk",
             "//ledare/pdk:narrow_poly_estimates_listed",
             "//ledare/pdk:poly_currents_estimates_listed",
+            "//ledare/pdk:testing",
             "//ledare/quantity",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/drc:klayout_report",

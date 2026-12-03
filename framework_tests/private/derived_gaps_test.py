@@ -86,6 +86,7 @@ from ledare.layout.routing.derived_gaps import (
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from third_party.python import sharded_unittest
 
 
@@ -286,7 +287,7 @@ class DerivedGapsTest(unittest.TestCase):
 
     def _check(self, target: Target) -> None:
         drawer = _drawer(target)
-        pdk = pdk_lib.load(target.pdk)
+        pdk = pdk_testing.load(target.pdk)
         described = block.load(target.label)
         params = described.parameters(target.pdk, described.generator.parameters_type)
         derived = drawer.drawn(params, pdk)

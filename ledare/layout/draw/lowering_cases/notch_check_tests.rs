@@ -140,7 +140,10 @@ fn the_filled_notches_pass_drc_and_lvs() {
                 "report".into(),
                 format!("--gds={}", drawing.display()),
                 format!("--spice={}", netlist.display()),
-                format!("--pdk={pdk}"),
+                format!(
+                    "--pdk-manifest={}",
+                    runfile(&format!("{}_MANIFEST", pdk.to_uppercase())).display()
+                ),
                 format!("--magic={}", runfile("MAGIC").display()),
                 format!("--netgen={}", runfile("NETGEN").display()),
                 format!("--report={}", report.display()),

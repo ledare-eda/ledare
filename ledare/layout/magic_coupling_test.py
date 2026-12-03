@@ -25,6 +25,7 @@ from python.runfiles import runfiles
 
 from ledare.layout import magic_testing, names
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 def write_fixture(pdk: pdk_lib.Pdk, path: Path, *, array: bool) -> str:
@@ -187,7 +188,7 @@ class MagicCouplingTest(unittest.TestCase):
         assert located is not None
         with tempfile.TemporaryDirectory() as directory:
             check_fixture(
-                Path(located), pdk_lib.load(PDK), Path(directory), array=array
+                Path(located), pdk_testing.load(PDK), Path(directory), array=array
             )
 
     def test_duplicate_hierarchical_endpoints(self) -> None:

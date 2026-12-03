@@ -70,17 +70,16 @@ rust_test(
 
 # LVS's program (lvs_main.rs), of a block's `:<block>_<pdk>_lvs_report`
 # action (ledare/layout/layout.bzl's `layout_lvs`), which a sweep and the
-# tests run as a process (`:lvs_check`). It carries every PDK's
-# descriptor and the PDK's files that Magic and netgen read.
+# tests run as a process (`:lvs_check`). Its action passes the PDK's manifest
+# and physical-verification files as inputs.
 rust_binary(
     name = "lvs_program",
     srcs = ["lvs_main.rs"],
-    data = ["//ledare/pdk:%s_physical_verification" % pdk for pdk in PDKS],
     edition = RUST_EDITION,
     deps = [
         ":lvs_rust",
-        "//ledare:runfiles_rust",
         "//ledare/layout:eda_rust",
+        "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/command",
         "@crates//:buffa",
@@ -129,6 +128,7 @@ py_test(
         ":lvs_check",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_physical_verification",
+        "//ledare/pdk:testing",
         "//ledare/signoff:programs",
     ],
 )
@@ -197,6 +197,7 @@ py_proto_library(
             "//ledare/signoff:placed_rows",
             "//ledare/pdk:" + pdk + "_klayout_lvs",
             "//ledare/pdk:" + pdk + "_physical_verification",
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/sim/compile:subcircuits",
             "//third_party/python:protobuf",

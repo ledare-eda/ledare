@@ -150,7 +150,7 @@ class StickLayoutsTest(unittest.TestCase):
                 stick_layouts, "parameters", return_value=cast(Any, None)
             ),
             mock.patch.object(
-                stick_layouts.pdk_lib, "load", return_value=cast(Any, None)
+                stick_layouts.pdk_testing, "load", return_value=cast(Any, None)
             ),
             mock.patch.object(diagram_drawer, "placed_rows", side_effect=refused),
             mock.patch.object(

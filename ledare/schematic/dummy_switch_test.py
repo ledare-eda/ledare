@@ -23,7 +23,7 @@ from typing import Any, cast
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.circuit.validate import CircuitError
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import DummySwitch, Intent
 from ledare.schematic.schematic import (
     Block,
@@ -52,7 +52,7 @@ def _ports(clk: str = "clkb", clkb: str = "clk") -> list[PortSpec]:
 
 class DummySwitchTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.core = self.pdk.device_class("core")
 
     def build(

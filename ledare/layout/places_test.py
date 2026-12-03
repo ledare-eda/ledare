@@ -32,6 +32,7 @@ from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -170,7 +171,7 @@ class DrawnTest(unittest.TestCase):
     def test_places_are_the_channels_centres_from_the_cells(self) -> None:
         for name in PDKS:
             for picture, items in (("plain", PLAIN), ("quad", QUAD)):
-                pdk = fixture_pdk(name) if picture == "quad" else pdk_lib.load(name)
+                pdk = fixture_pdk(name) if picture == "quad" else pdk_testing.load(name)
                 block = _pair(pdk)
                 cell = _drawn(block, pdk, items)
                 found = places.drawn(cell, block.package)
@@ -204,7 +205,7 @@ class DrawnTest(unittest.TestCase):
 
 class ExtractedTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.block = _pair(self.pdk)
         self.cell = _drawn(self.block, self.pdk, QUAD)
         self.fingers = fingers(self.cell, self.block.package)
@@ -387,7 +388,7 @@ class ExtractedTest(unittest.TestCase):
         and without the estimate it is no unit, as nothing varies it; the
         MIM capacitor, whose mismatch the copy of the models adds, is a
         unit either way, by the schematic's cell."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         block = loaded_pair(NoParameters(), pdk)
         pair_block = _pair(pdk)
         cell = _drawn(pair_block, pdk, QUAD)
@@ -476,7 +477,7 @@ class DummiesTest(unittest.TestCase):
     channel is that dummy, with no place."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.block = _pair(self.pdk)
         self.cell = _drawn(self.block, self.pdk, PLAIN, CaseParameters(dummies=1))
         self.fingers = fingers(self.cell, self.block.package)
@@ -520,7 +521,7 @@ class AttachTest(unittest.TestCase):
     the pair's rows, placed."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _cell(self, calls: list[str], made: Cell) -> Callable[[], Cell]:
         def cell() -> Cell:

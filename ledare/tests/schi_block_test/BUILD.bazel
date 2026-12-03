@@ -401,14 +401,17 @@ py_test(
     args = ["--description=$(rlocationpath :stage_long_description_file)"] + [
         "--circuit=%s=$(rlocationpath :stage_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
         for pdk in _PDKS
+    ] + [
+        "--pdk-descriptor=%s=$(rlocationpath //pdks/%s:descriptor)" % (pdk, pdk)
+        for pdk in _PDKS
     ],
-    data = [":stage_long_description_file"] + [":stage_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
+    data = [":stage_long_description_file"] + [":stage_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS] + ["//pdks/%s:descriptor" % pdk for pdk in _PDKS],
     main_module = "ledare.schematic.procedural.generator_circuits",
     python_version = PYTHON_VERSION,
     deps = [
         ":stage_long_description",
         "//ledare/schematic/procedural:generator_circuits",
-    ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+    ],
 )
 
 # Both a drawn `.schi` block (`stage`) and its variant (`stage_long`, whose

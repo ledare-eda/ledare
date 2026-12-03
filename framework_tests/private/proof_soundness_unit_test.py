@@ -38,7 +38,7 @@ from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers.diagram_drawer import DrawingRefused
 from ledare.layout.routing.lowering import lower_stand_in
 from ledare.layout.stick.diagram import DiagramError
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
 _INVERTER_ARGS = "@" + own_path(
@@ -294,7 +294,7 @@ class ProofSoundnessSeedsTest(unittest.TestCase):
     def test_drawing_refused_stage_classification_and_baseline_suppression(
         self,
     ) -> None:
-        gf = pdk_lib.load("gf180mcuD")
+        gf = pdk_testing.load("gf180mcuD")
 
         class _FakeDrawer:
             def __init__(self, outcomes: list[Exception | None]) -> None:
@@ -521,7 +521,7 @@ class ProofSoundnessSeedsTest(unittest.TestCase):
                     gen.schematic.parameters_type,
                     gf_param_rloc,
                 )
-                gf = pdk_lib.load("gf180mcuD")
+                gf = pdk_testing.load("gf180mcuD")
                 baseline = proof_soundness_test._run_layout(  # noqa: SLF001
                     gen,
                     lambda: gf_params,

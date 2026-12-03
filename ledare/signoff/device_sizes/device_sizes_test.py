@@ -15,11 +15,12 @@ from __future__ import annotations
 import unittest
 
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 class ConstructorTest(unittest.TestCase):
     def test_a_gf180mcud_resistor_below_its_generators_least_length(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         for name in ("poly_p", "poly_high"):
             with self.subTest(device_class=name):
                 resistors = pdk.resistor_class(name)
@@ -29,7 +30,7 @@ class ConstructorTest(unittest.TestCase):
 
     def test_each_pdks_diode_below_its_least_width(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for c in pdk.descriptor.diode_classes:
                 with self.subTest(pdk=name, device_class=c.name):
                     diodes = pdk.diode_class(c.name)

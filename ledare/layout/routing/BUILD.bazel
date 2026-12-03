@@ -355,6 +355,7 @@ py_library(
             "//ledare/pdk",
             "//ledare/pdk:gf180mcuD_descriptor",
             "//ledare/pdk:sky130A_descriptor",
+            "//ledare/pdk:testing",
             "//ledare/schematic",
         ],
     )

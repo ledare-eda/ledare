@@ -15,7 +15,7 @@ from typing import Any
 from ledare import block
 from ledare.block_pb2 import SchematicGenerator
 from ledare.parameters_pb2 import NoRequirements
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.script import ScriptGenerator
 from ledare.schematic.schematic import Generator
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
@@ -162,7 +162,7 @@ class LoadTest(unittest.TestCase):
     def test_the_generator_builds_the_blocks_schematic(self) -> None:
         chain = block.load(_CHAIN)
         built = chain.generator(
-            chain.parameters("sky130A", ChainParameters), pdk_lib.load("sky130A")
+            chain.parameters("sky130A", ChainParameters), pdk_testing.load("sky130A")
         )
         self.assertEqual(
             {"X1", "X2"}, {instance.name for instance in built.module.netlist.instances}

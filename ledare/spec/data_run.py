@@ -209,6 +209,7 @@ def answered_alone(
             compile_bytes(
                 inputs_bytes,
                 plans.SerializeToString(deterministic=True),
+                pdk=pdk,
                 subset=subset,
             )
         )

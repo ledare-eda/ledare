@@ -147,6 +147,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -191,6 +192,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_physical_verification",
+        "//ledare/pdk:testing",
         "//ledare/signoff/drc:drc_check",
         "@rules_python//python/runfiles",
     ],
@@ -241,6 +243,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -346,6 +349,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -483,6 +487,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )

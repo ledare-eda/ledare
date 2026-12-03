@@ -29,7 +29,7 @@ from ledare.layout import extraction_check, gds
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
 strongarm = STRONGARM.generator
@@ -67,7 +67,7 @@ class ExtractionDeterminismTest(unittest.TestCase):
             ),
             diagram.Programs(declarations, expand, pdk_descriptors, draw),
         )
-        pdk = pdk_lib.load(PDK)
+        pdk = pdk_testing.load(PDK)
         cell = drawn.draw(STRONGARM.parameters(PDK, StrongArmParameters), pdk).cell
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -24,6 +24,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
@@ -136,7 +137,7 @@ def _pins(cell: Cell, net: str) -> Sequence[Pin]:
 
 class StatedPinsTest(unittest.TestCase):
     def test_a_layout_takes_the_places_that_the_parameters_state(self) -> None:
-        pdk = pdks.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         unstated = _draw_stated(supplies(Parameters(), pdk), Parameters(), pdk)
         (ina,) = _pins(unstated, "ina")
         # A micron further out than the diagram draws it unstated.

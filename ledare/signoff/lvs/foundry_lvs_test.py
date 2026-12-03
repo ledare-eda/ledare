@@ -44,6 +44,7 @@ from ledare.layout.devices import passives, primitives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -113,7 +114,7 @@ def _devices(
 
 class FoundryLvsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(PDK)
+        self.pdk = pdk_testing.load(PDK)
         self.tech = Tech(self.pdk)
         self.fixtures = text_format.Parse(
             _runfile(FIXTURES).read_text(), foundry_lvs_pb2.FoundryLvs()

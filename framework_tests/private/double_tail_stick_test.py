@@ -55,7 +55,7 @@ from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
 double_tail = DOUBLE_TAIL.generator
@@ -118,7 +118,7 @@ def _parameters(pdk: str, dummies: bool) -> DoubleTailParameters:
 def _drawn(pdk: str, dummies: bool) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `pdk`, with its dummy switches
     or without, with what the lowering drew."""
-    return _layout().drawn(_parameters(pdk, dummies), pdks.load(pdk))
+    return _layout().drawn(_parameters(pdk, dummies), pdk_testing.load(pdk))
 
 
 def _x(pdk: str, dummies: bool) -> dict[str, int]:
@@ -196,7 +196,9 @@ class DoubleTailNamesTest(unittest.TestCase):
         for pdk in _PDKS:
             for dummies in _DUMMIES:
                 with self.subTest(pdk=pdk, dummies=dummies):
-                    drawn = relabelled.draw(_parameters(pdk, dummies), pdks.load(pdk))
+                    drawn = relabelled.draw(
+                        _parameters(pdk, dummies), pdk_testing.load(pdk)
+                    )
                     self.assertEqual(
                         drawn.cell.fingerprint(),
                         _drawn(pdk, dummies).cell.fingerprint(),

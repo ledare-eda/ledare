@@ -191,6 +191,7 @@ py_library(
         "//ledare/signoff/electromigration:inverters",
         "//ledare/spec",
         "@pypi//numpy",
+        "//ledare/pdk:testing",
     ],
 )
 
@@ -337,6 +338,7 @@ py_test(
         "//ledare/pdk:signoff",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:programs",

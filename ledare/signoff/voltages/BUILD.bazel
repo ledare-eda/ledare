@@ -248,6 +248,7 @@ py_library(
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/spec",
         "@pypi//numpy",
+        "//ledare/pdk:testing",
     ] + [
         # gf180mcuD's estimates of the voltage figures that it leaves out,
         # which the `estimates` fixture is filled from.
@@ -527,6 +528,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/pdk:voltages_estimates_listed",
         "//ledare/quantity",
         "//ledare/signoff:fixture_files",

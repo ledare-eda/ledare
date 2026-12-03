@@ -33,6 +33,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.parts import Mosfet
 from ledare.schematic.schematic import Block, Netlist, ground, inp, no_connect, supply
@@ -99,7 +100,7 @@ def _of(
     filled from Ledare's estimates."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block = _block(*((d, _capacitor(pdk, a, **part), n) for d, a, n in devices))
         return Fixture(None, block.package, pdk, _figure(pdk) if figure else None)
 
@@ -109,7 +110,7 @@ def _of(
 def _placed(name: str) -> Fixture:
     """A child of a capacitor and a switch, placed twice, the second time
     with its switch's drain joined to its source."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child = _block(
         ("M1", _capacitor(pdk, 36), DECOUPLING),
         ("M2", _capacitor(pdk, 25), SWITCH),
@@ -125,7 +126,7 @@ def _placed(name: str) -> Fixture:
 def _dummies(name: str) -> Fixture:
     """A child of one capacitor placed in a parent with a switch of its own,
     of 4 um^2, whose drain is on no net."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child = _block(("M1", _capacitor(pdk, 36), DECOUPLING), name="child")
     netlist = Netlist()
     netlist.add("X1", child, vdd="vdd", vss="vss")
@@ -135,7 +136,7 @@ def _dummies(name: str) -> Fixture:
 
 
 def _spice_top(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     package = circuit_pb2.Package()
     package.CopyFrom(_block(("M1", _capacitor(pdk, 4), DECOUPLING)).package)
     (top,) = [m for m in package.modules if m.name == package.top]
@@ -144,7 +145,7 @@ def _spice_top(name: str) -> Fixture:
 
 
 def _spice_child(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child = _block(("M1", _capacitor(pdk, 4), DECOUPLING), name="child")
     netlist = Netlist()
     netlist.add("X1", child, vdd="vdd", vss="vss")
@@ -159,7 +160,7 @@ def _spice_child(name: str) -> Fixture:
 def _two_caps(name: str) -> Fixture:
     """Two capacitors, together a tenth over the figure that the PDK's
     answer, filled from Ledare's estimates, holds."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     figure = measuring.checked_answers(pdk).answers.mos_capacitor_area
     part = _capacitor(pdk, value_in(figure.limits.at_most, "um^2") * 0.55)
     block = _block(("M1", part, DECOUPLING), ("M2", part, DECOUPLING))

@@ -39,6 +39,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files, check_estimates, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import AgingCritical
 from ledare.schematic.schematic import Netlist, ground, inp, out
@@ -57,8 +58,8 @@ from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
-GF180 = pdk_lib.load("gf180mcuD")
-SKY130 = pdk_lib.load("sky130A")
+GF180 = pdk_testing.load("gf180mcuD")
+SKY130 = pdk_testing.load("sky130A")
 
 
 def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:

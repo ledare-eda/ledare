@@ -42,7 +42,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, SubcellScope, from_library
 from ledare.layout.geometry import Transform
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import measuring
 from ledare.signoff.matching import matching_report_pb2
 
@@ -116,7 +116,7 @@ class CutTurnedTest(unittest.TestCase):
                     [("first", 270), ("ringed", 90), ("second", 0)],
                 )
                 self.assertFalse(any(s.transform.mirror for s in cell.subcells))
-                grid = pdk_lib.load(pdk).descriptor.grid_nm
+                grid = pdk_testing.load(pdk).descriptor.grid_nm
                 for scope in cell.subcells:
                     box = scope.transform.rect(scope.box)
                     self.assertLessEqual(abs(box.x0 + box.x1), grid, scope.path)
@@ -155,7 +155,7 @@ class CutTurnedTest(unittest.TestCase):
 
     def test_the_guard_ring_is_read_in_its_scopes_frame(self) -> None:
         d = self.drawn["gf180mcuD"]
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
 
         def items(cell: Cell) -> set[str]:
             # The guard rings as the sign-off program reports them, by

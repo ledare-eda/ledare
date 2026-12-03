@@ -106,6 +106,8 @@ filegroup(
         "//ledare/view/layout:render",
         "//ledare/view/spec:bench_view",
         "//ledare/view/tabs:tab_view",
+        "//pdks/gf180mcuD:render",
+        "//pdks/sky130A:render",
     ],
 )
 

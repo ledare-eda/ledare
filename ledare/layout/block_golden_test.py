@@ -39,6 +39,7 @@ from ledare.layout.golden import drawn_entries_pb2
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.units_pb2 import Length
 from third_party.python.shard import Shard
@@ -237,6 +238,10 @@ class _Generator:
 ALL = list(block_golden.CHANGES)
 
 
+def _pdks(params: dict[str, Message]) -> dict[str, pdk_lib.Pdk]:
+    return {name: pdk_testing.load(name) for name in params}
+
+
 class EntriesTest(unittest.TestCase):
     def test_shards_partition_pdks_and_variants_in_order(self) -> None:
         generator = cast(Drawer, _Generator())
@@ -244,13 +249,15 @@ class EntriesTest(unittest.TestCase):
             "sky130A": Parameters(input=_size(1000, fingers=2)),
             "gf180mcuD": Parameters(input=_size(2000)),
         }
-        complete = list(block_golden.entries(generator, params, changes=ALL))
+        pdks = _pdks(params)
+        complete = list(block_golden.entries(generator, params, pdks=pdks, changes=ALL))
         for count in (1, 3, len(complete) + 1):
             shards = [
                 list(
                     block_golden.entries(
                         generator,
                         params,
+                        pdks=pdks,
                         changes=ALL,
                         shard=Shard(count, index),
                     )
@@ -276,6 +283,7 @@ class EntriesTest(unittest.TestCase):
                 block_golden.entries(
                     cast(Drawer, generator),
                     params,
+                    pdks=_pdks(params),
                     changes=ALL,
                     shard=Shard(7, 0),
                 )
@@ -287,6 +295,7 @@ class EntriesTest(unittest.TestCase):
     def test_unrecognised_fingers_belong_only_to_their_shard(self) -> None:
         generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
+        pdks = _pdks(params)
         for index in range(7):
             unrecognised: list[str] = []
             list(
@@ -294,6 +303,7 @@ class EntriesTest(unittest.TestCase):
                     generator,
                     params,
                     unrecognised,
+                    pdks=pdks,
                     changes=ALL,
                     shard=Shard(7, index),
                 )
@@ -308,7 +318,7 @@ class EntriesTest(unittest.TestCase):
             "sky130A": Parameters(input=_size(1000, fingers=2)),
             "gf180mcuD": Parameters(input=_size(2000)),
         }
-        entries = list(block_golden.entries(generator, params))
+        entries = list(block_golden.entries(generator, params, pdks=_pdks(params)))
         self.assertEqual([e.name for e in entries], ["sky130A", "gf180mcuD"])
         drawing = entries[0].drawing
         assert drawing is not None
@@ -320,8 +330,10 @@ class EntriesTest(unittest.TestCase):
         params: dict[str, Message] = {
             "sky130A": Parameters(input=_size(1000, fingers=2))
         }
+        pdks = _pdks(params)
         entries = {
-            e.name: e for e in block_golden.entries(generator, params, changes=ALL)
+            e.name: e
+            for e in block_golden.entries(generator, params, pdks=pdks, changes=ALL)
         }
         self.assertEqual(
             list(entries), [f"sky130A input {c}" for c in block_golden.CHANGES]
@@ -337,7 +349,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(drawing.description, "M1 2")
         # Some changes only, of every size.
         some = block_golden.entries(
-            generator, params, changes=["length*2", "fingers+1"]
+            generator, params, pdks=pdks, changes=["length*2", "fingers+1"]
         )
         self.assertEqual(
             [e.name for e in some],
@@ -352,7 +364,9 @@ class EntriesTest(unittest.TestCase):
         unrecognised: list[str] = []
         entries = {
             e.name: e
-            for e in block_golden.entries(generator, params, unrecognised, changes=ALL)
+            for e in block_golden.entries(
+                generator, params, unrecognised, pdks=_pdks(params), changes=ALL
+            )
         }
         self.assertIsNotNone(entries["sky130A input multiplier*2"].drawing)
         self.assertEqual(
@@ -370,7 +384,11 @@ class EntriesTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "sky130A's parameters have no ledare.MosfetSize field"
         ):
-            list(block_golden.entries(generator, params, changes=["fingers+1"]))
+            list(
+                block_golden.entries(
+                    generator, params, pdks=_pdks(params), changes=["fingers+1"]
+                )
+            )
 
     def test_a_variants_error_is_pinned_without_its_rows(self) -> None:
         """Without the listing of the rows that ends a placement's error,
@@ -400,7 +418,7 @@ class EntriesTest(unittest.TestCase):
         params: dict[str, Message] = {
             "sky130A": Parameters(input=_size(1000, fingers=3))
         }
-        (entry,) = block_golden.entries(generator, params)
+        (entry,) = block_golden.entries(generator, params, pdks=_pdks(params))
         self.assertEqual(
             entry.error, 'LayoutError: M1 has too many fingers\n\nRows:\n    row("M1")'
         )
@@ -413,7 +431,9 @@ class EntriesTest(unittest.TestCase):
         generator = cast(Drawer, _Generator())
         failed = {
             e.name: e.error
-            for e in block_golden.entries(generator, params, changes=ALL)
+            for e in block_golden.entries(
+                generator, params, pdks=_pdks(params), changes=ALL
+            )
             if e.drawing is None
         }
         self.assertEqual(list(failed), ["sky130A input length*2"])
@@ -476,17 +496,21 @@ class ParentEntriesTest(unittest.TestCase):
         declared = (ChildLayout("stage", stage_layout()),)
         parent = staged_layout()
         unrecognised: list[str] = []
+        pdks = _pdks(params)
         entries = list(
             block_golden.entries(
                 parent,
                 params,
                 unrecognised,
+                pdks=pdks,
                 changes=["width*3/2"],
                 children=declared,
             )
         )
         self.assertEqual([e.name for e in entries], ["gf180mcuD stage.load width*3/2"])
-        (base,) = block_golden.entries(parent, params, unrecognised, children=declared)
+        (base,) = block_golden.entries(
+            parent, params, unrecognised, pdks=pdks, children=declared
+        )
         for entry in (*entries, base):
             with self.subTest(entry.name):
                 self.assertEqual(entry.error, "")
@@ -494,7 +518,7 @@ class ParentEntriesTest(unittest.TestCase):
         self.assertEqual(unrecognised, [])
         # The variant's stage is wider than the parameters'.
         self.assertNotEqual(entries[0].drawing, base.drawing)
-        (without,) = block_golden.entries(parent, params)
+        (without,) = block_golden.entries(parent, params, pdks=pdks)
         self.assertIn(
             "whose cells a stick diagram drawn in a tool's process is given",
             without.error,
@@ -620,7 +644,9 @@ class HandedOverTest(unittest.TestCase):
 
     def test_the_entries_and_the_flags_are_handed_over(self) -> None:
         params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
-        drawn = list(block_golden.entries(cast(Drawer, _Generator()), params))
+        drawn = list(
+            block_golden.entries(cast(Drawer, _Generator()), params, pdks=_pdks(params))
+        )
         entries = [
             *drawn,
             block_golden.Entry("sky130A x fingers*2", error="ValueError: x"),

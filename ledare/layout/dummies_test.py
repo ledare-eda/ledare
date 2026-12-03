@@ -18,6 +18,7 @@ from ledare.layout import dummies
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
 from ledare.sim.compile.subcircuits import subcircuits
 
@@ -55,7 +56,7 @@ class Unprintable:
 
 class DummiesTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.block = _stack(self.pdk)
         self.leaf = next(
             m.name for m in self.block.package.modules if m.name != self.block.name

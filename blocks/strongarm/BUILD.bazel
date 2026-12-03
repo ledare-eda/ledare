@@ -37,6 +37,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/signoff/symmetry:symmetry_program",
     ],
 )
@@ -221,6 +222,7 @@ parallel_py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -256,6 +258,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/spec",
         "//ledare/spec:data_run",
@@ -315,8 +318,17 @@ py_binary(
     name = "strongarm_characterize",
     testonly = True,
     srcs = ["characterize.py"],
-    args = ["--spec=$(rlocationpath :strongarm_verification_data_spec)"],
-    data = [":strongarm_verification_data_spec"],
+    args = ["--spec=$(rlocationpath :strongarm_verification_data_spec)"] + [
+        "--pdk-manifest=%s=$(rlocationpath %s:runfiles_manifest)" % (
+            pdk,
+            PDKS[pdk],
+        )
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
+    data = [":strongarm_verification_data_spec"] + [
+        "%s:runfiles_manifest" % PDKS[pdk]
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
     main = "characterize.py",
     python_version = PYTHON_VERSION,
     deps = [
@@ -344,6 +356,7 @@ py_binary(
         "//ledare/spec/dut:block",
         "//ledare/sweep:sweep_py_pb2",
         "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -380,6 +393,7 @@ py_test(
         "//ledare/layout:parasitics",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:reports_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
@@ -495,6 +509,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],
 )
@@ -541,6 +556,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:stress_estimates",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",

@@ -59,7 +59,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from third_party.python.shard import Shard
 
 BUCK_STAGE = block_lib.load("//blocks/buck_stage:buck_stage")
@@ -131,7 +131,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
-    return _layout().draw(params(name), pdks.load(name))
+    return _layout().draw(params(name), pdk_testing.load(name))
 
 
 def _built(name: str) -> str:
@@ -210,7 +210,7 @@ class NamesTest(unittest.TestCase):
         self.assertNotEqual(relabelled, _text())
         for name in _drawing(_RELABELLED):
             with self.subTest(pdk=name):
-                layout = _layout(relabelled).draw(params(name), pdks.load(name))
+                layout = _layout(relabelled).draw(params(name), pdk_testing.load(name))
                 self.assertEqual(layout.cell.fingerprint(), _built(name))
 
 

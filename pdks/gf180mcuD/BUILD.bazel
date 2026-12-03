@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-load("//ledare:pdk.bzl", "ledare_pdk")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("//ledare:pdk.bzl", "ledare_pdk", "ledare_pdk_render")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -85,6 +86,38 @@ ledare_pdk(
     stress_coefficients = {
         "estimated_diffusion_stress": "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
     },
+)
+
+ledare_pdk_render(
+    name = "render",
+    pdk = ":gf180mcuD",
+)
+
+filegroup(
+    name = "descriptor",
+    srcs = [":gf180mcuD"],
+    output_group = "descriptor",
+)
+
+filegroup(
+    name = "manifest",
+    srcs = [":gf180mcuD"],
+    output_group = "manifest",
+)
+
+filegroup(
+    name = "runfiles_manifest",
+    srcs = [":gf180mcuD"],
+    output_group = "runfiles_manifest",
+)
+
+py_library(
+    name = "test_library",
+    testonly = True,
+    data = [
+        ":descriptor",
+        ":runfiles_manifest",
+    ],
 )
 
 license_check(name = "license_query")

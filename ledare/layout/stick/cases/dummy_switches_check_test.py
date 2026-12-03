@@ -44,7 +44,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.fixture_goldens import Fixture
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 
@@ -236,7 +236,7 @@ def extracted(
     """`path`'s layout extracted in `files`, with the places of its
     network's nodes (`rnode` lines of the `.res.ext` file) and devices
     (the netlist's marks), in Magic's units."""
-    pdk = pdks.load(PDK)
+    pdk = pdk_testing.load(PDK)
     spice = extraction_check.extract_parasitics(
         runfile(MAGIC),
         pdk,
@@ -277,7 +277,7 @@ def outer_area(name: str) -> float:
     """The area of MD1's outer diffusion, between its gate and the row's
     end, as drawn, in µm²: the diffusion left of the leftmost gate, across
     its width."""
-    pdk = pdks.load(PDK)
+    pdk = pdk_testing.load(PDK)
     tech = Tech(pdk)
     files = directory(f"{name}_drawn_area")
     drawing = files / "layout.gds"
@@ -430,7 +430,7 @@ class DummySwitchesCheckTest(unittest.TestCase):
         terminal, with the area round its lowest tile, outside the bend,
         as Magic gives it, and none for the other, as a bent or annular
         gate's W and L are found from a terminal's own edges."""
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         files = directory("bent_extracted")
         drawing = files / "bent.gds"
         bent(drawing, Tech(pdk))

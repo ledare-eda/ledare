@@ -10,7 +10,7 @@ import unittest
 from blocks.miller_ota import sky130_overlap_sensitivity as tool
 from ledare.circuit import external_spice
 from ledare.layout import extracted_marks
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 _MIM = "XMIM n out sky130_fd_pr__cap_mim_m3_1 w=19.5 l=19.5"
 
@@ -21,7 +21,7 @@ def _parsed(*lines: str) -> external_spice.Spice:
     marks = [line for line in lines if line.startswith("*")]
     cards = [line for line in lines if not line.startswith("*")]
     text = "\n".join([*marks, ".subckt ota n out", *cards, ".ends", ""])
-    pdk = pdk_lib.load("sky130A")
+    pdk = pdk_testing.load("sky130A")
     return external_spice.parse("ota", text, external_spice.vocabulary(pdk.descriptor))
 
 

@@ -11,7 +11,7 @@ from blocks.ota.ota_pb2 import OtaParameters
 from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.circuit import intents as circuit_intents
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 OTA = block_lib.load("//blocks/ota:ota")
 ota = OTA.generator
@@ -25,7 +25,7 @@ def _params() -> OtaParameters:
 
 def _levels(p: OtaParameters) -> dict[tuple[str, ...], _Level]:
     """The levels of the OTA's matched groups, by their members."""
-    block = ota(p, pdk_lib.load("gf180mcuD"))
+    block = ota(p, pdk_testing.load("gf180mcuD"))
     [module] = [m for m in block.package.modules if m.name == block.name]
     return {
         tuple(sorted(c.match.members)): circuit_pb2.MatchGroup.Level.Value(

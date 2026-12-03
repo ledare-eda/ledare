@@ -31,6 +31,7 @@ from ledare import exceptions_pb2, units
 from ledare.layout import places
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
 from ledare.sim.gradient import Place, Places
@@ -103,7 +104,7 @@ def _report(
     report = spec_report_pb2.SpecReport(
         block="//test:resistor", pdk="sky130A", module=module
     )
-    cap = supply_cap(pdk_lib.load("sky130A"), SUPPLY_CLASS)
+    cap = supply_cap(pdk_testing.load("sky130A"), SUPPLY_CLASS)
     assert cap is not None
     report.supply_cap.device_class = cap.supply_class
     report.supply_cap.nominal = cap.nominal
@@ -185,7 +186,7 @@ def _unplaceable() -> Block:
             "resistor", ["X1 (a resistor) at (1, 1) um is in no channel"]
         )
 
-    block = resistor(NoParameters(), pdk_lib.load("sky130A"))
+    block = resistor(NoParameters(), pdk_testing.load("sky130A"))
     return dataclasses.replace(block, places=Places(find))
 
 
@@ -202,7 +203,7 @@ class BlockCasesTest(unittest.TestCase):
     tests (ledare/spec/dut/block.py)."""
 
     def test_a_generator_that_isnt_deterministic_is_an_error(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         report = spec_report_pb2.SpecReport()
         built = drifting(NoParameters(), pdk)
         dut_block.run_cases(
@@ -349,7 +350,7 @@ class SpecTestTest(unittest.TestCase):
         which are of no method: a generator that isn't deterministic, and
         fingers that a gradient can't place."""
         report = _passing()
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         built = drifting(NoParameters(), pdk)
         dut_block.run_cases(
             [

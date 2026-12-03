@@ -33,7 +33,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -101,7 +101,7 @@ class RingOpeningTest(unittest.TestCase):
                 self.assertGreater(spread["m1"], first["m1"])
                 bottom = _right_column(d, spread=False)[0]
                 pad = _pad(d)
-                space = Tech(pdks.load(pdk)).space("m1")
+                space = Tech(pdk_testing.load(pdk)).space("m1")
                 self.assertGreater(pad.y0, bottom.y1 + space)
                 self.assertLess(pad.y1, spread["m1"])
 
@@ -115,7 +115,7 @@ class RingOpeningTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 d = _drawing(pdk)
                 pad = _pad(d)
-                space = Tech(pdks.load(pdk)).space("m1")
+                space = Tech(pdk_testing.load(pdk)).space("m1")
                 first_pieces = _right_column(d, spread=False)
                 pieces = _right_column(d, spread=True)
                 self.assertGreater(len(pieces), 1)

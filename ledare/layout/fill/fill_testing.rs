@@ -312,7 +312,10 @@ pub fn filled_with(
         .arg(format!("--drawn={}", at.join("drawn.gds").display()))
         .arg(format!("--cells={}", at.join("cells.binpb").display()))
         .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
-        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!(
+            "--pdk-manifest={}",
+            runfile("PDK_MANIFEST").display()
+        ))
         .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
         .arg(format!("--magic={}", runfile("MAGIC").display()))
         .arg(format!("--gds={}", at.join("out.gds").display()))
@@ -413,7 +416,10 @@ pub fn filled_and_counted(
         .arg(format!("--drawn={}", at.join("drawn.gds").display()))
         .arg(format!("--cells={}", at.join("cells.binpb").display()))
         .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
-        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!(
+            "--pdk-manifest={}",
+            runfile("PDK_MANIFEST").display()
+        ))
         .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
         .arg(format!("--magic={}", runfile("MAGIC").display()))
         .arg(format!("--gds={}", at.join("out.gds").display()))
@@ -495,7 +501,10 @@ pub fn filled_and_counted(
         .arg(format!("--filled={}", at.join("out.gds").display()))
         .arg(format!("--cells={}", at.join("cells.binpb").display()))
         .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
-        .arg(format!("--pdk={}", pdk_name()))
+        .arg(format!(
+            "--pdk-manifest={}",
+            runfile("PDK_MANIFEST").display()
+        ))
         .arg(format!("--klayout={}", klayout.display()))
         .arg(format!("--magic={}", magic.display()))
         .arg(format!(

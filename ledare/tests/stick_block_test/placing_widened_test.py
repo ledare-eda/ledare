@@ -45,7 +45,7 @@ from ledare.layout.cell import Cell, Instance, from_library
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 # The rows of cells, from top to bottom, and the instances in each.
 _ROWS = {"upper": ("X1", "X2"), "lower": ("X3", "X4")}
@@ -167,7 +167,7 @@ class WidenedTest(unittest.TestCase):
         that cell's pins of its net, m3's enclosure of it too, on its
         sides one way and its ends the other."""
         for d in self.drawn:
-            enclosure = Tech(pdk_lib.load(d.pdk)).enclosure("m3", "via3")
+            enclosure = Tech(pdk_testing.load(d.pdk)).enclosure("m3", "via3")
             for instance in d.cell.instances:
                 for net in ("d", "g"):
                     pins = [p.rect for p in instance.pins(net)]

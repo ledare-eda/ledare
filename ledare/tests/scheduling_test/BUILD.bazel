@@ -116,7 +116,6 @@ _FILES = [
 spec_runner_simulations_test(
     name = "staged_spec_simulations_test",
     arguments = [
-        "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:staged",
     ],
     # Its own verification's descriptors, of the same protos.
@@ -124,6 +123,7 @@ spec_runner_simulations_test(
     files = {
         "--generator": "ledare/tests/scheduling_test/staged_generator.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/staged_gf180mcuD_parameters.binpb",
+        "--pdk-manifest": "pdks/gf180mcuD/gf180mcuD_manifest.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.binpb",
     },
     measures = True,
@@ -217,7 +217,6 @@ ledare_variant(
     spec_runner_simulations_test(
         name = target + "_spec_simulations_test",
         arguments = [
-            "--pdk=gf180mcuD",
             "--block=//ledare/tests/scheduling_test:" + target,
         ],
         data = _DATA | {"--descriptors": "ledare/tests/scheduling_test/five_verification_descriptors.binpb"},
@@ -225,6 +224,7 @@ ledare_variant(
             # The block's, which its variants take.
             "--generator": "ledare/tests/scheduling_test/five_generator.binpb",
             "--parameters-file": "ledare/tests/scheduling_test/%s_gf180mcuD_parameters.binpb" % target,
+            "--pdk-manifest": "pdks/gf180mcuD/gf180mcuD_manifest.binpb",
             "--requirements-file": "ledare/tests/scheduling_test/%s_gf180mcuD_requirements.binpb" % target,
         },
         measures = True,
@@ -341,13 +341,13 @@ fails_to_build_test(
 spec_runner_simulations_test(
     name = "nominal_spec_simulations_test",
     arguments = [
-        "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:nominal",
     ],
     data = _DATA,
     files = {
         "--generator": "ledare/tests/scheduling_test/scheduled_generator.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.binpb",
+        "--pdk-manifest": "pdks/gf180mcuD/gf180mcuD_manifest.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.binpb",
     },
     measures = True,

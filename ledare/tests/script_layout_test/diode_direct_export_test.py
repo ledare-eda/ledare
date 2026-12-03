@@ -23,7 +23,7 @@ from ledare.layout.drawers import script_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -73,7 +73,7 @@ class DiodeDirectExportTest(unittest.TestCase):
         )
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                drawn = layout.draw(NoParameters(), pdk_lib.load(pdk))
+                drawn = layout.draw(NoParameters(), pdk_testing.load(pdk))
                 self.assertEqual(
                     [(d.device, d.count) for d in drawn.drawing.devices],
                     [("D1", 1)],

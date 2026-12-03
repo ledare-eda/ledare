@@ -27,6 +27,7 @@ from ledare import units
 from ledare.layout import extracted
 from ledare.pdk import mismatch_estimates, stress_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Generator
@@ -178,7 +179,7 @@ def _extracted(schematic: Block, pdk: pdk_lib.Pdk) -> Block:
 
 class DataRunTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         p = units.um(2)
         schematic = testing.loaded(p, self.pdk)
         self.schematic = schematic

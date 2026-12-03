@@ -30,6 +30,7 @@ from ledare.layout.rows.native import NativeRows
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.cases.rings import ring_nmos
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Netlist
@@ -170,7 +171,7 @@ class FinishTest(unittest.TestCase):
         }
         for name, message in expected.items():
             with self.subTest(name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 with self.assertRaises(LayoutError) as raised:
                     _draw_stick(
                         ring_nmos(params, pdk),
@@ -356,12 +357,12 @@ class HierarchyTest(unittest.TestCase):
     maxDiff = None
 
     def test_each_child_passes_alone(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         self.assertTrue(_marked_cell(pdk).frozen)
         self.assertTrue(_inverter_cell(pdk).frozen)
 
     def test_a_marked_child_beside_another_child(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         params = units.um(1)
         with self.assertRaises(LayoutError) as raised:
             _draw_stick(
@@ -394,7 +395,7 @@ class HierarchyTest(unittest.TestCase):
         )
 
     def test_a_parent_s_marked_row_beside_a_child(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         params = units.um(1)
         with self.assertRaises(LayoutError) as raised:
             _draw_stick(

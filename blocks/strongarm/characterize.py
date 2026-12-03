@@ -26,6 +26,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 from google.protobuf.message import DecodeError
+from python.runfiles import runfiles
 
 from blocks.strongarm import bench_calls, characterize_pb2
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
@@ -195,11 +196,34 @@ def verified(
     )
 
 
+def _load_pdk(name: str, entries: Sequence[str]) -> Pdk:
+    """Loads PDK `name` from `--pdk-manifest=<name>=<rlocationpath>` entries."""
+    manifests: dict[str, str] = {}
+    for entry in entries:
+        pdk_name, sep, rlocation = entry.partition("=")
+        if not sep or not pdk_name or not rlocation:
+            raise ValueError(
+                f"expected --pdk-manifest=<name>=<rlocationpath>, got {entry!r}"
+            )
+        manifests[pdk_name] = rlocation
+    if name not in manifests:
+        available = ", ".join(sorted(manifests)) or "none"
+        raise ValueError(
+            f"no --pdk-manifest given for PDK {name!r} (given: {available})"
+        )
+    files = runfiles.Create()
+    located = files.Rlocation(manifests[name]) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{manifests[name]} is not in the runfiles")
+    return pdk_lib.from_manifest(Path(located))
+
+
 def characterize(
     found: data_spec_pb2.DataSpec,
     sweep: sweep_pb2.SweepReport,
     directory: Path,
     case: characterize_pb2.CharacterizationCase,
+    pdk: Pdk,
     files: VariantFiles | None = None,
 ) -> characterize_pb2.CharacterizationResult:
     """One physical baseline or labelled intervention, with bounded
@@ -212,7 +236,6 @@ def characterize(
             raise ValueError(f"no variant {case.variant!r} in the sweep")
         if variant.error:
             raise ValueError(variant.error)
-        pdk = pdk_lib.load(sweep.pdk)
         params, schematic, dut = verified(variant, directory, files, pdk)
         # The block's choice of Ledare's estimate of the stress, as the
         # sweep's post-layout spec simulated it, which the interventions'
@@ -268,7 +291,10 @@ def characterize(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        allow_abbrev=False,
+    )
     parser.add_argument("config", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
@@ -292,6 +318,14 @@ def main() -> None:
         required=True,
         help="the block's spec of data, by its path in the runfiles, which the BUILD gives",
     )
+    parser.add_argument(
+        "--pdk-manifest",
+        action="append",
+        default=[],
+        dest="pdk_manifests",
+        metavar="NAME=RLOCATION",
+        help="runfiles PdkManifest for a PDK, as <name>=<rlocationpath>, which the BUILD gives",
+    )
     args = parser.parse_args()
     found = data_spec.found_of(args.spec)
     root = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
@@ -311,11 +345,15 @@ def main() -> None:
         files = VariantFiles(*(root / path for path in given))
     source = root / (args.record or config.sweep_report)
     sweep = text_format.Parse(source.read_text(), sweep_pb2.SweepReport())
+    try:
+        pdk = _load_pdk(sweep.pdk, args.pdk_manifests)
+    except ValueError as error:
+        parser.error(str(error))
     report = characterize_pb2.CharacterizationReport(
         pdk=sweep.pdk, sweep_report=str(source)
     )
     for case in config.cases:
-        measured = characterize(found, sweep, source.parent, case, files)
+        measured = characterize(found, sweep, source.parent, case, pdk, files)
         report.results.add().CopyFrom(measured)
         (root / args.out).write_text(text_format.MessageToString(report))
         print(

@@ -30,7 +30,7 @@ from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
@@ -125,7 +125,7 @@ class _Comparator:
     bench's instances, and the nominal condition."""
 
     def __init__(self, pdk_name: str, gate_source: float | None = None) -> None:
-        self.pdk = pdk_lib.load(pdk_name)
+        self.pdk = pdk_testing.load(pdk_name)
         params = STRONGARM.parameters(pdk_name, StrongArmParameters)
         block = strongarm(params, self.pdk)
         if gate_source is None:

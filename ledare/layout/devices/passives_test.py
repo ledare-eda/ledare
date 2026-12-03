@@ -22,6 +22,7 @@ from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -59,7 +60,7 @@ class ResistorsTest(unittest.TestCase):
     def test_strip_heads_terminals_and_tap(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 rules = tech.rules.resistors[0]
                 device = _resistor(pdk, 5)
@@ -84,7 +85,7 @@ class ResistorsTest(unittest.TestCase):
     def test_devices_unpack_from_any_pair(self) -> None:
         """A device given as a list of its name and resistor draws as one given
         as a tuple, as Python unpacks either."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         tech = Tech(pdk)
         device = _resistor(pdk, 5)
         self.assertEqual(
@@ -97,7 +98,7 @@ class ResistorsTest(unittest.TestCase):
     def test_markers_meet_their_layers_minimums(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 rules = tech.rules.resistors[0]
                 shortest = pdk.resistor_class("poly_high").descriptor.min_length_nm
@@ -120,7 +121,7 @@ class ResistorsTest(unittest.TestCase):
     def test_row_merges_markers_and_flips(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 rules = tech.rules.resistors[0]
                 devices = [
@@ -149,7 +150,7 @@ class ResistorsTest(unittest.TestCase):
     def test_multiplier_strips_are_joined(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 drawing = passives.resistors(
                     tech, [("R", _resistor(pdk, 5, multiplier=2))]
@@ -163,7 +164,7 @@ class ResistorsTest(unittest.TestCase):
 
     def test_sky130_strip_space_keeps_slots_and_npc_apart(self) -> None:
         """poly.9, licon.2c and npc.5: separate NPC, merged RPM and PSDM."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         tech = Tech(pdk)
         drawing = passives.resistors(tech, [("R", _resistor(pdk, 5, multiplier=3))])
         bodies = sorted(_layers(drawing, "resistor"))
@@ -192,7 +193,7 @@ class ResistorsTest(unittest.TestCase):
         )
 
     def test_a_row_is_of_one_size_and_body(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         tech = Tech(pdk)
         other = _resistor(pdk, 6)
         with self.assertRaisesRegex(passives.PassivesError, "differ in size"):
@@ -207,7 +208,7 @@ class CapacitorTest(unittest.TestCase):
     def test_plate_and_terminals(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 rules = tech.rules.capacitors[0]
                 top = tech.cut(rules.plate_cut).above
@@ -231,7 +232,7 @@ class CapacitorTest(unittest.TestCase):
     def test_multiplier_shares_the_bottom_plate(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 rules = tech.rules.capacitors[0]
                 drawing = passives.capacitor(tech, "C", _capacitor(pdk, 5, 5, 2))
@@ -243,7 +244,7 @@ class CapacitorTest(unittest.TestCase):
     def test_fill_is_kept_out_of_the_bottom_plate(self) -> None:
         """GF180MCU's fill exclusion, NDMY, covers the bottom plate, a
         unit's too, and its poly and metal fill's, PMNDMY, nothing."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         tech = Tech(pdk)
         for drawing in (
             passives.capacitor(tech, "C", _capacitor(pdk, 5, 5, 2), "left"),
@@ -254,7 +255,7 @@ class CapacitorTest(unittest.TestCase):
             self.assertEqual(_layers(drawing, "pmndmy"), [])
 
     def test_contacts_on_the_left(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         tech = Tech(pdk)
         drawing = passives.capacitor(tech, "C", _capacitor(pdk, 5, 4), "left")
         (plate,) = _layers(drawing, "capm")
@@ -265,7 +266,7 @@ class CapacitorTest(unittest.TestCase):
     def test_unit_on_a_bottom_plate_of_its_own(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 rules = tech.rules.capacitors[0]
                 top = tech.cut(rules.plate_cut).above
@@ -293,7 +294,7 @@ class CapacitorTest(unittest.TestCase):
         width, the plates mirrored with their contacts on the left too."""
         marked = set()
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             tech = Tech(pdk)
             rules = tech.rules.capacitors[0]
             if not rules.HasField("length_marker"):
@@ -327,7 +328,7 @@ class TransformedTest(unittest.TestCase):
         and a quarter turn of a square plate to its right edge; the
         capacitor as the PDK's device library draws it (`passives`), moved
         and turned as a cell places it."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         tech = Tech(pdk)
         marker = tech.rules.capacitors[0].length_marker
         depth = marker.depth_nm
@@ -374,7 +375,7 @@ class MatchedHeadsTest(unittest.TestCase):
         vias side by side, each within it by the figure, 1.02 x 0.50 um; an
         unmatched one stays, but for `least`, which makes every head a via's
         pad either way; the body isn't a head."""
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         head = Shape("m1", Rect(0, 0, 1000, 300), "a")
         drawing = passives.Drawing(
             [head],
@@ -414,7 +415,7 @@ class DiodeTest(unittest.TestCase):
         shapes connect as their nets say is
         //ledare/layout/finish:passives_connected_test's."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             tech = Tech(pdk)
             for c in pdk.descriptor.diode_classes:
                 with self.subTest(pdk=name, diode_class=c.name):

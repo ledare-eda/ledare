@@ -20,6 +20,7 @@ filled the answers, so that their refusal is raised before the fill's."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
@@ -28,6 +29,7 @@ from ledare.pdk import (
     check_estimates,
     estimated_figure_pb2,
     estimates_pb2,
+    model_bins,
     model_bins_pb2,
     signoff_answers_pb2,
     signoff_pb2,
@@ -114,15 +116,23 @@ def _files(
     pdk: pdk_lib.Pdk,
     filled: check_estimates.Filled[signoff_pb2.Signoff],
     bins: model_bins_pb2.ModelBins | None,
-) -> tuple[dict[str, bytes], _Refused]:
+) -> tuple[dict[str, bytes | Path], _Refused]:
     answers, refused = _answers_file(filled)
-    files = {"descriptor": pdk.descriptor.SerializeToString(), "answers": answers}
+    files: dict[str, bytes | Path] = {
+        "descriptor": pdk.descriptor.SerializeToString(),
+        "answers": answers,
+    }
     if bins is not None:
         files["bins"] = bins.SerializeToString()
+    else:
+        try:
+            files["bins"] = model_bins.path(pdk)
+        except (FileNotFoundError, ValueError):
+            pass
     return files, refused
 
 
-def _arguments(command: str, files: dict[str, bytes]) -> list[str]:
+def _arguments(command: str, files: dict[str, bytes | Path]) -> list[str]:
     """The program's command line of `command`, each of `files` and the
     report by its path (`programs.run`). The PDK is its descriptor's file,
     whose name the program reads, so that no name crosses on the command

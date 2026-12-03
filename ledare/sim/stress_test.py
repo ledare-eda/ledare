@@ -10,7 +10,7 @@ import math
 import unittest
 
 from ledare.circuit import external_spice
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.sim import stress
 
 # SKY130's nfet_01v8 and pfet_01v8 (its cards and lod.spice), against a
@@ -131,7 +131,7 @@ def _evaluated(lines: list[str], given: dict[str, float]) -> dict[str, float]:
 
 def _parsed(text: str) -> external_spice.Spice:
     """`text`, a module's on gf180mcuD, as the grammar parses it."""
-    pdk = pdk_lib.load("gf180mcuD")
+    pdk = pdk_testing.load("gf180mcuD")
     return external_spice.parse("c", text, external_spice.vocabulary(pdk.descriptor))
 
 

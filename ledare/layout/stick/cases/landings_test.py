@@ -45,6 +45,7 @@ from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from third_party.python import sharded_unittest
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -151,7 +152,7 @@ class RailLandingsTest(unittest.TestCase):
                 ]
                 self.assertEqual(len(straps), 2)
                 gaps = [pad.distance(strap) for strap in straps]
-                least = Tech(pdks.load(pdk)).space("m1")
+                least = Tech(pdk_testing.load(pdk)).space("m1")
                 self.assertTrue(all(0 < gap < least for gap in gaps), gaps)
 
     def test_beyond_its_ends_the_rail_is_taken_on_to_each_landing_and_the_edge(
@@ -252,7 +253,7 @@ class TrackLandingsTest(unittest.TestCase):
         # process that doesn't stack them: the landing would stand in one of
         # the gaps between contacts, which nothing says.
         descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(pdks.load("gf180mcuD").descriptor)
+        descriptor.CopyFrom(pdk_testing.load("gf180mcuD").descriptor)
         descriptor.layout.rules.add(layer="via2", other="via1", space_nm=260)
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _case("track").edited("gf180mcuD", TestEdits(), on=pdks.Pdk(descriptor))

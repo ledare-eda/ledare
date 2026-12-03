@@ -56,6 +56,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:reports_py_pb2",
@@ -454,6 +455,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/signoff:fresh_processes",
         "//ledare/spec",
+        "//ledare/pdk:testing",
     ],
 )
 

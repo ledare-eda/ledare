@@ -51,6 +51,7 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
@@ -447,7 +448,7 @@ _M2_BIAS_NM = {"gf180mcuD": 0, "sky130A": -39}
 
 class CheckTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(PDK)
+        self.pdk = pdk_testing.load(PDK)
         self.tech = Tech(self.pdk)
         self.magic = _runfile(MAGIC)
         self.netgen = _runfile(NETGEN)
@@ -602,7 +603,13 @@ class CheckTest(unittest.TestCase):
                 listed.append(f"--listed={check}|{path}")
             code, printed = processes.run(
                 processes.ANSWERS,
-                ["drc", f"--report={report}", f"--files={files}", *listed],
+                [
+                    "drc",
+                    f"--report={report}",
+                    f"--pdk-manifest={pdk_testing.manifest_path(self.pdk.name)}",
+                    f"--files={files}",
+                    *listed,
+                ],
                 outputs,
             )
         return code, printed
@@ -985,7 +992,10 @@ extract all
         (scaled_directory / rc).write_text(script)
         descriptor.verification.extraction_magicrc = str(scaled_directory / rc)
         netlist = extraction_check.extract_parasitics(
-            self.magic, pdk_lib.Pdk(descriptor), gds, self.directory / "scaled"
+            self.magic,
+            replace(self.pdk, descriptor=descriptor),
+            gds,
+            self.directory / "scaled",
         )
         for suffix in (".ext", ".res.ext"):
             raw = (self.directory / "scaled" / f"{block.name}{suffix}").read_text()

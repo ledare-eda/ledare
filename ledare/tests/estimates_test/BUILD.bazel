@@ -42,6 +42,7 @@ _REPORT_TEST_DEPS = [
     "//ledare/pdk:gf180mcuD_descriptor",
     "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
     "//ledare/pdk:mismatch_estimates",
+    "//ledare/pdk:testing",
     "//ledare/quantity",
     "//ledare/spec",
     "//ledare/spec:reading",

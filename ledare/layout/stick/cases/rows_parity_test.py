@@ -30,7 +30,7 @@ from ledare.layout.drawers import rows_parity
 from ledare.layout.rows.taps.tap_distance_testing import at_tap_distance
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 class _Placed(Exception):
@@ -68,7 +68,7 @@ class RowsParityTest(unittest.TestCase):
     def test_a_refusal_is_the_build_steps(self) -> None:
         (two, *_) = fixture_goldens.fixtures("dummies")
         for name in ("gf180mcuD", "sky130A"):
-            near = at_tap_distance(pdk_lib.load(name), 500)
+            near = at_tap_distance(pdk_testing.load(name), 500)
             with (
                 self.subTest(pdk=name),
                 rows_parity.held(self, _Files.place_rows) as held,

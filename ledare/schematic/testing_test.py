@@ -9,14 +9,14 @@ import unittest
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit.validate import CircuitError
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist, ground, inout, inp
 from ledare.schematic.testing import fragment
 
 
 def _floating() -> Netlist:
     """Two NMOS whose gates share net g, which nothing but gates is on."""
-    core = pdk_lib.load("sky130A").device_class("core")
+    core = pdk_testing.load("sky130A").device_class("core")
     netlist = Netlist()
     for name, d in (("M1", "y1"), ("M2", "y2")):
         netlist.add(name, core.nmos(w=420, l=150), d=d, g="g", s="vss", b="vss")

@@ -32,6 +32,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import answers_files, check_estimates, signoff_answers_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
@@ -60,7 +61,7 @@ from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec
 
-GF180 = pdk_lib.load("gf180mcuD")
+GF180 = pdk_testing.load("gf180mcuD")
 
 # Why the checks read no activity, as their reports say (poly_currents.rs's
 # `ACTIVITIES_UNCHECKED`).
@@ -70,7 +71,7 @@ ACTIVITIES_UNCHECKED = (
     "DC one, and a gate's current over an activity is its charge, which "
     "reverses"
 )
-SKY130 = pdk_lib.load("sky130A")
+SKY130 = pdk_testing.load("sky130A")
 
 # The current that the made-up states put through the resistor.
 THROUGH_A = 3e-4

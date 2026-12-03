@@ -22,6 +22,7 @@ from ledare import units
 from ledare.layout import placed_rows_testing
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.intents import (
     Mirrored,
@@ -115,7 +116,7 @@ class PairsTest(unittest.TestCase):
     problem of a row names its source and its declaration."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("sky130A")
+        self.pdk = pdk_testing.load("sky130A")
 
     def _place(
         self,
@@ -288,7 +289,7 @@ class PairsTest(unittest.TestCase):
         """On gf180mcuD as well: undeclared mirrored rows are refused at
         `place_rows` without writing placed rows or drawn output, while
         declared ones place all three devices' fingers with no duplicates."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         diagram = placed_rows_testing.frame_of(
             'pair := row("M1 | M2", sd = "up")',
             'tail := row("M0 | M0", sd = "down")',

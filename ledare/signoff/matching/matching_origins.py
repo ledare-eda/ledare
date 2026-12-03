@@ -87,14 +87,15 @@ def origins(foreign: dict[str, str]) -> matching_origins_pb2.MatchingOrigins:
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Writes whose code each module that a block places is.",
+        allow_abbrev=False,
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    writing = commands.add_parser("origins")
+    writing = commands.add_parser("origins", allow_abbrev=False)
     writing.add_argument(
         "--generator", required=True, help="path of the block's generator file"
     )
     writing.add_argument("--parameters-file", required=True, help="path")
-    writing.add_argument("--pdk", required=True)
+    writing.add_argument("--pdk-manifest", required=True, help="path")
     writing.add_argument(
         "--other",
         action="append",
@@ -109,7 +110,7 @@ def main(argv: Sequence[str]) -> int:
         generator.parameters_type,
         args.parameters_file,
     )
-    schematic = generator(params, pdk_lib.load(args.pdk))
+    schematic = generator(params, pdk_lib.from_manifest(Path(args.pdk_manifest)))
     found = foreign_modules(schematic, [child_lib.other(entry) for entry in args.other])
     Path(args.origins).write_bytes(origins(found).SerializeToString(deterministic=True))
     return 0

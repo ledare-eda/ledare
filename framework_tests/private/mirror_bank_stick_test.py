@@ -55,7 +55,7 @@ from blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 MIRROR_BANK = block_lib.load("//blocks/mirror_bank:mirror_bank")
 mirror_bank = MIRROR_BANK.generator
@@ -115,7 +115,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
-    return _layout().draw(params(name), pdks.load(name))
+    return _layout().draw(params(name), pdk_testing.load(name))
 
 
 def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
@@ -158,7 +158,7 @@ class BankShieldTest(unittest.TestCase):
         # the diagram before any row is declared.
         swapped = _changed(_SHIELD_LEFT + _IBIAS, _IBIAS + _SHIELD_LEFT)
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout(swapped).draw(params("gf180mcuD"), pdks.load("gf180mcuD"))
+            _layout(swapped).draw(params("gf180mcuD"), pdk_testing.load("gf180mcuD"))
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertEqual(
             str(raised.exception),
@@ -182,7 +182,7 @@ class BankSymmetryTest(unittest.TestCase):
             "                mirror_y(within = [r3, r2]),\n",
         )
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout(middle).draw(params("gf180mcuD"), pdks.load("gf180mcuD"))
+            _layout(middle).draw(params("gf180mcuD"), pdk_testing.load("gf180mcuD"))
         self.assertEqual(raised.exception.stage, "expansion")
         self.assertEqual(
             str(raised.exception),
@@ -220,7 +220,7 @@ class BankSymmetryTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 p = params(name)
                 p.unit.w.nm = 3600
-                found = _gaps(_layout().draw(p, pdks.load(name)))
+                found = _gaps(_layout().draw(p, pdk_testing.load(name)))
                 self.assertEqual(found, found[::-1])
                 self.assertEqual(found, gaps)
 
@@ -231,7 +231,7 @@ class BankColumnsTest(unittest.TestCase):
         # outc and outd still reach their own net's column, which `finish`
         # holds, and each net's pin goes along with its column.
         swapped = _changed(_OUTC + _OUTD, _OUTD + _OUTC)
-        pdk = pdks.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         layout = _layout(swapped).draw(params(pdk.name), pdk)
         pins = {pin.net: pin.rect for pin in layout.cell.pins}
         self.assertLess(pins["outd"].x1, pins["outc"].x0)
@@ -271,7 +271,7 @@ class BankNamesTest(unittest.TestCase):
         self.assertNotEqual(relabelled, _text())
         for name in MIRROR_BANK.processes:
             with self.subTest(pdk=name):
-                layout = _layout(relabelled).draw(params(name), pdks.load(name))
+                layout = _layout(relabelled).draw(params(name), pdk_testing.load(name))
                 self.assertEqual(
                     layout.cell.fingerprint(), _drawn(name).cell.fingerprint()
                 )

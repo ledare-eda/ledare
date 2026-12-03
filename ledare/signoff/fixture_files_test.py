@@ -17,8 +17,8 @@ from unittest import mock
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import model_bins_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import fixture_files
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
 from ledare.signoff.readings import condition_part
@@ -42,7 +42,10 @@ _PROGRAMS = {
 def _binned(name: str) -> Fixture:
     """A circuit alone, of no module, by bins of its own, none."""
     return Fixture(
-        None, circuit_pb2.Package(), pdk_lib.load(name), bins=model_bins_pb2.ModelBins()
+        None,
+        circuit_pb2.Package(),
+        pdk_testing.load(name),
+        bins=model_bins_pb2.ModelBins(),
     )
 
 
@@ -53,7 +56,7 @@ def _resistor(deferred: bool) -> fixture_files.Case:
     part."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         package = circuit_pb2.Package(top="top")
         package.modules.add(name="top").netlist.devices.add(
             name="R1",

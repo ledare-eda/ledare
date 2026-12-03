@@ -28,6 +28,7 @@ from python.runfiles import runfiles
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -230,7 +231,7 @@ def _spec(pdk: pdk_lib.Pdk, files: Files | None = None) -> Spec[Any, Any]:
 
 class DataSpecTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.condition = next(iter(nominal.resolve(self.pdk)))
 
     def test_its_class_declares_the_spec_s_hooks_and_messages(self) -> None:
