@@ -2202,12 +2202,12 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         &boundary_pdk,
         &Tools {
             klayout: noop.clone(),
-            magic: noop,
+            magic: noop.clone(),
         },
         &planned,
         &Places {
             workdir: at.join("work_refused"),
-            pdk_root: at,
+            pdk_root: at.clone(),
             runfiles: Vec::new(),
         },
     )
@@ -2215,5 +2215,68 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
     assert_eq!(
         refused.mirrored.comparison_error,
         "the mirrored fill refused the layout for the axis-only run"
+    );
+
+    // 7) Output behind a directory without search permission stays fatal
+    //    (`try_exists` keeps the EACCES error instead of treating it as absent).
+    let locked = at.join("locked_out");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("out.gds"), b"").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = write_stub(
+        "unreadable.sh",
+        &format!(
+            "#!/bin/sh\nln -s '{}' filled.gds\nexit 0\n",
+            locked.join("out.gds").display()
+        ),
+    );
+    let unreadable_result = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: unreadable,
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_unreadable"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    );
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let unreadable_err =
+        unreadable_result.expect_err("unreadable output lookup must remain a fatal error");
+    assert!(
+        unreadable_err.to_string().contains("filled.gds"),
+        "unexpected error: {unreadable_err}"
+    );
+
+    // 8) Generator terminated by a signal (SIGTERM) stays fatal.
+    let signalled = write_stub("signalled.sh", "#!/bin/sh\nkill -TERM $$\n");
+    let sig_err = count_mirrored(
+        &drawn_bytes,
+        &filled_bytes,
+        "drawn.gds",
+        "filled.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: signalled,
+            magic: noop,
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work_signalled"),
+            pdk_root: at,
+            runfiles: Vec::new(),
+        },
+    )
+    .expect_err("signalled generator must remain a fatal error");
+    assert!(
+        sig_err.to_string().contains("failed; see "),
+        "unexpected error: {sig_err}"
     );
 }

@@ -1151,11 +1151,13 @@ states itself,** as it states its images:
   cannot put fill on metal. Separately from whether the drawing is symmetric,
   the fill action also refuses a layout where it can't be sure how a measured
   well or thick-oxide boundary continues across the middle row, naming the layer
-  and shape (for example, two mirrored rectangles meeting at the middle row or a
-  non-rectangular shape crossing it, whereas a single rectangle across the row
-  fills even unevenly; the refusal about the axis is separate and unchanged —
-  see [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by
-  side, is refused.
+  and shape (for example, two mirrored rectangles meeting at a 70 µm middle row
+  or an L-shape spanning 60 to 90 µm across a 70 µm middle row are refused,
+  whereas a single rectangle across the row — even unevenly — or an L-shape
+  spanning 70.002 to 90 µm across a 70.0025 µm middle row, starting 0.5 nm below
+  the row, fills; the refusal about the axis is separate and unchanged — see
+  [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
+  is refused.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
   `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`

@@ -71,6 +71,24 @@ pub enum Failure {
     Raised(Raised),
 }
 
+/// Why a tool's run failed, keeping the process's exit code (`None` when
+/// terminated by a signal) so callers that distinguish a non-zero exit code
+/// from external interruption can tell them apart without changing [`Failure`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunFailure {
+    Tool { error: ToolError, code: Option<i32> },
+    Raised(Raised),
+}
+
+impl From<RunFailure> for Failure {
+    fn from(failure: RunFailure) -> Failure {
+        match failure {
+            RunFailure::Tool { error, .. } => Failure::Tool(error),
+            RunFailure::Raised(raised) => Failure::Raised(raised),
+        }
+    }
+}
+
 /// A program's runfiles as a Python program's are: found as rules_python's
 /// script launcher finds them (`launcher_root`) and read as its runfiles
 /// library reads them (`runfiles.Create`), of the manifest that
@@ -347,23 +365,23 @@ fn run(
     workdir: &Path,
     log: &str,
     failed: &str,
-) -> Result<String, Failure> {
+) -> Result<String, RunFailure> {
     let logged = workdir.join(log);
     let output = command
         .current_dir(workdir)
         .envs(environment.iter().map(|(name, value)| (name, value)))
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| Failure::Raised(os_raised(&error, program)))?;
-    let stdout = decoded(&output.stdout).map_err(Failure::Raised)?;
-    let stderr = decoded(&output.stderr).map_err(Failure::Raised)?;
+        .map_err(|error| RunFailure::Raised(os_raised(&error, program)))?;
+    let stdout = decoded(&output.stdout).map_err(RunFailure::Raised)?;
+    let stderr = decoded(&output.stderr).map_err(RunFailure::Raised)?;
     std::fs::write(&logged, format!("{stdout}{stderr}"))
-        .map_err(|error| Failure::Raised(os_raised(&error, &logged)))?;
+        .map_err(|error| RunFailure::Raised(os_raised(&error, &logged)))?;
     if !output.status.success() {
-        return Err(Failure::Tool(ToolError(format!(
-            "{failed}; see {}",
-            fs_str(logged.as_os_str())
-        ))));
+        return Err(RunFailure::Tool {
+            error: ToolError(format!("{failed}; see {}", fs_str(logged.as_os_str()))),
+            code: output.status.code(),
+        });
     }
     Ok(stdout)
 }
@@ -375,25 +393,21 @@ pub fn fs_str(path: &OsStr) -> String {
 
 /// `workdir` made, with the directories above it, as `mkdir(parents=True,
 /// exist_ok=True)` makes it; what Python raised where it can't be.
-fn made(workdir: &Path) -> Result<(), Failure> {
-    std::fs::create_dir_all(workdir).map_err(|error| Failure::Raised(os_raised(&error, workdir)))
+fn made(workdir: &Path) -> Result<(), Raised> {
+    std::fs::create_dir_all(workdir).map_err(|error| os_raised(&error, workdir))
 }
 
-/// Runs a KLayout script, `script`, by `klayout`, strmrun, in `workdir`,
-/// with `variables` as its globals, in their names' order (`-v
-/// name=value`), in the tools' environment of the runfiles' variables,
-/// `runfiles`, and the PDK's root, `pdk_root`, which fails unless KLayout
-/// exits successfully; KLayout writes its output to `klayout.log` there
-/// (eda.py's `run_klayout`).
-pub fn run_klayout(
+/// Like [`run_klayout`], returning [`RunFailure`] so callers can distinguish
+/// a non-zero exit code (`Some(code)`) from termination by a signal (`None`).
+pub fn run_klayout_exit(
     klayout: &Path,
     runfiles: &[(OsString, OsString)],
     pdk_root: &Path,
     script: &Path,
     variables: &BTreeMap<String, OsString>,
     workdir: &Path,
-) -> Result<(), Failure> {
-    made(workdir)?;
+) -> Result<(), RunFailure> {
+    made(workdir).map_err(RunFailure::Raised)?;
     let mut command = Command::new(klayout);
     command.arg(script);
     for (name, value) in variables {
@@ -413,6 +427,42 @@ pub fn run_klayout(
     .map(|_| ())
 }
 
+/// Runs a KLayout script, `script`, by `klayout`, strmrun, in `workdir`,
+/// with `variables` as its globals, in their names' order (`-v
+/// name=value`), in the tools' environment of the runfiles' variables,
+/// `runfiles`, and the PDK's root, `pdk_root`, which fails unless KLayout
+/// exits successfully; KLayout writes its output to `klayout.log` there
+/// (eda.py's `run_klayout`).
+pub fn run_klayout(
+    klayout: &Path,
+    runfiles: &[(OsString, OsString)],
+    pdk_root: &Path,
+    script: &Path,
+    variables: &BTreeMap<String, OsString>,
+    workdir: &Path,
+) -> Result<(), Failure> {
+    run_klayout_exit(klayout, runfiles, pdk_root, script, variables, workdir).map_err(Failure::from)
+}
+
+/// Like [`run_magic_with_tech`], returning [`RunFailure`] so callers can
+/// distinguish a non-zero exit code (`Some(code)`) from termination by a
+/// signal (`None`).
+pub fn run_magic_with_tech_exit(
+    magic: &Path,
+    runfiles: &[(OsString, OsString)],
+    pdk_root: &Path,
+    tech: &Path,
+    script: &[u8],
+    workdir: &Path,
+) -> Result<Vec<String>, RunFailure> {
+    let start = [
+        OsString::from("-norcfile"),
+        OsString::from("-T"),
+        pathlib(pdk_root.join(tech).as_os_str()).into_os_string(),
+    ];
+    magic_script(magic, runfiles, pdk_root, &start, script, workdir)
+}
+
 /// Runs a Tcl script, `script`, in batch Magic, in `workdir`, with the
 /// PDK's tech file `tech`, relative to its root, `pdk_root`, alone, without
 /// an rc file, as the PDK's own scripts run Magic, in the tools'
@@ -429,12 +479,8 @@ pub fn run_magic_with_tech(
     script: &[u8],
     workdir: &Path,
 ) -> Result<Vec<String>, Failure> {
-    let start = [
-        OsString::from("-norcfile"),
-        OsString::from("-T"),
-        pathlib(pdk_root.join(tech).as_os_str()).into_os_string(),
-    ];
-    magic_script(magic, runfiles, pdk_root, &start, script, workdir)
+    run_magic_with_tech_exit(magic, runfiles, pdk_root, tech, script, workdir)
+        .map_err(Failure::from)
 }
 
 /// Runs a Tcl script, `script`, in batch Magic, in `workdir`, with the
@@ -457,7 +503,7 @@ pub fn run_magic(
         OsString::from("-rcfile"),
         pathlib(pdk_root.join(rc).as_os_str()).into_os_string(),
     ];
-    magic_script(magic, runfiles, pdk_root, &start, script, workdir)
+    magic_script(magic, runfiles, pdk_root, &start, script, workdir).map_err(Failure::from)
 }
 
 /// Runs `script` in batch Magic, in `workdir`, started with `start`, its
@@ -470,11 +516,11 @@ fn magic_script(
     start: &[OsString],
     script: &[u8],
     workdir: &Path,
-) -> Result<Vec<String>, Failure> {
-    made(workdir)?;
+) -> Result<Vec<String>, RunFailure> {
+    made(workdir).map_err(RunFailure::Raised)?;
     let source = workdir.join("script.tcl");
     if std::str::from_utf8(script).is_err() {
-        return Err(Failure::Raised(Raised {
+        return Err(RunFailure::Raised(Raised {
             class: "ValueError",
             words: format!(
                 "Magic's Tcl script isn't UTF-8: {:?}",
@@ -483,7 +529,7 @@ fn magic_script(
         }));
     }
     std::fs::write(&source, [script, b"\nquit -noprompt\n"].concat())
-        .map_err(|error| Failure::Raised(os_raised(&error, &source)))?;
+        .map_err(|error| RunFailure::Raised(os_raised(&error, &source)))?;
     let mut command = Command::new(magic);
     command
         .args(["-dnull", "-noconsole"])
@@ -616,7 +662,7 @@ pub fn lvs(
     schematic: (&Path, &str),
     workdir: &Path,
 ) -> Result<Lvs, Failure> {
-    made(workdir)?;
+    made(workdir).map_err(Failure::Raised)?;
     let report = workdir.join("lvs.report");
     let mut command = Command::new(netgen);
     // As Python gave it, `f"{file} {cell}"`, the path's bytes as they are.
@@ -637,7 +683,8 @@ pub fn lvs(
         workdir,
         "netgen.log",
         "netgen failed",
-    )?;
+    )
+    .map_err(Failure::from)?;
     if !report.exists() {
         return Err(Failure::Tool(ToolError(format!(
             "netgen failed; see {}",

@@ -217,15 +217,21 @@ impl From<RunError> for Failure {
 }
 
 /// A generator's failure, `failure`, of the run that `words` names: a
-/// tool that started and exited unsuccessfully (`eda::Failure::Tool`) is
-/// tagged with its deterministic `DegradedReason`; a tool that could not be
-/// found/started or a scratch I/O failure (`eda::Failure::Raised`) stays fatal.
-fn tool_run_error(failure: eda::Failure, reason: DegradedReason, words: &str) -> RunError {
+/// tool that started and exited with a non-zero exit code (`code.is_some()`)
+/// is tagged with its deterministic `DegradedReason`; a tool ended by a signal
+/// (`code.is_none()`), a tool that could not be found/started, or a scratch,
+/// log I/O, or UTF-8 failure (`eda::RunFailure::Raised`) stays fatal.
+fn tool_run_error(failure: eda::RunFailure, reason: DegradedReason, words: &str) -> RunError {
     match failure {
-        eda::Failure::Tool(error) => {
-            RunError::Generator(reason, failed(format!("{words} failed: {error}")))
+        eda::RunFailure::Tool { error, code } => {
+            let detail = failed(format!("{words} failed: {error}"));
+            if code.is_some() {
+                RunError::Generator(reason, detail)
+            } else {
+                RunError::Fatal(Failure::Fill(detail))
+            }
         }
-        eda::Failure::Raised(raised) => RunError::Fatal(Failure::Raised(raised)),
+        eda::RunFailure::Raised(raised) => RunError::Fatal(Failure::Raised(raised)),
     }
 }
 
@@ -1891,7 +1897,7 @@ impl Run<'_> {
             variables.insert("output".to_string(), result.clone().into_os_string());
             variables.insert("threads".to_string(), OsString::from("1"));
             let script = eda::pathlib(self.places.pdk_root.join(&klayout.script).as_os_str());
-            eda::run_klayout(
+            eda::run_klayout_exit(
                 &self.tools.klayout,
                 &self.places.runfiles,
                 &self.places.pdk_root,
@@ -1918,7 +1924,7 @@ impl Run<'_> {
                 b"\n",
             ]
             .concat();
-            eda::run_magic_with_tech(
+            eda::run_magic_with_tech_exit(
                 &self.tools.magic,
                 &self.places.runfiles,
                 &self.places.pdk_root,
@@ -1940,7 +1946,10 @@ impl Run<'_> {
         } else {
             DegradedReason::MagicInvalidOutput
         };
-        if !result.exists() {
+        if !result
+            .try_exists()
+            .map_err(|error| failed(format!("{}: {error}", result.display())))?
+        {
             return Err(RunError::Generator(
                 wrote_nothing,
                 failed(format!("{words} wrote nothing; see {}", workdir.display())),

@@ -346,6 +346,20 @@ pub enum CountTools {
     /// An executable stub that prints a diagnostic to stderr and exits 1 (must
     /// degrade cleanly with a deterministic `comparison_error`).
     ExitingFail,
+    /// An executable stub that exits 0 without writing `filled.gds` (must
+    /// degrade cleanly with the "wrote no output GDS" sentence).
+    AbsentOutput,
+    /// An executable stub that points `filled.gds` into a directory without
+    /// search permission and exits 0 (lookup via `try_exists` fails with
+    /// `EACCES` and must remain a fatal error).
+    UnreadableOutput,
+    /// An executable stub that terminates itself with `SIGTERM` (must remain
+    /// a fatal error so interrupted comparisons cannot be cached as degraded).
+    Signalled,
+    /// An executable stub that leaves an unremovable subdirectory inside its
+    /// workdir, prints a diagnostic, and exits 1 (must still exit 0 with the
+    /// degraded record while reporting the workdir cleanup error on stderr).
+    ExitingFailUnremovable,
 }
 
 /// Output of `fill_mirrored_program` when it exits 0: decoded message, raw
@@ -416,24 +430,64 @@ pub fn filled_and_counted(
         &std::fs::read(at.join("removed.binpb")).expect("what the fill removed"),
     )
     .expect("what the fill removed decodes");
+    use std::os::unix::fs::PermissionsExt;
+    let write_stub = |name: &str, body: &str| -> PathBuf {
+        let stub = at.join(name);
+        std::fs::write(&stub, body).expect("write stub tool");
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod stub tool");
+        stub
+    };
+    let mut locked_dir: Option<PathBuf> = None;
+    let mut custom_tmpdir: Option<PathBuf> = None;
     let (klayout, magic) = match count_tools {
         CountTools::Real => (runfile("KLAYOUT"), runfile("MAGIC")),
         CountTools::Missing => (at.join("no-such-klayout"), at.join("no-such-magic")),
         CountTools::ExitingFail => {
-            use std::os::unix::fs::PermissionsExt;
-            let stub = at.join("fail_tool.sh");
-            std::fs::write(
-                &stub,
+            let stub = write_stub(
+                "fail_tool.sh",
                 "#!/bin/sh\necho 'injected generator failure' >&2\nexit 1\n",
-            )
-            .expect("write stub tool");
-            std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755))
-                .expect("chmod stub tool");
+            );
+            (stub.clone(), stub)
+        }
+        CountTools::AbsentOutput => {
+            let stub = write_stub("absent_tool.sh", "#!/bin/sh\nexit 0\n");
+            (stub.clone(), stub)
+        }
+        CountTools::UnreadableOutput => {
+            let locked = at.join("locked");
+            std::fs::create_dir_all(&locked).expect("make locked dir");
+            std::fs::write(locked.join("out.gds"), b"").expect("write target");
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+                .expect("lock dir");
+            let target = locked.join("out.gds");
+            let stub = write_stub(
+                "unreadable_tool.sh",
+                &format!(
+                    "#!/bin/sh\nln -s '{}' filled.gds\nexit 0\n",
+                    target.display()
+                ),
+            );
+            locked_dir = Some(locked);
+            (stub.clone(), stub)
+        }
+        CountTools::Signalled => {
+            let stub = write_stub("signalled_tool.sh", "#!/bin/sh\nkill -TERM $$\n");
+            (stub.clone(), stub)
+        }
+        CountTools::ExitingFailUnremovable => {
+            let scratch_tmp = at.join("tmp");
+            std::fs::create_dir_all(&scratch_tmp).expect("make scratch tmpdir");
+            custom_tmpdir = Some(scratch_tmp);
+            let stub = write_stub(
+                "unremovable_tool.sh",
+                "#!/bin/sh\nmkdir -p stuck\ntouch stuck/file\nchmod 000 stuck\necho 'injected generator failure' >&2\nexit 1\n",
+            );
             (stub.clone(), stub)
         }
     };
-    let count_done = Command::new(runfile("FILL_MIRRORED_PROGRAM"))
-        .arg(format!("--drawn={}", at.join("drawn.gds").display()))
+    let mut cmd = Command::new(runfile("FILL_MIRRORED_PROGRAM"));
+    cmd.arg(format!("--drawn={}", at.join("drawn.gds").display()))
         .arg(format!("--filled={}", at.join("out.gds").display()))
         .arg(format!("--cells={}", at.join("cells.binpb").display()))
         .arg(format!("--circuit={}", at.join("circuit.binpb").display()))
@@ -443,9 +497,27 @@ pub fn filled_and_counted(
         .arg(format!(
             "--mirrored={}",
             at.join("mirrored.binpb").display()
-        ))
-        .output()
-        .expect("the mirrored-fill count program runs");
+        ));
+    if let Some(dir) = &custom_tmpdir {
+        cmd.env("TMPDIR", dir);
+    }
+    let count_done = cmd.output().expect("the mirrored-fill count program runs");
+    if let Some(locked) = locked_dir {
+        let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700));
+    }
+    if let Some(dir) = custom_tmpdir {
+        // Restore permissions recursively so TEST_TMPDIR cleanup succeeds.
+        let mut stack = vec![dir];
+        while let Some(d) = stack.pop() {
+            let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+            for entry in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    stack.push(p);
+                }
+            }
+        }
+    }
     let stderr = String::from_utf8_lossy(&count_done.stderr).into_owned();
     let mirrored = if count_done.status.success() {
         let raw = std::fs::read(at.join("mirrored.binpb")).expect("mirrored fill counts");

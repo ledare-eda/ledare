@@ -7188,21 +7188,23 @@ it isn't.** A separate counting action (`LedareFillMirrored`,
 for fill mirrored across the drawn box's middle row ...") compares the top
 cell's own fill polygons (excluding placed children's fill) against mirroring
 across the axis alone, leaving `LedareFill` and the filled GDS untouched. When
-the comparison's generator starts and fails (non-zero exit, missing output, or
-invalid output) or the axis-only mirrored fill refuses the layout,
-`LedareFillMirrored` still exits 0 and records the top cell's actual counts
-beside a fixed, deterministic `comparison_error` sentence (printing tool logs to
-stderr before cleanup, with no paths, timestamps, PIDs or log text in the
-record), so neither `LedareSignoff` nor `<block>_<pdk>_drc` (which reads
-`SignoffReport` in its runfiles) is blocked by a comparison failure; setup,
-missing-tool, input, tech-file and I/O faults stay fatal and can still block a
-flagged layout's DRC test through its report (as each would also break the real
-fill or the build). The sign-off report action copies the counts (and any
-`comparison_error`) into `SignoffReport.mirrored_fill` only when `across_middle`
-is true (so unflagged layouts' sign-off reports keep identical bytes), and
-`fill_mirrored_line` (ledare/signoff/table/fill.rs, `Family::FILL_MIRRORED`, key
-`"fill_mirrored"`) formats the top cell's own totals and every fill layer where
-either run placed squares — for example
+the comparison's generator starts and exits with a non-zero exit code (not
+killed by a signal), genuinely writes no output GDS (`try_exists` returning
+`Ok(false)`), or writes an invalid fill GDS, or the axis-only mirrored fill
+refuses the layout, `LedareFillMirrored` still exits 0 and records the top
+cell's actual counts beside a fixed, deterministic `comparison_error` sentence
+(printing tool logs and any workdir cleanup error to stderr, with no paths,
+timestamps, PIDs or log text in the record), so neither `LedareSignoff` nor
+`<block>_<pdk>_drc` (which reads `SignoffReport` in its runfiles) is blocked by
+a comparison failure; setup, missing-tool, signalled-tool, unreadable-output,
+input, tech-file and I/O faults stay fatal and can still block a flagged
+layout's DRC test through its report (while leaving the filled GDS untouched).
+The sign-off report action copies the counts (and any `comparison_error`) into
+`SignoffReport.mirrored_fill` only when `across_middle` is true (so unflagged
+layouts' sign-off reports keep identical bytes), and `fill_mirrored_line`
+(ledare/signoff/table/fill.rs, `Family::FILL_MIRRORED`, key `"fill_mirrored"`)
+formats the top cell's own totals and every fill layer where either run placed
+squares — for example
 `"72 squares of the top cell's own fill mirrored across the middle, against 78 across the axis alone: 44 on m4 (against 46) and 28 on m5 (against 32)"`,
 `"0 squares of the top cell's own fill mirrored across the middle, against 0 across the axis alone"`
 when both runs place none, or

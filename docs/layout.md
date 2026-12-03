@@ -1812,20 +1812,26 @@ overlapping rectangles past it, or stop requesting fill mirrored across the
 middle when the layout isn't top-to-bottom symmetric). That refusal does not
 depend on whether the drawing is symmetric, and is separate from the unchanged
 refusal about the axis: for example, a single rectangle across the middle row
-fills (even unevenly), whereas two mirrored rectangles meeting at the middle row
-or a non-rectangular shape crossing it are refused. When the top cell's fill is
+fills (even unevenly), whereas two mirrored rectangles meeting at a 70 µm middle
+row are refused; likewise, an L-shape spanning 60 to 90 µm across a 70 µm middle
+row is refused, whereas an L-shape spanning 70.002 to 90 µm across a 70.0025 µm
+middle row (starting 0.5 nm below the row) fills. When the top cell's fill is
 mirrored across the middle, a separate counting action
 (`<block>_<pdk>_fill_mirrored.binpb`, the `fill_mirrored` output group of
 `<block>_<pdk>_layout`, consumed only by sign-off) counts the top cell's own
 fill polygons (excluding placed children's fill) against mirroring across the
-axis alone, by fill layer; if the axis-only comparison generator fails, the
-counting action still succeeds and records a fixed reason beside the top cell's
-actual count so it never blocks the filled GDS or downstream checks (such as
-DRC). The sign-off table lists the result as an ungraded `Note` line "Fill
-mirrored across the middle" (left out of the Rules pass tally; a layout whose
-top cell's fill isn't mirrored across the middle, including a parent whose only
-flagged cell is a placed child, has no such line). The render
-(`<block>_<pdk>_render`) hides the marks.
+axis alone, by fill layer; if the axis-only comparison's generator reports
+failure (exiting with a non-zero code, writing no output, or writing an invalid
+fill GDS) or the axis-only mirrored fill refuses the layout, the counting action
+still succeeds and records a fixed reason beside the top cell's actual count so
+a comparison failure cannot block the filled GDS or downstream checks (such as
+DRC), while fatal faults of the counting action (such as a missing or signalled
+tool, corrupt input, or I/O error) leave the filled GDS untouched but still fail
+the sign-off report that the DRC test reads. The sign-off table lists the result
+as an ungraded `Note` line "Fill mirrored across the middle" (left out of the
+Rules pass tally; a layout whose top cell's fill isn't mirrored across the
+middle, including a parent whose only flagged cell is a placed child, has no
+such line). The render (`<block>_<pdk>_render`) hides the marks.
 
 A parent fills its blocks first, as each fills itself, and then its own area
 around them. It routes over a block on any of `m1` to `m5`, the metals that

@@ -1243,29 +1243,32 @@ fn a_boundary_wound_both_ways_cancels_no_other_shapes_metal() {
 
 #[test]
 fn counting_failure_does_not_block_the_filled_gds() {
-    // 1) A comparison generator that starts and exits non-zero degrades
-    //    cleanly: `fill_program` still writes the valid filled GDS, and
-    //    `fill_mirrored_program` exits 0, dumps tool diagnostics to stderr
-    //    before cleanup, and writes a byte-for-byte deterministic
-    //    `FillMirrored` record carrying the top cell's actual counts beside a
-    //    fixed `comparison_error` sentence (no paths, timestamps, or PIDs).
-    // 2) A missing generator binary stays a fatal error in
-    //    `fill_mirrored_program` (setup/missing-tool faults are not
-    //    downgraded), while `fill_program` still writes the valid filled GDS.
-    // 3) For an unflagged layout, `fill_mirrored_program` does not invoke any
-    //    generator and writes an empty record cleanly even when tools are
-    //    missing.
+    // 1) Exiting-1 comparison generator: degrades cleanly and deterministically
+    //    (printing tool diagnostics to stderr before cleanup).
+    // 2) Exiting-0 generator writing no output GDS: degrades cleanly.
+    // 3) Output behind an unsearchable directory (`try_exists` EACCES): fatal.
+    // 4) Generator ended by a signal (SIGTERM): fatal.
+    // 5) Missing generator binary: fatal.
+    // 6) Workdir removal error after a degraded run: reported on stderr
+    //    without changing exit status 0.
+    // 7) Unflagged layout: runs no generator even when tools are missing.
+    // In every case `fill_program` still writes the valid filled GDS.
     let pdk = descriptor();
-    let expected_reason = if pdk
+    let is_klayout = pdk
         .verification
         .fill
         .generator
         .as_ref()
-        .is_some_and(|g| matches!(g, pdk_rust_proto::ledare::fill::Generator::Klayout(_)))
-    {
+        .is_some_and(|g| matches!(g, pdk_rust_proto::ledare::fill::Generator::Klayout(_)));
+    let expected_reason = if is_klayout {
         "KLayout exited unsuccessfully"
     } else {
         "Magic exited unsuccessfully"
+    };
+    let expected_absent_reason = if is_klayout {
+        "KLayout wrote no output GDS"
+    } else {
+        "Magic wrote no output GDS"
     };
     let mut flagged = BTreeMap::new();
     flagged.insert(
@@ -1312,7 +1315,61 @@ fn counting_failure_does_not_block_the_filled_gds() {
         "degraded FillMirrored bytes must be deterministic across repeated runs"
     );
 
-    // 2) Missing generator binary: stays fatal in `fill_mirrored_program`
+    // 2) Generator exiting 0 without writing output GDS: degrades cleanly.
+    let (_, _, mirrored_absent) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::AbsentOutput,
+    )
+    .expect("fill_program still writes the GDS when comparison writes nothing");
+    let absent = mirrored_absent.expect("genuinely absent output degrades cleanly");
+    assert!(absent.record.across_middle);
+    assert_eq!(absent.record.comparison_error, expected_absent_reason);
+    assert_eq!(
+        absent
+            .record
+            .layers
+            .iter()
+            .map(|l| l.across_middle)
+            .sum::<u64>(),
+        found.len() as u64
+    );
+
+    // 3) Output behind a directory without search permission: `try_exists`
+    //    returns an error and stays fatal (not downgraded as absent output).
+    let (library_unreadable, _, mirrored_unreadable) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::UnreadableOutput,
+    )
+    .expect("fill_program still writes the GDS");
+    assert!(!squares(&pdk, &polygons(holder(&library_unreadable, "blk"))).is_empty());
+    let unreadable_err =
+        mirrored_unreadable.expect_err("unreadable output lookup must remain a fatal error");
+    assert!(
+        unreadable_err.contains("filled.gds"),
+        "expected filled.gds lookup error, got: {unreadable_err:?}"
+    );
+
+    // 4) Generator terminated by a signal (SIGTERM): stays fatal so externally
+    //    interrupted comparisons cannot be cached as degraded.
+    let (library_sig, _, mirrored_sig) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::Signalled,
+    )
+    .expect("fill_program still writes the GDS");
+    assert!(!squares(&pdk, &polygons(holder(&library_sig, "blk"))).is_empty());
+    let sig_err = mirrored_sig.expect_err("signalled generator must remain a fatal error");
+    assert!(
+        sig_err.contains("failed; see "),
+        "expected tool failure diagnostic on signal, got: {sig_err:?}"
+    );
+
+    // 5) Missing generator binary: stays fatal in `fill_mirrored_program`
     //    (not downgraded), while `fill_program` still writes the GDS.
     let (library_missing, _, mirrored_missing) = filled_and_counted(
         &[block(&pdk, "blk", BOX)],
@@ -1329,7 +1386,24 @@ fn counting_failure_does_not_block_the_filled_gds() {
         "expected missing tool diagnostic, got: {missing_err:?}"
     );
 
-    // 3) Unflagged layout: counting action runs no generator even when tools
+    // 6) Cleanup failure after a degraded run is reported on stderr without
+    //    changing the 0 exit status or the deterministic record.
+    let (_, _, mirrored_cleanup) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFailUnremovable,
+    )
+    .expect("fill_program still writes the GDS");
+    let cleanup = mirrored_cleanup.expect("cleanup failure must not change degraded exit status");
+    assert_eq!(cleanup.raw, first.raw);
+    assert!(
+        cleanup.stderr.contains("failed to remove "),
+        "expected cleanup failure diagnostic on stderr, got: {:?}",
+        cleanup.stderr
+    );
+
+    // 7) Unflagged layout: counting action runs no generator even when tools
     //    are missing.
     let mut unflagged = BTreeMap::new();
     unflagged.insert(

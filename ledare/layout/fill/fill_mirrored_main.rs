@@ -220,8 +220,11 @@ fn run() -> Result<(), Stop> {
         }
         Err(Failure::Raised(raised)) => Err(Stop::Raised(raised)),
     };
-    if !kept {
-        let _ = std::fs::remove_dir_all(&workdir);
+    if !kept && let Err(error) = std::fs::remove_dir_all(&workdir) {
+        eprintln!(
+            "fill_mirrored_program: failed to remove {}: {error}",
+            workdir.display()
+        );
     }
     outcome
 }
