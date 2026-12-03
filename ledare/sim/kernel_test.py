@@ -160,8 +160,8 @@ class KernelTest(unittest.TestCase):
         )
 
     def test_a_kernel_that_a_signal_stops_raises_os_error(self) -> None:
-        """A kernel that a signal stops, as one of a sweep that is
-        interrupted, says nothing of the session: `execute` raises OSError,
+        """A kernel that a signal stops, as one of a test or a script that
+        is interrupted, says nothing of the session: `execute` raises OSError,
         which session_cache doesn't keep, not SimulationError."""
         stopped = self.directory / "stopped"
         stopped.write_text("#!/bin/sh\nkill -TERM $$\n")

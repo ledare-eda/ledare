@@ -208,8 +208,14 @@ def _evict(directory: Path) -> None:
             break
         try:
             away = Path(tempfile.mkdtemp(dir=directory, suffix=".evicted"))
+        except OSError:
+            continue
+        try:
             os.replace(path, away / path.name)
         except OSError:
+            # Another thread or process took it first, or it can't be
+            # moved: the directory made for it, empty, goes too.
+            shutil.rmtree(away, ignore_errors=True)
             continue
         shutil.rmtree(away, ignore_errors=True)
         total -= size

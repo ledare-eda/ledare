@@ -22,7 +22,8 @@ https://github.com/bazelbuild/bazel/issues/33084.
 
 The workaround: an action per results' directory, `LedareRemoveStaleResults`,
 runs `remove_stale` (lib.rs), which removes each entry of the directory that
-is no current request's session's directory. It reads the requests, not the results, so it waits
+is no current request's session's directory, but a kernel's own (below).
+It reads the requests, not the results, so it waits
 for no solver action and runs where one fails, and it adds no input to any
 solver action, so no solver action's key changes and no simulation of an
 unchanged request runs again. It is an action of the pool's stage's
@@ -47,15 +48,24 @@ What it doesn't do:
   before and after.
 - It leaves the directories of stages that a pool no longer has: the
   solver target's in the configuration of a round that no pool has.
-- It removes the directory that a kernel writes beside a session's before
-  it renames it in (ledare/sim/solver, `Session`), as an entry of no current
-  request. A solver action's paths are mapped (`--experimental_output_paths`
-  in .bazelrc), which Bazel runs only in a sandbox or remotely, so that
-  directory is written in the sandbox and never reaches these directories.
-  A build that runs solver actions without one (path mapping off and a local
-  strategy) leaves it where a kernel is stopped before its rename, which
-  this removes, and this can remove one that a running kernel writes, which
-  fails that action as the machine's (the kernel exits 4).
+- It never removes the directory that a kernel writes a session in beside
+  the session's before it renames it in (ledare/sim/solver, `Session`), an
+  entry named `.<pid>-<n>.writing` (lib.rs, `is_staging`, which
+  `kernel_staging_test` holds to the kernel's binary), and says that it
+  left it. In this repository a solver action's paths are mapped
+  (`--experimental_output_paths` in .bazelrc), which Bazel runs only in a
+  sandbox or remotely, so that directory is written in the sandbox and
+  never reaches these directories. Where path mapping is off and a local
+  strategy runs solver actions, as the project template allows, a running
+  kernel writes it in the very directory that this reads, and the two may
+  run at once, which is why this spares it; and one that a kernel which was
+  killed left stays in the results' directory until the output tree is
+  cleaned (`bazel clean`). No reader takes it for a session: the readers
+  open a session's directory by its request's digest, which such a name
+  never is, and list no results' directory (each through ledare/spec/runner's
+  `Results` and `SessionFiles`), and the pool gate reads the stage's results from Bazel's
+  record of their declared outputs, which holds no such entry, and refuses
+  any entry there that is no session of a current request.
 - It runs on this machine, outside the sandbox, in an execution group of
   this machine's platform, so a build whose strategies allow neither
   (`--spawn_strategy=sandboxed`, or remote alone) fails to run it;

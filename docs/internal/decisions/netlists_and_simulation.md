@@ -1062,20 +1062,25 @@ directories are given: `SessionFiles::open`, `SessionFiles::read` and
 such directories and ends in a map, up to each program's `main`, which says why
 it holds: the action's inputs, which no build changes while it runs (or a test's
 own directories). `SessionFiles::copying` is safe: it reads the protobuf whole
-and each plot of a private copy of its file, made as the plot is reached, which
-no other process can name, so that it refuses what `read` refuses, in the same
-order and words. A Python function can't be `unsafe`, so the bindings that take
-a session's or a pool's directories (`_decode`, `_runner`) are private to the
-framework: `_decode` reads of copies but where decode.py says that the directory
-is one that the framework made and keeps (its `_Owned`), and the function that
-the framework offers its callers, decode.py's `simulation_result`, says so of an
-`_Owned` directory alone. Their oracle is the tests' own reader,
-ledare/sim/raw_testing.py, which unpacks each value from its offset and assigns
-a complex value's parts as the file holds them: `raw_plot_test` holds `raw_plot`
-to it bit for bit on ngspice's own plots; solver/kernel_test.py holds each Arrow
-file that the kernel writes to the raw plot that its stand-in for ngspice wrote,
-bit for bit, signed zeros, infinities and NaNs with payloads among them, of real
-and complex plots, and of a plot that repeats a name in capitals; and
+into memory, as `read` does, through a loader of both that maps nothing and so
+needs no promise, and each plot of a private copy of its file, made as the plot
+is reached, as `waveforms_dump` makes one: a file of mode 0600 in a directory of
+mode 0700, the file unlinked and the directory removed before the plot is copied
+into it, and refused, with words that say so, where either removal fails, so
+that no other process can name what it maps; so it refuses what `read` refuses,
+in the same order and words. A Python function can't be `unsafe`, so the
+bindings that take a session's or a pool's directories (`_decode`, `_runner`)
+are private to the framework: `_decode` reads of copies but where decode.py says
+that the directory is one that the framework made and keeps (its `_Owned`), and
+the function that the framework offers its callers, decode.py's
+`simulation_result`, says so of an `_Owned` directory alone. Their oracle is the
+tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from its
+offset and assigns a complex value's parts as the file holds them:
+`raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots;
+solver/kernel_test.py holds each Arrow file that the kernel writes to the raw
+plot that its stand-in for ngspice wrote, bit for bit, signed zeros, infinities
+and NaNs with payloads among them, of real and complex plots, and of a plot that
+repeats a name in capitals; and
 `//ledare/spec/measurements/framework:decode_test` holds the decoded
 `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
 Noise, of ngspice's own plots replayed through the kernel
@@ -1323,9 +1328,12 @@ mapped, which Bazel runs only in a sandbox or remotely, so that it is the
 sandbox's, which Bazel discards, and an action that fails leaves none of its
 outputs, their parent as Bazel made it, empty (seen of a scratch rule that runs
 the kernel so, of a plot that passes and one that fails); where a kernel runs
-without one, it is an entry that no template declares, so that no build reports
-it, which the removal of stale results removes ("Stale results are removed
-..."). Under Bazel the single rename makes the session's directory whole in the
+without one (path mapping off and a local strategy, as the project template
+allows), it is an entry that no template declares, so that no build reports it,
+which the removal of stale results never removes, as a running kernel may be
+writing it: one that a killed kernel left stays until the output tree is
+cleaned, and no reader takes it for a session ("Stale results are removed ...").
+Under Bazel the single rename makes the session's directory whole in the
 sandbox; Bazel then moves the declared files out of it one by one, of a kernel
 stopped just after its rename too, so that a failure of that export can leave
 part of a session in the output tree, which the next attempt, in a fresh or
@@ -1451,13 +1459,13 @@ one schema to keep in step; prost's code is generated from session.proto, as the
 Python's was, so it is the schema's own codec, and rules_rust_prost pins prost,
 so that its upgrade is as rare as the protobuf wheel's was, and would rerun the
 merging too); the Python kernel kept for in-process callers (two implementations
-of one byte format, whose drift would make a sweep's results differ from the
-pool's); the kernel exec'ing ngspice, so that a deadline kills the process that
-the caller started (the kernel works after ngspice ends); a `genquery` of the
-kernel's `deps()` as the pin (it doesn't follow toolchains, and it holds rules
-that never reach the key); any line that begins with "error" as ngspice's error
-(a valid transient of a node "error" failed, by the initial solution's line of
-it).
+of one byte format, whose drift would make what a block's bench test or script
+simulates in process differ from the pool's); the kernel exec'ing ngspice, so
+that a deadline kills the process that the caller started (the kernel works
+after ngspice ends); a `genquery` of the kernel's `deps()` as the pin (it
+doesn't follow toolchains, and it holds rules that never reach the key); any
+line that begins with "error" as ngspice's error (a valid transient of a node
+"error" failed, by the initial solution's line of it).
 
 **A solver session is keyed by its request: every pool's stage's sessions are
 solved by one target, //ledare/sim/sessions:solve, in a configuration that a
@@ -1900,11 +1908,24 @@ it: a file or a symlink, as a result of the format before a session's result was
 a directory (proposals/arrow_waveforms.md, step 3), and a directory of no
 current request with what it holds, following no symlink in it; never what a
 symlink names, nor a name that differs from a current one only in case, nor
-anything of a directory that resolves outside `bazel-out`. It reads the
-requests, not the results, so it waits for no solver action, runs where one
-fails and changes no solver action's key, so that no simulation of an unchanged
-request runs again. Its stamp is an input of every action of the pool that reads
-the stage's results or plans after them, which doesn't read it, so that what it
+anything of a directory that resolves outside `bazel-out`, nor an entry whose
+name has the form of the directory that a kernel writes a session in beside the
+session's, `.<pid>-<n>.writing` (its `is_staging`, which `kernel_staging_test`
+holds to the kernel's binary). Where solver actions run without a sandbox (path
+mapping off and a local strategy, as the project template allows), a running
+kernel writes that directory in the very directory that the removal reads, and
+the two may run at once; one that a killed kernel left stays until the output
+tree is cleaned. No reader takes it for a session: the readers open a session's
+directory by its request's digest, which such a name never is, and list no
+results' directory (`Results`, `SessionFiles`), and the pool gate reads a
+stage's results from Bazel's record of their declared outputs, which holds no
+such entry, and refuses any entry there that is no current request's session. In
+this repository the solver's paths are mapped, so that the directory is written
+in a sandbox and never reaches the results' directories. It reads the requests,
+not the results, so it waits for no solver action, runs where one fails and
+changes no solver action's key, so that no simulation of an unchanged request
+runs again. Its stamp is an input of every action of the pool that reads the
+stage's results or plans after them, which doesn't read it, so that what it
 writes is as it was where it runs in a sandbox, so that no reader outside a
 sandbox finds a result that it is removing, and so that whatever reads the
 results, through the last round's plan, removes the stale ones. It runs where

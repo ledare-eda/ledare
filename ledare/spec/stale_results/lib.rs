@@ -13,9 +13,12 @@
 //! symlink, never what a symlink points to, and a directory of no current
 //! request with what it holds, following no symlink in it; but not an entry
 //! whose name differs from a current one only in case, as on a
-//! case-insensitive filesystem it is the current session's own. A directory
-//! given as a symlink or that resolves outside `bazel-out`, or an entry
-//! that it can't remove, it leaves, and says so.
+//! case-insensitive filesystem it is the current session's own, nor one
+//! whose name has the form of the directory that a kernel writes a session
+//! in beside the session's ([`is_staging`]), which a kernel running outside
+//! a sandbox may be writing as this runs. A directory given as a symlink or
+//! that resolves outside `bazel-out`, or an entry that it can't remove or
+//! won't, it leaves, and says so.
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -49,6 +52,31 @@ fn current(listing: &[u8]) -> HashSet<OsString> {
 
 fn folded(name: &OsStr) -> Vec<u8> {
     name.as_bytes().to_ascii_lowercase()
+}
+
+/// Whether `name` has the form of the name of the directory that the
+/// kernel writes a session in, beside the session's, before it renames it
+/// to the session's (ledare/sim/solver, `Session::numbered`):
+/// `.<pid>-<n>.writing`, both numbers decimal. The one statement of the
+/// form: `kernel_staging_test` runs the kernel and holds the name that it
+/// takes to it, as the kernel's own tests hold its numbering.
+///
+/// The removal never removes such an entry. Where solver actions run
+/// without a sandbox (path mapping off and a local strategy), a running
+/// kernel writes it in the very directory that the removal reads, and the
+/// two may run at once; and one that a kernel which was killed left stays
+/// until the output tree is cleaned, which no reader takes for a session
+/// (stale_results.bzl says why).
+pub fn is_staging(name: &OsStr) -> bool {
+    let number = |digits: &[u8]| !digits.is_empty() && digits.iter().all(u8::is_ascii_digit);
+    name.as_bytes()
+        .strip_prefix(b".")
+        .and_then(|rest| rest.strip_suffix(b".writing"))
+        .and_then(|rest| {
+            let at = rest.iter().position(|&byte| byte == b'-')?;
+            Some((&rest[..at], &rest[at + 1..]))
+        })
+        .is_some_and(|(process, n)| number(process) && number(n))
 }
 
 /// Removes every entry of `directory` but the session's directory of each
@@ -118,6 +146,14 @@ pub fn remove_stale(root: &Path, directory: &Path, listing: &[u8]) -> Removal {
         };
         let name = entry.file_name();
         let path = entry.path();
+        if is_staging(&name) {
+            removal.warnings.push(format!(
+                "left {}, of the form of the directory that a kernel writes a session in, \
+                 which a kernel may be writing",
+                path.display()
+            ));
+            continue;
+        }
         // The entry's own type: a symlink is a symlink, not what it names.
         let directory = match entry.file_type() {
             Ok(kind) => kind.is_dir(),

@@ -213,6 +213,36 @@ class SessionCacheTest(unittest.TestCase):
         self.assertEqual(len(self.kept()), 1)
         self.assertEqual(list(self.directory.glob("*.evicted")), [])
 
+    def test_who_loses_a_race_to_evict_a_result_leaves_nothing_of_its_own(
+        self,
+    ) -> None:
+        # Two evictions that pick one result: the one whose rename finds it
+        # gone, as another took it first, removes the directory that it made
+        # to take it into.
+        session_cache.share(self.directory)
+        first, second = _request("* a\n"), _request("* b\n")
+        size = sum(len(data) for data in self.simulate(first).values())
+        (path,) = self.kept()
+        os.utime(path, (0, 0))
+        taken = self.asked / "taken"
+        replace = os.replace
+
+        def lose(source: Path, destination: Path) -> None:
+            if Path(destination).parent.suffix == ".evicted":
+                # The other eviction's rename, first; then this one's.
+                replace(source, taken)
+                raise FileNotFoundError(source)
+            replace(source, destination)
+
+        with (
+            patch.object(session_cache, "LIMIT_BYTES", size),
+            patch.object(session_cache.os, "replace", side_effect=lose),
+        ):
+            self.simulate(second)
+        self.assertTrue(taken.is_dir())
+        self.assertEqual(list(self.directory.glob("*.evicted")), [])
+        self.assertEqual(len(self.kept()), 1)
+
     def test_what_the_disk_refuses_fails_nothing(self) -> None:
         first = _request("* a\n")
         session_cache.share(self.directory / "gone")

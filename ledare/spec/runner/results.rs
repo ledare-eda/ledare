@@ -136,6 +136,28 @@ impl SessionFiles {
     /// As [`SessionFiles::open`]'s: no file of `directory` may be modified or
     /// truncated while what this returns, or anything read of it, lives.
     pub unsafe fn read(directory: &Path) -> Result<SessionFiles, Unread> {
+        SessionFiles::loaded(directory, false)
+    }
+
+    /// The session's files in `directory`, of whichever request its
+    /// protobuf says, as `read` gives them, but each plot read of a private
+    /// copy of its file, which no other process can name and none of
+    /// another user's reach, as `waveforms_dump` reads a file: so that what
+    /// it maps no other writer changes, of a directory that anyone may
+    /// write. Its protobuf, which it reads whole into memory and maps not,
+    /// as `read` does, and each plot's file, which it copies as it opens it,
+    /// it reads in place, in the order that `read` would, so that what it
+    /// refuses, and in what words, is what `read` would.
+    pub fn copying(directory: &Path) -> Result<SessionFiles, Unread> {
+        SessionFiles::loaded(directory, true)
+    }
+
+    /// The session's protobuf in `directory` ([`SESSION`]), read whole into
+    /// memory and decoded, which maps nothing and so needs no promise of
+    /// the directory's: of the data, a protobuf that doesn't decode; of the
+    /// machine, what the filesystem fails to give. Each plot of what it
+    /// gives is read of a private copy of its file where `copying`.
+    fn loaded(directory: &Path, copying: bool) -> Result<SessionFiles, Unread> {
         let path = directory.join(SESSION);
         let bytes = std::fs::read(&path)
             .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
@@ -146,25 +168,8 @@ impl SessionFiles {
             digest: result.request_digest,
             texts: result.waveforms,
             member: None,
-            copying: false,
+            copying,
         })
-    }
-
-    /// The session's files in `directory`, of whichever request its
-    /// protobuf says, which `read` reads, but each plot read of a private
-    /// copy of its file, which no other process can name and none of
-    /// another user's reach, as `waveforms_dump` reads a file: so that what
-    /// it maps no other writer changes, of a directory that anyone may
-    /// write. Its protobuf, which it reads whole and maps not, and each
-    /// plot's file, which it copies as it opens it, it reads in place, in
-    /// the order that `read` would, so that what it refuses, and in what
-    /// words, is what `read` would.
-    pub fn copying(directory: &Path) -> Result<SessionFiles, Unread> {
-        // SAFETY: it maps no file of `directory` (`copying`): `read` reads
-        // its protobuf whole, and each plot is read of a private copy.
-        let mut found = unsafe { SessionFiles::read(directory) }?;
-        found.copying = true;
-        Ok(found)
     }
 
     /// The files of `digest`, the request at `position` of this session of
@@ -306,7 +311,7 @@ impl SessionFiles {
             return Ok(Some(Opened::Empty));
         }
         let file = if self.copying {
-            private_copy(file).map_err(|error| machine(error.to_string()))?
+            private_copy(file, |path| std::fs::remove_file(path)).map_err(machine)?
         } else {
             file
         };
@@ -314,7 +319,9 @@ impl SessionFiles {
         // is modified or truncated while it, or anything read of it, lives
         // (`SessionFiles::open`, `SessionFiles::read`), what this returns
         // being read of it; or `file` is a private copy that no other
-        // process can name (`SessionFiles::copying`).
+        // process can name, as it was unlinked, and its directory removed,
+        // before anything was copied into it (`SessionFiles::copying`,
+        // `private_copy`).
         let found = unsafe { Waveforms::open_file(&file) }.map_err(|error| {
             // What the filesystem fails to give apart from what the reader
             // says of the file's contents: a map that the system refuses.
@@ -334,27 +341,54 @@ impl SessionFiles {
 /// The number of the next private copy of this process's.
 static COPIES: AtomicU64 = AtomicU64::new(0);
 
-/// A private copy of `source`, open: written in a directory of this
-/// process's own of the system's temporary directory, of mode 0700, as a
-/// file of mode 0600, both removed once it is open, so that no other
-/// process can name it and none of another user's could reach it, as
-/// `waveforms_dump` reads a file.
-fn private_copy(mut source: std::fs::File) -> std::io::Result<std::fs::File> {
+/// A private copy of `source`, open, as `waveforms_dump` makes one: a file
+/// created anew with mode 0600 in a directory of this process's own,
+/// created anew with mode 0700 in the system's temporary directory, so that
+/// no process of another user can reach it; the file unlinked (`unlink`,
+/// `std::fs::remove_file` but in a test) and its directory removed before
+/// anything is copied into it, so that no process can name it once it holds
+/// the plot. Where either removal fails, it fails, in words that say so,
+/// and gives nothing to map: a file that still has a name is no private
+/// copy. A process of this user could open it in the moment before the
+/// unlink, when it is empty, which no file's permissions can exclude.
+pub(crate) fn private_copy(
+    mut source: std::fs::File,
+    unlink: impl Fn(&Path) -> std::io::Result<()>,
+) -> Result<std::fs::File, String> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let n = COPIES.fetch_add(1, Ordering::Relaxed);
     let directory = std::env::temp_dir().join(format!("ledare-plot-{}-{n}", std::process::id()));
-    std::fs::DirBuilder::new().mode(0o700).create(&directory)?;
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
     let path = directory.join("plot.arrow");
-    let copied = std::fs::OpenOptions::new()
+    let mut copy = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
         .mode(0o600)
         .open(&path)
-        .and_then(|mut copy| std::io::copy(&mut source, &mut copy).map(|_| copy));
-    let _ = std::fs::remove_file(&path);
-    let _ = std::fs::remove_dir(&directory);
-    copied
+        .map_err(|error| {
+            // The directory, made above and still empty, goes with it.
+            let _ = std::fs::remove_dir(&directory);
+            format!("{}: {error}", path.display())
+        })?;
+    unlink(&path).map_err(|error| {
+        format!(
+            "{}: {error}; a private copy of a plot that can't be unlinked isn't mapped",
+            path.display()
+        )
+    })?;
+    std::fs::remove_dir(&directory).map_err(|error| {
+        format!(
+            "{}: {error}; a private copy of a plot whose directory can't be removed isn't mapped",
+            directory.display()
+        )
+    })?;
+    std::io::copy(&mut source, &mut copy)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(copy)
 }
 
 /// A plot output's Arrow file as [`SessionFiles::plot`] opens it: its plot,

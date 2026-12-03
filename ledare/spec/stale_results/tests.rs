@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
-use super::{Removal, remove_stale};
+use super::{Removal, is_staging, remove_stale};
 
 /// The test's temporary directory, which holds every test's own, as
 /// `bazel-out` holds a results' directory.
@@ -189,20 +189,52 @@ fn removes_a_stale_sessions_directory_without_following_a_symlink_in_it() {
 }
 
 #[test]
-fn removes_what_a_stopped_kernel_left_beside_the_sessions() {
-    // The directory that a kernel stopped before its rename leaves beside a
-    // session's, and one that it set aside to replace, are entries of no
-    // current request: removed, and the current session kept.
-    let results = scratch("stopped_kernel");
+fn spares_the_directory_that_a_kernel_writes_a_session_in() {
+    // The directory that a kernel writes a session in beside the session's,
+    // which a kernel running outside a sandbox may be writing, or one that a
+    // killed kernel left: spared, and said so. A name of no other form that
+    // a kernel writes is an entry of no current request: removed.
+    let results = scratch("staging");
     session(&results, "a");
     session(&results, ".4242-0.writing");
     session(&results, ".4242-1.replaced");
     let removal = remove_stale(&tmp_root(), &results, &listing(&["a.binpb"]));
-    assert_eq!(
-        removal.removed,
-        removed(&[".4242-0.writing", ".4242-1.replaced"])
+    assert_eq!(removal.removed, removed(&[".4242-1.replaced"]));
+    assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
+    assert!(
+        removal.warnings[0].contains(".4242-0.writing"),
+        "{:?}",
+        removal.warnings
     );
-    assert_eq!(names(&results), ["a"]);
+    assert_eq!(names(&results), [".4242-0.writing", "a"]);
+    assert_eq!(
+        names(&results.join(".4242-0.writing")),
+        ["0_0.arrow", "session.binpb"]
+    );
+}
+
+#[test]
+fn the_form_of_a_kernels_staging_directorys_name() {
+    for name in [".1-0.writing", ".4242-17.writing", ".0-0.writing"] {
+        assert!(is_staging(OsStr::new(name)), "{name}");
+    }
+    for name in [
+        ".writing",
+        ".-0.writing",
+        ".1-.writing",
+        ".1.writing",
+        "1-0.writing",
+        ".a-0.writing",
+        ".1-0x.writing",
+        ".1-2-3.writing",
+        ".1_0.writing",
+        ".1-0.writing.old",
+        ".1-0.replaced",
+        "..1-0.writing",
+        ".+1-0.writing",
+    ] {
+        assert!(!is_staging(OsStr::new(name)), "{name}");
+    }
 }
 
 #[test]

@@ -4,9 +4,11 @@
 """A call's planned simulations simulated in process, each alone, unmerged:
 its session run by the kernel on the models that it takes, held to what
 ngspice read back of Ledare's estimate of each finger's stress, and decoded
-by the runner's decoder. The one way that a block's script or test and a
-sweep's run (`data_run.answered_alone`) and Ledare's tests (measured.py)
-simulate a call's plan without a pool."""
+by the runner's decoder. The one way that a block's bench test or
+characterization script (through data_run's `answered_alone` and
+`measured`) and Ledare's tests (measured.py) simulate a call's plan without
+a pool; a sweep's variant builds its pool and its checks through Bazel
+(`ledare_sweep`), as a block's spec check does."""
 
 from __future__ import annotations
 
@@ -25,9 +27,9 @@ from ledare.spec.measurements.framework.decode import _owned, simulation_result
 
 class Execute(Protocol):
     """How a session is simulated into the directory that its caller gives:
-    `kernel.execute`, or `session_cache.execute`, which shares its result
-    within a run, as a sweep's variants and a test's Monte Carlo samples
-    share theirs."""
+    `kernel.execute`, or `session_cache.execute`, which shares a session's
+    result within a test's run, as Ledare's tests of Monte Carlo samples and
+    of the PDKs' conformance share theirs."""
 
     def __call__(
         self,

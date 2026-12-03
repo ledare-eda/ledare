@@ -7,8 +7,11 @@ in-process callers, with ngspice where `ngspice` finds it.
 The kernel is a Rust program (ledare/sim/solver), which every solver
 action runs alone (ledare/spec/simulation.bzl), so whatever it holds is
 in every solver action's key: kernel_closure_test pins that. `execute` runs
-the same binary, so that a sweep's results are the pool's to the byte. The
-action gives it no deadline; `execute`'s is for in-process callers.
+the same binary, so that what its in-process callers simulate, a block's
+bench test or characterization script (through data_run) and Ledare's
+tests, is the pool's to the byte; a sweep's variant simulates through its
+pool. The action gives it no deadline; `execute`'s is for in-process
+callers.
 
 A session's result is a directory: its protobuf, `session.binpb`
 (`SESSION`), of the request's digest and its text outputs, and each plot's
@@ -145,7 +148,7 @@ def execute(
     SimulationError where the session fails, which leaves none of its files,
     and OSError where the kernel's own I/O does (a full disk, too many open
     files, no temporary directory), as the Python kernel did, or a signal
-    stops the kernel (an interrupted sweep), which say nothing of the
+    stops the kernel (an interrupted test or script), which say nothing of the
     session, so that session_cache doesn't keep them. Returns the session's
     protobuf: its digest and its text outputs."""
     written = files(request, directory)
