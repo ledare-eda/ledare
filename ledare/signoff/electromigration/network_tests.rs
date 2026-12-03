@@ -1127,12 +1127,23 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         rect(9700, 1200, 11200, 11200),
         rect(9500, 1000, 10200, 1700),
     ];
+    let prune = DiagonalPruning::CurrentDensity(1.0);
     let mut tight_steps = DiagonalBudget {
         steps_left: 2,
         ..DiagonalBudget::default()
     };
     assert!(matches!(
-        mesh::meshed_raw(&staircase, 200.0, 2.0, &[], &[], MOST_CELLS, 1.0, true, &mut tight_steps),
+        mesh::meshed_raw(
+            &staircase,
+            200.0,
+            2.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            prune,
+            true,
+            &mut tight_steps,
+        ),
         Err(Raised::Memory(msg)) if msg.contains("steps")
     ));
     let mut tight_diags = DiagonalBudget {
@@ -1144,9 +1155,9 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         200.0,
         2.0,
         &[],
-        &[],
+        &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
-        1.0,
+        prune,
         true,
         &mut tight_diags,
     )
@@ -1162,8 +1173,8 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
             0,
             &mut |n| nodes.find(n),
             &[],
-            &[],
-            1.0,
+            &mut mesh::LazyRectTree::empty(),
+            prune,
             &mut tight_diags
         ),
         Err(Raised::Memory(msg)) if msg.contains("diagonal cross-sections")
@@ -1177,9 +1188,9 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         200.0,
         2.0,
         &[],
-        &[],
+        &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
-        1.0,
+        prune,
         true,
         &mut tight_faces,
     )
@@ -1191,8 +1202,8 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
             0,
             &mut |n| nodes.find(n),
             &[],
-            &[],
-            1.0,
+            &mut mesh::LazyRectTree::empty(),
+            prune,
             &mut tight_faces
         ),
         Err(Raised::Memory(msg)) if msg.contains("face entries")
@@ -1206,9 +1217,9 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         200.0,
         2.0,
         &[],
-        &[],
+        &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
-        1.0,
+        prune,
         true,
         &mut after_discovery,
     )
@@ -1236,8 +1247,8 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
             0,
             &mut |n| nodes.find(n),
             &[],
-            &[],
-            1.0,
+            &mut mesh::LazyRectTree::empty(),
+            prune,
             &mut zero_steps,
         ),
         Err(Raised::Memory(msg)) if msg.contains("steps")
@@ -1263,35 +1274,38 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
     ));
 
     // Obstacle BVH construction and queries during discovery must charge `steps_left`.
+    // Use an overlap whose orthogonal overhang satisfies `cutset_fits` so
+    // `pair_certificates` queries `extra_obstacles`.
+    let prunable_corner = [rect(0, 0, 1000, 300), rect(400, 100, 1200, 1200)];
     let mut bare_budget = DiagonalBudget::default();
     let _ = mesh::meshed_raw(
-        &staircase,
+        &prunable_corner,
         200.0,
         2.0,
         &[],
-        &[],
+        &mut mesh::LazyRectTree::empty(),
         MOST_CELLS,
-        1.0,
+        prune,
         true,
         &mut bare_budget,
     )
     .expect("bare");
     let many_obstacles: Vec<[f64; 4]> = (0..128)
         .map(|k| {
-            let x = (9500 + k * 5) as f64;
-            let y = (1000 + k * 5) as f64;
+            let x = (450 + k * 4) as f64;
+            let y = (100 + k) as f64;
             [x, y, x + 2.0, y + 2.0]
         })
         .collect();
     let mut obstacle_budget = DiagonalBudget::default();
     let _ = mesh::meshed_raw(
-        &staircase,
+        &prunable_corner,
         200.0,
         2.0,
         &[],
-        &many_obstacles,
+        &mut mesh::LazyRectTree::from_rects(many_obstacles),
         MOST_CELLS,
-        1.0,
+        prune,
         true,
         &mut obstacle_budget,
     )
@@ -1301,6 +1315,76 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         "obstacle BVH work must deduct from steps_left ({} vs {})",
         obstacle_budget.steps_left,
         bare_budget.steps_left
+    );
+}
+
+/// Round-4 Finding 2 regression: many disjoint rectangular pieces with pins on
+/// one layer must not perform quadratic per-piece obstacle scans when no piece
+/// has opposing concave corners, and lazy layer obstacle indexing must charge
+/// its shared `DiagonalBudget` when a prunable corner queries obstacles.
+#[test]
+fn many_disjoint_pinned_pieces_avoid_quadratic_obstacle_scans() {
+    let count = 20_000i64;
+    let mut shapes = Vec::with_capacity(count as usize);
+    let mut pins = Vec::with_capacity(count as usize);
+    for k in 0..count {
+        let r = rect(k * 4000, 0, k * 4000 + 100, 100);
+        shapes.push(shape("m1", r, "a"));
+        pins.push(Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: r,
+        });
+    }
+    let test_cell = cell(shapes, pins);
+    let r = rules();
+    let nets = networks(&test_cell, &r, MESH_SIZE, MESH_ASPECT, None).expect("networks");
+    assert_eq!(nets.len(), 1);
+    assert!(nets[0].sections.is_empty());
+
+    // When a piece has a prunable diagonal (west overhang 300 nm <= hypot(600, 200)),
+    // lazy obstacle indexing must charge `DiagonalBudget` before collecting and
+    // building the layer BVH.
+    let mut l_shapes = vec![
+        shape("m1", rect(0, 0, 1000, 300), "a"),
+        shape("m1", rect(400, 100, 1200, 1200), "a"),
+    ];
+    let mut l_pins = Vec::with_capacity(2000);
+    for k in 1..=2000i64 {
+        let r = rect(k * 4000, 0, k * 4000 + 100, 100);
+        l_shapes.push(shape("m1", r, "a"));
+        l_pins.push(Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: r,
+        });
+    }
+    let l_cell = cell(l_shapes, l_pins);
+    let region_of = regions(&l_cell.shapes);
+    let implants = Index::default();
+    let mut tight = DiagonalBudget {
+        steps_left: 500,
+        ..DiagonalBudget::default()
+    };
+    let res = Builder::new(
+        "a",
+        &l_cell,
+        (0..l_cell.shapes.len()).collect(),
+        &region_of,
+        l_cell.pins.iter().collect(),
+        &r,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+        Vec::new(),
+        None,
+        &mut MOST_CELLS.clone(),
+        true,
+        &mut tight,
+    );
+    assert!(
+        matches!(res, Err(Raised::Memory(ref msg)) if msg.contains("steps")),
+        "expected tight budget to refuse lazy layer obstacle indexing"
     );
 }
 

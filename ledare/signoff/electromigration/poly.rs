@@ -39,7 +39,9 @@ use em_network::measuring::{
     matrix, product, rested, tied, unbalanced, wires,
 };
 use em_network::worst::{Names, over};
-use em_network::{Cell, Exit, Network, Raised, Rules, Stopped, each_network};
+use em_network::{
+    Cell, DiagonalPruning, Exit, Network, Raised, Rules, Stopped, each_network_with_pruning,
+};
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
 
@@ -160,18 +162,30 @@ pub fn measure_poly_entering(
         .map(|s| s.net.to_string())
         .collect();
     let mut built: Vec<Network> = Vec::new();
-    each_network(cell, rules, size, aspect, Some(&on_poly), |n| {
-        // Each of the network's shapes' holders, as network.py's
-        // `_network_of` looked them up of `held`, its cuts' first: an
-        // IndexError of a shape past its end.
-        let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
-            .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
-        if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
-            return Err(Raised::Index("list index out of range".to_string()));
-        }
-        built.push(n);
-        Ok(())
-    })
+    // Preserve every visible poly diagonal without current-density pruning so
+    // `narrow_poly` retains all diagonal boundary potential samples when
+    // computing each grouped run's voltage drop.
+    let poly_pruning = HashMap::from([(POLY.to_string(), DiagonalPruning::KeepAll)]);
+    each_network_with_pruning(
+        cell,
+        rules,
+        size,
+        aspect,
+        Some(&on_poly),
+        Some(&poly_pruning),
+        |n| {
+            // Each of the network's shapes' holders, as network.py's
+            // `_network_of` looked them up of `held`, its cuts' first: an
+            // IndexError of a shape past its end.
+            let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
+                .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
+            if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
+                return Err(Raised::Index("list index out of range".to_string()));
+            }
+            built.push(n);
+            Ok(())
+        },
+    )
     .map_err(|stopped| match stopped {
         Stopped::Raised(raised) | Stopped::Sink(raised) => raised,
     })?;

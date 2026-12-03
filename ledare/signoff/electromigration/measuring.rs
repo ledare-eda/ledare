@@ -42,7 +42,8 @@ use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
-    Amount, Cell, Exit, Index, Network, Raised, Rules, Section, Sets, each_network_with_factors,
+    Amount, Cell, DiagonalPruning, Exit, Index, Network, Raised, Rules, Section, Sets,
+    each_network_with_pruning,
 };
 
 /// A current smaller than this, in amperes, 1 pA, is none (entering.py's
@@ -700,7 +701,7 @@ pub fn measure_states(
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     let has_switching = states.iter().any(|at| !at.is_dc());
-    let mut cutset_factors: HashMap<String, f64> = HashMap::new();
+    let mut pruning: HashMap<String, DiagonalPruning> = HashMap::new();
     if has_switching {
         for layer in &rules.wires {
             let factor = match figure_limits(tech, temperature_c, layer, "") {
@@ -715,17 +716,17 @@ pub fn measure_states(
                 }
                 _ => f64::INFINITY,
             };
-            cutset_factors.insert(layer.clone(), factor);
+            pruning.insert(layer.clone(), DiagonalPruning::CurrentDensity(factor));
         }
     }
     let mut built: Vec<Network> = Vec::new();
-    each_network_with_factors(
+    each_network_with_pruning(
         cell,
         rules,
         size,
         aspect,
         None,
-        has_switching.then_some(&cutset_factors),
+        has_switching.then_some(&pruning),
         |n| {
             // Each of the network's shapes' holders, as network.py's
             // `_network_of` looked them up of `held`, its cuts' first: an

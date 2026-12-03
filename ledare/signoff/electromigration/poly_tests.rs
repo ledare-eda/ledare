@@ -819,3 +819,98 @@ fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
         assert!(diag.drop_mv > 1.0, "size {size}: {}", diag.drop_mv);
     }
 }
+
+/// Round-4 Finding 1 regression: `measure_poly_entering` must not apply
+/// current-density KCL diagonal pruning to `poly`, because a pruned diagonal
+/// still contributes boundary potential samples to its grouped run's voltage
+/// drop in `narrow_poly`.
+#[test]
+fn poly_voltage_drop_keeps_all_visible_diagonals_without_density_pruning() {
+    let build_cell = |extra_zero_face: bool| -> Cell {
+        let mut faces = vec![
+            em_network::Face {
+                key: 1,
+                plate: 2,
+                layer: "poly".into(),
+                rect: rect(495, 245, 505, 255),
+            },
+            em_network::Face {
+                key: 2,
+                plate: 0,
+                layer: "poly".into(),
+                rect: rect(489, 132, 499, 142),
+            },
+        ];
+        if extra_zero_face {
+            faces.push(em_network::Face {
+                key: 3,
+                plate: 1,
+                layer: "poly".into(),
+                rect: rect(150, 350, 500, 700),
+            });
+        }
+        Cell {
+            shapes: vec![
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(400, 100, 1100, 300),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(100, 350, 500, 700),
+                    net: "a".into(),
+                },
+                em_network::Shape {
+                    layer: "poly".into(),
+                    rect: rect(150, 150, 700, 600),
+                    net: "a".into(),
+                },
+            ],
+            pins: Vec::new(),
+            faces,
+        }
+    };
+
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let sheets = Sheets {
+        typical: 5.1,
+        high: 5.1,
+        low: 5.1,
+    };
+    let state = at_tt("on", &[(1, MA), (2, -MA)], &[]);
+    let expected_w = 0.3_f64.hypot(0.15);
+
+    let run_once = |extra_zero_face: bool| -> f64 {
+        let cell = build_cell(extra_zero_face);
+        let rules = rules_of(&tech, &cell);
+        let min_w = rules.min_width_nm["poly"] as f64;
+        let (runs, problems) = measure_poly_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            std::slice::from_ref(&state),
+            sheets,
+            100.0 / min_w,
+            3.0,
+        )
+        .expect("measured");
+        assert!(problems.is_empty(), "{problems:?}");
+        runs.iter()
+            .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
+            .unwrap_or_else(|| panic!("missing {expected_w} um diagonal run in {runs:?}"))
+            .drop_mv
+    };
+
+    let bare_drop = run_once(false);
+    let ctrl_drop = run_once(true);
+    assert!(
+        bare_drop > 1.0,
+        "expected > 1.0 mV drop with diagonal (150,350)-(500,600) retained, got {bare_drop}"
+    );
+    assert!(
+        (bare_drop - ctrl_drop).abs() < 1e-9,
+        "bare ({bare_drop}) and zero-current-face control ({ctrl_drop}) must match"
+    );
+}

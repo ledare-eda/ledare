@@ -123,6 +123,20 @@ impl DiagonalBudget {
     }
 }
 
+/// How diagonal cross-sections on a wire layer may be pruned by orthogonal KCL
+/// cutsets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DiagonalPruning {
+    /// Prune any diagonal whose current density is guaranteed to be bounded by
+    /// a source-free orthogonal cutset (inflating multi-section or
+    /// sign-reversing cutsets by the given factor, `>= 1.0`).
+    CurrentDensity(f64),
+    /// Keep every visible diagonal cross-section without current-density
+    /// pruning (needed when callers also inspect voltage drops across each
+    /// section's boundary potentials, as `narrow_poly` does).
+    KeepAll,
+}
+
 /// The axis of a grid line: `X` for a line x = const, which the current
 /// along x crosses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -517,21 +531,15 @@ pub(crate) fn meshed_with_sections(
     with_sections: bool,
 ) -> Result<Mesh, Raised> {
     let mut budget = DiagonalBudget::default();
-    let cut_obstacles: Vec<[f64; 4]> = if with_sections {
-        cuts.iter()
-            .map(|r| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64])
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let mut extra_obstacles = LazyRectTree::empty();
     let mut raw = meshed_raw(
         rects,
         size,
         aspect,
         cuts,
-        &cut_obstacles,
+        &mut extra_obstacles,
         most,
-        1.0,
+        DiagonalPruning::CurrentDensity(1.0),
         with_sections,
         &mut budget,
     )?;
@@ -560,14 +568,15 @@ pub(crate) fn meshed_with_sections(
             &HashMap::new(),
             &mut budget,
         )?;
+        let mut face_tree = LazyRectTree::empty();
         let built = raw.finalize_diagonals(
             "",
             "",
             0,
             &mut |k| nodes.find(k),
             &specials,
-            &[],
-            1.0,
+            &mut face_tree,
+            DiagonalPruning::CurrentDensity(1.0),
             &mut budget,
         )?;
         for item in built {
@@ -649,9 +658,9 @@ pub(crate) fn meshed_raw(
     size: f64,
     aspect: f64,
     cuts: &[Rect],
-    obstacles: &[[f64; 4]],
+    extra_obstacles: &mut LazyRectTree<'_>,
     most: usize,
-    multi_factor: f64,
+    pruning: DiagonalPruning,
     with_sections: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, Raised> {
@@ -732,8 +741,9 @@ pub(crate) fn meshed_raw(
             &inside,
             columns,
             rows,
-            obstacles,
-            multi_factor,
+            cuts,
+            extra_obstacles,
+            pruning,
             budget,
         )?
     } else {
@@ -884,35 +894,29 @@ impl RawMesh {
         first: usize,
         root_of: &mut impl FnMut(usize) -> usize,
         specials: &[SpecialNode],
-        face_rects: &[[f64; 4]],
-        multi_factor: f64,
+        face_tree: &mut LazyRectTree<'_>,
+        pruning: DiagonalPruning,
         budget: &mut DiagonalBudget,
     ) -> Result<Vec<BuiltDiagonal>, Raised> {
         if self.diagonals.is_empty() {
             return Ok(Vec::new());
         }
-        budget.take_steps(specials.len().saturating_add(face_rects.len()))?;
+        budget.take_steps(specials.len())?;
         let special_tree = SpecialTree::build(specials, budget)?;
-        let face_tree = RectTree::build(
-            face_rects
-                .iter()
-                .enumerate()
-                .map(|(idx, &r)| (r, idx))
-                .collect(),
-            budget,
-        )?;
         let mut built = Vec::new();
         let mut touching = Vec::new();
         for diag in &self.diagonals {
             budget.take_step()?;
-            if self.pruned_with_final_nodes(
-                diag,
-                specials,
-                &special_tree,
-                &face_tree,
-                multi_factor,
-                budget,
-            )? {
+            if let DiagonalPruning::CurrentDensity(multi_factor) = pruning
+                && self.pruned_with_final_nodes(
+                    diag,
+                    specials,
+                    &special_tree,
+                    face_tree,
+                    multi_factor,
+                    budget,
+                )?
+            {
                 continue;
             }
             budget.take_diagonal()?;
@@ -983,7 +987,7 @@ impl RawMesh {
         diag: &DiagonalCut,
         specials: &[SpecialNode],
         special_tree: &SpecialTree,
-        face_tree: &RectTree,
+        face_tree: &mut LazyRectTree<'_>,
         multi_factor: f64,
         budget: &mut DiagonalBudget,
     ) -> Result<bool, Raised> {
@@ -2359,6 +2363,62 @@ impl RectTree {
     }
 }
 
+/// Lazily constructed static 2D BVH over rounded mesh rectangles. Collects its
+/// items and builds the BVH on the first query, charging both steps to
+/// `DiagonalBudget` before allocating.
+type LazyRectSource<'a> =
+    Box<dyn FnOnce(&mut DiagonalBudget) -> Result<Vec<[f64; 4]>, Raised> + 'a>;
+
+pub(crate) struct LazyRectTree<'a> {
+    source: Option<LazyRectSource<'a>>,
+    tree: Option<RectTree>,
+}
+
+impl<'a> LazyRectTree<'a> {
+    pub(crate) fn empty() -> Self {
+        Self {
+            source: None,
+            tree: Some(RectTree { nodes: Vec::new() }),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_rects(rects: Vec<[f64; 4]>) -> Self {
+        Self::lazy(move |budget| {
+            budget.take_steps(rects.len())?;
+            Ok(rects)
+        })
+    }
+
+    pub(crate) fn lazy(
+        source: impl FnOnce(&mut DiagonalBudget) -> Result<Vec<[f64; 4]>, Raised> + 'a,
+    ) -> Self {
+        Self {
+            source: Some(Box::new(source)),
+            tree: None,
+        }
+    }
+
+    pub(crate) fn any_touches(
+        &mut self,
+        query: &[f64; 4],
+        budget: &mut DiagonalBudget,
+    ) -> Result<bool, Raised> {
+        if self.tree.is_none() {
+            let rects = self.source.take().expect("initialized once")(budget)?;
+            let tree = RectTree::build(
+                rects.into_iter().enumerate().map(|(i, r)| (r, i)).collect(),
+                budget,
+            )?;
+            self.tree = Some(tree);
+        }
+        self.tree
+            .as_ref()
+            .expect("built")
+            .any_touches(query, budget)
+    }
+}
+
 /// Static 2D BVH over `SpecialNode`s storing each subtree's block-index bbox,
 /// cell-coordinate bbox, and whether any special in the subtree holds a pin,
 /// enabling `O(log S)` subtree-pruned split checks on rails with many contacts.
@@ -2942,8 +3002,9 @@ fn find_diagonals(
     inside: &[bool],
     columns: usize,
     rows: usize,
-    obstacles: &[[f64; 4]],
-    multi_factor: f64,
+    cuts: &[Rect],
+    extra_obstacles: &mut LazyRectTree<'_>,
+    pruning: DiagonalPruning,
     budget: &mut DiagonalBudget,
 ) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
     let gx = edge_grid(x_edges, xs, columns);
@@ -3060,69 +3121,106 @@ fn find_diagonals(
         return Ok((Vec::new(), None));
     }
 
-    let sums = CrossingSums::new(
-        &gx,
-        &gy,
-        &cell,
-        &[&nw_out, &se_out, &sw_out, &ne_out],
-        budget,
-    )?;
-    budget.take_steps(obstacles.len())?;
-    let obstacle_tree = RectTree::build(
-        obstacles.iter().enumerate().map(|(i, &r)| (r, i)).collect(),
-        budget,
-    )?;
-
     let empty_grid = EmptyGrid::build(nx, ny, &cell, budget)?;
     let mut found = Vec::new();
-    if has_falling {
-        pair_corners(
-            &nw_out,
-            &se_out,
-            false,
-            &gx,
-            &gy,
-            xs,
-            ys,
-            &cell,
-            &sums,
-            &empty_grid,
-            &obstacle_tree,
-            multi_factor,
-            budget,
-            &mut found,
-        )?;
-    }
-    if has_rising {
-        pair_corners(
-            &sw_out,
-            &ne_out,
-            true,
-            &gx,
-            &gy,
-            xs,
-            ys,
-            &cell,
-            &sums,
-            &empty_grid,
-            &obstacle_tree,
-            multi_factor,
-            budget,
-            &mut found,
-        )?;
-    }
-    found.sort_unstable_by_key(|d| (d.x0, d.y0, d.x1, d.y1));
-    let split_grid = if found.is_empty() {
-        None
-    } else {
-        let CrossingSums { v_pre, h_pre, .. } = sums;
-        Some(SplitGrid {
-            gx,
-            gy,
-            v_pre,
-            h_pre,
-        })
+    let split_grid = match pruning {
+        DiagonalPruning::KeepAll => {
+            if has_falling {
+                pair_corners_unpruned(
+                    &nw_out,
+                    &se_out,
+                    false,
+                    &gx,
+                    &gy,
+                    &cell,
+                    &empty_grid,
+                    budget,
+                    &mut found,
+                )?;
+            }
+            if has_rising {
+                pair_corners_unpruned(
+                    &sw_out,
+                    &ne_out,
+                    true,
+                    &gx,
+                    &gy,
+                    &cell,
+                    &empty_grid,
+                    budget,
+                    &mut found,
+                )?;
+            }
+            None
+        }
+        DiagonalPruning::CurrentDensity(multi_factor) => {
+            let sums = CrossingSums::new(
+                &gx,
+                &gy,
+                &cell,
+                &[&nw_out, &se_out, &sw_out, &ne_out],
+                budget,
+            )?;
+            budget.take_steps(cuts.len())?;
+            let cut_tree = RectTree::build(
+                cuts.iter()
+                    .enumerate()
+                    .map(|(i, r)| ([r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64], i))
+                    .collect(),
+                budget,
+            )?;
+            if has_falling {
+                pair_corners(
+                    &nw_out,
+                    &se_out,
+                    false,
+                    &gx,
+                    &gy,
+                    xs,
+                    ys,
+                    &cell,
+                    &sums,
+                    &empty_grid,
+                    &cut_tree,
+                    extra_obstacles,
+                    multi_factor,
+                    budget,
+                    &mut found,
+                )?;
+            }
+            if has_rising {
+                pair_corners(
+                    &sw_out,
+                    &ne_out,
+                    true,
+                    &gx,
+                    &gy,
+                    xs,
+                    ys,
+                    &cell,
+                    &sums,
+                    &empty_grid,
+                    &cut_tree,
+                    extra_obstacles,
+                    multi_factor,
+                    budget,
+                    &mut found,
+                )?;
+            }
+            if found.is_empty() {
+                None
+            } else {
+                let CrossingSums { v_pre, h_pre, .. } = sums;
+                Some(SplitGrid {
+                    gx,
+                    gy,
+                    v_pre,
+                    h_pre,
+                })
+            }
+        }
     };
+    found.sort_unstable_by_key(|d| (d.x0, d.y0, d.x1, d.y1));
     Ok((found, split_grid))
 }
 
@@ -3219,7 +3317,8 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
     xs: &[f64],
     ys: &[f64],
     sums: &CrossingSums<'_, F>,
-    obstacles: &RectTree,
+    cut_tree: &RectTree,
+    extra_obstacles: &mut LazyRectTree<'_>,
     multi_factor: f64,
     budget: &mut DiagonalBudget,
 ) -> Result<PairCerts, Raised> {
@@ -3250,7 +3349,8 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let touched = if box_touched == Some(true) {
             true
         } else {
-            let hit = obstacles.any_touches(&cert.frect, budget)?;
+            let hit = cut_tree.any_touches(&cert.frect, budget)?
+                || extra_obstacles.any_touches(&cert.frect, budget)?;
             if cert.i0 == box_cert.i0
                 && cert.i1 == box_cert.i1
                 && cert.j0 == box_cert.j0
@@ -3603,6 +3703,66 @@ impl EmptyGrid {
 }
 
 /// Pairs opposing corners `left` (`NwOut` or `SwOut`) with `right` (`SeOut` or
+/// `NeOut`), both already sorted by `(a, b)`, keeping every visible diagonal
+/// without current-density pruning, within `budget`.
+#[allow(clippy::too_many_arguments)]
+fn pair_corners_unpruned<F: Fn(usize, usize) -> bool>(
+    left: &[Concave],
+    right: &[Concave],
+    rising: bool,
+    gx: &[(usize, i64, i128)],
+    gy: &[(usize, i64, i128)],
+    cell: &F,
+    empty_grid: &EmptyGrid,
+    budget: &mut DiagonalBudget,
+    found: &mut Vec<DiagonalCut>,
+) -> Result<(), Raised> {
+    for &p in left {
+        let start = right.partition_point(|q| q.a <= p.a);
+        for &q in &right[start..] {
+            budget.take_step()?;
+            if rising {
+                if q.b <= p.b {
+                    continue;
+                }
+            } else if q.b >= p.b {
+                continue;
+            }
+            let (b_lo, b_hi) = if rising { (p.b, q.b) } else { (q.b, p.b) };
+            let visible = if empty_grid.is_solid_box(p.a, b_lo, q.a, b_hi) {
+                true
+            } else if rising {
+                visible_rising(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
+            } else {
+                visible_falling(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
+            };
+            if visible {
+                budget.take_raw_diagonal()?;
+                found.push(DiagonalCut {
+                    ap: p.a,
+                    bp: p.b,
+                    aq: q.a,
+                    bq: q.b,
+                    ip: p.ix,
+                    jp: p.iy,
+                    iq: q.ix,
+                    jq: q.iy,
+                    x0: p.x,
+                    y0: p.y,
+                    x1: q.x,
+                    y1: q.y,
+                    rising,
+                    low_cert: None,
+                    high_cert: None,
+                    pad_cert: None,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Pairs opposing corners `left` (`NwOut` or `SwOut`) with `right` (`SeOut` or
 /// `NeOut`), both already sorted by `(a, b)`, keeping each visible diagonal
 /// not soundly bounded by an orthogonal cutset, within `budget`.
 #[allow(clippy::too_many_arguments)]
@@ -3617,7 +3777,8 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
     cell: &F,
     sums: &CrossingSums<'_, F>,
     empty_grid: &EmptyGrid,
-    obstacles: &RectTree,
+    cut_tree: &RectTree,
+    extra_obstacles: &mut LazyRectTree<'_>,
     multi_factor: f64,
     budget: &mut DiagonalBudget,
     found: &mut Vec<DiagonalCut>,
@@ -3642,7 +3803,8 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
                 xs,
                 ys,
                 sums,
-                obstacles,
+                cut_tree,
+                extra_obstacles,
                 multi_factor,
                 budget,
             )?;
