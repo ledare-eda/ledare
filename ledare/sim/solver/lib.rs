@@ -32,7 +32,7 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -784,8 +784,9 @@ enum PlotError {
 
 /// A session's directory as the kernel writes it: a directory of its own
 /// beside the session's, under a short name of this process's that holds
-/// no output's name and isn't the session's directory's own name,
-/// `.<pid>-<n>.writing` ([`Session::numbered`]), which holds each of the
+/// no output's name, `.<pid>-<n>.writing`, which it checks, by identity
+/// once it has made it, isn't the session's directory
+/// ([`Session::numbered`]), and which holds each of the
 /// session's files under its final name, and which it renames to the
 /// session's directory once every one is written ([`Session::publish`]), by
 /// the one rename that is atomic: onto a directory that is absent or empty
@@ -812,6 +813,25 @@ struct Session {
 /// The number of the next directory that this process names beside a
 /// session's.
 static NAMED: AtomicU64 = AtomicU64::new(0);
+
+/// The numbers that the kernel tries for the directory that it writes a
+/// session in, each its own name, before it gives up on finding one that
+/// isn't the session's directory ([`Session::numbered`]).
+const NAMES: u64 = 4;
+
+/// Whether `target` resolves to the directory `written`, by identity, their
+/// device and inode as the filesystem finds them, so that a filesystem that
+/// takes two names for one, or any other alias, is found where the names'
+/// bytes differ. An absent `target` is no directory.
+fn one_directory(target: &Path, written: &Path) -> io::Result<bool> {
+    let found = match fs::metadata(target) {
+        Ok(found) => found,
+        Err(cause) if cause.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(cause) => return Err(cause),
+    };
+    let made = fs::metadata(written)?;
+    Ok((found.dev(), found.ino()) == (made.dev(), made.ino()))
+}
 
 impl Session {
     /// Whether `target` can be the session's directory: absent, or an empty
@@ -844,31 +864,68 @@ impl Session {
     /// The session whose directory is `target`, written beside it, in a
     /// directory of its own mode, numbered by this process's count.
     fn create(target: &Path) -> Result<Session, Error> {
-        Session::numbered(target, || NAMED.fetch_add(1, Ordering::Relaxed))
+        Session::numbered(
+            target,
+            || NAMED.fetch_add(1, Ordering::Relaxed),
+            one_directory,
+        )
     }
 
     /// The session whose directory is `target`, written beside it in a
     /// directory of its own mode, `.<pid>-<n>.writing`, `n` the first of the
-    /// numbers that `next` gives whose name isn't `target`'s own: so that the
-    /// directory that it writes is never the session's, which then appears
-    /// whole by the rename ([`Session::publish`]) whatever its name.
-    fn numbered(target: &Path, mut next: impl FnMut() -> u64) -> Result<Session, Error> {
+    /// numbers that `next` gives whose directory, once made and before
+    /// anything is written into it, isn't the one that `target` resolves to
+    /// (`one`, [`one_directory`] but in a test): by identity, not by name,
+    /// as a filesystem that folds case resolves `.<pid>-0.WRITING` to
+    /// `.<pid>-0.writing`. A directory that is `target`'s is removed and the
+    /// next number taken; a name equal to `target`'s own, byte for byte, is
+    /// passed over before it is made. So the directory that it writes is
+    /// never the session's, which then appears whole by the rename
+    /// ([`Session::publish`]) whatever its name and its aliases; where none
+    /// of [`NAMES`] numbers gives one, the session fails as the machine's
+    /// (`Error::Io`, exit 4).
+    fn numbered(
+        target: &Path,
+        mut next: impl FnMut() -> u64,
+        one: impl Fn(&Path, &Path) -> io::Result<bool>,
+    ) -> Result<Session, Error> {
         let process = std::process::id();
-        let written = loop {
+        let mut last = PathBuf::new();
+        for _ in 0..NAMES {
             let name = OsString::from(format!(".{process}-{}.writing", next()));
-            if target.file_name() != Some(name.as_os_str()) {
-                break target.with_file_name(name);
+            last = target.with_file_name(&name);
+            if target.file_name() == Some(name.as_os_str()) {
+                continue;
             }
-        };
-        fs::DirBuilder::new()
-            .mode(0o755)
-            .create(&written)
-            .map_err(|cause| Error::Io(format!("can't write {}: {cause}", target.display())))?;
-        Ok(Session {
-            target: target.to_path_buf(),
-            written,
-            published: false,
-        })
+            fs::DirBuilder::new()
+                .mode(0o755)
+                .create(&last)
+                .map_err(|cause| Error::Io(format!("can't write {}: {cause}", target.display())))?;
+            // Dropped, where it isn't the session's, it removes what it made.
+            let session = Session {
+                target: target.to_path_buf(),
+                written: last.clone(),
+                published: false,
+            };
+            match one(target, &session.written) {
+                Ok(false) => return Ok(session),
+                Ok(true) => {}
+                Err(cause) => {
+                    return Err(Error::Io(format!(
+                        "can't tell {} from {}, the directory that the kernel writes the session \
+                         in: {cause}",
+                        target.display(),
+                        last.display()
+                    )));
+                }
+            }
+        }
+        Err(Error::Io(format!(
+            "{} and {}, the session's directory and the one that the kernel writes it in, are one \
+             directory on this filesystem, in each of its {NAMES} tries",
+            target.display(),
+            last.display()
+        )))
     }
 
     /// The path at which it writes the file `name` of the session.
@@ -911,7 +968,6 @@ impl Session {
     /// The name of the entry of the directory that it writes that is the
     /// file at `path`, as the filesystem found it.
     fn taken(&self, path: &Path) -> Option<OsString> {
-        use std::os::unix::fs::MetadataExt;
         let found = fs::metadata(path).ok()?;
         fs::read_dir(&self.written)
             .ok()?
@@ -1547,7 +1603,8 @@ fn outputs(
 /// solver's action and `kernel.execute`. What the kernel promises of any
 /// command line is what it checks itself before it exits 0: the session's
 /// directory appears whole, by one rename of the directory that it wrote,
-/// whose name is never the session's ([`Session`]); and, published, each
+/// which it checked, by identity, not to be the session's directory
+/// ([`Session::numbered`]); and, published, each
 /// file that it was asked for opens at exactly the path that it was given,
 /// where one that doesn't fails it as the machine's (exit 4), its
 /// directory left whole ([`published`]). A solver action

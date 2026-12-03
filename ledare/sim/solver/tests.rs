@@ -1454,7 +1454,7 @@ fn a_session_named_as_the_directory_that_the_kernel_would_write_is_published_by_
     };
     let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
     let mut numbers = 0..;
-    let session = Session::numbered(&target, || numbers.next().unwrap()).unwrap();
+    let session = Session::numbered(&target, || numbers.next().unwrap(), one_directory).unwrap();
     let next = directory.join(format!(".{process}-1.writing"));
     assert_eq!(session.written, next);
     assert!(!target.exists());
@@ -1470,6 +1470,77 @@ fn a_session_named_as_the_directory_that_the_kernel_would_write_is_published_by_
             .collect::<Vec<_>>(),
         [first]
     );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_another() {
+    // A filesystem that folds case takes the session's directory
+    // `.<pid>-0.WRITING` for the first that the kernel makes,
+    // `.<pid>-0.writing`. The test's filesystem doesn't, so the check of
+    // identity that it gives says so of the first: the kernel removes it and
+    // writes in the next, and the session's appears only by the rename. Where
+    // every one that it makes is the session's, it gives up as the
+    // machine's (exit 4), leaving nothing.
+    let directory = scratch("kernel-one");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let process = std::process::id();
+    let made = |n: u64| directory.join(format!(".{process}-{n}.writing"));
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+    let mut numbers = 0..;
+    let session = Session::numbered(
+        &target,
+        || numbers.next().unwrap(),
+        |target, written| {
+            if written == made(0) {
+                Ok(true)
+            } else {
+                one_directory(target, written)
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(session.written, made(1));
+    assert_eq!(beside(), [format!(".{process}-1.writing")]);
+    assert!(!target.exists());
+    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    assert!(!target.exists());
+    published(session, &result, &files, |path| File::open(path)).unwrap();
+    assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(beside(), Vec::<String>::new());
+
+    fs::remove_dir_all(&target).unwrap();
+    let mut numbers = 0..;
+    let found = Session::numbered(&target, || numbers.next().unwrap(), |_, _| Ok(true)).err();
+    assert_eq!(
+        found,
+        Some(Error::Io(format!(
+            "{} and {}, the session's directory and the one that the kernel writes it in, are \
+             one directory on this filesystem, in each of its 4 tries",
+            target.display(),
+            made(3).display()
+        )))
+    );
+    assert!(!target.exists());
+    assert_eq!(beside(), Vec::<String>::new());
+
+    // The check itself, of an alias that the test's filesystem has: a
+    // symbolic link is the directory that it names; another directory, or
+    // an absent path, isn't.
+    let link = directory.join("link");
+    std::os::unix::fs::symlink(&ran, &link).unwrap();
+    assert!(one_directory(&link, &ran).unwrap());
+    assert!(!one_directory(&directory, &ran).unwrap());
+    assert!(!one_directory(&directory.join("absent"), &ran).unwrap());
     fs::remove_dir_all(&directory).unwrap();
 }
 

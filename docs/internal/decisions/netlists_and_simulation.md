@@ -1301,27 +1301,30 @@ replaced by `.arrow`, which the kernel writes a batch of points at a time from
 ngspice's raw plot, holding the batch that it reads and the batch that it
 writes, about two batches of 8 MiB of values and never a whole plot. It writes a
 session's files, each under its final name, in a directory of its own beside the
-session's, `.<pid>-<n>.writing`, which names no output, whose mode is its own,
-and whose name is never the session's directory's own (it takes the next number
-where it would be), and once every one is written renames that directory to the
-session's, by the one rename that is atomic: onto a session's directory that is
-absent or an empty directory, as Bazel makes the parent of an action's outputs.
-A session's directory that is anything else, a directory with entries or a file,
-it refuses as its caller's mistake before ngspice runs (exit 2, a `ValueError`
-of `kernel.execute`), and touches nothing; it never replaces one, and each
-in-process caller gives it a fresh directory of each execution (decode.py's
-`_owned`, of each simulation of sessions.py's `simulated`, which data_run.py and
-measured.py call, and of testing.py's; and a test's own). So a session's
-directory, where the kernel writes it, is absent, empty, or one run's whole
-outputs. A run stopped before its rename leaves the directory that it wrote
-beside the session's: a solver action's paths are mapped, which Bazel runs only
-in a sandbox or remotely, so that it is the sandbox's, which Bazel discards, and
-an action that fails leaves none of its outputs, their parent as Bazel made it,
-empty (seen of a scratch rule that runs the kernel so, of a plot that passes and
-one that fails); where a kernel runs without one, it is an entry that no
-template declares, so that no build reports it, which the removal of stale
-results removes ("Stale results are removed ..."). Under Bazel the single rename
-makes the session's directory whole in the sandbox; Bazel then moves the
+session's, `.<pid>-<n>.writing`, which names no output and whose mode is its
+own, and which, once made and before anything is written into it, it checks by
+identity (device and inode) not to be the session's directory, which it is where
+a filesystem folds case and the session's directory is named `.<pid>-0.WRITING`:
+one that is it removes, taking the next number, and after four tries it fails as
+the machine's (exit 4). Once every file is written it renames that directory to
+the session's, by the one rename that is atomic: onto a session's directory that
+is absent or an empty directory, as Bazel makes the parent of an action's
+outputs. A session's directory that is anything else, a directory with entries
+or a file, it refuses as its caller's mistake before ngspice runs (exit 2, a
+`ValueError` of `kernel.execute`), and touches nothing; it never replaces one,
+and each in-process caller gives it a fresh directory of each execution
+(decode.py's `_owned`, of each simulation of sessions.py's `simulated`, which
+data_run.py and measured.py call, and of testing.py's; and a test's own). So a
+session's directory, where the kernel writes it, is absent, empty, or one run's
+whole outputs. A run stopped before its rename leaves the directory that it
+wrote beside the session's: a solver action's paths are mapped, which Bazel runs
+only in a sandbox or remotely, so that it is the sandbox's, which Bazel
+discards, and an action that fails leaves none of its outputs, their parent as
+Bazel made it, empty (seen of a scratch rule that runs the kernel so, of a plot
+that passes and one that fails); where a kernel runs without one, it is an entry
+that no template declares, so that no build reports it, which the removal of
+stale results removes ("Stale results are removed ..."). Under Bazel the single
+rename makes the session's directory whole in the sandbox; Bazel then moves the
 declared files out of it one by one, of a kernel stopped just after its rename
 too, so that a failure of that export can leave part of a session in the output
 tree, which the next attempt, in a fresh or cleaned sandbox, overwrites. What a
@@ -1371,16 +1374,16 @@ callers, the solver's action (`_solve`) and kernel.py, and what the kernel
 promises of any command line is what it checks itself before it exits 0, not
 what follows from reasoning about every filesystem: a session's directory
 appears whole by one rename, whatever its destination, as the directory that it
-writes is never named as the session's; and after the rename each file that it
-was asked for, the protobuf and every plot, opens at exactly the path that it
-was given. One that doesn't, as a path too long to open whose directory was
-short enough to rename, fails the session as the machine's (exit 4), in words
-that name the path and the error, and leaves the directory published as it is,
-whole, since removing it could fail as the open did and the caller, told of the
-failure, reads none of it. It fails where the Python kernel failed, with its
-messages, reading a plot's header with Python's semantics (`int`, `repr`,
-`splitlines`), and a variable's line of no name besides, which no plot of
-ngspice's has; its plots hold ngspice's values bit for bit:
+writes is checked, by identity, not to be the session's directory; and after the
+rename each file that it was asked for, the protobuf and every plot, opens at
+exactly the path that it was given. One that doesn't, as a path too long to open
+whose directory was short enough to rename, fails the session as the machine's
+(exit 4), in words that name the path and the error, and leaves the directory
+published as it is, whole, since removing it could fail as the open did and the
+caller, told of the failure, reads none of it. It fails where the Python kernel
+failed, with its messages, reading a plot's header with Python's semantics
+(`int`, `repr`, `splitlines`), and a variable's line of no name besides, which
+no plot of ngspice's has; its plots hold ngspice's values bit for bit:
 solver/kernel_test.py holds both, for sessions that take every branch, where it
 pinned the bytes that the Python wrote until the kernel came to write Arrow
 files. The merge request that made the change measured what a solver action's
