@@ -431,6 +431,21 @@ pub fn each_network<E>(
     size: f64,
     aspect: f64,
     nets: Option<&HashSet<String>>,
+    sink: impl FnMut(Network) -> Result<(), E>,
+) -> Result<(), Stopped<E>> {
+    each_network_with_factors(cell, rules, size, aspect, nets, None, sink)
+}
+
+/// `each_network` with optional per-layer width inflation factors for
+/// multi-section or sign-reversing KCL diagonal pruning (e.g. `1 + steady /
+/// reversing` for layers with a non-subadditive bidirectional peak figure).
+pub(crate) fn each_network_with_factors<E>(
+    cell: &Cell,
+    rules: &Rules,
+    size: f64,
+    aspect: f64,
+    nets: Option<&HashSet<String>>,
+    cutset_factors: Option<&HashMap<String, f64>>,
     mut sink: impl FnMut(Network) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
     let region_of = regions(&cell.shapes);
@@ -476,10 +491,11 @@ pub fn each_network<E>(
             size,
             aspect,
             faced,
+            cutset_factors,
             &mut cells_left,
             &mut diagonal_budget,
         )?;
-        sink(builder.build(&mut diagonal_budget)?).map_err(Stopped::Sink)?;
+        sink(builder.build(cutset_factors, &mut diagonal_budget)?).map_err(Stopped::Sink)?;
     }
     Ok(())
 }
@@ -541,6 +557,7 @@ impl<'a> Builder<'a> {
         size: f64,
         aspect: f64,
         faces: Vec<&'a Face>,
+        cutset_factors: Option<&HashMap<String, f64>>,
         cells_left: &mut usize,
         diagonal_budget: &mut DiagonalBudget,
     ) -> Result<Builder<'a>, Raised> {
@@ -644,6 +661,9 @@ impl<'a> Builder<'a> {
                 obstacles.extend(layer_extra_obstacles.iter().copied().filter(|r| {
                     r.x0 <= bound.x1 && bound.x0 <= r.x1 && r.y0 <= bound.y1 && bound.y0 <= r.y1
                 }));
+                let multi_factor = cutset_factors
+                    .and_then(|factors| factors.get(layer).copied())
+                    .unwrap_or(1.0);
                 let raw = mesh::meshed_raw(
                     &piece,
                     least as f64 * size,
@@ -651,6 +671,7 @@ impl<'a> Builder<'a> {
                     &cuts,
                     &obstacles,
                     *cells_left,
+                    multi_factor,
                     diagonal_budget,
                 )?;
                 *cells_left -= raw.mesh.cells.len();
@@ -1061,7 +1082,11 @@ impl<'a> Builder<'a> {
         Ok([middle, low, high])
     }
 
-    fn build(mut self, diagonal_budget: &mut DiagonalBudget) -> Result<Network, Raised> {
+    fn build(
+        mut self,
+        cutset_factors: Option<&HashMap<String, f64>>,
+        diagonal_budget: &mut DiagonalBudget,
+    ) -> Result<Network, Raised> {
         self.cuts()?;
         self.faces();
         let pins = self.pins.clone();
@@ -1143,13 +1168,17 @@ impl<'a> Builder<'a> {
                     }
                 }));
                 if !raw.diagonals.is_empty() {
+                    let multi_factor = cutset_factors
+                        .and_then(|factors| factors.get(*layer).copied())
+                        .unwrap_or(1.0);
                     let specials = mesh::collect_specials(
                         mesh,
                         *first,
                         &mut |n| self.nodes.find(n),
                         &cut_roots,
                         &pins_by_root,
-                    );
+                        diagonal_budget,
+                    )?;
                     let built = raw.finalize_diagonals(
                         layer,
                         self.net,
@@ -1157,6 +1186,7 @@ impl<'a> Builder<'a> {
                         &mut |n| self.nodes.find(n),
                         &specials,
                         &layer_face_rects,
+                        multi_factor,
                         diagonal_budget,
                     )?;
                     for item in built {
@@ -1169,8 +1199,13 @@ impl<'a> Builder<'a> {
                                 mapped.sort_unstable_by_key(|&(n, _)| n);
                                 mapped
                             };
-                        let low = map_end(&mut self.nodes, item.low_end);
-                        let high = map_end(&mut self.nodes, item.high_end);
+                        let ends = if item.low_end.is_empty() && item.high_end.is_empty() {
+                            None
+                        } else {
+                            let low = map_end(&mut self.nodes, item.low_end);
+                            let high = map_end(&mut self.nodes, item.high_end);
+                            Some((low, high))
+                        };
                         found.push(BuiltSection {
                             span: item.run.span,
                             faces: item
@@ -1179,7 +1214,7 @@ impl<'a> Builder<'a> {
                                 .into_iter()
                                 .map(|(f, sign)| (offset + f, sign))
                                 .collect(),
-                            ends: Some((low, high)),
+                            ends,
                         });
                     }
                 }

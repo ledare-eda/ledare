@@ -47,16 +47,17 @@ const MOST_RAW_DIAGONALS: usize = 1 << 18;
 /// The most stored diagonal face and boundary-end entries across a cell's nets.
 pub const MOST_DIAGONAL_FACES: usize = 1 << 22;
 
-/// The most pair/visibility inspection steps while searching for diagonals
-/// across a cell's nets.
-pub const MOST_DIAGONAL_STEPS: usize = 1 << 24;
+/// The most geometry inspection steps while searching and finalizing diagonal
+/// cross-sections across a cell's nets.
+pub const MOST_DIAGONAL_STEPS: usize = 1 << 26;
 
 /// The most coarse-grid prefix entries allocated to accelerate sound diagonal
 /// pruning; beyond this, pruning falls back to budgeted direct scans.
 const MOST_PREFIX_ENTRIES: usize = 1 << 20;
 
-/// Remaining budgets for diagonal discovery and cut storage across a cell's
-/// nets, refused with a MemoryError before work or allocation runs unbounded.
+/// Remaining budgets for diagonal discovery, pruning, and cut storage across a
+/// cell's nets, refused with a MemoryError before work or allocation runs
+/// unbounded.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DiagonalBudget {
     pub raw_diagonals_left: usize,
@@ -77,13 +78,17 @@ impl Default for DiagonalBudget {
 }
 
 impl DiagonalBudget {
-    fn take_step(&mut self) -> Result<(), Raised> {
-        if self.steps_left == 0 {
+    pub(crate) fn take_step(&mut self) -> Result<(), Raised> {
+        self.take_steps(1)
+    }
+
+    pub(crate) fn take_steps(&mut self, count: usize) -> Result<(), Raised> {
+        if count > self.steps_left {
             return Err(Raised::Memory(format!(
                 "more than {MOST_DIAGONAL_STEPS} steps searching diagonal cross-sections"
             )));
         }
-        self.steps_left -= 1;
+        self.steps_left -= count;
         Ok(())
     }
 
@@ -432,12 +437,12 @@ fn divisions(long: f64, short: f64, aspect: f64) -> Result<f64, Raised> {
     }
 }
 
-/// Coarse edge-grid lines and cached crossing prefix sums retained on a
-/// `RawMesh` only when it has candidate diagonals, for O(1) post-cut KCL
-/// orthogonal-split pruning.
+/// Coarse edge-grid lines `(mesh_idx, exact_nm, reported_nm)` and cached
+/// reported-width crossing prefix sums retained on a `RawMesh` only when it has
+/// candidate diagonals, for O(1) post-cut KCL orthogonal-split pruning.
 pub(crate) struct SplitGrid {
-    gx: Vec<(usize, i64)>,
-    gy: Vec<(usize, i64)>,
+    gx: Vec<(usize, i64, i128)>,
+    gy: Vec<(usize, i64, i128)>,
     v_pre: HashMap<usize, Vec<u128>>,
     h_pre: HashMap<usize, Vec<u128>>,
 }
@@ -499,7 +504,7 @@ pub fn meshed(
     most: usize,
 ) -> Result<Mesh, Raised> {
     let mut budget = DiagonalBudget::default();
-    let mut raw = meshed_raw(rects, size, aspect, cuts, cuts, most, &mut budget)?;
+    let mut raw = meshed_raw(rects, size, aspect, cuts, cuts, most, 1.0, &mut budget)?;
     if !raw.diagonals.is_empty() {
         let mut nodes = Sets::default();
         for _ in 0..raw.mesh.cells.len() {
@@ -523,7 +528,8 @@ pub fn meshed(
             &mut |k| nodes.find(k),
             &cut_roots,
             &HashMap::new(),
-        );
+            &mut budget,
+        )?;
         let built = raw.finalize_diagonals(
             "",
             "",
@@ -531,6 +537,7 @@ pub fn meshed(
             &mut |k| nodes.find(k),
             &specials,
             &[],
+            1.0,
             &mut budget,
         )?;
         for item in built {
@@ -549,7 +556,9 @@ pub(crate) fn collect_specials(
     root_of: &mut impl FnMut(usize) -> usize,
     cut_roots: &std::collections::HashSet<usize>,
     pins_by_root: &HashMap<usize, Vec<(i128, i128)>>,
-) -> Vec<SpecialNode> {
+    budget: &mut DiagonalBudget,
+) -> Result<Vec<SpecialNode>, Raised> {
+    budget.take_steps(mesh.cells.len())?;
     let mut counts: HashMap<usize, usize> = HashMap::new();
     for k in 0..mesh.cells.len() {
         *counts.entry(root_of(first + k)).or_default() += 1;
@@ -593,9 +602,10 @@ pub(crate) fn collect_specials(
             }
         }
     }
-    specials
+    Ok(specials)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn meshed_raw(
     rects: &[Rect],
     size: f64,
@@ -603,6 +613,7 @@ pub(crate) fn meshed_raw(
     cuts: &[Rect],
     obstacles: &[Rect],
     most: usize,
+    multi_factor: f64,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, Raised> {
     let spans = |along_x: bool, of: &[Rect]| -> Vec<(i64, i64)> {
@@ -674,7 +685,16 @@ pub(crate) fn meshed_raw(
         }
     }
     let (diagonals, split_grid) = find_diagonals(
-        &x_edges, &y_edges, &xs, &ys, &inside, columns, rows, obstacles, budget,
+        &x_edges,
+        &y_edges,
+        &xs,
+        &ys,
+        &inside,
+        columns,
+        rows,
+        obstacles,
+        multi_factor,
+        budget,
     )?;
     drop(inside);
     let mut mesh = Mesh {
@@ -814,50 +834,65 @@ impl RawMesh {
         root_of: &mut impl FnMut(usize) -> usize,
         specials: &[SpecialNode],
         face_rects: &[Rect],
+        multi_factor: f64,
         budget: &mut DiagonalBudget,
     ) -> Result<Vec<BuiltDiagonal>, Raised> {
         if self.diagonals.is_empty() {
             return Ok(Vec::new());
         }
-        let special_boxes: Vec<(Rect, usize)> = specials
-            .iter()
-            .enumerate()
-            .map(|(idx, s)| {
-                (
-                    Rect {
-                        x0: s.i_min as i64,
-                        y0: s.j_min as i64,
-                        x1: (s.i_max + 1) as i64,
-                        y1: (s.j_max + 1) as i64,
-                    },
-                    idx,
-                )
-            })
-            .collect();
-        let special_tree = RectTree::build(special_boxes);
+        budget.take_steps(specials.len().saturating_add(face_rects.len()))?;
+        let special_tree = SpecialTree::build(specials, budget)?;
         let face_tree = RectTree::build(
             face_rects
                 .iter()
                 .enumerate()
                 .map(|(idx, &r)| (r, idx))
                 .collect(),
-        );
+            budget,
+        )?;
         let mut built = Vec::new();
         let mut touching = Vec::new();
         for diag in &self.diagonals {
-            if self.pruned_with_final_nodes(diag, specials, &special_tree, &face_tree, budget)? {
+            budget.take_step()?;
+            if self.pruned_with_final_nodes(
+                diag,
+                specials,
+                &special_tree,
+                &face_tree,
+                multi_factor,
+                budget,
+            )? {
                 continue;
             }
             budget.take_diagonal()?;
             touching.clear();
             let (j_lo, j_hi) = (diag.jp.min(diag.jq), diag.jp.max(diag.jq));
+            let (x_p, x_q) = (self.mesh.xs[diag.ip], self.mesh.xs[diag.iq]);
+            let (y_lo, y_hi) = (self.mesh.ys[j_lo], self.mesh.ys[j_hi]);
+            let dx = x_q - x_p;
+            let h = y_hi - y_lo;
+            let eval_pt = |x: f64, y: f64| -> f64 {
+                let ox = (x - x_p) + (x - x_q);
+                let oy = (y - y_lo) + (y - y_hi);
+                if diag.rising {
+                    ox * h - oy * dx
+                } else {
+                    ox * h + oy * dx
+                }
+            };
             let query = Rect {
                 x0: diag.ip as i64,
                 y0: j_lo as i64,
                 x1: diag.iq as i64,
                 y1: j_hi as i64,
             };
-            special_tree.collect_touching(&query, &mut touching);
+            special_tree.collect_straddling(
+                &query,
+                diag.rising,
+                &eval_pt,
+                &mut touching,
+                budget,
+            )?;
             built.push(self.diagonal_run(
                 layer, net, first, diag, root_of, specials, &touching, budget,
             )?);
@@ -867,30 +902,38 @@ impl RawMesh {
 
     /// Post-cut sound KCL pruning using final electrical nodes:
     /// 1. Single-node-inlet bound: if both sides of `diag` have closed
-    ///    orthogonal cutset regions `lo` and `hi` with total widths `<= |pq|`,
-    ///    zero `Cell::faces` touch `lo U hi`, and at most one electrical
-    ///    inlet/exit node touches `lo U hi` (lying wholly inside it with no
-    ///    opposite-side pins), then whichever side holds that node leaves the
-    ///    other side source-free, guaranteeing `J(pq) <= M`.
+    ///    orthogonal cutset regions `lo` and `hi` whose certificates already
+    ///    passed their sign/bidirectional width checks, zero `Cell::faces`
+    ///    touch `lo` or `hi`, and at most one electrical inlet/exit node
+    ///    touches `lo U hi` (lying wholly inside it with no opposite-side
+    ///    pins), then whichever side holds that node leaves the other side
+    ///    source-free, guaranteeing every EM ratio on `diag` is `<=` the worst
+    ///    on the orthogonal cutset.
     /// 2. Stacked-cut wire-pad bound: on a straight wire with dead-end pad
-    ///    lips whose full pad width is `<= |pq|`, if zero faces/pins touch the
-    ///    pad and all cuts inside it lie wholly inside the pad with strictly
-    ///    separated grid-line intervals and monotone side assignment, then an
-    ///    orthogonal cross-section of width `<= |pq|` carries the exact same
-    ///    current as `diag`.
+    ///    lips whose reported pad width satisfies the bidirectional-safe bound,
+    ///    if zero faces/pins touch the pad and all cuts inside it lie wholly
+    ///    inside the pad with strictly separated grid-line intervals and
+    ///    monotone side assignment, then an orthogonal cross-section carries
+    ///    the exact same current as `diag`.
     /// 3. Orthogonal split cutset bound: if zero `Cell::faces` touch `B`, no
     ///    special node touching `B` has exterior cells flipped or opposite-side
     ///    pins, and a coarse vertical line `x = gx[a]` or horizontal line
     ///    `y = gy[b]` separates all low-side special nodes in `B` from all
-    ///    high-side special nodes in `B` with contained orthogonal cutsets of
-    ///    total metal width `<= |pq|`, then by KCL on the two source-free
-    ///    triangles between `diag` and the split line, `J(pq) <= M`.
+    ///    high-side special nodes in `B` with contained orthogonal cutsets
+    ///    satisfying `cutset_fits(total_reported_width, multi_factor, |pq|)`,
+    ///    then by KCL on the two source-free triangles between `diag` and the
+    ///    split line, every EM ratio on `diag` is bounded by the cutset.
+    ///    Uses subtree-pruned BVH binary search over `special_tree` so rails
+    ///    with hundreds of centerline contacts prune in `O(log S)` steps per
+    ///    candidate instead of scanning every contact in `B`.
+    #[allow(clippy::too_many_arguments)]
     fn pruned_with_final_nodes(
         &self,
         diag: &DiagonalCut,
         specials: &[SpecialNode],
-        special_tree: &RectTree,
+        special_tree: &SpecialTree,
         face_tree: &RectTree,
+        multi_factor: f64,
         budget: &mut DiagonalBudget,
     ) -> Result<bool, Raised> {
         let mesh = &self.mesh;
@@ -899,6 +942,15 @@ impl RawMesh {
         let (y_lo, y_hi) = (mesh.ys[j_lo], mesh.ys[j_hi]);
         let dx = x_q - x_p;
         let h = y_hi - y_lo;
+        let eval_point = |x: f64, y: f64| -> f64 {
+            let ox = (x - x_p) + (x - x_q);
+            let oy = (y - y_lo) + (y - y_hi);
+            if diag.rising {
+                ox * h - oy * dx
+            } else {
+                ox * h + oy * dx
+            }
+        };
         let rect_high = |c: [f64; 4]| -> bool {
             let ox = (c[0] - x_p) + (c[2] - x_q);
             let oy = (c[1] - y_lo) + (c[3] - y_hi);
@@ -937,27 +989,51 @@ impl RawMesh {
                 rect_high(mesh.cells[k])
             }
         };
-        let special_target_high = |s: &SpecialNode| -> bool {
-            let mut has_low_ext = false;
-            let mut has_high_ext = false;
-            for &(k, bi, bj) in &s.cells {
-                if !(diag.ip <= bi && bi < diag.iq && j_lo <= bj && bj < j_hi) {
-                    if geom_high(k, bi, bj) {
-                        has_high_ext = true;
-                    } else {
-                        has_low_ext = true;
-                    }
+        let special_overlaps_boxes = |s: &SpecialNode,
+                                      boxes: &[CertBox],
+                                      budget: &mut DiagonalBudget|
+         -> Result<bool, Raised> {
+            budget.take_step()?;
+            if !boxes.iter().any(|&c| overlaps_cert_bbox(s, c)) {
+                return Ok(false);
+            }
+            if boxes.iter().any(|&c| wholly_in_cert(s, c)) {
+                return Ok(true);
+            }
+            for &(_, bi, bj) in &s.cells {
+                budget.take_step()?;
+                if boxes.iter().any(|&c| in_cert(bi, bj, c)) {
+                    return Ok(true);
                 }
             }
-            if has_low_ext && !has_high_ext {
-                false
-            } else if has_high_ext && !has_low_ext {
-                true
-            } else {
-                rect_high(s.bbox)
-            }
+            Ok(false)
         };
-        let collect_inlets = |boxes: &[CertBox]| -> Vec<&SpecialNode> {
+        let special_target_high =
+            |s: &SpecialNode, budget: &mut DiagonalBudget| -> Result<bool, Raised> {
+                let mut has_low_ext = false;
+                let mut has_high_ext = false;
+                for &(k, bi, bj) in &s.cells {
+                    budget.take_step()?;
+                    if !(diag.ip <= bi && bi < diag.iq && j_lo <= bj && bj < j_hi) {
+                        if geom_high(k, bi, bj) {
+                            has_high_ext = true;
+                        } else {
+                            has_low_ext = true;
+                        }
+                    }
+                }
+                Ok(if has_low_ext && !has_high_ext {
+                    false
+                } else if has_high_ext && !has_low_ext {
+                    true
+                } else {
+                    rect_high(s.bbox)
+                })
+            };
+        let collect_inlet_ids = |boxes: &[CertBox],
+                                 out: &mut Vec<usize>,
+                                 budget: &mut DiagonalBudget|
+         -> Result<(), Raised> {
             let mut hit_ids = Vec::new();
             for &c in boxes {
                 let q = Rect {
@@ -966,49 +1042,68 @@ impl RawMesh {
                     x1: c.i1 as i64,
                     y1: c.j1 as i64,
                 };
-                special_tree.collect_touching(&q, &mut hit_ids);
+                special_tree.collect_overlapping(&q, &mut hit_ids, budget)?;
             }
             hit_ids.sort_unstable();
             hit_ids.dedup();
-            hit_ids
-                .into_iter()
-                .map(|idx| &specials[idx])
-                .filter(|s| {
-                    if !boxes.iter().any(|&c| overlaps_cert_bbox(s, c)) {
-                        return false;
-                    }
-                    if boxes.iter().any(|&c| wholly_in_cert(s, c)) {
-                        return true;
-                    }
-                    s.cells
-                        .iter()
-                        .any(|&(_, bi, bj)| boxes.iter().any(|&c| in_cert(bi, bj, c)))
-                })
-                .collect()
+            out.clear();
+            for idx in hit_ids {
+                if special_overlaps_boxes(&specials[idx], boxes, budget)? {
+                    out.push(idx);
+                }
+            }
+            Ok(())
         };
 
-        // Rule 1: Single-node-inlet KCL bound.
+        // Rule 1: Single-node-inlet KCL bound (stops as soon as 2 distinct
+        // specials overlap `lo U hi`).
         if let (Some(lo), Some(hi)) = (diag.low_cert, diag.high_cert)
-            && !face_tree.any_touches(&lo.rect)
-            && !face_tree.any_touches(&hi.rect)
+            && !face_tree.any_touches(&lo.rect, budget)?
+            && !face_tree.any_touches(&hi.rect, budget)?
         {
-            let inlets = collect_inlets(&[lo, hi]);
-            if inlets.is_empty() {
+            let boxes = [lo, hi];
+            let mut found_ids: Vec<usize> = Vec::with_capacity(2);
+            for &c in &boxes {
+                if found_ids.len() >= 2 {
+                    break;
+                }
+                let q = Rect {
+                    x0: c.i0 as i64,
+                    y0: c.j0 as i64,
+                    x1: c.i1 as i64,
+                    y1: c.j1 as i64,
+                };
+                special_tree.collect_up_to(&q, 2, &mut found_ids, budget, |idx, b| {
+                    special_overlaps_boxes(&specials[idx], &boxes, b)
+                })?;
+            }
+            if found_ids.is_empty() {
                 return Ok(true);
             }
-            if inlets.len() == 1 {
-                let s = inlets[0];
-                let all_inside = s
-                    .cells
-                    .iter()
-                    .all(|&(_, bi, bj)| in_cert(bi, bj, lo) || in_cert(bi, bj, hi));
+            if found_ids.len() == 1 {
+                let s = &specials[found_ids[0]];
+                let mut all_inside = true;
+                if !(wholly_in_cert(s, lo) || wholly_in_cert(s, hi)) {
+                    for &(_, bi, bj) in &s.cells {
+                        budget.take_step()?;
+                        if !(in_cert(bi, bj, lo) || in_cert(bi, bj, hi)) {
+                            all_inside = false;
+                            break;
+                        }
+                    }
+                }
                 if all_inside {
-                    let has_low_pin = s.pin_points.iter().any(|&(px2, py2)| {
-                        sign_side_doubled(px2, py2, diag.x0, diag.y0, diag.x1, diag.y1) < 0
-                    });
-                    let has_high_pin = s.pin_points.iter().any(|&(px2, py2)| {
-                        sign_side_doubled(px2, py2, diag.x0, diag.y0, diag.x1, diag.y1) > 0
-                    });
+                    let mut has_low_pin = false;
+                    let mut has_high_pin = false;
+                    for &(px2, py2) in &s.pin_points {
+                        budget.take_step()?;
+                        let side = sign_side_doubled(px2, py2, diag.x0, diag.y0, diag.x1, diag.y1);
+                        if side < 0 {
+                            has_low_pin = true;
+                        } else if side > 0 {
+                            has_high_pin = true;
+                        }
+                    }
                     if !(has_low_pin && has_high_pin) {
                         return Ok(true);
                     }
@@ -1018,14 +1113,22 @@ impl RawMesh {
 
         // Rule 2: Stacked-cut wire-pad KCL bound.
         if let Some(pad) = diag.pad_cert
-            && !face_tree.any_touches(&pad.box_.rect)
+            && !face_tree.any_touches(&pad.box_.rect, budget)?
         {
-            let mut inlets = collect_inlets(&[pad.box_]);
-            if inlets.iter().all(|s| {
-                s.is_cut
-                    && s.pin_points.is_empty()
-                    && s.cells.iter().all(|&(_, bi, bj)| in_cert(bi, bj, pad.box_))
-            }) {
+            let mut inlet_ids = Vec::new();
+            collect_inlet_ids(&[pad.box_], &mut inlet_ids, budget)?;
+            let mut all_cuts_inside = true;
+            for &idx in &inlet_ids {
+                budget.take_step()?;
+                let s = &specials[idx];
+                if !s.is_cut || !s.pin_points.is_empty() || !wholly_in_cert(s, pad.box_) {
+                    all_cuts_inside = false;
+                    break;
+                }
+            }
+            if all_cuts_inside {
+                let mut inlets: Vec<&SpecialNode> =
+                    inlet_ids.iter().map(|&idx| &specials[idx]).collect();
                 if pad.horizontal_wire {
                     inlets.sort_unstable_by_key(|s| (s.i_min, s.i_max));
                     let disjoint = inlets.windows(2).all(|w| w[0].i_max < w[1].i_min);
@@ -1033,7 +1136,7 @@ impl RawMesh {
                         let mut transitions = 0usize;
                         let mut prev = false;
                         for s in &inlets {
-                            let cur = special_target_high(s);
+                            let cur = special_target_high(s, budget)?;
                             if cur != prev {
                                 transitions += 1;
                                 prev = cur;
@@ -1055,7 +1158,7 @@ impl RawMesh {
                         let mut transitions = 0usize;
                         let mut prev = start_side;
                         for s in &inlets {
-                            let cur = special_target_high(s);
+                            let cur = special_target_high(s, budget)?;
                             if cur != prev {
                                 transitions += 1;
                                 prev = cur;
@@ -1072,21 +1175,30 @@ impl RawMesh {
             }
         }
 
-        // Rule 3: Orthogonal split cutset bound inside B.
-        if let Some(grid) = &self.split_grid {
+        // Rule 3: Orthogonal split cutset bound inside B via O(log S)
+        // subtree-pruned BVH binary search.
+        if let Some(grid) = &self.split_grid
+            && multi_factor.is_finite()
+        {
             let box_rect = Rect {
                 x0: diag.x0,
                 y0: diag.y0.min(diag.y1),
                 x1: diag.x1,
                 y1: diag.y0.max(diag.y1),
             };
-            if !face_tree.any_touches(&box_rect) {
+            if !face_tree.any_touches(&box_rect, budget)? {
                 let box_cert = CertBox {
                     rect: box_rect,
                     i0: diag.ip,
                     i1: diag.iq,
                     j0: j_lo,
                     j1: j_hi,
+                };
+                let box_query = Rect {
+                    x0: diag.ip as i64,
+                    y0: j_lo as i64,
+                    x1: diag.iq as i64,
+                    y1: j_hi as i64,
                 };
                 let in_ambiguous = |bi: usize, bj: usize| -> bool {
                     if diag.rising {
@@ -1095,23 +1207,20 @@ impl RawMesh {
                         (bi < diag.ip && bj >= j_hi) || (bi >= diag.iq && bj < j_lo)
                     }
                 };
-                let inlets = collect_inlets(&[box_cert]);
-                let mut split_ok = true;
-                let mut i_low_max: Option<usize> = None;
-                let mut i_high_min: Option<usize> = None;
-                let mut j_low_min: Option<usize> = None;
-                let mut j_low_max: Option<usize> = None;
-                let mut j_high_min: Option<usize> = None;
-                let mut j_high_max: Option<usize> = None;
-                for s in inlets {
+                let classify_leaf = |s: &SpecialNode,
+                                     budget: &mut DiagonalBudget|
+                 -> Result<Option<bool>, Raised> {
+                    let mut in_box = wholly_in_cert(s, box_cert);
                     let mut has_low_ext = false;
                     let mut has_high_ext = false;
-                    if !wholly_in_cert(s, box_cert) {
+                    if !in_box {
                         for &(k, bi, bj) in &s.cells {
-                            if !in_cert(bi, bj, box_cert) {
+                            budget.take_step()?;
+                            if in_cert(bi, bj, box_cert) {
+                                in_box = true;
+                            } else {
                                 if in_ambiguous(bi, bj) {
-                                    split_ok = false;
-                                    break;
+                                    return Ok(None);
                                 }
                                 if geom_high(k, bi, bj) {
                                     has_high_ext = true;
@@ -1120,13 +1229,15 @@ impl RawMesh {
                                 }
                             }
                         }
-                    }
-                    if !split_ok {
-                        break;
+                        if !in_box {
+                            // Doesn't actually overlap B (only its bbox did); safe to ignore.
+                            return Ok(Some(false));
+                        }
                     }
                     let mut has_low_pin = false;
                     let mut has_high_pin = false;
                     for &(px2, py2) in &s.pin_points {
+                        budget.take_step()?;
                         let side = sign_side_doubled(px2, py2, diag.x0, diag.y0, diag.x1, diag.y1);
                         if side < 0 {
                             has_low_pin = true;
@@ -1135,8 +1246,7 @@ impl RawMesh {
                         }
                     }
                     if has_low_pin && has_high_pin {
-                        split_ok = false;
-                        break;
+                        return Ok(None);
                     }
                     let target_high = if has_low_pin {
                         false
@@ -1149,149 +1259,366 @@ impl RawMesh {
                     } else {
                         rect_high(s.bbox)
                     };
-                    // Require zero flipped cells outside B so `chi_diag == geom_high`
-                    // on the entire exterior of B.
                     if (!target_high && has_high_ext) || (target_high && has_low_ext) {
-                        split_ok = false;
-                        break;
+                        return Ok(None);
                     }
-                    if target_high {
-                        i_high_min = Some(i_high_min.map_or(s.i_min, |v| v.min(s.i_min)));
-                        j_high_min = Some(j_high_min.map_or(s.j_min, |v| v.min(s.j_min)));
-                        j_high_max = Some(j_high_max.map_or(s.j_max, |v| v.max(s.j_max)));
+                    Ok(Some(target_high))
+                };
+
+                // Exact IEEE-754 monotonicity checks for a subtree wholly inside B
+                // with zero pins: `subtree_all_low` guarantees every special in the
+                // subtree has `target_high == false`; `subtree_all_high` guarantees
+                // every special has `target_high == true`.
+                let subtree_all_low = |c: [f64; 4]| -> bool {
+                    if diag.rising {
+                        eval_point(c[2], c[1]) <= 0.0
                     } else {
-                        i_low_max = Some(i_low_max.map_or(s.i_max, |v| v.max(s.i_max)));
-                        j_low_min = Some(j_low_min.map_or(s.j_min, |v| v.min(s.j_min)));
-                        j_low_max = Some(j_low_max.map_or(s.j_max, |v| v.max(s.j_max)));
+                        eval_point(c[2], c[3]) <= 0.0
                     }
+                };
+                let subtree_all_high = |c: [f64; 4]| -> bool {
+                    if diag.rising {
+                        eval_point(c[0], c[3]) > 0.0
+                    } else {
+                        eval_point(c[0], c[1]) > 0.0
+                    }
+                };
+
+                #[derive(Clone, Copy)]
+                enum SplitCheck {
+                    Valid,
+                    /// Need split coordinate `>= req` (found a low-side special at `req - 1`).
+                    NeedUp(usize),
+                    /// Need split coordinate `<= req` (found a high-side special at `req`).
+                    NeedDown(usize),
+                    /// A special in B cannot be separated by any split line.
+                    Impossible,
                 }
-                if split_ok {
-                    let (nx, ny) = (grid.gx.len() - 1, grid.gy.len() - 1);
-                    let coarse_cell = |a: usize, b: usize| -> bool {
-                        mesh.blocks.contains_key(&(grid.gx[a].0, grid.gy[b].0))
-                    };
-                    let v_cross = |a: usize, b: usize| -> bool {
-                        a > 0 && a < nx && coarse_cell(a - 1, b) && coarse_cell(a, b)
-                    };
-                    let h_cross = |a: usize, b: usize| -> bool {
-                        b > 0 && b < ny && coarse_cell(a, b - 1) && coarse_cell(a, b)
-                    };
-                    let dx_u = diag.x1.abs_diff(diag.x0);
-                    let dy_u = diag.y1.abs_diff(diag.y0);
-                    let (b_lo, b_hi) = (diag.bp.min(diag.bq), diag.bp.max(diag.bq));
 
-                    // 3a. Vertical split at a coarse x = gx[a] separating low from high.
-                    let lo_i = i_low_max.map_or(diag.ip, |m| m + 1);
-                    let hi_i = i_high_min.unwrap_or(diag.iq);
-                    if lo_i <= hi_i {
-                        let a_start = grid.gx.partition_point(|&(ix, _)| ix < lo_i).max(diag.ap);
-                        let a_end = grid
-                            .gx
-                            .partition_point(|&(ix, _)| ix <= hi_i)
-                            .min(diag.aq + 1);
-                        for a in (a_start..a_end).take(64) {
+                let check_v_split =
+                    |i_s: usize, budget: &mut DiagonalBudget| -> Result<SplitCheck, Raised> {
+                        if special_tree.nodes.is_empty() {
+                            return Ok(SplitCheck::Valid);
+                        }
+                        let mut stack = vec![0usize];
+                        while let Some(idx) = stack.pop() {
                             budget.take_step()?;
-                            let v_bot_ok = !(v_cross(a, b_lo - 1) && v_cross(a, b_lo));
-                            let v_top_ok = !(v_cross(a, b_hi - 1) && v_cross(a, b_hi));
-                            if !v_bot_ok || !v_top_ok {
+                            let node = &special_tree.nodes[idx];
+                            if !rects_overlap(&node.bbox, &box_query) {
                                 continue;
                             }
-                            let (h_south_ok, h_north_ok) = if diag.rising {
-                                (
-                                    a == diag.ap || !(h_cross(a - 1, b_lo) && h_cross(a, b_lo)),
-                                    a == diag.aq || !(h_cross(a - 1, b_hi) && h_cross(a, b_hi)),
-                                )
-                            } else {
-                                (
-                                    a == diag.aq || !(h_cross(a - 1, b_lo) && h_cross(a, b_lo)),
-                                    a == diag.ap || !(h_cross(a - 1, b_hi) && h_cross(a, b_hi)),
-                                )
-                            };
-                            if !h_south_ok || !h_north_ok {
-                                continue;
-                            }
-                            let (w_south, w_north) = if diag.rising {
-                                (
-                                    grid.h_sum(b_lo, diag.ap, a, &coarse_cell, budget)?,
-                                    grid.h_sum(b_hi, a, diag.aq, &coarse_cell, budget)?,
-                                )
-                            } else {
-                                (
-                                    grid.h_sum(b_lo, a, diag.aq, &coarse_cell, budget)?,
-                                    grid.h_sum(b_hi, diag.ap, a, &coarse_cell, budget)?,
-                                )
-                            };
-                            let boundary = w_south + w_north;
-                            if hypot_ge(u128::from(dy_u) + boundary, dx_u, dy_u) {
-                                return Ok(true);
-                            }
-                            if b_hi - b_lo <= 64 || grid.v_pre.contains_key(&a) {
-                                let w_v = grid.v_sum(a, b_lo, b_hi, &coarse_cell, budget)?;
-                                if hypot_ge(w_v + boundary, dx_u, dy_u) {
-                                    return Ok(true);
+                            let wholly_in_b = box_query.x0 <= node.bbox.x0
+                                && node.bbox.x1 <= box_query.x1
+                                && box_query.y0 <= node.bbox.y0
+                                && node.bbox.y1 <= box_query.y1;
+                            if !node.any_pin && wholly_in_b {
+                                if node.bbox.x1 <= i_s as i64 && subtree_all_low(node.cell_bbox) {
+                                    continue;
+                                }
+                                if node.bbox.x0 >= i_s as i64 && subtree_all_high(node.cell_bbox) {
+                                    continue;
                                 }
                             }
+                            if node.item != usize::MAX {
+                                let s = &specials[node.item];
+                                if !wholly_in_cert(s, box_cert)
+                                    && !special_overlaps_boxes(s, &[box_cert], budget)?
+                                {
+                                    continue;
+                                }
+                                let Some(target_high) = classify_leaf(s, budget)? else {
+                                    return Ok(SplitCheck::Impossible);
+                                };
+                                if target_high {
+                                    if s.i_min < i_s {
+                                        return Ok(SplitCheck::NeedDown(s.i_min));
+                                    }
+                                } else if s.i_max >= i_s {
+                                    return Ok(SplitCheck::NeedUp(s.i_max + 1));
+                                }
+                            } else {
+                                stack.push(node.left);
+                                stack.push(node.right);
+                            }
                         }
-                    }
+                        Ok(SplitCheck::Valid)
+                    };
 
-                    // 3b. Horizontal split at a coarse y = gy[b] separating low from high.
-                    let (lo_j, hi_j) = if diag.rising {
+                let check_h_split =
+                    |j_s: usize, budget: &mut DiagonalBudget| -> Result<SplitCheck, Raised> {
+                        if special_tree.nodes.is_empty() {
+                            return Ok(SplitCheck::Valid);
+                        }
+                        let mut stack = vec![0usize];
+                        while let Some(idx) = stack.pop() {
+                            budget.take_step()?;
+                            let node = &special_tree.nodes[idx];
+                            if !rects_overlap(&node.bbox, &box_query) {
+                                continue;
+                            }
+                            let wholly_in_b = box_query.x0 <= node.bbox.x0
+                                && node.bbox.x1 <= box_query.x1
+                                && box_query.y0 <= node.bbox.y0
+                                && node.bbox.y1 <= box_query.y1;
+                            if !node.any_pin && wholly_in_b {
+                                let south_ok = if diag.rising {
+                                    node.bbox.y1 <= j_s as i64 && subtree_all_high(node.cell_bbox)
+                                } else {
+                                    node.bbox.y1 <= j_s as i64 && subtree_all_low(node.cell_bbox)
+                                };
+                                let north_ok = if diag.rising {
+                                    node.bbox.y0 >= j_s as i64 && subtree_all_low(node.cell_bbox)
+                                } else {
+                                    node.bbox.y0 >= j_s as i64 && subtree_all_high(node.cell_bbox)
+                                };
+                                if south_ok || north_ok {
+                                    continue;
+                                }
+                            }
+                            if node.item != usize::MAX {
+                                let s = &specials[node.item];
+                                if !wholly_in_cert(s, box_cert)
+                                    && !special_overlaps_boxes(s, &[box_cert], budget)?
+                                {
+                                    continue;
+                                }
+                                let Some(target_high) = classify_leaf(s, budget)? else {
+                                    return Ok(SplitCheck::Impossible);
+                                };
+                                let wants_south = if diag.rising {
+                                    target_high
+                                } else {
+                                    !target_high
+                                };
+                                if wants_south {
+                                    if s.j_max >= j_s {
+                                        return Ok(SplitCheck::NeedUp(s.j_max + 1));
+                                    }
+                                } else if s.j_min < j_s {
+                                    return Ok(SplitCheck::NeedDown(s.j_min));
+                                }
+                            } else {
+                                stack.push(node.left);
+                                stack.push(node.right);
+                            }
+                        }
+                        Ok(SplitCheck::Valid)
+                    };
+
+                let (nx, ny) = (grid.gx.len() - 1, grid.gy.len() - 1);
+                let coarse_cell = |a: usize, b: usize| -> bool {
+                    mesh.blocks.contains_key(&(grid.gx[a].0, grid.gy[b].0))
+                };
+                let v_cross = |a: usize, b: usize| -> bool {
+                    a > 0 && a < nx && coarse_cell(a - 1, b) && coarse_cell(a, b)
+                };
+                let h_cross = |a: usize, b: usize| -> bool {
+                    b > 0 && b < ny && coarse_cell(a, b - 1) && coarse_cell(a, b)
+                };
+                let diag_len =
+                    (diag.x1.abs_diff(diag.x0) as f64).hypot(diag.y1.abs_diff(diag.y0) as f64);
+                let (b_lo, b_hi) = (diag.bp.min(diag.bq), diag.bp.max(diag.bq));
+                let dx_rep = grid.gx[diag.aq].2.abs_diff(grid.gx[diag.ap].2);
+                let dy_rep = grid.gy[b_hi].2.abs_diff(grid.gy[b_lo].2);
+
+                let v_cutset_ok = |a: usize, budget: &mut DiagonalBudget| -> Result<bool, Raised> {
+                    budget.take_step()?;
+                    let v_bot_ok = !(v_cross(a, b_lo - 1) && v_cross(a, b_lo));
+                    let v_top_ok = !(v_cross(a, b_hi - 1) && v_cross(a, b_hi));
+                    if !v_bot_ok || !v_top_ok {
+                        return Ok(false);
+                    }
+                    let (h_south_ok, h_north_ok) = if diag.rising {
                         (
-                            j_high_max.map_or(j_lo, |m| m + 1),
-                            j_low_min.unwrap_or(j_hi),
+                            a == diag.ap || !(h_cross(a - 1, b_lo) && h_cross(a, b_lo)),
+                            a == diag.aq || !(h_cross(a - 1, b_hi) && h_cross(a, b_hi)),
                         )
                     } else {
                         (
-                            j_low_max.map_or(j_lo, |m| m + 1),
-                            j_high_min.unwrap_or(j_hi),
+                            a == diag.aq || !(h_cross(a - 1, b_lo) && h_cross(a, b_lo)),
+                            a == diag.ap || !(h_cross(a - 1, b_hi) && h_cross(a, b_hi)),
                         )
                     };
-                    if lo_j <= hi_j {
-                        let b_start = grid.gy.partition_point(|&(iy, _)| iy < lo_j).max(b_lo);
-                        let b_end = grid.gy.partition_point(|&(iy, _)| iy <= hi_j).min(b_hi + 1);
-                        for b in (b_start..b_end).take(64) {
-                            budget.take_step()?;
-                            let h_left_ok = !(h_cross(diag.ap - 1, b) && h_cross(diag.ap, b));
-                            let h_right_ok = !(h_cross(diag.aq - 1, b) && h_cross(diag.aq, b));
-                            if !h_left_ok || !h_right_ok {
-                                continue;
+                    if !h_south_ok || !h_north_ok {
+                        return Ok(false);
+                    }
+                    let (w_south, w_north) = if diag.rising {
+                        (
+                            grid.h_sum(b_lo, diag.ap, a, &coarse_cell, budget)?,
+                            grid.h_sum(b_hi, a, diag.aq, &coarse_cell, budget)?,
+                        )
+                    } else {
+                        (
+                            grid.h_sum(b_lo, a, diag.aq, &coarse_cell, budget)?,
+                            grid.h_sum(b_hi, diag.ap, a, &coarse_cell, budget)?,
+                        )
+                    };
+                    let boundary = w_south + w_north;
+                    if cutset_fits(dy_rep + boundary, multi_factor, diag_len) {
+                        return Ok(true);
+                    }
+                    if b_hi - b_lo <= 64 || grid.v_pre.contains_key(&a) {
+                        let w_v = grid.v_sum(a, b_lo, b_hi, &coarse_cell, budget)?;
+                        if cutset_fits(w_v + boundary, multi_factor, diag_len) {
+                            return Ok(true);
+                        }
+                    }
+                    Ok(false)
+                };
+
+                let h_cutset_ok = |b: usize, budget: &mut DiagonalBudget| -> Result<bool, Raised> {
+                    budget.take_step()?;
+                    let h_left_ok = !(h_cross(diag.ap - 1, b) && h_cross(diag.ap, b));
+                    let h_right_ok = !(h_cross(diag.aq - 1, b) && h_cross(diag.aq, b));
+                    if !h_left_ok || !h_right_ok {
+                        return Ok(false);
+                    }
+                    let (v_west_ok, v_east_ok) = if diag.rising {
+                        (
+                            b == b_lo || !(v_cross(diag.ap, b - 1) && v_cross(diag.ap, b)),
+                            b == b_hi || !(v_cross(diag.aq, b - 1) && v_cross(diag.aq, b)),
+                        )
+                    } else {
+                        (
+                            b == b_hi || !(v_cross(diag.ap, b - 1) && v_cross(diag.ap, b)),
+                            b == b_lo || !(v_cross(diag.aq, b - 1) && v_cross(diag.aq, b)),
+                        )
+                    };
+                    if !v_west_ok || !v_east_ok {
+                        return Ok(false);
+                    }
+                    let (w_west, w_east) = if diag.rising {
+                        (
+                            grid.v_sum(diag.ap, b_lo, b, &coarse_cell, budget)?,
+                            grid.v_sum(diag.aq, b, b_hi, &coarse_cell, budget)?,
+                        )
+                    } else {
+                        (
+                            grid.v_sum(diag.ap, b, b_hi, &coarse_cell, budget)?,
+                            grid.v_sum(diag.aq, b_lo, b, &coarse_cell, budget)?,
+                        )
+                    };
+                    let boundary = w_west + w_east;
+                    if cutset_fits(dx_rep + boundary, multi_factor, diag_len) {
+                        return Ok(true);
+                    }
+                    if diag.aq - diag.ap <= 64 || grid.h_pre.contains_key(&b) {
+                        let w_h = grid.h_sum(b, diag.ap, diag.aq, &coarse_cell, budget)?;
+                        if cutset_fits(w_h + boundary, multi_factor, diag_len) {
+                            return Ok(true);
+                        }
+                    }
+                    Ok(false)
+                };
+
+                // Binary search a separating split line on `axis_grid[lo..=hi]`,
+                // then probe up to 16 nearby grid lines if the first valid line
+                // hits a tap stub. Returns `Ok(Some(true))` if pruned,
+                // `Ok(Some(false))` if impossible for any split, or `Ok(None)`
+                // to try the other axis.
+                let search_split =
+                    |lo_init: usize,
+                     hi_init: usize,
+                     axis_grid: &[(usize, i64, i128)],
+                     check_sep: &dyn Fn(
+                        usize,
+                        &mut DiagonalBudget,
+                    ) -> Result<SplitCheck, Raised>,
+                     cutset_ok: &dyn Fn(usize, &mut DiagonalBudget) -> Result<bool, Raised>,
+                     budget: &mut DiagonalBudget|
+                     -> Result<Option<bool>, Raised> {
+                        let (mut lo, mut hi) = (lo_init, hi_init);
+                        let mut valid_idx = None;
+                        while lo <= hi {
+                            let mid = lo + (hi - lo) / 2;
+                            match check_sep(axis_grid[mid].0, budget)? {
+                                SplitCheck::Valid => {
+                                    valid_idx = Some(mid);
+                                    break;
+                                }
+                                SplitCheck::NeedUp(req) => {
+                                    let next = axis_grid.partition_point(|&(idx, _, _)| idx < req);
+                                    lo = next.max(mid + 1);
+                                }
+                                SplitCheck::NeedDown(req) => {
+                                    let pos = axis_grid.partition_point(|&(idx, _, _)| idx <= req);
+                                    if pos == 0 || mid == 0 {
+                                        break;
+                                    }
+                                    hi = (pos - 1).min(mid - 1);
+                                }
+                                SplitCheck::Impossible => return Ok(Some(false)),
                             }
-                            let (v_west_ok, v_east_ok) = if diag.rising {
-                                (
-                                    b == b_lo || !(v_cross(diag.ap, b - 1) && v_cross(diag.ap, b)),
-                                    b == b_hi || !(v_cross(diag.aq, b - 1) && v_cross(diag.aq, b)),
-                                )
-                            } else {
-                                (
-                                    b == b_hi || !(v_cross(diag.ap, b - 1) && v_cross(diag.ap, b)),
-                                    b == b_lo || !(v_cross(diag.aq, b - 1) && v_cross(diag.aq, b)),
-                                )
-                            };
-                            if !v_west_ok || !v_east_ok {
-                                continue;
+                        }
+                        let Some(center) = valid_idx else {
+                            return Ok(None);
+                        };
+                        if cutset_ok(center, budget)? {
+                            return Ok(Some(true));
+                        }
+                        let (mut left_open, mut right_open) = (true, true);
+                        for step in 1..=16usize {
+                            if !left_open && !right_open {
+                                break;
                             }
-                            let (w_west, w_east) = if diag.rising {
-                                (
-                                    grid.v_sum(diag.ap, b_lo, b, &coarse_cell, budget)?,
-                                    grid.v_sum(diag.aq, b, b_hi, &coarse_cell, budget)?,
-                                )
-                            } else {
-                                (
-                                    grid.v_sum(diag.ap, b, b_hi, &coarse_cell, budget)?,
-                                    grid.v_sum(diag.aq, b_lo, b, &coarse_cell, budget)?,
-                                )
-                            };
-                            let boundary = w_west + w_east;
-                            if hypot_ge(u128::from(dx_u) + boundary, dx_u, dy_u) {
-                                return Ok(true);
+                            if left_open {
+                                if center >= lo + step {
+                                    let c = center - step;
+                                    if cutset_ok(c, budget)? {
+                                        match check_sep(axis_grid[c].0, budget)? {
+                                            SplitCheck::Valid => return Ok(Some(true)),
+                                            SplitCheck::NeedUp(_) => left_open = false,
+                                            SplitCheck::Impossible => return Ok(Some(false)),
+                                            SplitCheck::NeedDown(_) => {}
+                                        }
+                                    }
+                                } else {
+                                    left_open = false;
+                                }
                             }
-                            if diag.aq - diag.ap <= 64 || grid.h_pre.contains_key(&b) {
-                                let w_h = grid.h_sum(b, diag.ap, diag.aq, &coarse_cell, budget)?;
-                                if hypot_ge(w_h + boundary, dx_u, dy_u) {
-                                    return Ok(true);
+                            if right_open {
+                                if center + step <= hi {
+                                    let c = center + step;
+                                    if cutset_ok(c, budget)? {
+                                        match check_sep(axis_grid[c].0, budget)? {
+                                            SplitCheck::Valid => return Ok(Some(true)),
+                                            SplitCheck::NeedDown(_) => right_open = false,
+                                            SplitCheck::Impossible => return Ok(Some(false)),
+                                            SplitCheck::NeedUp(_) => {}
+                                        }
+                                    }
+                                } else {
+                                    right_open = false;
                                 }
                             }
                         }
+                        Ok(None)
+                    };
+
+                // Try the shorter cross-section axis first (vertical split for
+                // wide rails, horizontal split for tall rails).
+                let axes = if dx_rep >= dy_rep {
+                    [true, false]
+                } else {
+                    [false, true]
+                };
+                for try_vertical in axes {
+                    let res = if try_vertical {
+                        search_split(
+                            diag.ap,
+                            diag.aq,
+                            &grid.gx,
+                            &check_v_split,
+                            &v_cutset_ok,
+                            budget,
+                        )?
+                    } else {
+                        search_split(b_lo, b_hi, &grid.gy, &check_h_split, &h_cutset_ok, budget)?
+                    };
+                    match res {
+                        Some(true) => return Ok(true),
+                        Some(false) => return Ok(false),
+                        None => {}
                     }
                 }
             }
@@ -1362,6 +1689,7 @@ impl RawMesh {
         // Build the O(Δi + Δj) 1D strip of blocks in B that straddle or touch
         // the diagonal line `eval_point == 0`, exploiting IEEE-754 monotonicity.
         let cols = diag.iq - diag.ip;
+        budget.take_steps(cols.saturating_add(2 * (j_hi - j_lo)))?;
         let mut strip_j: Vec<Range<usize>> = Vec::with_capacity(cols);
         if diag.rising {
             let (mut j_bot, mut j_top) = (j_lo, j_lo);
@@ -1404,36 +1732,35 @@ impl RawMesh {
         // coboundary so every shorted electrical node sits wholly on one side.
         let mut flips: Vec<(usize, usize, usize, i8)> = Vec::new();
         for &idx in touching {
+            budget.take_step()?;
             let special = &specials[idx];
-            if !special
-                .cells
-                .iter()
-                .any(|&(_, bi, bj)| diag.ip <= bi && bi < diag.iq && j_lo <= bj && bj < j_hi)
-            {
+            budget.take_steps(special.cells.len())?;
+            let mut in_box = false;
+            let mut ambiguous = false;
+            let mut has_low_ext = false;
+            let mut has_high_ext = false;
+            for &(k, bi, bj) in &special.cells {
+                if diag.ip <= bi && bi < diag.iq && j_lo <= bj && bj < j_hi {
+                    in_box = true;
+                } else if in_ambiguous(bi, bj) {
+                    ambiguous = true;
+                } else if geom_high(k, bi, bj) {
+                    has_high_ext = true;
+                } else {
+                    has_low_ext = true;
+                }
+            }
+            if !in_box {
                 continue;
             }
-            if special
-                .cells
-                .iter()
-                .any(|&(_, bi, bj)| in_ambiguous(bi, bj))
-            {
+            if ambiguous {
                 return Err(Raised::Electromigration(format!(
                     "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm is bridged \
                      around its concave corner by a shorted node",
                     net, layer, diag.x0, diag.y0, diag.x1, diag.y1
                 )));
             }
-            let mut has_low_ext = false;
-            let mut has_high_ext = false;
-            for &(k, bi, bj) in &special.cells {
-                if !(diag.ip <= bi && bi < diag.iq && j_lo <= bj && bj < j_hi) {
-                    if geom_high(k, bi, bj) {
-                        has_high_ext = true;
-                    } else {
-                        has_low_ext = true;
-                    }
-                }
-            }
+            budget.take_steps(special.pin_points.len())?;
             let mut has_low_pin = false;
             let mut has_high_pin = false;
             for &(px2, py2) in &special.pin_points {
@@ -1462,6 +1789,7 @@ impl RawMesh {
             } else {
                 rect_high(special.bbox)
             };
+            budget.take_steps(special.cells.len())?;
             for &(k, bi, bj) in &special.cells {
                 let init_high = geom_high(k, bi, bj);
                 let delta = (target_high as i8) - (init_high as i8);
@@ -1473,7 +1801,11 @@ impl RawMesh {
 
         let mut faces: Vec<(usize, i8)> = Vec::new();
         if flips.is_empty() {
-            let mut record = |face: usize, a_high: bool, b_high: bool| -> Result<(), Raised> {
+            let mut record = |face: usize,
+                              a_high: bool,
+                              b_high: bool,
+                              budget: &mut DiagonalBudget|
+             -> Result<(), Raised> {
                 if !a_high && b_high {
                     budget.take_faces(1)?;
                     faces.push((face, 1));
@@ -1486,56 +1818,67 @@ impl RawMesh {
             for (offset, range) in strip_j.iter().enumerate() {
                 let i = diag.ip + offset;
                 for j in range.clone() {
+                    budget.take_step()?;
                     if let Some(internal) = self.block_internal.get(&(i, j)) {
+                        budget.take_steps(internal.len())?;
                         for face in internal.clone() {
                             record(
                                 face,
                                 geom_high(mesh.a[face], i, j),
                                 geom_high(mesh.b[face], i, j),
+                                budget,
                             )?;
                         }
                     }
                     if i > 0
                         && let Some(fs) = self.right_faces.get(&(i - 1, j))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             record(
                                 face,
                                 geom_high(mesh.a[face], i - 1, j),
                                 geom_high(mesh.b[face], i, j),
+                                budget,
                             )?;
                         }
                     }
                     if j > 0
                         && let Some(fs) = self.above_faces.get(&(i, j - 1))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             record(
                                 face,
                                 geom_high(mesh.a[face], i, j - 1),
                                 geom_high(mesh.b[face], i, j),
+                                budget,
                             )?;
                         }
                     }
                     if !in_strip(i + 1, j)
                         && let Some(fs) = self.right_faces.get(&(i, j))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             record(
                                 face,
                                 geom_high(mesh.a[face], i, j),
                                 geom_high(mesh.b[face], i + 1, j),
+                                budget,
                             )?;
                         }
                     }
                     if !in_strip(i, j + 1)
                         && let Some(fs) = self.above_faces.get(&(i, j))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             record(
                                 face,
                                 geom_high(mesh.a[face], i, j),
                                 geom_high(mesh.b[face], i, j + 1),
+                                budget,
                             )?;
                         }
                     }
@@ -1546,11 +1889,11 @@ impl RawMesh {
             // coboundary flips `c[f] += delta(b) - delta(a)` for every flipped
             // cell of every touching special node.
             let mut cut_map: HashMap<usize, i8> = HashMap::new();
-            let mut add_cut = |face: usize, change: i8| -> Result<(), Raised> {
+            let mut add_cut = |face: usize, change: i8, faces_left: usize| -> Result<(), Raised> {
                 if change == 0 {
                     return Ok(());
                 }
-                if !cut_map.contains_key(&face) && cut_map.len() >= budget.faces_left {
+                if !cut_map.contains_key(&face) && cut_map.len() >= faces_left {
                     return Err(Raised::Memory(format!(
                         "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
                     )));
@@ -1565,52 +1908,59 @@ impl RawMesh {
             for (offset, range) in strip_j.iter().enumerate() {
                 let i = diag.ip + offset;
                 for j in range.clone() {
+                    budget.take_step()?;
                     if let Some(internal) = self.block_internal.get(&(i, j)) {
+                        budget.take_steps(internal.len())?;
                         for face in internal.clone() {
                             let s = (geom_high(mesh.b[face], i, j) as i8)
                                 - (geom_high(mesh.a[face], i, j) as i8);
-                            add_cut(face, s)?;
+                            add_cut(face, s, budget.faces_left)?;
                         }
                     }
                     if i > 0
                         && let Some(fs) = self.right_faces.get(&(i - 1, j))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i, j) as i8)
                                 - (geom_high(mesh.a[face], i - 1, j) as i8);
-                            add_cut(face, s)?;
+                            add_cut(face, s, budget.faces_left)?;
                         }
                     }
                     if j > 0
                         && let Some(fs) = self.above_faces.get(&(i, j - 1))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i, j) as i8)
                                 - (geom_high(mesh.a[face], i, j - 1) as i8);
-                            add_cut(face, s)?;
+                            add_cut(face, s, budget.faces_left)?;
                         }
                     }
                     if !in_strip(i + 1, j)
                         && let Some(fs) = self.right_faces.get(&(i, j))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i + 1, j) as i8)
                                 - (geom_high(mesh.a[face], i, j) as i8);
-                            add_cut(face, s)?;
+                            add_cut(face, s, budget.faces_left)?;
                         }
                     }
                     if !in_strip(i, j + 1)
                         && let Some(fs) = self.above_faces.get(&(i, j))
                     {
+                        budget.take_steps(fs.len())?;
                         for &face in fs {
                             let s = (geom_high(mesh.b[face], i, j + 1) as i8)
                                 - (geom_high(mesh.a[face], i, j) as i8);
-                            add_cut(face, s)?;
+                            add_cut(face, s, budget.faces_left)?;
                         }
                     }
                 }
             }
             for (k, bi, bj, delta) in flips {
+                budget.take_step()?;
                 let block = mesh.blocks[&(bi, bj)];
                 let local = k - block.first;
                 let (s, t) = (local / block.q, local % block.q);
@@ -1627,40 +1977,42 @@ impl RawMesh {
                     if s + 1 < p {
                         let f = pos(s, t);
                         debug_assert_eq!(mesh.a[f], k);
-                        add_cut(f, -delta)?;
+                        add_cut(f, -delta, budget.faces_left)?;
                     }
                     if t + 1 < q {
                         let f = pos(s, t) + usize::from(s + 1 < p);
                         debug_assert_eq!(mesh.a[f], k);
-                        add_cut(f, -delta)?;
+                        add_cut(f, -delta, budget.faces_left)?;
                     }
                     if s > 0 {
                         let f = pos(s - 1, t);
                         debug_assert_eq!(mesh.b[f], k);
-                        add_cut(f, delta)?;
+                        add_cut(f, delta, budget.faces_left)?;
                     }
                     if t > 0 {
                         let f = pos(s, t - 1) + usize::from(s + 1 < p);
                         debug_assert_eq!(mesh.b[f], k);
-                        add_cut(f, delta)?;
+                        add_cut(f, delta, budget.faces_left)?;
                     }
                 }
                 if s == 0
                     && bi > 0
                     && let Some(fs) = self.right_faces.get(&(bi - 1, bj))
                 {
+                    budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.b[f] == k {
-                            add_cut(f, delta)?;
+                            add_cut(f, delta, budget.faces_left)?;
                         }
                     }
                 }
                 if s + 1 == block.p
                     && let Some(fs) = self.right_faces.get(&(bi, bj))
                 {
+                    budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.a[f] == k {
-                            add_cut(f, -delta)?;
+                            add_cut(f, -delta, budget.faces_left)?;
                         }
                     }
                 }
@@ -1668,18 +2020,20 @@ impl RawMesh {
                     && bj > 0
                     && let Some(fs) = self.above_faces.get(&(bi, bj - 1))
                 {
+                    budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.b[f] == k {
-                            add_cut(f, delta)?;
+                            add_cut(f, delta, budget.faces_left)?;
                         }
                     }
                 }
                 if t + 1 == block.q
                     && let Some(fs) = self.above_faces.get(&(bi, bj))
                 {
+                    budget.take_steps(fs.len())?;
                     for &f in fs {
                         if mesh.a[f] == k {
-                            add_cut(f, -delta)?;
+                            add_cut(f, -delta, budget.faces_left)?;
                         }
                     }
                 }
@@ -1688,6 +2042,7 @@ impl RawMesh {
             faces.extend(cut_map);
         }
 
+        budget.take_steps(faces.len())?;
         faces.sort_unstable_by_key(|&(f, _)| f);
         if faces.is_empty() {
             return Err(Raised::Electromigration(format!(
@@ -1709,72 +2064,86 @@ impl RawMesh {
             }
         }
 
-        // Fixed physical boundary averages on ∂B_low and ∂B_high, using
-        // length-weighted linear interpolation onto the box's exterior lines.
-        let mut low_weights: HashMap<usize, f64> = HashMap::new();
-        let mut high_weights: HashMap<usize, f64> = HashMap::new();
-        let mut low_total = 0.0;
-        let mut high_total = 0.0;
-        let mut add_edge = |fs: &[usize], vertical: bool, is_high_end: bool| {
-            let (map, total) = if is_high_end {
-                (&mut high_weights, &mut high_total)
-            } else {
-                (&mut low_weights, &mut low_total)
-            };
-            for &face in fs {
-                let ca = mesh.cells[mesh.a[face]];
-                let cb = mesh.cells[mesh.b[face]];
-                let (len, da, db) = if vertical {
-                    let lo = max(ca[1], cb[1]);
-                    let hi = min(ca[3], cb[3]);
-                    (hi - lo, (ca[2] - ca[0]) * 0.5, (cb[2] - cb[0]) * 0.5)
+        // Fixed physical boundary averages on ∂B_low and ∂B_high for poly
+        // layers (used by the poly DC voltage-drop check), using length-weighted
+        // linear interpolation onto the box's exterior lines.
+        let (low_end, high_end) = if layer == "poly" {
+            let mut low_weights: HashMap<usize, f64> = HashMap::new();
+            let mut high_weights: HashMap<usize, f64> = HashMap::new();
+            let mut low_total = 0.0;
+            let mut high_total = 0.0;
+            let mut add_edge = |fs: &[usize],
+                                vertical: bool,
+                                is_high_end: bool,
+                                budget: &mut DiagonalBudget|
+             -> Result<(), Raised> {
+                budget.take_steps(fs.len())?;
+                let (map, total) = if is_high_end {
+                    (&mut high_weights, &mut high_total)
                 } else {
-                    let lo = max(ca[0], cb[0]);
-                    let hi = min(ca[2], cb[2]);
-                    (hi - lo, (ca[3] - ca[1]) * 0.5, (cb[3] - cb[1]) * 0.5)
+                    (&mut low_weights, &mut low_total)
                 };
-                if len <= 0.0 {
-                    continue;
+                for &face in fs {
+                    let ca = mesh.cells[mesh.a[face]];
+                    let cb = mesh.cells[mesh.b[face]];
+                    let (len, da, db) = if vertical {
+                        let lo = max(ca[1], cb[1]);
+                        let hi = min(ca[3], cb[3]);
+                        (hi - lo, (ca[2] - ca[0]) * 0.5, (cb[2] - cb[0]) * 0.5)
+                    } else {
+                        let lo = max(ca[0], cb[0]);
+                        let hi = min(ca[2], cb[2]);
+                        (hi - lo, (ca[3] - ca[1]) * 0.5, (cb[3] - cb[1]) * 0.5)
+                    };
+                    if len <= 0.0 {
+                        continue;
+                    }
+                    let span = da + db;
+                    let (wa, wb) = if span > 0.0 {
+                        (db / span, da / span)
+                    } else {
+                        (0.5, 0.5)
+                    };
+                    *map.entry(root_of(first + mesh.a[face])).or_default() += len * wa;
+                    *map.entry(root_of(first + mesh.b[face])).or_default() += len * wb;
+                    *total += len;
                 }
-                let span = da + db;
-                let (wa, wb) = if span > 0.0 {
-                    (db / span, da / span)
-                } else {
-                    (0.5, 0.5)
-                };
-                *map.entry(root_of(first + mesh.a[face])).or_default() += len * wa;
-                *map.entry(root_of(first + mesh.b[face])).or_default() += len * wb;
-                *total += len;
-            }
-        };
-        for j in j_lo..j_hi {
-            if let Some(fs) = self.right_faces.get(&(diag.ip - 1, j)) {
-                add_edge(fs, true, false);
-            }
-            if let Some(fs) = self.right_faces.get(&(diag.iq - 1, j)) {
-                add_edge(fs, true, true);
-            }
-        }
-        for i in diag.ip..diag.iq {
-            if let Some(fs) = self.above_faces.get(&(i, j_lo - 1)) {
-                add_edge(fs, false, diag.rising);
-            }
-            if let Some(fs) = self.above_faces.get(&(i, j_hi - 1)) {
-                add_edge(fs, false, !diag.rising);
-            }
-        }
-        let finalize_end = |weights: HashMap<usize, f64>, total: f64| -> Vec<(usize, f64)> {
-            let mut entries: Vec<(usize, f64)> = if total > 0.0 {
-                weights.into_iter().map(|(r, w)| (r, w / total)).collect()
-            } else {
-                Vec::new()
+                Ok(())
             };
-            entries.sort_unstable_by_key(|&(r, _)| r);
-            entries
+            budget.take_steps((j_hi - j_lo).saturating_add(diag.iq - diag.ip))?;
+            for j in j_lo..j_hi {
+                if let Some(fs) = self.right_faces.get(&(diag.ip - 1, j)) {
+                    add_edge(fs, true, false, budget)?;
+                }
+                if let Some(fs) = self.right_faces.get(&(diag.iq - 1, j)) {
+                    add_edge(fs, true, true, budget)?;
+                }
+            }
+            for i in diag.ip..diag.iq {
+                if let Some(fs) = self.above_faces.get(&(i, j_lo - 1)) {
+                    add_edge(fs, false, diag.rising, budget)?;
+                }
+                if let Some(fs) = self.above_faces.get(&(i, j_hi - 1)) {
+                    add_edge(fs, false, !diag.rising, budget)?;
+                }
+            }
+            budget.take_steps(low_weights.len().saturating_add(high_weights.len()))?;
+            let finalize_end = |weights: HashMap<usize, f64>, total: f64| -> Vec<(usize, f64)> {
+                let mut entries: Vec<(usize, f64)> = if total > 0.0 {
+                    weights.into_iter().map(|(r, w)| (r, w / total)).collect()
+                } else {
+                    Vec::new()
+                };
+                entries.sort_unstable_by_key(|&(r, _)| r);
+                entries
+            };
+            let low_end = finalize_end(low_weights, low_total);
+            let high_end = finalize_end(high_weights, high_total);
+            budget.take_faces(low_end.len() + high_end.len())?;
+            (low_end, high_end)
+        } else {
+            (Vec::new(), Vec::new())
         };
-        let low_end = finalize_end(low_weights, low_total);
-        let high_end = finalize_end(high_weights, high_total);
-        budget.take_faces(low_end.len() + high_end.len())?;
 
         Ok(BuiltDiagonal {
             run: Run {
@@ -1809,6 +2178,12 @@ fn rects_touch(a: &Rect, b: &Rect) -> bool {
     a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
 }
 
+/// Whether half-open rectangles `[a.x0, a.x1) x [a.y0, a.y1)` and
+/// `[b.x0, b.x1) x [b.y0, b.y1)` have non-empty intersection.
+fn rects_overlap(a: &Rect, b: &Rect) -> bool {
+    a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+}
+
 /// Exact union of two `Rect`s.
 fn rect_union(a: &Rect, b: &Rect) -> Rect {
     Rect {
@@ -1834,15 +2209,21 @@ struct RectTreeNode {
 }
 
 impl RectTree {
-    fn build(mut items: Vec<(Rect, usize)>) -> Self {
+    fn build(mut items: Vec<(Rect, usize)>, budget: &mut DiagonalBudget) -> Result<Self, Raised> {
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes);
+            Self::build_slice(&mut items, &mut nodes, 0, budget)?;
         }
-        Self { nodes }
+        Ok(Self { nodes })
     }
 
-    fn build_slice(items: &mut [(Rect, usize)], nodes: &mut Vec<RectTreeNode>) -> usize {
+    fn build_slice(
+        items: &mut [(Rect, usize)],
+        nodes: &mut Vec<RectTreeNode>,
+        depth: usize,
+        budget: &mut DiagonalBudget,
+    ) -> Result<usize, Raised> {
+        budget.take_steps(items.len())?;
         if items.len() == 1 {
             let idx = nodes.len();
             nodes.push(RectTreeNode {
@@ -1851,13 +2232,13 @@ impl RectTree {
                 right: 0,
                 item: items[0].1,
             });
-            return idx;
+            return Ok(idx);
         }
         let mut bbox = items[0].0;
         for &(r, _) in &items[1..] {
             bbox = rect_union(&bbox, &r);
         }
-        let split_x = bbox.x1.abs_diff(bbox.x0) >= bbox.y1.abs_diff(bbox.y0);
+        let split_x = depth.is_multiple_of(2);
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             let ka = if split_x {
@@ -1880,40 +2261,151 @@ impl RectTree {
             item: usize::MAX,
         });
         let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes);
-        let right = Self::build_slice(r, nodes);
+        let left = Self::build_slice(l, nodes, depth + 1, budget)?;
+        let right = Self::build_slice(r, nodes, depth + 1, budget)?;
         nodes[idx].left = left;
         nodes[idx].right = right;
-        idx
+        Ok(idx)
     }
 
-    fn any_touches(&self, query: &Rect) -> bool {
+    fn any_touches(&self, query: &Rect, budget: &mut DiagonalBudget) -> Result<bool, Raised> {
         if self.nodes.is_empty() {
-            return false;
+            return Ok(false);
         }
         let mut stack = vec![0usize];
         while let Some(idx) = stack.pop() {
+            budget.take_step()?;
             let node = &self.nodes[idx];
             if !rects_touch(&node.bbox, query) {
                 continue;
             }
             if node.item != usize::MAX {
-                return true;
+                return Ok(true);
             }
             stack.push(node.left);
             stack.push(node.right);
         }
-        false
+        Ok(false)
+    }
+}
+
+/// Static 2D BVH over `SpecialNode`s storing each subtree's block-index bbox,
+/// cell-coordinate bbox, and whether any special in the subtree holds a pin,
+/// enabling `O(log S)` subtree-pruned split checks on rails with many contacts.
+struct SpecialTree {
+    nodes: Vec<SpecialTreeNode>,
+}
+
+struct SpecialTreeNode {
+    bbox: Rect,
+    cell_bbox: [f64; 4],
+    any_pin: bool,
+    left: usize,
+    right: usize,
+    item: usize,
+}
+
+impl SpecialTree {
+    fn build(specials: &[SpecialNode], budget: &mut DiagonalBudget) -> Result<Self, Raised> {
+        let mut items: Vec<(Rect, [f64; 4], bool, usize)> = specials
+            .iter()
+            .enumerate()
+            .map(|(idx, s)| {
+                (
+                    Rect {
+                        x0: s.i_min as i64,
+                        y0: s.j_min as i64,
+                        x1: (s.i_max + 1) as i64,
+                        y1: (s.j_max + 1) as i64,
+                    },
+                    s.bbox,
+                    !s.pin_points.is_empty(),
+                    idx,
+                )
+            })
+            .collect();
+        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        if !items.is_empty() {
+            Self::build_slice(&mut items, &mut nodes, 0, budget)?;
+        }
+        Ok(Self { nodes })
     }
 
-    fn collect_touching(&self, query: &Rect, out: &mut Vec<usize>) {
+    fn build_slice(
+        items: &mut [(Rect, [f64; 4], bool, usize)],
+        nodes: &mut Vec<SpecialTreeNode>,
+        depth: usize,
+        budget: &mut DiagonalBudget,
+    ) -> Result<usize, Raised> {
+        budget.take_steps(items.len())?;
+        if items.len() == 1 {
+            let (bbox, cell_bbox, any_pin, item) = items[0];
+            let idx = nodes.len();
+            nodes.push(SpecialTreeNode {
+                bbox,
+                cell_bbox,
+                any_pin,
+                left: 0,
+                right: 0,
+                item,
+            });
+            return Ok(idx);
+        }
+        let (mut bbox, mut cell_bbox, mut any_pin, _) = items[0];
+        for &(r, cb, pin, _) in &items[1..] {
+            bbox = rect_union(&bbox, &r);
+            cell_bbox[0] = cell_bbox[0].min(cb[0]);
+            cell_bbox[1] = cell_bbox[1].min(cb[1]);
+            cell_bbox[2] = cell_bbox[2].max(cb[2]);
+            cell_bbox[3] = cell_bbox[3].max(cb[3]);
+            any_pin |= pin;
+        }
+        let split_x = depth.is_multiple_of(2);
+        let mid = items.len() / 2;
+        items.select_nth_unstable_by(mid, |a, b| {
+            let ka = if split_x {
+                i128::from(a.0.x0) + i128::from(a.0.x1)
+            } else {
+                i128::from(a.0.y0) + i128::from(a.0.y1)
+            };
+            let kb = if split_x {
+                i128::from(b.0.x0) + i128::from(b.0.x1)
+            } else {
+                i128::from(b.0.y0) + i128::from(b.0.y1)
+            };
+            ka.cmp(&kb)
+        });
+        let idx = nodes.len();
+        nodes.push(SpecialTreeNode {
+            bbox,
+            cell_bbox,
+            any_pin,
+            left: 0,
+            right: 0,
+            item: usize::MAX,
+        });
+        let (l, r) = items.split_at_mut(mid);
+        let left = Self::build_slice(l, nodes, depth + 1, budget)?;
+        let right = Self::build_slice(r, nodes, depth + 1, budget)?;
+        nodes[idx].left = left;
+        nodes[idx].right = right;
+        Ok(idx)
+    }
+
+    fn collect_overlapping(
+        &self,
+        query: &Rect,
+        out: &mut Vec<usize>,
+        budget: &mut DiagonalBudget,
+    ) -> Result<(), Raised> {
         if self.nodes.is_empty() {
-            return;
+            return Ok(());
         }
         let mut stack = vec![0usize];
         while let Some(idx) = stack.pop() {
+            budget.take_step()?;
             let node = &self.nodes[idx];
-            if !rects_touch(&node.bbox, query) {
+            if !rects_overlap(&node.bbox, query) {
                 continue;
             }
             if node.item != usize::MAX {
@@ -1923,33 +2415,138 @@ impl RectTree {
                 stack.push(node.right);
             }
         }
+        Ok(())
+    }
+
+    /// Collects every special overlapping `box_query` that could possibly have
+    /// exterior cells, pin points, or cells on both sides of the diagonal line
+    /// `eval_point == 0`. Skips entire pin-free subtrees wholly inside
+    /// `box_query` whose `cell_bbox` lies strictly on one side of the diagonal,
+    /// since every cell in such a subtree has `delta == 0`.
+    fn collect_straddling(
+        &self,
+        box_query: &Rect,
+        rising: bool,
+        eval_point: &impl Fn(f64, f64) -> f64,
+        out: &mut Vec<usize>,
+        budget: &mut DiagonalBudget,
+    ) -> Result<(), Raised> {
+        if self.nodes.is_empty() {
+            return Ok(());
+        }
+        let mut stack = vec![0usize];
+        while let Some(idx) = stack.pop() {
+            budget.take_step()?;
+            let node = &self.nodes[idx];
+            if !rects_overlap(&node.bbox, box_query) {
+                continue;
+            }
+            let wholly_in_b = box_query.x0 <= node.bbox.x0
+                && node.bbox.x1 <= box_query.x1
+                && box_query.y0 <= node.bbox.y0
+                && node.bbox.y1 <= box_query.y1;
+            if !node.any_pin && wholly_in_b {
+                let c = node.cell_bbox;
+                let all_low = if rising {
+                    eval_point(c[2], c[1]) <= 0.0
+                } else {
+                    eval_point(c[2], c[3]) <= 0.0
+                };
+                let all_high = if rising {
+                    eval_point(c[0], c[3]) > 0.0
+                } else {
+                    eval_point(c[0], c[1]) > 0.0
+                };
+                if all_low || all_high {
+                    continue;
+                }
+            }
+            if node.item != usize::MAX {
+                out.push(node.item);
+            } else {
+                stack.push(node.left);
+                stack.push(node.right);
+            }
+        }
+        Ok(())
+    }
+
+    fn collect_up_to(
+        &self,
+        query: &Rect,
+        limit: usize,
+        out: &mut Vec<usize>,
+        budget: &mut DiagonalBudget,
+        mut keep: impl FnMut(usize, &mut DiagonalBudget) -> Result<bool, Raised>,
+    ) -> Result<(), Raised> {
+        if self.nodes.is_empty() || out.len() >= limit {
+            return Ok(());
+        }
+        let mut stack = vec![0usize];
+        while let Some(idx) = stack.pop() {
+            budget.take_step()?;
+            let node = &self.nodes[idx];
+            if !rects_overlap(&node.bbox, query) {
+                continue;
+            }
+            if node.item != usize::MAX {
+                if !out.contains(&node.item) && keep(node.item, budget)? {
+                    out.push(node.item);
+                    if out.len() >= limit {
+                        return Ok(());
+                    }
+                }
+            } else {
+                stack.push(node.left);
+                stack.push(node.right);
+            }
+        }
+        Ok(())
     }
 }
 
-/// Exact test for `w^2 <= dx^2 + dy^2` with zero overflow for all `dx, dy: u64`
-/// (`dx > 0`, `dy > 0`) and `w: u128`.
-fn hypot_ge(w: u128, dx: u64, dy: u64) -> bool {
-    let (dx128, dy128) = (u128::from(dx), u128::from(dy));
-    if w <= dx128 || w <= dy128 {
-        return true;
+/// Smallest `f64` strictly greater than positive finite `x` (or `INFINITY`
+/// if `x` is already `f64::MAX` or non-finite).
+pub(crate) fn next_up_pos(x: f64) -> f64 {
+    if !x.is_finite() {
+        return f64::INFINITY;
     }
-    if w >= dx128 + dy128 {
+    if x <= 0.0 {
+        return f64::from_bits(1);
+    }
+    f64::from_bits(x.to_bits() + 1)
+}
+
+/// Upper-bound conversion of `w: u128` to `f64` (rounding toward `+∞`).
+fn u128_to_f64_up(w: u128) -> f64 {
+    let f = w as f64;
+    if !f.is_finite() {
+        return f64::INFINITY;
+    }
+    if (f as u128) < w { next_up_pos(f) } else { f }
+}
+
+/// Sound upper-bound test guaranteeing `factor * sum_i Span::Axis::length(S_i) <= diag_len`,
+/// where `w_reported` is the exact integer sum of `high - low` across the
+/// cutset's reported mesh lines (`xs`/`ys`, each exact integers as `i128`).
+fn cutset_fits(w_reported: u128, factor: f64, diag_len: f64) -> bool {
+    if !factor.is_finite() || factor < 1.0 || !diag_len.is_finite() || diag_len <= 0.0 {
         return false;
     }
-    let (rhs_lo, rhs_carry) = (dx128 * dx128).overflowing_add(dy128 * dy128);
-    let rhs_hi = u128::from(rhs_carry);
-    let w_hi = w >> 64;
-    let w_lo = w as u64 as u128;
-    let p0 = w_lo * w_lo;
-    let (lhs_hi, lhs_lo) = if w_hi == 0 {
-        (0, p0)
+    if w_reported == 0 {
+        return true;
+    }
+    let w_f = if w_reported <= (1u128 << 53) {
+        w_reported as f64
     } else {
-        let mid_lo = w_lo << 65;
-        let mid_hi = w_lo >> 63;
-        let (lo, c) = p0.overflowing_add(mid_lo);
-        (1 + mid_hi + u128::from(c), lo)
+        next_up_pos(u128_to_f64_up(w_reported))
     };
-    (lhs_hi, lhs_lo) <= (rhs_hi, rhs_lo)
+    let scaled = if factor == 1.0 {
+        w_f
+    } else {
+        next_up_pos(w_f * factor)
+    };
+    scaled <= diag_len
 }
 
 /// Exact product `u * v` as `(hi, lo)` where `u < 2^65` and `v: u64`.
@@ -2054,7 +2651,7 @@ impl SplitGrid {
         for b in b0..b1 {
             budget.take_step()?;
             if cell(a - 1, b) && cell(a, b) {
-                sum += u128::from(self.gy[b + 1].1.abs_diff(self.gy[b].1));
+                sum += self.gy[b + 1].2.abs_diff(self.gy[b].2);
             }
         }
         Ok(sum)
@@ -2078,7 +2675,7 @@ impl SplitGrid {
         for a in a0..a1 {
             budget.take_step()?;
             if cell(a, b - 1) && cell(a, b) {
-                sum += u128::from(self.gx[a + 1].1.abs_diff(self.gx[a].1));
+                sum += self.gx[a + 1].2.abs_diff(self.gx[a].2);
             }
         }
         Ok(sum)
@@ -2110,25 +2707,29 @@ pub(crate) struct DiagonalCut {
 }
 
 /// Each original edge mapped to its first index in `lines`, deduplicated so
-/// both indices and exact coordinates strictly increase.
-fn edge_grid(edges: &[i64], lines: &[f64], count: usize) -> Vec<(usize, i64)> {
-    let mut found: Vec<(usize, i64)> = edges
+/// mesh indices, exact coordinates, and reported `f64` mesh coordinates (as
+/// exact `i128` integers) all strictly increase.
+fn edge_grid(edges: &[i64], lines: &[f64], count: usize) -> Vec<(usize, i64, i128)> {
+    let mut found: Vec<(usize, i64, i128)> = edges
         .iter()
-        .map(|&e| (searchsorted(lines, e as f64, false).min(count), e))
+        .map(|&e| {
+            let idx = searchsorted(lines, e as f64, false).min(count);
+            (idx, e, lines[idx] as i128)
+        })
         .collect();
     found.dedup_by_key(|item| item.0);
     found
 }
 
 /// Prefix-sum or budgeted direct-scan evaluator for coarse-grid orthogonal
-/// cross-section lengths along `x = gx[a]` and `y = gy[b]`.
+/// cross-section reported lengths along `x = gx[a]` and `y = gy[b]`.
 struct CrossingSums<'a, F: Fn(usize, usize) -> bool> {
-    gx: &'a [(usize, i64)],
-    gy: &'a [(usize, i64)],
+    gx: &'a [(usize, i64, i128)],
+    gy: &'a [(usize, i64, i128)],
     cell: &'a F,
     /// Prefix sums for queried vertical grid lines `a`: `v_pre[a][b]` is the
-    /// sum of lengths along `x = gx[a]` for `0..b` where both adjacent cells
-    /// are inside. Empty when the table would exceed `MOST_PREFIX_ENTRIES`.
+    /// sum of reported lengths along `x = gx[a]` for `0..b` where both adjacent
+    /// cells are inside. Empty when the table would exceed `MOST_PREFIX_ENTRIES`.
     v_pre: HashMap<usize, Vec<u128>>,
     /// Prefix sums for queried horizontal grid lines `b`.
     h_pre: HashMap<usize, Vec<u128>>,
@@ -2136,15 +2737,17 @@ struct CrossingSums<'a, F: Fn(usize, usize) -> bool> {
 
 impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
     fn new(
-        gx: &'a [(usize, i64)],
-        gy: &'a [(usize, i64)],
+        gx: &'a [(usize, i64, i128)],
+        gy: &'a [(usize, i64, i128)],
         cell: &'a F,
         corners: &[&[Concave]],
-    ) -> Self {
+        budget: &mut DiagonalBudget,
+    ) -> Result<Self, Raised> {
         let (nx, ny) = (gx.len() - 1, gy.len() - 1);
         let mut a_lines: Vec<usize> = Vec::new();
         let mut b_lines: Vec<usize> = Vec::new();
         for list in corners {
+            budget.take_steps(list.len())?;
             for c in *list {
                 a_lines.push(c.a);
                 if c.h_end > 0 && c.h_end < nx {
@@ -2167,13 +2770,14 @@ impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
         let mut v_pre = HashMap::new();
         let mut h_pre = HashMap::new();
         if entries <= MOST_PREFIX_ENTRIES {
+            budget.take_steps(entries)?;
             for a in a_lines {
                 let mut pre = Vec::with_capacity(ny + 1);
                 let mut sum = 0u128;
                 pre.push(0);
                 for b in 0..ny {
                     if (cell)(a - 1, b) && (cell)(a, b) {
-                        sum += u128::from(gy[b + 1].1.abs_diff(gy[b].1));
+                        sum += gy[b + 1].2.abs_diff(gy[b].2);
                     }
                     pre.push(sum);
                 }
@@ -2185,20 +2789,20 @@ impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
                 pre.push(0);
                 for a in 0..nx {
                     if (cell)(a, b - 1) && (cell)(a, b) {
-                        sum += u128::from(gx[a + 1].1.abs_diff(gx[a].1));
+                        sum += gx[a + 1].2.abs_diff(gx[a].2);
                     }
                     pre.push(sum);
                 }
                 h_pre.insert(b, pre);
             }
         }
-        Self {
+        Ok(Self {
             gx,
             gy,
             cell,
             v_pre,
             h_pre,
-        }
+        })
     }
 
     fn v_cross(&self, a: usize, b: usize) -> bool {
@@ -2226,7 +2830,7 @@ impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
         for b in b0..b1 {
             budget.take_step()?;
             if self.v_cross(a, b) {
-                sum += u128::from(self.gy[b + 1].1.abs_diff(self.gy[b].1));
+                sum += self.gy[b + 1].2.abs_diff(self.gy[b].2);
             }
         }
         Ok(sum)
@@ -2249,7 +2853,7 @@ impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
         for a in a0..a1 {
             budget.take_step()?;
             if self.h_cross(a, b) {
-                sum += u128::from(self.gx[a + 1].1.abs_diff(self.gx[a].1));
+                sum += self.gx[a + 1].2.abs_diff(self.gx[a].2);
             }
         }
         Ok(sum)
@@ -2258,7 +2862,7 @@ impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
 
 /// Opposing concave corners of the merged union whose open segment stays inside
 /// the union and is not guaranteed to be bounded in current density by a
-/// source-free orthogonal cutset of total length at most the diagonal's.
+/// source-free orthogonal cutset satisfying its figure-safe reported-width bound.
 #[allow(clippy::too_many_arguments)]
 fn find_diagonals(
     x_edges: &[i64],
@@ -2269,6 +2873,7 @@ fn find_diagonals(
     columns: usize,
     rows: usize,
     obstacles: &[Rect],
+    multi_factor: f64,
     budget: &mut DiagonalBudget,
 ) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
     let gx = edge_grid(x_edges, xs, columns);
@@ -2277,6 +2882,7 @@ fn find_diagonals(
         return Ok((Vec::new(), None));
     }
     let (nx, ny) = (gx.len() - 1, gy.len() - 1);
+    budget.take_steps((nx - 1).saturating_mul(ny - 1))?;
     let cell = |a: usize, b: usize| -> bool { inside[gx[a].0 * rows + gy[b].0] };
 
     let mut nw_out = Vec::new();
@@ -2284,8 +2890,8 @@ fn find_diagonals(
     let mut sw_out = Vec::new();
     let mut ne_out = Vec::new();
 
-    for (a, &(ix, x)) in gx.iter().enumerate().take(nx).skip(1) {
-        for (b, &(iy, y)) in gy.iter().enumerate().take(ny).skip(1) {
+    for (a, &(ix, x, _)) in gx.iter().enumerate().take(nx).skip(1) {
+        for (b, &(iy, y, _)) in gy.iter().enumerate().take(ny).skip(1) {
             let sw = cell(a - 1, b - 1);
             let se = cell(a, b - 1);
             let nw = cell(a - 1, b);
@@ -2293,10 +2899,12 @@ fn find_diagonals(
             if !nw && sw && se && ne {
                 let mut b_lo = b - 1;
                 while b_lo > 0 && cell(a - 1, b_lo - 1) && cell(a, b_lo - 1) {
+                    budget.take_step()?;
                     b_lo -= 1;
                 }
                 let mut a_hi = a + 1;
                 while a_hi < nx && cell(a_hi, b - 1) && cell(a_hi, b) {
+                    budget.take_step()?;
                     a_hi += 1;
                 }
                 nw_out.push(Concave {
@@ -2312,10 +2920,12 @@ fn find_diagonals(
             } else if !se && sw && nw && ne {
                 let mut b_hi = b + 1;
                 while b_hi < ny && cell(a - 1, b_hi) && cell(a, b_hi) {
+                    budget.take_step()?;
                     b_hi += 1;
                 }
                 let mut a_lo = a - 1;
                 while a_lo > 0 && cell(a_lo - 1, b - 1) && cell(a_lo - 1, b) {
+                    budget.take_step()?;
                     a_lo -= 1;
                 }
                 se_out.push(Concave {
@@ -2331,10 +2941,12 @@ fn find_diagonals(
             } else if !sw && se && nw && ne {
                 let mut b_hi = b + 1;
                 while b_hi < ny && cell(a - 1, b_hi) && cell(a, b_hi) {
+                    budget.take_step()?;
                     b_hi += 1;
                 }
                 let mut a_hi = a + 1;
                 while a_hi < nx && cell(a_hi, b - 1) && cell(a_hi, b) {
+                    budget.take_step()?;
                     a_hi += 1;
                 }
                 sw_out.push(Concave {
@@ -2350,10 +2962,12 @@ fn find_diagonals(
             } else if !ne && sw && se && nw {
                 let mut b_lo = b - 1;
                 while b_lo > 0 && cell(a - 1, b_lo - 1) && cell(a, b_lo - 1) {
+                    budget.take_step()?;
                     b_lo -= 1;
                 }
                 let mut a_lo = a - 1;
                 while a_lo > 0 && cell(a_lo - 1, b - 1) && cell(a_lo - 1, b) {
+                    budget.take_step()?;
                     a_lo -= 1;
                 }
                 ne_out.push(Concave {
@@ -2376,10 +2990,20 @@ fn find_diagonals(
         return Ok((Vec::new(), None));
     }
 
-    let sums = CrossingSums::new(&gx, &gy, &cell, &[&nw_out, &se_out, &sw_out, &ne_out]);
-    let obstacle_tree =
-        RectTree::build(obstacles.iter().enumerate().map(|(i, &r)| (r, i)).collect());
+    let sums = CrossingSums::new(
+        &gx,
+        &gy,
+        &cell,
+        &[&nw_out, &se_out, &sw_out, &ne_out],
+        budget,
+    )?;
+    budget.take_steps(obstacles.len())?;
+    let obstacle_tree = RectTree::build(
+        obstacles.iter().enumerate().map(|(i, &r)| (r, i)).collect(),
+        budget,
+    )?;
 
+    let empty_grid = EmptyGrid::build(nx, ny, &cell, budget)?;
     let mut found = Vec::new();
     if has_falling {
         pair_corners(
@@ -2390,7 +3014,9 @@ fn find_diagonals(
             &gy,
             &cell,
             &sums,
+            &empty_grid,
             &obstacle_tree,
+            multi_factor,
             budget,
             &mut found,
         )?;
@@ -2404,7 +3030,9 @@ fn find_diagonals(
             &gy,
             &cell,
             &sums,
+            &empty_grid,
             &obstacle_tree,
+            multi_factor,
             budget,
             &mut found,
         )?;
@@ -2502,23 +3130,25 @@ struct PairCerts {
 }
 
 /// Evaluates the exact KCL orthogonal-cutset certificates for `p -> q` on both
-/// sides (including dead-end pad-lip extensions). Sets `pruned = true` whenever
-/// a certificate region is already free of all cuts, faces, and pins; otherwise
-/// retains the geometric certificates for post-cut final-node checks.
+/// sides (including dead-end pad-lip extensions) using the reported `Span::Axis`
+/// widths and `multi_factor` for multi-section or sign-reversing cutsets.
+/// Sets `pruned = true` whenever a certificate region is already free of all
+/// cuts, faces, and pins; otherwise retains the geometric certificates for
+/// post-cut final-node checks.
 #[allow(clippy::too_many_arguments)]
 fn pair_certificates<F: Fn(usize, usize) -> bool>(
     p: Concave,
     q: Concave,
     rising: bool,
-    gx: &[(usize, i64)],
-    gy: &[(usize, i64)],
+    gx: &[(usize, i64, i128)],
+    gy: &[(usize, i64, i128)],
     sums: &CrossingSums<'_, F>,
     obstacles: &RectTree,
+    multi_factor: f64,
     budget: &mut DiagonalBudget,
 ) -> Result<PairCerts, Raised> {
     let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    let dx = q.x.abs_diff(p.x);
-    let dy = q.y.abs_diff(p.y);
+    let diag_len = (q.x.abs_diff(p.x) as f64).hypot(q.y.abs_diff(p.y) as f64);
     let (y_lo, y_hi) = if rising { (p.y, q.y) } else { (q.y, p.y) };
     let (j_lo, j_hi) = if rising { (p.iy, q.iy) } else { (q.iy, p.iy) };
     let box_cert = CertBox {
@@ -2535,14 +3165,27 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
     };
     let mut low_cert: Option<CertBox> = None;
     let mut high_cert: Option<CertBox> = None;
-    let record = |slot: &mut Option<CertBox>, cert: CertBox| -> bool {
-        if !obstacles.any_touches(&cert.rect) {
-            return true;
+    let mut box_touched: Option<bool> = None;
+    let mut record = |slot: &mut Option<CertBox>,
+                      cert: CertBox,
+                      budget: &mut DiagonalBudget|
+     -> Result<bool, Raised> {
+        let touched = if box_touched == Some(true) {
+            true
+        } else {
+            let hit = obstacles.any_touches(&cert.rect, budget)?;
+            if cert.rect == box_cert.rect {
+                box_touched = Some(hit);
+            }
+            hit
+        };
+        if !touched {
+            return Ok(true);
         }
         if slot.is_none() {
             *slot = Some(cert);
         }
-        false
+        Ok(false)
     };
 
     if !rising {
@@ -2552,7 +3195,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let south_contained = !(p.a > 0 && sums.h_cross(p.a - 1, q.b) && sums.h_cross(p.a, q.b));
         if west_contained && south_contained {
             let w = sums.v_sum(p.a, q.b, p.b, budget)? + sums.h_sum(q.b, p.a, q.a, budget)?;
-            if hypot_ge(w, dx, dy) && record(&mut low_cert, box_cert) {
+            if cutset_fits(w, multi_factor, diag_len) && record(&mut low_cert, box_cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2566,7 +3209,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let east_contained = !(p.b < ny && sums.v_cross(q.a, p.b - 1) && sums.v_cross(q.a, p.b));
         if north_contained && east_contained {
             let w = sums.h_sum(p.b, p.a, q.a, budget)? + sums.v_sum(q.a, q.b, p.b, budget)?;
-            if hypot_ge(w, dx, dy) && record(&mut high_cert, box_cert) {
+            if cutset_fits(w, multi_factor, diag_len) && record(&mut high_cert, box_cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2575,10 +3218,10 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 });
             }
         }
-        // 3. West overhang S_W = [p.v_end, p.b) on x = p.x (low side).
-        let mut west_cert: Option<CertBox> = None;
-        let w_west = u128::from(p.y.abs_diff(gy[p.v_end].1));
-        if hypot_ge(w_west, dx, dy)
+        // 3. West overhang S_W = [p.v_end, p.b) on x = p.x (low side, same sign I_diag = +I_W).
+        let mut west_cert: Option<(CertBox, usize)> = None;
+        let w_west = gy[p.b].2.abs_diff(gy[p.v_end].2);
+        if cutset_fits(w_west, 1.0, diag_len)
             && sums.v_sum(p.a, q.b, p.v_end, budget)? == 0
             && sums.v_sum(q.a, p.v_end, q.b, budget)? == 0
             && let Some(b_bot) = extend_down(p.a, q.a, p.v_end.min(q.b), sums, budget)?
@@ -2595,7 +3238,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: gy[b_bot].0,
                 j1: p.iy,
             };
-            if record(&mut low_cert, cert) {
+            if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2603,12 +3246,12 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            west_cert = Some(cert);
+            west_cert = Some((cert, b_bot));
         }
-        // 4. South overhang S_S = [q.h_end, q.a) on y = q.y (low side).
-        let mut south_cert: Option<CertBox> = None;
-        let w_south = u128::from(q.x.abs_diff(gx[q.h_end].1));
-        if hypot_ge(w_south, dx, dy)
+        // 4. South overhang S_S = [q.h_end, q.a) on y = q.y (low side, same sign I_diag = +I_S).
+        let mut south_cert: Option<(CertBox, usize)> = None;
+        let w_south = gx[q.a].2.abs_diff(gx[q.h_end].2);
+        if cutset_fits(w_south, 1.0, diag_len)
             && sums.h_sum(q.b, p.a, q.h_end, budget)? == 0
             && sums.h_sum(p.b, q.h_end, p.a, budget)? == 0
             && let Some(a_left) = extend_left(q.b, p.b, q.h_end.min(p.a), sums, budget)?
@@ -2625,7 +3268,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: q.iy,
                 j1: p.iy,
             };
-            if record(&mut low_cert, cert) {
+            if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2633,12 +3276,12 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            south_cert = Some(cert);
+            south_cert = Some((cert, a_left));
         }
-        // 5. North overhang S_N = [p.a, p.h_end) on y = p.y (high side).
-        let mut north_cert: Option<CertBox> = None;
-        let w_north = u128::from(gx[p.h_end].1.abs_diff(p.x));
-        if hypot_ge(w_north, dx, dy)
+        // 5. North overhang S_N = [p.a, p.h_end) on y = p.y (high side, same sign I_diag = +I_N).
+        let mut north_cert: Option<(CertBox, usize)> = None;
+        let w_north = gx[p.h_end].2.abs_diff(gx[p.a].2);
+        if cutset_fits(w_north, 1.0, diag_len)
             && sums.h_sum(p.b, p.h_end, q.a, budget)? == 0
             && sums.h_sum(q.b, q.a, p.h_end, budget)? == 0
             && let Some(a_right) = extend_right(q.b, p.b, p.h_end.max(q.a), nx, sums, budget)?
@@ -2655,7 +3298,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: q.iy,
                 j1: p.iy,
             };
-            if record(&mut high_cert, cert) {
+            if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2663,12 +3306,12 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            north_cert = Some(cert);
+            north_cert = Some((cert, a_right));
         }
-        // 6. East overhang S_E = [q.b, q.v_end) on x = q.x (high side).
-        let mut east_cert: Option<CertBox> = None;
-        let w_east = u128::from(gy[q.v_end].1.abs_diff(q.y));
-        if hypot_ge(w_east, dx, dy)
+        // 6. East overhang S_E = [q.b, q.v_end) on x = q.x (high side, same sign I_diag = +I_E).
+        let mut east_cert: Option<(CertBox, usize)> = None;
+        let w_east = gy[q.v_end].2.abs_diff(gy[q.b].2);
+        if cutset_fits(w_east, 1.0, diag_len)
             && sums.v_sum(q.a, q.v_end, p.b, budget)? == 0
             && sums.v_sum(p.a, p.b, q.v_end, budget)? == 0
             && let Some(b_top) = extend_up(p.a, q.a, q.v_end.max(p.b), ny, sums, budget)?
@@ -2685,7 +3328,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: q.iy,
                 j1: gy[b_top].0,
             };
-            if record(&mut high_cert, cert) {
+            if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2693,34 +3336,40 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            east_cert = Some(cert);
+            east_cert = Some((cert, b_top));
         }
-        let h_pad = west_cert.zip(east_cert).and_then(|(w, e)| {
-            let rect = rect_union(&w.rect, &e.rect);
-            hypot_ge(u128::from(rect.y1.abs_diff(rect.y0)), dx, dy).then_some(PadCert {
-                box_: CertBox {
-                    rect,
-                    i0: w.i0.min(e.i0),
-                    i1: w.i1.max(e.i1),
-                    j0: w.j0.min(e.j0),
-                    j1: w.j1.max(e.j1),
-                },
-                horizontal_wire: true,
-            })
-        });
-        let v_pad = south_cert.zip(north_cert).and_then(|(s, n)| {
-            let rect = rect_union(&s.rect, &n.rect);
-            hypot_ge(u128::from(rect.x1.abs_diff(rect.x0)), dx, dy).then_some(PadCert {
-                box_: CertBox {
-                    rect,
-                    i0: s.i0.min(n.i0),
-                    i1: s.i1.max(n.i1),
-                    j0: s.j0.min(n.j0),
-                    j1: s.j1.max(n.j1),
-                },
-                horizontal_wire: false,
-            })
-        });
+        let h_pad = west_cert
+            .zip(east_cert)
+            .and_then(|((w, b_bot), (e, b_top))| {
+                let rect = rect_union(&w.rect, &e.rect);
+                let w_rep = gy[b_top].2.abs_diff(gy[b_bot].2);
+                cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
+                    box_: CertBox {
+                        rect,
+                        i0: w.i0.min(e.i0),
+                        i1: w.i1.max(e.i1),
+                        j0: w.j0.min(e.j0),
+                        j1: w.j1.max(e.j1),
+                    },
+                    horizontal_wire: true,
+                })
+            });
+        let v_pad = south_cert
+            .zip(north_cert)
+            .and_then(|((s, a_left), (n, a_right))| {
+                let rect = rect_union(&s.rect, &n.rect);
+                let w_rep = gx[a_right].2.abs_diff(gx[a_left].2);
+                cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
+                    box_: CertBox {
+                        rect,
+                        i0: s.i0.min(n.i0),
+                        i1: s.i1.max(n.i1),
+                        j0: s.j0.min(n.j0),
+                        j1: s.j1.max(n.j1),
+                    },
+                    horizontal_wire: false,
+                })
+            });
         let pad_cert = h_pad.or(v_pad);
         Ok(PairCerts {
             pruned: false,
@@ -2735,7 +3384,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let north_contained = !(p.a > 0 && sums.h_cross(p.a - 1, q.b) && sums.h_cross(p.a, q.b));
         if west_contained && north_contained {
             let w = sums.v_sum(p.a, p.b, q.b, budget)? + sums.h_sum(q.b, p.a, q.a, budget)?;
-            if hypot_ge(w, dx, dy) && record(&mut low_cert, box_cert) {
+            if cutset_fits(w, multi_factor, diag_len) && record(&mut low_cert, box_cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2749,7 +3398,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
         let east_contained = !(p.b > 0 && sums.v_cross(q.a, p.b - 1) && sums.v_cross(q.a, p.b));
         if south_contained && east_contained {
             let w = sums.h_sum(p.b, p.a, q.a, budget)? + sums.v_sum(q.a, p.b, q.b, budget)?;
-            if hypot_ge(w, dx, dy) && record(&mut high_cert, box_cert) {
+            if cutset_fits(w, multi_factor, diag_len) && record(&mut high_cert, box_cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2758,10 +3407,10 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 });
             }
         }
-        // 3. West overhang S_W = [p.b, p.v_end) on x = p.x (low side).
-        let mut west_cert: Option<CertBox> = None;
-        let w_west = u128::from(gy[p.v_end].1.abs_diff(p.y));
-        if hypot_ge(w_west, dx, dy)
+        // 3. West overhang S_W = [p.b, p.v_end) on x = p.x (low side, same sign I_diag = +I_W).
+        let mut west_cert: Option<(CertBox, usize)> = None;
+        let w_west = gy[p.v_end].2.abs_diff(gy[p.b].2);
+        if cutset_fits(w_west, 1.0, diag_len)
             && sums.v_sum(p.a, p.v_end, q.b, budget)? == 0
             && sums.v_sum(q.a, q.b, p.v_end, budget)? == 0
             && let Some(b_top) = extend_up(p.a, q.a, p.v_end.max(q.b), ny, sums, budget)?
@@ -2778,7 +3427,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: p.iy,
                 j1: gy[b_top].0,
             };
-            if record(&mut low_cert, cert) {
+            if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2786,12 +3435,12 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            west_cert = Some(cert);
+            west_cert = Some((cert, b_top));
         }
-        // 4. North overhang S_N = [q.h_end, q.a) on y = q.y (low side).
-        let mut north_cert: Option<CertBox> = None;
-        let w_north = u128::from(q.x.abs_diff(gx[q.h_end].1));
-        if hypot_ge(w_north, dx, dy)
+        // 4. North overhang S_N = [q.h_end, q.a) on y = q.y (low side, opposite sign I_diag = -I_N).
+        let mut north_cert: Option<(CertBox, usize)> = None;
+        let w_north = gx[q.a].2.abs_diff(gx[q.h_end].2);
+        if cutset_fits(w_north, multi_factor, diag_len)
             && sums.h_sum(q.b, p.a, q.h_end, budget)? == 0
             && sums.h_sum(p.b, q.h_end, p.a, budget)? == 0
             && let Some(a_left) = extend_left(p.b, q.b, q.h_end.min(p.a), sums, budget)?
@@ -2808,7 +3457,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: p.iy,
                 j1: q.iy,
             };
-            if record(&mut low_cert, cert) {
+            if record(&mut low_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2816,12 +3465,12 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            north_cert = Some(cert);
+            north_cert = Some((cert, a_left));
         }
-        // 5. South overhang S_S = [p.a, p.h_end) on y = p.y (high side).
-        let mut south_cert: Option<CertBox> = None;
-        let w_south = u128::from(gx[p.h_end].1.abs_diff(p.x));
-        if hypot_ge(w_south, dx, dy)
+        // 5. South overhang S_S = [p.a, p.h_end) on y = p.y (high side, opposite sign I_diag = -I_S).
+        let mut south_cert: Option<(CertBox, usize)> = None;
+        let w_south = gx[p.h_end].2.abs_diff(gx[p.a].2);
+        if cutset_fits(w_south, multi_factor, diag_len)
             && sums.h_sum(p.b, p.h_end, q.a, budget)? == 0
             && sums.h_sum(q.b, q.a, p.h_end, budget)? == 0
             && let Some(a_right) = extend_right(p.b, q.b, p.h_end.max(q.a), nx, sums, budget)?
@@ -2838,7 +3487,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: p.iy,
                 j1: q.iy,
             };
-            if record(&mut high_cert, cert) {
+            if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2846,12 +3495,12 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            south_cert = Some(cert);
+            south_cert = Some((cert, a_right));
         }
-        // 6. East overhang S_E = [q.v_end, q.b) on x = q.x (high side).
-        let mut east_cert: Option<CertBox> = None;
-        let w_east = u128::from(q.y.abs_diff(gy[q.v_end].1));
-        if hypot_ge(w_east, dx, dy)
+        // 6. East overhang S_E = [q.v_end, q.b) on x = q.x (high side, same sign I_diag = +I_E).
+        let mut east_cert: Option<(CertBox, usize)> = None;
+        let w_east = gy[q.b].2.abs_diff(gy[q.v_end].2);
+        if cutset_fits(w_east, 1.0, diag_len)
             && sums.v_sum(q.a, p.b, q.v_end, budget)? == 0
             && sums.v_sum(p.a, q.v_end, p.b, budget)? == 0
             && let Some(b_bot) = extend_down(p.a, q.a, q.v_end.min(p.b), sums, budget)?
@@ -2868,7 +3517,7 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                 j0: gy[b_bot].0,
                 j1: q.iy,
             };
-            if record(&mut high_cert, cert) {
+            if record(&mut high_cert, cert, budget)? {
                 return Ok(PairCerts {
                     pruned: true,
                     low_cert: None,
@@ -2876,34 +3525,40 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
                     pad_cert: None,
                 });
             }
-            east_cert = Some(cert);
+            east_cert = Some((cert, b_bot));
         }
-        let h_pad = west_cert.zip(east_cert).and_then(|(w, e)| {
-            let rect = rect_union(&w.rect, &e.rect);
-            hypot_ge(u128::from(rect.y1.abs_diff(rect.y0)), dx, dy).then_some(PadCert {
-                box_: CertBox {
-                    rect,
-                    i0: w.i0.min(e.i0),
-                    i1: w.i1.max(e.i1),
-                    j0: w.j0.min(e.j0),
-                    j1: w.j1.max(e.j1),
-                },
-                horizontal_wire: true,
-            })
-        });
-        let v_pad = north_cert.zip(south_cert).and_then(|(n, s)| {
-            let rect = rect_union(&n.rect, &s.rect);
-            hypot_ge(u128::from(rect.x1.abs_diff(rect.x0)), dx, dy).then_some(PadCert {
-                box_: CertBox {
-                    rect,
-                    i0: n.i0.min(s.i0),
-                    i1: n.i1.max(s.i1),
-                    j0: n.j0.min(s.j0),
-                    j1: n.j1.max(s.j1),
-                },
-                horizontal_wire: false,
-            })
-        });
+        let h_pad = west_cert
+            .zip(east_cert)
+            .and_then(|((w, b_top), (e, b_bot))| {
+                let rect = rect_union(&w.rect, &e.rect);
+                let w_rep = gy[b_top].2.abs_diff(gy[b_bot].2);
+                cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
+                    box_: CertBox {
+                        rect,
+                        i0: w.i0.min(e.i0),
+                        i1: w.i1.max(e.i1),
+                        j0: w.j0.min(e.j0),
+                        j1: w.j1.max(e.j1),
+                    },
+                    horizontal_wire: true,
+                })
+            });
+        let v_pad = north_cert
+            .zip(south_cert)
+            .and_then(|((n, a_left), (s, a_right))| {
+                let rect = rect_union(&n.rect, &s.rect);
+                let w_rep = gx[a_right].2.abs_diff(gx[a_left].2);
+                cutset_fits(w_rep, multi_factor, diag_len).then_some(PadCert {
+                    box_: CertBox {
+                        rect,
+                        i0: n.i0.min(s.i0),
+                        i1: n.i1.max(s.i1),
+                        j0: n.j0.min(s.j0),
+                        j1: n.j1.max(s.j1),
+                    },
+                    horizontal_wire: false,
+                })
+            });
         let pad_cert = h_pad.or(v_pad);
         Ok(PairCerts {
             pruned: false,
@@ -2911,6 +3566,54 @@ fn pair_certificates<F: Fn(usize, usize) -> bool>(
             high_cert,
             pad_cert,
         })
+    }
+}
+
+/// 2D prefix sum of outside (`!cell(a, b)`) coarse-grid cells, giving `O(1)`
+/// solid-box visibility checks whenever `(nx + 1) * (ny + 1) <= MOST_PREFIX_ENTRIES`.
+struct EmptyGrid {
+    stride: usize,
+    pre: Vec<u32>,
+}
+
+impl EmptyGrid {
+    fn build(
+        nx: usize,
+        ny: usize,
+        cell: &impl Fn(usize, usize) -> bool,
+        budget: &mut DiagonalBudget,
+    ) -> Result<Self, Raised> {
+        let stride = ny + 1;
+        let entries = (nx + 1).saturating_mul(stride);
+        if entries > MOST_PREFIX_ENTRIES {
+            return Ok(Self {
+                stride: 0,
+                pre: Vec::new(),
+            });
+        }
+        budget.take_steps(entries)?;
+        let mut pre = vec![0u32; entries];
+        for a in 0..nx {
+            let mut row_sum = 0u32;
+            let prev_row = a * stride;
+            let cur_row = (a + 1) * stride;
+            for b in 0..ny {
+                row_sum += u32::from(!cell(a, b));
+                pre[cur_row + b + 1] = pre[prev_row + b + 1] + row_sum;
+            }
+        }
+        Ok(Self { stride, pre })
+    }
+
+    fn is_solid_box(&self, a0: usize, b0: usize, a1: usize, b1: usize) -> bool {
+        if self.pre.is_empty() {
+            return false;
+        }
+        let s = self.stride;
+        let empty = self.pre[a1 * s + b1] + self.pre[a0 * s + b0]
+            - self.pre[a0 * s + b1]
+            - self.pre[a1 * s + b0];
+        empty == 0
     }
 }
 
@@ -2922,11 +3625,13 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
     left: &[Concave],
     right: &[Concave],
     rising: bool,
-    gx: &[(usize, i64)],
-    gy: &[(usize, i64)],
+    gx: &[(usize, i64, i128)],
+    gy: &[(usize, i64, i128)],
     cell: &F,
     sums: &CrossingSums<'_, F>,
+    empty_grid: &EmptyGrid,
     obstacles: &RectTree,
+    multi_factor: f64,
     budget: &mut DiagonalBudget,
     found: &mut Vec<DiagonalCut>,
 ) -> Result<(), Raised> {
@@ -2941,11 +3646,15 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
             } else if q.b >= p.b {
                 continue;
             }
-            let certs = pair_certificates(p, q, rising, gx, gy, sums, obstacles, budget)?;
+            let certs =
+                pair_certificates(p, q, rising, gx, gy, sums, obstacles, multi_factor, budget)?;
             if certs.pruned {
                 continue;
             }
-            let visible = if rising {
+            let (b_lo, b_hi) = if rising { (p.b, q.b) } else { (q.b, p.b) };
+            let visible = if empty_grid.is_solid_box(p.a, b_lo, q.a, b_hi) {
+                true
+            } else if rising {
                 visible_rising(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
             } else {
                 visible_falling(gx, gy, cell, p.a, p.b, q.a, q.b, budget)?
@@ -2980,8 +3689,8 @@ fn pair_corners<F: Fn(usize, usize) -> bool>(
 /// `b0 > b1`) lies strictly inside the union on the edge grid.
 #[allow(clippy::too_many_arguments)]
 fn visible_falling(
-    gx: &[(usize, i64)],
-    gy: &[(usize, i64)],
+    gx: &[(usize, i64, i128)],
+    gy: &[(usize, i64, i128)],
     cell: &impl Fn(usize, usize) -> bool,
     a0: usize,
     b0: usize,
@@ -3026,8 +3735,8 @@ fn visible_falling(
 /// `b0 < b1`) lies strictly inside the union on the edge grid.
 #[allow(clippy::too_many_arguments)]
 fn visible_rising(
-    gx: &[(usize, i64)],
-    gy: &[(usize, i64)],
+    gx: &[(usize, i64, i128)],
+    gy: &[(usize, i64, i128)],
     cell: &impl Fn(usize, usize) -> bool,
     a0: usize,
     b0: usize,

@@ -643,6 +643,7 @@ fn cut_cells(shapes: Vec<Shape>) -> Vec<HashMap<String, Vec<[f64; 4]>>> {
         MESH_SIZE,
         MESH_ASPECT,
         Vec::new(),
+        None,
         &mut MOST_CELLS.clone(),
         &mut diagonal_budget,
     )
@@ -929,6 +930,7 @@ fn a_cut_on_no_layer_raises_the_python_s_assertion() {
         MESH_SIZE,
         MESH_ASPECT,
         Vec::new(),
+        None,
         &mut MOST_CELLS.clone(),
         &mut diagonal_budget,
     )
@@ -1128,7 +1130,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         ..DiagonalBudget::default()
     };
     assert!(matches!(
-        mesh::meshed_raw(&staircase, 200.0, 2.0, &[], &[], MOST_CELLS, &mut tight_steps),
+        mesh::meshed_raw(&staircase, 200.0, 2.0, &[], &[], MOST_CELLS, 1.0, &mut tight_steps),
         Err(Raised::Memory(msg)) if msg.contains("steps")
     ));
     let mut tight_diags = DiagonalBudget {
@@ -1142,6 +1144,7 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &[],
         &[],
         MOST_CELLS,
+        1.0,
         &mut tight_diags,
     )
     .expect("raw");
@@ -1150,7 +1153,16 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         nodes.add();
     }
     assert!(matches!(
-        raw.finalize_diagonals("m1", "a", 0, &mut |n| nodes.find(n), &[], &[], &mut tight_diags),
+        raw.finalize_diagonals(
+            "m1",
+            "a",
+            0,
+            &mut |n| nodes.find(n),
+            &[],
+            &[],
+            1.0,
+            &mut tight_diags
+        ),
         Err(Raised::Memory(msg)) if msg.contains("diagonal cross-sections")
     ));
     let mut tight_faces = DiagonalBudget {
@@ -1164,13 +1176,102 @@ fn diagonal_budgets_and_1d_strip_equivalence() {
         &[],
         &[],
         MOST_CELLS,
+        1.0,
         &mut tight_faces,
     )
     .expect("raw");
     assert!(matches!(
-        raw.finalize_diagonals("m1", "a", 0, &mut |n| nodes.find(n), &[], &[], &mut tight_faces),
+        raw.finalize_diagonals(
+            "m1",
+            "a",
+            0,
+            &mut |n| nodes.find(n),
+            &[],
+            &[],
+            1.0,
+            &mut tight_faces
+        ),
         Err(Raised::Memory(msg)) if msg.contains("face entries")
     ));
+
+    // Exhausting `steps_left` after discovery must fail `collect_specials` and
+    // `finalize_diagonals` before scanning the mesh or emitting any diagonal.
+    let mut after_discovery = DiagonalBudget::default();
+    let raw = mesh::meshed_raw(
+        &staircase,
+        200.0,
+        2.0,
+        &[],
+        &[],
+        MOST_CELLS,
+        1.0,
+        &mut after_discovery,
+    )
+    .expect("raw");
+    assert!(!raw.diagonals.is_empty());
+    let mut zero_steps = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    assert!(matches!(
+        mesh::collect_specials(
+            &raw.mesh,
+            0,
+            &mut |n| nodes.find(n),
+            &HashSet::new(),
+            &HashMap::new(),
+            &mut zero_steps,
+        ),
+        Err(Raised::Memory(msg)) if msg.contains("steps")
+    ));
+    assert!(matches!(
+        raw.finalize_diagonals(
+            "m1",
+            "a",
+            0,
+            &mut |n| nodes.find(n),
+            &[],
+            &[],
+            1.0,
+            &mut zero_steps,
+        ),
+        Err(Raised::Memory(msg)) if msg.contains("steps")
+    ));
+
+    // Obstacle BVH construction and queries during discovery must charge `steps_left`.
+    let mut bare_budget = DiagonalBudget::default();
+    let _ = mesh::meshed_raw(
+        &staircase,
+        200.0,
+        2.0,
+        &[],
+        &[],
+        MOST_CELLS,
+        1.0,
+        &mut bare_budget,
+    )
+    .expect("bare");
+    let many_obstacles: Vec<Rect> = (0..128)
+        .map(|k| rect(9500 + k * 5, 1000 + k * 5, 9502 + k * 5, 1002 + k * 5))
+        .collect();
+    let mut obstacle_budget = DiagonalBudget::default();
+    let _ = mesh::meshed_raw(
+        &staircase,
+        200.0,
+        2.0,
+        &[],
+        &many_obstacles,
+        MOST_CELLS,
+        1.0,
+        &mut obstacle_budget,
+    )
+    .expect("with obstacles");
+    assert!(
+        obstacle_budget.steps_left < bare_budget.steps_left,
+        "obstacle BVH work must deduct from steps_left ({} vs {})",
+        obstacle_budget.steps_left,
+        bare_budget.steps_left
+    );
 }
 
 /// Post-cut sound KCL pruning rules (single-node inlet, stacked-cut wire pad,

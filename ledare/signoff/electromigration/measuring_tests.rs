@@ -398,7 +398,7 @@ fn holders_of_fewer_shapes_than_the_cell_s() {
 fn network_of(cell: &Cell, net: &str) -> Network {
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let mut found = None;
-    each_network(cell, &rules_of(&tech, cell), 1.0, 3.0, None, |n| {
+    crate::each_network(cell, &rules_of(&tech, cell), 1.0, 3.0, None, |n| {
         if n.net == net {
             found = Some(n);
         }
@@ -3626,4 +3626,391 @@ fn opposing_staircase_grouping_and_exact_crosses() {
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = layer_of(&report, "a", "m1");
     assert_eq!(m1.over.len(), 3, "{:?}", m1.over);
+}
+
+/// Round-2 Finding 1 regression: GF180MCU's bidirectional peak-selected figure
+/// is non-subadditive, so multi-section and sign-reversing KCL pruning must
+/// inflate cutset widths by `1 + steady / reversing` rather than pruning at 1x.
+#[test]
+fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
+    // 1. 2 um square with four 1.4 um corner-aligned arms: the SW box-boundary
+    // cutset has width 1.4 + 1.4 = 2.80 um <= 2.8284 um (diagonal length), so
+    // a 1x KCL bound would prune the diagonal. Opposing peak-flipping waveforms
+    // on the West and South arms stay under every limit on each arm while their
+    // sum across the diagonal exceeds GF180MCU's bidirectional limit.
+    let build_square = |with_zero_face: bool| {
+        let mut s = Sketch::default();
+        let r_w = s.diffusion("a", centered(-3000, 1300, 360, 360));
+        let r_s = s.diffusion("a", centered(1300, -3000, 360, 360));
+        let r_n = s.diffusion("a", centered(700, 5000, 360, 360));
+        let r_e = s.diffusion("a", centered(5000, 700, 360, 360));
+        s.add("m1", rect(0, 0, 2000, 2000), "a");
+        s.add("m1", rect(-4000, 600, 0, 2000), "a");
+        s.add("m1", rect(600, -4000, 2000, 0), "a");
+        s.add("m1", rect(0, 2000, 1400, 6000), "a");
+        s.add("m1", rect(2000, 0, 6000, 1400), "a");
+        let mut cell = s.cell();
+        let plate_idx = cell
+            .shapes
+            .iter()
+            .position(|sh| &*sh.layer == "m1" && sh.rect == rect(0, 0, 2000, 2000))
+            .expect("center square");
+        if with_zero_face {
+            cell.faces.push(crate::Face {
+                key: 99999,
+                plate: plate_idx,
+                layer: std::sync::Arc::from("m1"),
+                rect: rect(900, 900, 1100, 1100),
+            });
+        }
+        (cell, r_w, r_s, r_n, r_e)
+    };
+    // Both arms have bottom_peak = 2.4 mA > top_peak = 2.25 mA (so GF180 picks
+    // `down` ~ 0.65 mA, well below 1.4 * 1.0 = 1.40 mA), mean ~ 0.90 mA
+    // (< 1.4 * 0.67 = 0.938 mA), and rms ~ 2.18 mA (well below 1.4 * rms_limit).
+    // Their negative spikes sit at disjoint instants so their sum across the
+    // 2.8284 um diagonal has top_peak = +4.5 mA > bottom_peak = 4.4 mA and picks
+    // `up` ~ 3.01 mA -> 1.066 mA/um > 1.0 mA/um bidirectional limit.
+    let times = [
+        0.00, 0.001, 0.020, 0.021, 0.700, 0.701, 0.720, 0.721, 0.729, 0.730, 0.999, 1.00,
+    ];
+    let iw: Vec<f64> = [
+        -2.4, -2.4, -2.4, 2.25, 2.25, 2.25, 2.25, 2.25, 2.25, -2.2, -2.2, -2.4,
+    ]
+    .into_iter()
+    .map(|v| v * MA)
+    .collect();
+    let is: Vec<f64> = [
+        2.25, 2.25, 2.25, 2.25, 2.25, -2.4, -2.4, -2.4, 2.25, -2.2, -2.2, 2.25,
+    ]
+    .into_iter()
+    .map(|v| v * MA)
+    .collect();
+    let neg_iw: Vec<f64> = iw.iter().map(|&v| -v).collect();
+    let neg_is: Vec<f64> = is.iter().map(|&v| -v).collect();
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+
+    let run = |with_zero_face: bool| {
+        let (cell, r_w, r_s, r_n, r_e) = build_square(with_zero_face);
+        let state = over_at(
+            "sw",
+            TT,
+            &times,
+            &[
+                (r_w, iw.clone()),
+                (r_s, is.clone()),
+                (r_n, neg_iw.clone()),
+                (r_e, neg_is.clone()),
+            ],
+        );
+        let (nets, problems) = measure_entering(
+            &cell,
+            &[],
+            &rules_of(&tech, &cell),
+            &tech,
+            125.0,
+            &[state],
+            1.0,
+            3.0,
+        )
+        .expect("measure_entering");
+        assert!(problems.is_empty(), "{problems:?}");
+        nets.iter()
+            .find(|n| n.net == "a")
+            .expect("net a")
+            .layers
+            .iter()
+            .find(|l| l.layer == "m1")
+            .expect("m1")
+            .clone()
+    };
+
+    let m1_normal = run(false);
+    let m1_control = run(true);
+    let diag_um = 2.0_f64.hypot(2.0);
+    assert!(
+        !m1_normal.over.is_empty(),
+        "bidirectional diagonal violation must not be pruned: {:?}",
+        m1_normal.worst
+    );
+    assert!(
+        (m1_normal.worst.width_um - diag_um).abs() < 1e-6,
+        "expected diagonal width {diag_um}, got {:?}",
+        m1_normal.worst
+    );
+    assert_eq!(m1_normal.worst.figure, "bidirectional");
+    assert!(
+        m1_normal.worst.value_ma > m1_normal.worst.limit_ma,
+        "expected bidirectional violation > 1x limit, got {:?}",
+        m1_normal.worst
+    );
+    assert!(
+        (m1_normal.worst.value_ma - m1_control.worst.value_ma).abs() < 1e-9,
+        "normal ({:?}) must match unpruned control ({:?})",
+        m1_normal.worst,
+        m1_control.worst
+    );
+
+    // 2. Exact peak-tie waveform through a rising diagonal whose single-section
+    // North overhang carries the exact opposite sign (`I_diag = -I_N`): with
+    // `top == bottom`, negating flips GF180's `higher = top >= bottom` tie-break
+    // from `up` to `down`, so `multi_factor` keeps the rising diagonal.
+    let mut rising_tie = Sketch::default();
+    let r_n = rising_tie.diffusion("a", centered(500, 4500, 360, 360));
+    rising_tie.add("m1", rect(0, 1050, 1000, 6000), "a");
+    rising_tie.add("m1", rect(-400, 0, 1000, 1050), "a");
+    rising_tie.add("m1", rect(0, 0, 1400, 1050), "a");
+    rising_tie.add("m1", rect(0, -4000, 1000, 0), "a");
+    rising_tie.pin("a", "m1", rect(0, -4000, 1000, -3000));
+    let tie_times = [0.0, 0.635, 0.636, 0.999, 1.0];
+    let tie_i: Vec<f64> = [2.35, 2.35, -2.35, -2.35, 2.35]
+        .into_iter()
+        .map(|v| v * MA)
+        .collect();
+    let tie_cell = rising_tie.cell();
+    let (tie_nets, tie_problems) = measure_entering(
+        &tie_cell,
+        &[],
+        &rules_of(&tech, &tie_cell),
+        &tech,
+        125.0,
+        &[over_at("tie", TT, &tie_times, &[(r_n, tie_i)])],
+        1.0,
+        3.0,
+    )
+    .expect("measure_entering");
+    assert!(tie_problems.is_empty(), "{tie_problems:?}");
+    let tie_m1 = tie_nets
+        .iter()
+        .find(|n| n.net == "a")
+        .expect("net a")
+        .layers
+        .iter()
+        .find(|l| l.layer == "m1")
+        .expect("m1");
+    let tie_diag_um = 1.0_f64.hypot(1.05);
+    assert!(
+        !tie_m1.over.is_empty(),
+        "rising opposite-sign peak-tie diagonal violation must not be pruned: {:?}",
+        tie_m1.worst
+    );
+    assert!(
+        (tie_m1.worst.width_um - tie_diag_um).abs() < 1e-6,
+        "expected rising diagonal width {tie_diag_um}, got {:?}",
+        tie_m1.worst
+    );
+}
+
+/// Round-2 Finding 3 regression: exact budgeted Bentley-Ottmann diagonal
+/// grouping handles 4,096 parallel disjoint overlapping-bbox segments rapidly,
+/// handles 3-way rational crossings, collinear overlaps, T-junctions, vertical
+/// segments, extreme i64 coordinates, a 2,048 x 2,048 crossing grid, matches
+/// brute-force `segments_meet` on randomized inputs, and refuses when its step
+/// budget is exceeded.
+#[test]
+fn diagonal_grouping_bentley_ottmann_cases_and_budget() {
+    let run_groups =
+        |segs: &[(i64, i64, i64, i64)], budget: usize| -> Result<Vec<Vec<usize>>, Raised> {
+            let mut sets = Sets::default();
+            let mut diags = Vec::with_capacity(segs.len());
+            for (i, &(x0, y0, x1, y1)) in segs.iter().enumerate() {
+                sets.add();
+                let ((x0, y0), (x1, y1)) = if (x0, y0) <= (x1, y1) {
+                    ((x0, y0), (x1, y1))
+                } else {
+                    ((x1, y1), (x0, y0))
+                };
+                diags.push(DiagSeg {
+                    idx: i,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                });
+            }
+            let mut steps_left = budget;
+            group_diagonals_with_budget(diags, &mut sets, &mut steps_left)?;
+            let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
+            for i in 0..segs.len() {
+                by_root.entry(sets.find(i)).or_default().push(i);
+            }
+            let mut groups: Vec<Vec<usize>> = by_root.into_values().collect();
+            for g in &mut groups {
+                g.sort_unstable();
+            }
+            groups.sort_unstable();
+            Ok(groups)
+        };
+
+    // 1. 4,096 parallel disjoint segments with distinct endpoints and mutually
+    // overlapping bounding boxes.
+    let parallel: Vec<(i64, i64, i64, i64)> =
+        (0..4096i64).map(|k| (k, 0, k + 10_000, 10_000)).collect();
+    let mut steps_left = MOST_GROUPING_STEPS;
+    let mut sets = Sets::default();
+    let parallel_diags: Vec<DiagSeg> = parallel
+        .iter()
+        .enumerate()
+        .map(|(i, &(x0, y0, x1, y1))| {
+            sets.add();
+            DiagSeg {
+                idx: i,
+                x0,
+                y0,
+                x1,
+                y1,
+            }
+        })
+        .collect();
+    group_diagonals_with_budget(parallel_diags, &mut sets, &mut steps_left).expect("parallel");
+    let used = MOST_GROUPING_STEPS - steps_left;
+    assert!(
+        used < 1_000_000,
+        "4,096 parallel disjoint segments should take O(D log D) steps, used {used}"
+    );
+    let unique_roots: HashSet<usize> = (0..4096).map(|i| sets.find(i)).collect();
+    assert_eq!(unique_roots.len(), 4096);
+
+    // 2. Three segments meeting at a single non-integer rational point (1/3, 2/3)
+    // with distinct denominators, plus a disjoint parallel segment.
+    let rational = [(0, 0, 1, 2), (0, 1, 1, 0), (-1, 0, 3, 2), (10, 0, 11, 2)];
+    let groups = run_groups(&rational, MOST_GROUPING_STEPS).expect("rational");
+    assert_eq!(groups, vec![vec![0, 1, 2], vec![3]]);
+
+    // 3. Collinear overlap, T-junction (endpoint on interior), and vertical crossing.
+    let degenerate = [
+        (0, 0, 4, 4),
+        (2, 2, 6, 6),
+        (5, 5, 8, 2),
+        (7, 0, 7, 10),
+        (20, 0, 25, 5),
+    ];
+    let groups = run_groups(&degenerate, MOST_GROUPING_STEPS).expect("degenerate");
+    assert_eq!(groups, vec![vec![0, 1, 2, 3], vec![4]]);
+
+    // 4. Extreme i64 coordinates (full 64-bit dynamic range, testing U384/S384).
+    let hi = i64::MAX - 10;
+    let lo = i64::MIN + 10;
+    let extreme = [(lo, lo, hi, hi), (lo, hi, hi, lo), (lo, lo + 5, hi - 5, hi)];
+    let groups = run_groups(&extreme, MOST_GROUPING_STEPS).expect("extreme");
+    assert_eq!(groups, vec![vec![0, 1, 2]]);
+
+    // 5. Randomized cross-check against exact brute-force `segments_meet`.
+    let mut seed: u64 = 0x5eed_cafe_1234_5678;
+    let mut next_u64 = || -> u64 {
+        seed = splitmix64(seed);
+        seed
+    };
+    for _ in 0..40 {
+        let n = 24usize;
+        let mut segs = Vec::with_capacity(n);
+        for _ in 0..n {
+            let x0 = (next_u64() % 13) as i64 - 6;
+            let y0 = (next_u64() % 13) as i64 - 6;
+            let dx = (next_u64() % 7) as i64;
+            let dy = (next_u64() % 13) as i64 - 6;
+            segs.push((x0, y0, x0 + dx, y0 + dy));
+        }
+        let got = run_groups(&segs, MOST_GROUPING_STEPS).expect("random");
+        let mut oracle = Sets::default();
+        for _ in 0..n {
+            oracle.add();
+        }
+        for i in 0..n {
+            for j in i + 1..n {
+                if segments_meet(
+                    (segs[i].0, segs[i].1),
+                    (segs[i].2, segs[i].3),
+                    (segs[j].0, segs[j].1),
+                    (segs[j].2, segs[j].3),
+                ) {
+                    oracle.union(i, j);
+                }
+            }
+        }
+        let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
+        for i in 0..n {
+            by_root.entry(oracle.find(i)).or_default().push(i);
+        }
+        let mut expected: Vec<Vec<usize>> = by_root.into_values().collect();
+        for g in &mut expected {
+            g.sort_unstable();
+        }
+        expected.sort_unstable();
+        assert_eq!(got, expected, "mismatch on {segs:?}");
+    }
+
+    // 6. A 128 x 128 crossing grid collapses to 1 wire, while a dense
+    // 2,048 x 2,048 distinct-endpoint crossing grid (4,194,304 crossings) is
+    // cleanly refused by `MOST_GROUPING_STEPS` rather than running unbounded.
+    let mut small_grid = Vec::with_capacity(256);
+    for k in 0..128i64 {
+        small_grid.push((0, k * 2, 10_000, k * 2 + 10_000));
+        small_grid.push((0, k * 2 + 10_000, 10_000, k * 2));
+    }
+    let groups = run_groups(&small_grid, MOST_GROUPING_STEPS).expect("128x128 grid");
+    assert_eq!(groups.len(), 1);
+
+    let mut dense_grid = Vec::with_capacity(4096);
+    for k in 0..2048i64 {
+        dense_grid.push((0, k * 2, 10_000, k * 2 + 10_000));
+        dense_grid.push((0, k * 2 + 10_000, 10_000, k * 2));
+    }
+    assert!(matches!(
+        run_groups(&dense_grid, MOST_GROUPING_STEPS),
+        Err(Raised::Memory(ref msg)) if msg.contains("grouping steps")
+    ));
+
+    // 7. Tight step budget returns Raised::Memory.
+    let err = run_groups(&parallel[..64], 10);
+    assert!(
+        matches!(err, Err(Raised::Memory(ref msg)) if msg.contains("grouping steps")),
+        "{err:?}"
+    );
+}
+
+/// Round-2 Finding 4 regression: at coordinates >= 2^53 nm where `f64` rounds
+/// grid lines apart, certificate widths must use the reported `Span::Axis`
+/// widths rather than exact integer widths so a narrower diagonal is never
+/// pruned by an orthogonal span whose reported width rounded up.
+#[test]
+fn high_coordinate_certificate_uses_reported_span_widths() {
+    let y_base: i64 = 1i64 << 53;
+    // At y_base = 2^53, `(y_base + 7) as f64 == y_base + 8` and
+    // `(y_base + 3) as f64 == y_base + 4`. Left arm has exact height 7 nm
+    // (<= sqrt(52) = 7.2111 nm), while its reported Span::Axis height rounds up
+    // to 8 nm (> sqrt(52) nm). Diagonal (100, y_base + 7) -> (106, y_base + 3)
+    // has length sqrt(52) nm. At 5.1 uA, the 8 nm orthogonal span reads
+    // 0.6375 mA/um (< 0.67) while the diagonal reads 0.7072 mA/um (> 0.67).
+    let mut s = Sketch::default();
+    let r_in = s.diffusion("a", centered(-500, y_base, 360, 360));
+    s.add("m1", rect(-1000, y_base - 500, 0, y_base + 500), "a");
+    s.add("m1", rect(0, y_base, 106, y_base + 7), "a");
+    s.add("m1", rect(100, y_base + 3, 200, y_base + 11), "a");
+    s.add("m1", rect(200, y_base - 500, 1200, y_base + 500), "a");
+    s.pin("a", "m1", rect(600, y_base - 500, 1200, y_base + 500));
+
+    let (report, problems) = report_of(
+        "high_y_staircase",
+        &s,
+        &[held_at("on", TT, &[(r_in, 5.1e-6)])],
+        1.0,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    let diag_um = 52.0_f64.sqrt() / 1000.0;
+    assert!(
+        (m1.worst.width_um - diag_um).abs() < 1e-9,
+        "expected diagonal width {diag_um}, got {:?}",
+        m1.worst
+    );
+    assert!(
+        (m1.worst.value_ma - 5.1e-3 / diag_um).abs() < 1e-4,
+        "expected ~0.7072 mA/um on diagonal, got {:?}",
+        m1.worst
+    );
+    assert!(
+        !m1.over.is_empty(),
+        "diagonal violation (0.7072 > 0.67 mA/um) must be reported"
+    );
 }
