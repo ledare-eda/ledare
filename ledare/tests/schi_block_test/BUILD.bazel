@@ -425,7 +425,7 @@ layout_action_test(
         "--tab=Parameters & Requirements": "ledare/tests/schi_block_test/stage_sky130A_parameters_view_fragment.html",
         "--tab=Schematic": "ledare/tests/schi_block_test/stage_sky130A_schematic_view_fragment.html",
         "--tab=Signoff": "ledare/tests/schi_block_test/stage_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/schi_block_test/stage_sky130A_prelayout_spec_view_fragment.html",
+        "--tab=Spec": "ledare/tests/schi_block_test/stage_sky130A_prelayout_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -444,7 +444,7 @@ layout_action_test(
         "--tab=Parameters & Requirements": "ledare/tests/schi_block_test/stage_long_sky130A_parameters_view_fragment.html",
         "--tab=Schematic": "ledare/tests/schi_block_test/stage_long_sky130A_info_view_schematic_fragment.html",
         "--tab=Signoff": "ledare/tests/schi_block_test/stage_long_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/schi_block_test/stage_long_sky130A_prelayout_spec_view_fragment.html",
+        "--tab=Spec": "ledare/tests/schi_block_test/stage_long_sky130A_prelayout_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {

@@ -310,7 +310,7 @@ one's failure. An entry that Bazel stopped for another reason than a failure, as
   report.
 - Each variant's views, which are its manual targets, as a block's:
   `bazel build //scratch/sweeps/inverter:widths_wn1p2um_wp3p0um_gf180mcuD_signoff_view`,
-  `_parameters_view`, `_spec_view`, `_render`, `_drc_report`.
+  `_parameters_view`, `_verification_view`, `_render`, `_drc_report`.
 - Each variant's complete parameters, `<name>_<variant>_<pdk>_parameters`, whose
   `_parameters_view` shows them.
 

@@ -325,32 +325,33 @@ follower = fixture(
     `summary` output group (`--output_groups=+summary`) is its plain text, and
     `data` its content in binary (`ledare.spec.view.BenchView`). It simulates
     nothing.
-  - `bazel build //<pkg>:<block>_<pdk>_spec_view` (`manual`, `testonly`) writes
-    a page of the results of the spec check after layout beside those before it,
-    and `<block>_<pdk>_prelayout_spec_view` of those before layout alone; a
-    block without a layout has no results after layout, and its
-    `<block>_<pdk>_spec_view` is its `<block>_<pdk>_prelayout_spec_view` (an
-    alias, built once), so that every block with a spec has both names. Each
-    target's `fragment` output group (`--output_groups=fragment`) writes the
-    view alone (`*_fragment.html`) for a page that holds several; by default the
-    page omits saved simulator vectors for calls whose type draws a figure and
-    trims each check's curves, figures, operating points and non-judged
-    per-member samples to favoured conditions once the check's data passes 2 MB.
-    Its `saved_curves` output group (`--output_groups=saved_curves`) writes a
-    page with saved vectors beside figures (`*_saved_curves.html`), and its
-    `all_curves` output group (`--output_groups=all_curves`) lifts that 2 MB
-    trimming threshold so every condition keeps its curves, figures, operating
-    points and per-member samples (`*_all_curves.html`; on a block without a
-    layout, these groups write under `<block>_<pdk>_prelayout_spec_view_*`).
-    Each page has a top row of its switches and the block's pill, a failure's
-    notice where any line fails, then a table of the spec's lines, each on its
-    own scale, a dot a condition against the limit's forbidden side, in the
-    spec's order or the tightest first; a click on a line opens its detail in a
-    row under it, one at a time, and none is open at the start, compact: its
-    claim on one line, the rest behind "more": its value and margin at the
-    chosen condition, its conditions as a grid of corners by temperatures or a
-    list, the figure that its type shows of its result with the line's limit on
-    it ([measurement_types.md](measurement_types.md#showing-what-it-judges)), or
+  - `bazel build //<pkg>:<block>_<pdk>_verification_view` (`manual`, `testonly`)
+    writes a page of the results of the spec check after layout beside those
+    before it, and `<block>_<pdk>_prelayout_verification_view` of those before
+    layout alone; a block without a layout has no results after layout, and its
+    `<block>_<pdk>_verification_view` is its
+    `<block>_<pdk>_prelayout_verification_view` (an alias, built once), so that
+    every block with a spec has both names. Each target's `fragment` output
+    group (`--output_groups=fragment`) writes the view alone (`*_fragment.html`)
+    for a page that holds several; by default the page omits saved simulator
+    vectors for calls whose type draws a figure and trims each check's curves,
+    figures, operating points and non-judged per-member samples to favoured
+    conditions once the check's data passes 2 MB. Its `saved_curves` output
+    group (`--output_groups=saved_curves`) writes a page with saved vectors
+    beside figures (`*_saved_curves.html`), and its `all_curves` output group
+    (`--output_groups=all_curves`) lifts that 2 MB trimming threshold so every
+    condition keeps its curves, figures, operating points and per-member samples
+    (`*_all_curves.html`; on a block without a layout, these groups write under
+    `<block>_<pdk>_prelayout_verification_view_*`). Each page has a top row of
+    its switches and the block's pill, a failure's notice where any line fails,
+    then a table of the spec's lines, each on its own scale, a dot a condition
+    against the limit's forbidden side, in the spec's order or the tightest
+    first; a click on a line opens its detail in a row under it, one at a time,
+    and none is open at the start, compact: its claim on one line, the rest
+    behind "more": its value and margin at the chosen condition, its conditions
+    as a grid of corners by temperatures or a list, the figure that its type
+    shows of its result with the line's limit on it
+    ([measurement_types.md](measurement_types.md#showing-what-it-judges)), or
     what its simulations saved (an AC analysis's magnitude and phase, a DC
     sweep's or a transient's vectors, a noise density and its sum), the chosen
     condition's highlighted, its values across them, a Monte Carlo line's

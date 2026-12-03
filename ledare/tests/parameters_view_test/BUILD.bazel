@@ -235,25 +235,25 @@ py_test(
     ],
 )
 
-# A spec without measurement types (`types = []`) has no figures: its spec view
+# A spec without measurement types (`types = []`) has no figures: its verification view
 # declares no figure actions and analyses and builds its default page,
 # `fragment`, and `saved_curves` output groups.
 spec_view_actions_test(
-    name = "aliased_leaf_spec_view_actions_test",
+    name = "aliased_leaf_verification_view_actions_test",
     expect_figures = False,
-    expected_stem = "aliased_leaf_sky130A_prelayout_spec_view",
-    target_under_test = ":aliased_leaf_sky130A_spec_view",
+    expected_stem = "aliased_leaf_sky130A_prelayout_verification_view",
+    target_under_test = ":aliased_leaf_sky130A_verification_view",
 )
 
 filegroup(
-    name = "aliased_leaf_sky130A_spec_view_fragment",
-    srcs = [":aliased_leaf_sky130A_spec_view"],
+    name = "aliased_leaf_sky130A_verification_view_fragment",
+    srcs = [":aliased_leaf_sky130A_verification_view"],
     output_group = "fragment",
 )
 
 filegroup(
-    name = "aliased_leaf_sky130A_spec_view_saved_curves",
-    srcs = [":aliased_leaf_sky130A_spec_view"],
+    name = "aliased_leaf_sky130A_verification_view_saved_curves",
+    srcs = [":aliased_leaf_sky130A_verification_view"],
     output_group = "saved_curves",
 )
 
@@ -262,14 +262,14 @@ py_test(
     size = "small",
     srcs = ["spec_view_no_types_test.py"],
     data = [
-        ":aliased_leaf_sky130A_spec_view",
-        ":aliased_leaf_sky130A_spec_view_fragment",
-        ":aliased_leaf_sky130A_spec_view_saved_curves",
+        ":aliased_leaf_sky130A_verification_view",
+        ":aliased_leaf_sky130A_verification_view_fragment",
+        ":aliased_leaf_sky130A_verification_view_saved_curves",
     ],
     env = {
-        "SPEC_VIEW_FRAGMENT": "$(rlocationpath :aliased_leaf_sky130A_spec_view_fragment)",
-        "SPEC_VIEW_HTML": "$(rlocationpath :aliased_leaf_sky130A_spec_view)",
-        "SPEC_VIEW_SAVED_CURVES": "$(rlocationpath :aliased_leaf_sky130A_spec_view_saved_curves)",
+        "SPEC_VIEW_FRAGMENT": "$(rlocationpath :aliased_leaf_sky130A_verification_view_fragment)",
+        "SPEC_VIEW_HTML": "$(rlocationpath :aliased_leaf_sky130A_verification_view)",
+        "SPEC_VIEW_SAVED_CURVES": "$(rlocationpath :aliased_leaf_sky130A_verification_view_saved_curves)",
     },
     python_version = PYTHON_VERSION,
     deps = [

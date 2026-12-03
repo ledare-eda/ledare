@@ -495,11 +495,11 @@ without invoking a Python interpreter in any view action (`_block_proto_binary`,
 `_parameters_view_binaries`, manifest `binary_proto`, `collect_data`, or
 `parameters_view`), importing block code, or modifying any non-view action's
 inputs (consuming the block's and PDK's existing pre-view `.binpb` producers
-just as `_bench_view`, `_spec_view`, and `_schematic_view` do). A pure-Rust
-binary (`//ledare/view/parameters:parameters_view`) then applies optional
-enrichment from the PDK descriptor (`"core"` class `nominal_supply` voltages on
-`ledare.Lifetime`, matching `ledare/spec/conditions.py`), the elaborated circuit
-protobufs of the root block and its recursive children
+just as `_bench_view`, `_verification_view`, and `_schematic_view` do). A
+pure-Rust binary (`//ledare/view/parameters:parameters_view`) then applies
+optional enrichment from the PDK descriptor (`"core"` class `nominal_supply`
+voltages on `ledare.Lifetime`, matching `ledare/spec/conditions.py`), the
+elaborated circuit protobufs of the root block and its recursive children
 (`<name>_<pdk>_schematic_circuit.binpb`, read from the block's own circuit and
 its existing `LedareBlockInfo.children` / `_BlockCircuitsInfo` without adding
 view-only sibling dependencies to `_block`, for authoritative `Port.edge` and
@@ -551,8 +551,8 @@ analysis on schematic scripts.** Each target is `testonly = True`,
 composes available view fragments in fixed order: **Schematic** (first and
 active by default, for drawn `.schi` blocks and their variants only),
 **Parameters & Requirements** (`<name>_<pdk>_parameters_view`), **Layout**
-(`<name>_<pdk>_view`), **Spec** (`<name>_<pdk>_spec_view`, which aliases
-`_prelayout_spec_view` when layoutless), and **Signoff**
+(`<name>_<pdk>_view`), **Spec** (`<name>_<pdk>_verification_view`, which aliases
+`_prelayout_verification_view` when layoutless), and **Signoff**
 (`<name>_<pdk>_signoff_view`, which exposes its composable fragment in
 `fragment` with `--probe-group=<block>@<pdk>`). Because `ledare_variant` cannot
 inspect its base block's schematic file extension at load time and
@@ -569,7 +569,7 @@ to run `//ledare/view/schematic:schematic_view --fragment` via the shared
 Neither `//ledare/view/tabs:tab_view` nor `_info_view` links any judging library
 (`//ledare/tests/turned_passives_test:views_judging_imports_test` holds
 `<name>_<pdk>_info_view` under the existing two manual-view exemptions for its
-upstream `spec_view` and `signoff_view`). *Rejected:* naming the target
+upstream `verification_view` and `signoff_view`). *Rejected:* naming the target
 `<name>_<pdk>_view` (already the layout view) or `<name>_<pdk>_block_view`
 (confuses with `ledare/view/spec/fixture_view.rs`'s `block_view` and reads
 awkwardly on variants); unconditionally depending on

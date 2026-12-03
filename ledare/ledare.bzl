@@ -2447,11 +2447,11 @@ _bench_view = rule(
     attrs = _VIEW_ATTRS,
 )
 
-# A block's spec check's results as a page (`name_<pdk>_spec_view`, the
+# A block's spec check's results as a page (`name_<pdk>_verification_view`, the
 # check after layout beside the one before it, and
-# `name_<pdk>_prelayout_spec_view`, the check before layout alone; of a block
-# without a layout `name_<pdk>_spec_view` is an alias of its
-# `name_<pdk>_prelayout_spec_view`, the same page built once, so that every
+# `name_<pdk>_prelayout_verification_view`, the check before layout alone; of a block
+# without a layout `name_<pdk>_verification_view` is an alias of its
+# `name_<pdk>_prelayout_verification_view`, the same page built once, so that every
 # block with a spec has both names; manual and testonly, as the checks'
 # reports are): the bench view's content
 # with each check's results, of its reports (`name_<pdk>_report`,
@@ -2462,7 +2462,7 @@ _bench_view = rule(
 # keeps both figures and saved vectors, and its `all_curves` output group
 # (`<name>_all_curves.html`) lifts the per-check budget so every condition keeps
 # its curves, figures and operating points.
-_spec_view = rule(
+_verification_view = rule(
     implementation = _bench_view_impl,
     attrs = _VIEW_ATTRS | {
         # The layout's view of a block with a layout, its
@@ -2495,14 +2495,14 @@ _spec_view = rule(
 )
 
 def _view_attributes(name, block, pdk, kind):
-    """The attributes of a spec view of `name` on `pdk` beside its checks'.
+    """The attributes of a verification view of `name` on `pdk` beside its checks'.
 
     Args:
       name: The block's or variant's name.
       block: Its `name` (`name_library`).
       pdk: The process.
-      kind: "prelayout_spec_view" or "spec_view", what the target's and its
-        files' names end with.
+      kind: "prelayout_verification_view" or "verification_view", what the
+        target's and its files' names end with.
 
     Returns:
       A dict of the rule's attributes, its tags and visibility too.
@@ -10043,20 +10043,20 @@ def _block_checks(
             signoff_reports[pdk + "|spec"] = reports[-1]
 
             # Its results before layout as a page, beside its bench and spec;
-            # of a block without a layout, its `_spec_view` too, which has no
+            # of a block without a layout, its `_verification_view` too, which has no
             # results after layout to show beside them.
-            _spec_view(
-                name = name + "_" + pdk + "_prelayout_spec_view",
+            _verification_view(
+                name = name + "_" + pdk + "_prelayout_verification_view",
                 schematic_report = ":%s_%s_report" % (name, pdk),
                 schematic_simulations = ":%s_%s_simulations" % (name, pdk),
-                suffix = "_prelayout_spec_view",
+                suffix = "_prelayout_verification_view",
                 layout_view = ":%s_%s_gds_view" % (name, pdk) if draws else None,
-                **_view_attributes(name, block, pdk, "prelayout_spec_view")
+                **_view_attributes(name, block, pdk, "prelayout_verification_view")
             )
             if not draws:
                 native.alias(
-                    name = name + "_" + pdk + "_spec_view",
-                    actual = ":%s_%s_prelayout_spec_view" % (name, pdk),
+                    name = name + "_" + pdk + "_verification_view",
+                    actual = ":%s_%s_prelayout_verification_view" % (name, pdk),
                     tags = ["manual"],
                     testonly = True,
                     visibility = _package_default(),
@@ -10157,16 +10157,16 @@ def _block_checks(
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 
             # Its results after layout beside those before it, as a page: the
-            # spec view that a block with a layout is read by.
-            _spec_view(
-                name = name + "_" + pdk + "_spec_view",
+            # verification view that a block with a layout is read by.
+            _verification_view(
+                name = name + "_" + pdk + "_verification_view",
                 postlayout_report = ":%s_%s_postlayout_report" % (name, pdk),
                 postlayout_simulations = ":%s_%s_postlayout_simulations" % (name, pdk),
                 schematic_report = ":%s_%s_report" % (name, pdk),
                 schematic_simulations = ":%s_%s_simulations" % (name, pdk),
-                suffix = "_spec_view",
+                suffix = "_verification_view",
                 layout_view = ":%s_%s_gds_view" % (name, pdk),
-                **_view_attributes(name, block, pdk, "spec_view")
+                **_view_attributes(name, block, pdk, "verification_view")
             )
             programs.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
             planners.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
@@ -11013,8 +11013,8 @@ def _info_view_impl(ctx):
     if ctx.attr.layout_view != None:
         tabs.append(("Layout", ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()[0]))
 
-    if ctx.attr.spec_view != None:
-        tabs.append(("Spec", ctx.attr.spec_view[OutputGroupInfo].fragment.to_list()[0]))
+    if ctx.attr.verification_view != None:
+        tabs.append(("Spec", ctx.attr.verification_view[OutputGroupInfo].fragment.to_list()[0]))
 
     tabs.append(("Signoff", ctx.attr.signoff_view[OutputGroupInfo].fragment.to_list()[0]))
 
@@ -11067,7 +11067,7 @@ _info_view = rule(
         "pdk": attr.string(mandatory = True),
         "schematic_view": attr.label(),
         "signoff_view": attr.label(mandatory = True),
-        "spec_view": attr.label(),
+        "verification_view": attr.label(),
         "_schematic_view": attr.label(
             default = "//ledare/view/schematic:schematic_view",
             executable = True,
@@ -11096,7 +11096,7 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
             pdk = pdk,
             schematic_view = ":%s_%s_schematic_view" % (name, pdk) if drawn_schematic else None,
             signoff_view = ":%s_%s_signoff_view" % (name, pdk),
-            spec_view = ":%s_%s_spec_view" % (name, pdk) if spec else None,
+            verification_view = ":%s_%s_verification_view" % (name, pdk) if spec else None,
             tags = ["manual"],
             visibility = _package_default(),
         )
