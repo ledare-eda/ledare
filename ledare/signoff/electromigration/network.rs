@@ -436,6 +436,31 @@ pub fn networks(
     Ok(found)
 }
 
+/// As [`networks`], skipping electromigration cross-sections (`sections`,
+/// `rows`, and `columns` are left empty) for callers such as matching's
+/// `same_wiring` that only need the resistor graph, contacts, and pins. All
+/// other fields are bit-for-bit identical to [`networks`].
+pub fn networks_without_sections(
+    cell: &Cell,
+    rules: &Rules,
+    size: f64,
+    aspect: f64,
+    nets: Option<&HashSet<String>>,
+) -> Result<Vec<Network>, Raised> {
+    let mut found = Vec::new();
+    let sink = |network| {
+        found.push(network);
+        Ok::<(), std::convert::Infallible>(())
+    };
+    each_network_with_sections(cell, rules, size, aspect, nets, false, sink).map_err(
+        |stopped| match stopped {
+            Stopped::Raised(raised) => raised,
+            Stopped::Sink(never) => match never {},
+        },
+    )?;
+    Ok(found)
+}
+
 /// `networks`, each network given to `sink` as soon as it is built, so
 /// that a caller that converts it needn't hold every net's at once; it
 /// stops at the first that the build raises or `sink` refuses.
@@ -445,6 +470,18 @@ pub fn each_network<E>(
     size: f64,
     aspect: f64,
     nets: Option<&HashSet<String>>,
+    sink: impl FnMut(Network) -> Result<(), E>,
+) -> Result<(), Stopped<E>> {
+    each_network_with_sections(cell, rules, size, aspect, nets, true, sink)
+}
+
+fn each_network_with_sections<E>(
+    cell: &Cell,
+    rules: &Rules,
+    size: f64,
+    aspect: f64,
+    nets: Option<&HashSet<String>>,
+    with_sections: bool,
     mut sink: impl FnMut(Network) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
     let region_of = regions(&cell.shapes);
@@ -490,6 +527,7 @@ pub fn each_network<E>(
             aspect,
             faced,
             &mut cells_left,
+            with_sections,
         )?;
         sink(builder.build()?).map_err(Stopped::Sink)?;
     }
@@ -530,6 +568,7 @@ struct Builder<'a> {
     contacts: Vec<(i64, Vec<(usize, Amount)>)>,
     /// Each region's place in `contacts`.
     contact_at: HashMap<i64, usize>,
+    with_sections: bool,
 }
 
 impl<'a> Builder<'a> {
@@ -546,6 +585,7 @@ impl<'a> Builder<'a> {
         aspect: f64,
         faces: Vec<&'a Face>,
         cells_left: &mut usize,
+        with_sections: bool,
     ) -> Result<Builder<'a>, Raised> {
         let shapes = &cell.shapes;
         let mut index: HashMap<&str, Index> = HashMap::new();
@@ -591,6 +631,7 @@ impl<'a> Builder<'a> {
             ends: Vec::new(),
             contacts: Vec::new(),
             contact_at: HashMap::new(),
+            with_sections,
         };
         let mut sorted = rects.clone();
         sorted.sort_by(|a, b| a.0.cmp(b.0));
@@ -637,7 +678,14 @@ impl<'a> Builder<'a> {
                 under.sort_unstable();
                 under.dedup();
                 let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
-                let mesh = meshed(&piece, least as f64 * size, aspect, &cuts, *cells_left)?;
+                let mesh = mesh::meshed_with_sections(
+                    &piece,
+                    least as f64 * size,
+                    aspect,
+                    &cuts,
+                    *cells_left,
+                    with_sections,
+                )?;
                 *cells_left -= mesh.cells.len();
                 // A piece whose grid lines all round to one float has no
                 // cell, where network.py took its first node's index.
@@ -1056,31 +1104,35 @@ impl<'a> Builder<'a> {
                 for &k in &mesh.b {
                     b.push(number(&mut self.nodes, first + k));
                 }
-                found.extend(mesh.sections.iter().map(|s| {
-                    (
-                        s.axis,
-                        s.at,
-                        s.low,
-                        s.high,
-                        s.faces.iter().map(|f| offset + f).collect(),
-                    )
-                }));
+                if self.with_sections {
+                    found.extend(mesh.sections.iter().map(|s| {
+                        (
+                            s.axis,
+                            s.at,
+                            s.low,
+                            s.high,
+                            s.faces.iter().map(|f| offset + f).collect(),
+                        )
+                    }));
+                }
             }
-            found.sort_by(|x, y| {
-                (x.0.name(), x.1, x.2)
-                    .partial_cmp(&(y.0.name(), y.1, y.2))
-                    .expect("no NaN")
-            });
-            for (axis, at, low, high, faces) in found {
-                rows.extend(std::iter::repeat_n(sections.len() as i64, faces.len()));
-                columns.extend(faces.iter().map(|&f| f as i64));
-                sections.push(Section {
-                    layer: layer.to_string(),
-                    axis,
-                    at,
-                    low,
-                    high,
+            if self.with_sections {
+                found.sort_by(|x, y| {
+                    (x.0.name(), x.1, x.2)
+                        .partial_cmp(&(y.0.name(), y.1, y.2))
+                        .expect("no NaN")
                 });
+                for (axis, at, low, high, faces) in found {
+                    rows.extend(std::iter::repeat_n(sections.len() as i64, faces.len()));
+                    columns.extend(faces.iter().map(|&f| f as i64));
+                    sections.push(Section {
+                        layer: layer.to_string(),
+                        axis,
+                        at,
+                        low,
+                        high,
+                    });
+                }
             }
         }
         let pins: Vec<[Exit; 3]> = (exits.into_iter())

@@ -200,7 +200,7 @@ the view rules' programs:
 - the sign-off view's data program, `//ledare/signoff/table:signoff_data`, which
   `name_<pdk>_signoff_data` runs and which links the table's crate and the
   judges it composes from (the user's decision of 2026-11-26);
-- the spec and bench views' `//ledare/view/spec:bench_view`, which links
+- the verification and bench views' `//ledare/view/spec:bench_view`, which links
   `//ledare/spec:reading_rust` for its merge of a check's shards and for the
   words of a condition, of the supply's cap and of the chosen and the stressed
   mismatch, so that the page says them as the spec test and the tables do (the
@@ -218,36 +218,37 @@ on `inverter`, whose reports `framework_tests` already builds via
 `inverter_signoff_table`), the sign-off view of the framework's
 `folded_cascode_cut` (`signoff_view_blocks_test`, for its layout list's folds;
 its reports are built via `folded_cascode_cut_signoff_table`), and the bench-
-and spec-view actions of five blocks and one variant (`framework_tests`). None
-of those view actions adds a simulation or drawing action beyond the reports
-that those suites already build. `no_judging_test` takes `exempt`, refusing any
-target that is tagged `judges` or isn't executable, dropping any judge reachable
-only through an exempt program, and failing if an exempt program contains no
-judge or is reached by no target of `actions`, so that an exemption cannot go
-stale. `//ledare/signoff:judging_imports_found_test` holds that every listed
-library carries the tag. The aspect doesn't follow a rule's resolved toolchains
-(the Python interpreter, the compilers, protobuf's), which hold none of Ledare's
-code, nor find a copy of a judging source made under another name; a judge in
-either would pass unseen. A tag enters no action, so tagging a library reruns
-nothing. *Rejected:* a test program per check (five programs for one way of
-reading a report); the judges in the actions' programs behind commands of their
-own, as they were (an edit of a judge reran every action of its check); the
-tests' programs on what measures, as signoff/reading.py was on
-signoff/symmetry/mirror.py, the simulator and the electromigration check, and
-signoff/answers_reading.py on eda.py (each test loaded numpy and scipy, or
-gdstk, and held them in its runfiles, to read a report); a cquery that a merge
-request's author ran by hand, as it was (commit 912a971ca broke the rule without
-a failure); a list of the actions' programs in the test (each check's new tool
-would need its edit, which nothing reminds its author of); the inventory alone,
-without the tag (a judging library's tag sits beside its comment, and the scan
-finds a tagged library that the inventory misses); moving the table's composing
-out of the judging crates (would duplicate every check's verdict and listing
-logic, or require every judge to expose a structured CLI mode across a
-subprocess boundary); a sign-off view composed by a `bazel run` binary as the
-table is (would need no action and no exemption, but the views are pages that a
-build writes); a sign-off view that parses the rendered markdown table (its
-regular expressions read a reason's words as structure, and the user decided on
-2026-11-26 that the view reads protobuf data with no major logic).
+and verification-view actions of five blocks and one variant
+(`framework_tests`). None of those view actions adds a simulation or drawing
+action beyond the reports that those suites already build. `no_judging_test`
+takes `exempt`, refusing any target that is tagged `judges` or isn't executable,
+dropping any judge reachable only through an exempt program, and failing if an
+exempt program contains no judge or is reached by no target of `actions`, so
+that an exemption cannot go stale. `//ledare/signoff:judging_imports_found_test`
+holds that every listed library carries the tag. The aspect doesn't follow a
+rule's resolved toolchains (the Python interpreter, the compilers, protobuf's),
+which hold none of Ledare's code, nor find a copy of a judging source made under
+another name; a judge in either would pass unseen. A tag enters no action, so
+tagging a library reruns nothing. *Rejected:* a test program per check (five
+programs for one way of reading a report); the judges in the actions' programs
+behind commands of their own, as they were (an edit of a judge reran every
+action of its check); the tests' programs on what measures, as
+signoff/reading.py was on signoff/symmetry/mirror.py, the simulator and the
+electromigration check, and signoff/answers_reading.py on eda.py (each test
+loaded numpy and scipy, or gdstk, and held them in its runfiles, to read a
+report); a cquery that a merge request's author ran by hand, as it was (commit
+912a971ca broke the rule without a failure); a list of the actions' programs in
+the test (each check's new tool would need its edit, which nothing reminds its
+author of); the inventory alone, without the tag (a judging library's tag sits
+beside its comment, and the scan finds a tagged library that the inventory
+misses); moving the table's composing out of the judging crates (would duplicate
+every check's verdict and listing logic, or require every judge to expose a
+structured CLI mode across a subprocess boundary); a sign-off view composed by a
+`bazel run` binary as the table is (would need no action and no exemption, but
+the views are pages that a build writes); a sign-off view that parses the
+rendered markdown table (its regular expressions read a reason's words as
+structure, and the user decided on 2026-11-26 that the view reads protobuf data
+with no major logic).
 
 **A sign-off check's tests read fixtures that a test-only generator of its
 package writes as a build's action: its Rust tests read the fixtures' cells as
@@ -3013,7 +3014,20 @@ all 2,835. Its checks of the form and of ground take time: it solved them in
 0.54 of SciPy's time under the same load (44 s against 81 s, 0.57 s against 0.69
 s for the largest), against 0.28 for faer alone. SciPy itself gives other bits
 for 662 of the systems when their right-hand sides are solved one at a time
-rather than together, as the checks solve them.
+rather than together, as the checks solve them. `Factored::workspace`,
+`Factored::solve_one_with`, and `Factored::solve_column_with` expose a reusable
+single-column scratch buffer (with checked padded dimensions before entering
+faer and logical column indexing for `NotFinite` diagnostics) so callers with
+many terminals can solve one right-hand side at a time without allocating a
+dense `rows × columns` buffer or reallocating scratch per column, bit-for-bit
+identical to `Factored::solve`. `em_network::solve::factor` assembles the
+lower-triangle CSC matrix in a single edge pass using a flat fallibly-allocated
+open-addressing table keyed by unique `(low, high)` pairs (aggregating parallel
+edges in exact input order with temporary memory proportional to unique pairs
+rather than edge multiplicity), scatters directly into the CSC arrays, and sorts
+each column's unique rows in place with zero scratch memory instead of a
+`Vec<BTreeMap<usize, f64>>`, keeping the exact bits and error precedence while
+avoiding per-node heap allocations and infallible sort scratch.
 
 **The tolerance that a port starts from:** a figure from a sparse solve is held
 within 1e-7 of its group's reference, or no farther from the exact figure than
@@ -3571,17 +3585,23 @@ target declares, at any depth, drew at their targets' parameters, the cells that
 its own layout action placed (layout_library.md, "A placed block's cell is the
 one that its own layout drew, ..."), from the children in its LedareBlockInfo
 (`_tested_cells` in ledare.bzl); it reads those whose module is placed in the
-cell, drawing no block, and compares cells by their fingerprints. It decides
-whose a shortfall is one level down only: it finds the cells that blocks' own
-tests check at any depth only for the next entry's check, that a cell of another
-block's code is one of them. So a child's tested cell placed inside a cell of
-the parent's own code, as inside a unit cell that places a block, has its
-shortfalls charged to the parent, as the cell one level down is no test's;
-comparing with the nearest cell further down that is a test's stays rejected,
-below. A test places a block of two transistors drawn side by side twice, as the
-cell its own test checks, with an `m4` wire over one member of the first: that
-group falls short of the same metal and of no unrelated conductors in the
-parent, and both fall short of four rules by themselves, which are their
+cell, drawing no block, and compares cells by their fingerprints. Where a tested
+child cell is placed repeatedly in a parent (as an array's leaves),
+`matching_check::report` reads each unique tested child cell index once—in the
+deterministic order of its first instance name, dropping the reading after the
+last checked group across all its placements—and caches each failing rule's
+`alone` measurement by `(child_cell, relative_path, members, related)` so later
+instances reuse it instead of re-reading or re-solving the child's rules. It
+decides whose a shortfall is one level down only: it finds the cells that
+blocks' own tests check at any depth only for the next entry's check, that a
+cell of another block's code is one of them. So a child's tested cell placed
+inside a cell of the parent's own code, as inside a unit cell that places a
+block, has its shortfalls charged to the parent, as the cell one level down is
+no test's; comparing with the nearest cell further down that is a test's stays
+rejected, below. A test places a block of two transistors drawn side by side
+twice, as the cell its own test checks, with an `m4` wire over one member of the
+first: that group falls short of the same metal and of no unrelated conductors
+in the parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already crosses
 makes both metal rules the parent's; and placed as another cell, of the parent's
 own code, every shortfall is the parent's. `ledare/tests/known_failure_test`'s
@@ -3849,6 +3869,7 @@ places, the first is named, ..."):
   them: every member's gate, or one of every member's source and drain, a
   resistor's or a capacitor's a and b. A net that is every member's gate is
   compared as their gates', a diode's drain on it being another terminal.
+
 - A unit's wiring is its resistance to the net's node, through the
   electromigration check's network of the net's drawn metal and cuts, at the
   descriptor's typical resistances, and of its poly, meshed as the poly checks
@@ -3858,6 +3879,7 @@ places, the first is named, ..."):
   whole channel, however its poly is cut into shapes, and the poly outside the
   channels, as a bar that gates several fingers, is wiring: no model holds it,
   and the extraction extracts it.
+
 - A finger's source or drain enters at the contacts of its region of diffusion,
   as a MOSFET's model holds its diffusion's resistance, by nrs and nrd: meshing
   it would count it twice. A resistor's end enters over the whole of its head,
@@ -3871,11 +3893,13 @@ places, the first is named, ..."):
   joined, so that one member's unit isn't another's node. Other regions, as a
   tap row's diffusion, stay joined by their metal alone, as the network has
   them. A capacitor's current enters its plates where they face each other.
+
 - A member's wiring is its units' in parallel to the node, times their number,
   as the current shares them: their harmonic mean, n / sum(1 / R), so that a
   ratioed group is compared unit for unit, and a poorly wired unit weighs little
   beside a well-wired one (a member of one unit at 10 ohms and one of two at 1
   and 19 have the same mean, and 10 and 1.9 ohms per unit).
+
 - The node is the net's pins, where a parent joins it, as the drops take it; on
   a net without a pin, its other devices' terminals, and the members' own other
   terminals on it, but for a MOSFET's bulk and a resistor's body, which carry no
@@ -3886,6 +3910,7 @@ places, the first is named, ..."):
   regions join some units and not others is one that the network can't follow,
   which the rule reports as not measured, naming the units, and which fails it.
   The rule names what it didn't compare.
+
 - Resistance stands in for the widths and lengths that MP.6 names, and doesn't
   establish them: a wire twice as wide and twice as long has the same resistance
   and twice the area, and so another capacitance, and a contact's or a via's
@@ -3894,6 +3919,7 @@ places, the first is named, ..."):
   2.79 % apart where it is 46.9 % on gf180mcuD). The wiring's capacitance is the
   extraction's, which the symmetry test compares where a group asks for the same
   coupling or the module for parasitic symmetry.
+
 - 10 % is a tolerance of Ledare's own, and what supports it is what today's
   blocks measure, which leaves it a narrow margin, and none for some wiring that
   is unalike. Wiring that a layout mirrors or repeats unit for unit measures 0 %
@@ -3909,18 +3935,57 @@ places, the first is named, ..."):
   "increase the minimum line and space values by 10% to 20%", a rule about
   widening least widths, where the number comes from, not its evidence. The rule
   names the figure as Ledare's.
+
 - A placed block's group is compared by its own module's nets, so that its
   shortfall is the block's where its cell by itself falls as short ("A placed
   block's groups are measured in the parent, ..."): the CDAC's in the DAC
   comparator is the CDAC's.
+
 - The check builds the networks of the shared nets of the groups that ask for
   the rule, and a cell whose nets the electromigration check can't read, as a
   MIM's top plate over no bottom plate, has the report say why rather than
   measure. It builds them with the electromigration check's crate `em_network`
-  (matching_measures' wiring.rs), apart from what that check simulates, so that
-  the matching check holds no simulator. The electromigration check's planner
-  links no network crate (`plan_crates_test`), so that an edit of the network
-  reruns no plan.
+  (`em_network::networks_without_sections`, skipping electromigration
+  cross-sections while keeping all graph, contact and pin fields bit-for-bit
+  identical), apart from what that check simulates, so that the matching check
+  holds no simulator. To bound memory and runtime on large multi-group nets
+  (such as a capacitor array's shared top-plate bus),
+  `matching_measures::wiring` applies three measures:
+
+  - It collapses dead-end single-entry regions unconditionally when the net and
+    region are numerically safe (every non-self-loop edge in the net has
+    strictly positive finite conductance, every node has a finite incident
+    conductance sum, whole-net `max_u abs_diag[u] ≤ 1e7 × g_min_net`, and each
+    contracted region `S` has at least two nodes, is disjoint from the grounded
+    nodes and from every other contact region, is entered by at most one inlet,
+    attaches to the rest of the net through a single boundary vertex, is
+    internally connected, and satisfies
+    `|S| × max_{u ∈ S} abs_diag[u] ≤ 1e7 × min(g_boundary, g_min_incident, g_min_net)`).
+    In exact arithmetic KCL forces zero current into an unexcited dead-end
+    region so the effective resistance matrix is unchanged; the whole-net and
+    per-region positivity, finiteness, and `1e7` conditioning checks bound the
+    floating-point perturbation from eliminating `S` to `O(1e-9)` (well inside
+    `NOISE = 1e-7` and `TIES = 1e-6`), retaining the original uncontracted
+    system whenever an ill-conditioned conductance ratio anywhere in the net,
+    non-positive edge, ungrounded island, or overflowing diagonal could shift a
+    finite answer or change a refusal.
+  - It caches sparse factorizations in a bounded cross-net LRU cache keyed by
+    `(grounded, extra_whole)` (at most 4 nets and 250,000 combined unknown rows
+    across multiple nets; a single net larger than the multi-net node budget
+    still caches itself alone for repeated groups on that net), releasing any
+    stale factor on a key change and evicting LRU entries before preparing or
+    factoring a replacement.
+  - It solves one terminal column at a time with a single reusable `rhs` and
+    workspace rather than allocating a `rows × terminals` potential matrix,
+    deduplicating identical active unit contact sets, batching distinct dense
+    `m × m` unit blocks under a 16 MiB soft memory budget (with any larger
+    single unit solved in its own batch of one), reserving dense block and solve
+    buffers fallibly, tagging each solve with its sorted terminal column index
+    via `solve_column_with`, and deferring dense `Singular` errors until every
+    sparse terminal column has been verified in sorted order.
+
+  The electromigration check's planner links no network crate
+  (`plan_crates_test`), so that an edit of the network reruns no plan.
 
 As intents are part of a module's content, the intent renames every module with
 a moderate or a precise group, whose simulations rerun, the cost that the user
@@ -6242,11 +6307,11 @@ The user's decisions of 2026-11-26:
 - "On the layout" is the layout view, in Mask, on the left and the page's own
   list on the right, side by side at 728 px; picking an entry highlights it "by
   coordinate, net, device or group";
-- "Table order | Attention first", as the spec view's "Spec order | Tightest
-  first";
+- "Table order | Attention first", as the verification view's "Spec order |
+  Tightest first";
 - a list of what the checks that pass left out, so that a passing line's
   omissions aren't hidden;
-- no link to the spec view;
+- no link to the verification view;
 - the page waits for every report, the spec's too, and is built for a block that
   fails its checks ("The checks should be able to run even with bad blocks");
 - its data is protobuf, with "no major complex logic in the view program; the
@@ -6258,21 +6323,21 @@ The user's decisions of 2026-11-27, on its first builds:
 
 - no widget of another view's is drawn again: the share column is the shared
   strip's (specs.md, "In-cell strips of every view are drawn by the shared
-  widget ..."), and what opens and closes does so as in the spec view, from
-  settings that the two share ("I also miss animations ... share the animation
-  settings CSS (timing and whatnot) between the spec page so they are
+  widget ..."), and what opens and closes does so as in the verification view,
+  from settings that the two share ("I also miss animations ... share the
+  animation settings CSS (timing and whatnot) between the spec page so they are
   consistent");
 - the table's introduction isn't on the page ("too much of a wall of text"): the
   page has a short legend of its own, opened by a button in the bar beside the
   order toggle ("to save screen real estate. It is precious given this will live
   in a chat GUI"), and what isn't listed is said with what the passing checks
   left out, in one closed panel below the table ("more topically coherent");
-- its rows are the spec view's: the margin around the chevron, the group rows'
-  text centred, an opened row's detail on the page's background, and the bar at
-  a row's left edge on an open row always and on a closed one only while it has
-  the focus; the bar runs unbroken from an open row into its detail, the rule
-  between them starting right of it; the spec view's table took this table's
-  column headings, group bands and rules in turn;
+- its rows are the verification view's: the margin around the chevron, the group
+  rows' text centred, an opened row's detail on the page's background, and the
+  bar at a row's left edge on an open row always and on a closed one only while
+  it has the focus; the bar runs unbroken from an open row into its detail, the
+  rule between them starting right of it; the verification view's table took
+  this table's column headings, group bands and rules in turn;
 - the Worst column shows the worst item's share on every line, also where the
   figure is a least ("The view is technically correct, I don't find it confusing
   myself");
@@ -6312,7 +6377,7 @@ the tab and agreed ("basically all of these sound worth doing"):
 The page's own rules:
 
 - **The folds:** a fold's code is ledare/view/common/js/fold.mjs and its timing
-  and rules ledare/view/common/fold, which the spec view uses too.
+  and rules ledare/view/common/fold, which the verification view uses too.
 - **The layout tab embeds and asks:** the layout view's fragment is in the page
   as its own target built it, hidden, and moves into the tab when the tab first
   shows. The page reaches it through its focus method, its `configure` method

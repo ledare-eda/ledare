@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Analysis tests of `_bench_view` and `_spec_view`: output groups and actions.
+"""Analysis tests of `_bench_view` and `_verification_view`: output groups and actions.
 
 Verifies that:
-- Default outputs of a spec or bench view are only `<name>.html` (not the
+- Default outputs of a verification or bench view are only `<name>.html` (not the
   fragment, saved-curves, or all-curves page);
 - `fragment` is exposed via a separate `LedareBenchViewFragment` action with
   `--fragment` and without `--saved-curves` or `--all-curves`;
-- On `_spec_view` targets (including a layout-less block's `_spec_view` alias),
+- On `_verification_view` targets (including a layout-less block's `_verification_view` alias),
   `saved_curves` is exposed via a separate `LedareBenchViewSavedCurves` action
   with `--saved-curves` and without `--fragment` or `--all-curves`, and
   `all_curves` is exposed via a separate `LedareBenchViewAllCurves` action with
@@ -16,7 +16,7 @@ Verifies that:
   `LedareBenchView` unchanged;
 - On `_bench_view` targets (which hold no simulation results), neither
   `saved_curves` nor `all_curves` (nor their actions) is registered;
-- On `_spec_view` targets without measurement types (`expect_figures = False`),
+- On `_verification_view` targets without measurement types (`expect_figures = False`),
   no `LedareFigureRequests` or `LedareMeasurementShow` action is registered and
   no `--figures=` flag is passed;
 - `LedareBenchView`, `LedareBenchViewFragment`, `LedareBenchViewSavedCurves`,

@@ -276,6 +276,19 @@ pub fn meshed(
     cuts: &[Rect],
     most: usize,
 ) -> Result<Mesh, Raised> {
+    meshed_with_sections(rects, size, aspect, cuts, most, true)
+}
+
+/// As [`meshed`], building cross-section runs only when `with_sections` is
+/// true; all cells, blocks, and inter-cell faces are identical either way.
+pub(crate) fn meshed_with_sections(
+    rects: &[Rect],
+    size: f64,
+    aspect: f64,
+    cuts: &[Rect],
+    most: usize,
+    with_sections: bool,
+) -> Result<Mesh, Raised> {
     let spans = |along_x: bool, of: &[Rect]| -> Vec<(i64, i64)> {
         of.iter()
             .map(|r| if along_x { (r.x0, r.x1) } else { (r.y0, r.y1) })
@@ -394,11 +407,13 @@ pub fn meshed(
             let right_cells: Vec<Stretch> = (0..right.q)
                 .map(|t| (right.first + t, low, high, right.q, t))
                 .collect();
-            for (face, low, high) in overlaps(&mut mesh, &left, &right_cells, gap) {
-                runs.entry((Axis::X, i + 1))
-                    .or_default()
-                    .push((low, high, face));
-            }
+            add_overlaps(
+                &mut mesh,
+                &left,
+                &right_cells,
+                gap,
+                with_sections.then_some((&mut runs, (Axis::X, i + 1))),
+            );
         }
         if let Some(above) = mesh.blocks.get(&(i, j + 1)).copied() {
             let (xs, ys) = (&mesh.xs, &mesh.ys);
@@ -411,34 +426,38 @@ pub fn meshed(
             let upper: Vec<Stretch> = (0..above.p)
                 .map(|s| (above.first + s * above.q, low, high, above.p, s))
                 .collect();
-            for (face, low, high) in overlaps(&mut mesh, &lower, &upper, gap) {
-                runs.entry((Axis::Y, j + 1))
-                    .or_default()
-                    .push((low, high, face));
-            }
+            add_overlaps(
+                &mut mesh,
+                &lower,
+                &upper,
+                gap,
+                with_sections.then_some((&mut runs, (Axis::Y, j + 1))),
+            );
         }
     }
-    for ((axis, line), mut faces) in runs {
-        let place = match axis {
-            Axis::X => mesh.xs[line],
-            Axis::Y => mesh.ys[line],
-        };
-        faces.sort_by(|a, b| {
-            (a.0, a.1, a.2)
-                .partial_cmp(&(b.0, b.1, b.2))
-                .expect("no NaN")
-        });
-        let mut span: Vec<(f64, f64, usize)> = Vec::new();
-        for face in faces {
-            if let Some(last) = span.last()
-                && face.0 > last.1 + 1e-6
-            {
-                mesh.sections.push(run(axis, place, &span));
-                span.clear();
+    if with_sections {
+        for ((axis, line), mut faces) in runs {
+            let place = match axis {
+                Axis::X => mesh.xs[line],
+                Axis::Y => mesh.ys[line],
+            };
+            faces.sort_by(|a, b| {
+                (a.0, a.1, a.2)
+                    .partial_cmp(&(b.0, b.1, b.2))
+                    .expect("no NaN")
+            });
+            let mut span: Vec<(f64, f64, usize)> = Vec::new();
+            for face in faces {
+                if let Some(last) = span.last()
+                    && face.0 > last.1 + 1e-6
+                {
+                    mesh.sections.push(run(axis, place, &span));
+                    span.clear();
+                }
+                span.push(face);
             }
-            span.push(face);
+            mesh.sections.push(run(axis, place, &span));
         }
-        mesh.sections.push(run(axis, place, &span));
     }
     Ok(mesh)
 }
@@ -456,20 +475,24 @@ fn run(axis: Axis, at: f64, span: &[(f64, f64, usize)]) -> Run {
 /// A face along a grid line: its stretch's ends and its index.
 type Along = (f64, f64, usize);
 
+/// The runs of faces along each grid line, keyed by `(axis, line)`.
+type Runs = BTreeMap<(Axis, usize), Vec<Along>>;
+
 /// A cell along a shared edge: its index, the edge's ends, how many cells
 /// divide the edge and which one it is.
 type Stretch = (usize, f64, f64, usize, usize);
 
 /// `_overlaps`: the faces between two blocks' cells along their shared
 /// edge, a face for each pair whose stretches overlap, of their overlap
-/// over `gap`; with the stretch of each.
-fn overlaps(
+/// over `gap`; recording each face into `runs` when cross-sections are
+/// requested.
+fn add_overlaps(
     mesh: &mut Mesh,
     first: &[Stretch],
     second: &[Stretch],
     gap: f64,
-) -> Vec<(usize, f64, f64)> {
-    let mut found = Vec::new();
+    mut runs: Option<(&mut Runs, (Axis, usize))>,
+) {
     for &(k, low, high, n, t) in first {
         let a0 = low + (high - low) * t as f64 / n as f64;
         let a1 = low + (high - low) * (t + 1) as f64 / n as f64;
@@ -480,11 +503,12 @@ fn overlaps(
             let shared = hi - lo;
             if shared > 0.0 {
                 let face = mesh.face(k, m, shared / gap);
-                found.push((face, lo, hi));
+                if let Some((ref mut map, key)) = runs {
+                    map.entry(key).or_default().push((lo, hi, face));
+                }
             }
         }
     }
-    found
 }
 
 /// Python's `min` of two floats: the first unless the second is less.

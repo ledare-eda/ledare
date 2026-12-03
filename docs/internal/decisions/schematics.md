@@ -1736,8 +1736,8 @@ the upstream files out of Ledare's source tree.
 bubble fill with nothing, so a drawing may not count on a body to hide what is
 under it.** The user's request of 2026-11-26: filled with the page's colour,
 they showed as patches of it where the drawing stands on a panel of its own
-colour, as the specs view's grey. The fill hid nothing in any drawing of the
-repository when it was removed (commit 3878b6302 counts them): the picture
+colour, as the verification view's grey. The fill hid nothing in any drawing of
+the repository when it was removed (commit 3878b6302 counts them): the picture
 checks keep flags and other parts out of a part's box and wires out of it but
 for the way to a pin, the built-in artwork's stubs end at a body's edge, a
 bubble stands past its outline's tip, and what a built-in symbol draws inside
@@ -1933,19 +1933,19 @@ host's annotations, each at a net, a part, a pin or a point, in the drawing's
 coordinates, and tells the page's other views a net by the names that its host
 gives (`outside`); a host of several holds the script once and places copies.**
 A fixture has parts and nets but no `.schi` file, declarations or intents, and
-its page, a spec view, says what each element is to a measurement, so it has no
-inspector. Without a panel the view needs no Alpine, so a page that holds none
-needs none; a spec view's page holds Alpine for its own interaction, as the
-owner decided (specs.md, "The page's interaction is an Alpine component ...").
-The marking, telling and following are one code with the panel's (`painter`,
-`tell`, `followed` in `select.mjs`), so a block's view and a scene-alone view
-share the same selection rules. An annotation is the host's general hook, a
-measurement's roles now and operating points later; its anchors are the scene's
-(`model::anchors`), which every view's data holds, and a host may give
-annotations at any time (`annotate`); each tag stands beside its anchor clear of
-the drawing's own texts and of the other tags, as the browser measures them. A
-value's tag writes its text in the page's foreground on its ground, or on no
-more than a tint of its state's colour over it, in every state (`strong`,
+its page, a verification view, says what each element is to a measurement, so it
+has no inspector. Without a panel the view needs no Alpine, so a page that holds
+none needs none; a verification view's page holds Alpine for its own
+interaction, as the owner decided (specs.md, "The page's interaction is an
+Alpine component ..."). The marking, telling and following are one code with the
+panel's (`painter`, `tell`, `followed` in `select.mjs`), so a block's view and a
+scene-alone view share the same selection rules. An annotation is the host's
+general hook, a measurement's roles now and operating points later; its anchors
+are the scene's (`model::anchors`), which every view's data holds, and a host
+may give annotations at any time (`annotate`); each tag stands beside its anchor
+clear of the drawing's own texts and of the other tags, as the browser measures
+them. A value's tag writes its text in the page's foreground on its ground, or
+on no more than a tint of its state's colour over it, in every state (`strong`,
 `near`, `past`, `bad`, alone and together), and marks its state by its outline,
 a warning or destructive one solid or dashed, so that every tag's text reads at
 4.5:1 at least whatever a host's theme sets (html_tests.rs holds every
@@ -1960,10 +1960,10 @@ script once (`html::shared`), not once a view. A host whose nets are known
 elsewhere by other names, a fixture's that the block under test's ports are on
 by the ports', gives them; the view tells the page the first of them, or nothing
 where it has none, and its own name as `local`, by which its host knows what it
-selected. *Rejected:* the spec view's own picture code (a second drawing, its
-own tags and no zoom); an Alpine panel without intents (Alpine on a page that
-holds none); one live view moved between places (a fixture twice in one
-section); the script in each fixture's view (some 25 KB a view); annotations
+selected. *Rejected:* the verification view's own picture code (a second
+drawing, its own tags and no zoom); an Alpine panel without intents (Alpine on a
+page that holds none); one live view moved between places (a fixture twice in
+one section); the script in each fixture's view (some 25 KB a view); annotations
 drawn by the host over the drawing (they would not pan and zoom with it).
 
 **Hierarchical inspection in the schematic view lives in one self-contained page
@@ -2036,16 +2036,16 @@ view's instance does, the level's drawing imported from the host's
 whose drawing is itself such a level (`html::level_fragment`) imports it when it
 is placed; its breadcrumb stands over its frame's top left corner, shown once
 the reader has descended, and its box is its host's whole width and one height
-at every level.** The owner's requests of 2026-11-27, that a spec view's fixture
-open its block under test and the block its children (specs.md, "A spec view's
-drawings descend into the block under test and its children, ..."). Held once: a
-fixture's view and the block's view each holding the block's hierarchy would
-grow a page by it once a view; the level templates, the root's first, then each
-distinct drawn module below it as `Hierarchy` orders them (`hierarchy`, which
-the paneled view's `render` uses too), stand once in the host's
-`.schematic-views` beside its views and its script, each with a layer for its
-host's annotations and its marks under ids of its own (`level-<index>`), with
-what the script knows of each, its anchors among it, in a
+at every level.** The owner's requests of 2026-11-27, that a verification view's
+fixture open its block under test and the block its children (specs.md, "A
+verification view's drawings descend into the block under test and its children,
+..."). Held once: a fixture's view and the block's view each holding the block's
+hierarchy would grow a page by it once a view; the level templates, the root's
+first, then each distinct drawn module below it as `Hierarchy` orders them
+(`hierarchy`, which the paneled view's `render` uses too), stand once in the
+host's `.schematic-views` beside its views and its script, each with a layer for
+its host's annotations and its marks under ids of its own (`level-<index>`),
+with what the script knows of each, its anchors among it, in a
 `<script class="levels">`; a copy imports a level when it first opens it and
 leaves the template for the next. The behaviour is the paneled view's
 (`levels.mjs`, shared by `plain`): double-click and `Enter` on a selected block
@@ -2069,26 +2069,26 @@ least and most heights: its box neither narrows nor changes its height as the
 reader descends, as the owner asked ("stay at max width all the time"), and each
 level is fitted at least as large as its own proportion would draw it. A
 proportion and a most height alone narrowed the box below its host's width
-wherever the drawing's height reached the most, as the spec view's fixtures' did
-at its root before. Once descended, a level is fitted in the box below the
-breadcrumb's row, which the zoom's buttons share, with the row's height and a
-gap kept free at the top, and its host's annotations' tags counted in what is
-fitted (`zoom.mjs`, `insetBox`), so that at the fit nothing of the drawing or
-its tags lies under the breadcrumb or the buttons (the owner's decision of
-2026-11-27: MP's tag stood under the breadcrumb inside the buffer's inverter);
-the zoom's world is then a view box of the frame's own proportion, which the
-level's drawing, marks and notes share, so that zooming in works from it as from
-any drawing's, and may pass under them. At the root, where no breadcrumb shows,
-the fit is the drawing's own, as before. The hierarchy's flags are read alike by
-every program that views one (`HierarchyFlags`, `load_modules`). *Rejected:*
-each view embedding the levels it opens (a page holds the block's hierarchy once
-a view); a bar for the breadcrumb (a view of a scene alone has none, and a page
-that holds several would gain one each); a breadcrumb outside the frame (the
-frame's height, which the fit is measured in, would change with it); the root's
-own proportion kept at every level (a short fixture's box showed a block at a
-fraction of its height); each level's own proportion (the box's width and height
-changed at every step, which the owner found unsettling); the breadcrumb over
-the drawing at the fit (it hid a tag); a padding of the frame below the
-breadcrumb (the box would change its size, and a zoomed drawing could not pass
-under it); annotations always the root's (a host could annotate no child's
-values).
+wherever the drawing's height reached the most, as the verification view's
+fixtures' did at its root before. Once descended, a level is fitted in the box
+below the breadcrumb's row, which the zoom's buttons share, with the row's
+height and a gap kept free at the top, and its host's annotations' tags counted
+in what is fitted (`zoom.mjs`, `insetBox`), so that at the fit nothing of the
+drawing or its tags lies under the breadcrumb or the buttons (the owner's
+decision of 2026-11-27: MP's tag stood under the breadcrumb inside the buffer's
+inverter); the zoom's world is then a view box of the frame's own proportion,
+which the level's drawing, marks and notes share, so that zooming in works from
+it as from any drawing's, and may pass under them. At the root, where no
+breadcrumb shows, the fit is the drawing's own, as before. The hierarchy's flags
+are read alike by every program that views one (`HierarchyFlags`,
+`load_modules`). *Rejected:* each view embedding the levels it opens (a page
+holds the block's hierarchy once a view); a bar for the breadcrumb (a view of a
+scene alone has none, and a page that holds several would gain one each); a
+breadcrumb outside the frame (the frame's height, which the fit is measured in,
+would change with it); the root's own proportion kept at every level (a short
+fixture's box showed a block at a fraction of its height); each level's own
+proportion (the box's width and height changed at every step, which the owner
+found unsettling); the breadcrumb over the drawing at the fit (it hid a tag); a
+padding of the frame below the breadcrumb (the box would change its size, and a
+zoomed drawing could not pass under it); annotations always the root's (a host
+could annotate no child's values).

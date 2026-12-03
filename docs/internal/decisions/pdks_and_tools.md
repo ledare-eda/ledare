@@ -2129,14 +2129,14 @@ Stage 1 (`name_<pdk>_parameters_file_binary`,
 `allow_extensions = True`; Stage 2 merged parameters and requirements are
 written directly as deterministic `.binpb` by
 `//ledare/params:merge_parameters`), its parameters view's manifest, and each
-shard of a spec check's report, for the sign-off table and the spec views, by
-`//ledare/spec:spec_report_proto`. The program builds a `DescriptorPool` of the
-sets, refusing a file that two of them define differently, parses the file with
-`TextFormat::Parser` into a `DynamicMessage`, and writes it serialized
-deterministically, by a file that it renames, so that a failed run leaves no
-output; of every textproto that the build compiled when it replaced Python's
-compiler (`text_format.Parse`, `SerializeToString(deterministic=True)`), it
-wrote the same bytes.
+shard of a spec check's report, for the sign-off table and the verification
+views, by `//ledare/spec:spec_report_proto`. The program builds a
+`DescriptorPool` of the sets, refusing a file that two of them define
+differently, parses the file with `TextFormat::Parser` into a `DynamicMessage`,
+and writes it serialized deterministically, by a file that it renames, so that a
+failed run leaves no output; of every textproto that the build compiled when it
+replaced Python's compiler (`text_format.Parse`,
+`SerializeToString(deterministic=True)`), it wrote the same bytes.
 
 Protobuf's C++ parser defines the format (the owner's decision, 2026-11-27): the
 program doesn't imitate Python's parser. It adds refusals of its own only where

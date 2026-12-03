@@ -826,21 +826,21 @@ part marked, as a tag in the drawing's coordinates, so that it pans and zooms
 with it. The tags are a view of a scene alone's; a view with a panel marks what
 an annotation stands at and draws no tag, and in one with a hierarchy the
 annotations are the root's drawing's, which marks no child's. A view of a scene
-alone (`schematic_view::render_scene`), as a spec view shows a bench's fixture,
-has no bar and no panel, and points and selects in plain script, without Alpine
-(using the same selection rules: a click on what is selected keeps it, and a
-click on nothing or `Esc` clears it); a host that gives it the names by which
-the page's other views know some of its nets (`outside`) has it tell a selection
-by them, its own name as `local`. Its host may be told what is pointed at and
-what is selected, each `{kind, name}` or null, by setting the view's `onPoint`
-and `onSelect`, and may select as a click does, telling the page's other views,
-with `choose({kind, name})`. A tag of the class `value` is quiet, on the
-drawing's ground; with `strong` it is drawn in `--sv-note`, and with `near` and
-`bad` in the destructive colour, dashed and filled. A tag at a part ends its
-leader on the part's drawn strokes, at the point of them nearest the tag, a
-little short of it; at a net or a pin, at its anchor. At its fit the view's
-frame hides its overflow, so that a wheel passes to the host page from its first
-gesture. A page that holds several such views holds the script once
+alone (`schematic_view::render_scene`), as a verification view shows a bench's
+fixture, has no bar and no panel, and points and selects in plain script,
+without Alpine (using the same selection rules: a click on what is selected
+keeps it, and a click on nothing or `Esc` clears it); a host that gives it the
+names by which the page's other views know some of its nets (`outside`) has it
+tell a selection by them, its own name as `local`. Its host may be told what is
+pointed at and what is selected, each `{kind, name}` or null, by setting the
+view's `onPoint` and `onSelect`, and may select as a click does, telling the
+page's other views, with `choose({kind, name})`. A tag of the class `value` is
+quiet, on the drawing's ground; with `strong` it is drawn in `--sv-note`, and
+with `near` and `bad` in the destructive colour, dashed and filled. A tag at a
+part ends its leader on the part's drawn strokes, at the point of them nearest
+the tag, a little short of it; at a net or a pin, at its anchor. At its fit the
+view's frame hides its overflow, so that a wheel passes to the host page from
+its first gesture. A page that holds several such views holds the script once
 (`html::shared`) and places copies of them.
 
 A script, `.schi.star`, states no drawing, so its block has no view: its

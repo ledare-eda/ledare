@@ -18,7 +18,7 @@ and Apple Silicon macOS.
 
 > Ledare is alpha-quality software that evolves quickly and has frequent
 > breaking API changes. It is not recommended for tape-out without independent
-> verification.
+> verification and sign-off.
 
 ## Getting started
 
@@ -36,13 +36,13 @@ separation of responsibilities:
 | -- | -- | -- |
 | **Schematic** | [Drawn schematic](docs/schematic_format.md) or [procedural script](docs/schematic_scripts.md) | Circuit topology, parameterized sizing formulas, and explicit [design intent](docs/intents.md) (symmetry, matching, coupling, aging) |
 | **Parameters & requirements** | [Protobuf text](docs/writing_a_block.md#parameters) (per PDK) | Parameterize a block like a PCell (device sizes, finger counts) separately from the fixed requirements and operating conditions that judge it |
-| **Test bench & spec** | [Bench and spec data](docs/bench_format.md) | Test benches define how to measure circuit behavior in SPICE (gain, bandwidth, settling, offset); specs check those measurements against the block's requirements, both before and after layout |
+| **Verification** | [Bench and spec data](docs/bench_format.md) | A reusable test bench and spec pair: benches define how to measure circuit behavior in SPICE (gain, bandwidth, settling, offset), and specs check those measurements against the block's requirements, both before and after layout |
 | **Layout** | [Stick diagram](docs/stick_format.md) or [procedural layout](docs/procedural_layouts.md) | Device rows, matching structure, and relative routing constraints, compiled into PDK-legal GDS |
 
 Because every part is declarative, pure, and version-controlled, a single Bazel
-command builds the circuit, compiles its layout, extracts parasitics, and
-verifies every claim—producing diffs you can review and cached results you can
-reproduce across machines.
+command builds the circuit, compiles its layout, extracts parasitics, and runs
+verification and sign-off—producing diffs you can review and cached results you
+can reproduce across machines.
 
 <img src="docs/images/miller_ota_schematic.webp" alt="Interactive schematic and intent view of miller_ota on sky130A" width="728">
 
@@ -74,26 +74,31 @@ right.*
 
 ## Verification, sweeps, and sign-off
 
-Once a block is declared in this form, Ledare runs a verification and sign-off
-loop automatically:
+Once a block is declared in this form, Ledare runs its verification and sign-off
+loop automatically—and lets you sweep parameter variants against the same fixed
+requirements:
 
+- **Pre- and post-layout verification:** runs the block's test benches and
+  checks their measurements against its spec across PVT corners, Monte Carlo
+  mismatch with statistical confidence bounds, and cross-die gradients—both
+  before and after parasitic extraction.
+- **Parameter sweeps:** separate [sweep targets](docs/sweeps.md#quick-start)
+  (`ledare_sweep`) evaluate grids or lists of parameter variants against the
+  same fixed requirements—optionally all the way through layout, extraction,
+  verification, and sign-off—while reusing cached simulations across variants.
 - **Physical and electrical sign-off:** DRC, LVS, opens/shorts/dangling metal,
   electromigration, hot-carrier checks, and independent checks that the drawn
   layout actually honors the schematic's declared symmetry and matching intent
   (passing simulation never waives a matching requirement).
-- **Pre- and post-layout specs:** PVT corners, Monte Carlo mismatch with
-  statistical confidence bounds, and cross-die gradients—checked against the
-  same requirements before and after parasitic extraction, plus automated
-  parameter sweeps against those fixed requirements.
 - **Explicit exceptions:** accepted shortfalls must be recorded with reasons
   rather than silently ignored, and unfinished blocks cannot be composed into
   parent blocks.
 
-| Qualification (spec) view | Sign-off view |
+| Verification view | Sign-off view |
 | -- | -- |
-| ![Post-layout specification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.webp) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.webp) |
+| ![Post-layout verification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.webp) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.webp) |
 
-*Qualification view of `miller_ota` on `sky130A` (left, comparing pre- and
+*Verification view of `miller_ota` on `sky130A` (left, comparing pre- and
 post-layout margins across PVT conditions with the Monte Carlo offset
 distribution expanded) alongside its sign-off view (right, summarizing physical,
 electrical, and intent checks).*
@@ -112,9 +117,9 @@ Today Ledare is code-first. Editing rich layout constraint files by hand is
 tedious for humans, while coding agents reason well about this logical topology,
 so in practice agents currently do most of the block authoring and editing.
 Ledare's interactive HTML viewers (schematic, logical and mask layout,
-parameters, spec, and sign-off) make those designs easy for humans to inspect
-and review; a dedicated GUI IDE for interactive human editing is a long-term
-goal.
+parameters, verification, and sign-off) make those designs easy for humans to
+inspect and review; a dedicated GUI IDE for interactive human editing is a
+long-term goal.
 
 ## Exploring this repository
 

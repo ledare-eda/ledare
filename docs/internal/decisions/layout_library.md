@@ -3844,46 +3844,47 @@ where its inputs say it can't stand, unexplained); the solver's own adjacencies
 reported as conflicts (a report must be a contradiction of the inputs).
 
 **A host page drives the layout view's focus through
-`root._layoutView.focus(spec)`, embedding the layout fragment as the spec view
-does rather than adding a findings panel inside `layout_view` or linking its
-scene as a library.** Sign-off views embed `<block>_<pdk>_gds_view`'s fragment
-beside a findings list and highlight each finding on the finished layout through
-one JS method, `focus(spec)` (`focus(null)` to clear), keeping Mask mode's
-existing fade (`HOVER_DIM`), gold outline (`#facc15`) and blue mirror-mate
-grammar (`#93c5fd`). A focus spec may combine top-level `nets`, top-level
-`devices` and instances, a Ledare `layer` name (filtering the nets' shapes to
-that layer, or highlighting the layer alone when no nets or devices are given;
-when given with devices alone it reports in `missing.layer` while keeping the
-devices shown, since device `maskPolys` carry only body layers such as `diff`/
-`poly` rather than cuts or routing metals), top-cell `boxes` in nm, `cellBoxes`
-in a cell's own nm frame (transformed to every placement of that cell), `points`
-in top-cell nm, and `reveal: true`. Explicit `boxes` and `points` draw directly
-in the canvas with a dark halo under the gold stroke, so that markers read over
-gold net outlines without a new colour: the rails' leaders' technique and dark
-(`draw_rails.mjs`, 3 px at 0.8), drawn wider and more opaque (5 px at 0.92), as
-a marker sits on gold and a leader on the dimmed layout; coordinates outside the
-layout extent (plus margin) are rejected into `missing.boxes`/`missing.points`
-rather than zooming to an empty corner, and malformed specs throw a `TypeError`
-naming the key before mutating state. Only top-level devices, instances and nets
-are addressable — a child cell's own devices and nets are not; an instance path
-such as `"X1:M3"` lights up `X1`'s footprint and reports `"X1:M3"` in
-`missing.devices`, while a child net goes to `missing.nets`. Non-null
-`focus(spec)` switches immediately to Mask when a mask exists (because boxes,
-points, `cellBoxes` and finished child-cell geometry live in Mask's physical nm
-coordinates), clears the previous pin on an empty match (so the canvas never
-dims to nothing or leaves a stale finding lit), and frames explicit `points`/
-`boxes`/`cellBoxes` alone on `reveal: true` (keeping nets and devices lit as
-context without widening the zoom back out to the full block). A host set focus
-behaves as a pinned selection: hover previews on top, clicking an item in the
-side lists (or a header/via in Logical/Proportional; canvas clicks do nothing in
-Mask) replaces it, and Escape / Unpin clears it; `focus` never emits
-`ledare:select`, and when user interaction ends a host set focus, `root`
-dispatches `ledare:focus` (`detail: null`) without broadcasting a null
-`ledare:select` that would clear sibling views in the probe group. The one other
-thing that the view offers a host is its embedded form,
+`root._layoutView.focus(spec)`, embedding the layout fragment as the
+verification view does rather than adding a findings panel inside `layout_view`
+or linking its scene as a library.** Sign-off views embed
+`<block>_<pdk>_gds_view`'s fragment beside a findings list and highlight each
+finding on the finished layout through one JS method, `focus(spec)`
+(`focus(null)` to clear), keeping Mask mode's existing fade (`HOVER_DIM`), gold
+outline (`#facc15`) and blue mirror-mate grammar (`#93c5fd`). A focus spec may
+combine top-level `nets`, top-level `devices` and instances, a Ledare `layer`
+name (filtering the nets' shapes to that layer, or highlighting the layer alone
+when no nets or devices are given; when given with devices alone it reports in
+`missing.layer` while keeping the devices shown, since device `maskPolys` carry
+only body layers such as `diff`/ `poly` rather than cuts or routing metals),
+top-cell `boxes` in nm, `cellBoxes` in a cell's own nm frame (transformed to
+every placement of that cell), `points` in top-cell nm, and `reveal: true`.
+Explicit `boxes` and `points` draw directly in the canvas with a dark halo under
+the gold stroke, so that markers read over gold net outlines without a new
+colour: the rails' leaders' technique and dark (`draw_rails.mjs`, 3 px at 0.8),
+drawn wider and more opaque (5 px at 0.92), as a marker sits on gold and a
+leader on the dimmed layout; coordinates outside the layout extent (plus margin)
+are rejected into `missing.boxes`/`missing.points` rather than zooming to an
+empty corner, and malformed specs throw a `TypeError` naming the key before
+mutating state. Only top-level devices, instances and nets are addressable — a
+child cell's own devices and nets are not; an instance path such as `"X1:M3"`
+lights up `X1`'s footprint and reports `"X1:M3"` in `missing.devices`, while a
+child net goes to `missing.nets`. Non-null `focus(spec)` switches immediately to
+Mask when a mask exists (because boxes, points, `cellBoxes` and finished
+child-cell geometry live in Mask's physical nm coordinates), clears the previous
+pin on an empty match (so the canvas never dims to nothing or leaves a stale
+finding lit), and frames explicit `points`/ `boxes`/`cellBoxes` alone on
+`reveal: true` (keeping nets and devices lit as context without widening the
+zoom back out to the full block). A host set focus behaves as a pinned
+selection: hover previews on top, clicking an item in the side lists (or a
+header/via in Logical/Proportional; canvas clicks do nothing in Mask) replaces
+it, and Escape / Unpin clears it; `focus` never emits `ledare:select`, and when
+user interaction ends a host set focus, `root` dispatches `ledare:focus`
+(`detail: null`) without broadcasting a null `ledare:select` that would clear
+sibling views in the probe group. The one other thing that the view offers a
+host is its embedded form,
 `root._layoutView.configure({hideTitle, slimInspector})`, each a boolean that an
 omitted key leaves as it is, both off unless a host asks, so that the standalone
-page, the tab view's and the spec view's embeddings are as they were:
+page, the tab view's and the verification view's embeddings are as they were:
 `hideTitle` hides the title badge, for a page that names the block and the
 process itself; `slimInspector` gives the inspector its content's height, two
 lines at least (a device's or a net's name and description, so that hovering or
@@ -3915,10 +3916,10 @@ the scene would silently keep the previous finding highlighted); framing the
 whole net alongside a point on `reveal` (on supply or wide nets such as `vss` on
 `li`, the net's extent forced the view almost back to Fit and hid the point);
 broadcasting `ledare:select` when clearing a host focus (a host finding isn't a
-probe-group selection, so clearing it must not unpin sibling schematic/spec
-views); introducing a third highlight colour for points (violates the single
-gold/blue visual language; the existing dark halo solves contrast over gold);
-flattening nested placements into JSON `instances` (fan-out grows
+probe-group selection, so clearing it must not unpin sibling schematic and
+verification views); introducing a third highlight colour for points (violates
+the single gold/blue visual language; the existing dark halo solves contrast
+over gold); flattening nested placements into JSON `instances` (fan-out grows
 multiplicatively and requires an arbitrary depth cap, whereas the GDS hierarchy
 already stores them); addressing child cells' internal devices and nets now
 (instance-footprint fallback plus `cellBoxes` covers child-cell findings without
@@ -3931,31 +3932,32 @@ the inspector's height changes).
 keys are its shell's, and a list or a row of tabs is one stop with the arrows
 within.** The fragment's host element carries no `tabindex`, so that Tab goes
 into the view wherever it is, standalone or embedded (the sign-off view's tab,
-the tab view, the spec view); what the host's `tabindex="-1"` was for, taking
-the focus on a click on the canvas so that the view's own keys (Escape, 0 to 3)
-are its own, is the inner shell's now, and the view owns a key event while the
-focus is on anything inside it, a layer's checkbox too, which is no text field.
-The order is the page's reading order: the modes and the zoom, the sidebar's
-tabs (one stop, Left and Right, Home and End, switching as they move), the open
-list (one stop, the arrows, Home and End over its rows; Enter or Space pins a
-row, Space toggles a layer), then the inspector's controls where something is
-pinned; the sidebar comes before the inspector in the markup for that, with the
-grid placing them as before. While a layer's checkbox has the keyboard's focus
-the inspector describes that layer, as it did, and keeps what is pinned
-unpinnable there (Unpin, and a pinned device's nets), so that Tab from the list
-reaches them; a pointer's hover is as before. Escape clears a pin as it did.
-Where a key of the view's own removes or disables the control that has the focus
-(a mode's digit rebuilding the layers' list, Fit disabling its own button, an
-unpin removing Unpin), the focus goes to what takes its place: the open list's
-current row, another zoom control, the open tab, the shell; never to the page.
-The canvas is no tab stop at Fit, where it offers the keyboard nothing that the
-controls don't; zoomed in, its scroller is one, as a browser makes any scrolling
-box, and shows its focus. Every control shows its focus, in both themes; nothing
-changes for a pointer, nor a pixel at rest (the user's decision of 2026-11-28:
-the embedded view's controls were out of Tab's reach). *Rejected:* the host a
-tab stop itself (a stop with nothing to do, before the view's first control);
-every row of a list a tab stop (hundreds of devices or nets); the keys' focus
-kept on the host (Tab then skips the whole view, as it did).
+the tab view, the verification view); what the host's `tabindex="-1"` was for,
+taking the focus on a click on the canvas so that the view's own keys (Escape, 0
+to 3) are its own, is the inner shell's now, and the view owns a key event while
+the focus is on anything inside it, a layer's checkbox too, which is no text
+field. The order is the page's reading order: the modes and the zoom, the
+sidebar's tabs (one stop, Left and Right, Home and End, switching as they move),
+the open list (one stop, the arrows, Home and End over its rows; Enter or Space
+pins a row, Space toggles a layer), then the inspector's controls where
+something is pinned; the sidebar comes before the inspector in the markup for
+that, with the grid placing them as before. While a layer's checkbox has the
+keyboard's focus the inspector describes that layer, as it did, and keeps what
+is pinned unpinnable there (Unpin, and a pinned device's nets), so that Tab from
+the list reaches them; a pointer's hover is as before. Escape clears a pin as it
+did. Where a key of the view's own removes or disables the control that has the
+focus (a mode's digit rebuilding the layers' list, Fit disabling its own button,
+an unpin removing Unpin), the focus goes to what takes its place: the open
+list's current row, another zoom control, the open tab, the shell; never to the
+page. The canvas is no tab stop at Fit, where it offers the keyboard nothing
+that the controls don't; zoomed in, its scroller is one, as a browser makes any
+scrolling box, and shows its focus. Every control shows its focus, in both
+themes; nothing changes for a pointer, nor a pixel at rest (the user's decision
+of 2026-11-28: the embedded view's controls were out of Tab's reach).
+*Rejected:* the host a tab stop itself (a stop with nothing to do, before the
+view's first control); every row of a list a tab stop (hundreds of devices or
+nets); the keys' focus kept on the host (Tab then skips the whole view, as it
+did).
 
 **Multiple block view fragments are composed into one tabbed page by
 `//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`
@@ -3963,9 +3965,9 @@ wrappers sit in an open Declarative Shadow DOM while each child fragment stays
 in light DOM through its own named `<slot name="panel-<i>">`; every block view
 target exposes its view alone in its `fragment` output group, with full layout
 views (`name_<pdk>_view`) keeping `layout_view`'s 640 px default height and
-Mask-only GDS views (`name_<pdk>_gds_view`) keeping 480 px for spec-view rows.**
-Putting both tab buttons (`id="tab-<i>"`, `aria-controls="panel-<i>"`) and
-`role="tabpanel"` wrappers (`id="panel-<i>"`, `aria-labelledby="tab-<i>"`,
+Mask-only GDS views (`name_<pdk>_gds_view`) keeping 480 px for verification-view
+rows.** Putting both tab buttons (`id="tab-<i>"`, `aria-controls="panel-<i>"`)
+and `role="tabpanel"` wrappers (`id="panel-<i>"`, `aria-labelledby="tab-<i>"`,
 `tabindex="0"`) inside the same Shadow Root keeps WAI-ARIA tab-panel linkage in
 one ID scope and gives static panels a keyboard tab stop, while projecting each
 child fragment from light DOM preserves native Declarative Shadow DOM parsing,
@@ -3975,7 +3977,7 @@ Alpine mounting, and `ledare:select` cross-probing across tabs. For dynamic
 `null`), `activateEmbeddedViews` (`ledare/view/common/js/shadow.mjs`) upgrades
 and mounts nested Ledare views in document order with explicit host binding —
 including `parameters-view`, `signoff-view` (and its embedded `.layout-embed`
-layout view), and `.schematic-views` fixture placers inside `spec_view`.
+layout view), and `.schematic-views` fixture placers inside `verification_view`.
 Cross-probing tags each `ledare:select` detail with a non-enumerable
 `Symbol.for` per-instance origin (`ledare/view/common/js/probe.mjs`) while
 keeping string `detail.source` (`root.id`), so repeated copies of the same
@@ -3994,7 +3996,7 @@ schematic fragments share an identical `root.id` and drop each other's events);
 forcing 480 px onto full `name_<pdk>_view` fragments (the toolbar, legend,
 inspector, and compact sidebar strip leave under 300 px for the canvas, whereas
 640 px matches the standalone layout view while keeping `name_<pdk>_gds_view` at
-480 px so spec views stay compact and cached).
+480 px so verification views stay compact and cached).
 
 ## Golden tests
 
