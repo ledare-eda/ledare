@@ -10,17 +10,9 @@ test's process as a tool draws a diagram (diagram_drawer.py,
   nothing pictures the pair: refused, naming the statement to write;
 - beside.stk with C2's row on the other contacts side, which under the
   frame's `mirror_y` isn't C1's row's image as drawn: refused by the
-  placement's mirror check, naming the layers on which they differ;
-
-and, on gf180mcuD, two pictured rows of a capacitor whose bottom plates'
-fill exclusions stand under their space, 20 um, which no `exclude_fill`
-merges: beside.stk without its `exclude_fill`, across its tie, and
-one_frame.stk without the gaps that it states there, across the
-transistors' rows, each refused by `finish` with the fill exclusions'
-words.
+  placement's mirror check, naming the layers on which they differ.
 
     refusals_test --diagram=<rlocation> --unpaired=<rlocation>
-        --one-frame=<rlocation>
         --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
         --draw=<rlocation>
@@ -53,7 +45,6 @@ class _Files:
 
     beside: Path
     unpaired: Path
-    one_frame: Path
     descriptors: Path
     programs: diagram.Programs
     copies: Path
@@ -128,33 +119,11 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
-    def test_fill_exclusions_under_their_space_are_refused_on_gf180mcud(self) -> None:
-        text = _Files.one_frame.read_text()
-        spread = 'spread = {"gf180mcuD": 5000, "sky130A": 0}[pdk()]'
-        self.assertIn(spread, text)
-        near = _copy(text.replace(spread, spread.replace("5000", "0")), "one_frame.stk")
-        beside = _Files.beside.read_text()
-        statement = (
-            '        exclude_fill(c1, c2, why = "the pair of capacitors, kept from the '
-            'fill alike"),\n'
-        )
-        self.assertIn(statement, beside)
-        unexcluded = _copy(beside.replace(statement, ""), "beside.stk")
-        for path in (unexcluded, near):
-            with self.subTest(diagram=path.name):
-                words = _refusal(path, "gf180mcuD")
-                self.assertIn(
-                    "under ndmy's space, 20 um, which fill exclusions keep wherever "
-                    "they don't merge",
-                    words,
-                )
-
 
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--diagram", required=True)
     p.add_argument("--unpaired", required=True)
-    p.add_argument("--one-frame", required=True)
     p.add_argument("--descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
@@ -163,7 +132,6 @@ def main(argv: list[str]) -> None:
     args, rest = p.parse_known_args(argv[1:])
     _Files.beside = _runfile(args.diagram)
     _Files.unpaired = _runfile(args.unpaired)
-    _Files.one_frame = _runfile(args.one_frame)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),

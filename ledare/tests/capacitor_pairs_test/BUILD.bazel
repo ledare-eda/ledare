@@ -46,8 +46,8 @@ ledare_exceptions(
 # pictured as each other's images by their frame's statement, under one
 # `exclude_fill`, through DRC, LVS, the symmetry test and the matching
 # check of the capacitors' `minimal_match` (matched.schi.star), its
-# proximity among it, on both PDKs. Its two frames' axes are held at one
-# height by axes_test.py.
+# proximity among it, on both PDKs, no gap stated. Its two frames' axes
+# are held at one height by axes_test.py.
 ledare_block(
     name = "beside",
     exceptions = ":pairs_shared_exceptions",
@@ -88,8 +88,9 @@ py_test(
 # The pairs in one frame under one `mirror_y` (one_frame.stk): C1 over M1
 # over a substrate tie over M2 over C2, the transistors' rows without an
 # axis beside the pictured pair, through DRC, LVS and the symmetry test on
-# both PDKs; on gf180mcuD with each capacitor a stated gap from its rail,
-# which keeps the two bottom plates' fill exclusions their space apart.
+# both PDKs, no gap stated; on gf180mcuD the rows' stacking keeps the two
+# bottom plates' fill exclusions at least their space, 20 um, apart across
+# the transistors' rows.
 ledare_block(
     name = "one_frame",
     exceptions = ":pairs_shared_exceptions",
@@ -105,17 +106,15 @@ ledare_block(
 # The diagrams that the rows' placement refuses, drawn in the test's
 # process (refusals_test.py): unpaired.stk, whose statement's band order
 # pairs no two rows of a capacitor, and beside.stk with C2's row on the
-# other contacts side; and those that `finish` refuses on gf180mcuD for the
-# capacitors' fill exclusions, beside.stk and one_frame.stk without its
-# stated gaps. Medium: the latter two draw whole, their lowering included.
+# other contacts side. Small: the placement refuses both, before the
+# lowering.
 py_test(
     name = "refusals_test",
-    size = "medium",
+    size = "small",
     srcs = ["refusals_test.py"],
     args = [
         "--diagram=$(rlocationpath beside.stk)",
         "--unpaired=$(rlocationpath unpaired.stk)",
-        "--one-frame=$(rlocationpath one_frame.stk)",
         "--descriptors=$(rlocationpath :beside_parameters_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
@@ -124,7 +123,6 @@ py_test(
     ],
     data = [
         "beside.stk",
-        "one_frame.stk",
         "unpaired.stk",
         ":beside_parameters_descriptors",
         "//ledare/layout/draw:draw_for_tests",

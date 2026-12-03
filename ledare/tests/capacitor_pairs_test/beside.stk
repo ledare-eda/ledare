@@ -9,10 +9,9 @@
     downstream comparator's charge pump's shape. Each drain's wire runs on the top metal to its
     capacitor's top plate, each bottom plate's strap to a column down to the tie, and each rail to a
     column of its frame. One `exclude_fill` over the two capacitors' rows keeps the fill off them
-    alike, and on gf180mcuD merges their fill exclusions across the tie. The gaps to the tie keep
-    the two bottom plates their space apart (gf180mcuD's MIMTM.1, sky130A's capm.2b), which the
-    rows' stacking keeps today from a neighbouring row alone, not across the tie: a defect of the
-    stacking's, whose fix, in a change of its own, makes the two gaps unnecessary.
+    alike, and on gf180mcuD merges their fill exclusions across the tie, so that the two top plates
+    stand within the matching's proximity; without it the rows' stacking keeps the exclusions their
+    space, 20 um, apart, and the plates farther.
 """
 
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
@@ -80,8 +79,6 @@ layout(
         strap("vss", ground, tie, layer = "m2"),
     ],
     statements = [
-        least_gap(c1, tie, 600),
-        least_gap(tie, c2, 600),
         exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike"),
     ],
 )

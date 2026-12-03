@@ -1335,10 +1335,12 @@ placed = place_rows([first, second, compensation], align = "top")
   layout of one frame alone, so in frames side by side state one `exclude_fill`
   over the two rows of a capacitor, which keeps the fill off both alike and, on
   gf180mcuD, merges their fill exclusions across the tie: without it, the same
-  fixture's outputs coupled to ground 3.757 and 3.901 fF on sky130A, and with it
-  it passes the symmetry test on both PDKs. The wires between the frames are
-  judged by the symmetry test alone, so write them as images, each frame's half
-  of a wire under its frame's statement.
+  fixture's outputs coupled to ground 3.774 and 3.907 fF on sky130A, and on
+  gf180mcuD the stacking kept the two exclusions at least their space apart,
+  which stood the top plates 40.8 µm apart, past the matching's 20 µm proximity;
+  with it the fixture passes the symmetry test and the matching check on both
+  PDKs. The wires between the frames are judged by the symmetry test alone, so
+  write them as images, each frame's half of a wire under its frame's statement.
 
 ### What the placed rows give
 

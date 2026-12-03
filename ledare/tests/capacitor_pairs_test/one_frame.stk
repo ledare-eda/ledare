@@ -6,13 +6,12 @@
     each transistor's sources on a rail of its own toward its capacitor and its drain's track
     between, its gate's track toward the tie. Each drain's wire runs to a column beside the rows, up
     or down to its capacitor's top plate, and each bottom plate's strap and each rail to a column on
-    the other side. On gf180mcuD the gaps between each capacitor and its rail keep the two bottom
-    plates' fill exclusions their space apart, 20 um, which no `exclude_fill` merges across the rows
-    between them; without them `finish` refuses the layout (refusals_test.py).
+    the other side. On gf180mcuD the rows' stacking keeps the two bottom plates' fill exclusions at
+    least their space, 20 um, apart across the rows between them, which no `exclude_fill` should
+    merge, as one would cover the transistors' rows too.
 """
 
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
-spread = {"gf180mcuD": 5000, "sky130A": 0}[pdk()]
 
 layout(
     frames = [
@@ -51,9 +50,5 @@ layout(
                 mirror_y(nets = schematic()),
             ],
         ),
-    ],
-    statements = [
-        least_gap(c1, rail_u, spread),
-        least_gap(rail_l, c2, spread),
     ],
 )
