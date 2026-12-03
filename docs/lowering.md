@@ -938,9 +938,11 @@ diffusion and m1, is stated whole.
 The lowering draws, of the layouts that the IR and the block's statements allow,
 the best by one objective: the fewest connections by one cut, then the fewest
 line ends at the vias' rooms, then, where a passive row keeps a bound beyond its
-neighbour that the gaps' floors don't hold (two rows of a capacitor about a thin
-tie, say), the rows between its two rows as near each other as they stand, the
-outermost bound's first, then the least lengths,
+neighbour that the gaps' floors don't hold and two rows or more stand between
+its two rows (two rows of a capacitor about two rows of transistors and their
+rail, say; one row between them, a thin tie, has no gap of its own to keep), the
+rows between its two rows as near each other as they stand, the outermost
+bound's first, then the least lengths,
 `K × (the cell's box's height + its width) + the wire length` with K = 100, then
 the least reach of the cell's bounded edges, then the fewest choices other than
 their preferred options, then the graph's order. The lengths are one level, so a
