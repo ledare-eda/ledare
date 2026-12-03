@@ -198,6 +198,14 @@ impl DegradedReason {
 pub(crate) enum RunError {
     Generator(DegradedReason, FillError),
     Refused(FillError),
+    /// Lookup error (`try_exists` returned `Err`) on the generator output:
+    /// fatal in `count_mirrored` (with `comparison`), while preserving
+    /// `main`'s exact `"wrote nothing"` `FillError` on the real fill's path
+    /// (`fill::fill`, with `real`).
+    FatalOutputLookup {
+        real: FillError,
+        comparison: FillError,
+    },
     Fatal(Failure),
 }
 
@@ -210,7 +218,9 @@ impl From<FillError> for RunError {
 impl From<RunError> for Failure {
     fn from(error: RunError) -> Failure {
         match error {
-            RunError::Generator(_, fill) | RunError::Refused(fill) => Failure::Fill(fill),
+            RunError::Generator(_, fill)
+            | RunError::Refused(fill)
+            | RunError::FatalOutputLookup { real: fill, .. } => Failure::Fill(fill),
             RunError::Fatal(failure) => failure,
         }
     }
@@ -871,6 +881,7 @@ pub fn count_mirrored(
                 diagnostic: Some(detail.0),
             })
         }
+        Err(RunError::FatalOutputLookup { comparison, .. }) => Err(Failure::Fill(comparison)),
         Err(RunError::Fatal(failure)) => Err(failure),
     }
 }
@@ -1946,14 +1957,20 @@ impl Run<'_> {
         } else {
             DegradedReason::MagicInvalidOutput
         };
-        if !result
-            .try_exists()
-            .map_err(|error| failed(format!("{}: {error}", result.display())))?
-        {
-            return Err(RunError::Generator(
-                wrote_nothing,
-                failed(format!("{words} wrote nothing; see {}", workdir.display())),
-            ));
+        match result.try_exists() {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(RunError::Generator(
+                    wrote_nothing,
+                    failed(format!("{words} wrote nothing; see {}", workdir.display())),
+                ));
+            }
+            Err(error) => {
+                return Err(RunError::FatalOutputLookup {
+                    real: failed(format!("{words} wrote nothing; see {}", workdir.display())),
+                    comparison: failed(format!("{}: {error}", result.display())),
+                });
+            }
         }
         let written = std::fs::read(&result)
             .map_err(|error| failed(format!("{}: {error}", result.display())))?;

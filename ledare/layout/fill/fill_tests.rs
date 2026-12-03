@@ -2217,8 +2217,10 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "the mirrored fill refused the layout for the axis-only run"
     );
 
-    // 7) Output behind a directory without search permission stays fatal
-    //    (`try_exists` keeps the EACCES error instead of treating it as absent).
+    // 7) Output behind a directory without search permission stays fatal in
+    //    `count_mirrored` (`try_exists` keeps the EACCES error instead of
+    //    treating it as absent), while the real fill (`fill::fill`) keeps
+    //    `main`'s exact `"wrote nothing"` message.
     let locked = at.join("locked_out");
     std::fs::create_dir_all(&locked).unwrap();
     std::fs::write(locked.join("out.gds"), b"").unwrap();
@@ -2229,6 +2231,22 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
             "#!/bin/sh\nln -s '{}' filled.gds\nexit 0\n",
             locked.join("out.gds").display()
         ),
+    );
+    let real_unreadable_workdir = at.join("work_real_unreadable");
+    let real_unreadable_result = fill(
+        &drawn_bytes,
+        "drawn.gds",
+        &klayout_pdk,
+        &Tools {
+            klayout: unreadable.clone(),
+            magic: noop.clone(),
+        },
+        &planned,
+        &Places {
+            workdir: real_unreadable_workdir.clone(),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
     );
     let unreadable_result = count_mirrored(
         &drawn_bytes,
@@ -2248,6 +2266,13 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         },
     );
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        real_unreadable_result,
+        Err(Failure::Fill(FillError(format!(
+            "gf180mcuD's fill of t wrote nothing; see {}",
+            real_unreadable_workdir.join("0/band").display()
+        ))))
+    );
     let unreadable_err =
         unreadable_result.expect_err("unreadable output lookup must remain a fatal error");
     assert!(

@@ -834,12 +834,11 @@ fn hidden_rings(
     middle: i64,
     across_middle: bool,
 ) -> Result<Vec<Polygon>, FillError> {
-    hidden_rings_checked(spec, cell, shapes, images, middle, across_middle).map_err(|err| match err
-    {
-        RunError::Generator(_, fill)
-        | RunError::Refused(fill)
-        | RunError::Fatal(crate::Failure::Fill(fill)) => fill,
-        RunError::Fatal(crate::Failure::Raised(raised)) => failed(raised.to_string()),
+    hidden_rings_checked(spec, cell, shapes, images, middle, across_middle).map_err(|err| {
+        match crate::Failure::from(err) {
+            crate::Failure::Fill(fill) => fill,
+            crate::Failure::Raised(raised) => failed(raised.to_string()),
+        }
     })
 }
 

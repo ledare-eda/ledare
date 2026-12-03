@@ -360,6 +360,10 @@ pub enum CountTools {
     /// workdir, prints a diagnostic, and exits 1 (must still exit 0 with the
     /// degraded record while reporting the workdir cleanup error on stderr).
     ExitingFailUnremovable,
+    /// Same as [`Self::ExitingFailUnremovable`], with `fill_mirrored_program`'s
+    /// stderr connected to a closed pipe (broken pipe): best-effort stderr
+    /// writes must never panic or turn exit 0 into 101.
+    ExitingFailUnremovableBrokenPipe,
 }
 
 /// Output of `fill_mirrored_program` when it exits 0: decoded message, raw
@@ -475,7 +479,7 @@ pub fn filled_and_counted(
             let stub = write_stub("signalled_tool.sh", "#!/bin/sh\nkill -TERM $$\n");
             (stub.clone(), stub)
         }
-        CountTools::ExitingFailUnremovable => {
+        CountTools::ExitingFailUnremovable | CountTools::ExitingFailUnremovableBrokenPipe => {
             let scratch_tmp = at.join("tmp");
             std::fs::create_dir_all(&scratch_tmp).expect("make scratch tmpdir");
             custom_tmpdir = Some(scratch_tmp);
@@ -501,7 +505,18 @@ pub fn filled_and_counted(
     if let Some(dir) = &custom_tmpdir {
         cmd.env("TMPDIR", dir);
     }
-    let count_done = cmd.output().expect("the mirrored-fill count program runs");
+    let count_done = if count_tools == CountTools::ExitingFailUnremovableBrokenPipe {
+        let (rx, tx) = std::io::pipe().expect("pipe for broken stderr");
+        drop(rx);
+        cmd.stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::from(tx))
+            .spawn()
+            .expect("the mirrored-fill count program spawns")
+            .wait_with_output()
+            .expect("the mirrored-fill count program finishes")
+    } else {
+        cmd.output().expect("the mirrored-fill count program runs")
+    };
     if let Some(locked) = locked_dir {
         let _ = std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700));
     }

@@ -1387,7 +1387,8 @@ fn counting_failure_does_not_block_the_filled_gds() {
     );
 
     // 6) Cleanup failure after a degraded run is reported on stderr without
-    //    changing the 0 exit status or the deterministic record.
+    //    changing the 0 exit status or the deterministic record, even when
+    //    stderr is connected to a broken pipe.
     let (_, _, mirrored_cleanup) = filled_and_counted(
         &[block(&pdk, "blk", BOX)],
         "blk",
@@ -1402,6 +1403,15 @@ fn counting_failure_does_not_block_the_filled_gds() {
         "expected cleanup failure diagnostic on stderr, got: {:?}",
         cleanup.stderr
     );
+    let (_, _, mirrored_epipe) = filled_and_counted(
+        &[block(&pdk, "blk", BOX)],
+        "blk",
+        &flagged,
+        CountTools::ExitingFailUnremovableBrokenPipe,
+    )
+    .expect("fill_program still writes the GDS");
+    let epipe = mirrored_epipe.expect("broken stderr pipe must not change degraded exit status");
+    assert_eq!(epipe.raw, first.raw);
 
     // 7) Unflagged layout: counting action runs no generator even when tools
     //    are missing.

@@ -133,6 +133,11 @@ fn write_file(given: &OsStr, bytes: &[u8]) -> Result<(), Stop> {
     std::fs::write(&out, bytes).map_err(|error| Stop::Other(format!("{}: {error}", out.display())))
 }
 
+fn write_stderr(message: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr().lock(), "{message}");
+}
+
 fn run() -> Result<(), Stop> {
     let given = arguments(std::env::args_os().skip(1))?;
     let files = eda::Runfiles::of_program(OWN)?;
@@ -200,12 +205,12 @@ fn run() -> Result<(), Stop> {
         Ok(counted) => {
             if !counted.mirrored.comparison_error.is_empty() {
                 if let Some(detail) = &counted.diagnostic {
-                    eprintln!("FillError: {detail}");
+                    write_stderr(&format!("FillError: {detail}"));
                 }
                 for log in logs(&workdir) {
                     let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default())
                         .into_owned();
-                    eprintln!("{}:\n{text}", log.display());
+                    write_stderr(&format!("{}:\n{text}", log.display()));
                 }
             }
             write_file(&given["mirrored"], &counted.mirrored.encode_to_vec())
@@ -214,17 +219,17 @@ fn run() -> Result<(), Stop> {
             for log in logs(&workdir).into_iter().filter(|_| !kept) {
                 let text =
                     String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
-                eprintln!("{}:\n{text}", log.display());
+                write_stderr(&format!("{}:\n{text}", log.display()));
             }
             Err(Stop::Fill(error))
         }
         Err(Failure::Raised(raised)) => Err(Stop::Raised(raised)),
     };
     if !kept && let Err(error) = std::fs::remove_dir_all(&workdir) {
-        eprintln!(
+        write_stderr(&format!(
             "fill_mirrored_program: failed to remove {}: {error}",
             workdir.display()
-        );
+        ));
     }
     outcome
 }
@@ -234,9 +239,9 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(stop) => {
             match stop {
-                Stop::Fill(FillError(words)) => eprintln!("FillError: {words}"),
-                Stop::Raised(raised) => eprintln!("{raised}"),
-                Stop::Other(words) => eprintln!("{words}"),
+                Stop::Fill(FillError(words)) => write_stderr(&format!("FillError: {words}")),
+                Stop::Raised(raised) => write_stderr(&format!("{raised}")),
+                Stop::Other(words) => write_stderr(&words),
             }
             ExitCode::FAILURE
         }
