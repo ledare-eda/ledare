@@ -106,8 +106,9 @@ fn parse_output_seeds(req: &SessionRequest) -> Option<BTreeSet<u32>> {
 /// Strips ONLY the numeric values inside each seed's exact compiler-emitted
 /// seeded draw block (`ledare/sim/compile/deck.rs`), identified by structure rather
 /// than parameter name alone:
-/// - a single `.control`..`.endc` block with `set filetype=binary` first and the
-///   first `setseed <seed>` immediately after;
+/// - a single `.control`..`.endc` block with `set filetype=binary` first,
+///   `optran 1 1 1 0 0 0` second, and the first `setseed <seed>` immediately
+///   after;
 /// - before `.control`, exactly one `.param ledare_sign=1` immediately followed
 ///   by contiguous `.param ledare_mm_0=0` .. `.param ledare_mm_<N-1>=0`
 ///   (`N >= 1`), with no other `.param ledare_sign` or `.param ledare_mm_`
@@ -222,16 +223,17 @@ pub fn strip_dealt_mc(
 
     // Match compiler-emitted seeded draw blocks inside `.control`..`.endc`.
     let control = &lines[control_idx + 1..endc_idx];
-    if control.len() < 2
+    if control.len() < 3
         || control[0].text != "set filetype=binary"
-        || !control[1].text.starts_with("setseed ")
+        || control[1].text != "optran 1 1 1 0 0 0"
+        || !control[2].text.starts_with("setseed ")
     {
         return Ok(None);
     }
 
     let mut seen_draw_seeds: BTreeSet<u32> = BTreeSet::new();
     let mut strip_line_prefixes: BTreeMap<usize, usize> = BTreeMap::new();
-    let mut i = 1usize;
+    let mut i = 2usize;
     while i < control.len() {
         let Some(raw_seed) = control[i].text.strip_prefix("setseed ") else {
             i += 1;

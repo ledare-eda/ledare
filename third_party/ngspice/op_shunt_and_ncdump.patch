@@ -1,0 +1,116 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1990 Regents of the University of California
+SPDX-License-Identifier: BSD-3-Clause
+
+Source: ngspice 47.
+
+Stops source stepping from leaking a diagonal shunt conductance onto every node,
+and makes failing DC sweep points dump non-converged nodes like the other
+operating-point callers.
+
+1. In src/spicelib/analysis/cktop.c, gillespie_src ended with
+   `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, leaving CKTdiagGmin at gmin
+   (1e-12 S by default) instead of restoring it to CKTgshunt (0 by default), as
+   dynamic_gmin, spice3_gmin, and gillespie_src's own initial gmin stepping all
+   do. Because NIiter adds CKTdiagGmin to every diagonal entry and nothing
+   resets it, every node carried a 1e-12 S shunt to ground for the rest of that
+   job (for example a transient after its own source-stepped operating point or
+   later points of a dc sweep) and every later analysis in the session until
+   gmin stepping happened to reset it. Restore CKTgmin to gminstart and
+   CKTdiagGmin to CKTgshunt.
+
+2. In src/spicelib/analysis/cktdojob.c, initialize CKTdiagGmin from
+   task->TSKgshunt at the start of every job alongside CKTgmin and CKTgshunt, as
+   defence in depth across jobs. This does not replace the cktop.c fix because
+   the leak also acts within a single job.
+
+3. In src/spicelib/analysis/dctrcurv.c, DCtrCurv returned directly when CKTop or
+   EVTop failed to converge, unlike dcop.c, dctran.c, acan.c and noisean.c,
+   which print the Last Node Voltages table via CKTncDump. Print "DC solution
+   failed -" and call CKTncDump(ckt) before returning on operating-point
+   failure.
+
+diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
+--- a/src/spicelib/analysis/cktop.c
++++ b/src/spicelib/analysis/cktop.c
+@@ -640,7 +640,8 @@
+ 
+         } while ((raise >= 1e-7) && (ConvFact < 1));
+ 
+-        ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;
++        ckt->CKTgmin = gminstart;
++        ckt->CKTdiagGmin = ckt->CKTgshunt;
+         FREE (OldRhsOld);
+         FREE (OldCKTstate0);
+     }
+diff --git a/src/spicelib/analysis/cktdojob.c b/src/spicelib/analysis/cktdojob.c
+--- a/src/spicelib/analysis/cktdojob.c
++++ b/src/spicelib/analysis/cktdojob.c
+@@ -71,6 +71,7 @@
+     ckt->CKTvoltTol = task->TSKvoltTol;
+     ckt->CKTgmin = task->TSKgmin;
+     ckt->CKTgshunt = task->TSKgshunt;
++    ckt->CKTdiagGmin = task->TSKgshunt;
+     ckt->CKTcshunt = task->TSKcshunt;
+     ckt->CKTdelmin = task->TSKdelmin;
+     ckt->CKTtrtol = task->TSKtrtol;
+diff --git a/src/spicelib/analysis/dctrcurv.c b/src/spicelib/analysis/dctrcurv.c
+--- a/src/spicelib/analysis/dctrcurv.c
++++ b/src/spicelib/analysis/dctrcurv.c
+@@ -299,18 +299,14 @@
+                                   (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITJCT,
+                                   (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITFLOAT,
+                                   ckt->CKTdcMaxIter);
+-                if (converged != 0)
+-                    return(converged);
+             }
+             else {
+                 converged = NIiter(ckt, ckt->CKTdcTrcvMaxIter);
+                 if (converged != 0) {
+                     converged = CKTop(ckt,
+                         (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITJCT,
+                         (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITFLOAT,
+                         ckt->CKTdcMaxIter);
+-                    if (converged != 0)
+-                        return(converged);
+                 }
+             }
+ #ifdef XSPICE
+@@ -342,31 +338,33 @@
+                                   MIF_TRUE);
+                 EVTdump(ckt, IPC_ANAL_DCOP, g_mif_info.circuit.evt_step);
+                 EVTop_save(ckt, MIF_FALSE, g_mif_info.circuit.evt_step);
+-                if (converged != 0)
+-                    return(converged);
+             }
+             /* else, call NIiter first with mode = MODEINITPRED */
+             /* to attempt quick analog solution.  Then call all hybrids and call */
+             /* EVTop only if event outputs have changed, or if non-converged */
+             else {
+                 converged = NIiter(ckt, ckt->CKTdcTrcvMaxIter);
+                 EVTcall_hybrids(ckt);
+                 if ((converged != 0) || (ckt->evt->queue.output.num_changed != 0)) {
+                     converged = EVTop(ckt,
+                                       (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITJCT,
+                                       (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITFLOAT,
+                                       ckt->CKTdcMaxIter,
+                                       MIF_FALSE);
+                     EVTdump(ckt, IPC_ANAL_DCTRCURVE, g_mif_info.circuit.evt_step);
+                     EVTop_save(ckt, MIF_FALSE, g_mif_info.circuit.evt_step);
+-                    if (converged != 0)
+-                        return(converged);
+                 }
+             }
+         }
+ /* gtri - end - wbk - Do EVTop if event instances exist */
+ #endif
+ 
++        if (converged != 0) {
++            fprintf(stdout, "\nDC solution failed -\n");
++            CKTncDump(ckt);
++            return(converged);
++        }
++
+         ckt->CKTmode = (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITPRED;
+         if (job->TRCVvType[0] == vcode)
+             ckt->CKTtime = ((VSRCinstance *)(job->TRCVvElt[0]))->VSRCdcValue;

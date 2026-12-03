@@ -18,6 +18,7 @@ Rvoltage_load voltage 0 1000.0
 
 .control
 set filetype=binary
+optran 1 1 1 0 0 0
 save v(current) v(voltage) i(Vdrive)
 destroy all
 option reltol=1e-6

@@ -25,6 +25,7 @@ Vreference reference 0 DC 0.0
 
 .control
 set filetype=binary
+optran 1 1 1 0 0 0
 setseed 1
 alterparam ledare_sign=1
 alterparam ledare_mm_0=0.841014272409

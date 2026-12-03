@@ -106,6 +106,40 @@ their mobility is as before, and so is their mismatch, which multiplies it by
 Upstream ngspice's master branch, whose BSIM4 is 4.8.3, has the old code
 (2026-11-08), and no report of it was found on its bug tracker: not reported.
 
+[`op_shunt_and_ncdump.patch`](op_shunt_and_ncdump.patch) stops source stepping
+from leaving a diagonal shunt conductance on every node and makes a failing `dc`
+sweep point dump the table of non-converged nodes like the other operating-point
+callers. In `src/spicelib/analysis/cktop.c`, `gillespie_src` ends with
+`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, where `dynamic_gmin`,
+`spice3_gmin` and `gillespie_src`'s own initial gmin stepping all restore
+`CKTdiagGmin` to `CKTgshunt` (0 by default). Because `NIiter` adds `CKTdiagGmin`
+to every diagonal entry and nothing resets it, any source-stepped operating
+point leaves a `gmin` shunt (`1e-12` S by default) to ground on every node for
+the rest of that job (a `tran` after its own source-stepped operating point, or
+later points of a `dc` sweep) and for every later analysis in the session until
+some gmin-stepping run happens to reset it: a 1 V source across two 100 GΩ
+resistors reads 0.5 V before source stepping and 0.47619 V in a following plain
+`op` and during a `tran` whose own operating point was source-stepped. The patch
+restores `CKTgmin` to `gminstart` and `CKTdiagGmin` to `CKTgshunt` in
+`gillespie_src`, and also sets `CKTdiagGmin` from `task->TSKgshunt` at the start
+of each job in `CKTdoJob` (`src/spicelib/analysis/cktdojob.c`) as defence in
+depth across jobs alongside `CKTgmin` and `CKTgshunt`; `CKTdoJob` alone cannot
+replace the `cktop.c` fix because the leak also acts within one job. In
+`src/spicelib/analysis/dctrcurv.c`, `DCtrCurv` returns directly when an
+operating point fails to converge, whereas `dcop.c`, `dctran.c`, `acan.c` and
+`noisean.c` print the `Last Node Voltages` table via `CKTncDump`, so a failing
+`dc` sweep named no nodes; the patch prints `DC solution failed -` and calls
+`CKTncDump` before returning on any operating-point failure in `DCtrCurv`.
+Unlike `keep_lines.patch`, this patch changes the simulator binary, so every
+simulation reruns. [`op_shunt_and_ncdump_test`](op_shunt_and_ncdump_test.py)
+fails without the patch on the cross-job `op` divider, the within-job `tran`
+divider, and the failing `dc` sweep node table. Upstream ngspice's `master` is
+the ngspice-47 tag and its development branch `pre-master-48` at `6af3a7d08`
+(2026-12-02) has a byte-identical `cktop.c` with both behaviours unchanged
+(checked 2026-12-03); a community fork (`Ngspice_OpenVAF_Enhancements`,
+Enhancement-734) carries the same `gillespie_src` fix, which upstream has not
+picked up: not reported.
+
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
 after `set show_exact`. `show` lists the instances of the circuit's state, each
@@ -222,3 +256,8 @@ its file's own).
    default output fails it: check the difference against an unpatched build of
    the release, and that Ledare's read-back still parses `show_exact`'s output
    (ledare/spec/runner/readback.rs, `shown`), before updating its `_DEFAULT`.
+7. Check whether the release fixes `gillespie_src`'s `CKTdiagGmin` restore in
+   `cktop.c`, initializes `CKTdiagGmin` in `CKTdoJob`, or calls `CKTncDump` on
+   operating-point failure in `dctrcurv.c`, drop the hunks it no longer needs
+   from `op_shunt_and_ncdump.patch`, and run
+   `//third_party/ngspice:op_shunt_and_ncdump_test`.

@@ -82,6 +82,11 @@ pub const DECK_END: &str = ".endc\n.end\n";
 /// (`Simulation.device_currents`; `channels.py`'s `_OPTION`).
 pub const DEVICE_CURRENTS_OPTION: &str = ".options savecurrents_bsim4";
 
+/// Control-section command that disables ngspice's transient operating-point
+/// fallback while keeping the direct Newton solve, gmin stepping, and source
+/// stepping (`com_optran` with step size 0).
+pub const OPTRAN_OFF: &str = "optran 1 1 1 0 0 0";
+
 /// The file that holds `section` of `library` in Ledare's model copies
 /// (`ledare/pdk/section_files.py`'s `section_file`).
 pub fn section_file(library: &str, section: &str) -> String {
@@ -1116,6 +1121,7 @@ pub fn emit_deck(
     }
     lines.push(".control".to_string());
     lines.push("set filetype=binary".to_string());
+    lines.push(OPTRAN_OFF.to_string());
 
     for analysis in analyses {
         if let Analysis::Noise { output, source, .. } = analysis {

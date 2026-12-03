@@ -849,6 +849,128 @@ class KernelTest(unittest.TestCase):
             ),
         )
 
+    def test_failed_operating_points_and_transient_fallback_fail_the_session(
+        self,
+    ) -> None:
+        """With real ngspice: a deck without `optran 1 1 1 0 0 0` whose `op`
+        has no DC solution (a current source into a capacitor-only node, which
+        returned 0.01 V via ngspice's silent transient fallback before this
+        guard) fails the session via the defence-in-depth check; and with
+        `optran 1 1 1 0 0 0`, a failing `op`, a `tran` whose initial operating
+        point fails, and a `dc` sweep with a failing point (both singular
+        matrix and non-converging) each fail and name the offending node."""
+        cases: list[tuple[str, str, list[str], tuple[str, str], tuple[str, ...]]] = [
+            (
+                "transient fallback defence in depth",
+                "* nodc without optran off\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                ("transient fallback", "not a DC solution", "singular matrix nodes: n"),
+            ),
+            (
+                "op no dc solution",
+                "* nodc op\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "singular matrix nodes: n",
+                ),
+            ),
+            (
+                "tran initial op fails",
+                "* nodc tran\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "tran 1u 10u\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", "transient"),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "singular matrix nodes: n",
+                ),
+            ),
+            (
+                "dc sweep singular point",
+                "* nodc dc singular\n"
+                "V1 a 0 1\n"
+                "R1 a 0 1k\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "dc V1 0 1 0.5\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                ["set ngbehavior=hsa"],
+                ("0_0.raw", "dc transfer"),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "singular matrix nodes: n",
+                ),
+            ),
+            (
+                "dc sweep non-converging point",
+                "* nodc dc non-converging\n"
+                "V1 a 0 1\n"
+                "R1 a 0 1k\n"
+                "B1 bad_node 0 V = (v(a) > 0.4) ? ((v(bad_node) > 0) ? -1 : 1) : 0\n"
+                "R2 bad_node 0 1k\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "dc V1 0 1 0.5\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                ["set ngbehavior=hsa"],
+                ("0_0.raw", "dc transfer"),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "non-converged nodes: bad_node",
+                ),
+            ),
+        ]
+        for label, deck, spiceinit, (out_name, plot_prefix), expected in cases:
+            with self.subTest(case=label):
+                req = session_pb2.SessionRequest(
+                    deck=deck,
+                    spiceinit=spiceinit,
+                    outputs=[
+                        session_pb2.Output(name=out_name, plot_prefix=plot_prefix)
+                    ],
+                )
+                status, message = self.simulate(req, None, {}, 60)
+                self.assertEqual(status, 1, message)
+                for fragment in expected:
+                    self.assertIn(fragment, message)
+                self.assertEqual(list(self.session.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()

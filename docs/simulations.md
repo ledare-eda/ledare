@@ -215,6 +215,34 @@ finger's rank). A dummy's card has none, as no place or unit names it. A
 schematic MOSFET of several fingers appears as several listed devices, one per
 finger.
 
+## When an operating point fails
+
+Every analysis in Ledare that requires a DC operating point — `Op`, the initial
+operating point of `Tran`, `Ac` and `Noise`, and every point of a `Dc` sweep —
+must converge as a DC problem. Ledare turns off ngspice's silent transient
+operating-point fallback (`optran 1 1 1 0 0 0` in every compiled deck, backed by
+a check in the solver kernel) and fails the session when ngspice cannot find a
+DC solution through direct Newton iteration, gmin stepping or source stepping. A
+transient-settled endpoint is not a DC solution: on a circuit with no steady DC
+state, a short transient stops at an arbitrary voltage that depends on
+capacitances and step length and can produce fabricated currents or start a
+transient volts away from steady state.
+
+When an operating point fails, the session error reports the offending nodes
+from ngspice's full log (not only the last 40 lines) by their ngspice node
+names, capping each list and noting how many more nodes failed:
+
+- `non-converged nodes`: nodes marked with ` *` in ngspice's
+  `Last Node Voltages` table.
+- `singular matrix nodes`: nodes named in ngspice's `Warning: singular matrix`
+  messages.
+
+In an extracted netlist, the usual cause of an operating-point failure is a net
+with no DC path in that bias state — for example a node isolated between two off
+switches, or the inner node of a NAND or NOR stack whose series devices are cut
+off. Use the named nodes to inspect the bias state, switch configuration or
+floating subcircuit rather than relying on a transient fallback.
+
 ## Bazel ownership and caching
 
 `ledare_block` creates one shared simulation pool per PDK and

@@ -29,6 +29,7 @@ exports_files([
     "cards.c",
     "keep_lines.patch",
     "ngspice.sh.tpl",
+    "op_shunt_and_ncdump.patch",
     "show_exact.patch",
 ])
 
@@ -45,6 +46,19 @@ ngspice_binary(
     # Simulations use the exec-configuration build. Without this, `//...` would
     # compile ngspice a second time for the target configuration.
     tags = ["manual"],
+)
+
+# A regression test of op_shunt_and_ncdump.patch, which fails without it:
+# source stepping leaves no diagonal shunt in a following `op` or in the same
+# `tran` job, and a failing `dc` sweep point prints `Last Node Voltages`.
+py_test(
+    name = "op_shunt_and_ncdump_test",
+    size = "small",
+    srcs = ["op_shunt_and_ncdump_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # A regression test of show_exact.patch, which fails without it: `show`

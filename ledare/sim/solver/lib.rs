@@ -23,10 +23,11 @@
 //! message's fields in number order.
 //!
 //! It returns UTF-8 text unchanged (`Output.text`) and fails a session if
-//! ngspice printed an error, even if ngspice exited 0 and wrote its outputs
-//! (`reported_error`).
+//! ngspice printed an error (`reported_error`) or fell back to its transient
+//! operating-point solver (`transient_op_fallback`), even if ngspice exited 0
+//! and wrote its outputs.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
@@ -68,6 +69,14 @@ pub const WRITTEN_TO: &str = ".";
 /// command and that is none, as a deck that a `.title *ng_script` line makes
 /// a script prints for each of its circuit's cards.
 const NO_SUCH_COMMAND: &str = "no such command available in ngspice";
+
+/// The line ngspice prints on stderr when `CKTop` falls back to its transient
+/// operating-point solver (`OPtran`, `src/spicelib/analysis/optran.c`).
+const TRANSIENT_OP_STARTED: &str = "Note: Transient op started";
+
+/// Maximum number of node names listed per category in an operating-point
+/// failure message before summarizing the rest as `(and N more)`.
+const MAX_REPORTED_NODES: usize = 10;
 
 /// The file of a session's protobuf in its directory: the request's digest
 /// and its text outputs, a `SessionResult`.
@@ -1248,6 +1257,161 @@ fn error_message(line: &str) -> bool {
             .is_some_and(|after| word(after) || after.strip_prefix(' ').is_some_and(word))
 }
 
+/// Whether `log` shows that ngspice fell back to its transient
+/// operating-point solver (`OPtran`, `src/spicelib/analysis/optran.c`).
+pub fn transient_op_fallback(log: &str) -> bool {
+    log.lines().any(|line| line.trim() == TRANSIENT_OP_STARTED)
+}
+
+/// Nodes named by ngspice when an operating point fails to converge or hits a
+/// singular matrix, read from the full log so nodes are not lost past [`tail`].
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct OperatingPointNodes {
+    /// Nodes flagged with ` *` in ngspice's `Last Node Voltages` table
+    /// (`src/spicelib/analysis/cktncdump.c`), deduplicated in first-seen order.
+    pub non_converged: Vec<String>,
+    /// Nodes named in `Warning: singular matrix:  check node(s) ...`
+    /// (`src/maths/ni/niiter.c`, `niaciter.c`), deduplicated in first-seen order.
+    pub singular: Vec<String>,
+}
+
+impl OperatingPointNodes {
+    /// Formats a bounded, newline-prefixed summary of any non-converged or
+    /// singular-matrix nodes, or an empty string if none were reported.
+    pub fn summary(&self) -> String {
+        let mut out = String::new();
+        if !self.non_converged.is_empty() {
+            out.push('\n');
+            out.push_str(&format_node_list(
+                "non-converged nodes",
+                &self.non_converged,
+            ));
+        }
+        if !self.singular.is_empty() {
+            out.push('\n');
+            out.push_str(&format_node_list("singular matrix nodes", &self.singular));
+        }
+        out
+    }
+}
+
+fn format_node_list(label: &str, nodes: &[String]) -> String {
+    let shown = nodes.len().min(MAX_REPORTED_NODES);
+    let listed = nodes[..shown].join(", ");
+    let more = nodes.len() - shown;
+    if more > 0 {
+        format!("{label}: {listed} (and {more} more)")
+    } else {
+        format!("{label}: {listed}")
+    }
+}
+
+fn singular_matrix_nodes(line: &str) -> Option<(&str, Option<&str>)> {
+    let rest = line
+        .trim_start()
+        .strip_prefix("Warning: singular matrix:")?
+        .trim_start();
+    if let Some(node) = rest.strip_prefix("check node ") {
+        let name = node.trim();
+        if !name.is_empty() && !name.contains(char::is_whitespace) {
+            return Some((name, None));
+        }
+    } else if let Some(pair) = rest.strip_prefix("check nodes ") {
+        let (first, second) = pair.split_once(" and ")?;
+        let first = first.trim();
+        let second = second.trim();
+        if !first.is_empty()
+            && !second.is_empty()
+            && !first.contains(char::is_whitespace)
+            && !second.contains(char::is_whitespace)
+        {
+            return Some((first, Some(second)));
+        }
+    }
+    None
+}
+
+/// Extracts non-converged nodes (`Last Node Voltages` lines ending in ` *`)
+/// and singular-matrix nodes (`Warning: singular matrix:  check node(s) ...`)
+/// from the full ngspice `log`.
+pub fn operating_point_nodes(log: &str) -> OperatingPointNodes {
+    enum TableState {
+        Idle,
+        Header(usize),
+        Rows,
+    }
+
+    let mut non_converged = Vec::new();
+    let mut seen_non_converged = HashSet::new();
+    let mut singular = Vec::new();
+    let mut seen_singular = HashSet::new();
+    let mut state = TableState::Idle;
+
+    let push_unique = |list: &mut Vec<String>, seen: &mut HashSet<String>, node: &str| {
+        if !node.is_empty() && seen.insert(node.to_string()) {
+            list.push(node.to_string());
+        }
+    };
+
+    for line in log.lines() {
+        if let Some((first, second)) = singular_matrix_nodes(line) {
+            push_unique(&mut singular, &mut seen_singular, first);
+            if let Some(node) = second {
+                push_unique(&mut singular, &mut seen_singular, node);
+            }
+        }
+
+        match state {
+            TableState::Idle => {
+                if line.trim() == "Last Node Voltages" {
+                    state = TableState::Header(0);
+                }
+            }
+            TableState::Header(seen_lines) => {
+                if line.trim() == "Last Node Voltages" {
+                    state = TableState::Header(0);
+                    continue;
+                }
+                let mut cols = line.split_whitespace();
+                if matches!(
+                    (cols.next(), cols.next(), cols.next(), cols.next()),
+                    (
+                        Some("----"),
+                        Some("------------"),
+                        Some("-------------"),
+                        None
+                    )
+                ) {
+                    state = TableState::Rows;
+                } else if seen_lines >= 5 {
+                    state = TableState::Idle;
+                } else {
+                    state = TableState::Header(seen_lines + 1);
+                }
+            }
+            TableState::Rows => {
+                if line.trim().is_empty() {
+                    state = TableState::Idle;
+                    continue;
+                }
+                if let Some(prefix) = line.strip_suffix(" *") {
+                    let mut cols = prefix.split_whitespace();
+                    if let (Some(node), Some(_last), Some(_prev), None) =
+                        (cols.next(), cols.next(), cols.next(), cols.next())
+                    {
+                        push_unique(&mut non_converged, &mut seen_non_converged, node);
+                    }
+                }
+            }
+        }
+    }
+
+    OperatingPointNodes {
+        non_converged,
+        singular,
+    }
+}
+
 /// Whether `name` is a basename, as Python's `Path(name).name == name`
 /// holds: no separator, and not ".", whose name is "".
 fn basename(name: &str) -> bool {
@@ -1557,10 +1721,18 @@ fn simulated(
     let written = text(&ran.stdout) + &text(&ran.stderr);
     let log = tail(&written);
     if !status.success() {
-        return failed(format!("ngspice failed:\n{log}"));
+        let nodes = operating_point_nodes(&written).summary();
+        return failed(format!("ngspice failed:{nodes}\n{log}"));
     }
     if let Some(line) = reported_error(&written) {
-        return failed(format!("ngspice reported an error: {line}\n{log}"));
+        let nodes = operating_point_nodes(&written).summary();
+        return failed(format!("ngspice reported an error: {line}{nodes}\n{log}"));
+    }
+    if transient_op_fallback(&written) {
+        let nodes = operating_point_nodes(&written).summary();
+        return failed(format!(
+            "operating point was reached by ngspice's transient fallback, which is not a DC solution:{nodes}\n{log}"
+        ));
     }
     let session = Session::create(files.directory())?;
     let result = outputs(request, directory, targets, &log, &session)?;

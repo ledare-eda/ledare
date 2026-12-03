@@ -2066,3 +2066,128 @@ fn a_process_that_holds_ngspices_pipes_keeps_the_kernel_to_its_deadline() {
         ))
     );
 }
+
+#[test]
+fn transient_op_fallback_is_detected_and_fails_a_session() {
+    assert!(transient_op_fallback("Note: Transient op started\n"));
+    assert!(transient_op_fallback(
+        "Circuit: * x\n  Note: Transient op started  \nNote: Transient op finished successfully\n"
+    ));
+    assert!(!transient_op_fallback("Note: Optran is deselected.\n"));
+    assert!(!transient_op_fallback("Circuit: * bench\n"));
+
+    let (directory, ngspice) = stand_in(
+        "kernel-optran-fallback",
+        "#!/bin/sh\nset -e\n\
+         cp \"$WHERE/plot.raw\" point.raw\n\
+         echo 'Warning: singular matrix:  check node float_n' >&2\n\
+         echo 'Note: Transient op started' >&2\n\
+         echo 'Note: Transient op finished successfully' >&2\n",
+    );
+    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let files = files_in(&directory.join("session"), &["point.arrow"]);
+    let error = execute(&request("* deck\n"), &directory, &solver, &files).unwrap_err();
+    let Error::Failed(message) = error else {
+        panic!("expected Error::Failed, got {error:?}");
+    };
+    assert!(
+        message.contains("transient fallback") && message.contains("not a DC solution"),
+        "{message}"
+    );
+    assert!(
+        message.contains("singular matrix nodes: float_n"),
+        "{message}"
+    );
+    assert_eq!(listed(&directory.join("session")), Vec::<String>::new());
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn operating_point_nodes_reads_whole_log_and_bounds_output() {
+    let mut table = String::from(
+        "DC solution failed -\n\n\
+         Last Node Voltages\n\
+         ------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n",
+    );
+    table.push_str("x.xdut.x123.very_long_extracted_node_name_past_30_chars   1.234   -1.234 *\n");
+    table.push_str("v1#branch                              -0.001               0.001 *\n");
+    for i in 0..11 {
+        table.push_str(&format!("nc_{i:<27} {i:>20} {:>20} *\n", i + 1));
+    }
+    // Duplicate non-converged node and 60 converged rows pushing all ` *` rows
+    // well past `tail`'s 40-line window.
+    table.push_str("nc_0                                            0                    1 *\n");
+    for i in 0..60 {
+        table.push_str(&format!("ok_{i:<27} {i:>20} {i:>20}\n"));
+    }
+    table.push('\n');
+    table.push_str("Warning: singular matrix:  check node solo_a\n");
+    table.push_str("Warning: singular matrix:  check nodes pair_b and pair_c\n");
+    table.push_str("Warning: singular matrix:  check node solo_a\n");
+
+    let nodes = operating_point_nodes(&table);
+    assert_eq!(nodes.non_converged.len(), 13);
+    assert_eq!(
+        nodes.non_converged[0],
+        "x.xdut.x123.very_long_extracted_node_name_past_30_chars"
+    );
+    assert_eq!(nodes.non_converged[1], "v1#branch");
+    assert_eq!(nodes.singular, vec!["solo_a", "pair_b", "pair_c"]);
+
+    let summary = nodes.summary();
+    assert!(
+        summary.contains(
+            "non-converged nodes: x.xdut.x123.very_long_extracted_node_name_past_30_chars, \
+             v1#branch, nc_0, nc_1, nc_2, nc_3, nc_4, nc_5, nc_6, nc_7 (and 3 more)"
+        ),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("singular matrix nodes: solo_a, pair_b, pair_c"),
+        "{summary}"
+    );
+    assert!(!summary.contains("nc_8"), "{summary}");
+
+    // End-to-end through `execute`: nodes scrolled out of the 40-line `tail`
+    // are still reported in the session error.
+    let (directory, ngspice) = stand_in(
+        "kernel-op-nodes",
+        "#!/bin/sh\nset -e\n\
+         cat \"$WHERE/stdout\"\n\
+         echo 'Error: The operating point could not be simulated successfully.' >&2\n",
+    );
+    fs::write(directory.join("stdout"), &table).unwrap();
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let files = files_in(&directory.join("session"), &["point.arrow"]);
+    let error = execute(&request("* deck\n"), &directory, &solver, &files).unwrap_err();
+    let Error::Failed(message) = error else {
+        panic!("expected Error::Failed, got {error:?}");
+    };
+    assert!(
+        message.contains("x.xdut.x123.very_long_extracted_node_name_past_30_chars"),
+        "{message}"
+    );
+    assert!(message.contains("(and 3 more)"), "{message}");
+    assert!(
+        message.contains("singular matrix nodes: solo_a, pair_b, pair_c"),
+        "{message}"
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}

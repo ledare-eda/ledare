@@ -56,8 +56,13 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   `Requests` and `CompileInputs` into the manifest's identity. Every
 #   simulation request in the manifest kept its bytes, and the hooks' spec kept
 #   its bytes.
+# - `_EXPECTED_MANIFEST_SHA256` was recorded again when every compiled deck
+#   gained `optran 1 1 1 0 0 0` in `.control` to disable ngspice's transient
+#   operating-point fallback: the manifest names each session by its request's
+#   digest and `shared` offset, both of which cover the deck. The planned
+#   operating_point requests and the hooks' spec kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "584918c28627498fef97a2282ee283f7e08d3fb3d78ee4dcbaaa19b7d3eb69b9"
+    "e2755f20ab522cbdbce91a8a9db919b344f4e5e1cc7723952a79655fd8d443e0"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"

@@ -353,6 +353,32 @@ class IdealCircuitTest(unittest.TestCase):
                 with self.assertRaises(kernel.SimulationError):
                     _run(_rc(), *analyses)
 
+    def test_a_circuit_with_no_dc_solution_fails_op_tran_and_dc(self) -> None:
+        """A compiled deck turns ngspice's transient operating-point fallback
+        off (`optran 1 1 1 0 0 0`), so a structurally singular capacitor-only
+        island (two nodes coupled by a resistor so KLU's 2x2 block catches
+        singularity on refactor) fails `Op`, `Tran` and `Dc` and names the
+        offending node."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("V1", parts.vsource(1.0), p="a", n=GROUND)
+        netlist.add("R2", parts.resistor(_R), a="a", b=GROUND)
+        netlist.add("I1", parts.isource(1e-3), p=GROUND, n="n1")
+        netlist.add("R1", parts.resistor(_R), a="n1", b="n2")
+        netlist.add("C1", parts.capacitor(_C), a="n1", b=GROUND)
+        netlist.add("C2", parts.capacitor(_C), a="n2", b=GROUND)
+        bench = netlist.build("nodc_island", [ground(GROUND)])
+        for label, analysis in (
+            ("op", Op()),
+            ("tran", Tran(1e-6, 1e-5)),
+            ("dc", Dc("V1", 0, 1, 0.5)),
+        ):
+            with self.subTest(analysis=label):
+                with self.assertRaises(kernel.SimulationError) as raised:
+                    _run(bench, analysis)
+                message = str(raised.exception)
+                self.assertIn("singular matrix nodes: n2", message)
+                self.assertNotIn("Transient op started", message)
+
 
 class DriveTest(unittest.TestCase):
     def test_a_simulations_drives_set_its_sources(self) -> None:

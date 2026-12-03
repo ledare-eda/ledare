@@ -18,6 +18,7 @@ VVDD vdd 0 DC 0.0
 
 .control
 set filetype=binary
+optran 1 1 1 0 0 0
 save v(vdd) v(y1) i(VVDD)
 alter VVDD dc = 1.8
 destroy all

@@ -13,7 +13,7 @@ responses {
   planned {
     simulations {
       request {
-        deck: "* ledare testbench tb_311750bd76ad\n.options klu\n.temp 27.0\n.param ledare_sign=1\n.param ledare_mm_0=0\n.param ledare_mm_1=0\n\n.subckt dut a y\nXM1 mid a y y nfet w=1 l=0.28 sa=0.265 sb=0.265 ledare_stress=0.0 mm_vth0={ledare_sign*ledare_mm_0} mm_u0={ledare_sign*ledare_mm_1}\nXC1 y mid cap_mim w=2 l=2\nXR1 mid a res_cell w=1 l=2\n.ends\n\n* testbench tb_311750bd76ad\nXDUT in out dut\nVVIN in 0 DC 0.0 AC 1.0 0.0\n\n.control\nset filetype=binary\nsetseed 1\nalterparam ledare_sign=1\nalterparam ledare_mm_0=-1.23299528614\nalterparam ledare_mm_1=-0.932712500535\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/1_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/1_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/1_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1n.show\nsetseed 2\nalterparam ledare_sign=1\nalterparam ledare_mm_0=1.75591518518\nalterparam ledare_mm_1=1.18744047594\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/2_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/2_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/2_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2n.show\n.endc\n.end\n"
+        deck: "* ledare testbench tb_311750bd76ad\n.options klu\n.temp 27.0\n.param ledare_sign=1\n.param ledare_mm_0=0\n.param ledare_mm_1=0\n\n.subckt dut a y\nXM1 mid a y y nfet w=1 l=0.28 sa=0.265 sb=0.265 ledare_stress=0.0 mm_vth0={ledare_sign*ledare_mm_0} mm_u0={ledare_sign*ledare_mm_1}\nXC1 y mid cap_mim w=2 l=2\nXR1 mid a res_cell w=1 l=2\n.ends\n\n* testbench tb_311750bd76ad\nXDUT in out dut\nVVIN in 0 DC 0.0 AC 1.0 0.0\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsetseed 1\nalterparam ledare_sign=1\nalterparam ledare_mm_0=-1.23299528614\nalterparam ledare_mm_1=-0.932712500535\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/1_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/1_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/1_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1n.show\nsetseed 2\nalterparam ledare_sign=1\nalterparam ledare_mm_0=1.75591518518\nalterparam ledare_mm_1=1.18744047594\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/2_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/2_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/2_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2n.show\n.endc\n.end\n"
         spiceinit: "set ngbehavior=hs"
         outputs {
           name: "1_0.raw"
@@ -57,21 +57,21 @@ responses {
         }
       }
       session {
-        digest: "8d19732f3d1bd723553cce9ffe8d5e72f6f2ae22567e7e34ea9b5b00c64cc6f5"
+        digest: "c9fa225275cbe9f18936facf327630708f1454d8850cdf94936e94d86ce2390f"
         seed: 1
         commands: "option reltol=1e-6\nop"
         plot_prefixes: "operating point"
         mismatch_models: true
-        shared: 593
+        shared: 612
         read_back: "show"
         mosfets: 1
         fingers: 1
-        seams: 1375
-        seams: 1757
-        seams: 2539
+        seams: 1394
+        seams: 1776
+        seams: 2558
       }
       stressed {
-        digest: "8d19732f3d1bd723553cce9ffe8d5e72f6f2ae22567e7e34ea9b5b00c64cc6f5"
+        digest: "c9fa225275cbe9f18936facf327630708f1454d8850cdf94936e94d86ce2390f"
         mismatch_models: true
         modules {
           module: "dut"
@@ -92,7 +92,7 @@ responses {
   planned {
     simulations {
       request {
-        deck: "* ledare testbench tb_311750bd76ad\n.options klu\n.temp 27.0\n.param ledare_sign=1\n.param ledare_mm_0=0\n.param ledare_mm_1=0\n\n.subckt dut a y\nXM1 mid a y y nfet w=1 l=0.28 sa=0.265 sb=0.265 ledare_stress=0.0 mm_vth0={ledare_sign*ledare_mm_0} mm_u0={ledare_sign*ledare_mm_1}\nXC1 y mid cap_mim w=2 l=2\nXR1 mid a res_cell w=1 l=2\n.ends\n\n* testbench tb_311750bd76ad\nXDUT in out dut\nVVIN in 0 DC 0.0 AC 1.0 0.0\n\n.control\nset filetype=binary\nsetseed 1\nalterparam ledare_sign=1\nalterparam ledare_mm_0=-1.23299528614\nalterparam ledare_mm_1=-0.932712500535\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/1_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/1_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/1_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1n.show\nsetseed 2\nalterparam ledare_sign=1\nalterparam ledare_mm_0=1.75591518518\nalterparam ledare_mm_1=1.18744047594\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/2_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/2_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/2_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2n.show\n.endc\n.end\n"
+        deck: "* ledare testbench tb_311750bd76ad\n.options klu\n.temp 27.0\n.param ledare_sign=1\n.param ledare_mm_0=0\n.param ledare_mm_1=0\n\n.subckt dut a y\nXM1 mid a y y nfet w=1 l=0.28 sa=0.265 sb=0.265 ledare_stress=0.0 mm_vth0={ledare_sign*ledare_mm_0} mm_u0={ledare_sign*ledare_mm_1}\nXC1 y mid cap_mim w=2 l=2\nXR1 mid a res_cell w=1 l=2\n.ends\n\n* testbench tb_311750bd76ad\nXDUT in out dut\nVVIN in 0 DC 0.0 AC 1.0 0.0\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsetseed 1\nalterparam ledare_sign=1\nalterparam ledare_mm_0=-1.23299528614\nalterparam ledare_mm_1=-0.932712500535\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/1_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/1_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/1_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1n.show\nsetseed 2\nalterparam ledare_sign=1\nalterparam ledare_mm_0=1.75591518518\nalterparam ledare_mm_1=1.18744047594\nmc_source\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/2_0.raw all\ndestroy all\nsave v(xDUT.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/2_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/2_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(in) v(out) i(VVIN) v(xDUT.mid)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2n.show\n.endc\n.end\n"
         spiceinit: "set ngbehavior=hs"
         outputs {
           name: "1_0.raw"
@@ -136,21 +136,21 @@ responses {
         }
       }
       session {
-        digest: "8d19732f3d1bd723553cce9ffe8d5e72f6f2ae22567e7e34ea9b5b00c64cc6f5"
+        digest: "c9fa225275cbe9f18936facf327630708f1454d8850cdf94936e94d86ce2390f"
         seed: 2
         commands: "option reltol=1e-6\nop"
         plot_prefixes: "operating point"
         mismatch_models: true
-        shared: 593
+        shared: 612
         read_back: "show"
         mosfets: 1
         fingers: 1
-        seams: 1375
-        seams: 1757
-        seams: 2539
+        seams: 1394
+        seams: 1776
+        seams: 2558
       }
       stressed {
-        digest: "8d19732f3d1bd723553cce9ffe8d5e72f6f2ae22567e7e34ea9b5b00c64cc6f5"
+        digest: "c9fa225275cbe9f18936facf327630708f1454d8850cdf94936e94d86ce2390f"
         mismatch_models: true
         modules {
           module: "dut"

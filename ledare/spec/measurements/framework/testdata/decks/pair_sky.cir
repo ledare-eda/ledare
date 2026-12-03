@@ -15,6 +15,7 @@ Vreference reference 0 DC 0.0
 
 .control
 set filetype=binary
+optran 1 1 1 0 0 0
 save v(drain) v(gate) v(reference) i(Vcontrol) i(Vdrain) i(Vreference)
 alter Vcontrol dc = 1.0
 alter Vdrain dc = 1.65

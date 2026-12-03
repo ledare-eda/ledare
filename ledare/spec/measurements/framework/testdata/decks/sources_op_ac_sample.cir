@@ -20,6 +20,7 @@ Rvoltage_load voltage 0 1000.0
 
 .control
 set filetype=binary
+optran 1 1 1 0 0 0
 setseed 1
 alterparam ledare_sign=1
 mc_source
