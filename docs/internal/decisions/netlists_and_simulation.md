@@ -1348,7 +1348,14 @@ round (`to_round`, ledare/sim/sessions/sessions.bzl); each round is entered with
 built once in the build's configuration, whichever asks for it. The solver
 target links the round's requests under its own `requests` and
 `mismatch_requests` and solves them into `results` and `mismatch_results`, one
-`LedareSimulate` a session, each path a File of the action's arguments, so that
+`LedareSimulate` a session, each session's result a directory of its digest,
+its protobuf, `<digest>/session.binpb`, and each plot's Arrow file,
+`<digest>/<name>.arrow`, which the template declares one by one, as Bazel
+9.3.3's template has no `declare_subdirectory`, from the markers of the plots
+that the merge writes (`plots_<n>`, `<digest>/<name>.raw`, linked as the
+solver target's `plots`), in their names' order, a spawn's inputs its request
+and the models alone (proposals/arrow_waveforms.md, "Results"), each path a
+File of the action's arguments, so that
 with `--experimental_output_paths=strip` every pool's and stage's spawn for a
 request has the same paths, `bazel-out/cfg/bin/ledare/sim/sessions/solve/...`,
 and the same key: the request's bytes, the copy of the models that it simulates
@@ -1792,10 +1799,13 @@ configuration of each pool's stage's round ("A solver session is keyed by its
 request, ..."), and the removal an action of the stage's results' target,
 `<pool>_results_<n>`, in the build's configuration, so that its program is built
 once. An action per results' directory, `LedareRemoveStaleResults`, runs a Rust
-program that removes each file that no current request names, and nothing else:
-never what a symlink names, nor a subdirectory, nor a name that differs from a
-current one only in case, nor anything of a directory that resolves outside
-`bazel-out`. It reads the requests, not the results, so it waits for no solver
+program that keeps the session's directory of each current request, named by
+its digest, of the directory's own models, and removes every other entry
+directly in it: a file or a symlink, as a result of the format before a
+session's result was a directory (proposals/arrow_waveforms.md, step 3), and a
+directory of no current request with what it holds, following no symlink in it;
+never what a symlink names, nor a name that differs from a current one only in
+case, nor anything of a directory that resolves outside `bazel-out`. It reads the requests, not the results, so it waits for no solver
 action, runs where one fails and changes no solver action's key, so that no
 simulation of an unchanged request runs again. Its stamp is an input of every
 action of the pool that reads the stage's results or plans after them, which

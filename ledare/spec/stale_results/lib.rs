@@ -6,13 +6,16 @@
 //! template's inputs change (stale_results.bzl says why, and how to remove
 //! the workaround).
 //!
-//! It removes only what it is sure is stale: a file or a symlink directly in
-//! the directory, never what a symlink points to, whose name is not a current
-//! one and differs from every current one by more than case, as on a
-//! case-insensitive filesystem a name that differs only in case is the
-//! current file. A directory given as a symlink or that resolves outside
-//! `bazel-out`, a subdirectory, or an entry that it can't remove, it leaves,
-//! and says so.
+//! Each current request's session is a directory of its own, named by the
+//! request's digest, its name less `.binpb` (proposals/arrow_waveforms.md,
+//! "Results"). It keeps such a directory of each current request and
+//! removes every other entry directly in the directory: a file or a
+//! symlink, never what a symlink points to, and a directory of no current
+//! request with what it holds, following no symlink in it; but not an entry
+//! whose name differs from a current one only in case, as on a
+//! case-insensitive filesystem it is the current session's own. A directory
+//! given as a symlink or that resolves outside `bazel-out`, or an entry
+//! that it can't remove, it leaves, and says so.
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -29,14 +32,16 @@ pub struct Removal {
     pub warnings: Vec<String>,
 }
 
-/// The current entries' names: the last component of each line of `listing`,
-/// a path a line, as Bazel writes a directory's expansion in a parameter file.
+/// The current sessions' directories' names: of each line of `listing`, a
+/// request's path, as Bazel writes a directory's expansion in a parameter
+/// file, its last component less `.binpb`, the request's digest.
 fn current(listing: &[u8]) -> HashSet<OsString> {
     listing
         .split(|&byte| byte == b'\n')
         .filter(|line| !line.is_empty())
         .map(|line| {
             let name = line.rsplit(|&byte| byte == b'/').next().unwrap_or(line);
+            let name = name.strip_suffix(b".binpb").unwrap_or(name);
             OsString::from_vec(name.to_vec())
         })
         .collect()
@@ -46,12 +51,13 @@ fn folded(name: &OsStr) -> Vec<u8> {
     name.as_bytes().to_ascii_lowercase()
 }
 
-/// Removes every entry of `directory` that `listing` doesn't name, where
-/// `directory` resolves inside `root`, the tree of Bazel's outputs that holds
-/// it (`bazel-out`), as Bazel's actions resolve them: so that a symlink on
-/// the way, of `directory` itself or of a directory between it and `root`,
-/// leads it nowhere else. Nothing in a build replaces a directory of the tree
-/// while it runs, which it doesn't guard against.
+/// Removes every entry of `directory` but the session's directory of each
+/// request that `listing` names, where `directory` resolves inside `root`,
+/// the tree of Bazel's outputs that holds it (`bazel-out`), as Bazel's
+/// actions resolve them: so that a symlink on the way, of `directory` itself
+/// or of a directory between it and `root`, leads it nowhere else. Nothing in
+/// a build replaces a directory of the tree while it runs, which it doesn't
+/// guard against.
 ///
 /// A missing directory has nothing to remove.
 pub fn remove_stale(root: &Path, directory: &Path, listing: &[u8]) -> Removal {
@@ -111,34 +117,38 @@ pub fn remove_stale(root: &Path, directory: &Path, listing: &[u8]) -> Removal {
             }
         };
         let name = entry.file_name();
-        if keep.contains(&name) {
-            continue;
-        }
         let path = entry.path();
-        if keep_folded.contains(&folded(&name)) {
-            removal.warnings.push(format!(
-                "left {}, whose name differs from a current one only in case",
-                path.display()
-            ));
-            continue;
-        }
         // The entry's own type: a symlink is a symlink, not what it names.
-        match entry.file_type() {
-            Ok(kind) if kind.is_dir() => {
-                removal
-                    .warnings
-                    .push(format!("left {}, a directory", path.display()));
-                continue;
-            }
-            Ok(_) => {}
+        let directory = match entry.file_type() {
+            Ok(kind) => kind.is_dir(),
             Err(error) => {
                 removal
                     .warnings
                     .push(format!("left {}: {error}", path.display()));
                 continue;
             }
+        };
+        if keep.contains(&name) {
+            if directory {
+                continue;
+            }
+            // A file or a symlink where a current session's directory goes,
+            // which no current action wrote.
+        } else if keep_folded.contains(&folded(&name)) {
+            removal.warnings.push(format!(
+                "left {}, whose name differs from a current one only in case",
+                path.display()
+            ));
+            continue;
         }
-        match fs::remove_file(&path) {
+        // A directory's removal follows no symlink in it, which it removes
+        // as it removes a file.
+        let removed = if directory {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        match removed {
             Ok(()) => removal.removed.push(name),
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => removal

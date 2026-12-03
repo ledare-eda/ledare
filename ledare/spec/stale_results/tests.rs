@@ -30,6 +30,15 @@ fn touch(directory: &Path, name: &str) {
     fs::write(directory.join(name), b"").expect("write a file");
 }
 
+/// A session's directory `digest` in `results`, of its protobuf and a plot,
+/// as the solver writes it.
+fn session(results: &Path, digest: &str) {
+    let directory = results.join(digest);
+    fs::create_dir_all(&directory).expect("make a session's directory");
+    touch(&directory, "session.binpb");
+    touch(&directory, "0_0.arrow");
+}
+
 fn names(directory: &Path) -> Vec<String> {
     let mut found: Vec<String> = fs::read_dir(directory)
         .expect("list the directory")
@@ -59,9 +68,14 @@ fn removed(names: &[&str]) -> Vec<OsString> {
 }
 
 #[test]
-fn removes_what_no_current_request_names() {
+fn keeps_each_current_requests_session_and_removes_the_others() {
     let results = scratch("removes");
-    for name in ["a.binpb", "b.binpb", "x.binpb", "y.binpb", ".hidden"] {
+    for digest in ["a", "b", "x", "y"] {
+        session(&results, digest);
+    }
+    // A result of the format before sessions were directories, of a current
+    // request and of another, and a hidden file.
+    for name in ["a.binpb", "z.binpb", ".hidden"] {
         touch(&results, name);
     }
     let removal = remove_stale(
@@ -69,17 +83,31 @@ fn removes_what_no_current_request_names() {
         &results,
         &listing(&["a.binpb", "b.binpb", "c.binpb"]),
     );
-    assert_eq!(removal.removed, removed(&[".hidden", "x.binpb", "y.binpb"]));
+    assert_eq!(
+        removal.removed,
+        removed(&[".hidden", "a.binpb", "x", "y", "z.binpb"])
+    );
     assert!(removal.warnings.is_empty(), "{:?}", removal.warnings);
-    assert_eq!(names(&results), ["a.binpb", "b.binpb"]);
+    assert_eq!(names(&results), ["a", "b"]);
+    assert_eq!(names(&results.join("a")), ["0_0.arrow", "session.binpb"]);
+}
+
+#[test]
+fn removes_a_file_where_a_current_sessions_directory_goes() {
+    let results = scratch("file_in_place");
+    touch(&results, "a");
+    let removal = remove_stale(&tmp_root(), &results, &listing(&["a.binpb"]));
+    assert_eq!(removal.removed, removed(&["a"]));
+    assert!(names(&results).is_empty());
 }
 
 #[test]
 fn removes_everything_when_no_request_is_current() {
     let results = scratch("empty");
     touch(&results, "a.binpb");
+    session(&results, "b");
     let removal = remove_stale(&tmp_root(), &results, b"");
-    assert_eq!(removal.removed, removed(&["a.binpb"]));
+    assert_eq!(removal.removed, removed(&["a.binpb", "b"]));
     assert!(names(&results).is_empty());
 }
 
@@ -123,20 +151,20 @@ fn removes_a_symlink_but_not_what_it_names() {
 #[test]
 fn a_name_with_a_newline_is_one_entry() {
     let results = scratch("newline");
-    let current = "0e79b72c.binpb";
-    touch(&results, current);
+    let current = "0e79b72c";
+    session(&results, current);
     let odd = format!("x\n{current}");
-    touch(&results, &odd);
-    let removal = remove_stale(&tmp_root(), &results, &listing(&[current]));
+    session(&results, &odd);
+    let removal = remove_stale(&tmp_root(), &results, &listing(&["0e79b72c.binpb"]));
     assert_eq!(removal.removed, removed(&[odd.as_str()]));
     assert_eq!(names(&results), [current]);
 }
 
 #[test]
 fn leaves_a_name_that_differs_from_a_current_one_only_in_case() {
-    // On a case-insensitive filesystem this is the current file itself.
+    // On a case-insensitive filesystem this is the current session itself.
     let results = scratch("case");
-    touch(&results, "0E79B72C.binpb");
+    session(&results, "0E79B72C");
     let removal = remove_stale(&tmp_root(), &results, &listing(&["0e79b72c.binpb"]));
     assert!(removal.removed.is_empty());
     assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
@@ -144,14 +172,33 @@ fn leaves_a_name_that_differs_from_a_current_one_only_in_case() {
 }
 
 #[test]
-fn leaves_a_subdirectory() {
-    let results = scratch("subdirectory");
-    fs::create_dir(results.join("nested")).expect("make a subdirectory");
-    touch(&results.join("nested"), "a.binpb");
+fn removes_a_stale_sessions_directory_without_following_a_symlink_in_it() {
+    let base = scratch("stale_session");
+    let elsewhere = base.join("elsewhere");
+    fs::create_dir(&elsewhere).expect("make a directory");
+    touch(&elsewhere, "kept.arrow");
+    let results = base.join("results_0");
+    session(&results, "old");
+    fs::create_dir(results.join("old").join("nested")).expect("make a subdirectory");
+    symlink(&elsewhere, results.join("old").join("linked")).expect("symlink a directory");
     let removal = remove_stale(&tmp_root(), &results, b"");
-    assert!(removal.removed.is_empty());
-    assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
-    assert_eq!(names(&results.join("nested")), ["a.binpb"]);
+    assert_eq!(removal.removed, removed(&["old"]));
+    assert!(removal.warnings.is_empty(), "{:?}", removal.warnings);
+    assert!(names(&results).is_empty());
+    assert_eq!(names(&elsewhere), ["kept.arrow"]);
+}
+
+#[test]
+fn removes_a_symlink_where_a_current_sessions_directory_goes_but_not_what_it_names() {
+    let base = scratch("symlinked_session");
+    let elsewhere = base.join("elsewhere");
+    session(&base, "elsewhere");
+    let results = base.join("results_0");
+    fs::create_dir(&results).expect("make the results");
+    symlink(&elsewhere, results.join("a")).expect("symlink a directory");
+    let removal = remove_stale(&tmp_root(), &results, &listing(&["a.binpb"]));
+    assert_eq!(removal.removed, removed(&["a"]));
+    assert_eq!(names(&elsewhere), ["0_0.arrow", "session.binpb"]);
 }
 
 #[test]
