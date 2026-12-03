@@ -3796,21 +3796,23 @@ places, the first is named, ..."):
   (such as a capacitor array's shared top-plate bus),
   `matching_measures::wiring` applies three measures:
 
-  - It collapses dead-end single-entry regions unconditionally when numerically
-    safe (regions `S` of at least two nodes, disjoint from the grounded nodes
-    and from every other contact region, entered by at most one inlet, attached
-    to the rest of the net through a single boundary vertex with strictly
-    positive finite conductance, internally connected by strictly positive
-    finite conductances, with finite sums of incident conductance magnitudes at
-    every vertex, and satisfying
+  - It collapses dead-end single-entry regions unconditionally when the net and
+    region are numerically safe (every non-self-loop edge in the net has
+    strictly positive finite conductance, every node has a finite incident
+    conductance sum, whole-net `max_u abs_diag[u] ≤ 1e7 × g_min_net`, and each
+    contracted region `S` has at least two nodes, is disjoint from the grounded
+    nodes and from every other contact region, is entered by at most one inlet,
+    attaches to the rest of the net through a single boundary vertex, is
+    internally connected, and satisfies
     `|S| × max_{u ∈ S} abs_diag[u] ≤ 1e7 × min(g_boundary, g_min_incident, g_min_net)`).
     In exact arithmetic KCL forces zero current into an unexcited dead-end
-    region so the effective resistance matrix is unchanged; the positivity,
-    finiteness, and `1e7` conditioning checks bound the floating-point
-    perturbation from eliminating `S` to `O(1e-9)` (well inside `NOISE = 1e-7`
-    and `TIES = 1e-6`), retaining the original uncontracted system whenever an
-    ill-conditioned conductance ratio, non-positive edge, ungrounded island, or
-    overflowing diagonal could shift a finite answer or change a refusal.
+    region so the effective resistance matrix is unchanged; the whole-net and
+    per-region positivity, finiteness, and `1e7` conditioning checks bound the
+    floating-point perturbation from eliminating `S` to `O(1e-9)` (well inside
+    `NOISE = 1e-7` and `TIES = 1e-6`), retaining the original uncontracted
+    system whenever an ill-conditioned conductance ratio anywhere in the net,
+    non-positive edge, ungrounded island, or overflowing diagonal could shift a
+    finite answer or change a refusal.
   - It caches sparse factorizations in a bounded cross-net LRU cache keyed by
     `(grounded, extra_whole)` (at most 4 nets and 250,000 combined unknown rows
     across multiple nets; a single net larger than the multi-net node budget

@@ -523,31 +523,34 @@ fn validate_edge_nodes(network: &Network, g_len: usize) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Maximum allowed `|S| * max_diag / min_conductance` scale ratio for
+/// Maximum allowed scale ratio (`max_net_diag / min_net_pos_g` across the net
+/// and `|S| * max_{u ∈ S} abs_diag[u] / min_conductance` per region `S`) for
 /// collapsing a dead-end single-entry region `S`. With IEEE-754 unit roundoff
-/// `u = 2^-53 ≈ 1.11e-16`, keeping this ratio at or below `1e7` bounds the
+/// `u = 2^-53 ≈ 1.11e-16`, keeping both ratios at or below `1e7` bounds the
 /// floating-point perturbation from eliminating `S` to `O(1e-9)` relative to
 /// the net's smallest positive conductance and the region's boundary (well
 /// inside `NOISE = 1e-7`), retaining the uncontracted system whenever an
-/// extreme conductance ratio could shift a finite answer or mask a failure.
+/// extreme conductance ratio anywhere in the net could shift a finite answer
+/// or mask a failure.
 const MAX_DEAD_END_CONDITION: f64 = 1e7;
 
 /// Regions in `network.contacts` whose nodes can be collapsed unconditionally
 /// whenever none of their nodes is grounded:
+/// - every non-self-loop edge in the network has strictly positive finite
+///   conductance, every node's incident conductance sum is finite, and the
+///   whole-network ratio `max_u abs_diag[u] / min_net_pos_g` stays within
+///   [`MAX_DEAD_END_CONDITION`] (so contraction never touches a malformed or
+///   globally ill-conditioned net);
 /// - at least two distinct nodes in `0..network.nodes`;
 /// - disjoint from every other region in `network.contacts`;
 /// - entered by at most one inlet in `inlets`;
-/// - every internal edge in `S` has strictly positive finite conductance;
 /// - all edges between the region `S` and `V \ S` attach to a single
-///   boundary vertex `v ∈ S`, with strictly positive finite conductance;
-/// - every node `u ∈ S` has a finite sum of incident edge conductance
-///   magnitudes, and `|S| * max_{u ∈ S} abs_diag[u]` stays within
-///   [`MAX_DEAD_END_CONDITION`] times the boundary conductance, the smallest
-///   edge incident to `S`, and the smallest positive finite edge conductance
-///   in the network (so contracting `S` cannot hide diagonal overflow or
-///   change a finite resistance beyond sparse-solve rounding);
+///   boundary vertex `v ∈ S`;
+/// - `|S| * max_{u ∈ S} abs_diag[u]` stays within [`MAX_DEAD_END_CONDITION`]
+///   times the boundary conductance, the smallest edge incident to `S`, and
+///   the smallest positive finite edge conductance in the network;
 /// - every vertex of `S` belongs to one connected component under internal
-///   edges with strictly positive finite conductance.
+///   edges.
 fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> HashSet<i64> {
     let n = network.nodes;
     if n == 0 || network.contacts.is_empty() {
@@ -608,6 +611,7 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
     let mut boundary_g: Vec<f64> = vec![0.0; regions.len()];
     let mut min_edge: Vec<f64> = vec![f64::INFINITY; regions.len()];
     let mut min_net_pos_g = f64::INFINITY;
+    let mut has_bad_edge = false;
     let mut parent: Vec<usize> = (0..n).collect();
     fn find(parent: &mut [usize], mut k: usize) -> usize {
         while parent[k] != k {
@@ -623,82 +627,63 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
         if x >= n || y >= n || x == y {
             continue;
         }
-        if g.is_finite() && g > 0.0 {
-            min_net_pos_g = min_net_pos_g.min(g);
+        if !g.is_finite() || g <= 0.0 {
+            has_bad_edge = true;
+            continue;
         }
-        let mag = if g.is_finite() {
-            g.abs()
-        } else {
-            f64::INFINITY
-        };
-        abs_diag[x] += mag;
-        abs_diag[y] += mag;
+        min_net_pos_g = min_net_pos_g.min(g);
+        abs_diag[x] += g;
+        abs_diag[y] += g;
         let (ox, oy) = (owner[x], owner[y]);
         if ox >= 0 && ox == oy {
             let idx = ox as usize;
             if eligible[idx] {
-                if !g.is_finite() || g <= 0.0 {
-                    eligible[idx] = false;
-                } else {
-                    min_edge[idx] = min_edge[idx].min(g);
-                    let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
-                    if rx != ry {
-                        parent[rx] = ry;
-                    }
+                min_edge[idx] = min_edge[idx].min(g);
+                let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
+                if rx != ry {
+                    parent[rx] = ry;
                 }
             }
         } else {
             if ox >= 0 {
                 let idx = ox as usize;
                 if eligible[idx] {
-                    if !g.is_finite() || g <= 0.0 {
-                        eligible[idx] = false;
-                    } else {
-                        match boundary[idx] {
-                            None => boundary[idx] = Some(x),
-                            Some(v) if v != x => eligible[idx] = false,
-                            _ => {}
-                        }
-                        boundary_g[idx] += g;
-                        min_edge[idx] = min_edge[idx].min(g);
+                    match boundary[idx] {
+                        None => boundary[idx] = Some(x),
+                        Some(v) if v != x => eligible[idx] = false,
+                        _ => {}
                     }
+                    boundary_g[idx] += g;
+                    min_edge[idx] = min_edge[idx].min(g);
                 }
             }
             if oy >= 0 {
                 let idx = oy as usize;
                 if eligible[idx] {
-                    if !g.is_finite() || g <= 0.0 {
-                        eligible[idx] = false;
-                    } else {
-                        match boundary[idx] {
-                            None => boundary[idx] = Some(y),
-                            Some(v) if v != y => eligible[idx] = false,
-                            _ => {}
-                        }
-                        boundary_g[idx] += g;
-                        min_edge[idx] = min_edge[idx].min(g);
+                    match boundary[idx] {
+                        None => boundary[idx] = Some(y),
+                        Some(v) if v != y => eligible[idx] = false,
+                        _ => {}
                     }
+                    boundary_g[idx] += g;
+                    min_edge[idx] = min_edge[idx].min(g);
                 }
             }
         }
+    }
+    if has_bad_edge || !min_net_pos_g.is_finite() || min_net_pos_g <= 0.0 {
+        return HashSet::new();
+    }
+    let max_net_diag = abs_diag.iter().copied().fold(0.0f64, f64::max);
+    if !max_net_diag.is_finite() || max_net_diag > MAX_DEAD_END_CONDITION * min_net_pos_g {
+        return HashSet::new();
     }
     let mut dead_end = HashSet::new();
     for (idx, (key, nodes)) in regions.iter().enumerate() {
         if !eligible[idx] || boundary[idx].is_none() {
             continue;
         }
-        let mut max_diag = 0.0f64;
-        let mut all_finite = true;
-        for &u in nodes {
-            if !abs_diag[u].is_finite() {
-                all_finite = false;
-                break;
-            }
-            max_diag = max_diag.max(abs_diag[u]);
-        }
-        if !all_finite {
-            continue;
-        }
+        let max_diag = nodes.iter().fold(0.0f64, |m, &u| m.max(abs_diag[u]));
         let scale = (nodes.len() as f64) * max_diag;
         let b_g = boundary_g[idx];
         let min_g = min_edge[idx];
@@ -707,8 +692,6 @@ fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> 
             || b_g <= 0.0
             || !min_g.is_finite()
             || min_g <= 0.0
-            || !min_net_pos_g.is_finite()
-            || min_net_pos_g <= 0.0
             || scale > MAX_DEAD_END_CONDITION * b_g
             || scale > MAX_DEAD_END_CONDITION * min_g
             || scale > MAX_DEAD_END_CONDITION * min_net_pos_g

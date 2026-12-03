@@ -1302,6 +1302,45 @@ fn dead_end_contraction_retains_ill_conditioned_finite_systems() {
         find_dead_end_regions(&weak, &g_weak, &inlets).is_empty(),
         "dead-end on 1e-15 S grounded net must not be contracted"
     );
+
+    // Locally unit-scale dead-end {2, 3} attached to a globally ill-conditioned
+    // rest of the net (0 --(1 S)-- 4 --(1e16 S)-- 1 --(1.5 S)-- 2 --(1.3 S)-- 3):
+    // whole-network conditioning guard retains the uncontracted system so
+    // elimination order / rounding on the 1e16 S edge cannot flip verdicts or
+    // refusals.
+    let mut stiff_rest = poly_network(5, &[(0, 4, 1.0), (4, 1, 1e16), (1, 2, 1.5), (2, 3, 1.3)]);
+    stiff_rest.net = "stiff_rest".to_string();
+    stiff_rest.pins = vec![pin_at(0)];
+    stiff_rest.contacts = stiff.contacts.clone();
+    let g_rest = conductances(&stiff_rest, &tech, Resistances::Typical, Some(1.0)).expect("g_rest");
+    assert!(
+        find_dead_end_regions(&stiff_rest, &g_rest, &inlets).is_empty(),
+        "dead-end on globally ill-conditioned net must not be contracted"
+    );
+    let want_rest = batch_resistances(
+        &stiff_rest,
+        &tech,
+        1.0,
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[4])],
+        &[],
+    );
+    let mut rest_wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        inlets,
+        HashSet::new(),
+    );
+    rest_wiring.insert_network(stiff_rest);
+    let got_rest = rest_wiring.resistances_for_net(
+        "stiff_rest",
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[4])],
+        &[],
+    );
+    assert_eq!(format!("{got_rest:?}"), format!("{want_rest:?}"));
 }
 
 /// Batched single-RHS solves preserve the batch solver's exact sorted terminal
