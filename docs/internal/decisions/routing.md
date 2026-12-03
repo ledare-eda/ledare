@@ -11000,10 +11000,10 @@ the lowering completed that order itself where none or one of the tracks' metal
 alone held it, on those graphs alone, as it completes any object's space, and
 refused one pinned too near. Fixtures: //ledare/tests/capacitor_units_test's two
 bits of an array, its units 5 um by 8 um turned a quarter, and its mirrored-row
-(`|`) pair fixtures (`pair_single`, `pair_double`, `pair_centroid`, with
-`parasitic_symmetry()` and symmetric routing), through DRC, LVS, matching,
-symmetry (`pair_symmetry_test`: 3, 6 and 18 comparisons on each PDK with zero
-mismatches) and layout goldens on both PDKs, beside the turned rows unalike and
+(`|`) and `images` pair fixtures (`pair_single`, `pair_double`, `pair_centroid`,
+`pair_imaged_single`, `pair_imaged`, `pair_half_turn`), through DRC, LVS,
+matching, symmetry and layout goldens on both PDKs, beside the turned rows
+unalike and
 `pair_refusals_test`'s refusals. *Rejected:* a diagram's word now (no block
 needs a fixed array, and the words are Stick's front end's and expansion's); the
 stub's check in the lowering, its proof holding a pad off its own plate (the
@@ -11015,6 +11015,38 @@ by metal to hold the plate's space (the neighbours are simpler, and no fixture
 needs a chain); every unit of a capacitor in one `exclude_fill` row by row, as
 two statements (a capacitor is one member of one statement, which
 `Layout.exclude_fill` takes whole).
+
+**A procedural layout states that two capacitor rows are each other's images
+with `images` on `frame` or single-frame `place_rows`, writing
+`DeclaredFrame.images` as Stick's expansion writes it, and saying nothing about
+wires.** `frame(name, rows, gaps = ..., images = ...)` and single-frame
+`place_rows(rows, gaps = ..., align = ..., images = ...)` take `images`, a list
+of 2-tuples `(a, b)` for `"mirror_y"` (`across = false`) or 3-tuples
+`(a, b, kind)` with `kind` one of `"mirror_y"` and `"half_turn"`
+(`across = true`), each normalized upper-first (`a <= b`) by the rows' places in
+the frame (procedural/frames.rs, `images_in`, and procedural/rows.rs;
+proposals/capacitor_pairs.md, step 2, open question 1). The host checks every
+entry at the call (in both plan and draw modes): `images` on `place_rows` of
+frames is refused (each frame states its own); bad shape, non-string values or
+an unknown kind (`"mirror_x"` included: a row of units uses `|` for a vertical
+axis) is refused; an unknown row name or a row that isn't a row of a capacitor
+or of capacitor units is refused; a duplicate pair or a row paired with two
+different rows is refused; and pairing two different capacitor rows inside a
+subcell (`subcell && upper != lower`) is refused, matching Stick's
+`subcell_capacitor_pairs` (rows.md, "A row's axis mirrors the schematic's
+pairs."). `images` carries only what the rows' placement and pairs check read
+(`DeclaredFrame.images`), and says nothing about wires or cell fill: a script
+still states wire symmetry with `image` and `correspondence`, and top-to-bottom
+cell fill with `top_to_bottom()`. Fixtures:
+//ledare/tests/capacitor_units_test's `pair_imaged_single`, `pair_imaged` and
+`pair_half_turn` through DRC, LVS and matching on both PDKs, and
+`pair_refusals_test`. *Rejected:* a separate top-level word such as
+`row_images(...)` (would have to stand before `place_rows` while naming rows of
+one frame, duplicating the frame's own boundary); a helper constructor word
+`row_image(a, b, ...)` (adds a word where plain tuples already state `alike` and
+`correspondence` pairs); a separate `half_turns = [...]` keyword alongside
+`images` (splits one frame field across two keywords and lets the two contradict
+each other).
 
 **A block's procedural layout is drawn by two build actions, for each drawing
 after the host's plan, the block's own and each subcell's: the host's,

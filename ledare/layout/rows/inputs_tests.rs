@@ -434,11 +434,12 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
              C2, but nothing makes their rows each other's images: a row of a capacitor has no \
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
-             order pairs the two rows); capacitors('C2', name='c2', contacts='left'): the \
-             schematic pairs C2 with C1, but nothing makes their rows each other's images: a \
-             row of a capacitor has no axis, so its frame must make its row the image of the \
-             row that draws C1 (in a stick diagram, a mirror_y, or a half_turn without about, \
-             of the frame whose band order pairs the two rows)"
+             order pairs the two rows; in a script, `images` on `frame` or `place_rows`); \
+             capacitors('C2', name='c2', contacts='left'): the schematic pairs C2 with C1, but \
+             nothing makes their rows each other's images: a row of a capacitor has no axis, so \
+             its frame must make its row the image of the row that draws C1 (in a stick diagram, \
+             a mirror_y, or a half_turn without about, of the frame whose band order pairs the \
+             two rows; in a script, `images` on `frame` or `place_rows`)"
                 .to_string()
         ))
     );
@@ -603,7 +604,7 @@ fn an_order_that_pairs_a_capacitors_row_with_another_row_pictures_nothing() {
              C2, but nothing makes their rows each other's images: a row of a capacitor has no \
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
-             order pairs the two rows)"
+             order pairs the two rows; in a script, `images` on `frame` or `place_rows`)"
         ),
         "{words}"
     );
@@ -1889,10 +1890,10 @@ fn a_paired_capacitor_in_unit_rows_without_an_axis_suggests_giving_its_row_an_ax
     };
     assert!(
         words.contains(
-            "the schematic pairs C1 with C2, but C1 is in no row with an axis: put C1 and C2 in a \
-             row with an axis (`|`), their units opposite each other"
+            "the schematic pairs C1 with C2, but C1 is in no row with an axis, and nothing makes \
+             its row another's image: give its row an axis (`|`), or have its frame make its row \
+             the image of the row that draws C2 (`images` on `frame` or `place_rows`)"
         ),
         "{words}"
     );
-    assert!(!words.contains("have its frame make"), "{words}");
 }

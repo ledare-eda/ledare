@@ -67,6 +67,28 @@ pub fn describe(outputs: &Outputs, file: &str, text: &str) -> String {
             let gaps: Vec<String> = frame.gaps.iter().map(gap_text).collect();
             let _ = writeln!(out, "    gaps {}", gaps.join(", "));
         }
+        if !frame.images.is_empty() {
+            let row_name = |i: u32| -> String {
+                frame
+                    .rows
+                    .get(i as usize)
+                    .and_then(|r| native_of(r).name_value().str().map(str::to_string))
+                    .unwrap_or_else(|| format!("#{i}"))
+            };
+            let pairs: Vec<String> = frame
+                .images
+                .iter()
+                .map(|image| {
+                    let kind = if image.across {
+                        "half_turn"
+                    } else {
+                        "mirror_y"
+                    };
+                    format!("({}, {}, {kind})", row_name(image.a), row_name(image.b))
+                })
+                .collect();
+            let _ = writeln!(out, "    images {}", pairs.join(", "));
+        }
     }
     if !outputs.declarations.gaps.is_empty() {
         let gaps: Vec<String> = outputs.declarations.gaps.iter().map(gap_text).collect();

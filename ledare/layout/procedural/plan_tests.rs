@@ -653,3 +653,52 @@ def layout():
         "{refused}"
     );
 }
+
+#[test]
+fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
+    let via_place = "def cap():\n    \"\"\"Two rows paired top to bottom.\"\"\"\n    \
+                     place_rows([capacitor_units(\"upper\", \"C0\", legs = \"up\"), \
+                     capacitor_units(\"lower\", \"C0\", legs = \"down\")], \
+                     images = [(\"upper\", \"lower\")])\n\n\
+                     def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
+                     \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
+                     row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\"), \
+                     cells(\"sub\", cap)])\n";
+    let planned = shown(via_place, 1);
+    assert!(
+        planned.contains(
+            "`images` makes `upper` and `lower` each other's images in a subcell, which can't \
+             picture a pair of capacitor rows top to bottom yet"
+        ),
+        "{planned}"
+    );
+    // In `frame(...)` inside a subcell too.
+    let via_frame = "def cap():\n    \"\"\"Two rows in a frame.\"\"\"\n    \
+                     f = frame(\"f\", [capacitor_units(\"upper\", \"C0\", legs = \"up\"), \
+                     capacitor_units(\"lower\", \"C0\", legs = \"down\")], \
+                     images = [(\"upper\", \"lower\")])\n    \
+                     t = frame(\"t\", [rail(\"tie\", \"vss\")])\n    \
+                     place_rows([f, t], align = \"bottom\")\n\n\
+                     def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
+                     \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
+                     row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\"), \
+                     cells(\"sub\", cap)])\n";
+    let planned = shown(via_frame, 1);
+    assert!(
+        planned.contains("`images` makes `upper` and `lower` each other's images in a subcell"),
+        "{planned}"
+    );
+    // A row paired with itself in a subcell is allowed, as Stick's front end
+    // allows a middle band that is its own image.
+    let self_imaged = "def cap():\n    \"\"\"One row as its own image.\"\"\"\n    \
+                       place_rows([capacitors(\"own\", \"C0\", contacts = \"right\")], \
+                       images = [(\"own\", \"own\")])\n\n\
+                       def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
+                       \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
+                       row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\"), \
+                       cells(\"sub\", cap)])\n";
+    assert_eq!(
+        shown(self_imaged, 1),
+        "1 cap: devices [\"C0\"], instances [], subcells [], ports [\"bias\", \"vss\"], axis false\n"
+    );
+}

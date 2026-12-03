@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Script-level refusals for mirrored rows of capacitor units
+"""Script-level refusals for mirrored rows of capacitor units and `images`
 (capacitor pairs step 2), drawn in the test's process on both PDKs:
 
 - halves of different lengths (`"C1 C1 | C2"`);
@@ -9,7 +9,11 @@
 - a capacitor whose units mirror onto two capacitors (`"C1 C1 | C2 C3"`);
 - a pair turned a quarter on one side (`turned = {"C1": 90}` on `"C1 | C2"`);
 - a unit whose leg can't stand on the axis's grid (5005 by 5000 nm);
-- a self-imaged capacitor whose plates swap (`"CS | CS"` on `bn` and `bp`).
+- a self-imaged capacitor whose plates swap (`"CS | CS"` on `bn` and `bp`);
+- two rows of units stated as images with the same `legs`, refused by the
+  mirror check;
+- two rows of units `"C1 C2"` over `"C1 C2"` under `"mirror_y"` and `"C1 C2"`
+  over `"C2 C1"` under `"half_turn"`, refused by the pairs check.
 
     pair_refusals_test --host=<rlocation> --draw=<rlocation>
         --descriptors=<rlocation> --script=<rlocation>
@@ -166,6 +170,42 @@ class PairRefusalsTest(unittest.TestCase):
                     "CS is its own image, but its top plate, a, is on bn, whose mirror image is bp",
                     words,
                 )
+
+    def test_imaged_rows_with_same_legs_are_refused(self) -> None:
+        params = UnitsParameters(
+            unit_width=units.um(5),
+            unit_length=units.um(5),
+            upper="C1 C2",
+            lower="C2 C1",
+            upper_legs="down",
+            lower_legs="down",
+            images="mirror_y",
+        )
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _refusal(params, pdk)
+                self.assertIn("legs leave on opposite sides", words)
+
+    def test_imaged_rows_wrong_kind_for_places_are_refused(self) -> None:
+        for upper, lower, kind in (
+            ("C1 C2", "C1 C2", "mirror_y"),
+            ("C1 C2", "C2 C1", "half_turn"),
+        ):
+            params = UnitsParameters(
+                unit_width=units.um(5),
+                unit_length=units.um(5),
+                upper=upper,
+                lower=lower,
+                upper_legs="up",
+                lower_legs="down",
+                images=kind,
+            )
+            for pdk in _PDKS:
+                with self.subTest(upper=upper, lower=lower, kind=kind, pdk=pdk):
+                    words = _refusal(params, pdk)
+                    self.assertIn(
+                        "C1 is on the axis, but the schematic pairs it with C2", words
+                    )
 
 
 def main(argv: list[str]) -> None:

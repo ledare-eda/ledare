@@ -413,7 +413,13 @@ def layout():
         )
         rows = [upper, rail("tie", "vss")]
 
-    place_rows(rows)
+    images = []
+    if p().images == "mirror_y":
+        images = [("upper", "lower")]
+    elif p().images:
+        images = [("upper", "lower", p().images)]
+
+    place_rows(rows, images = images)
 
     if has_lower:
         _route_centroid()

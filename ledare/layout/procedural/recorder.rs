@@ -15,7 +15,7 @@ use placed_rust_proto::ledare::rows::Rows;
 use placed_rust_proto::ledare::rows::object::Role;
 use placement_rust_proto::ledare::rows::Declarations;
 use procedural_host::Place;
-use rows::declarations::Pins;
+use rows::declarations::{Pins, RowImage};
 use rows::native::{Native, StatedGap};
 use statements::Stated;
 use statements_rust_proto::ledare::{Statement, Statements, TwoCuts, statement, two_cuts};
@@ -297,6 +297,9 @@ pub(crate) struct FrameStated {
     /// The gaps between its rows, by their index among the gaps that the
     /// words stated (`Recorder::gaps`).
     pub gaps: Vec<usize>,
+    /// The pairs of its rows of a capacitor or of capacitor units stated as
+    /// each other's images (`images`), by their places in `rows`.
+    pub images: Vec<RowImage>,
     /// The call of `frame`.
     pub place: Place,
     /// Whether `place_rows` took it.

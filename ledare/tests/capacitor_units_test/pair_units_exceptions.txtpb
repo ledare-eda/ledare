@@ -7,6 +7,9 @@
 target: "pair_single"
 target: "pair_double"
 target: "pair_centroid"
+target: "pair_imaged_single"
+target: "pair_imaged"
+target: "pair_half_turn"
 
 unchecked {
   check: "electromigration"

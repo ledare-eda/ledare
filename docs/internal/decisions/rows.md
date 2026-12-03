@@ -97,17 +97,18 @@ that a statement pairs with itself, the middle band of an odd number, shows its
 capacitor as its own image, refused where the schematic pairs it, as a device on
 a row's axis is. Two rows of capacitor units so paired picture the capacitor at
 each place as the image of the one at the same place of the image row, or at the
-mirrored place under a `half_turn`, each row centred on the axis by its places
-(a script can't state row images yet, so only declarations written by hand reach
-this; proposals/capacitor_pairs.md, step 2); and a row of capacitor units with
-an axis (`|`) pictures its pairs across its axis as a mirrored row of resistors
-does, switching on the transistor rows' check as a row with an axis of its own
-while a statement's pair alone does not. Both feed one rule: every unit of a
-capacitor has units of one capacitor as its images, in every row that draws it
-(and under every row-image statement that names its row), or the rows are
-refused, naming the two, and a capacitor whose units' images are its own is its
-own image. The pairs so pictured are held to the schematic's as a mirrored row's
-are: a pictured pair that the schematic doesn't declare is to be declared, and a
+mirrored place under a `half_turn`, each row centred on the axis by its places,
+as a procedural layout states by `images` on `frame` or single-frame
+`place_rows` (routing.md, "A procedural layout states that two capacitor rows
+are each other's images ..."); and a row of capacitor units with an axis (`|`)
+pictures its pairs across its axis as a mirrored row of resistors does,
+switching on the transistor rows' check as a row with an axis of its own while a
+statement's pair alone does not. Both feed one rule: every unit of a capacitor
+has units of one capacitor as its images, in every row that draws it (and under
+every row-image statement that names its row), or the rows are refused, naming
+the two, and a capacitor whose units' images are its own is its own image. The
+pairs so pictured are held to the schematic's as a mirrored row's are: a
+pictured pair that the schematic doesn't declare is to be declared, and a
 capacitor pictured as another's image than the schematic's is refused. And their
 plates are held to the circuit's symmetry: a capacitor's `a` is its top plate
 and its `b` its bottom plate as drawn, which no drawing swaps, where the
@@ -149,9 +150,10 @@ of one frame (a subcell of frames side by side has no one axis, in both Stick's
 every pair that the part owns (as of a one-frame part with a row of transistors,
 resistors, capacitor units or cells with a `|`, or a lone callee with an axis,
 whose vertical axis is the cut's own axis), so a pair pictured top to bottom
-inside it would pass as one mirrored about that axis; the front end refuses the
-statement that pictures it in a subcell's layout (symmetry.rs's
-`subcell_capacitor_pairs`), until a cut carries each pair's axis
+inside it would pass as one mirrored about that axis; both Stick's front end
+(symmetry.rs's `subcell_capacitor_pairs`) and a script's `images`
+(procedural/frames.rs's `images_in`) refuse the statement that pictures it in a
+subcell's layout, until a cut carries each pair's axis
 (proposals/capacitor_pairs.md, "Left for later"). A row of cells is checked as a
 row of resistors: an instance that the schematic pairs stands in a row with an
 axis, its image the other of its pair, and is refused in one without, whatever

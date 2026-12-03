@@ -245,8 +245,9 @@ py_test(
 )
 
 # Capacitor unit pairs fixtures (docs/proposals/capacitor_pairs.md, step 2):
-# mirrored rows of capacitor units (`|`), drawn through DRC, LVS and matching
-# on both PDKs.
+# mirrored rows of capacitor units (`|`) and two rows of capacitor units paired
+# by `place_rows(..., images = ...)`, drawn through DRC, LVS and matching on
+# both PDKs.
 ledare_exceptions(
     name = "pair_units_shared_exceptions",
     src = "pair_units_exceptions.txtpb",
@@ -254,6 +255,9 @@ ledare_exceptions(
         ":pair_single",
         ":pair_double",
         ":pair_centroid",
+        ":pair_imaged_single",
+        ":pair_imaged",
+        ":pair_half_turn",
     ],
 )
 
@@ -312,7 +316,67 @@ fixture_block(
     deps = [":units_py_pb2"],
 )
 
-# Script-level refusals for mirrored rows of units on both PDKs.
+fixture_block(
+    name = "pair_imaged_single",
+    exceptions = ":pair_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "pair_units.stk.star",
+    layout_golden = "pair_imaged_single_layout_golden.txtpb",
+    parameters = {pdk: {
+        "images": "mirror_y",
+        "lower": "C2",
+        "lower_legs": "down",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1",
+        "upper_legs": "up",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "pair_imaged",
+    exceptions = ":pair_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "pair_units.stk.star",
+    layout_golden = "pair_imaged_layout_golden.txtpb",
+    parameters = {pdk: {
+        "images": "mirror_y",
+        "lower": "C2 C1",
+        "lower_legs": "down",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 C2",
+        "upper_legs": "up",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "pair_half_turn",
+    exceptions = ":pair_units_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "pair_units.stk.star",
+    layout_golden = "pair_half_turn_layout_golden.txtpb",
+    parameters = {pdk: {
+        "images": "half_turn",
+        "lower": "C1 C2",
+        "lower_legs": "down",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 C2",
+        "upper_legs": "up",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+# Script-level refusals for mirrored rows of units and `images` on both PDKs.
 # Small: each case stops at declaration or placement.
 py_test(
     name = "pair_refusals_test",

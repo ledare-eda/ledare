@@ -507,12 +507,14 @@ pub fn check_pairs_among(
                     "nothing makes their rows each other's images: a row of a capacitor has no \
                      axis, so its frame must make its row the image of the row that draws \
                      {paired} (in a stick diagram, a mirror_y, or a half_turn without about, of \
-                     the frame whose band order pairs the two rows)"
+                     the frame whose band order pairs the two rows; in a script, `images` on \
+                     `frame` or `place_rows`)"
                 )
             } else if matches!(listed[k], Native::CapacitorUnits(_)) {
                 format!(
-                    "{device} is in no row with an axis: put {device} and {paired} in a row with \
-                     an axis (`|`), their units opposite each other"
+                    "{device} is in no row with an axis, and nothing makes its row another's \
+                     image: give its row an axis (`|`), or have its frame make its row the image \
+                     of the row that draws {paired} (`images` on `frame` or `place_rows`)"
                 )
             } else if matches!(listed[k], Native::Diodes(_)) {
                 "a row of a diode has no axis, so it mirrors no pair".to_string()
