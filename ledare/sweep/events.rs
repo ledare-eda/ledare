@@ -59,6 +59,13 @@ enum Cause {
 /// name the targets that failed it.
 const ANALYSIS: [&str; 2] = ["ANALYSIS_FAILURE", "LOADING_FAILURE"];
 
+/// The checks of a sweep's entries that are no report of a variant: its
+/// merged parameters, whose digest its record holds
+/// (`VariantReport.parameters_sha256`), and the sweep's own estimates, of
+/// no variant. A variant of which only these built built no report, as the
+/// rule of a variant that failed whole counts them.
+pub const NOT_REPORTS: [&str; 2] = ["parameters", "estimates"];
+
 /// What a remote build of a sweep needs, so that the event file names its
 /// reports by their local paths, which it downloads (docs/sweeps.md).
 const REMOTE: &str = "build with --nobuild_event_json_file_path_conversion, and with the \
@@ -629,14 +636,17 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         }
     };
 
-    // A variant of which no entry built, whose own target failed, failed
-    // whole: that is its error, once. Where an entry of it built, the
+    // A variant of which no report built, whose own target failed, failed
+    // whole: that is its error, once. Where a report of it built, the
     // failure of its own target is each report's that it kept from
     // building, as a failed merge of its requirements keeps its layout's
-    // checks.
+    // checks. An entry that is no report (`NOT_REPORTS`), as its merged
+    // parameters', which build before most of its own targets can fail,
+    // isn't one.
     let built_variants: HashSet<&String> = built
         .entries
         .iter()
+        .filter(|((_, check), _)| !NOT_REPORTS.contains(&check.as_str()))
         .map(|((variant, _), _)| variant)
         .collect();
     let whole: HashSet<&String> = causes

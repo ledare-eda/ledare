@@ -347,6 +347,94 @@ fn an_own_targets_failure_where_a_report_built() {
     );
 }
 
+/// The sweep of `manifest` with each variant's entry of its merged
+/// parameters, `parameters`, and its requirements' merge among its own
+/// targets.
+fn manifest_with_parameters() -> SweepManifest {
+    let mut found = manifest();
+    for variant in ["a", "b", "c"] {
+        found.entries.push(SweepEntry {
+            label: format!("@@{PACKAGE}:s_{variant}_parameters_entry"),
+            variant: variant.to_owned(),
+            check: "parameters".to_owned(),
+            ..Default::default()
+        });
+        found.own.push(SweepOwnTarget {
+            label: format!("@@{PACKAGE}:s_{variant}_gf180mcuD_requirements"),
+            variant: variant.to_owned(),
+            ..Default::default()
+        });
+    }
+    found
+}
+
+/// A variant whose merged parameters built, its entry `parameters`, which
+/// is no report, but whose own target failed before any report did: its
+/// own target's analysis (`a`), as the attribution fixture's `whole`, or
+/// its requirements' merge (`b`). Each failed whole, its error once, and
+/// its parameters' file still reaches the record.
+#[test]
+fn a_variant_whose_parameters_alone_built_failed_whole() {
+    let directory = Directory::new();
+    let parameters: Vec<PathBuf> = ["a", "b"]
+        .iter()
+        .map(|variant| directory.write(&format!("s_{variant}_gf180mcuD_parameters.binpb"), b"p"))
+        .collect();
+    let written = [
+        named("0", std::slice::from_ref(&parameters[0])),
+        built("//p:s_a_parameters_entry", "0"),
+        named("1", std::slice::from_ref(&parameters[1])),
+        built("//p:s_b_parameters_entry", "1"),
+        analysis("//p:s_a", "the variant's own target", configuration()),
+        aborted(
+            "//p:s_a_drc_entry",
+            &["//p:s_a"],
+            configuration(),
+            "ANALYSIS_FAILURE",
+        ),
+        aborted(
+            "//p:s_a_lvs_entry",
+            &["//p:s_a"],
+            configuration(),
+            "ANALYSIS_FAILURE",
+        ),
+        console("s_b_gf180mcuD_requirements", "a requirement out of range"),
+        action("s_b_gf180mcuD_requirements", &directory.path().join("gone")),
+        failed("//p:s_b_drc_entry", &["s_b_gf180mcuD_requirements"]),
+        failed("//p:s_b_lvs_entry", &["s_b_gf180mcuD_requirements"]),
+        failed("//p:s_b_schematic_entry", &["s_b_gf180mcuD_requirements"]),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
+    assert_eq!(
+        found.reports,
+        vec![
+            report("a", "parameters", &parameters[0]),
+            report("b", "parameters", &parameters[1]),
+        ]
+    );
+    assert_eq!(found.failures, BTreeMap::new());
+    assert_eq!(
+        found.errors,
+        BTreeMap::from([
+            (
+                "a".to_owned(),
+                "the analysis of //p:s_a failed: Error in fail: the variant's own target"
+                    .to_owned()
+            ),
+            (
+                "b".to_owned(),
+                "//p:s_b_gf180mcuD_requirements's Genrule failed:\na requirement out of range"
+                    .to_owned()
+            ),
+        ])
+    );
+}
+
 /// Each abort's words by its event's kind, label and configuration, as a
 /// target's two configurations fail apart.
 #[test]

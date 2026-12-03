@@ -269,11 +269,12 @@ and its words are listed under "Spec errors"; where no variant's spec check
 built, which leaves no measurement's column, a `spec` column shows it. The
 variant's other columns stand. A failure of one of the variant's own targets,
 its `name`, its parameters or its requirements, is the variant's error, once,
-its row, where it kept every report of the variant from building; where some
-built, as a failed merge of its requirements leaves its layout's checks, it is
-the failure of each report that it kept. A solver stage that two variants'
-reports share is each one's failure. An entry that Bazel stopped for another
-reason than a failure, as `SKIPPED`, says so where its report didn't build.
+its row, where it kept every report of the variant from building, its merged
+parameters' entry, `parameters`, being no report; where some built, as a failed
+merge of its requirements leaves its layout's checks, it is the failure of each
+report that it kept. A solver stage that two variants' reports share is each
+one's failure. An entry that Bazel stopped for another reason than a failure, as
+`SKIPPED`, says so where its report didn't build.
 
 ## Results
 
