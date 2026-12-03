@@ -898,8 +898,12 @@ impl Files {
 
     /// The files of the request's plots, by their outputs' names, where
     /// `self.plots` are those of the request's plot outputs, `plots`, each
-    /// once, every one in the session's directory, and no other; and the
-    /// session's directory is one of its own, named.
+    /// once, every one in the session's directory, and no other; the
+    /// session's protobuf is named [`SESSION`], in a directory of its own,
+    /// named; and no two files given are one, as a filesystem that ignores
+    /// case would take them: each name differs from every other's, and from
+    /// the protobuf's, ignoring ASCII case. So that a session that passes has
+    /// written every file that it was given.
     fn of(&self, plots: &[&str]) -> Result<HashMap<String, PathBuf>, Error> {
         if !matches!(
             self.directory().components().next_back(),
@@ -910,14 +914,30 @@ impl Files {
                 self.session.display()
             )));
         }
+        if self.session.file_name() != Some(OsStr::new(SESSION)) {
+            return Err(Error::Usage(format!(
+                "{} isn't named {SESSION}, the session's protobuf's name",
+                self.session.display()
+            )));
+        }
         let directory = self.session.parent();
         let mut given: HashMap<String, PathBuf> = HashMap::new();
+        // The files' names ignoring case, the protobuf's among them.
+        let mut folded: HashMap<String, PathBuf> =
+            HashMap::from([(SESSION.to_ascii_lowercase(), self.session.clone())]);
         for path in &self.plots {
             let name = path.file_name().map(|name| name.to_string_lossy());
             match name {
                 Some(name) if path.parent() == directory => {
                     if given.insert(name.to_string(), path.clone()).is_some() {
                         return Err(Error::Usage(format!("{} is given twice", path.display())));
+                    }
+                    if let Some(other) = folded.insert(name.to_ascii_lowercase(), path.clone()) {
+                        return Err(Error::Usage(format!(
+                            "{} and {} are one file where case is ignored",
+                            other.display(),
+                            path.display()
+                        )));
                     }
                 }
                 _ => {
@@ -1314,8 +1334,7 @@ pub fn execute(
     }
     let session = Session::create(files.directory())?;
     let result = outputs(request, directory, &targets, &log, &session)?;
-    let protobuf = files.session.file_name().unwrap_or(OsStr::new(SESSION));
-    fs::write(session.file(protobuf), result.encode_to_vec())
+    fs::write(session.file(OsStr::new(SESSION)), result.encode_to_vec())
         .map_err(|cause| Error::Io(format!("can't write {}: {cause}", files.session.display())))?;
     session.publish()
 }
@@ -1369,8 +1388,12 @@ fn outputs(
 ///         [--plot=<directory>/<name>.arrow ...] --model-root=<directory>
 ///         [--ngspice=<path> [--env=<name>=<value>] ...] [--timeout-s=<seconds>]
 ///
-/// `--output` is the session's protobuf, and each `--plot` the Arrow file of
-/// one of the request's plot outputs, beside it ([`Files`]). A solver action
+/// `--output` is the session's protobuf, named `session.binpb`, in the
+/// session's directory, which is absent or empty; each `--plot` the Arrow
+/// file of one of the request's plot outputs, each once, beside it, its
+/// name its output's with `.raw` replaced by `.arrow`; and no two of them
+/// one file where case is ignored ([`Files`]). Files given otherwise are a
+/// wrong command line, refused before ngspice runs (exit 2). A solver action
 /// gives these and the models alone, each path a file that its template
 /// declares, and the kernel runs the ngspice of its runfiles with their
 /// environment; an in-process caller (`kernel.execute`) gives its ngspice

@@ -549,6 +549,48 @@ fn of_a_line_it_retains_only_what_it_uses() {
 }
 
 #[test]
+fn a_variables_words_are_split_alike_wherever_a_buffer_ends() {
+    // Names with an invalid sequence, a Unicode separator after a name and
+    // after a kind, and a character of four bytes: read through buffers of
+    // each size from 1 byte, so that a buffer ends inside each of them and
+    // between each name and the separator after it, and held to the
+    // oracle's reading, `from_utf8_lossy` and `split_whitespace` of the
+    // whole header.
+    let mut header = b"Plotname: Operating Point\nFlags: real\nNo. Variables: 4\n\
+        No. Points: 1\nVariables:\n"
+        .to_vec();
+    for line in [
+        b"\t0\tv(a\xe2\x82)\tvoltage\n".as_slice(),
+        b"\t1\tv(b)\xe2\x80\xa8current\n",
+        b"\t2\tv(\xf0\x9f\x98\x80c)\tvoltage\xc2\x85extra\n",
+        b"\t3\tv(d\xf0\x9f)\xe3\x80\x80\xed\xa0\x80kind\n",
+    ] {
+        header.extend_from_slice(line);
+    }
+    let mut data = header.clone();
+    data.extend_from_slice(BINARY);
+    data.extend_from_slice(&[0; 32]);
+    let expected = oracle(&header, 32, "operating point");
+    let names: Vec<String> = expected
+        .as_ref()
+        .expect("the oracle's plot")
+        .0
+        .vectors
+        .iter()
+        .map(|vector| vector.name.clone())
+        .collect();
+    assert_eq!(names[1], "v(b)");
+    assert_eq!(names[0], "v(a\u{fffd})");
+    for capacity in 1..=48 {
+        let mut input = BufReader::with_capacity(capacity, data.as_slice());
+        let found = read_header(&mut input, data.len() as u64)
+            .unwrap()
+            .expect("a binary plot's header");
+        assert_eq!(found.plot(32, "operating point"), expected, "{capacity}");
+    }
+}
+
+#[test]
 fn a_count_is_read_as_python_reads_one() {
     for text in [
         "12",
@@ -1134,6 +1176,80 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
         usage(&given, &files_in(&directory, &["point.arrow"])),
         Error::Io(_)
     ));
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn files_given_that_are_misnamed_or_one_file_are_a_wrong_command_line() {
+    // Checked before ngspice runs: an ngspice that isn't there would fail
+    // the session as the machine's, not as a wrong command line.
+    let solver = Solver {
+        ngspice: PathBuf::from("/no/ngspice"),
+        environment: Vec::new(),
+        deadline: Some(60),
+    };
+    let directory = scratch("kernel-collide");
+    let _ = fs::remove_dir_all(&directory);
+    let session = directory.join("run");
+    fs::create_dir_all(&session).unwrap();
+    let refused = |given: &SessionRequest, files: &Files| {
+        let found = execute(given, &directory, &solver, files).unwrap_err();
+        // Nothing written, in the session's directory or beside it.
+        assert_eq!(listed(&session), Vec::<String>::new());
+        assert_eq!(listed(&directory), ["run"]);
+        found
+    };
+    let at = |name: &str| session.join(name);
+    // The protobuf named as a plot's file is, or anything else.
+    let mut given = request("* deck\n");
+    for name in ["point.arrow", "result.binpb", "Session.binpb"] {
+        let files = Files {
+            session: at(name),
+            plots: vec![at("point.arrow")],
+        };
+        assert_eq!(
+            refused(&given, &files),
+            Error::Usage(format!(
+                "{} isn't named session.binpb, the session's protobuf's name",
+                at(name).display()
+            ))
+        );
+    }
+    // A plot's file named as the protobuf is, where case is ignored.
+    let files = Files {
+        session: at(SESSION),
+        plots: vec![at("SESSION.BINPB")],
+    };
+    assert_eq!(
+        refused(&given, &files),
+        Error::Usage(format!(
+            "{} and {} are one file where case is ignored",
+            at(SESSION).display(),
+            at("SESSION.BINPB").display()
+        ))
+    );
+    // Two plots' files that are one where case is ignored, though the
+    // request's outputs differ.
+    given.outputs = ["Point.raw", "point.raw"]
+        .into_iter()
+        .map(|name| Output {
+            name: name.to_string(),
+            plot_prefix: "operating point".to_string(),
+            text: false,
+        })
+        .collect();
+    let files = Files {
+        session: at(SESSION),
+        plots: vec![at("Point.arrow"), at("point.arrow")],
+    };
+    assert_eq!(
+        refused(&given, &files),
+        Error::Usage(format!(
+            "{} and {} are one file where case is ignored",
+            at("Point.arrow").display(),
+            at("point.arrow").display()
+        ))
+    );
     fs::remove_dir_all(&directory).unwrap();
 }
 

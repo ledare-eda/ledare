@@ -12,7 +12,9 @@
 //! `SimulationTimeout` (3) for an ngspice deadline, or `OSError` (4) if
 //! the kernel could not create the session, write files, start ngspice, or
 //! find it in the runfiles. A bad command line exits 2, and so do files to
-//! write that aren't the request's.
+//! write that aren't the request's, a protobuf not named `session.binpb`,
+//! two files that are one where case is ignored, and a session's directory
+//! that isn't absent or empty (`solver_kernel::Arguments`).
 
 use std::ffi::OsString;
 use std::path::PathBuf;
