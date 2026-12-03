@@ -821,3 +821,91 @@ fn only_a_grounded_laplacian_is_factored_again() {
     );
     assert_eq!(found.err(), Some(Error::Singular));
 }
+
+#[test]
+fn solving_one_column_with_a_reused_workspace_matches_batch_solve_bit_for_bit() {
+    let f = factored(400, &mesh(20, 7));
+    let n = f.n();
+    let columns = 8;
+    let mut batch = vec![0.0; n * columns];
+    for c in 0..columns {
+        batch[c * n + (c * 37) % n] = 1.0;
+    }
+    let mut expected = batch.clone();
+    f.solve(&mut expected, columns).unwrap();
+
+    let mut workspace = f.workspace(1).unwrap();
+    let mut col = vec![0.0; n];
+    for c in 0..columns {
+        col.copy_from_slice(&batch[c * n..(c + 1) * n]);
+        f.solve_one_with(&mut col, &mut workspace).unwrap();
+        let want = &expected[c * n..(c + 1) * n];
+        assert_eq!(
+            col.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            want.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            "column {c}"
+        );
+    }
+
+    // Wrong workspace dimensions are refused as Shape.
+    let mut wrong_cols = f.workspace(2).unwrap();
+    assert!(matches!(
+        f.solve_one_with(&mut col, &mut wrong_cols),
+        Err(Error::Shape(_))
+    ));
+    let small = factored(3, &[(0, 1, 1.0), (1, 2, 1.0)]);
+    let mut wrong_n = small.workspace(1).unwrap();
+    assert!(matches!(
+        f.solve_one_with(&mut col, &mut wrong_n),
+        Err(Error::Shape(_))
+    ));
+}
+
+#[test]
+fn oversized_workspace_returns_out_of_memory_without_panicking() {
+    let small = factored(3, &[(0, 1, 1.0), (1, 2, 1.0)]);
+    assert_eq!(small.n(), 2);
+    for columns in [
+        usize::MAX,
+        isize::MAX as usize,
+        (isize::MAX as usize) / 8,
+        (isize::MAX as usize) / 64,
+    ] {
+        assert_eq!(
+            small.workspace(columns).err(),
+            Some(Error::OutOfMemory),
+            "columns={columns}"
+        );
+    }
+    // Zero-column workspace succeeds and works with an empty rhs slice.
+    let mut zero = small.workspace(0).unwrap();
+    small.solve_with(&mut [], 0, &mut zero).unwrap();
+}
+
+#[test]
+fn solve_column_with_preserves_logical_column_in_not_finite_diagnostics() {
+    let f = Factored::new(2, &[0, 1, 2], &[0, 1], &[1.0, 1e-310], &[0, 1]).unwrap();
+    let mut batch = vec![1.0, 0.0, 0.0, 1.0];
+    let batch_err = f.solve(&mut batch, 2).expect_err("column 1 overflows");
+
+    let mut workspace = f.workspace(1).unwrap();
+    let mut col0 = vec![1.0, 0.0];
+    f.solve_column_with(&mut col0, 0, &mut workspace).unwrap();
+    let mut col1 = vec![0.0, 1.0];
+    let col_err = f
+        .solve_column_with(&mut col1, 1, &mut workspace)
+        .expect_err("column 1 overflows");
+    assert_eq!(col_err, batch_err);
+    assert_eq!(
+        col_err,
+        Error::NotFinite("solution 1's value 1 overflowed to inf".to_string())
+    );
+
+    let mut bad_rhs = vec![0.0, f64::NAN];
+    assert_eq!(
+        f.solve_column_with(&mut bad_rhs, 3, &mut workspace),
+        Err(Error::NotFinite(
+            "right-hand side 3's value 1 is NaN".to_string()
+        ))
+    );
+}

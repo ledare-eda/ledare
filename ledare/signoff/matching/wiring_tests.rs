@@ -239,3 +239,1292 @@ fn spreads_tied() {
     assert!(!tied(f64::NAN, f64::NAN));
     assert!(!tied(0.17, f64::INFINITY));
 }
+
+/// Reference batch-solve `resistances` (allocating the full `rows × terminal`
+/// matrix) for parity verification against the single-RHS implementation.
+fn batch_resistances(
+    network: &Network,
+    tech: &Tech,
+    poly: f64,
+    node: &Nodes,
+    units: &[Nodes],
+    whole: &[Nodes],
+) -> Result<Vec<f64>, Failure> {
+    let n = network.nodes;
+    let rep = joined(n, whole);
+    let g_all = conductances(network, tech, Resistances::Typical, Some(poly))?;
+    let (mut a, mut b, mut g) = (Vec::new(), Vec::new(), Vec::new());
+    for ((&from, &to), &conductance) in network.a.iter().zip(&network.b).zip(&g_all) {
+        let (x, y) = (rep[from as usize], rep[to as usize]);
+        if x != y {
+            a.push(x);
+            b.push(y);
+            g.push(conductance);
+        }
+    }
+    let node: Nodes = node.iter().map(|&k| rep[k]).collect();
+    let units: Vec<Nodes> = (units.iter())
+        .map(|unit| unit.iter().map(|&k| rep[k]).collect())
+        .collect();
+    let piece = pieces(n, &a, &b);
+    let reached: HashSet<usize> = node.iter().map(|&k| piece[k]).collect();
+    let reps: BTreeSet<usize> = rep.iter().copied().collect();
+    let kept: Vec<usize> = (reps.into_iter())
+        .filter(|k| !node.contains(k) && reached.contains(&piece[*k]))
+        .collect();
+    let row: HashMap<usize, usize> = kept.iter().enumerate().map(|(i, &k)| (k, i)).collect();
+    let touches = |unit: &Nodes| unit.iter().any(|k| node.contains(k));
+    let terminal: BTreeSet<usize> = (units.iter())
+        .filter(|unit| !touches(unit))
+        .flat_map(|unit| unit.iter().copied().filter(|k| row.contains_key(k)))
+        .collect();
+    let mut found: Vec<f64> = (units.iter())
+        .map(|unit| if touches(unit) { 0.0 } else { f64::INFINITY })
+        .collect();
+    if terminal.is_empty() {
+        return Ok(found);
+    }
+    let piece_nodes: Vec<usize> = kept.iter().chain(&node).copied().collect();
+    let grounded: Vec<usize> = node.iter().copied().collect();
+    let a64: Vec<i64> = a.iter().map(|&k| k as i64).collect();
+    let b64: Vec<i64> = b.iter().map(|&k| k as i64).collect();
+    let Some(factored) = solve::factor(n, &a64, &b64, &piece_nodes, &grounded, &g)? else {
+        return Ok(found);
+    };
+    let column: HashMap<usize, usize> = terminal.iter().enumerate().map(|(j, &k)| (k, j)).collect();
+    let rows = kept.len();
+    let mut potentials = vec![0.0; rows * terminal.len()];
+    for (&k, &j) in &column {
+        potentials[j * rows + row[&k]] = 1.0;
+    }
+    factored.solve(&mut potentials, terminal.len())?;
+    for (i, unit) in units.iter().enumerate() {
+        if touches(unit) || !unit.iter().all(|k| row.contains_key(k)) {
+            continue;
+        }
+        let m = unit.len();
+        let mut block = Vec::with_capacity(m * m);
+        for r in unit {
+            for c in unit {
+                block.push(potentials[column[c] * rows + row[r]]);
+            }
+        }
+        found[i] = 1.0 / joined_conductance(block, m)?;
+    }
+    Ok(found)
+}
+
+/// Single-RHS solve matches batch solve bit for bit across single-node units,
+/// multi-node units that share contacts with each other, partially unreached
+/// units, and grounded units.
+#[test]
+fn single_rhs_solve_matches_batch_solve_with_shared_contacts() {
+    let tech = gf180();
+    // Ladder/mesh of 10 nodes (0 grounded, 9 disconnected), with units sharing
+    // nodes {2, 3} and {3, 4}, a single-node unit {5}, a grounded unit {0, 1},
+    // a partially unreached unit {6, 9}, and an empty unit.
+    let net = poly_network(
+        10,
+        &[
+            (0, 1, 1.0),
+            (1, 2, 1.5),
+            (2, 3, 2.0),
+            (3, 4, 0.7),
+            (4, 5, 1.3),
+            (1, 6, 0.9),
+            (6, 7, 1.1),
+            (7, 3, 0.6),
+            (2, 8, 1.2),
+            (8, 5, 0.8),
+        ],
+    );
+    let units = vec![
+        nodes(&[2, 3]),
+        nodes(&[3, 4]),
+        nodes(&[2, 3, 4]),
+        nodes(&[5]),
+        nodes(&[0, 1]),
+        nodes(&[6, 9]),
+        nodes(&[9]),
+        Nodes::new(),
+    ];
+    let got = resistances(&net, &tech, 7.0, &nodes(&[0]), &units, &[]).expect("single-rhs");
+    let want = batch_resistances(&net, &tech, 7.0, &nodes(&[0]), &units, &[]).expect("batch");
+    assert_eq!(
+        got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        want.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+}
+
+fn synthetic_wiring(
+    tech: Tech,
+    network: Network,
+    inlets: Vec<Inlet>,
+    held: HashSet<i64>,
+) -> Wiring {
+    let mut wiring = Wiring::new(
+        em_network::Cell::default(),
+        em_network::Rules::default(),
+        tech,
+        7.0,
+        inlets,
+        held,
+    );
+    wiring.insert_network(network);
+    wiring
+}
+
+fn inlet(device: &str, terminal: &str, region: i64, x: i64) -> Inlet {
+    Inlet {
+        device: device.to_string(),
+        terminal: terminal.to_string(),
+        region,
+        entry: rect(x, 0, x + 100, 100),
+        body: false,
+    }
+}
+
+fn contact_entries(ids: &[i64]) -> Vec<(i64, em_network::Amount)> {
+    ids.iter()
+        .map(|&k| (k, em_network::Amount::Int(1)))
+        .collect()
+}
+
+fn pin_at(node: i64) -> [em_network::Exit; 3] {
+    let exit = em_network::Exit {
+        nodes: vec![node],
+        name: "pin".to_string(),
+    };
+    [exit.clone(), exit.clone(), exit]
+}
+
+/// Multiple groups sharing a pinned net with dead-end single-entry plate
+/// regions collapse all dead-end plates unconditionally, match uncontracted
+/// `resistances(...)`, and factor the net only once across all groups.
+#[test]
+fn dead_end_single_entry_regions_collapse_and_reuse_one_factorization_on_pinned_net() {
+    let tech = gf180();
+    // Bus nodes 0..=5 (0 is the pin); 4 MIM-like dead-end single-entry plates
+    // (regions 10, 20, 30, 40) each have 5 internal nodes attached to the bus
+    // through a single boundary vertex.
+    let mut edges: Vec<(i64, i64, f64)> = vec![
+        (0, 1, 1.0),
+        (1, 2, 1.2),
+        (2, 3, 0.8),
+        (3, 4, 1.5),
+        (4, 5, 0.9),
+    ];
+    let mut contacts = Vec::new();
+    let mut inlets = Vec::new();
+    let devices = ["C0", "C1", "C2", "C3"];
+    let bus_taps = [1i64, 2, 4, 5];
+    let mut next_node = 6i64;
+    let mut plate_nodes: Vec<Vec<i64>> = Vec::new();
+    for (idx, (&dev, &tap)) in devices.iter().zip(&bus_taps).enumerate() {
+        let base = next_node;
+        next_node += 5;
+        let ids: Vec<i64> = (base..base + 5).collect();
+        // Attach only the middle node `base + 2` to the bus (not the minimum
+        // node `base`, verifying articulation-vertex contraction).
+        edges.push((tap, base + 2, 2.0 + idx as f64 * 0.3));
+        // Internal mesh edges inside the plate.
+        edges.push((base, base + 1, 3.0));
+        edges.push((base + 1, base + 2, 3.0));
+        edges.push((base + 2, base + 3, 3.0));
+        edges.push((base + 3, base + 4, 3.0));
+        edges.push((base, base + 4, 1.5));
+        let region = (idx as i64 + 1) * 10;
+        contacts.push((region, contact_entries(&ids)));
+        inlets.push(inlet(dev, "a", region, idx as i64 * 1000));
+        plate_nodes.push(ids);
+    }
+    let mut net = poly_network(next_node as usize, &edges);
+    net.net = "top".to_string();
+    net.pins = vec![pin_at(0)];
+    net.contacts = contacts;
+
+    let net_ref = net.clone();
+    let mut wiring = synthetic_wiring(gf180(), net, inlets, HashSet::new());
+    let named = HashMap::from([("top".to_string(), "top".to_string())]);
+    let nets = vec![("top".to_string(), vec!["a".to_string(), "b".to_string()])];
+
+    // Group 1: (C0, C1) and Group 2: (C2, C3) and Group 3: (C0, C3).
+    let groups = [
+        ("C0", "C1", 0usize, 1usize),
+        ("C2", "C3", 2usize, 3usize),
+        ("C0", "C3", 0usize, 3usize),
+    ];
+    for &(m0, m1, i0, i1) in &groups {
+        let flat = vec![
+            (m0.to_string(), m0.to_string()),
+            (m1.to_string(), m1.to_string()),
+        ];
+        let members = vec![
+            member(m0, &[("a", "top"), ("b", "b0")]),
+            member(m1, &[("a", "top"), ("b", "b1")]),
+        ];
+        let (verdict, spreads) =
+            same_wiring(Some(&mut wiring), &flat, &members, &nets, &named, "plate")
+                .expect("same_wiring");
+
+        // Compare against uncontracted `resistances(...)` where ONLY the
+        // current group's plates are in `whole`.
+        let u0: Nodes = plate_nodes[i0].iter().map(|&k| k as usize).collect();
+        let u1: Nodes = plate_nodes[i1].iter().map(|&k| k as usize).collect();
+        let uncontracted = resistances(
+            &net_ref,
+            &tech,
+            7.0,
+            &nodes(&[0]),
+            &[u0.clone(), u1.clone()],
+            &[u0, u1],
+        )
+        .expect("uncontracted");
+        let largest = uncontracted[0].max(uncontracted[1]);
+        let expected_spread = (largest - uncontracted[0].min(uncontracted[1])) / largest * 100.0;
+        assert!(
+            (spreads[0].1 - expected_spread).abs() <= 1e-11 * expected_spread.max(1.0),
+            "{m0}/{m1}: got {} vs expected {}",
+            spreads[0].1,
+            expected_spread
+        );
+        assert_eq!(verdict.value, Some(spreads[0].1));
+    }
+    // All three groups on pinned net "top" must share ONE factorization.
+    assert_eq!(wiring.factor_count(), 1);
+}
+
+/// On a pinless net (`others` is ground, varying per group), regions
+/// overlapping `grounded` are never contracted and each group's grounded set
+/// re-factors accurately to match uncontracted `resistances(...)`.
+#[test]
+fn pinless_net_never_contracts_grounded_regions_and_matches_uncontracted() {
+    let tech = gf180();
+    // Bus 0-1-2-3 with 4 single-entry regions (each 3 nodes, attached at 1 vertex).
+    let edges = vec![
+        (0, 1, 1.0),
+        (1, 2, 0.7),
+        (2, 3, 1.4),
+        // Region 1 (C0): nodes 4, 5, 6 attached to bus 0 via 4
+        (0, 4, 2.0),
+        (4, 5, 3.0),
+        (5, 6, 3.0),
+        // Region 2 (C1): nodes 7, 8, 9 attached to bus 1 via 7
+        (1, 7, 2.0),
+        (7, 8, 3.0),
+        (8, 9, 3.0),
+        // Region 3 (C2): nodes 10, 11, 12 attached to bus 2 via 10
+        (2, 10, 2.0),
+        (10, 11, 3.0),
+        (11, 12, 3.0),
+        // Region 4 (C3): nodes 13, 14, 15 attached to bus 3 via 13
+        (3, 13, 2.0),
+        (13, 14, 3.0),
+        (14, 15, 3.0),
+    ];
+    let mut net = poly_network(16, &edges);
+    net.net = "mid".to_string();
+    net.contacts = vec![
+        (1, contact_entries(&[4, 5, 6])),
+        (2, contact_entries(&[7, 8, 9])),
+        (3, contact_entries(&[10, 11, 12])),
+        (4, contact_entries(&[13, 14, 15])),
+    ];
+    let inlets = vec![
+        inlet("C0", "a", 1, 0),
+        inlet("C1", "a", 2, 1000),
+        inlet("C2", "a", 3, 2000),
+        inlet("C3", "a", 4, 3000),
+    ];
+    let net_ref = net.clone();
+    let mut wiring = synthetic_wiring(gf180(), net, inlets, HashSet::new());
+    let named = HashMap::from([("mid".to_string(), "mid".to_string())]);
+    let nets = vec![("mid".to_string(), vec!["a".to_string(), "b".to_string()])];
+
+    // Group 1: (C0, C1) -> others = C2 U C3 = {10..=15}
+    let (_, s1) = same_wiring(
+        Some(&mut wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "mid"), ("b", "x")]),
+            member("C1", &[("a", "mid"), ("b", "y")]),
+        ],
+        &nets,
+        &named,
+        "plate",
+    )
+    .expect("group 1");
+    let r1 = resistances(
+        &net_ref,
+        &tech,
+        7.0,
+        &nodes(&[10, 11, 12, 13, 14, 15]),
+        &[nodes(&[4, 5, 6]), nodes(&[7, 8, 9])],
+        &[nodes(&[4, 5, 6]), nodes(&[7, 8, 9])],
+    )
+    .expect("ref 1");
+    let exp1 = (r1[0].max(r1[1]) - r1[0].min(r1[1])) / r1[0].max(r1[1]) * 100.0;
+    assert!((s1[0].1 - exp1).abs() <= 1e-11 * exp1.max(1.0));
+
+    // Group 2: (C2, C3) -> others = C0 U C1 = {4..=9} (different grounded set!)
+    let (_, s2) = same_wiring(
+        Some(&mut wiring),
+        &[("C2".into(), "C2".into()), ("C3".into(), "C3".into())],
+        &[
+            member("C2", &[("a", "mid"), ("b", "x")]),
+            member("C3", &[("a", "mid"), ("b", "y")]),
+        ],
+        &nets,
+        &named,
+        "plate",
+    )
+    .expect("group 2");
+    let r2 = resistances(
+        &net_ref,
+        &tech,
+        7.0,
+        &nodes(&[4, 5, 6, 7, 8, 9]),
+        &[nodes(&[10, 11, 12]), nodes(&[13, 14, 15])],
+        &[nodes(&[10, 11, 12]), nodes(&[13, 14, 15])],
+    )
+    .expect("ref 2");
+    let exp2 = (r2[0].max(r2[1]) - r2[0].min(r2[1])) / r2[0].max(r2[1]) * 100.0;
+    assert!((s2[0].1 - exp2).abs() <= 1e-11 * exp2.max(1.0));
+    assert_eq!(wiring.factor_count(), 2);
+}
+
+/// Multi-boundary non-member regions (e.g. a plate with 2 separate cut arrays
+/// or a poly bar bridging two bus nodes), regions overlapping a pin, regions
+/// sharing nodes with another region, and regions with internal 0 S / NaN edges
+/// are NEVER collapsed as dead-end regions.
+#[test]
+fn non_dead_end_regions_are_never_collapsed_for_non_members() {
+    let tech = gf180();
+    // Bus: pin at 0 -> 1 -> 2 -> 3 (unit steps of 7 ohms each).
+    // Non-member region 99 (`C_BRIDGE`) has nodes {4, 5} with a high-resistance
+    // internal edge (4, 5, g=0.01) and TWO boundary vertices: (1, 4, g=10.0)
+    // and (3, 5, g=10.0). If region 99 were wrongly collapsed, it would short
+    // bus node 1 to bus node 3!
+    let edges = vec![
+        (0, 1, 1.0),
+        (1, 2, 1.0),
+        (2, 3, 1.0),
+        (1, 4, 10.0),
+        (4, 5, 0.01),
+        (5, 3, 10.0),
+        // Member C0 at 1 (via 6), Member C1 at 3 (via 7)
+        (1, 6, 10.0),
+        (3, 7, 10.0),
+    ];
+    let mut net = poly_network(8, &edges);
+    net.net = "bus".to_string();
+    net.pins = vec![pin_at(0)];
+    net.contacts = vec![
+        (1, contact_entries(&[6])),
+        (2, contact_entries(&[7])),
+        (99, contact_entries(&[4, 5])),
+    ];
+    let g_all = conductances(&net, &tech, Resistances::Typical, Some(7.0)).expect("g");
+    let inlets = vec![
+        inlet("C0", "a", 1, 0),
+        inlet("C1", "a", 2, 1000),
+        inlet("C_BRIDGE", "a", 99, 2000),
+    ];
+    assert!(
+        !find_dead_end_regions(&net, &g_all, &inlets).contains(&99),
+        "multi-boundary region must not be dead-end"
+    );
+
+    let net_ref = net.clone();
+    let mut wiring = synthetic_wiring(gf180(), net, inlets, HashSet::new());
+    let named = HashMap::from([("bus".to_string(), "bus".to_string())]);
+    let nets = vec![("bus".to_string(), vec!["a".to_string(), "b".to_string()])];
+    let (_, spreads) = same_wiring(
+        Some(&mut wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "bus"), ("b", "x")]),
+            member("C1", &[("a", "bus"), ("b", "y")]),
+        ],
+        &nets,
+        &named,
+        "plate",
+    )
+    .expect("same_wiring");
+    let expected_r = resistances(
+        &net_ref,
+        &tech,
+        7.0,
+        &nodes(&[0]),
+        &[nodes(&[6]), nodes(&[7])],
+        &[nodes(&[6]), nodes(&[7])],
+    )
+    .expect("uncontracted");
+    let expected_spread = (expected_r[1] - expected_r[0]) / expected_r[1] * 100.0;
+    assert!((spreads[0].1 - expected_spread).abs() <= 1e-11 * expected_spread);
+    // Confirm the spread would have been drastically smaller if 99 had shorted 1 to 3.
+    let shorted_r = resistances(
+        &net_ref,
+        &tech,
+        7.0,
+        &nodes(&[0]),
+        &[nodes(&[6]), nodes(&[7])],
+        &[nodes(&[6]), nodes(&[7]), nodes(&[4, 5])],
+    )
+    .expect("shorted");
+    let shorted_spread = (shorted_r[1] - shorted_r[0]) / shorted_r[1] * 100.0;
+    assert!(
+        (expected_spread - shorted_spread).abs() > 10.0,
+        "test must distinguish contracted vs uncontracted: {expected_spread} vs {shorted_spread}"
+    );
+
+    // Region sharing a node with another region is rejected.
+    let mut shared_net = poly_network(5, &[(0, 1, 1.0), (1, 2, 1.0), (2, 3, 1.0), (3, 4, 1.0)]);
+    shared_net.contacts = vec![
+        (10, contact_entries(&[2, 3])),
+        (20, contact_entries(&[3, 4])),
+    ];
+    let g_shared = conductances(&shared_net, &tech, Resistances::Typical, Some(7.0)).expect("g");
+    assert!(find_dead_end_regions(&shared_net, &g_shared, &[]).is_empty());
+
+    // Region with a 0 S internal edge leaving an ungrounded island is NOT
+    // collapsed, so `same_wiring` still reports the ungrounded error.
+    let mut zero_net = poly_network(
+        5,
+        &[
+            (0, 1, 1.0),
+            (1, 2, 1.0),
+            (1, 3, 1.0),
+            (3, 4, 0.0), // 0 S edge inside region 50!
+        ],
+    );
+    zero_net.net = "z".to_string();
+    zero_net.pins = vec![pin_at(0)];
+    zero_net.contacts = vec![
+        (1, contact_entries(&[1])),
+        (2, contact_entries(&[2])),
+        (50, contact_entries(&[3, 4])),
+    ];
+    let g_zero = conductances(&zero_net, &tech, Resistances::Typical, Some(7.0)).expect("g");
+    let z_inlets = vec![
+        inlet("C0", "a", 1, 0),
+        inlet("C1", "a", 2, 1000),
+        inlet("C_ZERO", "a", 50, 2000),
+    ];
+    assert!(
+        !find_dead_end_regions(&zero_net, &g_zero, &z_inlets).contains(&50),
+        "region with internal 0 S island must not be dead-end"
+    );
+    let mut z_wiring = synthetic_wiring(gf180(), zero_net, z_inlets, HashSet::new());
+    let z_err = same_wiring(
+        Some(&mut z_wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "z"), ("b", "x")]),
+            member("C1", &[("a", "z"), ("b", "y")]),
+        ],
+        &[("z".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("z".to_string(), "z".to_string())]),
+        "plate",
+    );
+    assert!(
+        matches!(
+            z_err,
+            Err(Failure::Refused(Refused::Solve(solve::Error::Ungrounded(
+                4
+            ))))
+        ),
+        "expected Ungrounded(4), got {z_err:?}"
+    );
+
+    // Region with a NaN internal edge is NOT collapsed, so `same_wiring`
+    // still refuses it as NotFinite rather than dropping the edge.
+    let mut nan_net = poly_network(
+        5,
+        &[(0, 1, 1.0), (1, 2, 1.0), (1, 3, 1.0), (3, 4, f64::NAN)],
+    );
+    nan_net.net = "n".to_string();
+    nan_net.pins = vec![pin_at(0)];
+    nan_net.contacts = vec![
+        (1, contact_entries(&[1])),
+        (2, contact_entries(&[2])),
+        (55, contact_entries(&[3, 4])),
+    ];
+    let n_inlets = vec![
+        inlet("C0", "a", 1, 0),
+        inlet("C1", "a", 2, 1000),
+        inlet("C_NAN", "a", 55, 2000),
+    ];
+    let mut n_wiring = synthetic_wiring(gf180(), nan_net, n_inlets, HashSet::new());
+    let n_err = same_wiring(
+        Some(&mut n_wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "n"), ("b", "x")]),
+            member("C1", &[("a", "n"), ("b", "y")]),
+        ],
+        &[("n".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("n".to_string(), "n".to_string())]),
+        "plate",
+    );
+    assert!(
+        matches!(
+            n_err,
+            Err(Failure::Refused(Refused::Solve(solve::Error::NotFinite(_))))
+        ),
+        "expected NotFinite, got {n_err:?}"
+    );
+
+    // Region touching a pin: pin is at node 3, region 60 has {3, 4} attached
+    // to bus 1 at node 4 (single boundary vertex 4, internally connected (3,4)
+    // with g=0.1). Contracting region 60 for non-member group (C0, C1) would
+    // ground node 4 at 0 V instead of through g=0.1, changing the spread!
+    let mut pin_net = poly_network(5, &[(0, 1, 1.0), (1, 2, 2.0), (1, 4, 1.0), (4, 3, 0.1)]);
+    pin_net.net = "p".to_string();
+    pin_net.pins = vec![pin_at(3)];
+    pin_net.contacts = vec![
+        (1, contact_entries(&[0])),
+        (2, contact_entries(&[2])),
+        (60, contact_entries(&[3, 4])),
+    ];
+    let p_ref = pin_net.clone();
+    let p_inlets = vec![
+        inlet("C0", "a", 1, 0),
+        inlet("C1", "a", 2, 1000),
+        inlet("C_PIN", "a", 60, 2000),
+    ];
+    let mut p_wiring = synthetic_wiring(gf180(), pin_net, p_inlets, HashSet::new());
+    let (_, p_spreads) = same_wiring(
+        Some(&mut p_wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "p"), ("b", "x")]),
+            member("C1", &[("a", "p"), ("b", "y")]),
+        ],
+        &[("p".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("p".to_string(), "p".to_string())]),
+        "plate",
+    )
+    .expect("pin-overlapping region");
+    let p_uncontracted = resistances(
+        &p_ref,
+        &tech,
+        7.0,
+        &nodes(&[3]),
+        &[nodes(&[0]), nodes(&[2])],
+        &[nodes(&[0]), nodes(&[2])],
+    )
+    .expect("uncontracted pin");
+    let p_exp = (p_uncontracted[0].max(p_uncontracted[1])
+        - p_uncontracted[0].min(p_uncontracted[1]))
+        / p_uncontracted[0].max(p_uncontracted[1])
+        * 100.0;
+    let p_wrong = resistances(
+        &p_ref,
+        &tech,
+        7.0,
+        &nodes(&[3]),
+        &[nodes(&[0]), nodes(&[2])],
+        &[nodes(&[0]), nodes(&[2]), nodes(&[3, 4])],
+    )
+    .expect("wrongly contracted pin");
+    let p_wrong_spread = (p_wrong[0].max(p_wrong[1]) - p_wrong[0].min(p_wrong[1]))
+        / p_wrong[0].max(p_wrong[1])
+        * 100.0;
+    assert!(
+        (p_exp - p_wrong_spread).abs() > 10.0,
+        "test must distinguish pin-region contraction: {p_exp} vs {p_wrong_spread}"
+    );
+    assert!((p_spreads[0].1 - p_exp).abs() <= 1e-11 * p_exp.max(1.0));
+}
+
+/// `solve_units` deduplicates identical contact sets (so 8 units sharing one
+/// contact set allocate only 1 dense block) and batches distinct units within
+/// the block memory budget, matching `batch_resistances` bit for bit.
+#[test]
+fn solve_units_deduplicates_identical_contact_sets_and_bounds_block_memory() {
+    let tech = gf180();
+    // 16-node mesh with node 0 grounded.
+    let mut edges = Vec::new();
+    for k in 0..15i64 {
+        edges.push((k, k + 1, 1.0 + (k % 5) as f64 * 0.25));
+    }
+    for k in 1..12i64 {
+        edges.push((k, k + 3, 0.5));
+    }
+    let net = poly_network(16, &edges);
+    let g_all = conductances(&net, &tech, Resistances::Typical, Some(1.0)).expect("g");
+    let rep: Vec<usize> = (0..16).collect();
+    let grounded = nodes(&[0]);
+
+    // Case 1: 8 units all sharing the exact same 8-node contact set.
+    let shared_set = nodes(&[2, 4, 6, 8, 10, 12, 13, 15]);
+    let shared_units: Vec<Nodes> = vec![shared_set; 8];
+    let prepared = match prepare_system(&net, &g_all, &rep, &grounded, &shared_units).expect("prep")
+    {
+        Prepared::Solve(p) => p,
+        Prepared::Done(_) => panic!("expected Solve"),
+    };
+    let factored = solve::factor(
+        net.nodes,
+        &prepared.a64,
+        &prepared.b64,
+        &prepared.piece_nodes,
+        &prepared.grounded,
+        &prepared.g,
+    )
+    .expect("factor")
+    .expect("factored");
+    let mut got = prepared.found;
+    let stats = solve_units_with_budget(
+        &factored,
+        &prepared.row,
+        &prepared.node,
+        &prepared.units,
+        &mut got,
+        BLOCK_BUDGET_BYTES,
+    )
+    .expect("solve_units");
+    let want = batch_resistances(&net, &tech, 1.0, &grounded, &shared_units, &[]).expect("batch");
+    assert_eq!(stats.unique_units, 1);
+    assert_eq!(stats.batches, 1);
+    assert_eq!(stats.peak_block_bytes, 8 * 8 * std::mem::size_of::<f64>());
+    assert_eq!(
+        got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        want.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+
+    // Case 2: 6 distinct 4-node units (128 bytes each) with a 256-byte budget
+    // -> 3 batches of 2 units, peak strictly bounded to 256 bytes.
+    let distinct_units = vec![
+        nodes(&[1, 2, 3, 4]),
+        nodes(&[2, 3, 4, 5]),
+        nodes(&[3, 4, 5, 6]),
+        nodes(&[4, 5, 6, 7]),
+        nodes(&[5, 6, 7, 8]),
+        nodes(&[6, 7, 8, 9]),
+    ];
+    let mut got_batched = vec![f64::INFINITY; distinct_units.len()];
+    let batched_stats = solve_units_with_budget(
+        &factored,
+        &prepared.row,
+        &prepared.node,
+        &distinct_units,
+        &mut got_batched,
+        256,
+    )
+    .expect("batched");
+    let want_distinct =
+        batch_resistances(&net, &tech, 1.0, &grounded, &distinct_units, &[]).expect("batch");
+    assert_eq!(batched_stats.unique_units, 6);
+    assert_eq!(batched_stats.batches, 3);
+    assert_eq!(batched_stats.peak_block_bytes, 256);
+    assert_eq!(
+        got_batched.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        want_distinct
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
+    // Case 3: single unit exceeding the budget runs alone in a batch of 1.
+    let mut got_solo = vec![f64::INFINITY; 2];
+    let solo_units = vec![nodes(&[1, 2, 3, 4]), nodes(&[6, 7, 8, 9])];
+    let solo_stats = solve_units_with_budget(
+        &factored,
+        &prepared.row,
+        &prepared.node,
+        &solo_units,
+        &mut got_solo,
+        64,
+    )
+    .expect("solo");
+    assert_eq!(solo_stats.batches, 2);
+    assert_eq!(
+        solo_stats.peak_block_bytes,
+        4 * 4 * std::mem::size_of::<f64>()
+    );
+    assert_eq!(got_solo[0].to_bits(), want_distinct[0].to_bits());
+    assert_eq!(got_solo[1].to_bits(), want_distinct[5].to_bits());
+}
+
+/// Regression: a dead-end region whose parallel internal conductances overflow
+/// to infinity when summed (e.g. two 1e308 S edges between nodes 2 and 3) must
+/// NOT be contracted, preserving the exact factorization refusal of the
+/// uncontracted matrix. Likewise, a 0 S boundary edge into a dead-end region
+/// must not be contracted.
+#[test]
+fn dead_end_contraction_preserves_overflowing_and_zero_boundary_refusals() {
+    let tech = gf180();
+    // Node 0 grounded, members 1 and 4 at 1 S to 0, passive region {2, 3}
+    // attached via 1-2 at 1 S, with two parallel 1e308 S edges on 2-3.
+    let mut ovf_net = poly_network(
+        5,
+        &[
+            (0, 1, 1.0),
+            (0, 4, 1.0),
+            (1, 2, 1.0),
+            (2, 3, 1e308),
+            (2, 3, 1e308),
+        ],
+    );
+    ovf_net.net = "ovf".to_string();
+    ovf_net.pins = vec![pin_at(0)];
+    ovf_net.contacts = vec![
+        (10, contact_entries(&[1])),
+        (20, contact_entries(&[4])),
+        (30, contact_entries(&[2, 3])),
+    ];
+    let ovf_ref = ovf_net.clone();
+    // Confirm the uncontracted network refuses (infinite diagonal/off-diagonal).
+    let raw_err = resistances(
+        &ovf_ref,
+        &tech,
+        1.0,
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[4])],
+        &[],
+    );
+    assert!(
+        matches!(
+            raw_err,
+            Err(Failure::Refused(Refused::Solve(solve::Error::Shape(_))))
+        ),
+        "expected uncontracted Shape(inf), got {raw_err:?}"
+    );
+    // `same_wiring` with poly=1.0 must refuse identically rather than dropping
+    // the overflowing dead-end edges and passing.
+    let ovf_inlets = vec![
+        inlet("C0", "a", 10, 0),
+        inlet("C1", "a", 20, 1000),
+        inlet("C_DEAD", "a", 30, 2000),
+    ];
+    let mut wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        ovf_inlets,
+        HashSet::new(),
+    );
+    wiring.insert_network(ovf_net);
+    let got_err = same_wiring(
+        Some(&mut wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "ovf"), ("b", "x")]),
+            member("C1", &[("a", "ovf"), ("b", "y")]),
+        ],
+        &[("ovf".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("ovf".to_string(), "ovf".to_string())]),
+        "plate",
+    );
+    assert!(
+        matches!(
+            got_err,
+            Err(Failure::Refused(Refused::Solve(solve::Error::Shape(_))))
+        ),
+        "contracted wiring masked overflowing dead-end edges: {got_err:?}"
+    );
+
+    // Zero-conductance boundary edge (1-2 at 0.0 S) into {2, 3}: must not be
+    // contracted and must preserve Ungrounded refusal.
+    let mut zb_net = poly_network(5, &[(0, 1, 1.0), (0, 4, 1.0), (1, 2, 0.0), (2, 3, 1.0)]);
+    zb_net.net = "zb".to_string();
+    zb_net.pins = vec![pin_at(0)];
+    zb_net.contacts = vec![
+        (10, contact_entries(&[1])),
+        (20, contact_entries(&[4])),
+        (30, contact_entries(&[2, 3])),
+    ];
+    let mut zb_wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        vec![
+            inlet("C0", "a", 10, 0),
+            inlet("C1", "a", 20, 1000),
+            inlet("C_DEAD", "a", 30, 2000),
+        ],
+        HashSet::new(),
+    );
+    zb_wiring.insert_network(zb_net);
+    let zb_err = same_wiring(
+        Some(&mut zb_wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "zb"), ("b", "x")]),
+            member("C1", &[("a", "zb"), ("b", "y")]),
+        ],
+        &[("zb".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("zb".to_string(), "zb".to_string())]),
+        "plate",
+    );
+    assert!(
+        matches!(
+            zb_err,
+            Err(Failure::Refused(Refused::Solve(solve::Error::Ungrounded(
+                _
+            ))))
+        ),
+        "expected Ungrounded for 0 S boundary edge, got {zb_err:?}"
+    );
+}
+
+/// The factor cache evicts a net's stale factor before rebuilding on key
+/// change, evicts LRU factors across nets past `MAX_CACHED_FACTORS`, evicts
+/// factors past the combined unknown-node budget before factoring a new net,
+/// and still retains a single net larger than the multi-net budget for reuse.
+#[test]
+fn factor_cache_evicts_stale_and_bounds_across_nets() {
+    let make_chain = |name: &str, len: usize| -> Network {
+        let edges: Vec<(i64, i64, f64)> = (0..len as i64 - 1).map(|k| (k, k + 1, 1.0)).collect();
+        let mut net = poly_network(len, &edges);
+        net.net = name.to_string();
+        net.pins = vec![pin_at(0)];
+        net.contacts = vec![
+            (1, contact_entries(&[1])),
+            (2, contact_entries(&[len as i64 - 1])),
+        ];
+        net
+    };
+    let run_group = |wiring: &mut Wiring, net: &str| {
+        same_wiring(
+            Some(wiring),
+            &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+            &[
+                member("C0", &[("a", net), ("b", "x")]),
+                member("C1", &[("a", net), ("b", "y")]),
+            ],
+            &[(net.to_string(), vec!["a".to_string(), "b".to_string()])],
+            &HashMap::from([(net.to_string(), net.to_string())]),
+            "plate",
+        )
+        .expect("wired");
+    };
+
+    // 1. Slot cap (MAX_CACHED_FACTORS = 4) and LRU promotion across 6 nets.
+    let inlets = vec![inlet("C0", "a", 1, 0), inlet("C1", "a", 2, 1000)];
+    let mut wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        inlets.clone(),
+        HashSet::new(),
+    );
+    for name in ["n0", "n1", "n2", "n3", "n4", "n5"] {
+        wiring.insert_network(make_chain(name, 5));
+    }
+    for name in ["n0", "n1", "n2", "n3"] {
+        run_group(&mut wiring, name);
+    }
+    assert_eq!(wiring.cached_factor_nets(), vec!["n0", "n1", "n2", "n3"]);
+    // Touch n0 -> promotes n0 to MRU, so n1 becomes LRU and gets evicted by n4.
+    run_group(&mut wiring, "n0");
+    assert_eq!(wiring.factor_count(), 4);
+    assert_eq!(wiring.cached_factor_nets(), vec!["n1", "n2", "n3", "n0"]);
+    run_group(&mut wiring, "n4");
+    assert_eq!(wiring.factor_count(), 5);
+    assert_eq!(wiring.cached_factor_nets(), vec!["n2", "n3", "n0", "n4"]);
+    run_group(&mut wiring, "n5");
+    assert_eq!(wiring.cached_factor_nets(), vec!["n3", "n0", "n4", "n5"]);
+    assert_eq!(wiring.peak_cached_factors().0, MAX_CACHED_FACTORS);
+
+    // 2. Node-budget eviction: with budget = 15 unknowns, two 10-unknown nets
+    //    are never co-resident (evicts first before factoring second), and a
+    //    20-unknown net evicts prior entries yet caches itself for reuse.
+    let mut bounded = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        inlets,
+        HashSet::new(),
+    );
+    bounded.set_max_factor_nodes(15);
+    bounded.insert_network(make_chain("a", 11)); // 10 unknowns
+    bounded.insert_network(make_chain("b", 11)); // 10 unknowns
+    bounded.insert_network(make_chain("big", 21)); // 20 unknowns (> budget)
+    run_group(&mut bounded, "a");
+    assert_eq!(bounded.cached_factor_nets(), vec!["a"]);
+    run_group(&mut bounded, "b");
+    assert_eq!(bounded.cached_factor_nets(), vec!["b"]);
+    assert_eq!(bounded.peak_cached_factors(), (1, 10));
+    run_group(&mut bounded, "big");
+    assert_eq!(bounded.cached_factor_nets(), vec!["big"]);
+    assert_eq!(bounded.peak_cached_factors(), (1, 20));
+    let before = bounded.factor_count();
+    run_group(&mut bounded, "big");
+    assert_eq!(
+        bounded.factor_count(),
+        before,
+        "single large net must reuse"
+    );
+
+    // 3. Stale factor on the same net is dropped before building its replacement
+    //    (pinless net switching grounded `others` across two groups).
+    let mut pinless = poly_network(5, &[(0, 1, 1.0), (1, 2, 1.0), (2, 3, 1.0), (3, 4, 1.0)]);
+    pinless.net = "u".to_string();
+    pinless.contacts = vec![
+        (1, contact_entries(&[0])),
+        (2, contact_entries(&[1])),
+        (3, contact_entries(&[3])),
+        (4, contact_entries(&[4])),
+    ];
+    let mut stale = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        vec![
+            inlet("A0", "a", 1, 0),
+            inlet("A1", "a", 2, 1000),
+            inlet("B0", "a", 3, 2000),
+            inlet("B1", "a", 4, 3000),
+        ],
+        HashSet::new(),
+    );
+    stale.insert_network(pinless);
+    same_wiring(
+        Some(&mut stale),
+        &[("A0".into(), "A0".into()), ("A1".into(), "A1".into())],
+        &[
+            member("A0", &[("a", "u"), ("b", "x0")]),
+            member("A1", &[("a", "u"), ("b", "x1")]),
+        ],
+        &[("u".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("u".to_string(), "u".to_string())]),
+        "plate",
+    )
+    .expect("group A");
+    same_wiring(
+        Some(&mut stale),
+        &[("B0".into(), "B0".into()), ("B1".into(), "B1".into())],
+        &[
+            member("B0", &[("a", "u"), ("b", "y0")]),
+            member("B1", &[("a", "u"), ("b", "y1")]),
+        ],
+        &[("u".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("u".to_string(), "u".to_string())]),
+        "plate",
+    )
+    .expect("group B");
+    assert_eq!(stale.factor_count(), 2);
+    // Peak resident factors must stay 1 (stale factor released before rebuild).
+    assert_eq!(stale.peak_cached_factors().0, 1);
+    assert_eq!(stale.cached_factor_nets(), vec!["u"]);
+}
+
+/// Distinct groups whose members enter 1-node contact regions (the default for
+/// compact MOSFET contact arrays) share one cached factorization on a pinned
+/// net instead of missing the cache on no-op `extra_whole` region keys.
+#[test]
+fn factor_cache_reuses_across_distinct_groups_with_single_node_regions() {
+    let mut net = poly_network(5, &[(0, 1, 1.0), (1, 2, 1.0), (2, 3, 1.0), (3, 4, 1.0)]);
+    net.net = "vdd".to_string();
+    net.pins = vec![pin_at(0)];
+    net.contacts = vec![
+        (10, contact_entries(&[1])),
+        (11, contact_entries(&[2])),
+        (20, contact_entries(&[3])),
+        (21, contact_entries(&[4])),
+    ];
+    let mut wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        7.0,
+        vec![
+            inlet("M0", "s", 10, 0),
+            inlet("M1", "s", 11, 1000),
+            inlet("M2", "s", 20, 2000),
+            inlet("M3", "s", 21, 3000),
+        ],
+        HashSet::new(),
+    );
+    wiring.insert_network(net.clone());
+
+    let (v1, s1) = same_wiring(
+        Some(&mut wiring),
+        &[("M0".into(), "M0".into()), ("M1".into(), "M1".into())],
+        &[
+            member("M0", &[("s", "vdd"), ("d", "x0")]),
+            member("M1", &[("s", "vdd"), ("d", "x1")]),
+        ],
+        &[("vdd".to_string(), vec!["s".to_string(), "d".to_string()])],
+        &HashMap::from([("vdd".to_string(), "vdd".to_string())]),
+        "finger",
+    )
+    .expect("group 1");
+    let (v2, s2) = same_wiring(
+        Some(&mut wiring),
+        &[("M2".into(), "M2".into()), ("M3".into(), "M3".into())],
+        &[
+            member("M2", &[("s", "vdd"), ("d", "y0")]),
+            member("M3", &[("s", "vdd"), ("d", "y1")]),
+        ],
+        &[("vdd".to_string(), vec!["s".to_string(), "d".to_string()])],
+        &HashMap::from([("vdd".to_string(), "vdd".to_string())]),
+        "finger",
+    )
+    .expect("group 2");
+    assert_eq!(
+        wiring.factor_count(),
+        1,
+        "distinct groups with 1-node regions must reuse one cached factorization"
+    );
+    assert!(!v1.passed && !v2.passed);
+    let r1 = batch_resistances(
+        &net,
+        &gf180(),
+        7.0,
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[2])],
+        &[],
+    )
+    .expect("ref1");
+    let r2 = batch_resistances(
+        &net,
+        &gf180(),
+        7.0,
+        &nodes(&[0]),
+        &[nodes(&[3]), nodes(&[4])],
+        &[],
+    )
+    .expect("ref2");
+    assert!((s1[0].1 - 100.0 * (r1[1] - r1[0]) / r1[1]).abs() < 1e-12);
+    assert!((s2[0].1 - 100.0 * (r2[1] - r2[0]) / r2[1]).abs() < 1e-12);
+}
+
+/// Numerically ill-conditioned dead-end regions (such as a 1e16 S internal
+/// edge beside a 1.5 S boundary edge, or a 1e-15 S ground edge) are retained
+/// uncontracted so contraction cannot alter a finite resistance or flip a
+/// matching verdict beyond sparse-solve rounding.
+#[test]
+fn dead_end_contraction_retains_ill_conditioned_finite_systems() {
+    let tech = gf180();
+    // 0 --(1 S)-- 1 --(1.5 S)-- 2 --(1e16 S)-- 3, plus 0 --(1 S)-- 4.
+    // Uncontracted Cholesky loses boundary precision on row 2 (giving ~0.58 Ω
+    // at node 1 instead of exact 1.00 Ω), which would flip the 10% matching
+    // verdict if {2, 3} were contracted.
+    let mut stiff = poly_network(5, &[(0, 1, 1.0), (0, 4, 1.0), (1, 2, 1.5), (2, 3, 1e16)]);
+    stiff.net = "stiff".to_string();
+    stiff.pins = vec![pin_at(0)];
+    stiff.contacts = vec![
+        (10, contact_entries(&[1])),
+        (20, contact_entries(&[4])),
+        (30, contact_entries(&[2, 3])),
+    ];
+    let inlets = vec![
+        inlet("C0", "a", 10, 0),
+        inlet("C1", "a", 20, 1000),
+        inlet("C_DEAD", "a", 30, 2000),
+    ];
+    let g_all = conductances(&stiff, &tech, Resistances::Typical, Some(1.0)).expect("g");
+    assert!(
+        find_dead_end_regions(&stiff, &g_all, &inlets).is_empty(),
+        "1e16 S dead-end region must not be contracted"
+    );
+    let want_r = batch_resistances(
+        &stiff,
+        &tech,
+        1.0,
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[4])],
+        &[],
+    )
+    .expect("uncontracted batch");
+    // Confirm the uncontracted system indeed returns a finite answer shifted
+    // well away from 1.0 Ω (so contracting {2, 3} would have flipped matching).
+    assert!(want_r[0].is_finite() && (want_r[0] - 1.0).abs() > 0.1);
+    let mut wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        inlets.clone(),
+        HashSet::new(),
+    );
+    wiring.insert_network(stiff.clone());
+    let got_r = wiring
+        .resistances_for_net("stiff", &nodes(&[0]), &[nodes(&[1]), nodes(&[4])], &[])
+        .expect("resistances_for_net");
+    assert_eq!(
+        got_r.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        want_r.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+    let (verdict, _) = same_wiring(
+        Some(&mut wiring),
+        &[("C0".into(), "C0".into()), ("C1".into(), "C1".into())],
+        &[
+            member("C0", &[("a", "stiff"), ("b", "x")]),
+            member("C1", &[("a", "stiff"), ("b", "y")]),
+        ],
+        &[("stiff".to_string(), vec!["a".to_string(), "b".to_string()])],
+        &HashMap::from([("stiff".to_string(), "stiff".to_string())]),
+        "plate",
+    )
+    .expect("verdict");
+    assert!(
+        !verdict.passed,
+        "uncontracted spread must be preserved, got {verdict:?}"
+    );
+
+    // Weakly grounded net (0 --(1e-15 S)-- 1 --(1 S)-- 2 --(1.3 S)-- 3):
+    // also rejected by the global min-conductance guard and preserved bit for bit.
+    let mut weak = poly_network(5, &[(0, 1, 1e-15), (0, 4, 1e-15), (1, 2, 1.0), (2, 3, 1.3)]);
+    weak.net = "weak".to_string();
+    weak.pins = vec![pin_at(0)];
+    weak.contacts = stiff.contacts.clone();
+    let g_weak = conductances(&weak, &tech, Resistances::Typical, Some(1.0)).expect("g_weak");
+    assert!(
+        find_dead_end_regions(&weak, &g_weak, &inlets).is_empty(),
+        "dead-end on 1e-15 S grounded net must not be contracted"
+    );
+
+    // Locally unit-scale dead-end {2, 3} attached to a globally ill-conditioned
+    // rest of the net (0 --(1 S)-- 4 --(1e16 S)-- 1 --(1.5 S)-- 2 --(1.3 S)-- 3):
+    // whole-network conditioning guard retains the uncontracted system so
+    // elimination order / rounding on the 1e16 S edge cannot flip verdicts or
+    // refusals.
+    let mut stiff_rest = poly_network(5, &[(0, 4, 1.0), (4, 1, 1e16), (1, 2, 1.5), (2, 3, 1.3)]);
+    stiff_rest.net = "stiff_rest".to_string();
+    stiff_rest.pins = vec![pin_at(0)];
+    stiff_rest.contacts = stiff.contacts.clone();
+    let g_rest = conductances(&stiff_rest, &tech, Resistances::Typical, Some(1.0)).expect("g_rest");
+    assert!(
+        find_dead_end_regions(&stiff_rest, &g_rest, &inlets).is_empty(),
+        "dead-end on globally ill-conditioned net must not be contracted"
+    );
+    let want_rest = batch_resistances(
+        &stiff_rest,
+        &tech,
+        1.0,
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[4])],
+        &[],
+    );
+    let mut rest_wiring = Wiring::new(
+        Cell::default(),
+        Rules::default(),
+        gf180(),
+        1.0,
+        inlets,
+        HashSet::new(),
+    );
+    rest_wiring.insert_network(stiff_rest);
+    let got_rest = rest_wiring.resistances_for_net(
+        "stiff_rest",
+        &nodes(&[0]),
+        &[nodes(&[1]), nodes(&[4])],
+        &[],
+    );
+    assert_eq!(format!("{got_rest:?}"), format!("{want_rest:?}"));
+}
+
+/// Batched single-RHS solves preserve the batch solver's exact sorted terminal
+/// numbering in `NotFinite` diagnostics, report the lowest failing logical
+/// column index across batches and partial units, and defer dense `Singular`
+/// failures until every sparse terminal column has been checked.
+#[test]
+fn batched_solve_preserves_overflow_column_index_and_sparse_error_precedence() {
+    let tech = gf180();
+    // Node 0 = ground;
+    // - 0--6 (0.1 S), 6--1 (1.5 S), 1--3 (1e16 S): G factors cleanly (row 1
+    //   rounds 1e16 + 1.5 -> 1e16 + 2.0), while V[1,1] ~ 10 V has half-ulp
+    //   8.9e-16 >> 1e-16, so V[3,3] == V[1,1] and unit {1, 3}'s 2x2 dense block
+    //   is exactly singular;
+    // - 0--2 (1e-310 S): solving column for node 2 overflows to +inf;
+    // - 0--4 (1e-310 S): solving column for node 4 also overflows to +inf;
+    // - node 5 is disconnected.
+    let net = poly_network(
+        7,
+        &[
+            (0, 6, 0.1),
+            (6, 1, 1.5),
+            (1, 3, 1e16),
+            (0, 2, 1e-310),
+            (0, 4, 1e-310),
+        ],
+    );
+    let g_all = conductances(&net, &tech, Resistances::Typical, Some(1.0)).expect("g");
+    let rep: Vec<usize> = (0..net.nodes).collect();
+    let grounded = nodes(&[0]);
+
+    let run_budgeted = |units: &[Nodes], budget: usize| -> Result<Vec<f64>, Failure> {
+        let prepared = match prepare_system(&net, &g_all, &rep, &grounded, units)? {
+            Prepared::Done(found) => return Ok(found),
+            Prepared::Solve(p) => p,
+        };
+        let factored = solve::factor(
+            net.nodes,
+            &prepared.a64,
+            &prepared.b64,
+            &prepared.piece_nodes,
+            &prepared.grounded,
+            &prepared.g,
+        )?
+        .expect("factored");
+        let mut found = prepared.found;
+        solve_units_with_budget(
+            &factored,
+            &prepared.row,
+            &prepared.node,
+            &prepared.units,
+            &mut found,
+            budget,
+        )?;
+        Ok(found)
+    };
+
+    // Case 1: Batch 0 is singular unit {1, 3} (32 B); Batch 1 is overflowing
+    // unit {2} (8 B). Sorted terminals are [1, 2, 3], so node 2 is column 1.
+    // `NotFinite` at column 1 must take precedence over Batch 0's `Singular`.
+    let units_1 = vec![nodes(&[1, 3]), nodes(&[2])];
+    let want_1 = batch_resistances(&net, &tech, 1.0, &grounded, &units_1, &[]);
+    let got_1 = run_budgeted(&units_1, 32);
+    assert_eq!(format!("{got_1:?}"), format!("{want_1:?}"));
+    assert!(matches!(
+        got_1,
+        Err(Failure::Refused(Refused::Solve(solve::Error::NotFinite(
+            ref msg
+        )))) if msg.starts_with("solution 1's value ")
+    ));
+
+    // Case 2: Multi-batch out-of-order `NotFinite`: Batch 0 has {4} (col 2,
+    // overflows) and Batch 1 has {2} (col 1, also overflows), with {1} at col 0.
+    // Must report col 1 (lowest failing column), matching batch solve.
+    let units_2 = vec![nodes(&[1, 4]), nodes(&[2])];
+    let want_2 = batch_resistances(&net, &tech, 1.0, &grounded, &units_2, &[]);
+    let got_2 = run_budgeted(&units_2, 32);
+    assert_eq!(format!("{got_2:?}"), format!("{want_2:?}"));
+    assert!(matches!(
+        got_2,
+        Err(Failure::Refused(Refused::Solve(solve::Error::NotFinite(
+            ref msg
+        )))) if msg.starts_with("solution 1's value ")
+    ));
+
+    // Case 3: Partial unit {2, 5} (node 5 disconnected, node 2 is col 1)
+    // paired with active unit {1} (col 0, finite): must still report col 1.
+    let units_3 = vec![nodes(&[2, 5]), nodes(&[1])];
+    let want_3 = batch_resistances(&net, &tech, 1.0, &grounded, &units_3, &[]);
+    let got_3 = run_budgeted(&units_3, 32);
+    assert_eq!(format!("{got_3:?}"), format!("{want_3:?}"));
+    assert!(matches!(
+        got_3,
+        Err(Failure::Refused(Refused::Solve(solve::Error::NotFinite(
+            ref msg
+        )))) if msg.starts_with("solution 1's value ")
+    ));
+
+    // Case 4: When all sparse columns are finite (only {1, 3} and {1}), the
+    // deferred dense `Singular` error is still returned across multiple batches.
+    let units_4 = vec![nodes(&[1, 3]), nodes(&[1])];
+    let want_4 = batch_resistances(&net, &tech, 1.0, &grounded, &units_4, &[]);
+    let got_4 = run_budgeted(&units_4, 32);
+    assert!(matches!(want_4, Err(Failure::Singular)));
+    assert!(matches!(got_4, Err(Failure::Singular)));
+}

@@ -81,6 +81,38 @@ impl From<solve::Error> for Failure {
     }
 }
 
+/// Maximum number of nets whose sparse factorization stays resident in
+/// [`Wiring`] at once.
+const MAX_CACHED_FACTORS: usize = 4;
+
+/// Maximum combined unknown-row count kept resident across multiple cached
+/// net factorizations; a single net larger than this still caches itself for
+/// repeated groups on that net while evicting every other net's factor first.
+const MAX_CACHED_FACTOR_NODES: usize = 250_000;
+
+/// Soft memory budget for dense `m × m` unit potential blocks held
+/// simultaneously during a solve pass in `solve_units` (16 MiB). Any single
+/// unique unit whose own block exceeds this runs in its own batch of one.
+const BLOCK_BUDGET_BYTES: usize = 16 * 1024 * 1024;
+
+/// Cache key for a net's factored conductance matrix: the grounded node set
+/// and any additional collapsed regions beyond the net's active dead-end
+/// single-entry regions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FactorKey {
+    grounded: Nodes,
+    extra_whole: Vec<i64>,
+}
+
+/// One cached sparse factorization of a net's grounded conductance matrix.
+struct CachedFactor {
+    key: FactorKey,
+    rep: Vec<usize>,
+    node: Nodes,
+    row: HashMap<usize, usize>,
+    factored: solve::Factored,
+}
+
 /// A cell's nets as the same wiring reads them (matching_wiring.py's
 /// `Wiring`): the flat cell, poly meshed, with where each device's current
 /// enters its poly; the PDK's rules and its technology; poly's typical
@@ -96,6 +128,17 @@ pub struct Wiring {
     inlets: Vec<Inlet>,
     held: HashSet<i64>,
     networks: HashMap<String, Network>,
+    dead_end_regions: HashMap<String, HashSet<i64>>,
+    /// Bounded LRU cache of sparse factorizations across nets (least-recently-
+    /// used at index 0, most-recently-used at the back).
+    factor_cache: Vec<(String, CachedFactor)>,
+    max_factor_nodes: usize,
+    #[cfg(test)]
+    factor_count: usize,
+    #[cfg(test)]
+    peak_cached_factors: usize,
+    #[cfg(test)]
+    peak_cached_factor_nodes: usize,
 }
 
 impl Wiring {
@@ -115,16 +158,56 @@ impl Wiring {
             inlets,
             held,
             networks: HashMap::new(),
+            dead_end_regions: HashMap::new(),
+            factor_cache: Vec::new(),
+            max_factor_nodes: MAX_CACHED_FACTOR_NODES,
+            #[cfg(test)]
+            factor_count: 0,
+            #[cfg(test)]
+            peak_cached_factors: 0,
+            #[cfg(test)]
+            peak_cached_factor_nodes: 0,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn factor_count(&self) -> usize {
+        self.factor_count
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_max_factor_nodes(&mut self, max_nodes: usize) {
+        self.max_factor_nodes = max_nodes;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cached_factor_nets(&self) -> Vec<&str> {
+        self.factor_cache
+            .iter()
+            .map(|(net, _)| net.as_str())
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn peak_cached_factors(&self) -> (usize, usize) {
+        (self.peak_cached_factors, self.peak_cached_factor_nodes)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_network(&mut self, network: Network) {
+        self.dead_end_regions.remove(&network.net);
+        self.factor_cache.retain(|(name, _)| name != &network.net);
+        self.networks.insert(network.net.clone(), network);
     }
 
     /// `net`'s resistor network, as the cell names it, built the first time
     /// it is asked for, as network.py's `networks` built it of that net
-    /// alone.
+    /// alone (without electromigration cross-sections, which wiring never
+    /// reads).
     pub fn network(&mut self, net: &str) -> Result<&Network, Failure> {
         if !self.networks.contains_key(net) {
             let wanted = HashSet::from([net.to_string()]);
-            let found = em_network::networks(
+            let found = em_network::networks_without_sections(
                 &self.cell,
                 &self.rules,
                 MESH_SIZE,
@@ -138,6 +221,151 @@ impl Wiring {
             self.networks.insert(net.to_string(), network);
         }
         Ok(&self.networks[net])
+    }
+
+    /// Computes each of `raw_units`' resistance to `raw_node` on `net`,
+    /// collapsing dead-end single-entry regions disjoint from `raw_node`
+    /// alongside `whole_regions` and reusing a bounded cross-net LRU cache of
+    /// sparse factorizations when `(net, raw_node, extra_whole)` matches.
+    fn resistances_for_net(
+        &mut self,
+        net: &str,
+        raw_node: &Nodes,
+        raw_units: &[Nodes],
+        whole_regions: &[i64],
+    ) -> Result<Vec<f64>, Failure> {
+        let mut g_all_opt: Option<Vec<f64>> = None;
+        if !self.dead_end_regions.contains_key(net) {
+            let network = &self.networks[net];
+            let g_all = conductances(network, &self.tech, Resistances::Typical, Some(self.poly))?;
+            validate_edge_nodes(network, g_all.len())?;
+            let dead_end = find_dead_end_regions(network, &g_all, &self.inlets);
+            self.dead_end_regions.insert(net.to_string(), dead_end);
+            g_all_opt = Some(g_all);
+        }
+
+        let network = &self.networks[net];
+        let region_contacts: HashMap<i64, &Vec<(i64, em_network::Amount)>> = (network.contacts)
+            .iter()
+            .map(|(region, contacts)| (*region, contacts))
+            .collect();
+        let dead_end_regions = &self.dead_end_regions[net];
+        let is_active_dead_end = |region: i64| -> bool {
+            dead_end_regions.contains(&region)
+                && region_contacts.get(&region).is_some_and(|contacts| {
+                    !contacts
+                        .iter()
+                        .any(|&(k, _)| raw_node.contains(&(k as usize)))
+                })
+        };
+        let merges_nodes = |region: i64| -> bool {
+            region_contacts.get(&region).is_some_and(|contacts| {
+                contacts
+                    .first()
+                    .is_some_and(|&(first, _)| contacts.iter().any(|&(k, _)| k != first))
+            })
+        };
+        let mut extra_whole: Vec<i64> = whole_regions
+            .iter()
+            .copied()
+            .filter(|&region| !is_active_dead_end(region) && merges_nodes(region))
+            .collect();
+        extra_whole.sort_unstable();
+        extra_whole.dedup();
+        let key = FactorKey {
+            grounded: raw_node.clone(),
+            extra_whole,
+        };
+
+        if let Some(pos) = self.factor_cache.iter().position(|(name, _)| name == net) {
+            if self.factor_cache[pos].1.key == key {
+                // Promote hit to MRU before solving.
+                let entry = self.factor_cache.remove(pos);
+                self.factor_cache.push(entry);
+                let cached = &self.factor_cache.last().expect("just pushed").1;
+                return solve_from_prepared(
+                    &cached.factored,
+                    &cached.rep,
+                    &cached.node,
+                    &cached.row,
+                    raw_units,
+                );
+            }
+            // Key changed on this net: release the stale factor before
+            // preparing and building its replacement.
+            self.factor_cache.remove(pos);
+        }
+
+        let g_all = match g_all_opt {
+            Some(g_all) => g_all,
+            None => conductances(network, &self.tech, Resistances::Typical, Some(self.poly))?,
+        };
+        let rep = joined_regions(
+            network.nodes,
+            &region_contacts,
+            dead_end_regions,
+            raw_node,
+            &key.extra_whole,
+        );
+        let prepared = match prepare_system(network, &g_all, &rep, raw_node, raw_units)? {
+            Prepared::Done(found) => return Ok(found),
+            Prepared::Solve(prepared) => prepared,
+        };
+        // Evict LRU factors from other nets BEFORE calling `solve::factor` so
+        // peak memory stays bounded across nets and stale/distant factors are
+        // never co-resident with a new large factorization.
+        let new_nodes = prepared.row.len();
+        let mut cached_nodes: usize = self
+            .factor_cache
+            .iter()
+            .map(|(_, entry)| entry.factored.n())
+            .sum();
+        while !self.factor_cache.is_empty()
+            && (self.factor_cache.len() >= MAX_CACHED_FACTORS
+                || cached_nodes.saturating_add(new_nodes) > self.max_factor_nodes)
+        {
+            let (_, evicted) = self.factor_cache.remove(0);
+            cached_nodes = cached_nodes.saturating_sub(evicted.factored.n());
+        }
+        #[cfg(test)]
+        {
+            self.factor_count += 1;
+            // Record pre-factor peak including the incoming factorization's size.
+            let after_count = self.factor_cache.len() + 1;
+            let after_nodes = cached_nodes.saturating_add(new_nodes);
+            self.peak_cached_factors = self.peak_cached_factors.max(after_count);
+            self.peak_cached_factor_nodes = self.peak_cached_factor_nodes.max(after_nodes);
+        }
+        let Some(factored) = solve::factor(
+            network.nodes,
+            &prepared.a64,
+            &prepared.b64,
+            &prepared.piece_nodes,
+            &prepared.grounded,
+            &prepared.g,
+        )?
+        else {
+            return Ok(prepared.found);
+        };
+        let mut found = prepared.found;
+        solve_units(
+            &factored,
+            &prepared.row,
+            &prepared.node,
+            &prepared.units,
+            &mut found,
+        )?;
+        self.factor_cache.push((
+            net.to_string(),
+            CachedFactor {
+                key,
+                rep,
+                node: prepared.node,
+                row: prepared.row,
+                factored,
+            },
+        ));
+        Ok(found)
     }
 }
 
@@ -245,7 +473,10 @@ fn pieces(nodes: usize, a: &[usize], b: &[usize]) -> Vec<usize> {
 /// as LAPACK's LU pivots. Refuses a block whose LU meets a pivot of exactly
 /// zero, as NumPy's LinAlgError.
 pub fn joined_conductance(mut block: Vec<f64>, m: usize) -> Result<f64, Failure> {
-    let mut x = vec![1.0; m];
+    let mut x = Vec::new();
+    x.try_reserve_exact(m)
+        .map_err(|_| solve::Error::OutOfMemory)?;
+    x.resize(m, 1.0);
     for column in 0..m {
         let mut pivot = column;
         for row in column + 1..m {
@@ -283,6 +514,633 @@ pub fn joined_conductance(mut block: Vec<f64>, m: usize) -> Result<f64, Failure>
     Ok(x.iter().sum())
 }
 
+fn validate_edge_nodes(network: &Network, g_len: usize) -> Result<(), Failure> {
+    let n = network.nodes;
+    let check = |k: i64| -> Result<(), Failure> {
+        usize::try_from(k)
+            .ok()
+            .filter(|&u| u < n)
+            .map(|_| ())
+            .ok_or_else(|| solve::Error::Shape(format!("node {k} of {n}")).into())
+    };
+    for (&from, &to) in network.a.iter().zip(&network.b).take(g_len) {
+        check(from)?;
+        check(to)?;
+    }
+    Ok(())
+}
+
+/// Maximum allowed scale ratio (`max_net_diag / min_net_pos_g` across the net
+/// and `|S| * max_{u ∈ S} abs_diag[u] / min_conductance` per region `S`) for
+/// collapsing a dead-end single-entry region `S`. With IEEE-754 unit roundoff
+/// `u = 2^-53 ≈ 1.11e-16`, keeping both ratios at or below `1e7` bounds the
+/// floating-point perturbation from eliminating `S` to `O(1e-9)` relative to
+/// the net's smallest positive conductance and the region's boundary (well
+/// inside `NOISE = 1e-7`), retaining the uncontracted system whenever an
+/// extreme conductance ratio anywhere in the net could shift a finite answer
+/// or mask a failure.
+const MAX_DEAD_END_CONDITION: f64 = 1e7;
+
+/// Regions in `network.contacts` whose nodes can be collapsed unconditionally
+/// whenever none of their nodes is grounded:
+/// - every non-self-loop edge in the network has strictly positive finite
+///   conductance, every node's incident conductance sum is finite, and the
+///   whole-network ratio `max_u abs_diag[u] / min_net_pos_g` stays within
+///   [`MAX_DEAD_END_CONDITION`] (so contraction never touches a malformed or
+///   globally ill-conditioned net);
+/// - at least two distinct nodes in `0..network.nodes`;
+/// - disjoint from every other region in `network.contacts`;
+/// - entered by at most one inlet in `inlets`;
+/// - all edges between the region `S` and `V \ S` attach to a single
+///   boundary vertex `v ∈ S`;
+/// - `|S| * max_{u ∈ S} abs_diag[u]` stays within [`MAX_DEAD_END_CONDITION`]
+///   times the boundary conductance, the smallest edge incident to `S`, and
+///   the smallest positive finite edge conductance in the network;
+/// - every vertex of `S` belongs to one connected component under internal
+///   edges.
+fn find_dead_end_regions(network: &Network, g_all: &[f64], inlets: &[Inlet]) -> HashSet<i64> {
+    let n = network.nodes;
+    if n == 0 || network.contacts.is_empty() {
+        return HashSet::new();
+    }
+    let mut inlet_count: HashMap<i64, usize> = HashMap::new();
+    for inlet in inlets {
+        *inlet_count.entry(inlet.region).or_default() += 1;
+    }
+    let mut by_key: HashMap<i64, &Vec<(i64, em_network::Amount)>> = HashMap::new();
+    for (region, contacts) in &network.contacts {
+        by_key.insert(*region, contacts);
+    }
+    let mut sorted_keys: Vec<i64> = by_key.keys().copied().collect();
+    sorted_keys.sort_unstable();
+    let mut regions: Vec<(i64, Vec<usize>)> = Vec::with_capacity(sorted_keys.len());
+    // `owner[u]`: -1 = none, >= 0 = unique region index, -2 = shared by 2+ regions.
+    let mut owner: Vec<i32> = vec![-1; n];
+    let mut eligible: Vec<bool> = Vec::with_capacity(sorted_keys.len());
+    for key in sorted_keys {
+        let contacts = by_key[&key];
+        let idx = regions.len();
+        let mut nodes: Vec<usize> = Vec::with_capacity(contacts.len());
+        let mut ok = inlet_count.get(&key).copied().unwrap_or(0) <= 1;
+        for &(k, _) in contacts {
+            if let Some(u) = usize::try_from(k).ok().filter(|&u| u < n) {
+                nodes.push(u);
+            } else {
+                ok = false;
+            }
+        }
+        nodes.sort_unstable();
+        nodes.dedup();
+        if nodes.len() < 2 {
+            ok = false;
+        }
+        let idx_i32 = i32::try_from(idx).unwrap_or(-2);
+        if idx_i32 < 0 {
+            ok = false;
+        }
+        for &u in &nodes {
+            if owner[u] == -1 {
+                owner[u] = idx_i32;
+            } else {
+                owner[u] = -2;
+            }
+        }
+        regions.push((key, nodes));
+        eligible.push(ok);
+    }
+    for (idx, (_, nodes)) in regions.iter().enumerate() {
+        if eligible[idx] && nodes.iter().any(|&u| owner[u] != idx as i32) {
+            eligible[idx] = false;
+        }
+    }
+    let mut abs_diag: Vec<f64> = vec![0.0; n];
+    let mut boundary: Vec<Option<usize>> = vec![None; regions.len()];
+    let mut boundary_g: Vec<f64> = vec![0.0; regions.len()];
+    let mut min_edge: Vec<f64> = vec![f64::INFINITY; regions.len()];
+    let mut min_net_pos_g = f64::INFINITY;
+    let mut has_bad_edge = false;
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut k: usize) -> usize {
+        while parent[k] != k {
+            parent[k] = parent[parent[k]];
+            k = parent[k];
+        }
+        k
+    }
+    for ((&from, &to), &g) in network.a.iter().zip(&network.b).zip(g_all) {
+        let (Ok(x), Ok(y)) = (usize::try_from(from), usize::try_from(to)) else {
+            continue;
+        };
+        if x >= n || y >= n || x == y {
+            continue;
+        }
+        if !g.is_finite() || g <= 0.0 {
+            has_bad_edge = true;
+            continue;
+        }
+        min_net_pos_g = min_net_pos_g.min(g);
+        abs_diag[x] += g;
+        abs_diag[y] += g;
+        let (ox, oy) = (owner[x], owner[y]);
+        if ox >= 0 && ox == oy {
+            let idx = ox as usize;
+            if eligible[idx] {
+                min_edge[idx] = min_edge[idx].min(g);
+                let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
+                if rx != ry {
+                    parent[rx] = ry;
+                }
+            }
+        } else {
+            if ox >= 0 {
+                let idx = ox as usize;
+                if eligible[idx] {
+                    match boundary[idx] {
+                        None => boundary[idx] = Some(x),
+                        Some(v) if v != x => eligible[idx] = false,
+                        _ => {}
+                    }
+                    boundary_g[idx] += g;
+                    min_edge[idx] = min_edge[idx].min(g);
+                }
+            }
+            if oy >= 0 {
+                let idx = oy as usize;
+                if eligible[idx] {
+                    match boundary[idx] {
+                        None => boundary[idx] = Some(y),
+                        Some(v) if v != y => eligible[idx] = false,
+                        _ => {}
+                    }
+                    boundary_g[idx] += g;
+                    min_edge[idx] = min_edge[idx].min(g);
+                }
+            }
+        }
+    }
+    if has_bad_edge || !min_net_pos_g.is_finite() || min_net_pos_g <= 0.0 {
+        return HashSet::new();
+    }
+    let max_net_diag = abs_diag.iter().copied().fold(0.0f64, f64::max);
+    if !max_net_diag.is_finite() || max_net_diag > MAX_DEAD_END_CONDITION * min_net_pos_g {
+        return HashSet::new();
+    }
+    let mut dead_end = HashSet::new();
+    for (idx, (key, nodes)) in regions.iter().enumerate() {
+        if !eligible[idx] || boundary[idx].is_none() {
+            continue;
+        }
+        let max_diag = nodes.iter().fold(0.0f64, |m, &u| m.max(abs_diag[u]));
+        let scale = (nodes.len() as f64) * max_diag;
+        let b_g = boundary_g[idx];
+        let min_g = min_edge[idx];
+        if !scale.is_finite()
+            || !b_g.is_finite()
+            || b_g <= 0.0
+            || !min_g.is_finite()
+            || min_g <= 0.0
+            || scale > MAX_DEAD_END_CONDITION * b_g
+            || scale > MAX_DEAD_END_CONDITION * min_g
+            || scale > MAX_DEAD_END_CONDITION * min_net_pos_g
+        {
+            continue;
+        }
+        let root = find(&mut parent, nodes[0]);
+        if nodes[1..].iter().all(|&u| find(&mut parent, u) == root) {
+            dead_end.insert(*key);
+        }
+    }
+    dead_end
+}
+
+fn joined_regions(
+    nodes: usize,
+    region_contacts: &HashMap<i64, &Vec<(i64, em_network::Amount)>>,
+    dead_end_regions: &HashSet<i64>,
+    raw_node: &Nodes,
+    extra_whole: &[i64],
+) -> Vec<usize> {
+    let mut parent: Vec<usize> = (0..nodes).collect();
+    fn find(parent: &mut [usize], mut k: usize) -> usize {
+        while parent[k] != k {
+            parent[k] = parent[parent[k]];
+            k = parent[k];
+        }
+        k
+    }
+    let mut collapse = |contacts: &[(i64, em_network::Amount)]| {
+        let Some(first) = contacts.iter().map(|&(k, _)| k as usize).min() else {
+            return;
+        };
+        for &(k, _) in contacts {
+            let root = find(&mut parent, k as usize);
+            parent[root] = find(&mut parent, first);
+        }
+    };
+    let mut dead_end_sorted: Vec<i64> = dead_end_regions.iter().copied().collect();
+    dead_end_sorted.sort_unstable();
+    for region in dead_end_sorted {
+        if let Some(contacts) = region_contacts.get(&region)
+            && !contacts
+                .iter()
+                .any(|&(k, _)| raw_node.contains(&(k as usize)))
+        {
+            collapse(contacts);
+        }
+    }
+    for &region in extra_whole {
+        if let Some(contacts) = region_contacts.get(&region) {
+            collapse(contacts);
+        }
+    }
+    (0..nodes).map(|k| find(&mut parent, k)).collect()
+}
+
+struct PreparedSystem {
+    a64: Vec<i64>,
+    b64: Vec<i64>,
+    g: Vec<f64>,
+    piece_nodes: Vec<usize>,
+    grounded: Vec<usize>,
+    node: Nodes,
+    units: Vec<Nodes>,
+    row: HashMap<usize, usize>,
+    found: Vec<f64>,
+}
+
+enum Prepared {
+    Done(Vec<f64>),
+    Solve(Box<PreparedSystem>),
+}
+
+fn prepare_system(
+    network: &Network,
+    g_all: &[f64],
+    rep: &[usize],
+    raw_node: &Nodes,
+    raw_units: &[Nodes],
+) -> Result<Prepared, Failure> {
+    let n = network.nodes;
+    let at = |k: i64| -> Result<usize, Failure> {
+        usize::try_from(k)
+            .ok()
+            .filter(|&k| k < n)
+            .map(|k| rep[k])
+            .ok_or_else(|| solve::Error::Shape(format!("node {k} of {n}")).into())
+    };
+    let (mut a, mut b, mut g) = (Vec::new(), Vec::new(), Vec::new());
+    for ((&from, &to), &conductance) in network.a.iter().zip(&network.b).zip(g_all) {
+        let (x, y) = (at(from)?, at(to)?);
+        if x != y {
+            a.push(x);
+            b.push(y);
+            g.push(conductance);
+        }
+    }
+    let node: Nodes = raw_node.iter().map(|&k| rep[k]).collect();
+    let units: Vec<Nodes> = (raw_units.iter())
+        .map(|unit| unit.iter().map(|&k| rep[k]).collect())
+        .collect();
+    let piece = pieces(n, &a, &b);
+    let reached: HashSet<usize> = node.iter().map(|&k| piece[k]).collect();
+    let reps: BTreeSet<usize> = rep.iter().copied().collect();
+    let kept: Vec<usize> = (reps.into_iter())
+        .filter(|k| !node.contains(k) && reached.contains(&piece[*k]))
+        .collect();
+    let row: HashMap<usize, usize> = kept.iter().enumerate().map(|(i, &k)| (k, i)).collect();
+    let touches = |unit: &Nodes| unit.iter().any(|k| node.contains(k));
+    let has_terminal = units
+        .iter()
+        .filter(|unit| !touches(unit))
+        .flat_map(|unit| unit.iter())
+        .any(|k| row.contains_key(k));
+    let found: Vec<f64> = (units.iter())
+        .map(|unit| if touches(unit) { 0.0 } else { f64::INFINITY })
+        .collect();
+    if !has_terminal {
+        return Ok(Prepared::Done(found));
+    }
+    // The node held at 0 V, and the pieces of the net that reach it.
+    let piece_nodes: Vec<usize> = kept.iter().chain(&node).copied().collect();
+    let grounded: Vec<usize> = node.iter().copied().collect();
+    let a64: Vec<i64> = a.iter().map(|&k| k as i64).collect();
+    let b64: Vec<i64> = b.iter().map(|&k| k as i64).collect();
+    Ok(Prepared::Solve(Box::new(PreparedSystem {
+        a64,
+        b64,
+        g,
+        piece_nodes,
+        grounded,
+        node,
+        units,
+        row,
+        found,
+    })))
+}
+
+struct UniqueUnit<'u> {
+    unit: &'u Nodes,
+    unit_indices: Vec<usize>,
+    entries: usize,
+    bytes: usize,
+}
+
+struct ActiveUnit {
+    rows: Vec<usize>,
+    block: Vec<f64>,
+}
+
+/// Solves one right-hand side column at a time for each unique terminal node,
+/// deduplicating identical unit contact sets, bounding simultaneous dense
+/// `m × m` unit blocks to [`BLOCK_BUDGET_BYTES`] (with fallible allocations),
+/// and joining each unit's nodes via [`joined_conductance`].
+fn solve_units(
+    factored: &solve::Factored,
+    row: &HashMap<usize, usize>,
+    node: &Nodes,
+    units: &[Nodes],
+    found: &mut [f64],
+) -> Result<(), Failure> {
+    solve_units_with_budget(factored, row, node, units, found, BLOCK_BUDGET_BYTES).map(|_| ())
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+struct SolveUnitsStats {
+    unique_units: usize,
+    batches: usize,
+    peak_block_bytes: usize,
+}
+
+fn solve_units_with_budget(
+    factored: &solve::Factored,
+    row: &HashMap<usize, usize>,
+    node: &Nodes,
+    units: &[Nodes],
+    found: &mut [f64],
+    block_budget_bytes: usize,
+) -> Result<SolveUnitsStats, Failure> {
+    let touches = |unit: &Nodes| unit.iter().any(|k| node.contains(k));
+    let mut unique_units: Vec<UniqueUnit<'_>> = Vec::new();
+    let mut unique_map: HashMap<&Nodes, usize> = HashMap::new();
+    // Sorted set of every reached terminal node across all non-touching units
+    // (including partial units), preserving the batch solver's exact column
+    // numbering, overflow diagnostic index, and sparse-before-dense error
+    // precedence.
+    let mut terminal_set: BTreeSet<usize> = BTreeSet::new();
+    for (i, unit) in units.iter().enumerate() {
+        if touches(unit) {
+            continue;
+        }
+        for &k in unit {
+            if row.contains_key(&k) {
+                terminal_set.insert(k);
+            }
+        }
+        if !unit.iter().all(|k| row.contains_key(k)) {
+            continue;
+        }
+        if let Some(&u_idx) = unique_map.get(unit) {
+            unique_units[u_idx].unit_indices.push(i);
+            continue;
+        }
+        let m = unit.len();
+        let entries = m.checked_mul(m).ok_or(solve::Error::OutOfMemory)?;
+        let bytes = entries
+            .checked_mul(std::mem::size_of::<f64>())
+            .ok_or(solve::Error::OutOfMemory)?;
+        let u_idx = unique_units.len();
+        unique_map.insert(unit, u_idx);
+        unique_units.push(UniqueUnit {
+            unit,
+            unit_indices: vec![i],
+            entries,
+            bytes,
+        });
+    }
+    if unique_units.is_empty() && terminal_set.is_empty() {
+        return Ok(SolveUnitsStats {
+            unique_units: 0,
+            batches: 0,
+            peak_block_bytes: 0,
+        });
+    }
+    let terminal: Vec<usize> = terminal_set.into_iter().collect();
+    let col_index: HashMap<usize, usize> =
+        terminal.iter().enumerate().map(|(j, &c)| (c, j)).collect();
+    let mut batch_ranges: Vec<(usize, usize, usize)> = Vec::new();
+    let mut pos = 0usize;
+    while pos < unique_units.len() {
+        let mut end = pos + 1;
+        let mut batch_bytes = unique_units[pos].bytes;
+        while end < unique_units.len()
+            && let Some(next) = batch_bytes.checked_add(unique_units[end].bytes)
+            && next <= block_budget_bytes
+        {
+            batch_bytes = next;
+            end += 1;
+        }
+        batch_ranges.push((pos, end, batch_bytes));
+        pos = end;
+    }
+    let rows = factored.n();
+    let mut rhs = Vec::new();
+    rhs.try_reserve_exact(rows)
+        .map_err(|_| solve::Error::OutOfMemory)?;
+    rhs.resize(rows, 0.0);
+    let mut workspace = factored.workspace(1)?;
+
+    // Fast path (<= 1 batch): solve every terminal column once in exact sorted
+    // order, scattering into the single batch's blocks before any dense solve.
+    if batch_ranges.len() <= 1 {
+        let mut batch_active: Vec<ActiveUnit> = Vec::new();
+        let mut by_col: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+        let mut peak_block_bytes = 0usize;
+        if let Some(&(start, end, batch_bytes)) = batch_ranges.first() {
+            peak_block_bytes = batch_bytes;
+            let slice = &unique_units[start..end];
+            batch_active
+                .try_reserve_exact(slice.len())
+                .map_err(|_| solve::Error::OutOfMemory)?;
+            for (local_idx, u) in slice.iter().enumerate() {
+                let mut unit_rows = Vec::new();
+                unit_rows
+                    .try_reserve_exact(u.unit.len())
+                    .map_err(|_| solve::Error::OutOfMemory)?;
+                for (col_pos, &k) in u.unit.iter().enumerate() {
+                    unit_rows.push(row[&k]);
+                    by_col.entry(k).or_default().push((local_idx, col_pos));
+                }
+                let mut block = Vec::new();
+                block
+                    .try_reserve_exact(u.entries)
+                    .map_err(|_| solve::Error::OutOfMemory)?;
+                block.resize(u.entries, 0.0);
+                batch_active.push(ActiveUnit {
+                    rows: unit_rows,
+                    block,
+                });
+            }
+        }
+        for (j, &c) in terminal.iter().enumerate() {
+            rhs.fill(0.0);
+            rhs[row[&c]] = 1.0;
+            factored.solve_column_with(&mut rhs, j, &mut workspace)?;
+            if let Some(targets) = by_col.get(&c) {
+                for &(local_idx, col_pos) in targets {
+                    let active = &mut batch_active[local_idx];
+                    let m = active.rows.len();
+                    for (row_pos, &r_row) in active.rows.iter().enumerate() {
+                        active.block[row_pos * m + col_pos] = rhs[r_row];
+                    }
+                }
+            }
+        }
+        drop(by_col);
+        for (active, u) in batch_active.into_iter().zip(&unique_units) {
+            let m = active.rows.len();
+            // The unit's nodes joined: its conductance to the node is the sum
+            // of the inverse of their potentials' block.
+            let r = 1.0 / joined_conductance(active.block, m)?;
+            for &unit_index in &u.unit_indices {
+                found[unit_index] = r;
+            }
+        }
+        return Ok(SolveUnitsStats {
+            unique_units: unique_units.len(),
+            batches: batch_ranges.len(),
+            peak_block_bytes,
+        });
+    }
+
+    // Multi-batch path: bound resident dense blocks to `block_budget_bytes`
+    // while preserving exact lowest-index sparse overflow reporting and
+    // deferring dense `Singular` errors until every sparse column is checked.
+    let mut checked_cols = Vec::new();
+    checked_cols
+        .try_reserve_exact(terminal.len())
+        .map_err(|_| solve::Error::OutOfMemory)?;
+    checked_cols.resize(terminal.len(), false);
+    let mut deferred_singular = false;
+    let mut batches = 0usize;
+    let mut peak_block_bytes = 0usize;
+    for &(start, end, batch_bytes) in &batch_ranges {
+        batches += 1;
+        peak_block_bytes = peak_block_bytes.max(batch_bytes);
+        let slice = &unique_units[start..end];
+        let mut batch_active: Vec<ActiveUnit> = Vec::new();
+        batch_active
+            .try_reserve_exact(slice.len())
+            .map_err(|_| solve::Error::OutOfMemory)?;
+        let mut batch_cols: BTreeSet<usize> = BTreeSet::new();
+        let mut by_col: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+        for (local_idx, u) in slice.iter().enumerate() {
+            let mut unit_rows = Vec::new();
+            unit_rows
+                .try_reserve_exact(u.unit.len())
+                .map_err(|_| solve::Error::OutOfMemory)?;
+            for (col_pos, &k) in u.unit.iter().enumerate() {
+                unit_rows.push(row[&k]);
+                batch_cols.insert(k);
+                by_col.entry(k).or_default().push((local_idx, col_pos));
+            }
+            let mut block = Vec::new();
+            block
+                .try_reserve_exact(u.entries)
+                .map_err(|_| solve::Error::OutOfMemory)?;
+            block.resize(u.entries, 0.0);
+            batch_active.push(ActiveUnit {
+                rows: unit_rows,
+                block,
+            });
+        }
+        for &c in &batch_cols {
+            let j = col_index[&c];
+            rhs.fill(0.0);
+            rhs[row[&c]] = 1.0;
+            if let Err(err) = factored.solve_column_with(&mut rhs, j, &mut workspace) {
+                // Verify all earlier unchecked columns first so the lowest
+                // failing logical column index is always reported.
+                for (k, &prev_c) in terminal[..j].iter().enumerate() {
+                    if !checked_cols[k] {
+                        rhs.fill(0.0);
+                        rhs[row[&prev_c]] = 1.0;
+                        factored.solve_column_with(&mut rhs, k, &mut workspace)?;
+                        checked_cols[k] = true;
+                    }
+                }
+                return Err(err.into());
+            }
+            checked_cols[j] = true;
+            for &(local_idx, col_pos) in &by_col[&c] {
+                let active = &mut batch_active[local_idx];
+                let m = active.rows.len();
+                for (row_pos, &r_row) in active.rows.iter().enumerate() {
+                    active.block[row_pos * m + col_pos] = rhs[r_row];
+                }
+            }
+        }
+        drop(by_col);
+        drop(batch_cols);
+        for (active, u) in batch_active.into_iter().zip(slice) {
+            let m = active.rows.len();
+            // The unit's nodes joined: its conductance to the node is the sum
+            // of the inverse of their potentials' block.
+            match joined_conductance(active.block, m) {
+                Ok(g) => {
+                    let r = 1.0 / g;
+                    for &unit_index in &u.unit_indices {
+                        found[unit_index] = r;
+                    }
+                }
+                Err(Failure::Singular) => {
+                    // Defer dense singularity until all sparse columns have
+                    // been verified for `NotFinite`.
+                    deferred_singular = true;
+                    break;
+                }
+                Err(other) => return Err(other),
+            }
+        }
+        if deferred_singular {
+            break;
+        }
+    }
+    for (j, &c) in terminal.iter().enumerate() {
+        if !checked_cols[j] {
+            rhs.fill(0.0);
+            rhs[row[&c]] = 1.0;
+            factored.solve_column_with(&mut rhs, j, &mut workspace)?;
+            checked_cols[j] = true;
+        }
+    }
+    if deferred_singular {
+        return Err(Failure::Singular);
+    }
+    Ok(SolveUnitsStats {
+        unique_units: unique_units.len(),
+        batches,
+        peak_block_bytes,
+    })
+}
+
+fn solve_from_prepared(
+    factored: &solve::Factored,
+    rep: &[usize],
+    node: &Nodes,
+    row: &HashMap<usize, usize>,
+    raw_units: &[Nodes],
+) -> Result<Vec<f64>, Failure> {
+    let units: Vec<Nodes> = (raw_units.iter())
+        .map(|unit| unit.iter().map(|&k| rep[k]).collect())
+        .collect();
+    let touches = |unit: &Nodes| unit.iter().any(|k| node.contains(k));
+    let mut found: Vec<f64> = (units.iter())
+        .map(|unit| if touches(unit) { 0.0 } else { f64::INFINITY })
+        .collect();
+    solve_units(factored, row, node, &units, &mut found)?;
+    Ok(found)
+}
+
 /// Each of `units`' resistance to `node` in `network` (matching_wiring.py's
 /// `_resistances`), each a set of the network's nodes, as `node` is, in
 /// ohms at the typical resistances, poly's at `poly` per square, each
@@ -297,77 +1155,31 @@ pub fn resistances(
     units: &[Nodes],
     whole: &[Nodes],
 ) -> Result<Vec<f64>, Failure> {
-    let n = network.nodes;
-    let rep = joined(n, whole);
+    let rep = joined(network.nodes, whole);
     let g_all = conductances(network, tech, Resistances::Typical, Some(poly))?;
-    let at = |k: i64| -> Result<usize, Failure> {
-        usize::try_from(k)
-            .ok()
-            .filter(|&k| k < n)
-            .map(|k| rep[k])
-            .ok_or_else(|| solve::Error::Shape(format!("node {k} of {n}")).into())
+    let prepared = match prepare_system(network, &g_all, &rep, node, units)? {
+        Prepared::Done(found) => return Ok(found),
+        Prepared::Solve(prepared) => prepared,
     };
-    let (mut a, mut b, mut g) = (Vec::new(), Vec::new(), Vec::new());
-    for ((&from, &to), &conductance) in network.a.iter().zip(&network.b).zip(&g_all) {
-        let (x, y) = (at(from)?, at(to)?);
-        if x != y {
-            a.push(x);
-            b.push(y);
-            g.push(conductance);
-        }
-    }
-    let node: Nodes = node.iter().map(|&k| rep[k]).collect();
-    let units: Vec<Nodes> = (units.iter())
-        .map(|unit| unit.iter().map(|&k| rep[k]).collect())
-        .collect();
-    let piece = pieces(n, &a, &b);
-    let reached: HashSet<usize> = node.iter().map(|&k| piece[k]).collect();
-    let reps: BTreeSet<usize> = rep.iter().copied().collect();
-    let kept: Vec<usize> = (reps.into_iter())
-        .filter(|k| !node.contains(k) && reached.contains(&piece[*k]))
-        .collect();
-    let row: HashMap<usize, usize> = kept.iter().enumerate().map(|(i, &k)| (k, i)).collect();
-    let touches = |unit: &Nodes| unit.iter().any(|k| node.contains(k));
-    let terminal: BTreeSet<usize> = (units.iter())
-        .filter(|unit| !touches(unit))
-        .flat_map(|unit| unit.iter().copied().filter(|k| row.contains_key(k)))
-        .collect();
-    let mut found: Vec<f64> = (units.iter())
-        .map(|unit| if touches(unit) { 0.0 } else { f64::INFINITY })
-        .collect();
-    if terminal.is_empty() {
-        return Ok(found);
-    }
-    // The node held at 0 V, and the pieces of the net that reach it.
-    let piece_nodes: Vec<usize> = kept.iter().chain(&node).copied().collect();
-    let grounded: Vec<usize> = node.iter().copied().collect();
-    let a64: Vec<i64> = a.iter().map(|&k| k as i64).collect();
-    let b64: Vec<i64> = b.iter().map(|&k| k as i64).collect();
-    let Some(factored) = solve::factor(n, &a64, &b64, &piece_nodes, &grounded, &g)? else {
-        return Ok(found);
+    let Some(factored) = solve::factor(
+        network.nodes,
+        &prepared.a64,
+        &prepared.b64,
+        &prepared.piece_nodes,
+        &prepared.grounded,
+        &prepared.g,
+    )?
+    else {
+        return Ok(prepared.found);
     };
-    let column: HashMap<usize, usize> = terminal.iter().enumerate().map(|(j, &k)| (k, j)).collect();
-    let rows = kept.len();
-    let mut potentials = vec![0.0; rows * terminal.len()];
-    for (&k, &j) in &column {
-        potentials[j * rows + row[&k]] = 1.0;
-    }
-    factored.solve(&mut potentials, terminal.len())?;
-    for (i, unit) in units.iter().enumerate() {
-        if touches(unit) || !unit.iter().all(|k| row.contains_key(k)) {
-            continue;
-        }
-        // The unit's nodes joined: its conductance to the node is the sum
-        // of the inverse of their potentials' block.
-        let m = unit.len();
-        let mut block = Vec::with_capacity(m * m);
-        for r in unit {
-            for c in unit {
-                block.push(potentials[column[c] * rows + row[r]]);
-            }
-        }
-        found[i] = 1.0 / joined_conductance(block, m)?;
-    }
+    let mut found = prepared.found;
+    solve_units(
+        &factored,
+        &prepared.row,
+        &prepared.node,
+        &prepared.units,
+        &mut found,
+    )?;
     Ok(found)
 }
 
@@ -586,19 +1398,39 @@ pub fn same_wiring(
             });
             entering[at].1.push((who, inlet.entry));
         }
-        let places = places(network);
+        let pins: Nodes = (network.pins.iter())
+            .flat_map(|exits| exits[0].nodes.iter().map(|&k| k as usize))
+            .collect();
+        let has_pins = !pins.is_empty();
+        let mut cut_places: Option<HashMap<i64, (f64, f64)>> = None;
         let mut units: HashMap<&str, Vec<Nodes>> = HashMap::new();
         let mut others: Nodes = Nodes::new();
-        let mut whole: Vec<Nodes> = Vec::new();
+        let mut whole_regions: Vec<i64> = Vec::new();
         let as_nodes = |set: &BTreeSet<i64>| -> Nodes { set.iter().map(|&k| k as usize).collect() };
         for (region, found_entries) in &entering {
-            let contacts: Vec<i64> = region_contacts[region].iter().map(|(k, _)| *k).collect();
-            let rects: Vec<Rect> = found_entries.iter().map(|(_, e)| *e).collect();
-            let found_shares = shares(&contacts, &rects, &places);
-            for ((member, _), share) in found_entries.iter().zip(&found_shares) {
-                match member {
-                    None => others.extend(as_nodes(share)),
-                    Some(m) => units.entry(m).or_default().push(as_nodes(share)),
+            let has_member = found_entries.iter().any(|(m, _)| m.is_some());
+            if has_member || !has_pins {
+                if found_entries.len() == 1 {
+                    let share: Nodes = region_contacts[region]
+                        .iter()
+                        .map(|&(k, _)| k as usize)
+                        .collect();
+                    match found_entries[0].0 {
+                        None => others.extend(share),
+                        Some(m) => units.entry(m).or_default().push(share),
+                    }
+                } else {
+                    let places = cut_places.get_or_insert_with(|| places(network));
+                    let contacts: Vec<i64> =
+                        region_contacts[region].iter().map(|(k, _)| *k).collect();
+                    let rects: Vec<Rect> = found_entries.iter().map(|(_, e)| *e).collect();
+                    let found_shares = shares(&contacts, &rects, places);
+                    for ((member, _), share) in found_entries.iter().zip(&found_shares) {
+                        match member {
+                            None => others.extend(as_nodes(share)),
+                            Some(m) => units.entry(m).or_default().push(as_nodes(share)),
+                        }
+                    }
                 }
             }
             // A region that one unit alone enters, and a head that its
@@ -606,33 +1438,23 @@ pub fn same_wiring(
             if wiring.held.contains(region)
                 || (found_entries.len() == 1 && found_entries[0].0.is_some())
             {
-                whole.push(contacts.iter().map(|&k| k as usize).collect());
+                whole_regions.push(*region);
             }
         }
-        let pins: Nodes = (network.pins.iter())
-            .flat_map(|exits| exits[0].nodes.iter().map(|&k| k as usize))
-            .collect();
-        let node = if pins.is_empty() {
-            others
-        } else {
-            pins.clone()
-        };
+        let node = if has_pins { pins } else { others };
         if node.is_empty() {
             alone.push(net.to_string());
             continue;
         }
-        let place = if pins.is_empty() {
-            "other terminals"
-        } else {
-            "pin"
-        };
+        let place = if has_pins { "pin" } else { "other terminals" };
         let none: Vec<Nodes> = Vec::new();
         let units_of = |m: &str| units.get(m).unwrap_or(&none);
         let every: Vec<Nodes> = (members.iter())
             .flat_map(|(m, _)| units_of(m).iter().cloned())
             .collect();
-        let mut resistances =
-            resistances(network, &wiring.tech, wiring.poly, &node, &every, &whole)?.into_iter();
+        let mut resistances = wiring
+            .resistances_for_net(net, &node, &every, &whole_regions)?
+            .into_iter();
         let found: Vec<(&str, Vec<f64>)> = (members.iter())
             .map(|(m, _)| {
                 let rs = units_of(m)
