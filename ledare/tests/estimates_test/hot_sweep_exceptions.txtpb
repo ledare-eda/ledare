@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# A sweep's exceptions file that declines Ledare's estimate of a check's
+# figure, the hot carriers' high V_DS, which a sweep's checks hold as the
+# block's actions do, so that its merge refuses it (`hot_sweep_estimates` in
+# BUILD.bazel).
+
+target: "hot_sweep"
+
+estimate_decline {
+  estimate: "estimated_hot_carriers"
+  why: "a test of a sweep's decline of a check's figure, which it refuses"
+}

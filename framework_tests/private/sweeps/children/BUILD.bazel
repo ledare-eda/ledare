@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+# A sweep of a real parent, the buffer, whose variant changes a child's
+# field (`ledare_sweep`'s `children`; proposals/bazel_sweeps.md, step 1).
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+# The buffer's second stage's NMOS widened, a field of its child: the sweep
+# makes a variant of the child there, inverter_x3, at that width,
+# `stages_wide_second_child_second-`, which the buffer's variant places, so
+# that its layout draws the child variant's own cell and no cell of it is
+# undeclared, which its children test holds, as `stages_children` runs it
+# under a wildcard.
+ledare_sweep(
+    name = "stages",
+    block = "//blocks/buffer",
+    children = {"second": "//blocks/buffer:inverter_x3"},
+    pdk = "gf180mcuD",
+    variants = {"wide_second": json.encode({"second": {"wn": {"um": 3.6}}})},
+)
+
+test_suite(
+    name = "stages_children",
+    tests = [":stages_wide_second_gf180mcuD_children"],
+)
+
+# Its parameters, and its record, which names the child variant, and whose
+# checks all built. Small: it reads the build's outputs.
+py_test(
+    name = "stages_test",
+    size = "small",
+    srcs = ["stages_test.py"],
+    data = [
+        ":stages_all",
+        ":stages_wide_second_child_second-_gf180mcuD_parameters",
+        ":stages_wide_second_gf180mcuD_parameters",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//blocks/buffer:buffer_py_pb2",
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+# That each sweep here declares the targets whose names its variants' are
+# checked against when the BUILD file loads (`sweep_problem`), and no other
+# (ledare/sweep/sweep_targets_test.bzl).
+sweep_targets_test(
+    name = "stages_targets_test",
+    sweep = "stages",
+)
+
+license_check(name = "license_query")

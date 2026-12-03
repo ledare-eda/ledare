@@ -28,6 +28,12 @@ build --output_groups=+pdk_names
 build --aspects=//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
 build --output_groups=+quantity_dimensions
 build --incompatible_default_to_explicit_init_py
+# Bazel holds a target that names a `testonly` rule's output file to
+# `testonly` too, as it does one that names the rule: so that no target that
+# isn't, as no block's, names a sweep's output, which every target of a
+# sweep's is (docs/internal/decisions/blocks.md, "A sweep's targets are
+# `testonly`, ...").
+build --incompatible_check_testonly_for_output_files
 # A Python program starts the hermetic interpreter from a shell script, rather
 # than from a stub that the host's Python runs first.
 build --@rules_python//python/config_settings:bootstrap_impl=script

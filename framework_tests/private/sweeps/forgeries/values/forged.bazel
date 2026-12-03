@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A variant's values given a sweep's label, by which they would set a field
+# that the block doesn't expose: refused when the file loads, as only a
+# sweep's own values' rule, private to ledare.bzl, has `sweep` (check.sh).
+load("//ledare:values.bzl", "ledare_values")
+
+ledare_values(
+    name = "claimed",
+    block = "//blocks/inverter",
+    kind = "parameters",
+    sweep = "@@//framework_tests/private/sweeps:own",
+    values = {"gf180mcuD": json.encode({"l": {"um": 1}})},
+)

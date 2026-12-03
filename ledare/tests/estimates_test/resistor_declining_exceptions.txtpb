@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# What the sweep `resistor_declining` takes of Ledare's estimates in place
+# of its block's (BUILD.bazel): it declines the estimate that
+# resistor_overridden gives its own figure for.
+
+target: "resistor_declining"
+
+estimate_decline {
+  estimate: "estimated_resistor_mismatch"
+  why: "a test of a sweep's decline over its block's override"
+}

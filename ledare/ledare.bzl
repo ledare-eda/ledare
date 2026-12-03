@@ -20,6 +20,7 @@ load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "drawn_or_circuit", "electromigration_simulations", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
+load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
@@ -29,7 +30,8 @@ load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_unsimulated", "estimate_extraction_arguments", "estimates_of", "unsimulated_arguments", "unsimulated_words")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
-load(":values.bzl", "LedareValuesInfo", "ledare_values")
+load(":values.bzl", "LedareValuesInfo")
+load(":values_rule.bzl", "VALUES_ATTRS", "values_impl")
 load(":verification.bzl", "LedareVerificationInfo", _ledare_verification = "ledare_verification")
 
 visibility("public")
@@ -876,18 +878,74 @@ def _stage1_input(ctx, message, descriptor_sets):
         return compiled, src.short_path, _origins(ctx.attr.file, compiled, src.short_path)
     return None, None, None
 
+def _child_variants(target, base, children, sweep, layoutless, cells = [], circuits = []):
+    """A variant's children: its block's, with its own in place of some.
+
+    Of `ledare_variant`'s `children`, each checked. A variant's child in a field is its block's child there at other
+    parameters: a block or a variant of the same code, whose generator file
+    is the block's child's, with a spec, as a child that nothing can judge
+    can't be used, and with a layout where the variant has one, which places
+    its cell; and no variant that another sweep made (`_swept_children`), as
+    a sweep's parent variant places its own child variants alone.
+
+    Args:
+      target: What errors name, the variant or its target.
+      base: The LedareBlockInfo of the variant's block.
+      children: Dict from a field of the block's children to the target of
+        the variant's child there, a block's or a variant's `name`.
+      sweep: The label of the sweep that made the variant, or "".
+      layoutless: Whether the variant has no layout.
+      cells: The `name_cells` of the variant's children, for a variant with
+        a layout, which its layout's action places (`_children_of`).
+      circuits: Their `name_schematic_circuits`.
+
+    Returns:
+      Dict from each field of the block's children to its child, as
+      `_children_of` gives it, in the block's order: the block's, and the
+      variant's in their places.
+    """
+    _swept_children(target, children, sweep)
+    found = dict(base.children)
+    for field, child in _children_of(children, cells, circuits).items():
+        if field not in base.children:
+            fail("%s: its child in `%s`, %s, is in place of none of its block's: %s's children are in %s" % (
+                target,
+                field,
+                child.info.block,
+                base.block,
+                ", ".join(["`%s`" % each for each in base.children]) or "no field",
+            ))
+        replaced = base.children[field].info
+        if child.info.generator != replaced.generator:
+            fail("%s: its child in `%s`, %s, isn't of the code of its block's child there, %s: a variant's child is that child at other parameters, a variant of it or of its block" % (
+                target,
+                field,
+                child.info.block,
+                replaced.block,
+            ))
+        if not child.info.spec:
+            fail("%s: its child in `%s`, %s, has no spec, so nothing can judge it, and no other block can use it until it has one" % (target, field, child.info.block))
+        if not layoutless and not child.info.layout:
+            fail("%s: the variant has a layout, but its child in `%s`, %s, has none, so its layout would place a cell that no test of the child's draws" % (target, field, child.info.block))
+        found[field] = child
+    return found
+
 def _block_parameters_impl(ctx):
     pdk = ctx.attr.pdk
     out = ctx.outputs.out or ctx.actions.declare_file(ctx.label.name + ".binpb")
     inputs = []
+
+    # The sweep that made the variant (`_sweep_parameters`), or "" for every
+    # other block and variant (`_block_parameters`, which has no `sweep`).
+    sweep = getattr(ctx.attr, "sweep", "")
     if ctx.attr.block:
         # A variant's: over its block's built binary parameters on the process,
         # with the block's message, descriptors and children from its
-        # LedareBlockInfo.
-        if ctx.attr.children or ctx.attr.message or ctx.file.descriptors:
-            fail("%s: a variant's parameters take the message, descriptors and children from its block's LedareBlockInfo" % ctx.label)
+        # LedareBlockInfo, and its own children in place of some.
+        if ctx.attr.message or ctx.file.descriptors:
+            fail("%s: a variant's parameters take the message and descriptors from its block's LedareBlockInfo" % ctx.label)
         info = _variant_block(ctx, pdk)
-        children = info.children
+        children = _child_variants(ctx.label, info, ctx.attr.children, sweep, ctx.attr.layoutless) if ctx.attr.children else info.children
         message = info.script.parameters_message
         own_descriptors = info.script.descriptors
         base = info.parameters_files[pdk]
@@ -901,16 +959,23 @@ def _block_parameters_impl(ctx):
         # Outside the package of the block whose parameters message it is,
         # its owner, a variant sets only what that block exposes: a variant
         # of a variant, or of an alias, is compared with the owner, not with
-        # the target that it names.
+        # the target that it names. A sweep's variant, which only
+        # `ledare_sweep` makes, may set any field (the lead's decision 4 on
+        # proposals/bazel_sweeps.md).
         owner = Label(info.owner)
-        if (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
+        if not sweep and (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
             variant.append("--exposed-by=" + info.owner)
+
+        # The fields of the block's that it clears before its own merge.
+        variant += ["--clear=" + path for path in ctx.attr.clear]
     else:
         if not ctx.attr.message or not ctx.file.descriptors:
             fail("%s needs `message` and `descriptors` (or `block` for a variant)" % ctx.label)
+        if ctx.attr.clear:
+            fail("%s: only a variant's parameters clear fields of its block's, which `clear` names" % ctx.label)
 
         # No sweep's variant is a block's child (`_swept_children`).
-        _swept_children(ctx.label, ctx.attr.children)
+        _swept_children(ctx.label, ctx.attr.children, sweep)
 
         # A child without a spec can't be judged, so nothing may use it,
         # also where its package names its `name_library`, which its `name`
@@ -975,48 +1040,87 @@ def _block_parameters_impl(ctx):
 # compiled raw parameter file (`file_binary` or `file`), which may be one that
 # `ledare_values` wrote from a dict (ledare/values.bzl), its optional base
 # block (`block`, for a `ledare_variant`), and optional
-# `children` filled in from each child's built `.binpb` parameters.
+# `children` filled in from each child's built `.binpb` parameters, a
+# variant's own in place of some of its block's (`_child_variants`).
 # Depending on the children's `name`s, it fails to build, with the reason,
 # for an unfinished child or one without a spec, also as its `name_library`,
 # for a child without parameters on the process, and for a child without a
 # layout, where the parent has one; a variant's, for a block without a spec,
 # without parameters on the process, or whose layout the variant misstates
 # (`_variant_block`). `merge_parameters` fails if the parent's file sets a
-# child's field, or a variant's a field that it may not set. In the
-# runfiles of what has it in its `data`, as a genrule's outputs are.
+# child's field, or a variant's a field that it may not set, or clears one
+# that it may not (`clear`). In the runfiles of what has it in its `data`,
+# as a genrule's outputs are.
+_BLOCK_PARAMETERS_ATTRS = {
+    # A variant's block, whose LedareBlockInfo gives the parameters that
+    # the variant's merge over, the message, descriptors and children; or
+    # else `message`, `descriptors`, and optional `children`.
+    "block": attr.label(providers = [LedareBlockInfo]),
+    # Dict from a field of the parent's parameters message to the target of
+    # the child that fills it in, a block's `name`; a variant's, the
+    # children that it puts in place of its block's there, each a block's
+    # or a variant's `name`.
+    "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
+    # A variant's: the fields of its block's parameters that it clears
+    # before its own merge over them, each a path of field names joined by
+    # `.` (`ledare_variant`'s `clear`).
+    "clear": attr.string_list(),
+    # The block's compiled descriptor set (`name_parameters_descriptors`),
+    # when not a variant.
+    "descriptors": attr.label(allow_single_file = [".binpb"]),
+    # Raw parameter file (`.txtpb` or `.binpb`), for standalone tests that
+    # do not pre-compile Stage 1 via `file_binary`.
+    "file": attr.label(allow_single_file = [".txtpb", ".binpb"]),
+    # Stage-1 compiled raw parameter file (`name_<pdk>_parameters_file_binary`).
+    "file_binary": attr.label(providers = [_BlockProtoBinaryInfo]),
+    # Whether the parent, or the variant, has no layout: a parent with
+    # one must have children with layouts, and a variant's must be
+    # whether its block has one (`has_layout`).
+    "layoutless": attr.bool(),
+    # Full proto name of the parameters message, when not a variant.
+    "message": attr.string(),
+    # Optional explicit output label (`<name>.binpb`), so targets can be
+    # referenced as `:<name>.binpb` as well as `:<name>`.
+    "out": attr.output(),
+    "pdk": attr.string(mandatory = True),
+    # What errors name: the block/variant and the process.
+    "source": attr.string(mandatory = True),
+    "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+    "_merge_parameters": _MERGE_PARAMETERS,
+}
+
 _block_parameters = rule(
     implementation = _block_parameters_impl,
-    attrs = {
-        # A variant's block, whose LedareBlockInfo gives the parameters that
-        # the variant's merge over, the message, descriptors and children; or
-        # else `message`, `descriptors`, and optional `children`.
-        "block": attr.label(providers = [LedareBlockInfo]),
-        # Dict from a field of the parent's parameters message to the
-        # target of the child that fills it in, a block's `name`.
-        "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
-        # The block's compiled descriptor set (`name_parameters_descriptors`),
-        # when not a variant.
-        "descriptors": attr.label(allow_single_file = [".binpb"]),
-        # Raw parameter file (`.txtpb` or `.binpb`), for standalone tests that
-        # do not pre-compile Stage 1 via `file_binary`.
-        "file": attr.label(allow_single_file = [".txtpb", ".binpb"]),
-        # Stage-1 compiled raw parameter file (`name_<pdk>_parameters_file_binary`).
-        "file_binary": attr.label(providers = [_BlockProtoBinaryInfo]),
-        # Whether the parent, or the variant, has no layout: a parent with
-        # one must have children with layouts, and a variant's must be
-        # whether its block has one (`has_layout`).
-        "layoutless": attr.bool(),
-        # Full proto name of the parameters message, when not a variant.
-        "message": attr.string(),
-        # Optional explicit output label (`<name>.binpb`), so targets can be
-        # referenced as `:<name>.binpb` as well as `:<name>`.
-        "out": attr.output(),
-        "pdk": attr.string(mandatory = True),
-        # What errors name: the block/variant and the process.
-        "source": attr.string(mandatory = True),
-        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
-        "_merge_parameters": _MERGE_PARAMETERS,
-    },
+    attrs = _BLOCK_PARAMETERS_ATTRS,
+)
+
+# A sweep's variant's parameters on its process (`_sweep_variant`):
+# `_block_parameters` with the label of the `ledare_sweep` that made the
+# variant, `sweep`, so that they may set any field of the block's, and place
+# the sweep's own child variants. A rule of its own, as `_sweep_block` is,
+# so that `_block_parameters`, which `rules_for_tests` gives Ledare's tests,
+# takes no `sweep` (decisions/blocks.md, "A sweep's variant is placed only by
+# its own sweep's variants, ...").
+_sweep_parameters = rule(
+    implementation = _block_parameters_impl,
+    attrs = dict(_BLOCK_PARAMETERS_ATTRS, **{
+        # The label of the `ledare_sweep` that made the variant, as `str`
+        # of a Label gives it, its repository's name included.
+        "sweep": attr.string(mandatory = True),
+    }),
+)
+
+# A sweep's variant's values on its process (`ledare_sweep`): `ledare_values`'
+# rule with the label of the sweep that makes the variant, `sweep`, so that
+# they may set any field of the block's parameters, where a variant outside
+# its block's package sets only what the block exposes (values_rule.bzl). A
+# rule of ledare.bzl's, private, as `_sweep_parameters` is.
+_sweep_values = rule(
+    implementation = values_impl,
+    attrs = dict(VALUES_ATTRS, **{
+        # The label of the `ledare_sweep` that makes the variant.
+        "sweep": attr.string(mandatory = True),
+    }),
 )
 
 def _block_proto_binary_impl(ctx):
@@ -2525,6 +2629,9 @@ def _forwarded(library, validation = None):
 # layouts drew (`ledare_layout_edit`).
 LEDARE_FIXTURES = "//ledare/tests/"
 
+# A label of Ledare's own repository, whose name a label's is compared with.
+_LEDARE = Label("//ledare:internal")
+
 LedareLayoutEditInfo = provider(
     doc = "A fixture's own program that edits what its layout drew (`ledare_layout_edit`).",
     fields = {
@@ -2583,47 +2690,6 @@ def ledare_layout_edit(name, srcs, deps = [], main = None, visibility = None):
         visibility = visibility,
     )
 
-_SweptInfo = provider(
-    doc = """The variants that a sweep made among a target's dependencies, by
-their LedareBlockInfo, which `_block` refuses in a block's code but of its own
-sweep.""",
-    fields = {
-        "swept": "Depset of (label, sweep) tuples, LedareBlockInfo's `block` and `sweep`.",
-    },
-)
-
-# The attributes through which a target forwards what it depends on, which
-# `_swept` follows: a library's and a binary's code and data, a filegroup's
-# and a genrule's sources, a genrule's tools, and what a library exports or
-# needs at run time. An alias forwards its actual target.
-_FORWARDING = ["data", "deps", "exports", "runtime_deps", "srcs", "tools"]
-
-def _swept_impl(target, ctx):
-    found = []
-    if LedareBlockInfo in target and target[LedareBlockInfo].sweep:
-        info = target[LedareBlockInfo]
-        found = [(info.block, info.sweep)]
-    transitive = []
-    for attribute in _FORWARDING:
-        value = getattr(ctx.rule.attr, attribute, None)
-        for dep in (value if type(value) == "list" else [value]):
-            if type(dep) == "Target" and _SweptInfo in dep:
-                transitive.append(dep[_SweptInfo].swept)
-    return [_SweptInfo(swept = depset(found, transitive = transitive))]
-
-# Gathers every variant that a sweep made in a block's code, at any depth of
-# the attributes that forward a dependency (`_FORWARDING`), so that `_block`
-# refuses one through a library, its data, a filegroup or a genrule, and
-# through a file that a rule generates, which the aspect reaches as the rule
-# that generates it (`apply_to_generating_rules`). Apart from `_depended_on`,
-# so that what the children and matching tests gather of a block's code,
-# through `deps` and `data`, stays as it was.
-_swept = aspect(
-    implementation = _swept_impl,
-    attr_aspects = _FORWARDING,
-    apply_to_generating_rules = True,
-)
-
 def _swept_base(target, base):
     """Fails if a variant's block is a variant that a sweep made.
 
@@ -2633,7 +2699,7 @@ def _swept_base(target, base):
     and `_variant_block`, which the rules of its parameters and requirements
     call, so that no target of the variant, built directly, reaches a
     sweep's variant around the check (decisions/blocks.md, "A sweep's
-    variant is placed only by its own sweep's variants, ...").
+    targets are `testonly`, ...").
 
     Args:
       target: What the error names, the variant or its target.
@@ -2661,6 +2727,82 @@ def _swept_children(target, children, sweep = ""):
         if found.sweep and found.sweep != sweep:
             fail("%s: its child `%s`, %s, is a variant that the sweep %s made, which only that sweep's own variants can place" % (target, field, found.block, found.sweep))
 
+def _variant_verification(ctx, base):
+    """What a variant's own verification gives its checks.
+
+    In place of its block's (`ledare_variant`'s `verification`): a verification of the block's parameters message, whose requirements
+    message is the block's, as the variant's requirements merge over its
+    block's: its spec of data, its hooks, its libraries and the module of
+    its gradients, as a block's `name` takes them of its own.
+
+    Args:
+      ctx: The variant's `name`'s context, whose `verification` it reads.
+      base: The LedareBlockInfo of the variant's block.
+
+    Returns:
+      A struct of LedareBlockInfo's fields of a spec: `process`,
+      `process_library`, `spec`, `spec_data`, `spec_file` and
+      `spec_libraries`.
+    """
+    verification = ctx.attr.verification[LedareVerificationInfo]
+    if verification.parameters_message != base.script.parameters_message:
+        fail("%s: its verification, %s, states the parameters message %s, but its block's, %s's, is %s: a verification states the message of the block that it verifies" % (
+            ctx.attr.block,
+            verification.label,
+            verification.parameters_message,
+            base.block,
+            base.script.parameters_message,
+        ))
+    requirements = base.spec_data.requirements_message if base.spec_data else None
+    if verification.requirements_message != requirements:
+        fail("%s: its verification, %s, states the requirements message %s, but its block's, %s's, is %s, whose requirements the variant's merge over" % (
+            ctx.attr.block,
+            verification.label,
+            verification.requirements_message,
+            base.block,
+            requirements,
+        ))
+    return struct(
+        process = verification.process,
+        process_library = verification.process_library,
+        # A spec of data's class is named by its hooks' file, as a block's.
+        spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, verification.hooks),
+        spec_data = verification.data,
+        spec_file = verification.hooks,
+        spec_libraries = verification.spec_libraries,
+    )
+
+def _inherited_estimates(ctx, base):
+    """What a variant takes of Ledare's estimates when it inherits its block's.
+
+    Of `ledare_variant`'s `inherit_estimates`: its block's extraction's files of them on each of the variant's
+    processes, of each kind and with their reasons, and of its own figures
+    for its devices' transients, in place of the variant's own, from the
+    block's LedareBlockInfo, as no macro can read them when BUILD files load;
+    and over them, on its process, a sweep's own declines and overrides
+    (`estimates`, `_sweep_estimates`), of a sweep's variant.
+
+    Args:
+      ctx: The variant's `name`'s context.
+      base: The LedareBlockInfo of the variant's block, or None of a block.
+
+    Returns:
+      A tuple of LedareBlockInfo's `estimates`, `estimate_reasons` and
+      `transient_figures_files`.
+    """
+    if not base:
+        fail("%s: a block's `name` inherits no estimates, which only a variant takes from its block (`inherit_estimates`)" % ctx.label)
+    processes = ctx.attr.processes
+    estimates = {pdk: base.estimates[pdk] for pdk in processes if pdk in base.estimates}
+    reasons = {pdk: base.estimate_reasons[pdk] for pdk in processes if pdk in base.estimate_reasons}
+    figures = {pdk: base.transient_figures_files[pdk] for pdk in processes if pdk in base.transient_figures_files}
+    swept = getattr(ctx.attr, "estimates", None)
+    if swept:
+        found = swept[_SweptEstimatesInfo]
+        estimates[found.pdk] = found.estimates
+        reasons[found.pdk] = found.estimate_reasons
+    return estimates, reasons, figures
+
 def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
         fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
@@ -2677,17 +2819,14 @@ def _block_impl(ctx):
     base = code[LedareBlockInfo] if LedareBlockInfo in code else None
 
     # A sweep's variant is placed only by its own sweep's variants: as no
-    # variant's block, as no other's child, and in no block's code, through
-    # any attribute that forwards a dependency, which the `_swept` aspect
-    # gathers
-    # (decisions/blocks.md, "A sweep's variant is placed only by its own
-    # sweep's variants, ...").
+    # variant's block and as no other's child, which another sweep's
+    # variant, `testonly` as it is, could otherwise be; every target that
+    # isn't `testonly`, a block's code and its verification among them,
+    # Bazel refuses it (decisions/blocks.md, "A sweep's targets are
+    # `testonly`, ...").
     if base:
         _swept_base(ctx.attr.block, base)
     _swept_children(ctx.attr.block, ctx.attr.children, sweep)
-    for found, of_sweep in code[_SweptInfo].swept.to_list():
-        if of_sweep != sweep:
-            fail("%s: its code depends on %s, a variant that the sweep %s made, which no block's code can use" % (ctx.attr.block, found, of_sweep))
     exceptions_info = ctx.attr.exceptions[_ExceptionsInfo]
 
     # The block's code, forwarded unchanged (`_forwarded`), with this
@@ -2744,8 +2883,45 @@ def _block_impl(ctx):
         ))
 
     if base:
-        shared = base
+        # A variant's own children in place of some of its block's
+        # (`ledare_variant`'s `children`), each its block's child at other
+        # parameters, and its own verification in place of its block's
+        # (`verification`): what it shares with its block but those.
+        children = _child_variants(
+            ctx.attr.block,
+            base,
+            ctx.attr.children,
+            sweep,
+            not base.layout,
+            ctx.attr.children_cells,
+            ctx.attr.children_circuits,
+        ) if ctx.attr.children else base.children
+        spec = _variant_verification(ctx, base) if ctx.attr.verification else base
+        shared = struct(
+            children = children,
+            diagram = base.diagram,
+            generator = base.generator,
+            generator_identity = base.generator_identity,
+            layout = base.layout,
+            layout_edit = base.layout_edit,
+            layout_script = base.layout_script,
+            process = spec.process,
+            process_library = spec.process_library,
+            script = base.script,
+            spec = spec.spec,
+            spec_data = spec.spec_data,
+            spec_file = spec.spec_file,
+            spec_libraries = spec.spec_libraries,
+        )
         view_children = code[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in code else {}
+        if ctx.attr.children and view_children:
+            # Its own children's view inputs in place of its block's.
+            views_by_block = {found.block: found for found in [target[_BlockSchematicViewsInfo] for target in ctx.attr.children_views]}
+            view_children = dict(view_children)
+            for field, target in ctx.attr.children.items():
+                found = views_by_block.get(target[LedareBlockInfo].block)
+                if field in view_children and found:
+                    view_children[field] = found
     else:
         for attribute in ("parameters_message", "script", "script_descriptors", "stages"):
             if not getattr(ctx.attr, attribute):
@@ -2842,6 +3018,16 @@ def _block_impl(ctx):
     )
     symmetry_simulations = simulation_schedule(stages = _SYMMETRY_STAGES)
 
+    # What it takes of Ledare's estimates, and its own figures for its
+    # devices' transients: its own extraction's, or a variant's block's,
+    # which it inherits (`inherit_estimates`), with a sweep's own over them
+    # (`_sweep_estimates`).
+    estimates = exceptions_info.estimates
+    estimate_reasons = exceptions_info.estimate_reasons
+    transient_figures = exceptions_info.transient_figures
+    if ctx.attr.inherit_estimates:
+        estimates, estimate_reasons, transient_figures = _inherited_estimates(ctx, base)
+
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
     # test gets the parameter files of the blocks that it knows as drawn by
@@ -2851,8 +3037,8 @@ def _block_impl(ctx):
         children = shared.children,
         diagram = shared.diagram,
         electromigration_opt_out = exceptions_info.electromigration_opt_out,
-        estimates = exceptions_info.estimates,
-        estimate_reasons = exceptions_info.estimate_reasons,
+        estimates = estimates,
+        estimate_reasons = estimate_reasons,
         exceptions = exceptions_info.checks,
         guideline_files = exceptions_info.guidelines,
         owner = base.owner if base else ctx.attr.block,
@@ -2875,15 +3061,18 @@ def _block_impl(ctx):
         sweep = sweep,
         symmetry_simulations = symmetry_simulations,
         unsimulated = dict(ctx.attr.unsimulated),
-        transient_figures_files = exceptions_info.transient_figures,
+        transient_figures_files = transient_figures,
     ))
     providers.append(_BlockViewChildrenInfo(children = view_children))
     params_view_variant_of = code[_BlockParametersViewInfo] if base and _BlockParametersViewInfo in code else None
-    params_view_children = params_view_variant_of.children if params_view_variant_of else {
+    own_view_children = {
         field: target[_BlockParametersViewInfo]
         for field, target in ctx.attr.children.items()
         if _BlockParametersViewInfo in target
     }
+
+    # A variant's view's children are its block's, its own in their places.
+    params_view_children = dict(params_view_variant_of.children, **own_view_children) if params_view_variant_of else own_view_children
     providers.append(_BlockParametersViewInfo(
         id = str(ctx.label),
         block = ctx.attr.block,
@@ -2895,32 +3084,118 @@ def _block_impl(ctx):
     ))
     return providers
 
+_SweptEstimatesInfo = provider(
+    doc = """What a sweep's variants take of Ledare's estimates on its
+process: its block's, which they inherit, with the sweep's own declines and
+overrides over them (`_sweep_estimates`), as LedareBlockInfo's `estimates`
+and `estimate_reasons` have them on a process.""",
+    fields = {
+        "estimate_reasons": "Dict from a reader of `ESTIMATE_REASON_READERS` to its EstimateReasons File.",
+        "estimates": "Dict from a kind of `ESTIMATE_KINDS` to its TakenEstimates File.",
+        "own": "The TakenEstimates File of the sweep's own declines and overrides of every kind, which its record names.",
+        "pdk": "The sweep's process.",
+    },
+)
+
+def _sweep_estimates_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    own = ctx.attr.extract[_ExceptionsInfo]
+    args = ctx.actions.args()
+    args.add("--sweep=" + ctx.attr.sweep)
+    args.add("--pdk=" + pdk)
+    args.add("--exceptions=" + ctx.file.exceptions.path)
+    mine = ctx.actions.declare_file("%s/%s/sweep_estimates.binpb" % (ctx.label.name, pdk))
+    args.add("--own=" + mine.path)
+    inputs = [ctx.file.exceptions]
+    estimates = {}
+    for kind in ESTIMATE_KINDS:
+        out = ctx.actions.declare_file("%s/%s/%s_estimates.binpb" % (ctx.label.name, pdk, kind))
+        block = info.estimates[pdk][kind]
+        swept = own.estimates[pdk][kind]
+        args.add("--estimates=%s|%s|%s|%s" % (kind, block.path, swept.path, out.path))
+        inputs += [block, swept]
+        estimates[kind] = out
+
+    # A block without an exceptions file has no files of reasons, as it
+    # takes nothing with a reason.
+    reasons = {}
+    for reader in sorted(ESTIMATE_REASON_READERS):
+        out = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
+        block = info.estimate_reasons.get(pdk, {}).get(reader)
+        swept = own.estimate_reasons[pdk][reader]
+        args.add("--reasons=%s|%s|%s|%s" % (reader, block.path if block else "", swept.path, out.path))
+        inputs += [swept] + ([block] if block else [])
+        reasons[reader] = out
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._merge[DefaultInfo].files_to_run,
+        args = [args],
+        inputs = inputs,
+        outputs = estimates.values() + reasons.values() + [mine],
+        mnemonic = "LedareSweepEstimates",
+        progress_message = "Taking the estimates of %{label}",
+    )
+    return [
+        DefaultInfo(files = depset(estimates.values() + reasons.values() + [mine])),
+        _SweptEstimatesInfo(pdk = pdk, estimates = estimates, estimate_reasons = reasons, own = mine),
+    ]
+
+# A sweep's own declines and overrides of Ledare's estimates, over its
+# block's, which its variants inherit (`ledare_sweep`'s `exceptions`,
+# `<name>_estimates`): the block's extraction's files of each kind and with
+# their reasons on the sweep's process, each estimate that the sweep's file
+# declines or overrides in its place, its reason naming the sweep
+# (ledare/exceptions/sweep_estimates.rs). Its file states those alone, as a
+# sweep's variant has no shortfalls of its own to list.
+_sweep_estimates = rule(
+    implementation = _sweep_estimates_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The sweep's exceptions file, which the action reads to refuse an
+        # entry that isn't an estimate's.
+        "exceptions": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
+        # The sweep's extraction of its file, `<name>_exceptions_extract`.
+        "extract": attr.label(mandatory = True, providers = [_ExceptionsInfo]),
+        "pdk": attr.string(mandatory = True),
+        "sweep": attr.string(mandatory = True),
+        "_merge": attr.label(
+            default = Label("//ledare/exceptions:sweep_estimates"),
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
 # The attributes of a block's `name`, `_block`'s, and of a sweep's
 # variant's, `_sweep_block`'s, which has `sweep` too.
 _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     "block": attr.string(mandatory = True),
     # Dict from a field of the block's parameters to its child's
-    # target, a block's `name`, for a parent. Not a variant's: its
-    # block's are its own.
+    # target, a block's `name`, for a parent; a variant's, the children
+    # that it puts in place of its block's there, each a block's or a
+    # variant's `name` (`ledare_variant`'s `children`), its block's others
+    # its own.
     "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
     # The children's `name_cells`, for a parent with a layout, which
-    # places the cells that they gather (_BlockCellsInfo); not a
-    # variant's, as `children`.
+    # places the cells that they gather (_BlockCellsInfo); a variant's, of
+    # its own children, as `children`.
     "children_cells": attr.label_list(providers = [_BlockCellsInfo]),
     # The children's `name_schematic_circuits`, for a parent whose
     # schematic is a file, which reads the circuits that they gather
-    # (_BlockCircuitsInfo); not a variant's, as `children`.
+    # (_BlockCircuitsInfo); a variant's, of its own children, as
+    # `children`.
     "children_circuits": attr.label_list(providers = [_BlockCircuitsInfo]),
     # The children's `name_schematic_views`, for a parent whose schematic
     # is a drawn `.schi` file, carried on `_BlockViewChildrenInfo` so only
-    # `_schematic_view` and `_block_schematic_views` read them; not a
-    # variant's, as `children`.
+    # `_schematic_view` and `_block_schematic_views` read them; a
+    # variant's, of its own children, as `children`.
     "children_views": attr.label_list(providers = [_BlockSchematicViewsInfo]),
     # The block's code, `name_code`, or a variant's block's target: a
     # list of one, under the name that the aspects which follow a
-    # library's dependencies (ty's, and _depended_on) follow, and with
-    # `_swept`, by which `_block` finds a sweep's variant in its code.
-    "deps": attr.label_list(mandatory = True, providers = [PyInfo], aspects = [_swept]),
+    # library's dependencies (ty's, and _depended_on) follow.
+    "deps": attr.label_list(mandatory = True, providers = [PyInfo]),
     # The block's stick diagram, `layout` of `ledare_block` where it
     # names a `.stk` file, from which the framework's actions draw its
     # layout, and the descriptor set of the protos of its code, which
@@ -2933,6 +3208,11 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # variant has, of the exceptions that it names or of none (a
     # block's or a variant's own, never its block's).
     "exceptions": attr.label(mandatory = True, providers = [_ExceptionsInfo]),
+    # Of a variant, whether it takes what its block takes of Ledare's
+    # estimates, and its block's figures for its devices' transients, in
+    # place of its own extraction's (`ledare_variant`'s
+    # `inherit_estimates`).
+    "inherit_estimates": attr.bool(),
     # A fixture's own program that edits what its layout actions drew
     # (`ledare_block`'s `layout_edit`), made by `ledare_layout_edit`,
     # which a variant takes from its block.
@@ -2970,7 +3250,8 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # The block's verification, `ledare_block`'s `verification`: its
     # spec of data, its hooks, the gradients' module that its checks are
     # given and the libraries that read it (LedareVerificationInfo),
-    # which a variant takes from its block.
+    # which a variant takes from its block unless it names its own
+    # (`ledare_variant`'s `verification`).
     "verification": attr.label(providers = [LedareVerificationInfo]),
     # The drawing program, which a tool that draws a diagram's or a
     # script's block in its process runs (LedareBlockInfo's `diagram`
@@ -3011,11 +3292,15 @@ _block = rule(
 # the `ledare_sweep` that made it, `sweep`, which its LedareBlockInfo
 # carries. A rule of its own, so that `_block`, which `rules_for_tests`
 # gives Ledare's tests, takes no `sweep`, and only ledare.bzl's own code
-# makes a variant a sweep's (decisions/blocks.md, "A sweep's variant is
-# placed only by its own sweep's variants, ...").
+# makes a variant a sweep's (decisions/blocks.md, "A sweep's targets are
+# `testonly`, ...").
 _sweep_block = rule(
     implementation = _block_impl,
     attrs = dict(_BLOCK_ATTRS, **{
+        # The sweep's own declines and overrides of Ledare's estimates over
+        # its block's, which the variant inherits (`_sweep_estimates`), or
+        # none.
+        "estimates": attr.label(providers = [_SweptEstimatesInfo]),
         # The label of the `ledare_sweep` that made the variant, as `str`
         # of a Label gives it, its repository's name included.
         "sweep": attr.string(mandatory = True),
@@ -3848,7 +4133,7 @@ def _check_exceptions(name, processes, exceptions, unfinished, here):
     if not in_package(exceptions, here):
         fail("exceptions: %s's exceptions (%r) must be a file or a ledare_exceptions target in this package (//%s)" % (name, _exceptions_text(exceptions, here), here.package))
 
-def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exceptions):
+def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exceptions, testonly = None):
     """Declare a block's or a variant's facts, and its exceptions' extraction.
 
     Every target has `name_facts`, which a `ledare_exceptions` that lists it
@@ -3863,12 +4148,15 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
       has_spec: Whether it has a spec.
       unfinished: The processes on which it is declared unfinished.
       exceptions: The exceptions that it names, or None.
+      testonly: True where its targets are `testonly`, a sweep's
+        (`ledare_sweep`), or None for the package's default.
 
     Returns:
       The label of its extraction.
     """
     _facts(
         name = name + "_facts",
+        testonly = testonly,
         target = name,
         processes = processes,
         has_layout = has_layout,
@@ -3881,6 +4169,7 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
     )
     _exceptions_extract(
         name = name + "_exceptions_extract",
+        testonly = testonly,
         exceptions = exceptions,
         facts = ":" + name + "_facts",
         visibility = _private(),
@@ -3922,7 +4211,7 @@ def _package_default():
     """
     return native.package_default_visibility()
 
-def _library(name, package, visibility, spec = True, unsimulated = {}, unfinished = [], exceptions = None):
+def _library(name, package, visibility, spec = True, unsimulated = {}, unfinished = [], exceptions = None, testonly = None):
     """The target that returns the LedareBlockInfo of a block or a variant.
 
     It is `name`, unless the block lists a shortfall that marks it
@@ -3944,6 +4233,8 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
       unfinished: Processes declared unfinished when `exceptions` is set.
       exceptions: The target's exceptions as its BUILD file writes it
         (`_exceptions_text`), if any.
+      testonly: True where its targets are `testonly`, a sweep's variant's,
+        or None for the package's default.
 
     Returns:
       The target's name and its visibility.
@@ -3969,6 +4260,7 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
     )
     _unusable(
         name = name,
+        testonly = testonly,
         reason = reason,
         # Not built by `bazel build //...`, only by what needs it.
         tags = ["manual"],
@@ -3979,6 +4271,7 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
     # would `name`, and `name_library_schematic` is.
     _unusable(
         name = name + "_schematic",
+        testonly = testonly,
         reason = reason.replace(":%s.)" % library, ":%s_schematic.)" % library),
         tags = ["manual"],
         visibility = visibility,
@@ -5190,8 +5483,13 @@ def _ledare_variant_impl(
         simulation_stages,
         layout_golden,
         golden_spdx,
+        verification,
+        children,
+        clear,
+        inherit_estimates,
         sweep = "",
         layout = True,
+        estimates = None,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_variant` has none (it states every one of
@@ -5202,8 +5500,30 @@ def _ledare_variant_impl(
 
     # The variant's own label, of the calling package, as the block's.
     here = native.package_relative_label(name)
+
+    # A sweep's variant's every target is `testonly`, so that Bazel refuses
+    # it to every target that isn't, a block's and a variant's that no sweep
+    # made among them, through any attribute, at any depth: `sweep`, which
+    # `_sweep_variant` alone sets (decisions/blocks.md, "A sweep's targets
+    # are `testonly`, ..."). Another variant's are as its package's default,
+    # unset (None), as a block's are.
+    testonly = True if sweep else None
     if simulation_stages < 0:
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int, or 0, the default, for its block's" % (name, simulation_stages))
+
+    # `_sweep_variant`, which inherits these, has None for each that
+    # `ledare_sweep` leaves out.
+    children = children or {}
+    clear = clear or []
+    for path in clear:
+        if not path or [found for found in path.split(".") if not found]:
+            fail("clear: %s clears %s, which isn't a path of field names joined by `.`, as \"tail.w\"" % (name, json.encode(path)))
+    if len(clear) != len({path: None for path in clear}):
+        fail("clear: %s clears a field twice: %s" % (name, ", ".join(clear)))
+    if inherit_estimates and exceptions != None:
+        fail("inherit_estimates: %s inherits what its block takes of Ledare's estimates, so it names no exceptions file of its own, whose declines and overrides the inherited would hide" % name)
+    if estimates and not inherit_estimates:
+        fail("%s: a sweep's estimates are over its block's, which its variant inherits" % name)
     of_processes = processes_of(name, {
         "parameters_files": parameters_files,
         "processes": processes,
@@ -5228,8 +5548,9 @@ def _ledare_variant_impl(
         unsimulated = unsimulated,
         unfinished = unfinished,
         exceptions = exceptions_text,
+        testonly = testonly,
     )
-    exceptions_extract = _facts_and_extraction(name, processes, has_layout, True, unfinished, exceptions)
+    exceptions_extract = _facts_and_extraction(name, processes, has_layout, True, unfinished, exceptions, testonly = testonly)
 
     # Its parameters and requirements on each process, over its block's,
     # which its checks read, and its tests and binaries through
@@ -5244,6 +5565,7 @@ def _ledare_variant_impl(
             param_file_bin = name + "_" + pdk + "_parameters_file_binary"
             _block_proto_binary(
                 name = param_file_bin,
+                testonly = testonly,
                 allow_extensions = True,
                 allow_partial = True,
                 block = block,
@@ -5257,15 +5579,23 @@ def _ledare_variant_impl(
             )
             param_file_bin = ":" + param_file_bin
         target = name + "_" + pdk + "_parameters"
-        _block_parameters(
+
+        # A sweep's, with the sweep's label, by a rule of its own, which
+        # alone has `sweep` (`_sweep_parameters`), so that they may set any
+        # field and place the sweep's own child variants.
+        (_sweep_parameters if sweep else _block_parameters)(
             name = target,
+            testonly = testonly,
             out = target + ".binpb",
             block = block,
+            children = children,
+            clear = clear,
             pdk = pdk,
             file_binary = param_file_bin,
             layoutless = not has_layout,
             source = source,
             visibility = _package_default(),
+            **({"sweep": sweep} if sweep else {})
         )
         built["parameters"][pdk] = ":" + target
 
@@ -5274,6 +5604,7 @@ def _ledare_variant_impl(
             req_file_bin = name + "_" + pdk + "_requirements_file_binary"
             _block_proto_binary(
                 name = req_file_bin,
+                testonly = testonly,
                 allow_extensions = True,
                 allow_partial = True,
                 block = block,
@@ -5289,6 +5620,7 @@ def _ledare_variant_impl(
         target = name + "_" + pdk + "_requirements"
         _block_requirements(
             name = target,
+            testonly = testonly,
             out = target + ".binpb",
             block = block,
             pdk = pdk,
@@ -5302,32 +5634,52 @@ def _ledare_variant_impl(
     # The variant: its block's code, and what its checks are built from; a
     # sweep's, with the sweep's label, by a rule of its own, which alone has
     # `sweep` (`_sweep_block`).
+    # Its own children in place of some of its block's, with their cells,
+    # circuits and view inputs, as a parent's are given.
     (_sweep_block if sweep else _block)(
         name = library,
+        testonly = testonly,
         deps = [block],
         block = "//%s:%s" % (package, name),
+        children = children,
+        children_cells = _children_cells(children) if has_layout else [],
+        children_circuits = _children_circuits(children),
+        children_views = _children_views(children),
         processes = processes,
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
         exceptions = exceptions_extract,
+        inherit_estimates = inherit_estimates,
         unsimulated = unsimulated,
         stages = simulation_stages,
+        verification = verification,
         visibility = library_visibility,
-        **({"sweep": sweep} if sweep else {})
+        **({"estimates": estimates, "sweep": sweep} if sweep else {})
     )
     _schematic(
         name = library + "_schematic",
+        testonly = testonly,
         block = ":" + library,
         deps = [_schematic_of(block)],
         visibility = library_visibility,
     )
 
-    # Its block's measurement types, for a variant of it.
-    py_library(
-        name = name + "_measurement_types",
-        deps = [_measurement_types_of(block)],
-        visibility = visibility,
-    )
+    # Its block's measurement types, for a variant of it, or its own
+    # verification's.
+    if verification:
+        _verification_measurement_types(
+            name = name + "_measurement_types",
+            testonly = testonly,
+            verification = verification,
+            visibility = visibility,
+        )
+    else:
+        py_library(
+            name = name + "_measurement_types",
+            testonly = testonly,
+            deps = [_measurement_types_of(block)],
+            visibility = visibility,
+        )
 
     # Every check of its block, as a block's are made.
     _block_checks(
@@ -5350,6 +5702,7 @@ def _ledare_variant_impl(
         raw_requirements_files = raw_requirements_files,
         manual = bool(sweep),
         drawn = layout,
+        testonly = testonly,
     )
 
 ledare_variant = macro(
@@ -5434,6 +5787,29 @@ file states none).
             mandatory = True,
             configurable = False,
         ),
+        "children": attr.string_keyed_label_dict(
+            doc = """Dict from a field of the block's children to the
+variant's own child there, in place of the block's: a block's or a
+variant's `name` of the same code as the block's child, its generator,
+which is the block's child at other parameters, as a `ledare_variant` of
+it, e.g. `{"second": ":inverter_x4"}`. The build fills that field of the
+variant's parameters in from it, its layout places its cell, and its
+checks read it, as a parent's do its children; the block's other children
+stay. Each must have a spec, and a layout where the block has one.""",
+            configurable = False,
+        ),
+        "clear": attr.string_list(
+            doc = """Fields of the block's parameters that the variant's
+merge clears before its files merge over them, each a path of field names
+joined by `.`, `"wire_width"`, `"tail.fingers"`: unset, or for a repeated
+field or a map, emptied, which a file can't say, a singular field too
+(`//ledare/params:merge_parameters`). A quantity is cleared whole: `clear`
+names it, never its value or its unit. Outside the package of the block
+whose parameters message it is, only a path of a field that the block
+exposes, as for what it sets; never a field that a child fills in, nor a
+required one, which the merge would find unset.""",
+            configurable = False,
+        ),
         "exceptions": attr.label(
             doc = """As `ledare_block`'s, for the variant; where it shares its
 block's file, a `ledare_exceptions` target that names both, and the
@@ -5457,6 +5833,17 @@ a spec, whose variant has only the targets before layout, as the
 block has, and takes no `layout_golden`, nor a listing of a check
 of a layout, which are of a layout.""",
             default = True,
+            configurable = False,
+        ),
+        "inherit_estimates": attr.bool(
+            doc = """Whether the variant takes what its block takes of
+Ledare's estimates, each decline and override with its reason, and its
+block's own figures for its devices' transients, in place of its own: the
+block's extraction's files of them, from its target, on the variant's
+processes. False, the default, for its own, as a reason is about the
+block's sizes and use. With it, the variant names no `exceptions` of its
+own, whose declines and overrides the block's would hide; a sweep's
+variants inherit their block's so.""",
             configurable = False,
         ),
         "layout_golden": attr.label(
@@ -5531,15 +5918,24 @@ its `exceptions` file lists what marks it unfinished. Only with
 as each target chooses what its checks leave out.""",
             configurable = False,
         ),
+        "verification": attr.label(
+            doc = """A `ledare_verification` whose bench and spec the
+variant's checks run in place of its block's, e.g. a spec of some of the
+block's tests: of the block's parameters message, and of its requirements
+message, as the variant's requirements merge over the block's. None, the
+default, for the block's.""",
+            configurable = False,
+        ),
     },
 )
 
 # A variant that a sweep made: `ledare_variant`'s implementation, given the
 # label of the `ledare_sweep` that makes it, `sweep`. Private to ledare.bzl, so
 # that `ledare_sweep` alone makes a variant a sweep's, with its own label
-# (decisions/blocks.md, "A sweep's variant is placed only by its own sweep's
-# variants, ..."). It inherits `ledare_variant`'s attributes, whose defaults
-# are then None, so `ledare_sweep` states each.
+# (decisions/blocks.md, "A sweep's targets are `testonly`, ..."), which every
+# target of it then is (`ledare_variant`'s implementation, `testonly`). It
+# inherits `ledare_variant`'s attributes, whose defaults are then None, so
+# `ledare_sweep` states each.
 _sweep_variant = macro(
     doc = """A variant that a sweep made, as `ledare_variant` makes one, whose
 `name` carries the sweep's label in its LedareBlockInfo (`_sweep_block`) and
@@ -5547,6 +5943,10 @@ whose tests are tagged `manual`; it declares no suite of a check.""",
     implementation = _ledare_variant_impl,
     inherit_attrs = ledare_variant,
     attrs = {
+        "estimates": attr.label(
+            doc = "The sweep's own declines and overrides of Ledare's estimates over its block's (`_sweep_estimates`), which the variant inherits, or None.",
+            configurable = False,
+        ),
         "layout": attr.bool(
             doc = """Whether the variant draws its block's layout, as its sweep's
 `layout` says: False of a sweep without layout, whose variant has the spec
@@ -5717,34 +6117,62 @@ def _sweep_reports(has_layout, layout = True):
     ]
     return reports + [(check, check + "_report") for check in _SWEPT_POOL_CHECKS]
 
-def sweep_problem(name, variants):
-    """Why `ledare_sweep`'s `name` and `variants` can't make a sweep, or None.
+def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = []):
+    """Why `ledare_sweep`'s arguments can't make a sweep, or None.
 
     A variant's name is of `_SWEEP_NAME_CHARACTERS`, its fields a dict as
-    `json.encode` gives it; and no target of the sweep's own is a variant's
-    `name`, nor has the prefix of its targets, `<name>_<variant>_`, but the
-    entries, whose suffix no variant's target has.
+    `json.encode` gives it, which `sweep_parts` can split into the block's
+    own and its children's; and no two of the sweep's targets, nor of the
+    files that they name as outputs, have one name, of those that it
+    declares on its process with or without its layout (`sweep_targets`):
+    the sweep's own, its variants', their values and entries, and its child
+    variants' and their values, as `x` and `x_facts` would, as `x` declares
+    `<name>_x_facts`, or `x` and `x_<pdk>_parameters.binpb`, a file of `x`'s
+    parameters, which Bazel would refuse when the BUILD file loads.
 
     Args:
       name: The sweep's name.
       variants: Its `variants`.
+      pdk: Its process.
+      children: Its `children`, or its fields alone.
+      clear: Its `clear`.
+      exceptions: Whether it names an exceptions file of its own, with which
+        it declares `<name>_facts`, `<name>_exceptions_extract`,
+        `<name>_estimates` and `<name>_estimates_entry`.
+      has_layout: Whether its block has a layout.
+      layout: Whether its variants draw it.
+      children_without_layout: The fields whose child has no layout.
+      checks: The checks that its entries are of, or None for all
+        (`rules_for_tests.sweep`'s `checks`).
+      placements: The parents that a test's sweep declares
+        (`rules_for_tests.sweep`'s `placements`).
 
     Returns:
       Why not, or None.
     """
     if not variants:
         return "%s: give its variants, `variants = {\"base\": json.encode({})}` or `grid(...)`" % name
-    own = [name + "_" + found for found in ("all", "manifest", "table", "table_arguments")]
-    own += [name + "_values_" + variant for variant in variants]
-    for variant, fields in variants.items():
+    for variant in variants:
         if not _named(variant):
             return "%s: its variant's name %s isn't of letters, digits, `_`, `-` and `.` alone, which a target's name and its table read whole" % (name, json.encode(variant))
-        if type(json.decode(fields, default = None)) != "dict":
-            return "%s: its variant %s's fields are %s, not a dict as `json.encode` gives it: `{\"%s\": json.encode({...})}`" % (name, variant, fields, variant)
-        prefix = name + "_" + variant
-        for target in own:
-            if target == prefix or target.startswith(prefix + "_"):
-                return "%s: its variant `%s` would name its targets `%s_...`, as the sweep's own `%s` is named: name the variant otherwise" % (name, variant, prefix, target)
+    parts = _sweep_parts(name, variants, children, clear)
+    if parts.problem:
+        return parts.problem
+    found = _sweep_targets(
+        name,
+        list(variants),
+        pdk,
+        [check for check, _ in _sweep_reports(has_layout, layout) if not checks or check in checks],
+        has_layout = has_layout,
+        layout = layout,
+        children = {variant: list(found.children) for variant, found in parts.variants.items()},
+        children_without_layout = children_without_layout,
+        exceptions = exceptions,
+        placements = placements,
+    )
+    for target, whose in found.names.items():
+        if len(whose) > 1:
+            return "%s: %s and %s would both declare `%s`: name the variant otherwise" % (name, whose[0], whose[1], target)
     return None
 
 _SweepEntryInfo = provider(
@@ -5765,6 +6193,11 @@ def _sweep_report_files(target, check):
     names its outputs alike."""
     name = target.label.name
     files = target[DefaultInfo].files.to_list()
+    if check == "estimates":
+        # The sweep's merge of its own exceptions file over its block's:
+        # what the sweep's own file takes of every kind of estimate, which
+        # the merge writes where it applies them.
+        return [file for file in files if file.basename == "sweep_estimates.binpb"]
     if check in ("schematic", "extracted"):
         return [file for file in files if file.basename.startswith(name + "_") and file.extension == "txtpb"]
     if check == "layout":
@@ -5801,7 +6234,8 @@ _sweep_entry_test = rule(
     attrs = {
         "check": attr.string(mandatory = True),
         "report": attr.label(mandatory = True),
-        "variant": attr.string(mandatory = True),
+        # The variant, or "" for the sweep's own, its estimates' entry.
+        "variant": attr.string(),
     },
 )
 
@@ -5862,6 +6296,20 @@ def _sweep_table_arguments(info, pdk, layout = True):
         for check, traits in checks.items()
     ]
 
+def _sweep_own_estimates(ctx, pdk):
+    """What a sweep's own file declines and overrides of Ledare's estimates.
+
+    The `TakenEstimates` File of its own of every kind on its process, which
+    its merge writes (`_sweep_estimates`, `ctx.attr.estimates`) where it
+    applies them, and which its record names; none without a file.
+    """
+    if not ctx.attr.estimates:
+        return []
+    found = ctx.attr.estimates[_SweptEstimatesInfo]
+    if found.pdk != pdk:
+        fail("%s: the sweep's estimates are of %s, not %s" % (ctx.label, found.pdk, pdk))
+    return [found.own]
+
 def _sweep_all_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -5884,6 +6332,13 @@ def _sweep_all_impl(ctx):
     if figures:
         args.add("--transient-figures-file=" + figures.path)
         inputs.append(figures)
+
+    # Each variant's child variants, and what the sweep's own file declines
+    # and overrides of Ledare's estimates, which the record names.
+    args.add_all(ctx.attr.children, format_each = "--child=%s")
+    for found in _sweep_own_estimates(ctx, pdk):
+        args.add("--sweep-estimates-file=" + found.path)
+        inputs.append(found)
     args.add("--table=" + table.path)
     args.add("--record=" + record.path)
     single_cpu_action(
@@ -5907,7 +6362,11 @@ _sweep_all = rule(
         # The block that the sweep sweeps, whose label the record names and
         # whose own figures for its devices' transients `volts` counts by.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # Each variant's child variants, "<variant>|<field>|<label>".
+        "children": attr.string_list(),
         "entries": attr.label_list(providers = [_SweepEntryInfo]),
+        # The sweep's merge of its own estimates (`_sweep_estimates`), or None.
+        "estimates": attr.label(providers = [_SweptEstimatesInfo]),
         # Whether the sweep draws its variants' layouts (`ledare_sweep`'s
         # `layout`).
         "layout": attr.bool(default = True),
@@ -5932,6 +6391,7 @@ def _sweep_reader_arguments_impl(ctx):
     if figures:
         args.append("--transient-figures=" + _rlocationpath(ctx, figures))
         files.append(figures)
+    args += ["--child=" + found for found in ctx.attr.children]
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
@@ -5947,6 +6407,7 @@ _sweep_reader_arguments = rule(
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # As `_sweep_all`'s.
+        "children": attr.string_list(),
         "layout": attr.bool(default = True),
         "manifest": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
         "pdk": attr.string(mandatory = True),
@@ -5956,8 +6417,10 @@ _sweep_reader_arguments = rule(
 # The implementation of `ledare_sweep`, whose `doc` says what it makes, and
 # of its fixture for Ledare's tests (`rules_for_tests.sweep`), which puts
 # targets of its own in the place of some reports (`stand_ins`), or beside a
-# variant's own (`own_stand_ins`), and makes entries of some checks alone
-# (`checks`), to show how the reader attributes each failure.
+# variant's own (`own_stand_ins`), makes entries of some checks alone
+# (`checks`), to show how the reader attributes each failure, and declares
+# parents of the sweep's own that place given children (`placements`), to
+# show which a sweep's variant may place.
 def _ledare_sweep_impl(
         name,
         visibility,
@@ -5967,9 +6430,16 @@ def _ledare_sweep_impl(
         has_layout,
         layout,
         simulation_stages,
+        verification,
+        children,
+        child_simulation_stages,
+        children_without_layout,
+        clear,
+        exceptions,
         stand_ins = None,
         own_stand_ins = None,
         checks = None,
+        placements = None,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_with_stand_ins` has none.
@@ -5979,9 +6449,8 @@ def _ledare_sweep_impl(
     # Its own label, its repository's name included, which it marks its
     # variants with: the label of no other target, in any package or module.
     sweep = str(native.package_relative_label(name))
-    problem = sweep_problem(name, variants)
-    if problem:
-        fail(problem)
+    children = children or {}
+    clear = clear or {}
     if pdk not in PDKS:
         fail("%s: pdk = %s, which isn't a PDK of Ledare's (%s)" % (name, json.encode(pdk), ", ".join(PDKS)))
     has_layout = True if has_layout == None else has_layout
@@ -5991,53 +6460,116 @@ def _ledare_sweep_impl(
     simulation_stages = simulation_stages or 0
     if simulation_stages < 0:
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int, or 0, the default, for its block's" % (name, simulation_stages))
+
+    # Each child's count of stages, as a string, as no attribute holds a
+    # dict of ints.
+    child_stages = {}
+    for field, count in (child_simulation_stages or {}).items():
+        if field not in children:
+            fail("child_simulation_stages: %s states the stages of `%s`, which isn't a field of its `children` (%s)" % (name, field, ", ".join(children) or "none"))
+        if not count.isdigit() or int(count) < 1:
+            fail("child_simulation_stages: %s's count for `%s` is %s, not a positive int as a string, as `{\"%s\": \"3\"}`" % (name, field, json.encode(count), field))
+        child_stages[field] = int(count)
+
+    # Whether each child has a layout, a fact of the child's, which a
+    # variant of it states, whatever its parent's (`has_layout`): a parent
+    # without a layout may place a child with one.
+    children_without_layout = children_without_layout or []
+    for field in children_without_layout:
+        if field not in children:
+            fail("children_without_layout: %s names `%s`, which isn't a field of its `children` (%s)" % (name, field, ", ".join(children) or "none"))
     stand_ins = stand_ins or {}
     own_stand_ins = own_stand_ins or {}
     reports = [(check, suffix) for check, suffix in _sweep_reports(has_layout, layout) if not checks or check in checks]
 
+    # Its variants' names, and that no two of its targets have one name, of
+    # those that it declares on its process with or without its layout.
+    problem = sweep_problem(
+        name,
+        variants,
+        pdk,
+        children,
+        clear,
+        exceptions = exceptions != None,
+        has_layout = has_layout,
+        layout = layout,
+        children_without_layout = children_without_layout,
+        checks = checks,
+        placements = list(_placements(placements or {})),
+    )
+    if problem:
+        fail(problem)
+
     def label(target):
         return str(native.package_relative_label(":" + target))
 
-    entries = []
-    listed = []
-    own = []
-    for variant, fields in variants.items():
-        target = name + "_" + variant
-
-        # Its values, its fields over its block's parameters on the PDK,
-        # which may set what a variant outside its block's package may.
-        values = name + "_values_" + variant
-        ledare_values(
-            name = values,
+    # Its own declines and overrides of Ledare's estimates, from its file,
+    # over the block's, which every variant of the block inherits: the
+    # file's extraction, as a target's, by the sweep's facts, and the
+    # block's files with them over them (`_sweep_estimates`).
+    estimates = None
+    if exceptions:
+        if not in_package(exceptions, native.package_relative_label(name)):
+            fail("exceptions: %s's exceptions (%s) must be a file of its package" % (name, exceptions))
+        extract = _facts_and_extraction(name, [pdk], has_layout, True, [], exceptions, testonly = True)
+        estimates = ":" + name + "_estimates"
+        _sweep_estimates(
+            name = name + "_estimates",
+            testonly = True,
             block = block,
+            exceptions = exceptions,
+            extract = extract,
+            pdk = pdk,
+            sweep = sweep,
+            visibility = _private(),
+        )
+
+    def variant_of(target, of, values, fields, variant_clear, stages, own_layout, own_children = {}, own_verification = None, own_estimates = None):
+        """A variant of `of` that the sweep makes, and its own targets.
+
+        `target`, and its values, `values`, its own fields over its block's
+        parameters, which may set any field, as the sweep's
+        (`_sweep_values`).
+        """
+        _sweep_values(
+            name = "%s_%s" % (values, pdk),
+            testonly = True,
+            block = of,
             kind = "parameters",
-            values = {pdk: fields},
+            pdk = pdk,
+            values = fields,
+            sweep = sweep,
             visibility = _private(),
         )
         _sweep_variant(
             name = target,
-            block = block,
+            block = of,
+            children = own_children,
+            clear = variant_clear,
+            estimates = own_estimates,
             exceptions = None,
             golden_spdx = None,
-            has_layout = has_layout,
+            has_layout = own_layout,
+            inherit_estimates = True,
             layout = layout,
             layout_golden = None,
             parameters_files = {pdk: ":%s_%s" % (values, pdk)},
             processes = [],
             requirements_files = {},
             shard_count = 1,
-            simulation_stages = simulation_stages,
+            simulation_stages = stages,
             size = "small",
             sweep = sweep,
             unfinished = [],
             unsimulated = {},
+            verification = own_verification,
             visibility = visibility,
         )
 
         # Its own targets, whose failure is the variant's, once: its `name`,
         # its code without its layout's, its parameters, their file and
         # values, and its requirements.
-        mine = [
+        return [
             target,
             target + "_schematic",
             "%s_%s_parameters" % (target, pdk),
@@ -6045,7 +6577,52 @@ def _ledare_sweep_impl(
             "%s_%s" % (values, pdk),
             "%s_%s_requirements" % (target, pdk),
         ]
-        own += ["%s|%s" % (label(found), variant) for found in mine]
+
+    entries = []
+    listed = []
+    own = []
+    child_variants = []
+    parts = _sweep_parts(name, variants, children, clear).variants
+    for variant in variants:
+        target = name + "_" + variant
+        found = parts[variant]
+
+        # A variant of each child whose fields it changes, which the
+        # variant places in the child's field: of the child that `children`
+        # names, its fields over the child's, as the sweep's own.
+        mine = []
+        placed = {}
+        for field, child in found.children.items():
+            named = _sweep_child(name, variant, field)
+            child_target = named.target
+            mine += variant_of(
+                child_target,
+                children[field],
+                named.values,
+                child.fields,
+                child.clear,
+                child_stages.get(field, 0),
+                field not in children_without_layout,
+            )
+            placed[field] = ":" + child_target
+            child_variants.append("%s|%s|%s" % (variant, field, label(child_target)))
+
+        # Its fields over the block's parameters on the PDK, which may set
+        # any field, the sweep's verification, and the sweep's declines and
+        # overrides over the block's.
+        mine = variant_of(
+            target,
+            block,
+            name + "_values_" + variant,
+            found.fields,
+            found.clear,
+            simulation_stages,
+            has_layout,
+            own_children = placed,
+            own_verification = verification,
+            own_estimates = estimates,
+        ) + mine
+        own += ["%s|%s" % (label(each), variant) for each in mine]
         if variant in own_stand_ins:
             own.append("%s|%s" % (own_stand_ins[variant], variant))
         for check, suffix in reports:
@@ -6062,16 +6639,76 @@ def _ledare_sweep_impl(
             entries.append(":" + entry)
             listed.append("%s|%s|%s" % (label(entry), variant, check))
 
+    # The sweep's own estimates, an entry of its suite of no variant's, its
+    # merge's file of the sweep's own (`_sweep_estimates`), which fails where
+    # the extraction or the merge refuses the file, and which its reader
+    # reads by the build's events, as it reads a report, so that it runs,
+    # and names their failure, whatever failed, where `name_all` takes them
+    # as an input; and its variants' failures by it are their reports', as a
+    # shared stage's.
+    reported = list(entries)
+    if exceptions:
+        entry = name + "_estimates_entry"
+        _sweep_entry_test(
+            name = entry,
+            size = "small",
+            check = "estimates",
+            report = ":%s_estimates" % name,
+            variant = "",
+            tags = ["manual"],
+            visibility = visibility,
+        )
+        entries.append(":" + entry)
+        listed.append("%s||estimates" % label(entry))
+
+    # A test's parents of the sweep's own, each placing the children that
+    # it is given, its `name` and its parameters, built on the first
+    # variant's files, manual as what the build refuses: of Ledare's own
+    # tests alone, as they declare a sweep's rules directly.
+    if placements and not _of_ledare_tests(native.package_relative_label(name)):
+        fail("%s: `placements` declares a sweep's own variants' rules directly, for Ledare's tests of which children a sweep's variant may place, in the packages of Ledare's own tests alone (%s in Ledare's repository)" % (native.package_relative_label(name), LEDARE_FIXTURES))
+    first = name + "_" + list(variants)[0]
+    for parent, placing in _placements(placements or {}).items():
+        target = name + "_" + parent
+        _sweep_parameters(
+            name = "%s_%s_parameters" % (target, pdk),
+            testonly = True,
+            block = block,
+            children = placing,
+            layoutless = not has_layout,
+            pdk = pdk,
+            source = "//%s:%s on %s" % (native.package_name(), target, pdk),
+            sweep = sweep,
+            tags = ["manual"],
+            visibility = _private(),
+        )
+        _sweep_block(
+            name = target,
+            testonly = True,
+            deps = [block],
+            block = "//%s:%s" % (native.package_name(), target),
+            children = placing,
+            processes = [pdk],
+            parameters_files = {pdk: ":%s_%s_parameters" % (first, pdk)},
+            requirements_files = {pdk: ":%s_%s_requirements" % (first, pdk)},
+            exceptions = ":%s_exceptions_extract" % first,
+            sweep = sweep,
+            tags = ["manual"],
+            visibility = _private(),
+        )
+
     # The suite of the entries, which Bazel expands into one top-level target
     # of each report, for `bazel build` as for `bazel test`.
     native.test_suite(
         name = name,
+        testonly = True,
         tests = entries,
         tags = ["manual"],
         visibility = visibility,
     )
     _sweep_manifest(
         name = name + "_manifest",
+        testonly = True,
         entries = listed,
         own = own,
         pdk = pdk,
@@ -6084,7 +6721,9 @@ def _ledare_sweep_impl(
         name = name + "_all",
         testonly = True,
         block = block,
-        entries = entries,
+        children = child_variants,
+        entries = reported,
+        estimates = ":%s_estimates" % name if exceptions else None,
         pdk = pdk,
         variants = list(variants),
         tags = ["manual"],
@@ -6098,7 +6737,9 @@ def _ledare_sweep_impl(
     # depends on no report, so that it runs whatever failed.
     _sweep_reader_arguments(
         name = name + "_table_arguments",
+        testonly = True,
         block = block,
+        children = child_variants,
         manifest = ":" + name + "_manifest",
         pdk = pdk,
         tags = ["manual"],
@@ -6109,12 +6750,36 @@ def _ledare_sweep_impl(
         python_version = PYTHON_VERSION,
         name = name + "_table",
         main_module = "ledare.sweep.sweep_table",
+        testonly = True,
         args = ["@$(rlocationpath :%s_table_arguments)" % name],
         data = [":%s_table_arguments" % name],
         deps = [Label("//ledare/sweep:sweep_table")],
         tags = ["manual"],
         visibility = visibility,
     )
+
+def _of_ledare_tests(label):
+    """Whether `label` is of a package of Ledare's own tests.
+
+    One under `LEDARE_FIXTURES`, //ledare/tests/..., in Ledare's own
+    repository, compared by the repository's name, as a module that uses
+    Ledare may have a package of that path.
+    """
+    return label.repo_name == _LEDARE.repo_name and ("//%s/" % label.package).startswith(LEDARE_FIXTURES)
+
+def _placements(placements):
+    """`rules_for_tests.sweep`'s `placements`, by parent.
+
+    A dict from each parent's name to a dict from a field to the child that
+    it places there, of "<parent>|<field>" keys.
+    """
+    found = {}
+    for key, child in placements.items():
+        parent, _, field = key.partition("|")
+        if not parent or not field:
+            fail("placements: %s isn't \"<parent>|<field>\"" % json.encode(key))
+        found.setdefault(parent, {})[field] = child
+    return found
 
 ledare_sweep = macro(
     doc = """A sweep of a block's parameters on a PDK, as Bazel targets: a
@@ -6141,14 +6806,27 @@ Creates, every target named `name` or `name_...`:
 
 * `name_<variant>`, a variant of `block` for each variant, with every target
   that `ledare_variant` makes, its fields merged over the block's parameters
-  on `pdk`, from `name_values_<variant>`, which `ledare_values` writes, and
-  the block's requirements. Outside the block's package, a variant may set
-  only the fields that the block exposes, `[(ledare.variant) = true]`.
-  Its LedareBlockInfo carries the sweep's label, so that it is a child of no
-  other sweep's variant, no variant's block and in no block's code, which
-  every rule that builds a block on another refuses, naming the variant and
-  the sweep; its tests are tagged `manual`, so that no wildcard runs them,
-  and it declares no suite of a check.
+  on `pdk`, from `name_values_<variant>`, which the sweep writes as
+  `ledare_values` does, and the block's requirements. A sweep's variant may
+  set and clear any field of the block's parameters, wherever its package
+  is, where another variant outside the block's package sets only what the
+  block exposes, `[(ledare.variant) = true]`. It takes what the block takes
+  of Ledare's estimates, with the sweep's own over them (`exceptions`), and
+  the block's figures for its devices' transients (`ledare_variant`'s
+  `inherit_estimates`), and runs the sweep's `verification`, or the
+  block's. Every target that the sweep declares is `testonly`, so that
+  Bazel refuses it to every target that isn't, every block's and every
+  variant's that no sweep made, through any attribute; and its
+  LedareBlockInfo carries the sweep's label, so that it is a child of no
+  other sweep's variant and no variant's block, which every rule that
+  builds a block on another refuses, naming the variant and the sweep; its
+  tests are tagged `manual`, so that no wildcard runs them, and it declares
+  no suite of a check.
+* `name_<variant>_child_<field>-`, for a variant that changes the fields of
+  a child that `children` names, a variant of that child at them, from
+  `name_values_<variant>_child_<field>-`, which the variant places in that
+  field (`ledare_variant`'s `children`), a variant of the sweep's as its
+  parent is.
 * `name_<variant>_<check>_entry`, a test for each report of each variant
   whose default outputs are the report: the spec check before layout,
   `schematic`, and with a layout `layout`, whose cells give its size, `drc`,
@@ -6183,6 +6861,53 @@ tests.""",
             doc = "The block that the sweep sweeps, its `name`, e.g. \"//blocks/inverter\".",
             mandatory = True,
             providers = [LedareBlockInfo],
+            configurable = False,
+        ),
+        "child_simulation_stages": attr.string_dict(
+            doc = """Dict from a field of `children` to its child's spec
+checks' pools' most result-dependent simulation stages, which each variant
+that the sweep makes of that child states (`ledare_variant`'s
+`simulation_stages`), a positive int as a string, as no attribute holds a
+dict of ints: `{"load": "3"}`; the child's own where none is given.""",
+            configurable = False,
+        ),
+        "children": attr.string_keyed_label_dict(
+            doc = """Dict from a field of the block's children to the child
+whose fields a variant changes there, the block's child or another of its
+code, e.g. `{"load": "//blocks/inverter"}`, as no macro can read a block's
+children when BUILD files load. A variant's dict that sets that field, a
+dict of the child's fields, and a path of `clear` that begins with it, are
+the child's: the sweep makes a variant of the child at them,
+`name_<variant>_child_<field>-`, which the variant places there, its field
+ending with `-`, which no field's name holds, so that no child's targets are
+another's of a field that begins with its field.""",
+            configurable = False,
+        ),
+        "children_without_layout": attr.string_list(
+            doc = """The fields of `children` whose child has no layout,
+which each variant that the sweep makes of it states (`ledare_variant`'s
+`has_layout`), as no macro can read a block's layout when BUILD files load;
+every other child's variant has one, as a child of a parent with a layout
+must, whatever the swept block's `has_layout`: a parent without a layout may
+place a child with one.""",
+            configurable = False,
+        ),
+        "clear": attr.string_list_dict(
+            doc = """Dict from a variant's name to the fields of the block's
+parameters that its merge clears before its fields merge over them
+(`ledare_variant`'s `clear`), each a path of field names joined by `.`,
+`{"least_wires": ["wire_width"]}`, a singular field too; a path that begins
+with a field of `children` clears the child's field.""",
+            configurable = False,
+        ),
+        "exceptions": attr.label(
+            doc = """A `.txtpb` file of the package, a `ledare.Exceptions`
+whose `target` is the sweep's name, of `estimate_decline` and
+`estimate_override` entries alone: what every variant takes of Ledare's
+estimates in place of what the block takes of the same estimate, as a
+block's exceptions file states its own, each reason naming the sweep in the
+variants' files of them. The record says which are the sweep's.""",
+            allow_single_file = [".txtpb"],
             configurable = False,
         ),
         "has_layout": attr.bool(
@@ -6228,6 +6953,13 @@ over the block's parameters on the PDK, a dict as `json.encode` gives it, as
             mandatory = True,
             configurable = False,
         ),
+        "verification": attr.label(
+            doc = """A `ledare_verification` whose bench and spec every
+variant's checks run in place of the block's (`ledare_variant`'s
+`verification`), of the block's parameters and requirements messages, e.g.
+a spec of the tests in question; None, the default, for the block's.""",
+            configurable = False,
+        ),
     },
 )
 
@@ -6248,6 +6980,16 @@ alone; every attribute of `ledare_sweep`'s stated.""",
         ),
         "own_stand_ins": attr.string_keyed_label_dict(
             doc = "Dict from a variant to a target that its manifest lists as one of the variant's own.",
+            configurable = False,
+        ),
+        "placements": attr.string_keyed_label_dict(
+            doc = """Dict from "<parent>|<field>" to a child, for each of
+which the sweep declares a parent of its own, `name_<parent>`, a variant's
+`name` of the sweep's, and its parameters on the process, each placing the
+children that it is given, built on the first variant's files and tagged
+manual: which children a sweep's variant may place. Of the packages of
+Ledare's own tests alone, //ledare/tests/... in Ledare's repository, as it
+declares a sweep's rules directly.""",
             configurable = False,
         ),
         "stand_ins": attr.string_keyed_label_dict(
@@ -6437,7 +7179,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = []):
+def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout, a diagram or a script, and the
@@ -6467,6 +7209,8 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         with, as nothing has judged its statistics; empty for none.
       test_tags: What its tests are tagged beside their check's tag
         (`_block_checks`).
+      testonly: True where its targets are `testonly`, a sweep's variant's
+        (`_block_checks`), or None for the package's default.
     """
 
     # The layout's targets are private to the package: elsewhere, a layout is
@@ -6484,6 +7228,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     gds = name + ".gds"
     block_layout(
         name = name + "_layout",
+        testonly = testonly,
         block = block,
         pdk = pdk,
         gds = gds,
@@ -6506,6 +7251,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # layout of Python's.
     native.filegroup(
         name = name + "_stick",
+        testonly = testonly,
         srcs = [layout],
         output_group = "stick",
         visibility = private,
@@ -6522,6 +7268,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # held to it.
     native.filegroup(
         name = name + "_choices",
+        testonly = testonly,
         srcs = [layout],
         output_group = "choices",
         visibility = _package_default(),
@@ -6560,6 +7307,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # script_layout.rs). None for any other layout.
     native.filegroup(
         name = name + "_layout_script",
+        testonly = testonly,
         srcs = [layout],
         output_group = "layout_script",
         visibility = private,
@@ -6581,6 +7329,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # test after layout read its report.
     layout_lvs(
         name = name + "_lvs_report",
+        testonly = testonly,
         layout = layout,
         report = name + "_lvs_report.binpb",
         netgen_report = name + "_lvs.report",
@@ -6588,6 +7337,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
     layout_extraction(
         name = name + "_extraction",
+        testonly = testonly,
         layout = layout,
         extracted = name + "_extracted.spice",
         visibility = private,
@@ -6598,6 +7348,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     render = Label("//ledare/view/layout:render")
     native.genrule(
         name = name + "_render",
+        testonly = testonly,
         srcs = [gds],
         outs = [name + ".png"],
         cmd = " ".join([
@@ -6618,6 +7369,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     layer_files = Label("//ledare/pdk:%s_klayout_layer_files" % pdk)
     layout_view(
         name = name + "_gds_view",
+        testonly = testonly,
         html = name + "_gds_view.html",
         layer_files = layer_files,
         layout = layout,
@@ -6631,6 +7383,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # (framework_tests/private/layout_view_regions_test.py).
     layout_view(
         name = name + "_view",
+        testonly = testonly,
         html = name + "_view.html",
         layer_files = layer_files,
         layout = layout,
@@ -6641,6 +7394,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
     layout_gds(
         name = name + "_gds",
+        testonly = testonly,
         layout = layout,
         unfinished_exceptions = unfinished_exceptions,
         unsimulated = unsimulated,
@@ -6658,6 +7412,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # no action loads.
     layout_drc(
         name = name + "_drc_report",
+        testonly = testonly,
         layout = layout,
         report = name + "_drc_report.binpb",
         files = name + "_drc_files",
@@ -8963,7 +9718,8 @@ def _block_checks(
         raw_parameters_files = {},
         raw_requirements_files = {},
         manual = False,
-        drawn = True):
+        drawn = True,
+        testonly = None):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -9041,6 +9797,9 @@ def _block_checks(
         has none of the layout's targets, nor those of the spec after it,
         a spec check before layout that plans without the layout's cells,
         and the circuit-only sign-off (`_circuit_checks`); with `manual`.
+      testonly: True where its targets are `testonly`, a sweep's variant's
+        (`ledare_sweep`), every one that isn't already, with `manual`; or
+        None for the package's default, a block's or another variant's.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -9061,6 +9820,7 @@ def _block_checks(
     # parent's `name` needs it.
     _block_cells(
         name = name + "_cells",
+        testonly = testonly,
         block = block,
         gds = [":%s_%s_gds" % (name, pdk) for pdk in processes] if draws else [],
         tags = ["manual"],
@@ -9071,6 +9831,7 @@ def _block_checks(
     # schematic files place it.
     _block_circuits(
         name = name + "_schematic_circuits",
+        testonly = testonly,
         block = block,
         circuits = [":%s_%s_schematic_circuit" % (name, pdk) for pdk in processes],
         visibility = cells_visibility,
@@ -9080,6 +9841,7 @@ def _block_checks(
     # transitively), for hierarchical inspection in parents' schematic views.
     _block_schematic_views(
         name = name + "_schematic_views",
+        testonly = testonly,
         block = block,
         circuits = [":%s_%s_schematic_circuit" % (name, pdk) for pdk in processes],
         visibility = cells_visibility,
@@ -9093,12 +9855,14 @@ def _block_checks(
     if spec:
         _block_libraries(
             name = name + "_spec_libraries",
+            testonly = testonly,
             block = block,
             which = "spec",
             visibility = _private(),
         )
         _block_libraries(
             name = name + "_process_library",
+            testonly = testonly,
             block = block,
             which = "process",
             visibility = _private(),
@@ -9146,16 +9910,19 @@ def _block_checks(
         native.alias(
             name = name + "_" + pdk + "_parameters_binary",
             actual = ":" + name + "_" + pdk + "_parameters",
+            testonly = testonly,
             visibility = visibility,
         )
         if spec:
             native.alias(
                 name = name + "_" + pdk + "_requirements_binary",
                 actual = ":" + name + "_" + pdk + "_requirements",
+                testonly = testonly,
                 visibility = visibility,
             )
         _schematic_circuit(
             name = name + "_" + pdk + "_schematic_circuit",
+            testonly = testonly,
             block = block,
             pdk = pdk,
             circuit = name + "_" + pdk + "_schematic_circuit.binpb",
@@ -9166,6 +9933,7 @@ def _block_checks(
         )
         _parameters_view(
             name = name + "_" + pdk + "_parameters_view",
+            testonly = testonly,
             block = block,
             circuit = ":" + name + "_" + pdk + "_schematic_circuit",
             parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
@@ -9179,6 +9947,7 @@ def _block_checks(
         )
         _schematic_render(
             name = name + "_" + pdk + "_schematic_render",
+            testonly = testonly,
             block = block,
             circuit = ":" + name + "_" + pdk + "_schematic_circuit",
             tags = ["manual"],
@@ -9186,6 +9955,7 @@ def _block_checks(
         )
         _schematic_view(
             name = name + "_" + pdk + "_schematic_view",
+            testonly = testonly,
             block = block,
             circuit = ":" + name + "_" + pdk + "_schematic_circuit",
             tags = ["manual"],
@@ -9194,6 +9964,7 @@ def _block_checks(
         if spec:
             _bench_scenes(
                 name = name + "_" + pdk + "_bench_scenes",
+                testonly = testonly,
                 block = block,
                 circuit = ":" + name + "_" + pdk + "_schematic_circuit",
                 pdk = pdk,
@@ -9201,12 +9972,14 @@ def _block_checks(
             )
             _bench_render(
                 name = name + "_" + pdk + "_bench_render",
+                testonly = testonly,
                 scenes = ":" + name + "_" + pdk + "_bench_scenes",
                 tags = ["manual"],
                 visibility = visibility,
             )
             _bench_view(
                 name = name + "_" + pdk + "_bench_view",
+                testonly = testonly,
                 block = block,
                 circuit = ":" + name + "_" + pdk + "_schematic_circuit",
                 data = name + "_" + pdk + "_bench_view.binpb",
@@ -9391,6 +10164,7 @@ def _block_checks(
             spec = spec,
             unsimulated = sorted(unsimulated),
             test_tags = test_tags,
+            testonly = testonly,
         )
         _layout_checks(
             name = name + "_" + pdk,
@@ -9584,6 +10358,7 @@ def _block_checks(
         return
     _sweep_arguments(
         name = name + "_sweep_arguments",
+        testonly = testonly,
         block = block,
         tags = ["manual"],
         visibility = _private(),
@@ -9593,6 +10368,7 @@ def _block_checks(
         python_version = PYTHON_VERSION,
         name = name + "_sweep",
         main_module = "ledare.sweep.main",
+        testonly = testonly,
         args = ["@$(rlocationpath :" + name + "_sweep_arguments)"],
         data = [":" + name + "_sweep_arguments"],
         deps = [
@@ -10430,7 +11206,9 @@ rules_for_tests = struct(
     variant_requirements = _block_requirements,
     golden_arguments = _golden_arguments,
     sweep_arguments = _sweep_arguments,
+    sweep_estimates = _sweep_estimates,
     symmetry_arguments = _symmetry_arguments,
+    verification_measurement_types = _verification_measurement_types,
     symmetry_readings = _symmetry_readings,
     mismatch_estimate_files = _mismatch_estimate_files,
     pool_arguments = _pool_arguments,
