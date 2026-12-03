@@ -8230,10 +8230,6 @@ def _pool_checks_listing_impl(ctx):
         "    %r,\n" % _pool_check_argument(check, traits)
         for check, traits in _SWEPT_POOL_CHECKS.items()
     ])
-    answers = "".join([
-        "    %r: %r,\n" % (check, traits.answers)
-        for check, traits in _SWEPT_POOL_CHECKS.items()
-    ])
     ctx.actions.write(ctx.outputs.out, """\
 # Generated from _POOL_CHECKS in ledare/ledare.bzl; edit it there.
 
@@ -8241,13 +8237,7 @@ def _pool_checks_listing_impl(ctx):
 # plans none of it, "<check>|<program>|[cells]".
 POOL_CHECKS: tuple[str, ...] = (
 %s)
-
-# Of each, the set of readers whose answers file of the PDK its program
-# reads (ANSWERS in ledare/pdk/answers.bzl), "" for none; each reads the
-# pool's programs' too.
-ANSWERS: dict[str, str] = {
-%s}
-""" % (checks, answers))
+""" % checks)
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
 
 # The checks that read the electromigration check's pool beside it
@@ -10278,11 +10268,11 @@ def _block_checks(
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
-    _signoff_table(name, block, processes, signoff_reports, test_tags)
+    _signoff_table(name, block, processes, signoff_reports, test_tags, drawn = drawn)
 
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
-    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(draws))
+    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(draws), drawn = drawn)
 
     # The combined tabbed info view per PDK (`name_<pdk>_info_view`, manual),
     # composing the block's or variant's available views in order: Schematic
@@ -10587,7 +10577,11 @@ def _signoff_table_arguments_impl(ctx):
         check_process(info, pdk)
     processes = ctx.attr.processes or info.processes
     args = ["--block=" + info.block]
-    if info.layout:
+
+    # A block with a layout, whose table has the layout's lines, unless the
+    # variant draws none (`drawn`, of a sweep without layout), whose table
+    # is a block's without a layout, as its checks are.
+    if info.layout and ctx.attr.drawn:
         args.append("--layout")
     if _draws_diagram(info):
         args.append("--diagram")
@@ -10699,6 +10693,10 @@ _signoff_table_arguments = rule(
         "answers": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "descriptors": attr.string_keyed_label_dict(allow_files = [".binpb"]),
+        # Whether a block with a layout draws it: False of a variant of a
+        # sweep without layout (`_block_checks`' `drawn`), which has no
+        # layout's report for the table's layout's lines to read.
+        "drawn": attr.bool(default = True),
         # Write execroot paths (`file.path`) instead of runfiles rlocations,
         # for build actions such as `_signoff_data`.
         "exec_paths": attr.bool(default = False),
@@ -10719,7 +10717,7 @@ _signoff_table_arguments = rule(
     },
 )
 
-def _signoff_table(name, block, processes, reports, test_tags = []):
+def _signoff_table(name, block, processes, reports, test_tags = [], drawn = True):
     """The binary that renders a block's sign-off table, its launcher and its test.
 
     The binary, `name_signoff_table`, prints the sign-off table of the
@@ -10751,6 +10749,9 @@ def _signoff_table(name, block, processes, reports, test_tags = []):
       processes: The block's processes, whose PDKs' answers the table reads.
       reports: Every check's report, by "<pdk>|<check>".
       test_tags: What the test is tagged (`_block_checks`).
+      drawn: Whether a block with a layout draws it (`_block_checks`'
+        `drawn`): False of a sweep's variant without layout, whose table
+        has no layout's lines.
     """
     package = native.package_name()
     binary = name + "_signoff_table"
@@ -10759,6 +10760,7 @@ def _signoff_table(name, block, processes, reports, test_tags = []):
         name = binary + "_arguments",
         testonly = True,
         block = block,
+        drawn = drawn,
         reports = reports,
         answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk) for pdk in processes},
         descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk) for pdk in processes},
@@ -10903,8 +10905,13 @@ _signoff_view = rule(
     },
 )
 
-def _signoff_data_targets(name, block, processes, reports, layout = False):
-    """Per-PDK manual sign-off data (`name_<pdk>_signoff_data`) and view (`name_<pdk>_signoff_view`) targets."""
+def _signoff_data_targets(name, block, processes, reports, layout = False, drawn = True):
+    """Per-PDK manual sign-off data (`name_<pdk>_signoff_data`) and view (`name_<pdk>_signoff_view`) targets.
+
+    `layout` is whether the block draws a layout, whose view the sign-off
+    view embeds; `drawn`, whether a block with a layout draws it
+    (`_signoff_table`'s).
+    """
     package = native.package_name()
     target = "//%s:%s_signoff_table" % (package, name)
     for pdk in processes:
@@ -10920,6 +10927,7 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk)},
             block = block,
             descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk)},
+            drawn = drawn,
             exec_paths = True,
             processes = [pdk],
             reports = pdk_reports,
