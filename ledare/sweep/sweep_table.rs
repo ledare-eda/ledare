@@ -509,10 +509,32 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The program's arguments: of a sweep's reader, `<name>_table`, first its
-/// file of arguments, `@<rlocation>`, by its path in the runfiles, which
-/// `bazel run` gives it in `LEDARE_SWEEP_TABLE_ARGUMENTS` (`_sweep_reader`
-/// in ledare/ledare.bzl), as no script runs it; then `argv`.
+/// Where a sweep's reader, `<name>_table`, finds its file of arguments in
+/// its runfiles, by tree or by manifest, a root symlink of its own
+/// (`_sweep_reader` in ledare/ledare.bzl), where `bazel run` names none in
+/// `LEDARE_SWEEP_TABLE_ARGUMENTS`: run from `bazel-bin` directly.
+pub const READER_ARGUMENTS: &str = "ledare_sweep_table_arguments.args";
+
+/// The reader's file of arguments, by its path in the runfiles: the one
+/// that `bazel run` names in `LEDARE_SWEEP_TABLE_ARGUMENTS`, else its own
+/// in its runfiles (`READER_ARGUMENTS`), or none, as of `<name>_all`'s
+/// action, whose runfiles have none.
+fn reader_arguments() -> Option<String> {
+    if let Ok(named) = std::env::var("LEDARE_SWEEP_TABLE_ARGUMENTS")
+        && !named.is_empty()
+    {
+        return Some(named);
+    }
+    let files = Runfiles::create().ok()?;
+    files
+        .rlocation(READER_ARGUMENTS)
+        .filter(|found| found.exists())
+        .map(|_| READER_ARGUMENTS.to_owned())
+}
+
+/// The program's arguments: of a sweep's reader, first its file of
+/// arguments, `@<rlocation>`, by its path in the runfiles
+/// (`reader_arguments`), as no script runs it; then `argv`.
 pub fn given(argv: &[String], arguments: Option<String>) -> Vec<String> {
     arguments
         .filter(|path| !path.is_empty())
@@ -526,7 +548,7 @@ pub fn given(argv: &[String], arguments: Option<String>) -> Vec<String> {
 /// usage error, or 1 of an error, each said on stderr.
 pub fn main(argv: &[String]) -> i32 {
     let stdout = std::io::stdout();
-    let argv = given(argv, std::env::var("LEDARE_SWEEP_TABLE_ARGUMENTS").ok());
+    let argv = given(argv, reader_arguments());
     let result = parse(&argv).and_then(|args| run(&args, &mut stdout.lock()));
     match result {
         Ok(()) => 0,

@@ -6507,13 +6507,18 @@ def _sweep_reader_impl(ctx):
     # tree or by their manifest, whichever Bazel made (`--noenable_runfiles`
     # makes none but the manifest); its file of arguments by its path in
     # them, which `bazel run` gives it in its environment and it reads first,
-    # so that no shell quotes the path.
+    # so that no shell quotes the path, and, run from `bazel-bin` directly,
+    # where nothing names it, at a path of its runfiles' root that the
+    # program knows (`READER_ARGUMENTS` in ledare/sweep/sweep_table.rs).
     executable = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.symlink(output = executable, target_file = table, is_executable = True)
     return [
         DefaultInfo(
             executable = executable,
-            runfiles = ctx.runfiles(files = [table]).merge_all([
+            runfiles = ctx.runfiles(
+                files = [table],
+                root_symlinks = {"ledare_sweep_table_arguments.args": arguments[0]},
+            ).merge_all([
                 ctx.attr._table[DefaultInfo].default_runfiles,
                 ctx.attr.arguments[DefaultInfo].default_runfiles,
             ]),
