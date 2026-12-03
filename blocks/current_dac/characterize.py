@@ -28,6 +28,7 @@ at most 20 ps a step.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from collections import defaultdict
 from collections.abc import Collection
@@ -229,6 +230,38 @@ class PhysicalVariant:
     lvs: reports_pb2.LvsReport
 
 
+def variants_parameters(
+    variant: sweep_pb2.VariantReport, path: Path
+) -> CurrentDacParameters:
+    """The parameters in the file `path`, which must be `variant`'s, a
+    report's: of a `ledare_sweep`'s record, the file whose SHA-256 the
+    record holds (`parameters_sha256`); of an in-process sweep's, the
+    parameters that it embeds. Raises ValueError where they aren't, as the
+    report's LVS report binds the GDS and the extraction but not the
+    parameters, whose reference current the bench reads too."""
+    params = parameters.read_file(path, CurrentDacParameters, str(path))
+    if variant.parameters_sha256:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != variant.parameters_sha256:
+            raise ValueError(
+                f"{path}: its sha256 {digest} isn't that of the variant "
+                f"{variant.name!r}'s parameters, {variant.parameters_sha256}, "
+                "which its record holds"
+            )
+    elif variant.parameters:
+        if parameters.parse(variant.parameters, CurrentDacParameters) != params:
+            raise ValueError(
+                f"{path}: not the parameters of the variant {variant.name!r}, "
+                "which its report embeds"
+            )
+    else:
+        raise ValueError(
+            f"the report holds neither the variant {variant.name!r}'s "
+            "parameters nor their digest: build its sweep's record again"
+        )
+    return params
+
+
 def _variant(
     report: sweep_pb2.SweepReport,
     directory: Path,
@@ -236,8 +269,9 @@ def _variant(
     pdk: pdk_lib.Pdk,
     files: VariantFiles | None = None,
 ) -> PhysicalVariant:
-    """The variant `name` of `report`, whose GDS bytes and extraction the
-    report's passing LVS report holds (`verify_extraction`): of `files`, a
+    """The variant `name` of `report`, whose parameters the report holds
+    (`variants_parameters`) and whose GDS bytes and extraction its passing
+    LVS report holds (`verify_extraction`): of `files`, a
     `ledare_sweep`'s variant's, or, of none, of the in-process sweep's
     directory `directory`, the report's parameters and the variant's folder
     in it, its `layout.gds` and `extracted.spice`."""
@@ -248,9 +282,7 @@ def _variant(
     if found.error:
         raise ValueError(f"variant {name}: {found.error}")
     if files is not None:
-        params = parameters.read_file(
-            files.parameters, CurrentDacParameters, str(files.parameters)
-        )
+        params = variants_parameters(found, files.parameters)
         gds, spice = files.gds, files.extracted
     else:
         if not found.parameters:

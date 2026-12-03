@@ -1644,14 +1644,17 @@ expectation's row over all of them).
 The DAC and StrongARM characterization tools use `extracted.from_files` to bind
 passing LVS and the extraction fingerprint to the actual GDS bytes, of a
 `ledare_sweep`'s variant's own GDS and extraction beside its record's LVS
-report, or of a saved in-process sweep's directory. Their circuit interventions
-use `extracted.diagnostic`: a distinct module and subcircuit, an explicit
-unverified label, and no `* ledare:` metadata (including device positions). The
-block owns which elements change; the framework owns discarding the physical
-identity. A diagnostic never becomes a verified extract by presenting the
-original LVS report. StrongARM retains its decision-threshold scan and all three
-capacitor equalizations in a textproto-driven tool, outside its pure block
-sources.
+report, or of a saved in-process sweep's directory; the variant's parameters,
+which the LVS report doesn't bind, they hold to the record's digest of them, or
+to the parameters that an in-process sweep's record embeds (specs.md, "A sweep
+of Bazel targets' record names each variant's own target and the digest of its
+parameters, ..."). Their circuit interventions use `extracted.diagnostic`: a
+distinct module and subcircuit, an explicit unverified label, and no `* ledare:`
+metadata (including device positions). The block owns which elements change; the
+framework owns discarding the physical identity. A diagnostic never becomes a
+verified extract by presenting the original LVS report. StrongARM retains its
+decision-threshold scan and all three capacitor equalizations in a
+textproto-driven tool, outside its pure block sources.
 
 `parasitics.capacitances` aggregates extracted wiring capacitors by known flat
 schematic nets in farads. Mirror checks and both characterization tools use it;

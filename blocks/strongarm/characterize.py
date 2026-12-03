@@ -18,6 +18,7 @@ schematic, bench and spec.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
@@ -104,6 +105,38 @@ class VariantFiles:
     extracted: Path
 
 
+def variants_parameters(
+    variant: sweep_pb2.VariantReport, path: Path
+) -> StrongArmParameters:
+    """The parameters in the file `path`, which must be `variant`'s, a
+    record's: of a `ledare_sweep`'s record, the file whose SHA-256 the
+    record holds (`parameters_sha256`); of an in-process sweep's, the
+    parameters that it embeds. Raises ValueError where they aren't, as the
+    record's LVS report binds the GDS and the extraction but not the
+    parameters, which the bench reads too."""
+    params = parameters.read_file(path, StrongArmParameters, str(path))
+    if variant.parameters_sha256:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != variant.parameters_sha256:
+            raise ValueError(
+                f"{path}: its sha256 {digest} isn't that of the variant "
+                f"{variant.name!r}'s parameters, {variant.parameters_sha256}, "
+                "which its record holds"
+            )
+    elif variant.parameters:
+        if parameters.parse(variant.parameters, StrongArmParameters) != params:
+            raise ValueError(
+                f"{path}: not the parameters of the variant {variant.name!r}, "
+                "which its record embeds"
+            )
+    else:
+        raise ValueError(
+            f"the record holds neither the variant {variant.name!r}'s "
+            "parameters nor their digest: build its sweep's record again"
+        )
+    return params
+
+
 def verified(
     variant: sweep_pb2.VariantReport,
     directory: Path,
@@ -111,15 +144,14 @@ def verified(
     pdk: Pdk,
 ) -> tuple[StrongArmParameters, Block, Block]:
     """The parameters, the schematic and the extracted block of `variant`,
-    a record's, whose GDS bytes and extraction its record's passing LVS
-    report holds (`extracted.from_files`): of `files`, a `ledare_sweep`'s
-    variant's, or, of none, of the in-process sweep's directory
-    `directory`, the record's parameters and the variant's folder in it,
-    its `layout.gds` and `extracted.spice`."""
+    a record's, whose parameters the record holds (`variants_parameters`)
+    and whose GDS bytes and extraction its passing LVS report holds
+    (`extracted.from_files`): of `files`, a `ledare_sweep`'s variant's, or,
+    of none, of the in-process sweep's directory `directory`, the record's
+    parameters and the variant's folder in it, its `layout.gds` and
+    `extracted.spice`."""
     if files is not None:
-        params = parameters.read_file(
-            files.parameters, StrongArmParameters, str(files.parameters)
-        )
+        params = variants_parameters(variant, files.parameters)
         gds, spice = files.gds, files.extracted
     else:
         if not variant.parameters:

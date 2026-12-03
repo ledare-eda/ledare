@@ -6,6 +6,7 @@ provenance, and a baseline is a sweep's variant's verified files."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import tempfile
@@ -134,6 +135,10 @@ class BaselineTest(unittest.TestCase):
         )
         self.variant = sweep_pb2.VariantReport(name="picture")
         self.variant.lvs.ParseFromString(_built("LVS").read_bytes())
+        # The digest of its parameters that a `ledare_sweep`'s record holds.
+        self.variant.parameters_sha256 = hashlib.sha256(
+            self.files.parameters.read_bytes()
+        ).hexdigest()
 
     def test_a_ledare_sweeps_variant_is_its_files(self) -> None:
         params, schematic, dut = verified(
@@ -159,6 +164,26 @@ class BaselineTest(unittest.TestCase):
             _, saved, dut = verified(self.variant, Path(directory), None, _PDK)
         self.assertEqual(saved.name, schematic.name)
         self.assertEqual(dut.name, schematic.name + "_extracted")
+
+    def test_another_variants_parameters_are_refused(self) -> None:
+        """The four-track variant's parameters with the default layout's
+        GDS, extraction and LVS report, which those bind, but not the
+        parameters: refused by the record's digest of the variant's, or, of
+        an in-process sweep's record, by the parameters that it embeds."""
+        other = VariantFiles(
+            _built("OTHER_PARAMETERS"), self.files.gds, self.files.extracted
+        )
+        with self.assertRaisesRegex(ValueError, "isn't that of the variant 'picture'"):
+            verified(self.variant, Path("."), other, _PDK)
+        params, _, _ = verified(self.variant, Path("."), self.files, _PDK)
+        self.variant.parameters_sha256 = ""
+        self.variant.parameters = text_format.MessageToString(params)
+        with self.assertRaisesRegex(ValueError, "which its record embeds"):
+            verified(self.variant, Path("."), other, _PDK)
+        verified(self.variant, Path("."), self.files, _PDK)
+        self.variant.parameters = ""
+        with self.assertRaisesRegex(ValueError, "neither the variant 'picture'"):
+            verified(self.variant, Path("."), self.files, _PDK)
 
     def test_files_that_the_record_doesnt_hold_are_refused(self) -> None:
         other = VariantFiles(

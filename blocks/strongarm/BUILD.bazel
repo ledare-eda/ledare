@@ -347,12 +347,14 @@ py_binary(
 
 # With the block's own parameters, GDS, extraction and LVS report on
 # gf180mcuD, a baseline's files as a sweep's variant at its parameters
-# builds them, which the tool holds to the report.
+# builds them, which the tool holds to the report, and the four-track
+# variant's parameters, which it refuses with them.
 py_test(
     name = "characterize_test",
     size = "small",
     srcs = ["characterize_test.py"],
     data = [
+        ":strongarm_four_tracks_gf180mcuD_parameters.binpb",
         ":strongarm_gf180mcuD.gds",
         ":strongarm_gf180mcuD_extracted.spice",
         ":strongarm_gf180mcuD_lvs_report.binpb",
@@ -362,6 +364,8 @@ py_test(
         "EXTRACTED": "$(rlocationpath :strongarm_gf180mcuD_extracted.spice)",
         "GDS": "$(rlocationpath :strongarm_gf180mcuD.gds)",
         "LVS": "$(rlocationpath :strongarm_gf180mcuD_lvs_report.binpb)",
+        # Another variant's, the four-track layout's.
+        "OTHER_PARAMETERS": "$(rlocationpath :strongarm_four_tracks_gf180mcuD_parameters.binpb)",
         "PARAMETERS": "$(rlocationpath :strongarm_gf180mcuD_parameters.binpb)",
     },
     python_version = PYTHON_VERSION,

@@ -6,6 +6,7 @@ and a baseline is a sweep's variant's verified files."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import tempfile
@@ -167,6 +168,10 @@ class BaselineTest(unittest.TestCase):
         )
         variant = self.report.variants.add(name="centroid")
         variant.lvs.ParseFromString(_built("LVS").read_bytes())
+        # The digest of its parameters that a `ledare_sweep`'s record holds.
+        variant.parameters_sha256 = hashlib.sha256(
+            self.files.parameters.read_bytes()
+        ).hexdigest()
 
     def test_a_ledare_sweeps_variant_is_its_files(self) -> None:
         found = _variant(
@@ -194,6 +199,33 @@ class BaselineTest(unittest.TestCase):
             saved = _variant(self.report, Path(directory), "centroid", _PDK)
         self.assertEqual(saved.schematic.name, built.schematic.name)
         self.assertEqual(saved.extracted.name, built.extracted.name)
+
+    def test_another_variants_parameters_are_refused(self) -> None:
+        """Parameters of another variant, of twice the reference current,
+        which the bench reads, with the variant's own GDS, extraction and
+        LVS report, which bind those but not the parameters: refused by the
+        record's digest of the variant's, or, of an in-process sweep's
+        report, by the parameters that it embeds."""
+        params = CurrentDacParameters.FromString(self.files.parameters.read_bytes())
+        params.reference_current.value *= 2
+        variant = self.report.variants[0]
+        with tempfile.TemporaryDirectory() as directory:
+            doubled = Path(directory, "doubled.binpb")
+            doubled.write_bytes(params.SerializeToString(deterministic=True))
+            other = VariantFiles(doubled, self.files.gds, self.files.extracted)
+            with self.assertRaisesRegex(
+                ValueError, "isn't that of the variant 'centroid'"
+            ):
+                _variant(self.report, Path("."), "centroid", _PDK, other)
+            built = _variant(self.report, Path("."), "centroid", _PDK, self.files)
+            variant.parameters_sha256 = ""
+            variant.parameters = text_format.MessageToString(built.parameters)
+            with self.assertRaisesRegex(ValueError, "which its report embeds"):
+                _variant(self.report, Path("."), "centroid", _PDK, other)
+        _variant(self.report, Path("."), "centroid", _PDK, self.files)
+        variant.parameters = ""
+        with self.assertRaisesRegex(ValueError, "neither the variant 'centroid'"):
+            _variant(self.report, Path("."), "centroid", _PDK, self.files)
 
     def test_files_that_the_record_doesnt_hold_are_refused(self) -> None:
         other = VariantFiles(
