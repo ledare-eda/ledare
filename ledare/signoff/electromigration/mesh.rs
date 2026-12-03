@@ -752,6 +752,7 @@ pub(crate) fn meshed_raw(
             &xs,
             &ys,
             &inside,
+            &divided_blocks,
             columns,
             rows,
             cuts,
@@ -2915,6 +2916,9 @@ impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
                 }
             }
         }
+        budget.take_steps(
+            bvh_build_steps(a_lines.len()).saturating_add(bvh_build_steps(b_lines.len())),
+        )?;
         a_lines.sort_unstable();
         a_lines.dedup();
         b_lines.sort_unstable();
@@ -3016,6 +3020,342 @@ impl<'a, F: Fn(usize, usize) -> bool> CrossingSums<'a, F> {
     }
 }
 
+/// All four concave corner families on the coarse edge grid, each sorted
+/// strictly ascending by `(a, b)`.
+struct ConcaveCorners {
+    nw_out: Vec<Concave>,
+    se_out: Vec<Concave>,
+    sw_out: Vec<Concave>,
+    ne_out: Vec<Concave>,
+}
+
+/// Discovers all four concave corner families (`nw_out`, `se_out`, `sw_out`,
+/// `ne_out`) on the coarse edge grid, each sorted strictly ascending by `(a, b)`.
+/// Uses a dense `(nx - 1) * (ny - 1)` vertex scan when the coarse grid is
+/// smaller than `divided_blocks`, and otherwise visits only occupied coarse
+/// cells via `divided_blocks` so sparse nets never pay `O(nx * ny)` steps.
+fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
+    gx: &[(usize, i64, i128)],
+    gy: &[(usize, i64, i128)],
+    divided_blocks: &[(usize, usize, usize, usize)],
+    cell: &F,
+    budget: &mut DiagonalBudget,
+) -> Result<ConcaveCorners, Raised> {
+    let mut nw_out = Vec::new();
+    let mut se_out = Vec::new();
+    let mut sw_out = Vec::new();
+    let mut ne_out = Vec::new();
+    if divided_blocks.is_empty() {
+        return Ok(ConcaveCorners {
+            nw_out,
+            se_out,
+            sw_out,
+            ne_out,
+        });
+    }
+    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
+    let dense_steps = (nx - 1).saturating_mul(ny - 1);
+    if dense_steps <= divided_blocks.len() {
+        budget.take_steps(dense_steps)?;
+        for (a, &(ix, x, _)) in gx.iter().enumerate().take(nx).skip(1) {
+            for (b, &(iy, y, _)) in gy.iter().enumerate().take(ny).skip(1) {
+                let sw = cell(a - 1, b - 1);
+                let se = cell(a, b - 1);
+                let nw = cell(a - 1, b);
+                let ne = cell(a, b);
+                let c = Concave {
+                    a,
+                    b,
+                    ix,
+                    iy,
+                    x,
+                    y,
+                    h_end: 0,
+                    v_end: 0,
+                };
+                if !nw && sw && se && ne {
+                    nw_out.push(c);
+                } else if !se && sw && nw && ne {
+                    se_out.push(c);
+                } else if !sw && se && nw && ne {
+                    sw_out.push(c);
+                } else if !ne && sw && se && nw {
+                    ne_out.push(c);
+                }
+            }
+        }
+        return Ok(ConcaveCorners {
+            nw_out,
+            se_out,
+            sw_out,
+            ne_out,
+        });
+    }
+
+    // Sparse path: every concave corner has a unique diagonally-opposite
+    // occupied coarse cell `(a, b)`, so visiting every occupied `(a, b)` in
+    // lexicographical order produces the exact same four `(a, b)`-sorted lists.
+    let mut visit_occupied = |a: usize, b: usize| {
+        // NW-out at `(a, b + 1)`: `cell(a, b)` is its SE cell.
+        if a > 0 && b + 1 < ny && !cell(a - 1, b + 1) && cell(a - 1, b) && cell(a, b + 1) {
+            let (ix, x, _) = gx[a];
+            let (iy, y, _) = gy[b + 1];
+            nw_out.push(Concave {
+                a,
+                b: b + 1,
+                ix,
+                iy,
+                x,
+                y,
+                h_end: 0,
+                v_end: 0,
+            });
+        }
+        // SE-out at `(a + 1, b)`: `cell(a, b)` is its NW cell.
+        if a + 1 < nx && b > 0 && !cell(a + 1, b - 1) && cell(a, b - 1) && cell(a + 1, b) {
+            let (ix, x, _) = gx[a + 1];
+            let (iy, y, _) = gy[b];
+            se_out.push(Concave {
+                a: a + 1,
+                b,
+                ix,
+                iy,
+                x,
+                y,
+                h_end: 0,
+                v_end: 0,
+            });
+        }
+        // SW-out at `(a, b)`: `cell(a, b)` is its NE cell.
+        if a > 0 && b > 0 && !cell(a - 1, b - 1) && cell(a, b - 1) && cell(a - 1, b) {
+            let (ix, x, _) = gx[a];
+            let (iy, y, _) = gy[b];
+            sw_out.push(Concave {
+                a,
+                b,
+                ix,
+                iy,
+                x,
+                y,
+                h_end: 0,
+                v_end: 0,
+            });
+        }
+        // NE-out at `(a + 1, b + 1)`: `cell(a, b)` is its SW cell.
+        if a + 1 < nx && b + 1 < ny && !cell(a + 1, b + 1) && cell(a + 1, b) && cell(a, b + 1) {
+            let (ix, x, _) = gx[a + 1];
+            let (iy, y, _) = gy[b + 1];
+            ne_out.push(Concave {
+                a: a + 1,
+                b: b + 1,
+                ix,
+                iy,
+                x,
+                y,
+                h_end: 0,
+                v_end: 0,
+            });
+        }
+    };
+
+    let log_y = (usize::BITS - ny.leading_zeros()).max(1) as usize;
+    let log_c = (usize::BITS - divided_blocks.len().leading_zeros()).max(1) as usize;
+    let binary_col_steps = nx.saturating_mul(2 * log_c);
+    let use_binary_col = divided_blocks.len() > binary_col_steps;
+    if use_binary_col {
+        budget.take_steps(binary_col_steps)?;
+    } else {
+        budget.take_steps(nx.saturating_add(divided_blocks.len()))?;
+    }
+
+    let mut pos = 0usize;
+    for (a, &(ix, _, _)) in gx.iter().enumerate().take(nx) {
+        if use_binary_col {
+            pos += divided_blocks[pos..].partition_point(|&(i, _, _, _)| i < ix);
+        } else {
+            while pos < divided_blocks.len() && divided_blocks[pos].0 < ix {
+                pos += 1;
+            }
+        }
+        if pos >= divided_blocks.len() || divided_blocks[pos].0 != ix {
+            continue;
+        }
+        let end = if use_binary_col {
+            pos + divided_blocks[pos..].partition_point(|&(i, _, _, _)| i == ix)
+        } else {
+            let mut end = pos;
+            while end < divided_blocks.len() && divided_blocks[end].0 == ix {
+                end += 1;
+            }
+            end
+        };
+        let col = &divided_blocks[pos..end];
+        pos = end;
+
+        let log_col = (usize::BITS - col.len().leading_zeros()).max(1) as usize;
+        let step_cost = log_y.saturating_add(log_col);
+        let mut b = 0usize;
+        let mut cpos = 0usize;
+        let mut spent = 0usize;
+        while cpos < col.len() && b < ny {
+            if spent.saturating_mul(4) >= ny - b {
+                budget.take_steps(ny - b)?;
+                for bb in b..ny {
+                    if cell(a, bb) {
+                        visit_occupied(a, bb);
+                    }
+                }
+                break;
+            }
+            budget.take_steps(step_cost)?;
+            spent = spent.saturating_add(step_cost);
+            let j = col[cpos].1;
+            if j >= gy[ny].0 {
+                break;
+            }
+            let off = gy[b..ny].partition_point(|item| item.0 <= j);
+            if off == 0 {
+                cpos += col[cpos..].partition_point(|&(_, jj, _, _)| jj < gy[b].0);
+                continue;
+            }
+            let found_b = b + off - 1;
+            if cell(a, found_b) {
+                visit_occupied(a, found_b);
+            }
+            b = found_b + 1;
+            if b >= ny {
+                break;
+            }
+            let next_j = gy[b].0;
+            cpos += col[cpos..].partition_point(|&(_, jj, _, _)| jj < next_j);
+        }
+    }
+    Ok(ConcaveCorners {
+        nw_out,
+        se_out,
+        sw_out,
+        ne_out,
+    })
+}
+
+fn walk_down(
+    a: usize,
+    b: usize,
+    cell: &impl Fn(usize, usize) -> bool,
+    empty_grid: &EmptyGrid,
+    budget: &mut DiagonalBudget,
+) -> Result<usize, Raised> {
+    if empty_grid.has_table() {
+        let mut lo = 0usize;
+        let mut hi = b - 1;
+        while lo < hi {
+            budget.take_step()?;
+            let mid = lo + (hi - lo) / 2;
+            if empty_grid.is_solid_box(a - 1, mid, a + 1, b) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        return Ok(lo);
+    }
+    let mut b_lo = b - 1;
+    while b_lo > 0 && cell(a - 1, b_lo - 1) && cell(a, b_lo - 1) {
+        budget.take_step()?;
+        b_lo -= 1;
+    }
+    Ok(b_lo)
+}
+
+fn walk_up(
+    a: usize,
+    b: usize,
+    ny: usize,
+    cell: &impl Fn(usize, usize) -> bool,
+    empty_grid: &EmptyGrid,
+    budget: &mut DiagonalBudget,
+) -> Result<usize, Raised> {
+    if empty_grid.has_table() {
+        let mut lo = b + 1;
+        let mut hi = ny;
+        while lo < hi {
+            budget.take_step()?;
+            let mid = lo + (hi - lo).div_ceil(2);
+            if empty_grid.is_solid_box(a - 1, b, a + 1, mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return Ok(lo);
+    }
+    let mut b_hi = b + 1;
+    while b_hi < ny && cell(a - 1, b_hi) && cell(a, b_hi) {
+        budget.take_step()?;
+        b_hi += 1;
+    }
+    Ok(b_hi)
+}
+
+fn walk_left(
+    a: usize,
+    b: usize,
+    cell: &impl Fn(usize, usize) -> bool,
+    empty_grid: &EmptyGrid,
+    budget: &mut DiagonalBudget,
+) -> Result<usize, Raised> {
+    if empty_grid.has_table() {
+        let mut lo = 0usize;
+        let mut hi = a - 1;
+        while lo < hi {
+            budget.take_step()?;
+            let mid = lo + (hi - lo) / 2;
+            if empty_grid.is_solid_box(mid, b - 1, a, b + 1) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        return Ok(lo);
+    }
+    let mut a_lo = a - 1;
+    while a_lo > 0 && cell(a_lo - 1, b - 1) && cell(a_lo - 1, b) {
+        budget.take_step()?;
+        a_lo -= 1;
+    }
+    Ok(a_lo)
+}
+
+fn walk_right(
+    a: usize,
+    b: usize,
+    nx: usize,
+    cell: &impl Fn(usize, usize) -> bool,
+    empty_grid: &EmptyGrid,
+    budget: &mut DiagonalBudget,
+) -> Result<usize, Raised> {
+    if empty_grid.has_table() {
+        let mut lo = a + 1;
+        let mut hi = nx;
+        while lo < hi {
+            budget.take_step()?;
+            let mid = lo + (hi - lo).div_ceil(2);
+            if empty_grid.is_solid_box(a, b - 1, mid, b + 1) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return Ok(lo);
+    }
+    let mut a_hi = a + 1;
+    while a_hi < nx && cell(a_hi, b - 1) && cell(a_hi, b) {
+        budget.take_step()?;
+        a_hi += 1;
+    }
+    Ok(a_hi)
+}
+
 /// Opposing concave corners of the merged union whose open segment stays inside
 /// the union and is not guaranteed to be bounded in current density by a
 /// source-free orthogonal cutset satisfying its figure-safe reported-width bound.
@@ -3026,6 +3366,7 @@ fn find_diagonals(
     xs: &[f64],
     ys: &[f64],
     inside: &[bool],
+    divided_blocks: &[(usize, usize, usize, usize)],
     columns: usize,
     rows: usize,
     cuts: &[Rect],
@@ -3039,110 +3380,17 @@ fn find_diagonals(
         return Ok((Vec::new(), None));
     }
     let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    budget.take_steps((nx - 1).saturating_mul(ny - 1))?;
     let cell = |a: usize, b: usize| -> bool { inside[gx[a].0 * rows + gy[b].0] };
 
-    let mut nw_out = Vec::new();
-    let mut se_out = Vec::new();
-    let mut sw_out = Vec::new();
-    let mut ne_out = Vec::new();
+    let ConcaveCorners {
+        mut nw_out,
+        mut se_out,
+        mut sw_out,
+        mut ne_out,
+    } = collect_concave_corners(&gx, &gy, divided_blocks, &cell, budget)?;
 
-    for (a, &(ix, x, _)) in gx.iter().enumerate().take(nx).skip(1) {
-        for (b, &(iy, y, _)) in gy.iter().enumerate().take(ny).skip(1) {
-            let sw = cell(a - 1, b - 1);
-            let se = cell(a, b - 1);
-            let nw = cell(a - 1, b);
-            let ne = cell(a, b);
-            if !nw && sw && se && ne {
-                let mut b_lo = b - 1;
-                while b_lo > 0 && cell(a - 1, b_lo - 1) && cell(a, b_lo - 1) {
-                    budget.take_step()?;
-                    b_lo -= 1;
-                }
-                let mut a_hi = a + 1;
-                while a_hi < nx && cell(a_hi, b - 1) && cell(a_hi, b) {
-                    budget.take_step()?;
-                    a_hi += 1;
-                }
-                nw_out.push(Concave {
-                    a,
-                    b,
-                    ix,
-                    iy,
-                    x,
-                    y,
-                    h_end: a_hi,
-                    v_end: b_lo,
-                });
-            } else if !se && sw && nw && ne {
-                let mut b_hi = b + 1;
-                while b_hi < ny && cell(a - 1, b_hi) && cell(a, b_hi) {
-                    budget.take_step()?;
-                    b_hi += 1;
-                }
-                let mut a_lo = a - 1;
-                while a_lo > 0 && cell(a_lo - 1, b - 1) && cell(a_lo - 1, b) {
-                    budget.take_step()?;
-                    a_lo -= 1;
-                }
-                se_out.push(Concave {
-                    a,
-                    b,
-                    ix,
-                    iy,
-                    x,
-                    y,
-                    h_end: a_lo,
-                    v_end: b_hi,
-                });
-            } else if !sw && se && nw && ne {
-                let mut b_hi = b + 1;
-                while b_hi < ny && cell(a - 1, b_hi) && cell(a, b_hi) {
-                    budget.take_step()?;
-                    b_hi += 1;
-                }
-                let mut a_hi = a + 1;
-                while a_hi < nx && cell(a_hi, b - 1) && cell(a_hi, b) {
-                    budget.take_step()?;
-                    a_hi += 1;
-                }
-                sw_out.push(Concave {
-                    a,
-                    b,
-                    ix,
-                    iy,
-                    x,
-                    y,
-                    h_end: a_hi,
-                    v_end: b_hi,
-                });
-            } else if !ne && sw && se && nw {
-                let mut b_lo = b - 1;
-                while b_lo > 0 && cell(a - 1, b_lo - 1) && cell(a, b_lo - 1) {
-                    budget.take_step()?;
-                    b_lo -= 1;
-                }
-                let mut a_lo = a - 1;
-                while a_lo > 0 && cell(a_lo - 1, b - 1) && cell(a_lo - 1, b) {
-                    budget.take_step()?;
-                    a_lo -= 1;
-                }
-                ne_out.push(Concave {
-                    a,
-                    b,
-                    ix,
-                    iy,
-                    x,
-                    y,
-                    h_end: a_lo,
-                    v_end: b_lo,
-                });
-            }
-        }
-    }
-
-    let has_falling = has_staggered_pair(&nw_out, &se_out, false);
-    let has_rising = has_staggered_pair(&sw_out, &ne_out, true);
+    let has_falling = has_staggered_pair(&nw_out, &se_out, false, budget)?;
+    let has_rising = has_staggered_pair(&sw_out, &ne_out, true, budget)?;
     if !has_falling && !has_rising {
         return Ok((Vec::new(), None));
     }
@@ -3181,13 +3429,36 @@ fn find_diagonals(
             None
         }
         LayerSections::CurrentDensity(multi_factor) => {
-            let sums = CrossingSums::new(
-                &gx,
-                &gy,
-                &cell,
-                &[&nw_out, &se_out, &sw_out, &ne_out],
-                budget,
-            )?;
+            if has_falling {
+                for c in &mut nw_out {
+                    c.v_end = walk_down(c.a, c.b, &cell, &empty_grid, budget)?;
+                    c.h_end = walk_right(c.a, c.b, nx, &cell, &empty_grid, budget)?;
+                }
+                for c in &mut se_out {
+                    c.v_end = walk_up(c.a, c.b, ny, &cell, &empty_grid, budget)?;
+                    c.h_end = walk_left(c.a, c.b, &cell, &empty_grid, budget)?;
+                }
+            }
+            if has_rising {
+                for c in &mut sw_out {
+                    c.v_end = walk_up(c.a, c.b, ny, &cell, &empty_grid, budget)?;
+                    c.h_end = walk_right(c.a, c.b, nx, &cell, &empty_grid, budget)?;
+                }
+                for c in &mut ne_out {
+                    c.v_end = walk_down(c.a, c.b, &cell, &empty_grid, budget)?;
+                    c.h_end = walk_left(c.a, c.b, &cell, &empty_grid, budget)?;
+                }
+            }
+            let mut active_corners: Vec<&[Concave]> = Vec::with_capacity(4);
+            if has_falling {
+                active_corners.push(&nw_out);
+                active_corners.push(&se_out);
+            }
+            if has_rising {
+                active_corners.push(&sw_out);
+                active_corners.push(&ne_out);
+            }
+            let sums = CrossingSums::new(&gx, &gy, &cell, &active_corners, budget)?;
             budget.take_steps(cuts.len().saturating_add(bvh_build_steps(cuts.len())))?;
             let cut_tree = RectTree::build_precharged(
                 cuts.iter()
@@ -3716,6 +3987,10 @@ impl EmptyGrid {
         Ok(Self { stride, pre })
     }
 
+    fn has_table(&self) -> bool {
+        !self.pre.is_empty()
+    }
+
     fn is_solid_box(&self, a0: usize, b0: usize, a1: usize, b1: usize) -> bool {
         if self.pre.is_empty() {
             return false;
@@ -3728,24 +4003,41 @@ impl EmptyGrid {
     }
 }
 
-/// Fast necessary condition for any staggered pair `(p, q)` with `p.a < q.a`
-/// and `q.b > p.b` (`rising`) or `q.b < p.b` (`!rising`).
-fn has_staggered_pair(left: &[Concave], right: &[Concave], rising: bool) -> bool {
+/// Exact `O(L + R)` check for whether any staggered pair `(p, q)` exists with
+/// `p.a < q.a` and `q.b > p.b` (`rising`) or `q.b < p.b` (`!rising`), given
+/// `left` and `right` sorted ascending by `(a, b)`.
+fn has_staggered_pair(
+    left: &[Concave],
+    right: &[Concave],
+    rising: bool,
+    budget: &mut DiagonalBudget,
+) -> Result<bool, Raised> {
     if left.is_empty() || right.is_empty() {
-        return false;
+        return Ok(false);
     }
     if left[0].a >= right[right.len() - 1].a {
-        return false;
+        return Ok(false);
     }
-    if rising {
-        let min_left_b = left.iter().map(|p| p.b).min().expect("non-empty");
-        let max_right_b = right.iter().map(|q| q.b).max().expect("non-empty");
-        min_left_b < max_right_b
-    } else {
-        let max_left_b = left.iter().map(|p| p.b).max().expect("non-empty");
-        let min_right_b = right.iter().map(|q| q.b).min().expect("non-empty");
-        max_left_b > min_right_b
+    budget.take_steps(left.len().saturating_add(right.len()))?;
+    let mut r = right.len();
+    let mut extreme_b: Option<usize> = None;
+    for p in left.iter().rev() {
+        while r > 0 && right[r - 1].a > p.a {
+            r -= 1;
+            let b = right[r].b;
+            extreme_b = Some(match extreme_b {
+                None => b,
+                Some(cur) if rising => cur.max(b),
+                Some(cur) => cur.min(b),
+            });
+        }
+        if let Some(eb) = extreme_b
+            && ((rising && eb > p.b) || (!rising && eb < p.b))
+        {
+            return Ok(true);
+        }
     }
+    Ok(false)
 }
 
 /// Visits every pair `(p, q)` from `left` and `right` (both sorted by `(a, b)`)
@@ -3758,7 +4050,7 @@ fn for_each_staggered_pair(
     budget: &mut DiagonalBudget,
     mut visit: impl FnMut(Concave, Concave, &mut DiagonalBudget) -> Result<(), Raised>,
 ) -> Result<(), Raised> {
-    if !has_staggered_pair(left, right, rising) {
+    if !has_staggered_pair(left, right, rising, budget)? {
         return Ok(());
     }
     let log_r = (usize::BITS - right.len().leading_zeros()).max(1) as usize;

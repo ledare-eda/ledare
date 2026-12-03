@@ -1775,3 +1775,157 @@ fn networks_without_sections_matches_full_networks_bit_for_bit() {
     corner_stripped.section_ends.clear();
     assert_eq!(corner_no_sec[0], corner_stripped);
 }
+
+/// Round-7 Finding regression: sparse nets whose `(nx - 1) * (ny - 1)` coarse
+/// grid exceeds `MOST_DIAGONAL_STEPS` must discover concave corners from
+/// occupied blocks instead of scanning empty grid vertices, both when zero
+/// staggered pairs exist and when a real diagonal is present.
+#[test]
+fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
+    let mut rects = Vec::with_capacity(8_202);
+    rects.push(rect(0, 0, 820_200, 100));
+    rects.push(rect(0, 100, 100, 820_200));
+    for t in (200..=820_000i64).step_by(200) {
+        rects.push(rect(t, 100, t + 100, 200));
+        rects.push(rect(100, t, 200, t + 100));
+    }
+
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &rects,
+            100.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("sparse L-rail mode {mode:?} failed: {e:?}"));
+        assert!(raw.diagonals.is_empty(), "mode {mode:?}");
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            "mode {mode:?} spent too many steps on sparse grid: {} left",
+            budget.steps_left
+        );
+    }
+
+    let shapes: Vec<Shape> = rects.iter().map(|&r| shape("m1", r, "a")).collect();
+    let built = networks(&cell(shapes, Vec::new()), &rules(), 1.0, 3.0, None)
+        .expect("sparse L-rail networks");
+    assert_eq!(built.len(), 1);
+    assert_eq!(built[0].nodes, 24_603);
+    assert!(
+        built[0]
+            .sections
+            .iter()
+            .all(|s| !matches!(s.span, Span::Diagonal { .. }))
+    );
+
+    // Adding a single corner pad at `(-50, -50, 50, 50)` introduces one visible
+    // falling diagonal `(0, 50) -> (50, 0)` on the same 8,200+ x 8,200+ sparse
+    // grid; both modes must find it without exhausting `DiagonalBudget`.
+    let mut with_diag = rects;
+    with_diag.push(rect(-50, -50, 50, 50));
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &with_diag,
+            100.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("sparse L-rail + diagonal mode {mode:?} failed: {e:?}"));
+        let spans: Vec<(i64, i64, i64, i64)> = raw
+            .diagonals
+            .iter()
+            .map(|d| (d.x0, d.y0, d.x1, d.y1))
+            .collect();
+        assert_eq!(spans, vec![(0, 50, 50, 0)], "mode {mode:?}");
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+            "mode {mode:?} spent too many steps with diagonal: {} left",
+            budget.steps_left
+        );
+    }
+
+    // Verify all four concave corner types emitted from a single central cell
+    // (`+` junction) match identically on the sparse occupied-cell path
+    // (`(nx - 1) * (ny - 1) > divided_blocks.len()`).
+    let mut sparse_plus = vec![
+        rect(0, 100, 300, 200),
+        rect(100, 0, 200, 300),
+        rect(300, 100, 6_300, 150),
+        rect(100, 300, 150, 6_300),
+    ];
+    for t in (400..=6_100i64).step_by(200) {
+        sparse_plus.push(rect(t, 150, t + 100, 180));
+        sparse_plus.push(rect(150, t, 180, t + 100));
+    }
+    let mut plus_budget = DiagonalBudget::default();
+    let plus_raw = mesh::meshed_raw(
+        &sparse_plus,
+        10_000.0,
+        100.0,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut plus_budget,
+    )
+    .expect("sparse plus");
+    let plus_spans: Vec<(i64, i64, i64, i64)> = plus_raw
+        .diagonals
+        .iter()
+        .map(|d| (d.x0, d.y0, d.x1, d.y1))
+        .collect();
+    assert!(
+        plus_spans.contains(&(100, 100, 200, 200)),
+        "missing rising SW->NE diagonal from central cell: {plus_spans:?}"
+    );
+    assert!(
+        plus_spans.contains(&(100, 200, 200, 100)),
+        "missing falling NW->SE diagonal from central cell: {plus_spans:?}"
+    );
+
+    // Sparse grid where every column has many fine subdivisions inside a single
+    // tall coarse row (`y = -20_000..0` subdivided 200x) must jump across fine
+    // rows in `O(K_a * (log ny + log col))` instead of falling back to `ny` per
+    // column.
+    let mut subdivided = Vec::with_capacity(8_203);
+    subdivided.push(rect(0, -20_000, 820_200, 100));
+    subdivided.push(rect(0, 100, 100, 820_200));
+    for t in (200..=820_000i64).step_by(200) {
+        subdivided.push(rect(t, 100, t + 100, 200));
+        subdivided.push(rect(100, t, 200, t + 100));
+    }
+    let mut sub_budget = DiagonalBudget::default();
+    let sub_raw = mesh::meshed_raw(
+        &subdivided,
+        100.0,
+        3.0,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::CurrentDensity(1.0),
+        &mut sub_budget,
+    )
+    .expect("subdivided sparse L-rail");
+    assert!(sub_raw.diagonals.is_empty());
+    assert!(
+        sub_budget.steps_left > MOST_DIAGONAL_STEPS * 9 / 10,
+        "subdivided sparse L-rail spent too many steps: {} left",
+        sub_budget.steps_left
+    );
+}
