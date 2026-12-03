@@ -232,7 +232,7 @@ impl SessionFiles {
     }
 
     /// The plot output `name`, its Arrow file mapped and checked whole but
-    /// its values (`Waveforms::open`), where the request has it: of the
+    /// its values (`Waveforms::open_file`), where the request has it: of the
     /// data, a file that isn't one that the kernel writes, in words that
     /// name the plot and the request and no path, so that a report or a
     /// reading that records them is the same wherever it is made; of the
