@@ -8350,8 +8350,11 @@ def _pool_readings_impl(ctx):
         # them into each check's file (DC-only sequences and per-entry
         # bookkeeping stay in memory): peak RSS was 13,204 kB on StrongARM
         # and 12,892 kB on double tail on gf180mcuD (450 pool entries and
-        # 450 channel entries, 623.8 MB across the nine output files, down
-        # from 260,780 kB and 260,360 kB before spooling).
+        # 450 channel entries, each then stored apart, 623.8 MB across the
+        # nine output files, down from 260,780 kB and 260,360 kB before
+        # spooling). It reads each stored entry's result once, and a group's
+        # logical entries share one stored entry: StrongARM's 450 are 90,
+        # and its nine files 125.0 MB.
         memory = 512,
     )
     return [
