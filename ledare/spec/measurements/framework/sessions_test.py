@@ -10,6 +10,8 @@ seed alone passes it. One simulation."""
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
@@ -46,16 +48,20 @@ class SessionsTest(unittest.TestCase):
         )
         (simulation,) = cls.planned
         ngspice, environment = kernel.ngspice()
+        cls.session = Path(tempfile.mkdtemp(prefix="sessions-test-"))
+        cls.addClassCleanup(shutil.rmtree, cls.session)
         cls.result = kernel.execute(
             simulation.request,
             pdk_lib.mismatch_root(cls.pdk),
             ngspice,
             environment,
             timeout=300,
+            directory=cls.session,
         )
 
     def _result(self, corrupted: str = "") -> session_pb2.SessionResult:
-        """The session's result, with the output `corrupted` written over."""
+        """The session's protobuf, its text outputs, with the output
+        `corrupted` written over."""
         result = session_pb2.SessionResult()
         result.CopyFrom(self.result)
         for wave in result.waveforms:
@@ -71,8 +77,17 @@ class SessionsTest(unittest.TestCase):
             environment: Mapping[str, str],
             *,
             timeout: int | None,
+            directory: Path,
         ) -> session_pb2.SessionResult:
-            return self._result(corrupted)
+            # The session's files, as the kernel wrote them, its protobuf
+            # with the output `corrupted` written over.
+            for found in self.session.iterdir():
+                shutil.copyfile(found, directory / found.name)
+            result = self._result(corrupted)
+            (directory / kernel.SESSION).write_bytes(
+                result.SerializeToString(deterministic=True)
+            )
+            return result
 
         sessions.simulated(
             self.planned,

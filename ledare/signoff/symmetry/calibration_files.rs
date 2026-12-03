@@ -171,10 +171,19 @@ pub fn coefficients(files: &Files, pdk: &Pdk) -> Result<Cells, Fault> {
 
 /// The pool's results of `files`, whose plan names its sessions of several
 /// `combined`.
-pub fn results(files: &Files, combined: &[CombinedSession]) -> Results {
-    Results::new(
-        files.results.clone(),
-        files.mismatch_results.clone(),
-        combined,
-    )
+///
+/// # Safety
+///
+/// As `Results::new`'s: no file under `files`' results' directories may be
+/// modified or truncated while what this returns, or anything read of it,
+/// lives.
+pub unsafe fn results(files: &Files, combined: &[CombinedSession]) -> Results {
+    // SAFETY: this function's own contract.
+    unsafe {
+        Results::new(
+            files.results.clone(),
+            files.mismatch_results.clone(),
+            combined,
+        )
+    }
 }

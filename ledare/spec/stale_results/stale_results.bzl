@@ -7,8 +7,9 @@ The bug is Bazel's. The solver target fills each stage's `results` and
 `mismatch_results` in its own directories, in the configuration that names
 the stage's round, with `ctx.actions.map_directory`
 (ledare/spec/simulation.bzl, `sessions_solve`), one solver action a request,
-each of which owns one file, named as its request; readers read each stage's
-results from the solver target's own directories through `<pool>_results_<n>`.
+each of which owns its session's directory, of its result and its plots,
+named by its request's digest; readers read each stage's results from the
+solver target's own directories through `<pool>_results_<n>`.
 Bazel deletes only an action's
 own outputs before it runs it, so when the requests change, the results of
 the old ones stay on disk until `bazel clean`. Sandboxed readers never see
@@ -20,8 +21,9 @@ directory of sources keeps stale `.o` files). Reported as
 https://github.com/bazelbuild/bazel/issues/33084.
 
 The workaround: an action per results' directory, `LedareRemoveStaleResults`,
-runs `remove_stale` (lib.rs), which removes each file of the directory that no
-current request names. It reads the requests, not the results, so it waits
+runs `remove_stale` (lib.rs), which removes each entry of the directory that
+is no current request's session's directory, but a kernel's own (below).
+It reads the requests, not the results, so it waits
 for no solver action and runs where one fails, and it adds no input to any
 solver action, so no solver action's key changes and no simulation of an
 unchanged request runs again. It is an action of the pool's stage's
@@ -46,6 +48,24 @@ What it doesn't do:
   before and after.
 - It leaves the directories of stages that a pool no longer has: the
   solver target's in the configuration of a round that no pool has.
+- It never removes the directory that a kernel writes a session in beside
+  the session's before it renames it in (ledare/sim/solver, `Session`), an
+  entry named `.<pid>-<n>.writing` (lib.rs, `is_staging`, which
+  `kernel_staging_test` holds to the kernel's binary), and says that it
+  left it. In this repository a solver action's paths are mapped
+  (`--experimental_output_paths` in .bazelrc), which Bazel runs only in a
+  sandbox or remotely, so that directory is written in the sandbox and
+  never reaches these directories. Where path mapping is off and a local
+  strategy runs solver actions, as the project template allows, a running
+  kernel writes it in the very directory that this reads, and the two may
+  run at once, which is why this spares it; and one that a kernel which was
+  killed left stays in the results' directory until the output tree is
+  cleaned (`bazel clean`). No reader takes it for a session: the readers
+  open a session's directory by its request's digest, which such a name
+  never is, and list no results' directory (each through ledare/spec/runner's
+  `Results` and `SessionFiles`), and the pool gate reads the stage's results from Bazel's
+  record of their declared outputs, which holds no such entry, and refuses
+  any entry there that is no session of a current request.
 - It runs on this machine, outside the sandbox, in an execution group of
   this machine's platform, so a build whose strategies allow neither
   (`--spawn_strategy=sandboxed`, or remote alone) fails to run it;
@@ -101,7 +121,7 @@ STALE_RESULTS_ATTR = attr.label(
 )
 
 def stale_results_removed(ctx, requests, results, stamps):
-    """Removes from each results' directory what no current request names.
+    """Removes from each results' directory what is no current session's.
 
     Each action runs outside the sandbox, as it writes a directory that it
     doesn't own, on this machine, and is never cached remotely or on disk,

@@ -384,6 +384,31 @@ fn write(directory: &Path, digest: &str, request: &SessionRequest) -> Result<(),
         .map_err(|cause| Error(format!("can't write {}: {cause}", target.display())))
 }
 
+/// Writes, in `plots`, an empty marker `<digest>/<output's name>` of each of
+/// `request`'s outputs that isn't text, a plot, by which the solver's
+/// template declares each plot's file of the session `digest` before its
+/// kernel runs (simulation.bzl's `_solve`): a member's under its
+/// `m<position>_` name, and the plots that the members share under their
+/// own, as the request names them. A request of no plot has no directory.
+fn mark(plots: &Path, digest: &str, request: &SessionRequest) -> Result<(), Error> {
+    let directory = plots.join(digest);
+    for output in request.outputs.iter().filter(|output| !output.text) {
+        fs::create_dir_all(&directory)
+            .map_err(|cause| Error(format!("can't make {}: {cause}", directory.display())))?;
+        let marker = directory.join(&output.name);
+        fs::write(&marker, b"")
+            .map_err(|cause| Error(format!("can't write {}: {cause}", marker.display())))?;
+    }
+    Ok(())
+}
+
+/// Whether `name` is one entry's of a directory: not empty, `.` or `..`, and
+/// without a separator or a NUL, so that joined onto a directory it names an
+/// entry of it.
+fn entry_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
 /// The files of `directory`, in the order of their names.
 fn files(directory: &Path) -> Result<Vec<PathBuf>, Error> {
     let entries = fs::read_dir(directory)
@@ -405,13 +430,16 @@ fn files(directory: &Path) -> Result<Vec<PathBuf>, Error> {
 /// with the models that deal mismatch (`PreparedSession.mismatch_models`)
 /// in `mismatch_output`, whose solvers take that copy of the models,
 /// merged alike apart from the others; a request that sessions simulate
-/// with both is in both. It holds one request at a time, and then one
-/// session's: a stage's requests can be hundreds of megabytes.
+/// with both is in both. Where `plots` is given, it is made, though no
+/// session has a plot, and holds a marker of each plot of each session
+/// written, of either models (`mark`). It holds one request at a time, and
+/// then one session's: a stage's requests can be hundreds of megabytes.
 pub fn merge(
     manifest: &Path,
     directory: &Path,
     output: &Path,
     mismatch_output: Option<&Path>,
+    plots: Option<&Path>,
 ) -> Result<Preparation, Error> {
     let plan = decode::<Preparation>(manifest)?;
     let invocations = &plan.invocations;
@@ -452,7 +480,7 @@ pub fn merge(
         }
     }
     let outputs = [Some(output), mismatch_output];
-    for made in outputs.iter().flatten() {
+    for made in outputs.iter().chain([&plots]).flatten() {
         fs::create_dir_all(made)
             .map_err(|cause| Error(format!("can't make {}: {cause}", made.display())))?;
     }
@@ -470,6 +498,20 @@ pub fn merge(
         if stem != digest(&request) {
             return error(format!(
                 "invalid simulation request identity {}",
+                path.display()
+            ));
+        }
+        // Each output is a file of its session's directory, and a plot's
+        // marker one of the markers' (`mark`): a name that isn't one entry's
+        // would lead out of them, refused before anything is written.
+        if let Some(output) = request
+            .outputs
+            .iter()
+            .find(|output| !entry_name(&output.name))
+        {
+            return error(format!(
+                "invalid simulation output name {:?} in {}",
+                output.name,
                 path.display()
             ));
         }
@@ -505,6 +547,9 @@ pub fn merge(
                 .collect::<Result<Vec<_>, _>>()?;
             if members.len() == 1 {
                 write(into, &members[0], &requests[0])?;
+                if let Some(plots) = plots {
+                    mark(plots, &members[0], &requests[0])?;
+                }
                 continue;
             }
             let (session, shared_outputs) = combined_request(
@@ -519,6 +564,9 @@ pub fn merge(
             )?;
             let digest = digest(&session);
             write(into, &digest, &session)?;
+            if let Some(plots) = plots {
+                mark(plots, &digest, &session)?;
+            }
             combined.push(CombinedSession {
                 digest,
                 members,

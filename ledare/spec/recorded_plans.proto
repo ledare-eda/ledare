@@ -38,8 +38,9 @@ message RecordedStage {
   // the plan parsed, so that a recording edited by hand is refused.
   string plan_sha256 = 3;
   // What the planner was handed: the SHA-256 of the merged plan of the
-  // stage before, empty for the first; and each file of the results of the
-  // stages before, by its directory's name and its own.
+  // stage before, empty for the first; and each file of each session's
+  // directory of the results of the stages before, by the results'
+  // directory's name and its path there, `<digest>/<file>`.
   string previous_sha256 = 4;
   repeated RecordedFile results = 5;
 }

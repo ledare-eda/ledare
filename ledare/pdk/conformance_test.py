@@ -645,6 +645,34 @@ def _finger_current(
     return abs(result.scalar_i("VD"))
 
 
+def _outputs(
+    request: session_pb2.SessionRequest,
+    root: Path,
+    ngspice: str,
+    environment: Mapping[str, str],
+) -> dict[str, bytes]:
+    """Each output of `request`'s session, simulated by the kernel with the
+    models in `root`, by its name: a text output's bytes, and a plot's Arrow
+    file's, which the kernel writes the same of the same values; in a
+    directory of its own, which nothing else writes, removed once read."""
+    with tempfile.TemporaryDirectory(prefix="conformance-test-") as directory:
+        result = kernel.execute(
+            request,
+            root,
+            ngspice,
+            environment,
+            timeout=300,
+            directory=Path(directory),
+        )
+        found = {wave.name: wave.raw for wave in result.waveforms}
+        for output in request.outputs:
+            if not output.text:
+                found[output.name] = (
+                    Path(directory) / kernel.plot_file(output.name)
+                ).read_bytes()
+    return found
+
+
 class ConformanceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load(PDK)
@@ -900,10 +928,8 @@ class ConformanceTest(unittest.TestCase):
 
         def simulated(
             case: tuple[str, str, session_pb2.SessionRequest],
-        ) -> session_pb2.SessionResult:
-            return kernel.execute(
-                case[2], pdk_lib.models_root(pdk), ngspice, environment, timeout=300
-            )
+        ) -> dict[str, bytes]:
+            return _outputs(case[2], pdk_lib.models_root(pdk), ngspice, environment)
 
         results = {
             (corner, name): result
@@ -914,10 +940,7 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual({name for _, name in results}, set(ALL_PASSIVE_CORNERS))
         for (corner, name), result in results.items():
             with self.subTest(corner=corner, passive_corner=name):
-                self.assertEqual(
-                    result.waveforms,
-                    results[(corner, TYPICAL_PASSIVE_CORNER)].waveforms,
-                )
+                self.assertEqual(result, results[(corner, TYPICAL_PASSIVE_CORNER)])
 
     def test_threshold_gradient_shifts_gate_voltages(self) -> None:
         """Two fingers 100 um apart along x, each carrying one current with
@@ -1048,15 +1071,11 @@ class ConformanceTest(unittest.TestCase):
 
         def simulated(
             request: session_pb2.SessionRequest,
-        ) -> session_pb2.SessionResult | kernel.SimulationError:
+        ) -> dict[str, bytes] | kernel.SimulationError:
             # A cell that fails to simulate fails its own subtest.
             try:
-                return kernel.execute(
-                    request,
-                    pdk_lib.mismatch_root(pdk),
-                    ngspice,
-                    environment,
-                    timeout=300,
+                return _outputs(
+                    request, pdk_lib.mismatch_root(pdk), ngspice, environment
                 )
             except kernel.SimulationError as error:
                 return error
@@ -1070,7 +1089,7 @@ class ConformanceTest(unittest.TestCase):
                     raise first
                 if isinstance(second, kernel.SimulationError):
                     raise second
-                self.assertEqual(first.waveforms, second.waveforms)
+                self.assertEqual(first, second)
 
     def test_dealt_mismatch_varies_as_the_models_do(self) -> None:
         """The copy of the models, given standard normal values, spreads an
@@ -1283,7 +1302,7 @@ class ConformanceTest(unittest.TestCase):
 
         def simulated(
             case: tuple[int, session_pb2.SessionRequest, bool],
-        ) -> session_pb2.SessionResult:
+        ) -> dict[str, bytes]:
             k, request, libraries = case
             if planned[k].session.mismatch_models:
                 root = pdk_lib.mismatch_root(pdk)
@@ -1291,20 +1310,20 @@ class ConformanceTest(unittest.TestCase):
                 root = pdk_lib.root(pdk)
             else:
                 root = pdk_lib.models_root(pdk)
-            return kernel.execute(request, root, ngspice, environment, timeout=300)
+            return _outputs(request, root, ngspice, environment)
 
         results = map_conditions(
             simulated, [(k // 2, *case) for k, case in enumerate(cases)]
         )
 
-        def plots(k: int) -> list[session_pb2.Waveform]:
+        def plots(k: int) -> dict[str, bytes]:
             # Not the read-back of what ngspice simulated of Ledare's
             # estimate of the stress (ledare/sim/compile/readback.rs), whose
             # copies' delvto adds the stress's 0 to the mismatch's draw
             # times 0, which the PDK's libraries leave -0 where it draws
             # below 0.
             text = {o.name for o in cases[k][0].outputs if o.text}
-            return [w for w in results[k].waveforms if w.name not in text]
+            return {name: data for name, data in results[k].items() if name not in text}
 
         for k, (condition, compiled_) in enumerate(zip(conditions, planned)):
             with self.subTest(

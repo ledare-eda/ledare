@@ -2,20 +2,26 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """That the kernel writes, for sessions that take every branch of its
-validation and normalization, the bytes that the Python kernel that it
-replaced wrote, and fails where the Python failed, with its messages and
-the exit status that says which failure it was. A stand-in for ngspice
-writes each case's plots and log. The digests and messages are what the
-Python kernel wrote and said for these cases: the commit that added the
-Rust kernel ran this test on both, comparing them. A change that means to
-write other bytes updates them, and reruns every simulation. Beside them,
-what the Python kernel had none of: a text output, the session's directory
-as `.` in the deck, and the refusal of a session whose ngspice printed an
-error."""
+checks of a plot, each plot's Arrow file of the values of ngspice's raw plot,
+bit for bit, as the tests' own reader of raw plots reads them
+(ledare/sim/raw_testing.py): its name, whether it is complex, its vectors'
+names, in lower case, and kinds in their order, and each value, signed
+zeros, infinities and NaNs among them, of a plot that repeats a name too;
+and the session's protobuf of the request's digest and its text outputs. It
+fails where the Python kernel that it replaced failed, with its messages
+and the exit status that says which failure it was. A stand-in for ngspice
+writes each case's plots and log. The messages are what the Python kernel
+said for these cases: the commit that added the Rust kernel ran this test on
+both, comparing them; the plots were the Python kernel's bytes until the
+kernel came to write Arrow files (proposals/arrow_waveforms.md, step 3),
+whose values this holds to ngspice's. Beside them, what the Python kernel
+had none of: a text output, the session's directory as `.` in the deck, the
+refusal of a session whose ngspice printed an error, and the files that its
+caller gives it to write."""
 
 from __future__ import annotations
 
-import hashlib
+import math
 import os
 import struct
 import subprocess
@@ -26,9 +32,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
+import numpy.typing as npt
 from python.runfiles import runfiles
 
-from ledare.sim import kernel, session_pb2
+from ledare.sim import kernel, raw_testing, session_pb2, session_testing
 
 # Writes the case's plots in its working directory, the session's, and its
 # log, and exits with the case's status.
@@ -111,8 +119,10 @@ def _plot(
     header: bytes = b"",
     newline: bytes = b"\n",
     payload: bytes | None = None,
+    names: tuple[bytes, ...] = (),
 ) -> bytes:
-    """A binary raw plot, as ngspice writes one, with its volatile lines."""
+    """A binary raw plot, as ngspice writes one, with its volatile lines, its
+    variables `names`, or `v(n<index>)`, each a voltage."""
     width = 2 if b"complex" in flags else 1
     lines = [
         b"Title: * a bench",
@@ -124,7 +134,7 @@ def _plot(
         b"Command: ngspice-45.2 /tmp/ledare-sim-x/deck.cir",
         b"Variables:",
         *(
-            b"\t%d\tv(n%d)\tvoltage" % (index, index)
+            b"\t%d\t%s\tvoltage" % (index, names[index] if names else b"v(n%d)" % index)
             for index in range(variables if listed is None else listed)
         ),
     ]
@@ -145,6 +155,26 @@ class _Case:
 
 
 _OP = "operating point"
+
+# Values that arithmetic would change, whose bits a plot keeps: signed zeros,
+# infinities, and NaNs of either sign, quiet and signalling, with payloads.
+_SPECIAL = struct.pack(
+    "<8d",
+    -0.0,
+    0.0,
+    math.inf,
+    -math.inf,
+    *struct.unpack(
+        "<4d",
+        struct.pack(
+            "<4Q",
+            0x7FF8000000000000,
+            0xFFF8000000000001,
+            0x7FF0000000000001,
+            0x000FFFFFFFFFFFFF,
+        ),
+    ),
+)
 
 _CASES = {
     "operating point": _Case({"0_0.raw": _plot()}),
@@ -169,6 +199,31 @@ _CASES = {
         [("0_0.raw", _OP), ("0_1.raw", "ac analysis"), ("1_0.raw", _OP)],
     ),
     "carriage returns": _Case({"0_0.raw": _plot(newline=b"\r\n")}),
+    "special values": _Case(
+        {
+            "0_0.raw": _plot(
+                b"Transient Analysis", variables=2, points=4, payload=_SPECIAL
+            )
+        },
+        [("0_0.raw", "transient")],
+    ),
+    "special complex values": _Case(
+        {
+            "0_0.raw": _plot(
+                b"AC Analysis", b"complex", variables=2, points=2, payload=_SPECIAL
+            )
+        },
+        [("0_0.raw", "ac analysis")],
+    ),
+    "a repeated name in capitals": _Case(
+        {
+            "0_0.raw": _plot(
+                variables=3,
+                points=2,
+                names=(b"V(Out)", b"i(vdd)", b"v(out)"),
+            )
+        }
+    ),
     "a field given twice": _Case(
         {"0_0.raw": _plot(b"AC Analysis", header=b"Plotname: Operating Point\n")},
         [("0_0.raw", "ac analysis")],
@@ -209,17 +264,9 @@ _CASES = {
     ),
 }
 
-# What the Python kernel wrote for each case: its result's SHA-256, or its
-# error's message.
-_PYTHON = {
-    "operating point": "b678c86ad77e71fb36560dbf2458e0629e0fe83170ebe31602bc0a39cf29bf86",
-    "transient": "fc5a7048403f25139c8886d38af3cf57589d4f7e66d911ef3116962ee93dd6d6",
-    "ac": "8fc059e007c7b417215538ffb58dc5a35080011e7462aea6ff728e0aedf4b8ea",
-    "dc sweep": "32168357ccaaf24c084f153bc1a1c13da583f372667d0a015dfe268b6599f5af",
-    "a session of several": "e4b40372d9f81ff718e295ff27e5909b1804e580ab4fd3b7bc92849a647fe0a0",
-    "carriage returns": "b678c86ad77e71fb36560dbf2458e0629e0fe83170ebe31602bc0a39cf29bf86",
-    "a field given twice": "6e229563d71f5239687675114b28f6d957aea01a215bbbd1e17b39eebe97db39",
-    "numbers as Python reads them": "88fe6ac5b1e7c14caa41c4c425a86a0054cd0e373ae42ec9a6b1230641d3e764",
+# What the Python kernel said of each case that fails: its error's message.
+# Each other case simulates, and its plots hold ngspice's values (`_checked`).
+_FAILED = {
     "no plot": "0_0.raw: ngspice did not write a binary raw plot\nCircuit: * a bench",
     "no points field": "0_0.raw: invalid raw plot header\nCircuit: * a bench",
     "a count not a number": "0_0.raw: invalid raw plot header\nCircuit: * a bench",
@@ -238,6 +285,12 @@ _PYTHON = {
     "an absolute output": "simulation output names must be unique basenames",
     "outputs of one name": "simulation output names must be unique basenames",
 }
+
+
+def _bits(values: npt.NDArray[np.float64] | npt.NDArray[np.complex128]) -> list[int]:
+    """Each value's bits, of a complex value its real and then its imaginary
+    part's, as the array holds them, which no arithmetic changes."""
+    return np.ascontiguousarray(values).view(np.uint64).tolist()
 
 
 def _kernel() -> str:
@@ -262,10 +315,14 @@ def _request(case: _Case) -> session_pb2.SessionRequest:
 
 
 class KernelTest(unittest.TestCase):
+    """The kernel's sessions, with a stand-in for ngspice."""
+
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
+        self.session = self.directory / "session"
+        self.session.mkdir()
 
     def stand_in(self, script: str) -> Path:
         ngspice = self.directory / "ngspice"
@@ -295,19 +352,24 @@ class KernelTest(unittest.TestCase):
         output: Path | None = None,
         own: Mapping[str, str] | None = None,
     ) -> tuple[int, str]:
-        """The kernel's exit status, and its result's digest or its
-        message: given `ngspice`, or none, as a solver action gives none,
-        and given `output`, where it writes its result, and `own`, its own
+        """The kernel's exit status, and its message, or "" where it
+        simulated: given `ngspice`, or none, as a solver action gives none,
+        and given `output`, the directory where it writes the session's
+        files (`kernel.files`), which is emptied first, and `own`, its own
         environment, or the test's."""
         path = self.directory / "request.binpb"
         path.write_bytes(request.SerializeToString(deterministic=True))
-        output = output or self.directory / "result.binpb"
-        output.unlink(missing_ok=True)
+        output = output or self.session
+        if output.is_dir():
+            for found in output.iterdir():
+                found.unlink()
+        session, *plots = kernel.files(request, output)
         completed = subprocess.run(
             [
                 _kernel(),
                 f"--request={path}",
-                f"--output={output}",
+                f"--output={session}",
+                *(f"--plot={plot}" for plot in plots),
                 f"--model-root={self.directory}",
                 *([f"--ngspice={ngspice}"] if ngspice else []),
                 *(f"--env={name}={value}" for name, value in environment.items()),
@@ -317,46 +379,80 @@ class KernelTest(unittest.TestCase):
             check=False,
             env=own,
         )
-        if completed.returncode:
-            return completed.returncode, completed.stderr.decode().removesuffix("\n")
-        return 0, hashlib.sha256(output.read_bytes()).hexdigest()
+        return completed.returncode, completed.stderr.decode().removesuffix("\n")
 
-    def test_the_kernel_writes_what_the_python_wrote(self) -> None:
+    def checked(
+        self, request: session_pb2.SessionRequest, case: _Case, label: str
+    ) -> None:
+        """That the session's files that the kernel wrote are `request`'s,
+        of the plots that the stand-in wrote of `case`: its protobuf, of the
+        request's digest and no plot, and of each plot output its Arrow file,
+        which holds the raw plot's values bit for bit, as the tests' own
+        reader of raw plots reads them (raw_testing.py), its name, whether
+        it is complex, and its vectors' names and kinds in their order; and
+        no other file."""
+        result = self.result()
+        self.assertEqual(result.request_digest, kernel.digest(request), label)
+        texts = [output.name for output in request.outputs if output.text]
+        self.assertEqual([wave.name for wave in result.waveforms], texts, label)
+        self.assertEqual(
+            sorted(path.name for path in self.session.iterdir()),
+            sorted(path.name for path in kernel.files(request, self.session)),
+            label,
+        )
+        for output in request.outputs:
+            if output.text:
+                continue
+            (expected,) = raw_testing.plots(case.plots[output.name])
+            found = session_testing.plot(self.session / kernel.plot_file(output.name))
+            where = (label, output.name)
+            self.assertEqual(found.name, expected.name, where)
+            self.assertEqual(found.complex, expected.complex, where)
+            self.assertEqual(found.variables, expected.variables, where)
+            self.assertEqual(found.kinds, expected.kinds, where)
+            for position, (values, own) in enumerate(
+                zip(found.in_order, expected.in_order, strict=True)
+            ):
+                self.assertEqual(_bits(values), _bits(own), (where, position))
+
+    def test_the_kernel_writes_ngspices_values_and_fails_where_the_python_failed(
+        self,
+    ) -> None:
         ngspice = self.stand_in(_NGSPICE)
         for name, case in _CASES.items():
             with self.subTest(case=name):
                 environment = self.prepare(name, case)
                 request = _request(case)
                 status, found = self.simulate(request, ngspice, environment, 60)
-                self.assertEqual(found, _PYTHON.get(name), repr(found))
-                simulated = len(found) == 64 and set(found) <= set("0123456789abcdef")
-                self.assertEqual(status, 0 if simulated else 1)
+                self.assertEqual(found, _FAILED.get(name, ""), repr(found))
+                self.assertEqual(status, 1 if name in _FAILED else 0)
+                if name in _FAILED:
+                    # A session that fails leaves none of its files.
+                    self.assertEqual(list(self.session.iterdir()), [])
+                else:
+                    self.checked(request, case, name)
 
     def result(self) -> session_pb2.SessionResult:
         """What the last session that `simulate` ran wrote."""
         return session_pb2.SessionResult.FromString(
-            (self.directory / "result.binpb").read_bytes()
+            (self.session / kernel.SESSION).read_bytes()
         )
 
     def test_a_text_output_is_returned_as_ngspice_wrote_it(self) -> None:
         """A text output, which a command's output sent there writes, is
-        returned as it is, beside the plots, which keep the bytes that the
-        Python wrote; one that isn't UTF-8, or isn't there, fails its
-        session, and so does one with a plot prefix."""
+        kept in the session's protobuf as it is, beside the plots' files;
+        one that isn't UTF-8, or isn't there, fails its session, and so does
+        one with a plot prefix."""
         ngspice = self.stand_in(_NGSPICE)
         case = _Case({"0_0.raw": _plot(), "stress_1.show": _SHOWN})
         environment = self.prepare("text", case)
         request = _request(case)
         request.outputs.add(name="stress_1.show", text=True)
         request.deck += f"show m > {kernel.OUTPUT}/stress_1.show\n"
-        self.assertEqual(self.simulate(request, ngspice, environment, 60)[0], 0)
-        plot, shown = self.result().waveforms
+        self.assertEqual(self.simulate(request, ngspice, environment, 60), (0, ""))
+        (shown,) = self.result().waveforms
         self.assertEqual((shown.name, shown.raw), ("stress_1.show", _SHOWN))
-        # The plot as the pinned case's, which has no text output.
-        pinned = _CASES["operating point"]
-        environment = self.prepare("text alone", pinned)
-        self.simulate(_request(pinned), ngspice, environment, 60)
-        self.assertEqual(self.result().waveforms[0], plot)
+        self.checked(request, case, "text")
         for name, text, prefix, expected in (
             (
                 "not UTF-8",
@@ -386,12 +482,13 @@ class KernelTest(unittest.TestCase):
     def test_the_sessions_directory_is_written_as_dot(self) -> None:
         """The deck that ngspice reads names the session's directory as
         `.`, where ngspice runs, as ngspice lower-cases the path to which a
-        command's output is sent, and the result is the pinned one's."""
+        command's output is sent, and the session is written as ever."""
         ngspice = self.stand_in(_KEEPING)
         case = _CASES["operating point"]
         environment = self.prepare("dot", case)
         found = self.simulate(_request(case), ngspice, environment, 60)
-        self.assertEqual(found, (0, _PYTHON["operating point"]))
+        self.assertEqual(found, (0, ""))
+        self.checked(_request(case), case, "dot")
         deck = (self.directory / "dot" / "deck").read_text()
         self.assertEqual(
             deck,
@@ -406,7 +503,7 @@ class KernelTest(unittest.TestCase):
         messages of an error do, or that ends so, fails its session, naming
         it; a warning doesn't, nor a table of nodes whose names begin with
         "error", as the initial transient solution's of a node "error", and
-        the session's result is the pinned one's."""
+        the session is written as ever."""
         ngspice = self.stand_in(_NGSPICE)
         for name, stdout, stderr, line in (
             (
@@ -465,9 +562,9 @@ class KernelTest(unittest.TestCase):
                 case = _Case({"0_0.raw": _plot()}, stdout=stdout)
                 environment = self.prepare(name, case)
                 self.assertEqual(
-                    self.simulate(_request(case), ngspice, environment, 60),
-                    (0, _PYTHON["operating point"]),
+                    self.simulate(_request(case), ngspice, environment, 60), (0, "")
                 )
+                self.checked(_request(case), case, name)
 
     def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
         """Past its deadline, the kernel kills ngspice, exits with status 3
@@ -553,8 +650,8 @@ class KernelTest(unittest.TestCase):
     ) -> None:
         """Where the kernel's own I/O fails, rather than ngspice, it exits
         with status 4, which `kernel.execute` raises as OSError, as the
-        Python kernel raised, and which a sweep's shared results don't
-        keep."""
+        Python kernel raised, and which session_cache, through which
+        Ledare's tests share sessions, doesn't keep."""
         ngspice = self.stand_in(_NGSPICE)
         request = _request(_CASES["operating point"])
         environment = self.prepare("operating point", _CASES["operating point"])
@@ -575,11 +672,13 @@ class KernelTest(unittest.TestCase):
                 "can't run ngspice: No such file or directory (os error 2)",
             ),
             (
-                "an output it can't write",
+                # The session's directory where no directory holds it, so
+                # that the directory that it writes beside it can't be made.
+                "a session it can't write",
                 ngspice,
-                missing / "result.binpb",
+                missing / "session",
                 None,
-                f"can't write {missing / 'result.binpb'}: "
+                f"can't write {missing / 'session'}: "
                 "No such file or directory (os error 2)",
             ),
         ):
@@ -588,6 +687,126 @@ class KernelTest(unittest.TestCase):
                     request, given, environment, 60, output=output, own=own
                 )
                 self.assertEqual(found, (4, expected))
+
+    def test_the_kernel_checks_what_it_published_after_all_of_its_cleanup(
+        self,
+    ) -> None:
+        """The kernel's last act before it succeeds is its check that each
+        file that it was asked for opens at the path given, after all of its
+        cleanup: a session's directory given within the directory where
+        ngspice runs, which the kernel removes, fails the session with status
+        4, in the check's words, where the kernel would have published it
+        there and removed it. The stand-in links the directory that the
+        session's is given in to its working directory, the kernel's."""
+        case = _CASES["operating point"]
+        into = self.directory / "into"
+        environment = {**self.prepare("operating point", case), "INTO": str(into)}
+        ngspice = self.stand_in(
+            '#!/bin/sh\nln -s "$(pwd)" "$INTO"\n' + _NGSPICE.removeprefix("#!/bin/sh\n")
+        )
+        output = into / "session"
+        found = self.simulate(_request(case), ngspice, environment, 60, output=output)
+        self.assertEqual(
+            found,
+            (
+                4,
+                f"can't open {output / kernel.SESSION}, where the kernel published "
+                "it: No such file or directory (os error 2)",
+            ),
+        )
+        self.assertTrue(into.is_symlink())
+        self.assertFalse(into.exists())
+
+    def test_files_to_write_that_arent_the_requests_are_a_wrong_command_line(
+        self,
+    ) -> None:
+        """The plots' files that the caller gives, as the solver's template
+        declares them, are exactly the paths that the kernel derives of the
+        request's plot outputs, beside the session's protobuf, each once:
+        where they aren't, the kernel exits with status 2, of a wrong
+        command line, before ngspice runs."""
+        request = _request(_CASES["a session of several"])
+        path = self.directory / "request.binpb"
+        path.write_bytes(request.SerializeToString(deterministic=True))
+        session = self.session / kernel.SESSION
+        for case, plots, expected in (
+            (
+                "a plot without its file",
+                ["0_0.arrow", "0_1.arrow"],
+                "the plots' files given, [0_0.arrow, 0_1.arrow], aren't the "
+                "request's, [0_0.arrow, 0_1.arrow, 1_0.arrow]",
+            ),
+            (
+                "a file elsewhere",
+                ["0_0.arrow", "0_1.arrow", "../1_0.arrow"],
+                f"--plot={self.session}/../1_0.arrow isn't the path of one of the "
+                f"request's plots' files, [{self.session}/0_0.arrow, "
+                f"{self.session}/0_1.arrow, {self.session}/1_0.arrow]",
+            ),
+        ):
+            with self.subTest(case=case):
+                completed = subprocess.run(
+                    [
+                        _kernel(),
+                        f"--request={path}",
+                        f"--output={session}",
+                        *(f"--plot={self.session}/{plot}" for plot in plots),
+                        f"--model-root={self.directory}",
+                        f"--ngspice={self.directory / 'missing'}",
+                    ],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    (completed.returncode, completed.stderr.decode()),
+                    (2, expected + "\n"),
+                )
+
+    def test_a_flag_given_more_than_once_is_a_wrong_command_line(self) -> None:
+        """Each flag but `--plot` and `--env` is given once, and each name
+        that `--env` gives once: a second, whatever the first, exits with
+        status 2, of a wrong command line, before ngspice runs and writing
+        nothing, where the kernel took the last and published there."""
+        request = _request(_CASES["operating point"])
+        path = self.directory / "request.binpb"
+        path.write_bytes(request.SerializeToString(deterministic=True))
+        marker = self.directory / "ran"
+        ngspice = self.stand_in(f"#!/bin/sh\ntouch {marker}\n")
+        session, *plots = kernel.files(request, self.session)
+        other = self.directory / "other"
+        given = [
+            f"--request={path}",
+            f"--output={session}",
+            *(f"--plot={plot}" for plot in plots),
+            f"--model-root={self.directory}",
+            f"--ngspice={ngspice}",
+            "--env=PATH=/usr/bin:/bin",
+            "--timeout-s=60",
+        ]
+        listed = sorted(found.name for found in self.directory.iterdir())
+        for again, expected in (
+            (f"--request={path}", "--request is given more than once"),
+            (f"--output={other / kernel.SESSION}", "--output is given more than once"),
+            (f"--model-root={other}", "--model-root is given more than once"),
+            (f"--ngspice={ngspice}", "--ngspice is given more than once"),
+            ("--timeout-s=30", "--timeout-s is given more than once"),
+            ("--env=PATH=/bin", "--env gives PATH more than once"),
+        ):
+            with self.subTest(again=again):
+                completed = subprocess.run(
+                    [_kernel(), *given, again],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    (completed.returncode, completed.stderr.decode()),
+                    (2, expected + "\n"),
+                )
+                self.assertFalse(marker.exists())
+                self.assertEqual(list(self.session.iterdir()), [])
+                self.assertEqual(
+                    sorted(found.name for found in self.directory.iterdir()), listed
+                )
 
     def test_without_its_ngspice_the_kernel_says_why(self) -> None:
         """Given no ngspice, as a solver action gives none, the kernel runs

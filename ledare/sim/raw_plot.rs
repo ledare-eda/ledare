@@ -57,6 +57,27 @@ pub enum Vector {
 }
 
 impl Plot {
+    /// The plot `name` of `variables`, of `points` points, whose `values`
+    /// are laid out as a raw file's: for every point, one value of each
+    /// variable, or two, its real and imaginary parts, where it is
+    /// `complex`. A program that reads a plot whole of another file than a
+    /// raw one holds it so (spec_decode's `raw_plot_of`).
+    pub fn new(
+        name: String,
+        complex: bool,
+        variables: Vec<Variable>,
+        points: usize,
+        values: Vec<f64>,
+    ) -> Plot {
+        Plot {
+            name,
+            complex,
+            variables,
+            points,
+            values,
+        }
+    }
+
     /// The index of the variable `name`, in lower case.
     pub fn index(&self, name: &str) -> Option<usize> {
         let name = name.to_ascii_lowercase();

@@ -10,7 +10,7 @@
 //! and read back of a finger's stress, each session once.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use buffa::{EnumValue, Message, MessageField};
@@ -31,7 +31,7 @@ use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, PreparedSession, StressedModule, StressedSession,
 };
 use quantity_rust_proto::ledare::Quantity;
-use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
+use session_testing::write_session;
 use spec_format::model::Test;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
 
@@ -266,7 +266,8 @@ fn report_of(
     let pool = pool();
     let messages = messages(&pool);
     let extracted = Extracted::new(pool, responses).expect("extractions");
-    let mut results = Results::new(directories.0, directories.1, &plan.combined);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(directories.0, directories.1, &plan.combined) };
     let cells = BTreeMap::from([("nfet".to_string(), COEFFICIENTS)]);
     report(
         &Check {
@@ -1717,7 +1718,7 @@ fn stressed(digest: &str, mismatch_models: bool, fingers: u32, scale: f64) -> St
 /// The result of a session that read back `fingers` fingers at `scale`,
 /// of each of `seeds`, written to `directory`.
 fn read_back_result(
-    directory: &PathBuf,
+    directory: &Path,
     digest: &str,
     seeds: &[(u32, bool)],
     fingers: usize,
@@ -1726,31 +1727,22 @@ fn read_back_result(
     let instances: Vec<_> = (0..fingers)
         .map(|n| finger(&format!("m.x{n}"), scale))
         .collect();
-    let mut waveforms = Vec::new();
+    let mut outputs: Vec<(String, Vec<u8>)> = Vec::new();
     for &(seed, negated) in seeds {
-        waveforms.push(Waveform {
-            name: format!("{seed}_0.raw"),
-            ..Default::default()
-        });
+        // A plot's file, which names the seed; its contents unread.
+        outputs.push((format!("{seed}_0.raw"), Vec::new()));
         for tag in crate::readback::tags(seed, negated) {
-            waveforms.push(Waveform {
-                name: format!("stress_{tag}.show"),
-                raw: written(&instances).into_bytes(),
-                ..Default::default()
-            });
+            outputs.push((
+                format!("stress_{tag}.show"),
+                written(&instances).into_bytes(),
+            ));
         }
     }
-    let result = SessionResult {
-        request_digest: digest.to_string(),
-        waveforms,
-        ..Default::default()
-    };
-    std::fs::create_dir_all(directory).expect("a directory");
-    std::fs::write(
-        directory.join(format!("{digest}.binpb")),
-        result.encode_to_vec(),
-    )
-    .expect("a result");
+    let given: Vec<(&str, &[u8])> = outputs
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+    write_session(&directory.join(digest), digest, &given);
 }
 
 #[test]

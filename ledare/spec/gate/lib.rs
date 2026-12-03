@@ -75,6 +75,40 @@ pub const SOLVER_LABEL: &str = "//ledare/sim/sessions:solve";
 /// which names no pool and no stage.
 pub const SOLVER_OUTPUT_PREFIX: &str = "ledare/sim/sessions/solve/";
 
+/// The name of a session's result in the session's directory,
+/// `results/<digest>/` or `mismatch_results/<digest>/` of the solver
+/// target's outputs (ledare/sim/solver), beside its plots' Arrow files.
+const SESSION_RESULT: &str = "session.binpb";
+
+/// What a file of a session's directory under the solver target's
+/// `results` or `mismatch_results` is, by the session's digest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SessionFile<'a> {
+    /// `<digest>/session.binpb`, the session's result.
+    Result(&'a str),
+    /// `<digest>/<name>.arrow`, one of its plots.
+    Plot(&'a str),
+}
+
+/// Reads `child`, a path under the solver target's `results` or
+/// `mismatch_results`, as a session's file, or `None` if it isn't one.
+fn session_file(child: &str) -> Option<SessionFile<'_>> {
+    let (digest, file) = child.split_once('/')?;
+    if digest.is_empty() || file.contains('/') {
+        return None;
+    }
+    if file == SESSION_RESULT {
+        Some(SessionFile::Result(digest))
+    } else if file
+        .strip_suffix(".arrow")
+        .is_some_and(|stem| !stem.is_empty())
+    {
+        Some(SessionFile::Plot(digest))
+    } else {
+        None
+    }
+}
+
 /// Bazel `--remote_download_regex` pattern matching every pool's merged stage
 /// plans (`stage_<n>.binpb`) and request directories (`requests_<n>` and
 /// `mismatch_requests_<n>`), while leaving waveform result blobs undownloaded.
@@ -801,9 +835,11 @@ fn insert_bep_file<K: Ord + fmt::Display>(
 /// stage manifests and `requests_<n>` / `mismatch_requests_<n>` files (with
 /// BEP URIs and digests), the `default` output group's `stage_<N>.binpb`,
 /// and of each stage `<n>` before the last, its results' target's,
-/// `<pool>_results_<n>`, `default` output group's child basenames of the
-/// solver target's `results` / `mismatch_results`, which the build holds in
-/// the configuration of the stage's round.
+/// `<pool>_results_<n>`, `default` output group's sessions in the solver
+/// target's `results` / `mismatch_results`, which the build holds in the
+/// configuration of the stage's round. Each session is a directory,
+/// `<digest>/`, of its result, `session.binpb`, and its plots' Arrow files,
+/// `<name>.arrow`, and is listed by its request's name, `<digest>.binpb`.
 pub fn parse_build_events_pairing(
     events_path: &Path,
     targets: &[String],
@@ -1048,6 +1084,9 @@ pub fn parse_build_events_pairing(
             }
             let normal = default_results.entry(n).or_default();
             let dealt = default_mismatch_results.entry(n).or_default();
+            // The sessions of which a plot is given, by kind, each of which
+            // must give its result too.
+            let mut plotted: BTreeSet<(&str, &str)> = BTreeSet::new();
             let mut pending: Vec<&str> =
                 found.default_file_sets.iter().map(String::as_str).collect();
             let mut visited: HashSet<&str> = HashSet::new();
@@ -1062,25 +1101,46 @@ pub fn parse_build_events_pairing(
                 };
                 pending.extend(set.child_sets.iter().map(String::as_str));
                 for f in &set.files {
-                    let solved = f.name.strip_prefix(SOLVER_OUTPUT_PREFIX).and_then(|rest| {
-                        rest.split_once('/')
-                            .filter(|(_, child)| !child.is_empty() && !child.contains('/'))
-                    });
-                    match solved {
-                        Some(("results", child)) => {
-                            normal.insert(child.to_string());
-                        }
-                        Some(("mismatch_results", child)) => {
-                            dealt.insert(child.to_string());
-                        }
+                    let solved = f
+                        .name
+                        .strip_prefix(SOLVER_OUTPUT_PREFIX)
+                        .and_then(|rest| rest.split_once('/'))
+                        .and_then(|(kind, child)| Some((kind, session_file(child)?)));
+                    let (kind, file) = match solved {
+                        Some((kind @ ("results" | "mismatch_results"), file)) => (kind, file),
                         _ => {
                             return Err(format!(
                                 "{results_target}: unexpected default output {:?}",
                                 f.name
                             ));
                         }
+                    };
+                    match file {
+                        SessionFile::Result(digest) => {
+                            let sessions = if kind == "results" {
+                                &mut *normal
+                            } else {
+                                &mut *dealt
+                            };
+                            sessions.insert(format!("{digest}.binpb"));
+                        }
+                        SessionFile::Plot(digest) => {
+                            plotted.insert((kind, digest));
+                        }
                     }
                 }
+            }
+            if let Some((kind, digest)) = plotted.iter().find(|(kind, digest)| {
+                let sessions = if *kind == "results" {
+                    &*normal
+                } else {
+                    &*dealt
+                };
+                !sessions.contains(&format!("{digest}.binpb"))
+            }) {
+                return Err(format!(
+                    "{results_target}: {kind} gives plots of {digest} and not its {SESSION_RESULT}"
+                ));
             }
         }
 
@@ -2407,8 +2467,8 @@ pub fn inspect_pool_pairing(
         )?;
 
         // For every simulated stage < final_stage, require default output
-        // group's results_<stage> / mismatch_results_<stage> children to match
-        // the exact request basenames.
+        // group's results_<stage> / mismatch_results_<stage> sessions to
+        // match the exact request basenames.
         if stage < final_stage {
             let empty_set = BTreeSet::new();
             let def_res = artifacts.default_results.get(&stage).unwrap_or(&empty_set);

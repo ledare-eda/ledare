@@ -949,41 +949,44 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             (fixture.name.clone(), resolved.scene)
         })
         .collect();
-    let mut built = view(Inputs {
-        block: "amp",
-        pdk_name: "test",
-        bench: Text {
-            path: "test.bench",
-            text: BENCH,
-        },
-        spec: Text {
-            path: "test.spec",
-            text: FIXES_SPEC,
-        },
-        descriptors,
-        parameters_type: PARAMETERS,
-        requirements_type: REQUIREMENTS,
-        types: vec![probe_type],
-        circuit: package,
-        parameters,
-        requirements,
-        pdk,
-        scenes,
-        schematic: Some(Check {
-            reports: vec![report],
-            extracted: view_extracted_bytes,
-            pool: None,
-            figures: Vec::new(),
-            block_under_test: None,
-        }),
-        extracted: None,
-        probe_group: "//amp:amp@test",
-        block_scene: None,
-        block_levels: None,
-        unsimulated: Vec::new(),
-        all_curves: false,
-        saved_curves: false,
-    })
+    // SAFETY: the fixture's own results' directories, which it made and nothing else writes while it reads them.
+    let mut built = unsafe {
+        view(Inputs {
+            block: "amp",
+            pdk_name: "test",
+            bench: Text {
+                path: "test.bench",
+                text: BENCH,
+            },
+            spec: Text {
+                path: "test.spec",
+                text: FIXES_SPEC,
+            },
+            descriptors,
+            parameters_type: PARAMETERS,
+            requirements_type: REQUIREMENTS,
+            types: vec![probe_type],
+            circuit: package,
+            parameters,
+            requirements,
+            pdk,
+            scenes,
+            schematic: Some(Check {
+                reports: vec![report],
+                extracted: view_extracted_bytes,
+                pool: None,
+                figures: Vec::new(),
+                block_under_test: None,
+            }),
+            extracted: None,
+            probe_group: "//amp:amp@test",
+            block_scene: None,
+            block_levels: None,
+            unsimulated: Vec::new(),
+            all_curves: false,
+            saved_curves: false,
+        })
+    }
     .unwrap_or_else(|errors| panic!("fixes view: {}", errors.join("\n")));
     // Mark condition 1 of `spread/lin_spread` as budgeted so JS tests exercise
     // clicking a member whose samples were dropped by the size budget.

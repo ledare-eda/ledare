@@ -22,12 +22,12 @@ use preparation_rust_proto::ledare::spec::{
     StressedSession, WorkflowState,
 };
 use quantity_rust_proto::ledare::Quantity;
-use session_buffa_proto::ledare::sim::{SessionRequest, SessionResult, Waveform};
+use session_buffa_proto::ledare::sim::SessionRequest;
 use sha2::{Digest, Sha256};
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_readings::{Class, Condition, Raised};
-use spec_decode::results::{Results, Unread};
+use spec_decode::results::{Results, SessionFiles, Unread};
 use spec_runner::readback::Coefficients;
 
 use super::{
@@ -193,21 +193,18 @@ fn a_sessions_read_back_held_to_the_estimate() {
         mosfets: 1,
         ..Default::default()
     };
-    let result = |shown: &str| SessionResult {
-        request_digest: "d".to_string(),
-        waveforms: vec![
-            Waveform {
-                name: "0_0.raw".to_string(),
-                raw: vec![1, 2, 3],
-                ..Default::default()
-            },
-            Waveform {
-                name: "stress_0.show".to_string(),
-                raw: shown.as_bytes().to_vec(),
-                ..Default::default()
-            },
-        ],
-        ..Default::default()
+    let scratch = Scratch::new("read_back_held");
+    let files = |name: &str, outputs: &[(&str, &[u8])]| {
+        let directory = scratch.0.join(name);
+        session_testing::write_session(&directory, "d", outputs);
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        unsafe { SessionFiles::open(&directory, "d") }.expect("the session's files")
+    };
+    let result = |shown: &str| {
+        files(
+            "shown",
+            &[("0_0.raw", &[1, 2, 3]), ("stress_0.show", shown.as_bytes())],
+        )
     };
     let none = Cells(Some(BTreeMap::new()));
     let unread = PreparedSession {
@@ -225,10 +222,7 @@ fn a_sessions_read_back_held_to_the_estimate() {
                 .to_string()
         ))
     );
-    let missing = SessionResult {
-        waveforms: Vec::new(),
-        ..result("")
-    };
+    let missing = files("missing", &[]);
     assert_eq!(
         check_read_back(&session, &[], &missing, &none, "bench/0"),
         Err(Fault::Readback(
@@ -442,7 +436,8 @@ fn planned(
     cells: &Cells,
     stages: u32,
 ) -> Result<Stage, Fault> {
-    let mut results = Results::new(results.to_vec(), Vec::new(), &[]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(results.to_vec(), Vec::new(), &[]) };
     plan_stage(
         fake,
         "pool",
@@ -984,7 +979,8 @@ fn a_sky130_population_in_whole_sessions_of_its_seeds() {
         "pool",
         &sky130,
         None,
-        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         1,
     )

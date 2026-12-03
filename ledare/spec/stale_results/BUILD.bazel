@@ -31,6 +31,23 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# That the directory that the kernel's binary writes a session in has the
+# form that the removal spares (`is_staging`), and that it spares it.
+rust_test(
+    name = "kernel_staging_test",
+    size = "small",
+    srcs = ["kernel_staging_test.rs"],
+    data = ["//ledare/sim/solver:kernel"],
+    edition = RUST_EDITION,
+    env = {"KERNEL_RLOCATION": "$(rlocationpath //ledare/sim/solver:kernel)"},
+    deps = [
+        ":stale_results",
+        "//ledare/sim:session_rust_proto",
+        "@rrprd//:prost",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 rust_binary(
     name = "remove_stale",
     srcs = ["main.rs"],

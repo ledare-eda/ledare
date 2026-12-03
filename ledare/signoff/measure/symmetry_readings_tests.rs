@@ -568,7 +568,8 @@ fn written_of(calibration: &Calibration, planned: &Preparation) -> Result<Symmet
             vec![],
         ),
         planned,
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &Cells(None),
     )
 }

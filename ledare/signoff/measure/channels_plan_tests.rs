@@ -66,7 +66,8 @@ fn its_stage_saves_every_devices_currents() {
     let entries = Pooled::apart(catalog(pool.hooks.as_deref(), &at));
     let given = given(Some(1));
     let scratch = Scratch::new("channels_stage");
-    let mut results = Results::new(Vec::new(), Vec::new(), &[]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(Vec::new(), Vec::new(), &[]) };
     let stage = plan_stage(
         &Catalog::new(&entries, &pool, ""),
         "channels",

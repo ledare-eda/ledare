@@ -6,11 +6,10 @@
 //! which step 8 deleted, and electromigration/entering.py read them:
 //!
 //! - an analysis's vectors, as a measurement type's `Result` reads them of
-//!   ngspice's raw plots (`Analysis`, `read_plots`), each session's
-//!   read through `spec_decode`'s `Results`, which keeps no session's result
-//!   but the last session of several whose member it read, and held by its
-//!   caller's check before it is decoded (`session_analyses`,
-//!   prepared.rs's `data_of`);
+//!   ngspice's raw plots (`Analysis`), each session's plots read from their
+//!   Arrow files through `spec_decode`'s `Results`, which keeps no session's
+//!   result, and held by its caller's check before they are decoded
+//!   (`session_analyses`, prepared.rs's `data_of`);
 //! - each device's terminals' currents and voltages at a held DC state
 //!   (`read_currents`, `read_voltages`) and over a metered transient
 //!   (`metered_currents`, `metered_voltages`), by the device's name in the
@@ -31,9 +30,8 @@ use circuit_rust_proto::ledare::{Device, Package};
 use ledare_literals::quoted;
 use python_format::{format_g, is_space};
 use raw_plot::{Plot, Vector};
-use session_buffa_proto::ledare::sim::SessionResult;
 use signoff_readings::{Class, Dict, Failure, Raised};
-use spec_decode::results::{Results, Unread};
+use spec_decode::results::{Opened, Results, SessionFiles, Unread, raw_plot_of};
 
 use crate::transform::{FREQUENCY_HZ, GROUND, placed_in};
 
@@ -436,47 +434,52 @@ pub fn read_plots(data: &[u8]) -> Result<Vec<Plot>, Raised> {
     raw_plot::read(data).map_err(|error| refused(error.0))
 }
 
-/// The analyses of `session`, of its result in `results`, read uncached
-/// (`Results::result_uncached`) and held by `verify` before anything of it
-/// is decoded, as prepared.rs's `data_of` holds a session's read-back of
-/// the stress that ngspice simulated: each its raw plot,
-/// `<seed>_<index>.raw`, one plot whose name starts with the analysis's
-/// prefix. `verify` is given the result that is decoded, a request's own of
-/// a session of several, and what it raises is the reading's error.
+/// The analyses of `session`, of its files in `results`, held by `verify`
+/// before anything of them is decoded, as prepared.rs's `data_of` holds a
+/// session's read-back of the stress that ngspice simulated: each its plot,
+/// `<seed>_<index>.raw`, read whole from its Arrow file, whose name starts
+/// with the analysis's prefix. `verify` is given the files that are
+/// decoded, a request's own of a session of several, and what it raises is
+/// the reading's error.
 pub fn session_analyses(
     results: &mut Results,
     session: &PreparedSession,
-    verify: impl FnOnce(&SessionResult) -> Result<(), Raised>,
+    verify: impl FnOnce(&SessionFiles) -> Result<(), Raised>,
 ) -> Result<Vec<Analysis>, Unreadable> {
     let result = results
-        .result_uncached(&session.digest, session.mismatch_models)
+        .result(&session.digest, session.mismatch_models)
         .map_err(Unreadable::Unread)?;
     verify(&result).map_err(Unreadable::Raised)?;
-    let mut raw: HashMap<String, Vec<u8>> = HashMap::new();
-    for wave in result.waveforms {
-        raw.insert(wave.name, wave.raw);
-    }
     let refused = |words: String| Unreadable::Raised(Raised::new(Class::ValueError, words));
+    // A plot that the reader refuses is a RawFileError, as a raw plot that
+    // rawfile.py's reader refused was, so that a reading records the class
+    // that it recorded; its words are the reader's. A file of no bytes holds
+    // no plot, as a raw file of none, which `invalid` refuses as it did.
+    let unparsed = |words: String| Unreadable::Raised(Raised::new(Class::RawFileError, words));
     if session.commands.len() != session.plot_prefixes.len() {
         return Err(refused("invalid session analysis metadata".to_string()));
     }
     let mut analyses = Vec::with_capacity(session.plot_prefixes.len());
     for (index, prefix) in session.plot_prefixes.iter().enumerate() {
         let name = format!("{}_{index}.raw", session.seed);
-        let Some(bytes) = raw.remove(&name) else {
-            return Err(refused(format!(
-                "missing analysis {name} in {}",
-                session.digest
-            )));
+        let invalid = || format!("invalid analysis {name} in {}", session.digest);
+        let plot = match result.plot(&name) {
+            Ok(Some(Opened::Plot(plot))) => plot,
+            Ok(Some(Opened::Empty)) => return Err(refused(invalid())),
+            Ok(None) => {
+                return Err(refused(format!(
+                    "missing analysis {name} in {}",
+                    session.digest
+                )));
+            }
+            Err(Unread::Data(words)) => return Err(unparsed(words)),
+            Err(unread) => return Err(Unreadable::Unread(unread)),
         };
-        let mut plots = read_plots(&bytes).map_err(Unreadable::Raised)?;
-        if plots.len() != 1 || !plots[0].name.to_lowercase().starts_with(prefix.as_str()) {
-            return Err(refused(format!(
-                "invalid analysis {name} in {}",
-                session.digest
-            )));
+        if !plot.plot().to_lowercase().starts_with(prefix.as_str()) {
+            return Err(refused(invalid()));
         }
-        analyses.push(Analysis::of(plots.remove(0)));
+        let plot = raw_plot_of(&plot).map_err(unparsed)?;
+        analyses.push(Analysis::of(plot));
     }
     Ok(analyses)
 }

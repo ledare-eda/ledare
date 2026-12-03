@@ -1662,24 +1662,27 @@ read or write the file, and binary, named `.binpb`, where only programs do.**
 Parameters, requirements, sweeps, PDK descriptors and sign-off files, goldens,
 and spec and sweep reports are text; check reports are binary, with text copies
 in the tests' outputs; cells, circuits, drawings, the PDK files that programs
-load, and simulation plans, requests and results are binary. GDS, SPICE
-netlists, rendered PNGs and markdown tables, which other tools and people read,
-keep their own formats, and so does a block's stick diagram, `<block>.stk`,
-which people and agents read and write and Stick's front end types and checks
-(routing.md, "A stick diagram is a stored text of a block's rows and routing,
-..."), whose model is the front end's types, not a proto, and so does a block's
-schematic script, `<block>.schi.star`, Starlark that people and agents write and
-its host evaluates (schematics.md, "Scripts"), whose declarations are a proto,
-and so does a block's drawn schematic, `<block>.schi`, in Python's syntax with a
-drawing and formulas, which people and agents read and write and its front end
-types (schematics.md, "Drawn schematics' files"), whose declarations are the
-same proto, and so does a block's procedural layout, `<block>.stk.star`,
-Starlark that people and agents write and its host evaluates (routing.md,
-"Procedural layouts"), whose outputs are protos, the rows' declarations and
-Stick's `Expanded`. The extensions are protobuf's recommendation: "`.txtpb` is
-the canonical text format file extension and should be preferred to the
-alternatives", for its brevity and its consistency with the wire format's
-`.binpb`
+load, and simulation plans, requests and a session's results but its plots are
+binary; a simulated plot, a series of numbers that a program reads a part of, is
+an Arrow IPC file, `.arrow`, beside its session's protobuf
+(netlists_and_simulation.md, "A simulated series is an Arrow IPC file, ...").
+GDS, SPICE netlists, rendered PNGs and markdown tables, which other tools and
+people read, keep their own formats, and so does a block's stick diagram,
+`<block>.stk`, which people and agents read and write and Stick's front end
+types and checks (routing.md, "A stick diagram is a stored text of a block's
+rows and routing, ..."), whose model is the front end's types, not a proto, and
+so does a block's schematic script, `<block>.schi.star`, Starlark that people
+and agents write and its host evaluates (schematics.md, "Scripts"), whose
+declarations are a proto, and so does a block's drawn schematic, `<block>.schi`,
+in Python's syntax with a drawing and formulas, which people and agents read and
+write and its front end types (schematics.md, "Drawn schematics' files"), whose
+declarations are the same proto, and so does a block's procedural layout,
+`<block>.stk.star`, Starlark that people and agents write and its host evaluates
+(routing.md, "Procedural layouts"), whose outputs are protos, the rows'
+declarations and Stick's `Expanded`. The extensions are protobuf's
+recommendation: "`.txtpb` is the canonical text format file extension and should
+be preferred to the alternatives", for its brevity and its consistency with the
+wire format's `.binpb`
 ([Text Format Language Specification](https://protobuf.dev/reference/protobuf/textformat-spec/#text-format-files),
 "Text Format Files";
 [Techniques](https://protobuf.dev/programming-guides/techniques/#suffixes),

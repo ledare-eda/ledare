@@ -89,8 +89,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/schematic/geometry",
         "//ledare/sim:op_point",
-        "//ledare/sim:raw_plot",
-        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:reader",
         "//ledare/spec:expectations_rust",
         "//ledare/spec:measurement_rust_proto",
         "//ledare/spec:reading_rust",
@@ -349,6 +348,7 @@ rust_test(
     },
     deps = [
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:session_testing_rust",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",
     ],

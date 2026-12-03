@@ -1391,8 +1391,17 @@ const READINGS_FLAGS: [&str; 9] = [
 
 /// The program of a block's pool's readings action, on `argv`, its
 /// arguments after its name (pool_readings.py's `main`).
-pub fn main(argv: &[String]) -> std::process::ExitCode {
-    main_of("pool_readings", argv, |argv| run(argv, Given::boxed_hooks))
+///
+/// # Safety
+///
+/// No file under the results' directories that `argv` names may be
+/// modified or truncated while this runs, as it reads plots through maps of
+/// their files (`spec_decode::results`'s account).
+pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
+    // SAFETY: this function's own contract, of `argv`'s results.
+    main_of("pool_readings", argv, |argv| unsafe {
+        run(argv, Given::boxed_hooks)
+    })
 }
 
 /// The program's run on `argv`, of the block's spec's hooks that `hooks`
@@ -1401,17 +1410,26 @@ pub fn main(argv: &[String]) -> std::process::ExitCode {
 /// `block_spec.from_arguments`: the usage's words where `argv` isn't the
 /// program's; else what failed the action, or nothing, each check's file
 /// written.
-pub fn run(
+///
+/// # Safety
+///
+/// As [`main`]'s, of the results' directories that `argv` names.
+pub unsafe fn run(
     argv: &[String],
     hooks: impl FnOnce(&Given) -> Result<Option<Box<dyn HooksSource>>, Fault>,
 ) -> Result<Result<(), Fault>, String> {
-    run_with(argv, hooks, |_, _| {})
+    // SAFETY: this function's own contract.
+    unsafe { run_with(argv, hooks, |_, _| {}) }
 }
 
 /// `run`, invoking `observe` with each check's name and assembled `Written`
 /// right before writing its file so tests going through `run`'s path can
 /// verify which pieces are spooled and which remain in memory.
-fn run_with(
+///
+/// # Safety
+///
+/// As [`main`]'s, of the results' directories that `argv` names.
+unsafe fn run_with(
     argv: &[String],
     hooks: impl FnOnce(&Given) -> Result<Option<Box<dyn HooksSource>>, Fault>,
     mut observe: impl FnMut(&str, &Written),
@@ -1466,7 +1484,9 @@ fn run_with(
                 spool: Some(&spool),
             },
             |catalog| Pool {
-                results: Results::new(results, mismatch, &planned.combined),
+                // SAFETY: this function's own contract, of `argv`'s
+                // results; the pool is gone before it returns.
+                results: unsafe { Results::new(results, mismatch, &planned.combined) },
                 planned,
                 cells: &given.cells,
                 identity: given.identity(Kind::ELECTROMIGRATION, &catalog),
@@ -1478,7 +1498,10 @@ fn run_with(
                 Some(Box::new(move || {
                     let planned: Preparation = decoded(&read(&manifest)?)?;
                     Ok(Pool {
-                        results: Results::new(channel_results, Vec::new(), &planned.combined),
+                        // SAFETY: as of the pool's results above.
+                        results: unsafe {
+                            Results::new(channel_results, Vec::new(), &planned.combined)
+                        },
                         planned,
                         cells: &given.cells,
                         identity: given.identity(Kind::CHANNELS, &catalog),

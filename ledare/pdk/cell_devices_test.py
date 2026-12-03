@@ -13,6 +13,7 @@ diodes, is its own device, and has no entry."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from collections import defaultdict
 from pathlib import Path
@@ -142,13 +143,15 @@ class CellDevicesTest(unittest.TestCase):
                 )
                 request.outputs.append(session_pb2.Output(name="all.show", text=True))
                 ngspice, environment = kernel.ngspice()
-                result = kernel.execute(
-                    request,
-                    pdk_lib.models_root(pdk),
-                    ngspice,
-                    environment,
-                    timeout=300,
-                )
+                with tempfile.TemporaryDirectory() as directory:
+                    result = kernel.execute(
+                        request,
+                        pdk_lib.models_root(pdk),
+                        ngspice,
+                        environment,
+                        timeout=300,
+                        directory=Path(directory),
+                    )
                 shown = next(w.raw for w in result.waveforms if w.name == "all.show")
                 # Each device's name, "<letter>.<path>.<name>", by its path.
                 built: dict[str, list[str]] = defaultdict(list)

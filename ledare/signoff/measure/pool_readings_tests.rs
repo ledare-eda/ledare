@@ -425,7 +425,8 @@ fn a_dc_state_twice_at_one_condition_is_every_checks_error() {
             let twice = Pooled::apart(twice);
             Pool {
                 planned: pool_of(&twice, "pool", &directory),
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog: twice,
@@ -654,7 +655,8 @@ fn readings_with(
         &checks,
         |catalog| Pool {
             planned: pool_of(&catalog, "pool", &directory),
-            results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+            results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
             cells: &given.cells,
             identity: "pool".to_string(),
             catalog,
@@ -667,7 +669,8 @@ fn readings_with(
             Some(Box::new(move || {
                 Ok(Pool {
                     planned,
-                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                    results: unsafe { Results::new(vec![channel_directory], Vec::new(), &[]) },
                     cells: &given.cells,
                     identity: "channels".to_string(),
                     catalog,
@@ -933,7 +936,8 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
             &checks,
             |catalog| Pool {
                 planned,
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &unchecked,
                 identity: "pool".to_string(),
                 catalog,
@@ -963,7 +967,11 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
         }
     );
     let found = read(
-        &|directory| std::fs::write(directory.join("s0.binpb"), b"\xff\xff").expect("a result"),
+        &|directory| {
+            std::fs::create_dir_all(directory.join("s0")).expect("a session's directory");
+            std::fs::write(directory.join("s0").join("session.binpb"), b"\xff\xff")
+                .expect("a result")
+        },
         "",
     )
     .expect("the readings");
@@ -1040,7 +1048,8 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
             let catalog = Pooled::apart(catalog.logical);
             Pool {
                 planned: pool_of(&catalog, "pool", &directory),
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog,
@@ -1052,7 +1061,8 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
             Some(Box::new(move || {
                 Ok(Pool {
                     planned,
-                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                    results: unsafe { Results::new(vec![channel_directory], Vec::new(), &[]) },
                     cells: &given.cells,
                     identity: "channels".to_string(),
                     catalog,
@@ -1211,7 +1221,8 @@ fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
                     };
                     Pool {
                         planned: pool_of(&catalog, "another", &directory),
-                        results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "pool".to_string(),
                         catalog,
@@ -1277,7 +1288,8 @@ fn a_failing_stored_entry_is_named_by_its_logical_entry() {
             planned.invocations[1].sessions[0].read_back = "printed".to_string();
             Pool {
                 planned,
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &unchecked,
                 identity: "pool".to_string(),
                 catalog,
@@ -1378,7 +1390,8 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
         &checks,
         |catalog| Pool {
             planned: pool_of(&catalog, "pool", &directory),
-            results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+            results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
             cells: &given.cells,
             identity: "pool".to_string(),
             catalog,
@@ -1395,7 +1408,8 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
             Some(Box::new(move || {
                 Ok(Pool {
                     planned,
-                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                    results: unsafe { Results::new(vec![channel_directory], Vec::new(), &[]) },
                     cells: &given.cells,
                     identity: "channels".to_string(),
                     catalog: twice,
@@ -1545,11 +1559,14 @@ impl Program {
     /// The program's run, of the hooks given by hand, and each check's file
     /// that it wrote, in `READERS`' order, none where it wrote none.
     fn run(&self) -> (Ran, Vec<Option<Vec<u8>>>) {
-        let ran = run(&self.argv, |_| {
-            Ok(Some(
-                Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
-            ))
-        });
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        let ran = unsafe {
+            run(&self.argv, |_| {
+                Ok(Some(
+                    Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
+                ))
+            })
+        };
         let files = READERS
             .iter()
             .map(|(check, _)| std::fs::read(self.at(&format!("out/{check}.binpb"))).ok())
@@ -1706,21 +1723,27 @@ fn the_programs_files_and_what_fails_them() {
         "Error parsing message with type 'ledare.spec.Preparation'",
     );
     let unparsed = Program::new("corrupt_channel_result");
-    std::fs::write(unparsed.at("channel_results/s0.binpb"), b"\xff\xff").expect("a result");
+    std::fs::write(unparsed.at("channel_results/s0/session.binpb"), b"\xff\xff").expect("a result");
     hot_failed(
         &unparsed,
         "DecodeError",
         "Error parsing message with type 'ledare.sim.SessionResult'",
     );
-    // A result that parses, of a plot that doesn't: the plot's reader's
-    // words (a RawFileError's, which the readings record by its class).
+    // A result that parses, of a plot that doesn't: a RawFileError, which
+    // the readings record by its class, in the plot's reader's words, which
+    // name no path.
     let malformed = Program::new("malformed_channel_plot");
     write_result(
         &malformed.at("channel_results"),
         "s0",
         &[("0_0.raw", b"malformed plot".to_vec())],
     );
-    hot_failed(&malformed, "RawFileError", "unterminated header");
+    hot_failed(
+        &malformed,
+        "RawFileError",
+        "0_0.raw of s0 doesn't read as a plot: the file is 14 bytes, too short for an \
+         Arrow file: cut short?",
+    );
     let mut ungiven = Program::new("no_channels");
     ungiven
         .argv
@@ -1751,10 +1774,10 @@ fn the_programs_files_and_what_fails_them() {
     // channels, so that a pool of channels that would fail too changes no
     // file.
     let dc_failed = Program::new("dc_failed");
-    std::fs::write(dc_failed.at("results/s0.binpb"), b"\xff\xff").expect("a result");
+    std::fs::write(dc_failed.at("results/s0/session.binpb"), b"\xff\xff").expect("a result");
     let dc_files = dc_failed.written();
     let both = Program::new("dc_and_channels_failed");
-    std::fs::write(both.at("results/s0.binpb"), b"\xff\xff").expect("a result");
+    std::fs::write(both.at("results/s0/session.binpb"), b"\xff\xff").expect("a result");
     std::fs::write(both.at("channels.binpb"), b"\xff").expect("a manifest");
     assert_eq!(both.written(), dc_files);
     let carried = HotCarriersReadings::decode_from_slice(&dc_files[3]).expect("the hot carriers'");
@@ -2085,7 +2108,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
             },
             |catalog| Pool {
                 planned: pool_of(&catalog, "pool", &results),
-                results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog,
@@ -2095,7 +2119,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 Some(Box::new(move || {
                     Ok(Pool {
                         planned,
-                        results: Results::new(vec![ch_results], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![ch_results], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "channels".to_string(),
                         catalog,
@@ -2134,7 +2159,7 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
 
     // 2. Failed reading in the EM pool (activity fails after DC state already
     // spooled into `currents`) and missing result on entry 0.
-    for remove in ["s0.binpb", "s1.binpb"] {
+    for remove in ["s0", "s1"] {
         let hooks = Fixed::of(&["rest"], &["cycling"]);
         let run_case = |use_spool: bool, label: &str| -> Vec<Vec<u8>> {
             let scratch = Scratch::new(label);
@@ -2153,10 +2178,11 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 },
                 |catalog| {
                     let planned = pool_of(&catalog, "pool", &results);
-                    std::fs::remove_file(results.join(remove)).expect("remove result");
+                    std::fs::remove_dir_all(results.join(remove)).expect("remove result");
                     Pool {
                         planned,
-                        results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "pool".to_string(),
                         catalog,
@@ -2207,7 +2233,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                     let catalog = Pooled::apart(entries);
                     Pool {
                         planned: pool_of(&catalog, "pool", &results),
-                        results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "pool".to_string(),
                         catalog,
@@ -2227,7 +2254,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                     Some(Box::new(move || {
                         Ok(Pool {
                             planned,
-                            results: Results::new(vec![ch_results], Vec::new(), &[]),
+                            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                            results: unsafe { Results::new(vec![ch_results], Vec::new(), &[]) },
                             cells: &given.cells,
                             identity: "channels".to_string(),
                             catalog,
@@ -2275,7 +2303,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
             },
             |catalog| Pool {
                 planned: pool_of(&catalog, "pool", &results),
-                results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog,
@@ -2333,36 +2362,39 @@ fn run_spools_large_sequences_anonymously() {
     let observed_prog = Program::new("spool_run_observe");
     let out_dir = observed_prog.at("out");
     let mut seen: BTreeMap<String, (Vec<bool>, Option<bool>)> = BTreeMap::new();
-    let ran = run_with(
-        &observed_prog.argv,
-        |_| {
-            Ok(Some(
-                Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
-            ))
-        },
-        |check, written| {
-            // While `written` holds open anonymous spool handles, no named
-            // spool files exist in `out/`.
-            assert!(
-                entry_names(&out_dir)
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let ran = unsafe {
+        run_with(
+            &observed_prog.argv,
+            |_| {
+                Ok(Some(
+                    Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
+                ))
+            },
+            |check, written| {
+                // While `written` holds open anonymous spool handles, no named
+                // spool files exist in `out/`.
+                assert!(
+                    entry_names(&out_dir)
+                        .iter()
+                        .all(|name| name.ends_with(".binpb")),
+                    "unexpected entries in out/ while writing {check}: {:?}",
+                    entry_names(&out_dir)
+                );
+                assert!(!written.base.is_spooled(), "{check} base");
+                assert!(!written.children.is_spooled(), "{check} children");
+                assert!(!written.part.tail.is_spooled(), "{check} tail");
+                let head: Vec<bool> = written
+                    .part
+                    .head
                     .iter()
-                    .all(|name| name.ends_with(".binpb")),
-                "unexpected entries in out/ while writing {check}: {:?}",
-                entry_names(&out_dir)
-            );
-            assert!(!written.base.is_spooled(), "{check} base");
-            assert!(!written.children.is_spooled(), "{check} children");
-            assert!(!written.part.tail.is_spooled(), "{check} tail");
-            let head: Vec<bool> = written
-                .part
-                .head
-                .iter()
-                .map(|piece| piece.is_spooled())
-                .collect();
-            let channels = written.channels.as_ref().map(|piece| piece.is_spooled());
-            seen.insert(check.to_string(), (head, channels));
-        },
-    );
+                    .map(|piece| piece.is_spooled())
+                    .collect();
+                let channels = written.channels.as_ref().map(|piece| piece.is_spooled());
+                seen.insert(check.to_string(), (head, channels));
+            },
+        )
+    };
     assert_eq!(ran, Ok(Ok(())));
     assert_eq!(seen.len(), READERS.len());
     // `head[0]` is always `read = true` (in memory).
@@ -2476,12 +2508,15 @@ fn run_spools_large_sequences_anonymously() {
     );
     ch_manifest.invocations[1].sessions[0].read_back = "show".to_string();
     std::fs::write(fail_ch.at("channels.binpb"), ch_manifest.encode_to_vec()).expect("ch plan");
-    let ran = run(&fail_ch.argv, |_| {
-        Ok(Some(
-            Box::new(Fixed::of(&["rest"], &["cycling", "switching"]))
-                as Box<dyn signoff_measure::hooks::HooksSource>,
-        ))
-    });
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let ran = unsafe {
+        run(&fail_ch.argv, |_| {
+            Ok(Some(
+                Box::new(Fixed::of(&["rest"], &["cycling", "switching"]))
+                    as Box<dyn signoff_measure::hooks::HooksSource>,
+            ))
+        })
+    };
     assert!(matches!(ran, Ok(Err(Fault::Io(_)))), "{ran:?}");
     assert!(entry_names(&fail_ch.at("out")).is_empty());
 

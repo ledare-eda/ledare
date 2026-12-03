@@ -3,10 +3,13 @@
 
 //! The parts of the kernel whose Python semantics Rust's don't share, and
 //! its running of ngspice, with a stand-in. kernel_test.py holds the whole
-//! kernel to the bytes and messages that the Python kernel wrote.
+//! kernel's plots to ngspice's raw plots, value for value, bit for bit, and
+//! its messages to those that the Python kernel wrote.
 
 use super::*;
 
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::os::unix::fs::PermissionsExt;
 use std::time::SystemTime;
 
@@ -16,7 +19,7 @@ fn raw(date: &str, command: &str) -> Vec<u8> {
     let mut raw = format!(
         "Title: fixed\nDate: {date}\nCommand: {command}\n\
          Plotname: Operating Point\nFlags: real\nNo. Variables: 1\n\
-         No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nBinary:\n"
+         No. Points: 1\nVariables:\n\t0\tV(Out)\tvoltage\nBinary:\n"
     )
     .into_bytes();
     raw.extend_from_slice(&1.25f64.to_le_bytes());
@@ -33,12 +36,691 @@ fn digests_are_sha256_in_lowercase_hex() {
 }
 
 #[test]
-fn volatile_headers_do_not_change_waveforms() {
-    let first = normalize_raw(&raw("today", "/a/deck.cir"), "operating point").unwrap();
-    let second = normalize_raw(&raw("tomorrow", "/b/deck.cir"), "operating point").unwrap();
-    assert_eq!(first, second);
-    assert!(!first.windows(5).any(|window| window == b"Date:"));
-    assert!(first.ends_with(&1.25f64.to_le_bytes()));
+fn a_plots_file_is_its_outputs_name_with_raw_replaced_by_arrow() {
+    assert_eq!(plot_file("m0_7_0.raw"), Some("m0_7_0.arrow".to_string()));
+    assert_eq!(plot_file("0_op.raw"), Some("0_op.arrow".to_string()));
+    assert_eq!(plot_file("0_devices.show"), None);
+    assert_eq!(plot_file("raw"), None);
+}
+
+#[test]
+fn a_header_gives_its_plots_name_and_vectors_as_raw_plot_reads_them() {
+    let data = raw("today", "/a/deck.cir");
+    let mut input = data.as_slice();
+    let header = read_header(&mut input, data.len() as u64).unwrap().unwrap();
+    // The reader is left at the plot's first value.
+    assert_eq!(input, 1.25f64.to_le_bytes());
+    let (plot, points) = header.plot(8, "operating point").unwrap();
+    assert_eq!(points, 1);
+    assert_eq!(
+        plot,
+        Plot {
+            name: "Operating Point".to_string(),
+            complex: false,
+            // Its name in lower case, as ngspice writes it and `raw_plot`
+            // reads it; its kind the line's third word.
+            vectors: vec![Vector {
+                name: "v(out)".to_string(),
+                kind: "voltage".to_string(),
+            }],
+        }
+    );
+    let complex = headed(
+        b"Plotname: AC Analysis\nFlags: complex\nNo. Variables: 2\nNo. Points: 3\n\
+        Variables:\n\t0\tfrequency\tfrequency grid=3\n\t1\tv(out)\n",
+    );
+    let (plot, points) = complex.plot(96, "ac analysis").unwrap();
+    assert_eq!(points, 3);
+    assert!(plot.complex);
+    let kinds: Vec<&str> = plot.vectors.iter().map(|v| v.kind.as_str()).collect();
+    assert_eq!(kinds, ["frequency", ""]);
+    // A variable's line of no name fails the session.
+    let unnamed =
+        headed(b"Plotname: Operating Point\nNo. Variables: 1\nNo. Points: 1\nVariables:\n\t0\n");
+    assert_eq!(
+        unnamed.plot(8, "operating point"),
+        Err("raw plot has an invalid variable line".to_string())
+    );
+    // No line `Binary:`, no binary plot.
+    assert_eq!(parsed_header(b"Title: x\nValues:\n0 1\n"), None);
+    assert_eq!(parsed_header(b"Title: x\n"), None);
+}
+
+/// The header of `header`, a raw plot's header without its `Binary:\n`.
+fn headed(header: &[u8]) -> Header {
+    let mut data = header.to_vec();
+    data.extend_from_slice(BINARY);
+    parsed_header(&data).expect("a binary plot's header")
+}
+
+/// `data` without the ASCII whitespace at its ends, as Python's
+/// `bytes.strip()` strips it.
+fn strip(data: &[u8]) -> &[u8] {
+    let space = |byte: &u8| b" \t\n\r\x0b\x0c".contains(byte);
+    let start = data
+        .iter()
+        .position(|byte| !space(byte))
+        .unwrap_or(data.len());
+    let end = data
+        .iter()
+        .rposition(|byte| !space(byte))
+        .map_or(start, |at| at + 1);
+    &data[start..end]
+}
+
+/// The integer that Python's `int(text)` reads from stripped `text`: an
+/// optional sign, then decimal digits that single underscores may separate;
+/// None where `int` raises. One beyond i128 saturates, as only its sign and
+/// that it matches no payload's length matter.
+fn python_int(text: &[u8]) -> Option<i128> {
+    let (negative, digits) = match text.first() {
+        Some(b'-') => (true, &text[1..]),
+        Some(b'+') => (false, &text[1..]),
+        _ => (false, text),
+    };
+    if digits.is_empty() || digits[0] == b'_' || digits[digits.len() - 1] == b'_' {
+        return None;
+    }
+    let mut value: i128 = 0;
+    let mut underscore = false;
+    for &byte in digits {
+        if byte == b'_' {
+            if underscore {
+                return None;
+            }
+            underscore = true;
+            continue;
+        }
+        underscore = false;
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value = value
+            .saturating_mul(10)
+            .saturating_add(i128::from(byte - b'0'));
+    }
+    Some(if negative { -value } else { value })
+}
+
+/// `data`'s lines, as Python's `bytes.splitlines` splits them: at `\n`,
+/// `\r\n` and `\r`, with no empty line after a last separator.
+fn byte_lines(data: &[u8]) -> Vec<&[u8]> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut at = 0;
+    while at < data.len() {
+        match data[at] {
+            b'\n' => {
+                lines.push(&data[start..at]);
+                start = at + 1;
+            }
+            b'\r' => {
+                lines.push(&data[start..at]);
+                if data.get(at + 1) == Some(&b'\n') {
+                    at += 1;
+                }
+                start = at + 1;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    if start < data.len() {
+        lines.push(&data[start..]);
+    }
+    lines
+}
+
+/// The oracle of the kernel's reading of a header: the plot that the bytes
+/// before a raw plot's first `Binary:\n`, `header`, describe, as the Python
+/// kernel checked them, held whole: its lines split as Python splits bytes,
+/// its fields a dict of each line's stripped key and value at its first
+/// colon, its variables the lines that begin with a tab or a space.
+fn oracle(header: &[u8], payload: u64, prefix: &str) -> Result<(Plot, usize), String> {
+    let lines = byte_lines(header);
+    let mut fields: HashMap<&[u8], &[u8]> = HashMap::new();
+    for line in &lines {
+        if let Some(colon) = line.iter().position(|&byte| byte == b':') {
+            fields.insert(strip(&line[..colon]), strip(&line[colon + 1..]));
+        }
+    }
+    let invalid = || "invalid raw plot header".to_string();
+    let number = |key: &[u8]| fields.get(key).and_then(|value| python_int(value));
+    let count = number(b"No. Variables").ok_or_else(invalid)?;
+    let points = number(b"No. Points").ok_or_else(invalid)?;
+    let name = fields
+        .get(b"Plotname".as_slice())
+        .filter(|value| value.is_ascii())
+        .map(|value| String::from_utf8_lossy(value).into_owned())
+        .ok_or_else(invalid)?;
+    if !name.to_ascii_lowercase().starts_with(prefix) || count < 1 || points < 1 {
+        return Err(format!(
+            "expected {}, received {}",
+            python_repr(prefix),
+            python_repr(&name)
+        ));
+    }
+    let flags = fields.get(b"Flags".as_slice()).copied().unwrap_or(b"");
+    let complex = flags.windows(7).any(|window| window == b"complex");
+    let width: u128 = if complex { 16 } else { 8 };
+    let length = (count as u128)
+        .checked_mul(points as u128)
+        .and_then(|values| values.checked_mul(width));
+    if length != Some(u128::from(payload)) {
+        return Err("raw plot has an invalid binary payload length".to_string());
+    }
+    let variables: Vec<&[u8]> = lines
+        .into_iter()
+        .filter(|line| line.starts_with(b"\t") || line.starts_with(b" "))
+        .collect();
+    if variables.len() as i128 != count {
+        return Err("raw plot has an invalid variable count".to_string());
+    }
+    let mut vectors = Vec::with_capacity(variables.len());
+    for line in variables {
+        let line = String::from_utf8_lossy(line);
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [_, name, rest @ ..] = words.as_slice() else {
+            return Err("raw plot has an invalid variable line".to_string());
+        };
+        vectors.push(Vector {
+            name: name.to_ascii_lowercase(),
+            kind: rest.first().copied().unwrap_or("").to_string(),
+        });
+    }
+    let points = usize::try_from(points).map_err(|_| invalid())?;
+    Ok((
+        Plot {
+            name,
+            complex,
+            vectors,
+        },
+        points,
+    ))
+}
+
+#[test]
+fn a_header_is_read_as_the_python_kernel_read_it_held_whole() {
+    // Headers that take every branch of the Python's reading, each before
+    // a payload of 8 bytes and of 16, read a line at a time and held to the
+    // oracle's reading of them whole.
+    let base = "Title: * a bench\nDate: today\nPlotname: Operating Point\nFlags: real\n\
+                No. Variables: 1\nNo. Points: 1\nCommand: ngspice\nVariables:\n\t0\tv(out)\tvoltage\n";
+    let headers: Vec<Vec<u8>> = vec![
+        base.as_bytes().to_vec(),
+        base.replace('\n', "\r\n").into_bytes(),
+        base.replace('\n', "\r").into_bytes(),
+        base.replace("Title: * a bench\n", "\n\n\r\n\r")
+            .into_bytes(),
+        // A field given twice: the later one's.
+        format!("Plotname: AC Analysis\n{base}").into_bytes(),
+        format!("{base}Plotname: AC Analysis\n").into_bytes(),
+        // Keys that strip to the field's, and ones that don't.
+        base.replace("No. Points: 1", " \tNo. Points \t:\t 1 ")
+            .into_bytes(),
+        base.replace("No. Points: 1", "No.  Points: 1").into_bytes(),
+        base.replace("No. Points: 1", "No.\tPoints: 1").into_bytes(),
+        base.replace("No. Points: 1", "No. Points:: 1").into_bytes(),
+        base.replace("No. Points: 1", "No. Points: +1_0")
+            .into_bytes(),
+        base.replace("No. Points: 1", "Xo. Points: 1").into_bytes(),
+        base.replace("No. Variables: 1", "No. Variables: 1.0")
+            .into_bytes(),
+        base.replace("No. Variables: 1", "No. Variables: 2")
+            .into_bytes(),
+        base.replace("No. Variables: 1", "No. Variables: 0")
+            .into_bytes(),
+        base.replace("Flags: real", "Flags: complex").into_bytes(),
+        base.replace("Flags: real", "Flags:real complex\nFlags: real")
+            .into_bytes(),
+        base.replace(
+            "Plotname: Operating Point",
+            "Plotname: Operating Point \u{b5}",
+        )
+        .into_bytes(),
+        base.replace("Plotname: Operating Point", "Plotname:")
+            .into_bytes(),
+        base.replace("Plotname: Operating Point\n", "").into_bytes(),
+        // Variables' lines: a field's among them, one of a name alone, of
+        // a kind and more, of a space, and too many.
+        base.replace("\t0\tv(out)\tvoltage\n", "\tNo. Points: 1\n")
+            .into_bytes(),
+        base.replace("\t0\tv(out)\tvoltage", "\t0").into_bytes(),
+        base.replace("\t0\tv(out)\tvoltage", " 0 V(Out) voltage dims=1")
+            .into_bytes(),
+        format!("{base}\t1\tv(in)\tvoltage\n").into_bytes(),
+        format!("{base}\n").into_bytes(),
+        // The header's end in a line: its bytes before `Binary:` are its
+        // last line, as Python's slice and `splitlines` leave them.
+        base.trim_end_matches('\n').as_bytes().to_vec(),
+        format!("{base}Flags: complex").into_bytes(),
+        format!("{base}Flags:").into_bytes(),
+        format!("{base}\r").into_bytes(),
+        format!("{base}Binar").into_bytes(),
+    ];
+    for header in &headers {
+        let found = headed(header);
+        for payload in [8, 16] {
+            for prefix in ["operating point", "ac analysis"] {
+                assert_eq!(
+                    found.clone().plot(payload, prefix),
+                    oracle(header, payload, prefix),
+                    "{:?}, {payload}, {prefix}",
+                    String::from_utf8_lossy(header)
+                );
+            }
+        }
+        assert_eq!(found.length, header.len() as u64, "{header:?}");
+    }
+}
+
+/// The test binary's allocator: the system's, counting what each thread
+/// holds of it and the most that it held (`held_at_most`).
+struct Counting;
+
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
+thread_local! {
+    static HELD: Cell<usize> = const { Cell::new(0) };
+    static PEAK: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Counts `taken` bytes more held by this thread, less `given` back.
+fn count(taken: usize, given: usize) {
+    let _ = HELD.try_with(|held| {
+        let now = (held.get() + taken).saturating_sub(given);
+        held.set(now);
+        let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now)));
+    });
+}
+
+// SAFETY: each call is the system allocator's, with the same arguments;
+// the counting allocates nothing.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let found = unsafe { System.alloc(layout) };
+        if !found.is_null() {
+            count(layout.size(), 0);
+        }
+        found
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let found = unsafe { System.alloc_zeroed(layout) };
+        if !found.is_null() {
+            count(layout.size(), 0);
+        }
+        found
+    }
+
+    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(at, layout) };
+        count(0, layout.size());
+    }
+
+    unsafe fn realloc(&self, at: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        let found = unsafe { System.realloc(at, layout, size) };
+        if !found.is_null() {
+            count(size, layout.size());
+        }
+        found
+    }
+}
+
+/// What `run` returns, and the most bytes that this thread held of the
+/// allocator while it ran beyond what it held before.
+fn held_at_most<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    let before = HELD.with(Cell::get);
+    PEAK.with(|peak| peak.set(before));
+    let found = run();
+    (found, PEAK.with(Cell::get) - before)
+}
+
+/// An endless source of `line`, counting what it served.
+struct Endless {
+    line: &'static [u8],
+    at: usize,
+    served: u64,
+}
+
+impl Read for Endless {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let mut written = 0;
+        while written < into.len() {
+            let left = &self.line[self.at..];
+            let taken = left.len().min(into.len() - written);
+            into[written..written + taken].copy_from_slice(&left[..taken]);
+            written += taken;
+            self.at = (self.at + taken) % self.line.len();
+        }
+        self.served += written as u64;
+        Ok(written)
+    }
+}
+
+/// A raw plot of `variables` real vectors named `names(i)` and of
+/// `points` points, its title `title`.
+fn wide(title: &str, variables: usize, points: usize, names: impl Fn(usize) -> String) -> Vec<u8> {
+    let mut raw = format!(
+        "Title: {title}\nDate: today\nPlotname: Transient Analysis\nFlags: real\n\
+         No. Variables: {variables}\nNo. Points: {points}\nVariables:\n"
+    )
+    .into_bytes();
+    for index in 0..variables {
+        raw.extend_from_slice(format!("\t{index}\t{}\tvoltage\n", names(index)).as_bytes());
+    }
+    raw.extend_from_slice(BINARY);
+    for point in 0..points * variables {
+        raw.extend_from_slice(&(point as f64).to_le_bytes());
+    }
+    raw
+}
+
+/// The file at `path`, created, as a session's are.
+fn create(path: &Path) -> Result<File, Error> {
+    File::create_new(path).map_err(|cause| Error::Io(format!("{}: {cause}", path.display())))
+}
+
+/// What `convert` does of the raw plot `data`, a transient's, in a file of
+/// the test's directory `name`, and the most that it held meanwhile: the
+/// Arrow file's bytes, or why it failed.
+fn converted(name: &str, data: &[u8]) -> (Result<Vec<u8>, String>, usize) {
+    let directory = scratch(name);
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("0_0.raw");
+    fs::write(&path, data).unwrap();
+    let written = directory.join("0_0.arrow");
+    let (found, held) = held_at_most(|| convert(&path, "transient", || create(&written)));
+    let found = match found {
+        Ok(()) => Ok(fs::read(&written).unwrap()),
+        Err(PlotError::Failed(why)) => Err(why),
+        Err(PlotError::Io(cause)) => panic!("{cause}"),
+        Err(PlotError::Kernel(error)) => panic!("{error}"),
+    };
+    fs::remove_dir_all(&directory).unwrap();
+    (found, held)
+}
+
+/// What reading a header holds beside what it keeps of it: its reader's
+/// buffer and the state of a line.
+const BESIDE: usize = 1 << 20;
+
+#[test]
+fn a_header_keeps_only_what_the_kernel_uses_of_it() {
+    let small = wide("* a bench", 2, 3, |index| format!("v(n{index})"));
+    // What converting the small plot alone holds: its header, its reader's
+    // buffer and the writer's batches.
+    let (plain, alone) = converted("kernel-plain", &small);
+    let plain = plain.expect("a plot");
+    // Lines that it doesn't use, of any length, before or among the fields:
+    // the same plot, holding none of them.
+    let mut blank = vec![b'\n'; 64 << 20];
+    blank.extend_from_slice(&small);
+    for (name, data) in [
+        ("kernel-blank", blank),
+        (
+            "kernel-title-70k",
+            wide(&"t".repeat(70 << 10), 2, 3, |i| format!("v(n{i})")),
+        ),
+        (
+            "kernel-title-1m",
+            wide(&"t".repeat(1 << 20), 2, 3, |i| format!("v(n{i})")),
+        ),
+        ("kernel-command", {
+            let mut data = format!("Command: {}\n", "c".repeat(16 << 20)).into_bytes();
+            data.extend_from_slice(&small);
+            data
+        }),
+    ] {
+        let (found, held) = converted(name, &data);
+        assert_eq!(found.as_ref(), Ok(&plain), "{name}");
+        assert!(held <= alone + BESIDE, "{name}: {held} where alone {alone}");
+    }
+
+    // A wide plot of long names, whose header passes 64 MiB: its header
+    // read holding its names once, and its plot written, its names whole,
+    // holding what the writer's schema holds of them besides: each name
+    // twice, a field's and its metadata's, and its encoding, which a
+    // flatbuffer's builder grows by doubling, for the schema's message and
+    // the footer's.
+    let names = |index: usize| format!("v(x{index}.{})", "n".repeat(70 << 10));
+    let data = wide("* wide", 1000, 1, names);
+    let named: usize = (0..1000).map(|index| names(index).len()).sum();
+    let (header, held) = held_at_most(|| parsed_header(&data).expect("its header"));
+    assert!(header.length > 64 << 20);
+    assert!(held <= named + BESIDE, "{held} of names of {named}");
+    let (plot, _) = header.plot(8000, "transient").expect("its plot");
+    assert_eq!(plot.vectors[999].name, names(999));
+    drop(plot);
+    let (found, held) = converted("kernel-wide", &data);
+    assert!(found.is_ok());
+    assert!(held <= 12 * named + alone, "{held} of names of {named}");
+}
+
+#[test]
+fn of_a_line_it_retains_only_what_it_uses() {
+    // A variable's line whose kind a long annotation follows, and fields
+    // that it uses of long values: the same plot, holding none of the
+    // annotation and only what it uses of each field.
+    let small = wide("* a bench", 2, 3, |index| format!("v(n{index})"));
+    let (plain, alone) = converted("kernel-retained-plain", &small);
+    let plain = plain.expect("a plot");
+    let long = "a".repeat(16 << 20);
+    let at = small
+        .windows(BINARY.len())
+        .position(|w| w == BINARY)
+        .unwrap();
+    let header = String::from_utf8(small[..at].to_vec()).unwrap();
+    let mut annotated = header
+        .replace("\tv(n1)\tvoltage\n", &format!("\tv(n1)\tvoltage {long}\n"))
+        .into_bytes();
+    annotated.extend_from_slice(&small[at..]);
+    let with_fields = |fields: &str| {
+        let mut data = small[..at].to_vec();
+        data.extend_from_slice(fields.as_bytes());
+        data.extend_from_slice(&small[at..]);
+        data
+    };
+    for (name, data) in [
+        ("kernel-annotated", annotated),
+        (
+            "kernel-flags",
+            with_fields(&format!("Flags: real {long}\n")),
+        ),
+        (
+            "kernel-name-spaces",
+            with_fields(&format!(
+                "Plotname: Transient Analysis{}\n",
+                " ".repeat(16 << 20)
+            )),
+        ),
+    ] {
+        let (found, held) = converted(name, &data);
+        assert_eq!(found.as_ref(), Ok(&plain), "{name}");
+        assert!(held <= alone + BESIDE, "{name}: {held} where alone {alone}");
+    }
+    // A count of many digits reads as Python's `int` reads it, saturated,
+    // holding none of them: here, a payload that it can't be.
+    let (found, held) = converted(
+        "kernel-count",
+        &with_fields(&format!("No. Points: {}\n", "9".repeat(16 << 20))),
+    );
+    assert_eq!(
+        found,
+        Err("raw plot has an invalid binary payload length".to_string())
+    );
+    assert!(held <= alone + BESIDE, "{held} where alone {alone}");
+}
+
+#[test]
+fn a_variables_words_are_split_alike_wherever_a_buffer_ends() {
+    // Names with an invalid sequence, a Unicode separator after a name and
+    // after a kind, and a character of four bytes: read through buffers of
+    // each size from 1 byte, so that a buffer ends inside each of them and
+    // between each name and the separator after it, and held to the
+    // oracle's reading, `from_utf8_lossy` and `split_whitespace` of the
+    // whole header.
+    let mut header = b"Plotname: Operating Point\nFlags: real\nNo. Variables: 4\n\
+        No. Points: 1\nVariables:\n"
+        .to_vec();
+    for line in [
+        b"\t0\tv(a\xe2\x82)\tvoltage\n".as_slice(),
+        b"\t1\tv(b)\xe2\x80\xa8current\n",
+        b"\t2\tv(\xf0\x9f\x98\x80c)\tvoltage\xc2\x85extra\n",
+        b"\t3\tv(d\xf0\x9f)\xe3\x80\x80\xed\xa0\x80kind\n",
+    ] {
+        header.extend_from_slice(line);
+    }
+    let mut data = header.clone();
+    data.extend_from_slice(BINARY);
+    data.extend_from_slice(&[0; 32]);
+    let expected = oracle(&header, 32, "operating point");
+    let names: Vec<String> = expected
+        .as_ref()
+        .expect("the oracle's plot")
+        .0
+        .vectors
+        .iter()
+        .map(|vector| vector.name.clone())
+        .collect();
+    assert_eq!(names[1], "v(b)");
+    assert_eq!(names[0], "v(a\u{fffd})");
+    for capacity in 1..=48 {
+        let mut input = BufReader::with_capacity(capacity, data.as_slice());
+        let found = read_header(&mut input, data.len() as u64)
+            .unwrap()
+            .expect("a binary plot's header");
+        assert_eq!(found.plot(32, "operating point"), expected, "{capacity}");
+    }
+}
+
+#[test]
+fn a_count_is_read_as_python_reads_one() {
+    for text in [
+        "12",
+        " 12 ",
+        "\t+7\x0b",
+        "-3",
+        "007",
+        "1_000",
+        "",
+        " ",
+        "-",
+        "+ 5",
+        "_1",
+        "1_",
+        "1__0",
+        "1.0",
+        "0x10",
+        "1 2",
+        "12a",
+        "\x0c42\x0c",
+    ] {
+        let read = text.bytes().fold(Count::Lead, Count::take).value();
+        assert_eq!(read, python_int(strip(text.as_bytes())), "{text:?}");
+    }
+    let many = "9".repeat(60);
+    let read = many.bytes().fold(Count::Lead, Count::take).value();
+    assert_eq!(read, Some(i128::MAX));
+}
+
+#[test]
+fn headers_that_ngspice_never_writes_are_refused_with_the_kernels_words() {
+    // Where the kernel on main passed a plot on for its reader to refuse,
+    // or read past what it refuses now; each is a session that fails, in
+    // words that the kernel has.
+    let base = "Title: * a bench\nPlotname: Operating Point\nFlags: real\n\
+                No. Variables: 1\nNo. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\n";
+    let failed = |header: String| {
+        let mut data = header.into_bytes();
+        data.extend_from_slice(BINARY);
+        data.extend_from_slice(&1.5f64.to_le_bytes());
+        let directory = scratch("kernel-never");
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("0_0.raw");
+        fs::write(&path, data).unwrap();
+        let written = directory.join("0_0.arrow");
+        let found = match convert(&path, "operating point", || create(&written)) {
+            Err(PlotError::Failed(why)) => why,
+            Err(PlotError::Io(cause)) => panic!("{cause}"),
+            Err(PlotError::Kernel(error)) => panic!("{error}"),
+            Ok(()) => panic!("converted"),
+        };
+        fs::remove_dir_all(&directory).unwrap();
+        found
+    };
+    // A variable's line of an index alone.
+    assert_eq!(
+        failed(base.replace("\t0\tv(out)\tvoltage", "\t0")),
+        "raw plot has an invalid variable line"
+    );
+    // Variables listed before their count is declared, or a count raised
+    // after them.
+    assert_eq!(
+        failed(base.replace(
+            "No. Variables: 1\nNo. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\n",
+            "No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nNo. Variables: 1\n"
+        )),
+        "raw plot has an invalid variable count"
+    );
+    assert_eq!(
+        failed(base.replace("No. Variables: 1\n", "No. Variables: 0\n") + "No. Variables: 1\n"),
+        "raw plot has an invalid variable count"
+    );
+    // A line `Values:` before the header's `Binary:`.
+    assert_eq!(
+        failed(base.replace("Variables:\n", "Values:\nVariables:\n")),
+        "ngspice did not write a binary raw plot"
+    );
+}
+
+#[test]
+fn a_file_that_isnt_a_binary_plot_fails_its_session_holding_nothing_of_it() {
+    // A plot written as text: refused at its `Values:` line, reading no
+    // further, though its values would be variables' lines.
+    let line = b" 0\t1.000000000000000e-09\t3.300000000000000e+00\t-0.000000000000000e+00\n";
+    let mut values = BufReader::new(Endless {
+        line,
+        at: 0,
+        served: 0,
+    });
+    let mut text = b"Title: * a bench\nPlotname: Transient Analysis\nNo. Variables: 4\nValues:\n"
+        .chain(&mut values);
+    let (found, held) = held_at_most(|| read_header(&mut text, u64::MAX).unwrap());
+    assert_eq!(found, None);
+    assert!(held <= BESIDE, "{held}");
+    assert!(values.get_ref().served <= 1 << 16);
+    let mut data = b"Title: * a bench\nPlotname: Transient Analysis\nValues:\n".to_vec();
+    for _ in 0..1000 {
+        data.extend_from_slice(line);
+    }
+    let (found, _) = converted("kernel-text", &data);
+    assert_eq!(
+        found,
+        Err("ngspice did not write a binary raw plot".to_string())
+    );
+
+    // A file of neither: read to its end, holding nothing of it, a line
+    // without end and lines that list variables alike.
+    for line in [b"x".as_slice(), b"\t0\tv(n)\tvoltage\n"] {
+        let mut endless = BufReader::new(Endless {
+            line,
+            at: 0,
+            served: 0,
+        });
+        let (found, held) = held_at_most(|| read_header(&mut endless, 64 << 20).unwrap());
+        assert_eq!(found, None);
+        assert!(held <= BESIDE, "{held}");
+    }
+    let (found, held) = converted("kernel-neither", &vec![b'x'; 32 << 20]);
+    assert_eq!(
+        found,
+        Err("ngspice did not write a binary raw plot".to_string())
+    );
+    assert!(held <= BESIDE, "{held}");
 }
 
 #[test]
@@ -136,12 +818,19 @@ fn paths_resolve_as_python_resolves_them() {
 #[test]
 fn a_solver_action_gives_ngspice_no_deadline() {
     let words = |line: &str| line.split(' ').map(OsString::from).collect::<Vec<_>>();
-    let given = arguments(words("--request=r --output=o --model-root=m").into_iter()).unwrap();
+    let given = arguments(
+        words("--request=r --output=s/session.binpb --plot=s/0_0.arrow --plot=s/0_op.arrow --model-root=m")
+            .into_iter(),
+    )
+    .unwrap();
     assert_eq!(
         given,
         Arguments {
             request: "r".into(),
-            output: "o".into(),
+            files: Files {
+                session: "s/session.binpb".into(),
+                plots: vec!["s/0_0.arrow".into(), "s/0_op.arrow".into()],
+            },
             model_root: "m".into(),
             ..Arguments::default()
         }
@@ -166,6 +855,52 @@ fn a_solver_action_gives_ngspice_no_deadline() {
     }
 }
 
+#[test]
+fn a_flag_given_more_than_once_is_a_wrong_command_line() {
+    // Each flag but `--plot` and `--env` is taken once, and each name that
+    // `--env` gives once: a second is refused, whatever the first, so that
+    // no value given is dropped for another.
+    let words = |line: &str| line.split(' ').map(OsString::from).collect::<Vec<_>>();
+    let base = "--request=r --output=s/session.binpb --plot=s/0_0.arrow --model-root=m \
+                --ngspice=n --env=A=b --timeout-s=17";
+    assert!(arguments(words(base).into_iter()).is_ok());
+    for (again, expected) in [
+        ("--request=q", "--request is given more than once"),
+        (
+            "--output=t/session.binpb",
+            "--output is given more than once",
+        ),
+        (
+            "--output=s/session.binpb",
+            "--output is given more than once",
+        ),
+        ("--model-root=l", "--model-root is given more than once"),
+        ("--ngspice=o", "--ngspice is given more than once"),
+        ("--timeout-s=18", "--timeout-s is given more than once"),
+        ("--env=A=c", "--env gives A more than once"),
+    ] {
+        assert_eq!(
+            arguments(words(&format!("{base} {again}")).into_iter()),
+            Err(expected.to_string()),
+            "{again}"
+        );
+        assert_eq!(
+            arguments(words(&format!("{again} {base}")).into_iter()),
+            Err(expected.to_string()),
+            "{again} first"
+        );
+    }
+    // Another name's `--env`, and another `--plot`, whose repeats the
+    // kernel checks against the request (`Files::of`), are taken.
+    let given =
+        arguments(words(&format!("{base} --env=C=d --plot=s/0_0.arrow")).into_iter()).unwrap();
+    assert_eq!(
+        given.environment,
+        vec![("A".into(), "b".into()), ("C".into(), "d".into())]
+    );
+    assert_eq!(given.files.plots.len(), 2);
+}
+
 /// A directory with an executable stand-in for ngspice, `script`.
 fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
     let directory = scratch(name);
@@ -187,6 +922,31 @@ fn request(deck: &str) -> SessionRequest {
             text: false,
         }],
     }
+}
+
+/// The files of a session of `request`'s plots in `directory`, which is
+/// made.
+fn files_in(directory: &Path, plots: &[&str]) -> Files {
+    fs::create_dir_all(directory).unwrap();
+    Files {
+        session: directory.join(SESSION),
+        plots: plots.iter().map(|name| directory.join(name)).collect(),
+    }
+}
+
+/// The session's protobuf in `files`, which the kernel wrote.
+fn session_of(files: &Files) -> SessionResult {
+    SessionResult::decode(fs::read(&files.session).unwrap().as_slice()).unwrap()
+}
+
+/// The names of the files in `directory`, sorted.
+fn listed(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
 }
 
 #[test]
@@ -215,15 +975,17 @@ fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
     let request = request(&format!(
         ".include {MODELS}/model.spice\nwrite {OUTPUT}/point.raw\n"
     ));
-    let result = execute(&request, Path::new("/models"), &solver).unwrap();
+    let files = files_in(&directory.join("session"), &["point.arrow"]);
+    execute(&request, Path::new("/models"), &solver, &files).unwrap();
+    // Its protobuf, of its digest and no text output, and its plot's file.
+    let result = session_of(&files);
     assert_eq!(result.request_digest, digest(&request));
+    assert_eq!(result.waveforms, Vec::new());
     assert_eq!(
-        result.waveforms,
-        vec![Waveform {
-            name: "point.raw".to_string(),
-            raw: normalize_raw(&raw("today", "x"), "operating point").unwrap(),
-        }]
+        listed(&directory.join("session")),
+        ["point.arrow", "session.binpb"]
     );
+    assert!(fs::read(&files.plots[0]).unwrap().starts_with(b"ARROW1"));
     let seen = fs::read_to_string(directory.join("seen")).unwrap();
     let lines: Vec<&str> = seen.lines().collect();
     let session = lines[1];
@@ -352,26 +1114,37 @@ fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
     fs::write(directory.join("text"), shown).unwrap();
     fs::write(directory.join("printed"), "Note: done\n").unwrap();
     let request = with_text(&deck, "readback.txt", "");
-    let result = execute(&request, &directory, &solver).unwrap();
-    assert_eq!(result.waveforms[1].name, "readback.txt");
-    assert_eq!(result.waveforms[1].raw, shown.as_bytes());
-    // A text output that isn't UTF-8, or that isn't there, fails its session.
+    let session = directory.join("session");
+    let files = files_in(&session, &["point.arrow"]);
+    execute(&request, &directory, &solver, &files).unwrap();
+    // The protobuf holds the text outputs alone.
+    let result = session_of(&files);
+    assert_eq!(result.waveforms.len(), 1);
+    assert_eq!(result.waveforms[0].name, "readback.txt");
+    assert_eq!(result.waveforms[0].raw, shown.as_bytes());
+    // A text output that isn't UTF-8, or that isn't there, fails its session,
+    // which leaves none of its files.
+    fs::remove_dir_all(&session).unwrap();
+    let files = files_in(&session, &["point.arrow"]);
     fs::write(directory.join("text"), b"delvto \xff\n").unwrap();
     assert_eq!(
-        execute(&request, &directory, &solver).unwrap_err(),
+        execute(&request, &directory, &solver, &files).unwrap_err(),
         Error::Failed("readback.txt is not UTF-8 text:\nNote: done".to_string())
     );
+    assert_eq!(listed(&session), Vec::<String>::new());
     fs::remove_file(directory.join("text")).unwrap();
     assert_eq!(
-        execute(&request, &directory, &solver).unwrap_err(),
+        execute(&request, &directory, &solver, &files).unwrap_err(),
         Error::Failed("missing readback.txt:\nNote: done".to_string())
     );
+    assert_eq!(listed(&session), Vec::<String>::new());
     // A text output has no plot prefix.
     assert_eq!(
         execute(
             &with_text(&deck, "readback.txt", "operating point"),
             &directory,
-            &solver
+            &solver,
+            &files
         )
         .unwrap_err(),
         Error::Failed("readback.txt is a text output, which has no plot prefix".to_string())
@@ -385,7 +1158,7 @@ fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
         ("Warning: Dynamic gmin stepping failed\n", false),
     ] {
         fs::write(directory.join("printed"), printed).unwrap();
-        let found = execute(&request, &directory, &solver);
+        let found = execute(&request, &directory, &solver, &files);
         if error {
             let line = printed.trim_end();
             assert_eq!(
@@ -396,6 +1169,673 @@ fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
             assert!(found.is_ok(), "{printed}");
         }
     }
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
+    // Checked before ngspice runs: no ngspice is there.
+    let solver = Solver {
+        ngspice: PathBuf::from("/no/ngspice"),
+        environment: Vec::new(),
+        deadline: Some(60),
+    };
+    let directory = scratch("kernel-files");
+    let mut given = request("* deck\n");
+    given.outputs.push(Output {
+        name: "0_devices.show".to_string(),
+        plot_prefix: String::new(),
+        text: true,
+    });
+    let usage = |given: &SessionRequest, files: &Files| {
+        execute(given, &directory, &solver, files).unwrap_err()
+    };
+    // A plot without its file, a file of no plot, and a file of a text
+    // output.
+    for plots in [
+        &[][..],
+        &["point.arrow", "other.arrow"],
+        &["0_devices.arrow"],
+    ] {
+        assert!(
+            matches!(usage(&given, &files_in(&directory, plots)), Error::Usage(_)),
+            "{plots:?}"
+        );
+    }
+    assert_eq!(
+        usage(&given, &files_in(&directory, &[])),
+        Error::Usage("the plots' files given, [], aren't the request's, [point.arrow]".to_string())
+    );
+    // A plot's file outside the session's directory, and one given twice.
+    let mut elsewhere = files_in(&directory, &[]);
+    elsewhere.plots.push(directory.join("other/point.arrow"));
+    assert!(matches!(usage(&given, &elsewhere), Error::Usage(_)));
+    assert!(matches!(
+        usage(
+            &given,
+            &files_in(&directory, &["point.arrow", "point.arrow"])
+        ),
+        Error::Usage(_)
+    ));
+    // A plot output whose name doesn't end with `.raw` fails the session.
+    given.outputs[0].name = "point.plot".to_string();
+    assert_eq!(
+        usage(&given, &files_in(&directory, &[])),
+        Error::Failed("point.plot is a plot, whose output's name ends with .raw".to_string())
+    );
+    // The right files pass the check, and the missing ngspice fails.
+    given.outputs[0].name = "point.raw".to_string();
+    assert!(matches!(
+        usage(&given, &files_in(&directory, &["point.arrow"])),
+        Error::Io(_)
+    ));
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn files_given_other_than_the_kernel_derives_them_are_a_wrong_command_line() {
+    // Checked before ngspice runs: an ngspice that isn't there would fail
+    // the session as the machine's, not as a wrong command line.
+    let solver = Solver {
+        ngspice: PathBuf::from("/no/ngspice"),
+        environment: Vec::new(),
+        deadline: Some(60),
+    };
+    let directory = scratch("kernel-collide");
+    let _ = fs::remove_dir_all(&directory);
+    let session = directory.join("run");
+    fs::create_dir_all(&session).unwrap();
+    let refused = |given: &SessionRequest, files: &Files| {
+        let found = execute(given, &directory, &solver, files).unwrap_err();
+        // Nothing written, in the session's directory or beside it.
+        assert_eq!(listed(&session), Vec::<String>::new());
+        assert_eq!(listed(&directory), ["run"]);
+        found
+    };
+    let run = session.display().to_string();
+    let given_as = |output: &str, plots: &[&str]| Files {
+        session: PathBuf::from(output),
+        plots: plots.iter().map(PathBuf::from).collect(),
+    };
+    let point = format!("{run}/point.arrow");
+    let given = request("* deck\n");
+    // The protobuf's path: named otherwise, with a separator after it,
+    // doubled, of a `.` component, or of no directory.
+    for output in [
+        format!("{run}/point.arrow"),
+        format!("{run}/result.binpb"),
+        format!("{run}/Session.binpb"),
+        format!("{run}/session.binpb/"),
+        format!("{run}//session.binpb"),
+        format!("{run}/./session.binpb"),
+        "session.binpb".to_string(),
+    ] {
+        assert_eq!(
+            refused(&given, &given_as(&output, &[&point])),
+            Error::Usage(format!(
+                "--output={output} isn't a session's directory's path, of names, then \
+                 /session.binpb"
+            )),
+            "{output}"
+        );
+    }
+    // A plot's path other than the one derived: with a separator after it,
+    // doubled, of a `.` component, in another directory, or named
+    // otherwise, as the protobuf in another case is.
+    let output = format!("{run}/session.binpb");
+    for plot in [
+        format!("{run}/point.arrow/"),
+        format!("{run}//point.arrow"),
+        format!("{run}/./point.arrow"),
+        format!("{}/point.arrow", directory.display()),
+        format!("{run}/Point.arrow"),
+        format!("{run}/SESSION.BINPB"),
+    ] {
+        assert_eq!(
+            refused(&given, &given_as(&output, &[&plot])),
+            Error::Usage(format!(
+                "--plot={plot} isn't the path of one of the request's plots' files, [{point}]"
+            )),
+            "{plot}"
+        );
+    }
+    assert_eq!(
+        refused(&given, &given_as(&output, &[&point, &point])),
+        Error::Usage(format!("--plot={point} is given twice"))
+    );
+    // Two plots' files that are one where case is ignored, though the
+    // request's outputs differ.
+    let mut two = request("* deck\n");
+    two.outputs = ["Point.raw", "point.raw"]
+        .into_iter()
+        .map(|name| Output {
+            name: name.to_string(),
+            plot_prefix: "operating point".to_string(),
+            text: false,
+        })
+        .collect();
+    let upper = format!("{run}/Point.arrow");
+    assert_eq!(
+        refused(&two, &given_as(&output, &[&upper, &point])),
+        Error::Usage(format!(
+            "{upper} and {point} are one file where case is ignored"
+        ))
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_nothing() {
+    // The kernel's creation of a session's file meets an entry of its name,
+    // as where the filesystem takes two of the session's names for one: the
+    // test makes that entry by hand. The session fails as the machine's,
+    // naming both, publishes nothing, and its directory is gone.
+    let directory = scratch("kernel-taken");
+    let _ = fs::remove_dir_all(&directory);
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+    for taken in ["0_1.arrow", SESSION] {
+        let session = Session::create(&target).unwrap();
+        fs::write(session.file(OsStr::new(taken)), b"another").unwrap();
+        let found = outputs(&given, &ran, &targets, "", &session)
+            .and_then(|result| published(session, &result))
+            .unwrap_err();
+        let path = target.join(taken);
+        assert_eq!(
+            found,
+            Error::Io(format!(
+                "{} and {}, two of the session's files, are one file on this filesystem",
+                path.display(),
+                path.display()
+            ))
+        );
+        assert!(!target.exists());
+        assert_eq!(beside(), Vec::<String>::new());
+    }
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+/// A request of two plots, `0_0.raw` and `0_1.raw`, which a directory
+/// `ran` in `directory` holds as ngspice wrote them; and their files in the
+/// session's directory `session` in `directory`.
+fn two_plots(directory: &Path) -> (SessionRequest, PathBuf, Files) {
+    let ran = directory.join("ran");
+    fs::create_dir_all(&ran).unwrap();
+    fs::write(ran.join("0_0.raw"), plot_of("Operating Point", 1.5)).unwrap();
+    fs::write(ran.join("0_1.raw"), plot_of("Operating Point", 2.5)).unwrap();
+    let mut given = request("* deck\n");
+    given.outputs = ["0_0.raw", "0_1.raw"]
+        .into_iter()
+        .map(|name| Output {
+            name: name.to_string(),
+            plot_prefix: "operating point".to_string(),
+            text: false,
+        })
+        .collect();
+    let target = directory.join("session");
+    let files = Files {
+        session: target.join(SESSION),
+        plots: vec![target.join("0_0.arrow"), target.join("0_1.arrow")],
+    };
+    (given, ran, files)
+}
+
+#[test]
+fn a_published_file_that_doesnt_open_where_it_was_asked_for_fails_the_session_as_the_machines() {
+    // The kernel opens each file that it was asked for at the path given
+    // once it has published them; the test fails one open of its own, as a
+    // path too long for the filesystem to open would. The session fails as
+    // the machine's (exit 4), naming the path and the error, and its
+    // directory is left whole.
+    let directory = scratch("kernel-unopened");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let simulated = |open: &dyn Fn(&Path) -> io::Result<File>| {
+        let _ = fs::remove_dir_all(&target);
+        let session = Session::create(&target).unwrap();
+        outputs(&given, &ran, &targets, "", &session)
+            .and_then(|result| published(session, &result))
+            .and_then(|()| opened(&files, open))
+    };
+    let whole = ["0_0.arrow", "0_1.arrow", "session.binpb"];
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+    assert_eq!(simulated(&|path| File::open(path)), Ok(()));
+    assert_eq!(listed(&target), whole);
+    for unopened in [&files.session, &files.plots[1]] {
+        let open = |path: &Path| {
+            if path == unopened.as_path() {
+                Err(io::Error::other("refused by the test"))
+            } else {
+                File::open(path)
+            }
+        };
+        assert_eq!(
+            simulated(&open),
+            Err(Error::Io(format!(
+                "can't open {}, where the kernel published it: refused by the test",
+                unopened.display()
+            )))
+        );
+        assert_eq!(listed(&target), whole);
+        assert_eq!(beside(), Vec::<String>::new());
+    }
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_session_named_as_the_directory_that_the_kernel_would_write_is_published_by_its_rename() {
+    // The session's directory is named as the first directory that the
+    // kernel would write beside it: it writes the next, and the session's
+    // appears only by the rename.
+    let directory = scratch("kernel-named");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let process = std::process::id();
+    let first = format!(".{process}-0.writing");
+    let target = directory.join(&first);
+    let (given, ran, _) = two_plots(&directory);
+    let files = Files {
+        session: target.join(SESSION),
+        plots: vec![target.join("0_0.arrow"), target.join("0_1.arrow")],
+    };
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let mut numbers = 0..;
+    let session = Session::numbered(&target, || numbers.next().unwrap(), one_directory).unwrap();
+    let next = directory.join(format!(".{process}-1.writing"));
+    assert_eq!(session.written, next);
+    assert!(!target.exists());
+    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    assert!(!target.exists());
+    assert_eq!(listed(&next), ["0_0.arrow", "0_1.arrow"]);
+    published(session, &result).unwrap();
+    opened(&files, |path| File::open(path)).unwrap();
+    assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect::<Vec<_>>(),
+        [first]
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_another() {
+    // A filesystem that folds case takes the session's directory
+    // `.<pid>-0.WRITING` for the first that the kernel makes,
+    // `.<pid>-0.writing`. The test's filesystem doesn't, so the check of
+    // identity that it gives says so of the first: the kernel removes it and
+    // writes in the next, and the session's appears only by the rename. Where
+    // every one that it makes is the session's, it gives up as the
+    // machine's (exit 4), leaving nothing; and where it can't remove one, it
+    // fails so too.
+    let directory = scratch("kernel-one");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let process = std::process::id();
+    let made = |n: u64| directory.join(format!(".{process}-{n}.writing"));
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+    let mut numbers = 0..;
+    let session = Session::numbered(
+        &target,
+        || numbers.next().unwrap(),
+        |target, written| {
+            if written == made(0) {
+                Ok(true)
+            } else {
+                one_directory(target, written)
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(session.written, made(1));
+    assert_eq!(beside(), [format!(".{process}-1.writing")]);
+    assert!(!target.exists());
+    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    assert!(!target.exists());
+    published(session, &result).unwrap();
+    opened(&files, |path| File::open(path)).unwrap();
+    assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(beside(), Vec::<String>::new());
+
+    fs::remove_dir_all(&target).unwrap();
+    let mut numbers = 0..;
+    let found = Session::numbered(&target, || numbers.next().unwrap(), |_, _| Ok(true)).err();
+    assert_eq!(
+        found,
+        Some(Error::Io(format!(
+            "{} and {}, the session's directory and the one that the kernel writes it in, are \
+             one directory on this filesystem, in each of its 4 tries",
+            target.display(),
+            made(3).display()
+        )))
+    );
+    assert!(!target.exists());
+    assert_eq!(beside(), Vec::<String>::new());
+
+    // A directory that it doesn't take it removes as the empty directory
+    // that it made, and fails as the machine's, naming it, where it can't:
+    // here the test puts a file in it.
+    let mut numbers = 0..;
+    let found = Session::numbered(
+        &target,
+        || numbers.next().unwrap(),
+        |_, written| {
+            fs::write(written.join("kept"), b"").unwrap();
+            Ok(true)
+        },
+    )
+    .err();
+    let prefix = format!(
+        "can't remove {}, the directory that the kernel made to write the session in: ",
+        made(0).display()
+    );
+    assert!(
+        matches!(&found, Some(Error::Io(message)) if message.starts_with(&prefix)),
+        "{found:?}"
+    );
+    fs::remove_dir_all(made(0)).unwrap();
+    assert_eq!(beside(), Vec::<String>::new());
+
+    // Where it can't tell the two apart, it fails as the machine's, saying
+    // why, and removes the directory that it made; where it can't remove that
+    // either, it says both. The test's check fails, and the second time puts a
+    // file in the directory first.
+    let told = format!(
+        "can't tell {} from {}, the directory that the kernel writes the session in: refused by \
+         the test",
+        target.display(),
+        made(0).display()
+    );
+    for kept in [false, true] {
+        let mut numbers = 0..;
+        let found = Session::numbered(
+            &target,
+            || numbers.next().unwrap(),
+            |_, written| {
+                if kept {
+                    fs::write(written.join("kept"), b"").unwrap();
+                }
+                Err(io::Error::other("refused by the test"))
+            },
+        )
+        .err();
+        if kept {
+            let both = format!("{told}; and {prefix}");
+            assert!(
+                matches!(&found, Some(Error::Io(message)) if message.starts_with(&both)),
+                "{found:?}"
+            );
+            fs::remove_dir_all(made(0)).unwrap();
+        } else {
+            assert_eq!(found, Some(Error::Io(told.clone())));
+        }
+        assert!(!target.exists());
+        assert_eq!(beside(), Vec::<String>::new());
+    }
+
+    // The check itself, of an alias that the test's filesystem has: a
+    // symbolic link is the directory that it names; another directory, or
+    // an absent path, isn't.
+    let link = directory.join("link");
+    std::os::unix::fs::symlink(&ran, &link).unwrap();
+    assert!(one_directory(&link, &ran).unwrap());
+    assert!(!one_directory(&directory, &ran).unwrap());
+    assert!(!one_directory(&directory.join("absent"), &ran).unwrap());
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_name_that_is_taken_is_passed_over_and_its_directory_left_as_it_is() {
+    // A directory of the name that the kernel tries first, as a stopped run
+    // of a process of the same number leaves where the removal of stale
+    // results spares it: the kernel writes in the next, publishes the session
+    // whole, and leaves the other as it was. Where every name is taken, or
+    // taken or the session's directory, it fails as the machine's (exit 4),
+    // saying so, and leaves nothing of its own.
+    let directory = scratch("kernel-taken-name");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let (given, ran, files) = two_plots(&directory);
+    let target = files.directory().to_path_buf();
+    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let process = std::process::id();
+    let made = |n: u64| directory.join(format!(".{process}-{n}.writing"));
+    let leave = |n: u64| {
+        fs::create_dir(made(n)).unwrap();
+        fs::write(made(n).join("0_0.arrow"), b"another run's").unwrap();
+    };
+    let left = |n: u64| -> Vec<(String, Vec<u8>)> {
+        listed(&made(n))
+            .into_iter()
+            .map(|name| {
+                let data = fs::read(made(n).join(&name)).unwrap();
+                (name, data)
+            })
+            .collect()
+    };
+    let untouched = vec![("0_0.arrow".to_string(), b"another run's".to_vec())];
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+
+    leave(0);
+    let mut numbers = 0..;
+    let session = Session::numbered(&target, || numbers.next().unwrap(), one_directory).unwrap();
+    assert_eq!(session.written, made(1));
+    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    published(session, &result).unwrap();
+    opened(&files, |path| File::open(path)).unwrap();
+    assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(left(0), untouched);
+    assert!(!made(1).exists());
+
+    // Every name taken.
+    fs::remove_dir_all(&target).unwrap();
+    for n in 1..4 {
+        leave(n);
+    }
+    let before = beside();
+    let mut numbers = 0..;
+    let found = Session::numbered(&target, || numbers.next().unwrap(), one_directory).err();
+    let tried = (0..4)
+        .map(|n| made(n).display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert_eq!(
+        found,
+        Some(Error::Io(format!(
+            "{}: every name that the kernel tried for the directory that it writes the session \
+             in was taken: {tried}",
+            target.display()
+        )))
+    );
+    assert!(!target.exists());
+    assert_eq!(beside(), before);
+    for n in 0..4 {
+        assert_eq!(left(n), untouched);
+    }
+
+    // The first taken, and each of the others that it makes the session's
+    // directory, as the test's check of identity says.
+    for n in 1..4 {
+        fs::remove_dir_all(made(n)).unwrap();
+    }
+    let mut numbers = 0..;
+    let found = Session::numbered(&target, || numbers.next().unwrap(), |_, _| Ok(true)).err();
+    assert_eq!(
+        found,
+        Some(Error::Io(format!(
+            "{}: no name that the kernel tried for the directory that it writes the session in \
+             was free: {} were taken, and the others were the session's directory on this \
+             filesystem",
+            target.display(),
+            made(0).display()
+        )))
+    );
+    assert_eq!(beside(), [format!(".{process}-0.writing")]);
+    assert_eq!(left(0), untouched);
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+/// A raw plot of `name`, of one real vector `v(out)` of one point, `value`.
+fn plot_of(name: &str, value: f64) -> Vec<u8> {
+    let mut raw = format!(
+        "Title: * a bench\nPlotname: {name}\nFlags: real\nNo. Variables: 1\n\
+         No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nBinary:\n"
+    )
+    .into_bytes();
+    raw.extend_from_slice(&value.to_le_bytes());
+    raw
+}
+
+#[test]
+fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
+    // The stand-in writes the two plots that the case gives, and marks that
+    // it ran.
+    let (directory, ngspice) = stand_in(
+        "kernel-publish",
+        "#!/bin/sh\necho ran >> \"$WHERE/ran\"\n\
+         cp \"$WHERE/first.raw\" 0_0.raw\ncp \"$WHERE/second.raw\" 0_1.raw\n",
+    );
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let mut given = request("* deck\n");
+    given.outputs = ["0_0.raw", "0_1.raw"]
+        .into_iter()
+        .map(|name| Output {
+            name: name.to_string(),
+            plot_prefix: "operating point".to_string(),
+            text: false,
+        })
+        .collect();
+    let session = directory.join("session");
+    let files = files_in(&session, &["0_0.arrow", "0_1.arrow"]);
+    let contents = || -> Vec<(String, Vec<u8>)> {
+        listed(&session)
+            .into_iter()
+            .map(|name| {
+                let data = fs::read(session.join(&name)).unwrap();
+                (name, data)
+            })
+            .collect()
+    };
+    // Nothing of a run's own beside the session's directory: no directory
+    // that it wrote.
+    let beside = || -> Vec<String> {
+        listed(&directory)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    };
+    let runs = || fs::read_to_string(directory.join("ran")).map_or(0, |ran| ran.lines().count());
+    fs::write(directory.join("first.raw"), plot_of("Operating Point", 1.5)).unwrap();
+    fs::write(
+        directory.join("second.raw"),
+        plot_of("Operating Point", 2.5),
+    )
+    .unwrap();
+    // Into an empty directory, as Bazel makes the parent of an action's
+    // outputs: published whole.
+    execute(&given, &directory, &solver, &files).unwrap();
+    let complete = contents();
+    let names: Vec<&str> = complete.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_eq!(beside(), Vec::<String>::new());
+    assert_eq!(runs(), 1);
+
+    // Into a directory that holds a session already, or anything else, or a
+    // file: refused as the caller's mistake before ngspice runs, the
+    // session's directory left as it was and nothing beside it.
+    let refused = |what: &str| {
+        Error::Usage(format!(
+            "{} {what}, where the kernel writes a session's directory, which is absent or \
+             empty",
+            session.display()
+        ))
+    };
+    assert_eq!(
+        execute(&given, &directory, &solver, &files).unwrap_err(),
+        refused("holds files")
+    );
+    assert_eq!(contents(), complete);
+    fs::remove_dir_all(&session).unwrap();
+    fs::create_dir(&session).unwrap();
+    fs::write(session.join("other"), b"kept").unwrap();
+    assert_eq!(
+        execute(&given, &directory, &solver, &files).unwrap_err(),
+        refused("holds files")
+    );
+    assert_eq!(contents(), [("other".to_string(), b"kept".to_vec())]);
+    fs::remove_dir_all(&session).unwrap();
+    fs::write(&session, b"a file").unwrap();
+    assert_eq!(
+        execute(&given, &directory, &solver, &files).unwrap_err(),
+        refused("isn't a directory")
+    );
+    assert_eq!(fs::read(&session).unwrap(), b"a file");
+    assert_eq!(beside(), Vec::<String>::new());
+    assert_eq!(runs(), 1);
+    fs::remove_file(&session).unwrap();
+
+    // A session that fails leaves an empty directory empty and a missing
+    // one missing, with nothing beside it; one that passes into a missing
+    // directory makes it. A title of a mebibyte is read past. Another run's
+    // directory beside the session's, as a run that was stopped leaves, is
+    // left as it was.
+    fs::create_dir(&session).unwrap();
+    let stopped = directory.join(".1-0.writing");
+    fs::create_dir(&stopped).unwrap();
+    fs::write(directory.join("second.raw"), plot_of("AC Analysis", 4.5)).unwrap();
+    assert_eq!(
+        execute(&given, &directory, &solver, &files).unwrap_err(),
+        Error::Failed("0_1.raw: expected 'operating point', received 'AC Analysis'\n".to_string())
+    );
+    assert_eq!(contents(), Vec::new());
+    fs::remove_dir(&session).unwrap();
+    assert!(execute(&given, &directory, &solver, &files).is_err());
+    assert!(!session.exists());
+    let mut long = format!("Title: {}\n", "x".repeat(1 << 20)).into_bytes();
+    long.extend_from_slice(&plot_of("Operating Point", 2.5));
+    fs::write(directory.join("second.raw"), long).unwrap();
+    fs::write(directory.join("first.raw"), plot_of("Operating Point", 1.5)).unwrap();
+    execute(&given, &directory, &solver, &files).unwrap();
+    assert_eq!(contents(), complete);
+    assert_eq!(beside(), [".1-0.writing"]);
+    assert!(stopped.is_dir());
     fs::remove_dir_all(&directory).unwrap();
 }
 
@@ -471,7 +1911,8 @@ fn past_deadline(
             deadline: Some(deadline),
         };
         let (started, began) = (SystemTime::now(), Instant::now());
-        let error = execute(&request("* deck\n"), directory, &solver).unwrap_err();
+        let files = files_in(&directory.join("session"), &["point.arrow"]);
+        let error = execute(&request("* deck\n"), directory, &solver, &files).unwrap_err();
         let elapsed = began.elapsed();
         drop(release);
         let reached = in_time(marker, started, deadline);
@@ -553,10 +1994,12 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
         environment: vec![("PATH".into(), std::env::var_os("PATH").unwrap_or_default())],
         deadline: Some(60),
     };
+    let files = files_in(&directory.join("session"), &["point.arrow"]);
     let error = execute(
         &request("* deck\n"),
         &directory,
         &solver(directory.join("missing")),
+        &files,
     )
     .unwrap_err();
     assert_eq!(
@@ -567,13 +2010,19 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
         "kernel-io-output",
         "#!/bin/sh\n: > point.raw\nchmod 000 point.raw\n",
     );
-    let error = execute(&request("* deck\n"), &directory, &solver(unreadable)).unwrap_err();
+    let error = execute(
+        &request("* deck\n"),
+        &directory,
+        &solver(unreadable),
+        &files,
+    )
+    .unwrap_err();
     assert!(
         matches!(&error, Error::Io(message) if message.starts_with("point.raw: ")),
         "{error:?}"
     );
     let (_, silent) = stand_in("kernel-io-missing", "#!/bin/sh\nexit 0\n");
-    let error = execute(&request("* deck\n"), &directory, &solver(silent)).unwrap_err();
+    let error = execute(&request("* deck\n"), &directory, &solver(silent), &files).unwrap_err();
     assert_eq!(error, Error::Failed("missing point.raw:\n".to_string()));
     for name in ["kernel-io", "kernel-io-output", "kernel-io-missing"] {
         fs::remove_dir_all(scratch(name)).unwrap();

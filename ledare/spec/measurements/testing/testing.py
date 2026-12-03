@@ -28,6 +28,9 @@ from ledare.spec.measurements.framework.compile_rust import (
     compile_responses as _compile_responses,
 )
 from ledare.spec.measurements.framework.decode import (
+    _owned,
+)
+from ledare.spec.measurements.framework.decode import (
     bound_probes as _bound_probes,
 )
 from ledare.spec.measurements.framework.decode import (
@@ -165,27 +168,35 @@ def simulate(
     timeout: int = 60,
 ) -> list[_protocol_pb2.SimulationResult]:
     """Simulates `simulations` on `testbench` with ngspice and decodes each
-    into a `SimulationResult`."""
+    into a `SimulationResult`, each session's files in a directory of its
+    own, removed once they are decoded."""
     loaded = _pdk_lib.load(pdk)
     ngspice, environment = _kernel.ngspice()
     proto = _fixture_proto(testbench)
     models = _pdk_lib.models_root(loaded)
-    return [
-        _simulation_result(
-            simulation.session,
+    found = []
+    for simulation in simulations:
+        # A directory of the framework's own, which nothing but the kernel
+        # writes, and which stays as it is until its session is decoded.
+        with _owned() as directory:
             _kernel.execute(
                 simulation.request,
                 models,
                 ngspice,
                 environment,
                 timeout=timeout,
-            ),
-            proto,
-            loaded.descriptor,
-            simulation.probes,
-        )
-        for simulation in simulations
-    ]
+                directory=directory.path,
+            )
+            found.append(
+                _simulation_result(
+                    simulation.session,
+                    directory,
+                    proto,
+                    loaded.descriptor,
+                    simulation.probes,
+                )
+            )
+    return found
 
 
 def simulate_plans(

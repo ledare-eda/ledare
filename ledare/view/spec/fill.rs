@@ -235,7 +235,13 @@ pub(crate) fn test_unsimulated(view: &proto::BenchView, test_name: &str) -> Opti
 }
 
 /// The view of `inputs`, or every reason that its files don't check.
-pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
+///
+/// # Safety
+///
+/// No file under the results' directories of `inputs`' pools may be
+/// modified or truncated while this runs, as it reads plots through maps of
+/// their files (`spec_runner::results`'s account).
+pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     let unsimulated = validate_unsimulated(inputs.unsimulated)?;
     // The schematic's own devices and instances, whose operating points a
     // check before layout joins by their cards (`op::Join::schematic`), and
@@ -370,7 +376,9 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
             } else {
                 crate::curves::BUDGET.saturating_sub(reserved) / 4
             };
-            let points = crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of);
+            // SAFETY: this function's own contract, of the pool's results.
+            let points =
+                unsafe { crate::op::read(pool, &calls, &first, op_budget, &devices, &dut_of) };
             let op_bytes: usize = points.snapshots.iter().map(crate::op::size).sum();
             let omitted_curves: BTreeSet<(String, u32, String)> = if inputs.saved_curves {
                 BTreeSet::new()
@@ -391,14 +399,17 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
             } else {
                 crate::curves::BUDGET
             };
-            let mut curves = crate::curves::read_with_omitted(
-                pool,
-                &calls,
-                &first,
-                &omitted_curves,
-                reserved + op_bytes,
-                curves_budget,
-            );
+            // SAFETY: this function's own contract, of the pool's results.
+            let mut curves = unsafe {
+                crate::curves::read_with_omitted(
+                    pool,
+                    &calls,
+                    &first,
+                    &omitted_curves,
+                    reserved + op_bytes,
+                    curves_budget,
+                )
+            };
             results.operating_points = MessageField::some(points);
             already_budgeted = curves.budgeted;
             // Past the threshold, keep only the favoured conditions' figures

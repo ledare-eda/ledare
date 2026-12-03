@@ -123,6 +123,15 @@ and on the bench's fixture, at every simulated condition, before and after
 layout: once a seed, after the seed's analyses, never at each point of a sweep
 or a transient.
 
+A session's result is a directory: `session.binpb`, of its request's digest and
+its text outputs, and each plot of ngspice's, a `.raw` output, as an
+[Arrow IPC file](https://arrow.apache.org/docs/format/Columnar.html#ipc-file-format)
+named as the output with `.raw` replaced by `.arrow`: a float64 column of each
+vector, its name in lower case as ngspice writes it and its kind in the field's
+metadata, two columns, its real and its imaginary parts, of each vector of a
+complex plot, and the plot's name in the schema's metadata. Tools that read
+Arrow, as pyarrow, open it.
+
 What it is: the DC solution of the circuit with every independent source at its
 DC value, at the request's condition (its corner, temperature and, of a Monte
 Carlo sample, its seed's mismatch). A source's DC value is the netlist's, or
@@ -137,20 +146,19 @@ own operating point: `reltol=1e-6` after an `Op` or a `Dc` (a gradient's
 tolerances under one), `reltol=1e-3` after an `Ac`, a `Tran` or a `Noise`, and
 on SPARSE after a `Noise`.
 
-- `<s>_op.raw`: a plot of ngspice's binary raw format, normalized as every plot
-  is (its volatile header lines left out), named "Operating Point" (plot prefix
-  `operating point`), of one point of real vectors: what the deck's analyses
-  save, `v(<net>)` of the testbench's nets but its ground, `i(v<source>)` of its
-  voltage sources' currents, as `i(vvdd)`, and the probed nets; and the voltage
-  of every net inside the testbench's instances, at every level, but their
-  ports, by the path of the instances' SPICE names, `x<instance>`:
-  `v(xdut.mid)`, `v(xdut.xx1.n1)` for net `n1` of instance X1 of DUT. Of an
-  extracted block, its schematic's nets, by the nodes that the extraction names
-  them by, never the pieces of wire between them (`mid.t3`), so that a net has
-  the same name before and after layout: `v(xdut.xx1.n1)`. Every name is in
-  lower case, as ngspice writes it. A net whose name as the deck saves it,
-  `v(xDUT.xX1.n1)`, is longer than 500 characters is left out, as ngspice aborts
-  on saving one of 515 or more.
+- `<s>_op.raw`, kept as `<s>_op.arrow`: a plot named "Operating Point" (plot
+  prefix `operating point`), of one point of real vectors: what the deck's
+  analyses save, `v(<net>)` of the testbench's nets but its ground,
+  `i(v<source>)` of its voltage sources' currents, as `i(vvdd)`, and the probed
+  nets; and the voltage of every net inside the testbench's instances, at every
+  level, but their ports, by the path of the instances' SPICE names,
+  `x<instance>`: `v(xdut.mid)`, `v(xdut.xx1.n1)` for net `n1` of instance X1 of
+  DUT. Of an extracted block, its schematic's nets, by the nodes that the
+  extraction names them by, never the pieces of wire between them (`mid.t3`), so
+  that a net has the same name before and after layout: `v(xdut.xx1.n1)`. Every
+  name is in lower case, as ngspice writes it. A net whose name as the deck
+  saves it, `v(xDUT.xX1.n1)`, is longer than 500 characters is left out, as
+  ngspice aborts on saving one of 515 or more.
 - `<s>_devices.show`: UTF-8 text, ngspice's `show` of every MOSFET, diode,
   behavioural source, voltage and current source, controlled source and inductor
   that ngspice built, at the same operating point (MOSFETs: `id`, `vgs`, `vds`,
@@ -158,13 +166,13 @@ on SPARSE after a `Noise`.
   `vd`, `gd`, `cd`; sources and inductors: `i` and/or `v`). Resistors and
   capacitors aren't listed, as `show r` and `show c` would list every piece of
   an extracted netlist's wiring.
-- `<s>_<i>_noise.raw`, after each `Noise` analysis `<i>`: a plot of the raw
-  format, named "Integrated Noise" (plot prefix `integrated noise`), of one
-  point: `v(onoise_total)` and `v(inoise_total)`, ngspice's rms output and input
-  noise over the analysis's whole band, and the rms output noise that each
-  non-parasitic device contributes over it. The devices' noise powers add up to
-  the total before layout; after layout they add up to less, as the total holds
-  the extraction's wiring resistors too.
+- `<s>_<i>_noise.raw`, kept as `<s>_<i>_noise.arrow`, after each `Noise`
+  analysis `<i>`: a plot named "Integrated Noise" (plot prefix
+  `integrated noise`), of one point: `v(onoise_total)` and `v(inoise_total)`,
+  ngspice's rms output and input noise over the analysis's whole band, and the
+  rms output noise that each non-parasitic device contributes over it. The
+  devices' noise powers add up to the total before layout; after layout they add
+  up to less, as the total holds the extraction's wiring resistors too.
 
 Where the operating-point capture's solve fails, as where no Newton iteration
 from the circuit's DC values converges though every analysis did, the session

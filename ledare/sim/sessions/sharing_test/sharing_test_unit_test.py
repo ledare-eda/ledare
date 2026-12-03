@@ -9,10 +9,6 @@ import unittest
 from ledare.sim.sessions.sharing_test import sharing_test
 
 
-def _name(content: str) -> str:
-    return hashlib.sha256(content.encode()).hexdigest() + ".binpb"
-
-
 def _entry(
     pool: str,
     content: str,
@@ -21,17 +17,26 @@ def _entry(
     nonce: str,
     input_digest: str | None = None,
 ) -> str:
-    name = _name(content)
-    digest = input_digest or hashlib.sha256(content.encode()).hexdigest()
-    req_path = f"bazel-out/{cfg}/bin/ledare/sim/sessions/solve/requests/{name}"
+    """A session's files in the listing, its protobuf's and its plot's, each
+    of what the stand-in wrote."""
+    session = hashlib.sha256(content.encode()).hexdigest()
+    digest = input_digest or session
+    solve = f"bazel-out/{cfg}/bin/ledare/sim/sessions/solve"
+    req_path = f"{solve}/requests/{session}.binpb"
+    written = [
+        f"argv: --request={req_path} --output={solve}/results/{session}/session.binpb "
+        f"--plot={solve}/results/{session}/0_0.arrow --model-root=models.txt",
+        "env: LEDARE_WORKERS=1",
+        f"input: {digest}  ./{req_path}",
+        f"request: {content}",
+        f"nonce: {nonce}",
+    ]
     return "\n".join(
         [
-            f"== {pool} {name}",
-            f"argv: --request={req_path} --output=out.binpb --model-root=models.txt",
-            "env: LEDARE_WORKERS=1",
-            f"input: {digest}  ./{req_path}",
-            f"request: {content}",
-            f"nonce: {nonce}",
+            f"== {pool} {session}/session.binpb",
+            *written,
+            f"== {pool} {session}/0_0.arrow",
+            *written,
         ]
     )
 

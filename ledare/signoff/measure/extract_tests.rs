@@ -10,13 +10,11 @@
 
 use std::path::PathBuf;
 
-use buffa::Message;
 use circuit_rust_proto::ledare::{Device, Polarity, device, module, port};
 use preparation_rust_proto::ledare::spec::CombinedSession;
 use raw_plot::Vector;
-use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 use signoff_readings::{Class, Dict, Failure, Raised};
-use spec_decode::results::{Results, Unread};
+use spec_decode::results::{Results, SessionFiles, Unread};
 
 use super::{
     Analysis, Channel, Channels, PreparedSession, Terminals, Unreadable, channel_vector,
@@ -88,17 +86,13 @@ fn an_analysis_reads_its_vectors_as_the_pythons_result() {
     );
 }
 
-/// A directory of a pool's results that holds `result` under its digest,
-/// in the test's temporary directory, named `name`.
-fn results_of(name: &str, result: &SessionResult) -> PathBuf {
+/// A directory of a pool's results that holds the session `digest`'s files
+/// of `outputs`, as the kernel writes them, in the test's temporary
+/// directory, named `name`.
+fn results_of(name: &str, digest: &str, outputs: &[(&str, &[u8])]) -> PathBuf {
     let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), PathBuf::from);
     let directory = base.join(name);
-    std::fs::create_dir_all(&directory).expect("a directory");
-    std::fs::write(
-        directory.join(format!("{}.binpb", result.request_digest)),
-        result.encode_to_vec(),
-    )
-    .expect("the result written");
+    session_testing::write_session(&directory.join(digest), digest, outputs);
     directory
 }
 
@@ -114,12 +108,12 @@ fn session(digest: &str, prefixes: &[&str]) -> PreparedSession {
 }
 
 /// A verifier that holds nothing.
-fn unchecked(_: &SessionResult) -> Result<(), Raised> {
+fn unchecked(_: &SessionFiles) -> Result<(), Raised> {
     Ok(())
 }
 
-/// A session's analyses are its result's raw plots, each one plot whose
-/// name starts with its prefix; a result that the results don't have, an
+/// A session's analyses are its result's plots, each one plot whose name
+/// starts with its prefix; a result that the results don't have, an
 /// analysis that the result lacks or whose plot isn't its prefix's, and a
 /// session whose commands and prefixes don't pair are each refused as the
 /// Python's `data_of` refused them.
@@ -130,17 +124,9 @@ fn a_sessions_analyses_are_read_from_its_result() {
         &[("v(a)", vec![(1.5, 0.0)]), ("i(vvdd)", vec![(-2e-3, 0.0)])],
         false,
     );
-    let result = SessionResult {
-        request_digest: "d1".to_string(),
-        waveforms: vec![Waveform {
-            name: "7_0.raw".to_string(),
-            raw: plot,
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let directory = results_of("sessions", &result);
-    let mut results = Results::new(vec![directory], vec![], &[]);
+    let directory = results_of("sessions", "d1", &[("7_0.raw", &plot)]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
     let found = session_analyses(
         &mut results,
         &session("d1", &["operating point"]),
@@ -181,6 +167,68 @@ fn a_sessions_analyses_are_read_from_its_result() {
     );
 }
 
+/// A plot's file of no bytes holds no plot, as a raw file of none, and is
+/// refused as one was, a ValueError of an invalid analysis; any other file
+/// that the reader refuses is a RawFileError in the reader's words.
+#[test]
+fn a_plot_of_no_bytes_is_no_plot_and_another_refused_file_a_raw_file_error() {
+    let empty = results_of("no_bytes", "d1", &[("7_0.raw", b"")]);
+    let corrupt = results_of("corrupt", "d2", &[("7_0.raw", b"not a raw file")]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![empty, corrupt], vec![], &[]) };
+    assert_eq!(
+        session_analyses(
+            &mut results,
+            &session("d1", &["operating point"]),
+            unchecked
+        ),
+        Err(Unreadable::Raised(Raised::new(
+            Class::ValueError,
+            "invalid analysis 7_0.raw in d1"
+        )))
+    );
+    assert_eq!(
+        session_analyses(
+            &mut results,
+            &session("d2", &["operating point"]),
+            unchecked
+        ),
+        Err(Unreadable::Raised(Raised::new(
+            Class::RawFileError,
+            "7_0.raw of d2 doesn't read as a plot: the file is 14 bytes, too short for an \
+             Arrow file: cut short?"
+        )))
+    );
+}
+
+/// A plot that repeats a name is read by its last vector of that name, as
+/// rawfile.py's reader read it: each analysis's values of `v(a)` and of
+/// `i(vvdd)` are those of the last column of the name.
+#[test]
+fn a_sessions_analysis_reads_the_last_vector_of_a_repeated_name() {
+    let plot = raw(
+        "Operating Point",
+        &[
+            ("v(a)", vec![(1.5, 0.0)]),
+            ("i(vvdd)", vec![(-2e-3, 0.0)]),
+            ("v(a)", vec![(2.5, 0.0)]),
+            ("i(vvdd)", vec![(-4e-3, 0.0)]),
+        ],
+        false,
+    );
+    let directory = results_of("repeated", "d1", &[("7_0.raw", &plot)]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
+    let found = session_analyses(
+        &mut results,
+        &session("d1", &["operating point"]),
+        unchecked,
+    )
+    .expect("the analyses");
+    assert_eq!(found[0].scalar_v("a", &[]), Ok(2.5));
+    assert_eq!(found[0].scalar_i("vdd"), Ok(-4e-3));
+}
+
 /// The verifier is given the result that is decoded, a request's own of a
 /// session of several, its outputs under their own names, before anything
 /// of it is decoded: what it raises is the reading's error, so that a
@@ -189,37 +237,31 @@ fn a_sessions_analyses_are_read_from_its_result() {
 #[test]
 fn a_sessions_result_is_held_before_it_is_decoded() {
     let plot = |volts: f64| raw("Operating Point", &[("v(a)", vec![(volts, 0.0)])], false);
-    let combined = SessionResult {
-        request_digest: "c1".to_string(),
-        waveforms: vec![
-            Waveform {
-                name: "m0_7_0.raw".to_string(),
-                raw: plot(1.0),
-                ..Default::default()
-            },
-            Waveform {
-                name: "m1_7_0.raw".to_string(),
-                raw: b"not a raw file".to_vec(),
-                ..Default::default()
-            },
+    let directory = results_of(
+        "combined",
+        "c1",
+        &[
+            ("m0_7_0.raw", &plot(1.0)),
+            ("m1_7_0.raw", b"not a raw file"),
         ],
-        ..Default::default()
-    };
-    let directory = results_of("combined", &combined);
-    let mut results = Results::new(
-        vec![directory],
-        vec![],
-        &[CombinedSession {
-            digest: "c1".to_string(),
-            members: vec!["d1".to_string(), "d2".to_string()],
-            ..Default::default()
-        }],
     );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe {
+        Results::new(
+            vec![directory],
+            vec![],
+            &[CombinedSession {
+                digest: "c1".to_string(),
+                members: vec!["d1".to_string(), "d2".to_string()],
+                ..Default::default()
+            }],
+        )
+    };
     let mut seen: Vec<(String, Vec<String>)> = Vec::new();
-    let mut verify = |result: &SessionResult| {
+    let mut verify = |result: &SessionFiles| {
         seen.push((
-            result.request_digest.clone(),
-            result.waveforms.iter().map(|w| w.name.clone()).collect(),
+            result.digest().to_string(),
+            result.names().expect("its outputs' names"),
         ));
         Ok(())
     };
@@ -249,7 +291,9 @@ fn a_sessions_result_is_held_before_it_is_decoded() {
             ("d2".to_string(), vec!["7_0.raw".to_string()]),
         ]
     );
-    // Unheld, the member's plot is refused as rawfile.py refused it.
+    // Unheld, the member's plot is refused: its file isn't one that the
+    // kernel writes, a RawFileError as a raw plot that didn't parse was, in
+    // the reader's words, which name no path.
     assert_eq!(
         session_analyses(
             &mut results,
@@ -258,7 +302,8 @@ fn a_sessions_result_is_held_before_it_is_decoded() {
         ),
         Err(Unreadable::Raised(Raised::new(
             Class::RawFileError,
-            "unterminated header"
+            "7_0.raw of d2 doesn't read as a plot: the file is 14 bytes, too short for an \
+             Arrow file: cut short?"
         )))
     );
 }

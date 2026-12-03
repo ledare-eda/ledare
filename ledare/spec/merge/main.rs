@@ -7,7 +7,10 @@
 //!
 //!     preparation_merge --manifest=<plan> --requests=<directory>
 //!         --output=<plan> --requests-output=<directory>
-//!         [--mismatch-requests-output=<directory>]
+//!         [--mismatch-requests-output=<directory>] [--plots-output=<directory>]
+//!
+//! `--plots-output` is where it marks each session's plots
+//! (`preparation_merge::merge`), which a pool's actions give it.
 //!
 //! It prints why it fails on stderr, and exits with status 1.
 
@@ -23,6 +26,7 @@ struct Arguments {
     output: Option<PathBuf>,
     requests_output: Option<PathBuf>,
     mismatch_requests_output: Option<PathBuf>,
+    plots_output: Option<PathBuf>,
 }
 
 fn arguments(mut given: impl Iterator<Item = String>) -> Result<Arguments, String> {
@@ -44,6 +48,7 @@ fn arguments(mut given: impl Iterator<Item = String>) -> Result<Arguments, Strin
             "--requests" => &mut found.requests,
             "--output" => &mut found.output,
             "--requests-output" => &mut found.requests_output,
+            "--plots-output" => &mut found.plots_output,
             "--mismatch-requests-output" => {
                 if std::mem::replace(&mut mismatch_given, true) {
                     return Err(format!("{flag} is given twice"));
@@ -75,6 +80,7 @@ fn run() -> Result<(), String> {
         &requests,
         &requests_output,
         given.mismatch_requests_output.as_deref(),
+        given.plots_output.as_deref(),
     )
     .map_err(|error| error.to_string())?;
     write(&output, &plan.encode_to_vec())

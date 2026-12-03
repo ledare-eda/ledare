@@ -76,7 +76,8 @@ fn first_stage(next: Next, pdk: &Pdk) -> Stage {
         "identity",
         pdk,
         None,
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &Cells(None),
         3,
     )
@@ -380,29 +381,27 @@ fn sky130_samples_are_three_complete_sessions() {
     let _ = std::fs::remove_dir_all(&results);
     std::fs::create_dir_all(&results).unwrap();
     for (digest, first) in &firsts {
-        let result = session_buffa_proto::ledare::sim::SessionResult {
-            request_digest: digest.to_string(),
-            waveforms: (*first..first + 32)
-                .map(|seed| session_buffa_proto::ledare::sim::Waveform {
-                    name: format!("{seed}_0.raw"),
-                    raw: raw(
+        let outputs: Vec<(String, Vec<u8>)> = (*first..first + 32)
+            .map(|seed| {
+                (
+                    format!("{seed}_0.raw"),
+                    raw(
                         "Operating Point",
                         &[("v(g1)", &[gate(seed)]), ("v(g2)", &[0.5])],
                     ),
-                    ..Default::default()
-                })
-                .collect(),
-            ..Default::default()
-        };
-        std::fs::write(
-            results.join(format!("{digest}.binpb")),
-            result.encode_to_vec(),
-        )
-        .unwrap();
+                )
+            })
+            .collect();
+        let given: Vec<(&str, &[u8])> = outputs
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+            .collect();
+        session_testing::write_session(&results.join(digest), digest, &given);
     }
     let sessions = data_of(
         invocation,
-        &mut Results::new(vec![], vec![results], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![results], &[]) },
         &Cells(None),
         &invocation.id,
     )
@@ -694,7 +693,8 @@ fn a_session_without_its_result_fails_the_stage_after() {
         &found.identity,
         &pdk,
         None,
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &cells,
         3,
     )
@@ -705,7 +705,8 @@ fn a_session_without_its_result_fails_the_stage_after() {
         &found.identity,
         &pdk,
         Some(&first.plan),
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &cells,
         3,
     )

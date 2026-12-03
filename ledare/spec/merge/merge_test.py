@@ -22,6 +22,8 @@ files the Python's."""
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -257,6 +259,15 @@ def _written(root: Path) -> dict[str, bytes]:
     return found
 
 
+def _marked(root: Path) -> list[str]:
+    """The plots' markers that a merge wrote, `<digest>/<name>`, sorted."""
+    return sorted(
+        str(path.relative_to(root / "plots"))
+        for path in (root / "plots").rglob("*")
+        if path.is_file()
+    )
+
+
 def _rust(case: _Case, root: Path) -> _Outcome:
     manifest, directory = case.write(root)
     completed = subprocess.run(
@@ -271,6 +282,7 @@ def _rust(case: _Case, root: Path) -> _Outcome:
                 if case.mismatch
                 else []
             ),
+            f"--plots-output={root / 'plots'}",
         ],
         capture_output=True,
         check=False,
@@ -333,6 +345,17 @@ class MergeTest(unittest.TestCase):
         found = self._merge("stage", _stage())
         self.assertEqual(found.returncode, 0)
         self.assertEqual(found.error, "")
+        # Each session's plots marked, by its digest and its outputs' names,
+        # of either models; no text output.
+        expected = sorted(
+            f"{name.split('/')[1].removesuffix('.binpb')}/{output.name}"
+            for name, payload in found.files.items()
+            if name != "plan.binpb"
+            for output in session_pb2.SessionRequest.FromString(payload).outputs
+            if not output.text
+        )
+        self.assertTrue(expected)
+        self.assertEqual(_marked(self.root / "stage"), sorted(set(expected)))
         plan = found.files.pop("plan.binpb")
         self.assertEqual(hashlib.sha256(plan).hexdigest(), _PLAN)
         self.assertEqual(sorted(found.files), [f"{name}.binpb" for name in _WRITTEN])
@@ -488,6 +511,29 @@ class MergeTest(unittest.TestCase):
                 self.assertEqual(found.returncode, 1)
                 self.assertEqual(found.error, _FAILURES[change.__name__])
                 self.assertEqual(found.files, {})
+
+    def test_an_output_name_that_isnt_a_files_is_refused_before_anything_is_written(
+        self,
+    ) -> None:
+        # A plot's or a text's name that would lead out of the session's
+        # directory or the markers': refused, no request nor marker written.
+        for index, name in enumerate(
+            ("../escape.raw", "/absolute.raw", "a/nested.raw", "..", "", "0_0.show/")
+        ):
+            with self.subTest(name=name):
+                case = _stage()
+                for request, _ in case.requests:
+                    if "dc=1.62" in request.deck:
+                        request.outputs[0].name = name
+                self._replan(case)
+                found = self._merge(f"named_{index}", case)
+                self.assertRegex(
+                    found.error,
+                    rf"^invalid simulation output name {re.escape(json.dumps(name))} "
+                    r"in <root>/requests/[0-9a-f]{64}\.binpb$",
+                )
+                self.assertEqual(found.files, {})
+                self.assertEqual(_marked(self.root / f"named_{index}"), [])
 
     def test_a_flag_given_twice_fails(self) -> None:
         for flag in ("--manifest", "--mismatch-requests-output"):

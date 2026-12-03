@@ -4,14 +4,14 @@
 //! The fixtures of a pool's stages that the tests of both crates share,
 //! `signoff_prepared`'s and `signoff_layout_pools`': the test's runfiles
 //! (`runfile`), gf180mcuD's descriptor among them (`gf180`); a pool's results written as the solver
-//! writes them, of raw plots given by name (`write_result`), an operating
-//! point's among them; and a directory of the test's own (`Scratch`).
+//! writes them, each session's directory of its files, of raw plots given by
+//! name (`write_result`), an operating point's among them; and a directory
+//! of the test's own (`Scratch`).
 
 use std::path::Path;
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
-use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 
 use crate::testing::raw;
 
@@ -33,26 +33,14 @@ pub fn gf180() -> Pdk {
 }
 
 /// The result of the request `digest` in `directory`, as the solver writes
-/// it: of each output, its name and its bytes.
+/// it, the session's directory of its files: of each output, its name and
+/// its bytes, a `.raw` one a raw plot.
 pub fn write_result(directory: &Path, digest: &str, outputs: &[(&str, Vec<u8>)]) {
-    std::fs::create_dir_all(directory).expect("the results' directory");
-    let result = SessionResult {
-        request_digest: digest.to_string(),
-        waveforms: outputs
-            .iter()
-            .map(|(name, bytes)| Waveform {
-                name: name.to_string(),
-                raw: bytes.clone(),
-                ..Default::default()
-            })
-            .collect(),
-        ..Default::default()
-    };
-    std::fs::write(
-        directory.join(format!("{digest}.binpb")),
-        result.encode_to_vec(),
-    )
-    .expect("the result");
+    let given: Vec<(&str, &[u8])> = outputs
+        .iter()
+        .map(|(name, bytes)| (*name, bytes.as_slice()))
+        .collect();
+    session_testing::write_session(&directory.join(digest), digest, &given);
 }
 
 /// An operating point's raw plot of the real `vectors`, each its name and

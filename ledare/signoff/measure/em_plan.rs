@@ -421,32 +421,41 @@ impl Measuring for Electromigration<'_> {
 
 /// The planner of the electromigration check's pool, on `argv`, its
 /// arguments after its name (plan.py's `main`).
-pub fn main(argv: &[String]) -> std::process::ExitCode {
+///
+/// # Safety
+///
+/// No file under the results' directories that `argv` names may be
+/// modified or truncated while this runs, as it reads plots through maps of
+/// their files (`spec_decode::results`'s account).
+pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
     main_of("plan", argv, |argv| {
         let run = Planning::parse(argv, "answers", 2)?;
-        Ok(planned(
-            &run,
-            Kind::ELECTROMIGRATION,
-            DcTerminalsState::FULL_NAME,
-            |given| {
-                // Its limits first, as the Python filled them before it built
-                // the block's spec, and failed where they don't read.
-                let tech = given.tech()?;
-                let measured = Electromigration {
-                    hooks: given.boxed_hooks()?,
-                    dut: &given.circuit,
-                };
-                let found = conditions(given, measured.hooks.as_deref(), || Ok(tech))?;
-                let catalog = pooled(
-                    measured.hooks.as_deref(),
-                    &given.circuit,
-                    &found,
-                    &given.pdk,
-                );
-                Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
-            },
-            EXCEEDED,
-        ))
+        // SAFETY: this function's own contract, of `run`'s results.
+        Ok(unsafe {
+            planned(
+                &run,
+                Kind::ELECTROMIGRATION,
+                DcTerminalsState::FULL_NAME,
+                |given| {
+                    // Its limits first, as the Python filled them before it built
+                    // the block's spec, and failed where they don't read.
+                    let tech = given.tech()?;
+                    let measured = Electromigration {
+                        hooks: given.boxed_hooks()?,
+                        dut: &given.circuit,
+                    };
+                    let found = conditions(given, measured.hooks.as_deref(), || Ok(tech))?;
+                    let catalog = pooled(
+                        measured.hooks.as_deref(),
+                        &given.circuit,
+                        &found,
+                        &given.pdk,
+                    );
+                    Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
+                },
+                EXCEEDED,
+            )
+        })
     })
 }
 

@@ -44,7 +44,7 @@ use sim_compile::adapt::{self, ExtractedFixture};
 use sim_compile::deck;
 use sim_compile::readback::Source;
 use sim_compile::spice_writer::SpiceCache;
-use spec_decode::results::{Results, Unread};
+use spec_decode::results::{Results, SessionFiles, Unread};
 use spec_runner::readback::{self, Coefficients};
 
 pub mod upb_maps;
@@ -202,7 +202,7 @@ pub fn cells(pdk: &Pdk, parts: &[EstimatePart]) -> Result<BTreeMap<String, Coeff
 pub fn check_read_back(
     session: &PreparedSession,
     stressed: &[StressedSession],
-    result: &SessionResult,
+    result: &SessionFiles,
     cells: &Cells,
     invocation: &str,
 ) -> Result<(), Fault> {
@@ -225,12 +225,11 @@ pub fn check_read_back(
             }
         }
     }
-    // Its read-backs alone, `stress_<tag>.show`, not its plots.
+    // Its read-backs alone, `stress_<tag>.show`, of its text outputs.
     let outputs: BTreeMap<String, Vec<u8>> = result
-        .waveforms
-        .iter()
-        .filter(|wave| wave.name.starts_with("stress_"))
-        .map(|wave| (wave.name.clone(), wave.raw.clone()))
+        .texts()
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("stress_"))
         .collect();
     let label = format!("{invocation}: session {}", session.digest);
     let found = readback::checked(

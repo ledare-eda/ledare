@@ -4,8 +4,8 @@
 //! The operating point of a check's calls (bench_view.proto,
 //! `OperatingPoints`): what each call's simulation kept of its operating
 //! point (docs/simulations.md, "What every simulation keeps of its operating
-//! point"), read by the crate `op_point`, joined to the block's schematic,
-//! each distinct one once.
+//! point"), read of its session's files by the crate `op_point`, joined to
+//! the block's schematic, each distinct one once.
 //!
 //! A listed device inside the block under test is named
 //! `<letter>.<dut>.<card>[.<inside>]...`, `<dut>` the instance of the
@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use op_point::{Captured, Device, NoiseTotals};
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
 use spec_runner::compile;
-use spec_runner::results::outputs;
+use spec_runner::results::{Opened, SessionFiles};
 
 use crate::curves::{Call, Pool, Reader};
 use crate::proto;
@@ -207,22 +207,45 @@ pub fn dut_instance(dut: &str) -> String {
     format!("x{}", dut.to_ascii_lowercase())
 }
 
-/// The operating point of a session's outputs `outputs` at `seed`, joined
-/// to the schematic by `join`, `dut` the DUT's instance; none where the
+/// The operating point of a session's files `files` at `seed`, joined to
+/// the schematic by `join`, `dut` the DUT's instance; none where the
 /// session kept none, as a session of before the capture.
 pub fn snapshot(
-    outputs: &BTreeMap<String, Vec<u8>>,
+    files: &SessionFiles,
     seed: u32,
     dut: &str,
     join: &Join,
 ) -> Option<proto::Snapshot> {
-    let plot = outputs.get(&format!("{seed}_op.raw"))?;
+    let name = format!("{seed}_op.raw");
     let mut found = proto::Snapshot::default();
-    let listing = outputs
-        .get(&format!("{seed}_devices.show"))
+    // None where the session kept no operating point, as a session of
+    // before the capture.
+    match files.plot_path(&name) {
+        Ok(None) => return None,
+        Ok(Some(_)) => {}
+        Err(why) => {
+            found.error = format!("{name}: {why}");
+            return Some(found);
+        }
+    }
+    // The listing's mark that the capture's solve failed, which holds
+    // whatever the plot is, before the plot is opened at all.
+    let listing = files
+        .text(&format!("{seed}_devices.show"))
         .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
         .unwrap_or_default();
-    let (point, devices) = match (op_point::op_plot(plot), op_point::devices(&listing)) {
+    let devices = op_point::devices(&listing);
+    if let Ok(Captured::NoOperatingPoint) = devices {
+        found.error = op_point::NO_OPERATING_POINT.replace('_', " ");
+        return Some(found);
+    }
+    let point = match files.plot(&name) {
+        Ok(None) => return None,
+        Ok(Some(Opened::Plot(plot))) => op_point::op_plot(Some(&plot)),
+        Ok(Some(Opened::Empty)) => op_point::op_plot(None),
+        Err(why) => Err(op_point::OpError(why.to_string())),
+    };
+    let (point, devices) = match (point, devices) {
         (Ok(Captured::Values(point)), Ok(Captured::Values(devices))) => (point, devices),
         (Ok(Captured::NoOperatingPoint), _) | (_, Ok(Captured::NoOperatingPoint)) => {
             found.error = op_point::NO_OPERATING_POINT.replace('_', " ");
@@ -285,13 +308,27 @@ pub fn snapshot(
         }
     }
     let noise_name = format!("{seed}_0_noise.raw");
-    let noise = outputs
+    let names = match files.names() {
+        Ok(names) => names,
+        Err(why) => {
+            found.error = format!("the noise totals: {why}");
+            return Some(found);
+        }
+    };
+    let noise = names
         .iter()
-        .filter(|(name, _)| name.starts_with(&format!("{seed}_")) && name.ends_with("_noise.raw"))
-        .min_by_key(|(name, _)| (name.as_str() != noise_name, name.len(), name.as_str()))
-        .map(|(_, bytes)| bytes);
-    if let Some(bytes) = noise {
-        match op_point::noise_totals(bytes) {
+        .filter(|name| name.starts_with(&format!("{seed}_")) && name.ends_with("_noise.raw"))
+        .min_by_key(|name| (name.as_str() != noise_name, name.len(), name.as_str()));
+    if let Some(name) = noise {
+        let totals = match files.plot(name) {
+            Ok(Some(Opened::Plot(plot))) => {
+                op_point::noise_totals(Some(&plot)).map_err(|why| why.0)
+            }
+            Ok(Some(Opened::Empty)) => op_point::noise_totals(None).map_err(|why| why.0),
+            Ok(None) => Err(format!("no {name}")),
+            Err(why) => Err(why.to_string()),
+        };
+        match totals {
             Ok(totals) => found.noise = buffa::MessageField::some(noise_shares(&totals, dut, join)),
             Err(why) => found.error = format!("the noise totals: {why}"),
         }
@@ -430,7 +467,13 @@ pub enum Devices<'a> {
 /// The operating points of `calls` of `pool`, those of `first` first, the
 /// rest while their bytes stay within `budget`, else none of them, which
 /// `note` says; `dut_of` the DUT's element of each call's fixture.
-pub fn read(
+///
+/// # Safety
+///
+/// No file under `pool`'s results' directories may be modified or truncated
+/// while this runs, as it reads plots through maps of their files
+/// (`spec_runner::results`'s account).
+pub unsafe fn read(
     pool: &Pool,
     calls: &[Call],
     first: &BTreeSet<Call>,
@@ -467,7 +510,9 @@ pub fn read(
             .iter()
             .map(|i| (i.id.as_str(), i))
             .collect();
-    let mut reader = Reader::new(&plan, &pool.results);
+    // SAFETY: this function's own contract, of `pool`'s results; the reader
+    // and all that is read of it are gone before it returns.
+    let mut reader = unsafe { Reader::new(&plan, &pool.results) };
     // Each call's condition as its first round's compile inputs record it, by
     // the call's id.
     let ran: HashMap<&str, String> = pool
@@ -505,7 +550,7 @@ pub fn read(
         let dut = dut_instance(&dut_of(call).unwrap_or_else(|| "DUT".to_string()));
         for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
             let snap = match reader.result(session) {
-                Ok(result) => session_snapshot(session, &outputs(&result), &dut, &join),
+                Ok(result) => session_snapshot(session, &result, &dut, &join),
                 Err(why) => {
                     entry.error = why;
                     continue;
@@ -603,11 +648,11 @@ fn recorded_name(condition: &compile::Condition) -> String {
 /// A session's operating point, of its seed's outputs.
 fn session_snapshot(
     session: &PreparedSession,
-    outputs: &BTreeMap<String, Vec<u8>>,
+    files: &SessionFiles,
     dut: &str,
     join: &Join,
 ) -> Option<proto::Snapshot> {
-    snapshot(outputs, session.seed, dut, join)
+    snapshot(files, session.seed, dut, join)
 }
 
 /// How many devices the summary names of a line's worst condition.

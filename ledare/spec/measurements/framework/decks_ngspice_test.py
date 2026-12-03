@@ -51,7 +51,7 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout, inp, out
-from ledare.sim import kernel, raw_testing, readback, session_pb2
+from ledare.sim import kernel, raw_testing, readback, session_pb2, session_testing
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.spec import preparation
 from ledare.spec.conditions import Condition
@@ -207,19 +207,26 @@ def _run(
     return session
 
 
+def _simulated(request: session_pb2.SessionRequest, root: Path) -> dict[str, bytes]:
+    """The outputs of `request` with the models in `root`, by their names,
+    as ngspice wrote them, a plot without its lines that differ from run to
+    run; held, as a solver action holds them, by the kernel, which they are
+    replayed through (`session_testing.simulated`)."""
+    with tempfile.TemporaryDirectory(prefix="decks-ngspice-test-") as directory:
+        return session_testing.simulated(request, root, Path(directory), timeout=300)
+
+
 def _executed(
     planned: protocol_pb2.PlannedSimulation, pdk: Pdk = _GF
 ) -> dict[str, bytes]:
-    """The outputs of `planned`'s request, by their names, as the kernel
-    gives them, with no read-back held."""
-    ngspice, environment = kernel.ngspice()
+    """The outputs of `planned`'s request, by their names, as ngspice wrote
+    them and the kernel holds them (`_simulated`), with no read-back held."""
     root = (
         pdk_lib.mismatch_root(pdk)
         if planned.session.mismatch_models
         else pdk_lib.models_root(pdk)
     )
-    result = kernel.execute(planned.request, root, ngspice, environment, timeout=300)
-    return {wave.name: wave.raw for wave in result.waveforms}
+    return _simulated(planned.request, root)
 
 
 def _printed(request: session_pb2.SessionRequest, pdk: Pdk = _GF) -> str:
@@ -860,10 +867,7 @@ class GradientTest(unittest.TestCase):
                 renamed = together.outputs.add()
                 renamed.CopyFrom(output)
                 renamed.name = f"scan{i}_" + output.name.removeprefix("0_")
-        ngspice, environment = kernel.ngspice()
-        root = pdk_lib.models_root(_SKY)
-        after = kernel.execute(together, root, ngspice, environment, timeout=300)
-        found = {w.name: w.raw for w in after.waveforms}
+        found = _simulated(together, pdk_lib.models_root(_SKY))
         for i, planned in enumerate(scan):
             alone = _executed(planned, _SKY)
             self.assertEqual(found[f"scan{i}_0.raw"], alone["0_0.raw"], i)

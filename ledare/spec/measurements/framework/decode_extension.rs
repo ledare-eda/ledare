@@ -1,12 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! `ledare.spec.measurements.framework._decode`: exposes the runner's Rust raw-plot
-//! decoder (`spec_decode::results::simulation_result`), fixture-view builder
-//! (`spec_decode::lookup::fixture_view`), and probe walk
-//! (`spec_decode::lookup::probed`) to standalone Python callers (`data_run.py`,
-//! `measured.py`, and tests), without pulling `spec_runner` or `rawfile` into
-//! the measurement types' own programs.
+//! `ledare.spec.measurements.framework._decode`: exposes the runner's Rust
+//! decoder of a session's files (`spec_decode::results::simulation_result`),
+//! fixture-view builder (`spec_decode::lookup::fixture_view`), and probe walk
+//! (`spec_decode::lookup::probed`) to standalone Python callers
+//! (`data_run.py`, `measured.py`, and tests), without pulling `spec_runner`
+//! into the measurement types' own programs.
+//!
+//! It is private to the framework: `simulation_result` reads the plots of
+//! the session's directory that it is given through maps of their files,
+//! which is sound only while no other writer changes them, a promise that
+//! Python can't make as Rust's `unsafe` does. So it reads each plot of a
+//! private copy (`SessionFiles::copying`) but where its caller says that
+//! the directory is one that the framework itself made and keeps as it is
+//! (`in_place`), which its one caller, decode.py, says of its `_Owned`
+//! directories alone.
 
 #[pyo3::pymodule]
 mod _decode {
@@ -17,10 +26,9 @@ mod _decode {
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
-    use session_buffa_proto::ledare::sim::SessionResult;
     use spec_decode::compile;
     use spec_decode::lookup::{Lookup, fixture_view as rust_fixture_view, probed as rust_probed};
-    use spec_decode::results::simulation_result as rust_simulation_result;
+    use spec_decode::results::{SessionFiles, simulation_result as rust_simulation_result};
 
     fn refused(why: impl Into<String>) -> PyErr {
         PyValueError::new_err(why.into())
@@ -30,27 +38,42 @@ mod _decode {
         M::decode_from_slice(bytes).map_err(|e| refused(format!("{what} doesn't decode: {e}")))
     }
 
-    /// Decodes a solver `SessionResult` for `session` using `fixture`,
+    /// Decodes the session's files in the directory `result`, where the
+    /// kernel wrote them (`kernel.execute`), for `session` using `fixture`,
     /// optional `pdk` bytes, and `probes`, returning a serialized
-    /// `protocol::SimulationResult`.
+    /// `protocol::SimulationResult`: each plot read of a private copy of
+    /// its file, but where `in_place` says that `result` is a directory that
+    /// the framework itself made and keeps as it is until this returns.
     #[pyfunction]
-    #[pyo3(signature = (session, result, fixture, pdk=None, probes=vec![]))]
+    #[pyo3(signature = (session, result, fixture, pdk=None, probes=vec![], in_place=false))]
     fn simulation_result<'py>(
         py: Python<'py>,
         session: &[u8],
-        result: &[u8],
+        result: std::path::PathBuf,
         fixture: &[u8],
         pdk: Option<&[u8]>,
         probes: Vec<String>,
+        in_place: bool,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let session = decode_msg::<PreparedSession>(session, "PreparedSession")?;
-        let result = decode_msg::<SessionResult>(result, "SessionResult")?;
         let fixture = decode_msg::<compile::Fixture>(fixture, "Fixture")?;
         let pdk = pdk
             .map(|bytes| decode_msg::<Pdk>(bytes, "Pdk"))
             .transpose()?;
         let lookup = Lookup::for_fixture(&fixture, pdk.as_ref(), &probes).map_err(refused)?;
-        let decoded = rust_simulation_result(&session, &result, &lookup).map_err(refused)?;
+        let files = if in_place {
+            // SAFETY: decode.py, this private module's only caller, says
+            // `in_place` of a directory that the framework itself made and
+            // keeps as it is until this returns (its `_Owned`); the
+            // session's files and all that is read of them are gone before
+            // this returns.
+            unsafe { SessionFiles::read(&result) }
+        } else {
+            SessionFiles::copying(&result)
+        }
+        .map_err(|why| refused(why.to_string()))?;
+        let decoded = rust_simulation_result(&session, &files, &lookup)
+            .map_err(|why| refused(why.to_string()))?;
         Ok(PyBytes::new(py, &decoded.encode_to_vec()))
     }
 

@@ -3,12 +3,13 @@
 
 //! The operating point that every simulation keeps once a request and seed
 //! (docs/simulations.md, "What every simulation keeps of its operating
-//! point"), read for the tools that show it, as `raw_plot` reads the
-//! analyses' plots: the operating point's plot, `<s>_op.raw`, the device
-//! listing, `<s>_devices.show`, and a noise analysis's totals,
-//! `<s>_<i>_noise.raw`. Where the capture's solve failed, its outputs hold
-//! the marker "no operating point", which each reader gives as
-//! [`Captured::NoOperatingPoint`].
+//! point"), read for the tools that show it: the operating point's plot,
+//! `<s>_op.raw`, the device listing, `<s>_devices.show`, and a noise
+//! analysis's totals, `<s>_<i>_noise.raw`, each plot of its Arrow file in
+//! the session's directory (`waveforms_read`), each value of a name the
+//! first vector's of that name, as `raw_plot`'s `real` gave it. Where the
+//! capture's solve failed, its outputs hold the marker "no operating point",
+//! which each reader gives as [`Captured::NoOperatingPoint`].
 //!
 //! The spec runner reads ngspice's `show` too, for the stress read-back
 //! (ledare/spec/runner/readback.rs), of fixed rows; this crate reads any
@@ -16,6 +17,8 @@
 //! that code, don't change with it.
 
 use std::collections::BTreeMap;
+
+use waveforms_read::{Values, Waveforms};
 
 /// What a capture's output holds: its values, or the marker that its solve
 /// failed.
@@ -38,32 +41,44 @@ impl std::fmt::Display for OpError {
 /// The vector of the plot of a failed solve.
 pub const NO_OPERATING_POINT: &str = "no_operating_point";
 
-/// The operating point's plot: each vector's value by its name, as ngspice
-/// writes it in lower case, `v(out)`, `v(xdut.tail)`, `i(vvdd)`.
-pub fn op_plot(raw: &[u8]) -> Result<Captured<BTreeMap<String, f64>>, OpError> {
-    let plots = raw_plot::read(raw).map_err(|e| OpError(e.0))?;
-    let [plot] = plots.as_slice() else {
-        return Err(OpError(format!(
-            "{} plots, where an operating point is one",
-            plots.len()
-        )));
+/// The first value of the first vector of `plot` named `name`, its real
+/// part of a complex plot; none where the plot has no such vector or no
+/// point.
+fn first_value(plot: &Waveforms, name: &str) -> Result<Option<f64>, OpError> {
+    let Some(index) = plot.first(name) else {
+        return Ok(None);
     };
-    if plot.points != 1 {
+    let series = match plot.vector(index).map_err(|e| OpError(e.0))? {
+        Values::Real(series) => series,
+        Values::Complex { real, .. } => real,
+    };
+    Ok(series.slices().flatten().next().copied())
+}
+
+/// The operating point's plot: each vector's value by its name, as ngspice
+/// writes it in lower case, `v(out)`, `v(xdut.tail)`, `i(vvdd)`, the first
+/// vector's of a name that the plot repeats. None where its file holds no
+/// plot, of no bytes, refused as a raw file of no plot was.
+pub fn op_plot(plot: Option<&Waveforms>) -> Result<Captured<BTreeMap<String, f64>>, OpError> {
+    let Some(plot) = plot else {
+        return Err(OpError(
+            "0 plots, where an operating point is one".to_string(),
+        ));
+    };
+    if plot.points() != 1 {
         return Err(OpError(format!(
             "{} points, where an operating point is one",
-            plot.points
+            plot.points()
         )));
     }
-    if plot.index(NO_OPERATING_POINT).is_some() {
+    if plot.first(NO_OPERATING_POINT).is_some() {
         return Ok(Captured::NoOperatingPoint);
     }
     let mut values = BTreeMap::new();
-    for variable in &plot.variables {
-        let found = plot
-            .real(&variable.name)
-            .and_then(|v| v.first().copied())
-            .ok_or_else(|| OpError(format!("{} has no value", variable.name)))?;
-        values.insert(variable.name.clone(), found);
+    for vector in plot.vectors() {
+        let found = first_value(plot, &vector.name)?
+            .ok_or_else(|| OpError(format!("{} has no value", vector.name)))?;
+        values.insert(vector.name.clone(), found);
     }
     Ok(Captured::Values(values))
 }
@@ -205,28 +220,26 @@ impl NoiseTotals {
 /// A noise analysis's totals, `<s>_<i>_noise.raw`: `v(onoise_total)`,
 /// `v(inoise_total)`, a MOSFET's `v(onoise_total.<device>)` with `.id`
 /// and `.1overf`, and a resistor's or a diode's
-/// `v(onoise_total_<device>)`.
-pub fn noise_totals(raw: &[u8]) -> Result<NoiseTotals, OpError> {
-    let plots = raw_plot::read(raw).map_err(|e| OpError(e.0))?;
-    let [plot] = plots.as_slice() else {
-        return Err(OpError(format!(
-            "{} plots, where the totals are one",
-            plots.len()
-        )));
+/// `v(onoise_total_<device>)`; of a name that the plot repeats, its first
+/// vector's. None where its file holds no plot, of no bytes, refused as a
+/// raw file of no plot was.
+pub fn noise_totals(plot: Option<&Waveforms>) -> Result<NoiseTotals, OpError> {
+    let Some(plot) = plot else {
+        return Err(OpError("0 plots, where the totals are one".to_string()));
     };
-    let value = |name: &str| plot.real(name).and_then(|v| v.first().copied());
-    let output = value("v(onoise_total)").ok_or_else(|| OpError("no v(onoise_total)".into()))?;
-    let input = value("v(inoise_total)").ok_or_else(|| OpError("no v(inoise_total)".into()))?;
+    let value = |name: &str| first_value(plot, name);
+    let output = value("v(onoise_total)")?.ok_or_else(|| OpError("no v(onoise_total)".into()))?;
+    let input = value("v(inoise_total)")?.ok_or_else(|| OpError("no v(inoise_total)".into()))?;
     let mut devices: BTreeMap<String, DeviceNoise> = BTreeMap::new();
-    for variable in &plot.variables {
-        let Some(inner) = variable
+    for vector in plot.vectors() {
+        let Some(inner) = vector
             .name
             .strip_prefix("v(")
             .and_then(|n| n.strip_suffix(')'))
         else {
             continue;
         };
-        let Some(v) = value(&variable.name) else {
+        let Some(v) = value(&vector.name)? else {
             continue;
         };
         if let Some(rest) = inner.strip_prefix("onoise_total.") {

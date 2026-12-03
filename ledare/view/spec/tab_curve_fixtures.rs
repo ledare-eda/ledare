@@ -266,35 +266,38 @@ fn build_view(
         search: false,
         max_stages: 1,
     };
-    view(Inputs {
-        block: "amp",
-        pdk_name: "test",
-        bench: Text {
-            path: "test.bench",
-            text: BENCH,
-        },
-        spec: Text {
-            path: "test.spec",
-            text: spec,
-        },
-        types: vec![probe],
-        descriptors: descriptors.clone(),
-        parameters_type: PARAMETERS,
-        requirements_type: REQUIREMENTS,
-        circuit: package,
-        parameters,
-        requirements,
-        pdk: pdk(),
-        scenes,
-        schematic,
-        extracted,
-        probe_group: "//amp:amp@test",
-        block_scene: None,
-        block_levels: None,
-        unsimulated: Vec::new(),
-        all_curves: false,
-        saved_curves: false,
-    })
+    // SAFETY: the fixture's own results' directories, which it made and nothing else writes while it reads them.
+    unsafe {
+        view(Inputs {
+            block: "amp",
+            pdk_name: "test",
+            bench: Text {
+                path: "test.bench",
+                text: BENCH,
+            },
+            spec: Text {
+                path: "test.spec",
+                text: spec,
+            },
+            types: vec![probe],
+            descriptors: descriptors.clone(),
+            parameters_type: PARAMETERS,
+            requirements_type: REQUIREMENTS,
+            circuit: package,
+            parameters,
+            requirements,
+            pdk: pdk(),
+            scenes,
+            schematic,
+            extracted,
+            probe_group: "//amp:amp@test",
+            block_scene: None,
+            block_levels: None,
+            unsimulated: Vec::new(),
+            all_curves: false,
+            saved_curves: false,
+        })
+    }
     .unwrap_or_else(|errors| panic!("build_view: {}", errors.join("\n")))
 }
 

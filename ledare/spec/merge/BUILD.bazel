@@ -102,6 +102,7 @@ py_test(
         "//ledare:runfiles",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
+        "//ledare/sim:session_testing",
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec:recorded_plans",
         "@rules_python//python/runfiles",

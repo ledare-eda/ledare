@@ -7,6 +7,7 @@
 //! stages.
 
 use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
 
 use spec_runner::{compile, protocol};
 
@@ -43,11 +44,22 @@ fn raw(plot: &str, values: &[(&str, f64)]) -> Vec<u8> {
     bytes
 }
 
-fn outputs(files: &[(&str, Vec<u8>)]) -> BTreeMap<String, Vec<u8>> {
-    files
+fn outputs(files: &[(&str, Vec<u8>)]) -> SessionFiles {
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let base: std::path::PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let directory = base.join(format!(
+        "op_tests_{}_{}",
+        std::process::id(),
+        COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let given: Vec<(&str, &[u8])> = files
         .iter()
-        .map(|(name, bytes)| (name.to_string(), bytes.clone()))
-        .collect()
+        .map(|(name, bytes)| (*name, bytes.as_slice()))
+        .collect();
+    session_testing::write_session(&directory, "d", &given);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    unsafe { SessionFiles::open(&directory, "d") }.expect("a session's files")
 }
 
 /// A listing block of MOSFETs, each `(name, id, vds, vdsat)`.
@@ -389,6 +401,57 @@ fn a_failed_solve_and_a_session_of_no_capture_are_told_apart() {
     assert_eq!(snapshot(&none, 0, "xdut", &Join::default()), None);
     // Another seed's.
     assert_eq!(snapshot(&failed, 1, "xdut", &Join::default()), None);
+}
+
+#[test]
+fn a_listing_that_says_no_operating_point_is_read_before_the_plot() {
+    // Whatever the plot's file, a corrupt one, one of no bytes or one that
+    // can't be opened, a session whose listing marks its capture's solve
+    // failed shows that mark: the plot isn't opened.
+    for (plot, closed) in [
+        (b"not a plot".to_vec(), false),
+        (Vec::new(), false),
+        (OP.to_vec(), true),
+    ] {
+        let files = outputs(&[
+            ("0_op.raw", plot),
+            ("0_devices.show", b"no operating point\n".to_vec()),
+        ]);
+        let path = files.directory().join("0_op.arrow");
+        if closed {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000))
+                .expect("closed");
+        }
+        let snap = snapshot(&files, 0, "xdut", &Join::default()).unwrap();
+        assert_eq!(snap.error, "no operating point");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("opened");
+    }
+    // Without the mark, a file of no bytes holds no plot, as a raw file of
+    // none, and a corrupt one is the reader's refusal.
+    let empty = outputs(&[("0_op.raw", Vec::new())]);
+    assert_eq!(
+        snapshot(&empty, 0, "xdut", &Join::default()).unwrap().error,
+        "0_op.raw: 0 plots, where an operating point is one"
+    );
+    let corrupt = outputs(&[("0_op.raw", b"not a plot".to_vec())]);
+    let error = snapshot(&corrupt, 0, "xdut", &Join::default())
+        .unwrap()
+        .error;
+    assert!(
+        error.starts_with("0_op.raw: 0_op.raw of d doesn't read as a plot: "),
+        "{error}"
+    );
+    // A noise analysis's totals of no bytes, likewise.
+    let files = outputs(&[
+        ("0_op.raw", OP.to_vec()),
+        ("0_devices.show", SHOW.to_vec()),
+        ("0_0_noise.raw", Vec::new()),
+    ]);
+    let join = sky130(&["M1", "M2", "M3", "M4", "M5", "M6"]);
+    assert_eq!(
+        snapshot(&files, 0, "xdut", &join).unwrap().error,
+        "the noise totals: 0 plots, where the totals are one"
+    );
 }
 
 #[test]
@@ -774,18 +837,21 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
         measure: measure.into(),
         index: condition,
     };
-    let points = read(
-        &pool,
-        &[call(1, "m"), call(2, "n"), call(0, "m")],
-        &BTreeSet::new(),
-        usize::MAX,
-        &Devices::Schematic {
-            cards: Vec::new(),
-            nets: Vec::new(),
-            modules: (String::new(), BTreeMap::new()),
-        },
-        &|_| None,
-    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let points = unsafe {
+        read(
+            &pool,
+            &[call(1, "m"), call(2, "n"), call(0, "m")],
+            &BTreeSet::new(),
+            usize::MAX,
+            &Devices::Schematic {
+                cards: Vec::new(),
+                nets: Vec::new(),
+                modules: (String::new(), BTreeMap::new()),
+            },
+            &|_| None,
+        )
+    };
     let ran = |condition: u32| {
         points
             .calls
@@ -910,7 +976,7 @@ fn inside_an_instance_its_devices_noise_shares_by_their_paths() {
         ["a", "mid", "y", "vdd", "vss"],
     )
     .with_modules("buffer", buffer_modules());
-    let totals = op_point::noise_totals(BUFFER_NOISE).unwrap();
+    let totals = op_point::noise_totals(Some(&session_testing::plot(BUFFER_NOISE))).unwrap();
     let shares = noise_shares(&totals, "xdut", &join);
     let power = |part: &str| {
         shares

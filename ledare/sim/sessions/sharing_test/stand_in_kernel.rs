@@ -3,10 +3,13 @@
 
 //! Portable stand-in for the solver kernel in `//ledare/sim/sessions/sharing_test`.
 //!
-//! In `--write-requests <requests_dir> <dealt_dir> [content ...]`, creates both
-//! directories and writes each content string to `<requests_dir>/<sha256>.binpb`.
+//! In `--write-requests <requests_dir> <dealt_dir> <plots_dir> [content ...]`,
+//! creates the directories, writes each content string to
+//! `<requests_dir>/<sha256>.binpb`, and marks one plot of each,
+//! `<plots_dir>/<sha256>/0_0.raw`, as the merge marks a session's plots.
 //!
-//! Otherwise, acts as the solver kernel: writes what a session's cache key is
+//! Otherwise, acts as the solver kernel: writes, as the session's protobuf
+//! (`--output`) and each plot's file (`--plot`), what a session's cache key is
 //! made of (its command line, environment, and inputs by path and SHA-256),
 //! the request's content, and a per-execution nonce, which only a session that
 //! is run again changes.
@@ -33,23 +36,30 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn write_requests(args: &[String]) -> Result<(), String> {
-    if args.len() < 2 {
+    if args.len() < 3 {
         return Err(
-            "usage: stand_in_kernel --write-requests <requests_dir> <dealt_dir> [content ...]"
+            "usage: stand_in_kernel --write-requests <requests_dir> <dealt_dir> <plots_dir> \
+             [content ...]"
                 .to_string(),
         );
     }
     let requests_dir = Path::new(&args[0]);
     let dealt_dir = Path::new(&args[1]);
-    fs::create_dir_all(requests_dir)
-        .map_err(|err| format!("can't create {}: {err}", requests_dir.display()))?;
-    fs::create_dir_all(dealt_dir)
-        .map_err(|err| format!("can't create {}: {err}", dealt_dir.display()))?;
-    for content in &args[2..] {
-        let name = format!("{}.binpb", sha256_hex(content.as_bytes()));
-        let path = requests_dir.join(name);
+    let plots_dir = Path::new(&args[2]);
+    for dir in [requests_dir, dealt_dir, plots_dir] {
+        fs::create_dir_all(dir).map_err(|err| format!("can't create {}: {err}", dir.display()))?;
+    }
+    for content in &args[3..] {
+        let digest = sha256_hex(content.as_bytes());
+        let path = requests_dir.join(format!("{digest}.binpb"));
         fs::write(&path, content.as_bytes())
             .map_err(|err| format!("can't write {}: {err}", path.display()))?;
+        let marked = plots_dir.join(&digest);
+        fs::create_dir_all(&marked)
+            .map_err(|err| format!("can't create {}: {err}", marked.display()))?;
+        let marker = marked.join("0_0.raw");
+        fs::write(&marker, b"")
+            .map_err(|err| format!("can't write {}: {err}", marker.display()))?;
     }
     Ok(())
 }
@@ -113,11 +123,14 @@ fn make_nonce() -> String {
 fn run_solver(args: &[String]) -> Result<(), String> {
     let mut request: Option<&str> = None;
     let mut output: Option<&str> = None;
+    let mut plots: Vec<&str> = Vec::new();
     for arg in args {
         if let Some(val) = arg.strip_prefix("--request=") {
             request = Some(val);
         } else if let Some(val) = arg.strip_prefix("--output=") {
             output = Some(val);
+        } else if let Some(val) = arg.strip_prefix("--plot=") {
+            plots.push(val);
         }
     }
     let request = request.ok_or_else(|| "missing --request=<path>".to_string())?;
@@ -157,7 +170,10 @@ fn run_solver(args: &[String]) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|err| format!("can't create {}: {err}", parent.display()))?;
     }
-    fs::write(output, body).map_err(|err| format!("can't write {output}: {err}"))
+    for path in std::iter::once(output).chain(plots) {
+        fs::write(path, &body).map_err(|err| format!("can't write {path}: {err}"))?;
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {

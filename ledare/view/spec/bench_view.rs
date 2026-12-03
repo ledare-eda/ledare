@@ -405,7 +405,7 @@ fn run() -> Result<(), String> {
         unsimulated.push(fill::parse_unsimulated(value)?);
     }
 
-    let view = fill::view(fill::Inputs {
+    let inputs = fill::Inputs {
         block: one("--block")?,
         pdk_name: one("--pdk")?,
         bench: Text {
@@ -433,8 +433,11 @@ fn run() -> Result<(), String> {
         unsimulated,
         all_curves,
         saved_curves,
-    })
-    .map_err(|errors| errors.join("\n"))?;
+    };
+    // SAFETY: the pools' results that the command line names are the view's
+    // action's inputs, the solver target's outputs, which no build modifies
+    // or truncates while the action runs.
+    let view = unsafe { fill::view(inputs) }.map_err(|errors| errors.join("\n"))?;
 
     let focus = match optional("--focus")? {
         Some(selector) => select::resolve(&view, selector)?,

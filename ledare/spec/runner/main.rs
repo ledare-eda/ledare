@@ -343,11 +343,16 @@ fn first(flags: &Flags) -> Result<First, String> {
 /// `plan` names its sessions of several.
 fn results(flags: &Flags, plan: &Preparation) -> Results {
     let paths = |flag: &str| flags.all(flag).into_iter().map(PathBuf::from).collect();
-    Results::new(
-        paths("--results"),
-        paths("--mismatch-results"),
-        &plan.combined,
-    )
+    // SAFETY: the directories that the runner's command line names are its
+    // action's inputs, the solver target's outputs, which no build modifies
+    // or truncates while the action runs.
+    unsafe {
+        Results::new(
+            paths("--results"),
+            paths("--mismatch-results"),
+            &plan.combined,
+        )
+    }
 }
 
 /// Each type's calls of `calls`, written to its path of `requested`, or an
