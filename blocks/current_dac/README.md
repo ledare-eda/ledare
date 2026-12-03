@@ -689,21 +689,50 @@ manual `current_dac_<pdk>_render` targets to inspect the layouts, and
 each PDK. Experimental netlist perturbations are diagnostic circuit copies; the
 untouched extracted netlists are the physical acceptance.
 
-The retained characterization tool reads a physical sweep's report and its
-sibling variant directories, as the in-process sweep wrote them, its report
-`report.txtpb` and each variant's `layout.gds` and `extracted.spice` beside it,
-which no sweep of Bazel targets writes: it runs on a directory that a revision
-before that step wrote, until it reads a `ledare_sweep`'s outputs. It checks the
-actual GDS fingerprint against passing LVS and the extraction's origin before
-running the nominal measurements, the bench's instances as the spec's tests call
-them at the nominal condition. Diagnostic copies get new module names and lose
-that origin; helper tests ensure that the selected interventions preserve all
-other circuit elements and cannot be reused as verified extraction.
+The retained characterization tool reads a physical sweep's record and its
+baseline variant's parameters, GDS and extracted netlist, which the record
+doesn't hold: a `ledare_sweep`'s variant's own outputs, here of a sweep of the
+design at the block's parameters, whose variant, `centroid`, is the tool's
+default baseline, in `scratch/sweeps/current_dac/BUILD.bazel` (see
+[Sweeps](../../docs/sweeps.md)):
+
+```python
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+
+[ledare_sweep(
+    name = "layout_" + pdk,
+    block = "//blocks/current_dac",
+    pdk = pdk,
+    variants = {"centroid": json.encode({})},
+) for pdk in ("gf180mcuD", "sky130A")]
+```
+
+It checks the actual GDS fingerprint against passing LVS and the extraction's
+origin before running the nominal measurements, the bench's instances as the
+spec's tests call them at the nominal condition. Diagnostic copies get new
+module names and lose that origin; helper tests ensure that the selected
+interventions preserve all other circuit elements and cannot be reused as
+verified extraction.
 
 ```sh
-timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_gf180mcuD_layout/report.txtpb --phase diagnostics --updates 4:3
-timeout 3600s bazel run //blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_sky130A_layout/report.txtpb --phase diagnostics --updates 4:3
+s=//scratch/sweeps/current_dac:layout_gf180mcuD
+v=${s}_centroid_gf180mcuD
+bazel build ${s}_all ${v}_parameters.binpb ${v}.gds ${v}_extracted.spice
+o=bazel-bin/scratch/sweeps/current_dac/layout_gf180mcuD
+timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- \
+  ${o}_all.txtpb \
+  --parameters=${o}_centroid_gf180mcuD_parameters.binpb \
+  --gds=${o}_centroid_gf180mcuD.gds \
+  --extracted=${o}_centroid_gf180mcuD_extracted.spice \
+  --phase diagnostics --updates 4:3
 ```
+
+On sky130A, the same with `layout_sky130A` and `timeout 3600s`. Without
+`--parameters`, `--gds` and `--extracted`, the tool reads a directory that an
+in-process sweep saved, of the sweep files above, which a revision before
+proposals/bazel_sweeps.md's step 3 ran: its report `report.txtpb`, with each
+variant's parameters, and each variant's `layout.gds` and `extracted.spice`
+beside it.
 
 Use a completed report for the full comparison. `--variant` selects its
 baseline, defaulting to `centroid`; `--phase static` measures its complete

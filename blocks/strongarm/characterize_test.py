@@ -1,18 +1,28 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Ablations change selected RC quantities without claiming physical provenance."""
+"""Ablations change selected RC quantities without claiming physical
+provenance, and a baseline is a sweep's variant's verified files."""
 
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 
-from blocks.strongarm.characterize import equal_coupling
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
+from blocks.strongarm.characterize import VariantFiles, equal_coupling, verified
+from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import extracted, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 from ledare.signoff import reports_pb2
+from ledare.sweep import sweep_pb2
 
 _PDK = pdk_lib.load("gf180mcuD")
 
@@ -100,6 +110,64 @@ class DiagnosticTest(unittest.TestCase):
     def test_zero_or_missing_couplings_do_not_silently_equalize(self) -> None:
         with self.assertRaisesRegex(ValueError, "positive coupling"):
             equal_coupling(_fixture(), (), ("absent",), _PDK)
+
+
+def _built(variable: str) -> Path:
+    """The block's own output that the test's `variable` names by its path
+    in the runfiles."""
+    files = runfiles.Create()
+    found = files.Rlocation(os.environ[variable]) if files is not None else None
+    if found is None:
+        raise FileNotFoundError(os.environ[variable])
+    return Path(found)
+
+
+class BaselineTest(unittest.TestCase):
+    """A baseline's parameters, GDS and extraction, of a `ledare_sweep`'s
+    variant's files or of a directory that an in-process sweep saved, held
+    to its record's passing LVS report: here the block's own on gf180mcuD,
+    which a variant at its parameters would build alike."""
+
+    def setUp(self) -> None:
+        self.files = VariantFiles(
+            _built("PARAMETERS"), _built("GDS"), _built("EXTRACTED")
+        )
+        self.variant = sweep_pb2.VariantReport(name="picture")
+        self.variant.lvs.ParseFromString(_built("LVS").read_bytes())
+
+    def test_a_ledare_sweeps_variant_is_its_files(self) -> None:
+        params, schematic, dut = verified(
+            self.variant, Path("no_such_directory"), self.files, _PDK
+        )
+        self.assertEqual(
+            params, StrongArmParameters.FromString(self.files.parameters.read_bytes())
+        )
+        self.assertEqual(dut.name, schematic.name + "_extracted")
+
+    def test_a_saved_sweeps_directory_is_its_records_parameters_and_folder(
+        self,
+    ) -> None:
+        params, schematic, _ = verified(
+            self.variant, Path("no_such_directory"), self.files, _PDK
+        )
+        self.variant.parameters = text_format.MessageToString(params)
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory, "picture")
+            folder.mkdir()
+            shutil.copyfile(self.files.gds, folder / "layout.gds")
+            shutil.copyfile(self.files.extracted, folder / "extracted.spice")
+            _, saved, dut = verified(self.variant, Path(directory), None, _PDK)
+        self.assertEqual(saved.name, schematic.name)
+        self.assertEqual(dut.name, schematic.name + "_extracted")
+
+    def test_files_that_the_record_doesnt_hold_are_refused(self) -> None:
+        other = VariantFiles(
+            self.files.parameters, self.files.extracted, self.files.extracted
+        )
+        with self.assertRaisesRegex(extracted.UnverifiedError, "GDS sha256"):
+            verified(self.variant, Path("."), other, _PDK)
+        with self.assertRaisesRegex(ValueError, "records no parameters"):
+            verified(self.variant, Path("."), None, _PDK)
 
 
 if __name__ == "__main__":
