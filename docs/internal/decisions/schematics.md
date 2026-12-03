@@ -1736,8 +1736,8 @@ the upstream files out of Ledare's source tree.
 bubble fill with nothing, so a drawing may not count on a body to hide what is
 under it.** The user's request of 2026-11-26: filled with the page's colour,
 they showed as patches of it where the drawing stands on a panel of its own
-colour, as the specs view's grey. The fill hid nothing in any drawing of the
-repository when it was removed (commit 3878b6302 counts them): the picture
+colour, as the verification view's grey. The fill hid nothing in any drawing of
+the repository when it was removed (commit 3878b6302 counts them): the picture
 checks keep flags and other parts out of a part's box and wires out of it but
 for the way to a pin, the built-in artwork's stubs end at a body's edge, a
 bubble stands past its outline's tip, and what a built-in symbol draws inside
