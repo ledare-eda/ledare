@@ -31,6 +31,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use buffa::{Message, MessageField};
 use preparation_rust_proto::ledare::spec::{CombinedSession, PreparedSession};
@@ -99,6 +100,9 @@ pub struct SessionFiles {
     /// Of a member, the prefix of its outputs' names in the session,
     /// `m<position>_`, and the outputs that its session's members share.
     member: Option<(String, Vec<String>)>,
+    /// Whether it maps each plot of a private copy of its file
+    /// ([`SessionFiles::copying`]) rather than of the file in place.
+    copying: bool,
 }
 
 impl SessionFiles {
@@ -142,7 +146,25 @@ impl SessionFiles {
             digest: result.request_digest,
             texts: result.waveforms,
             member: None,
+            copying: false,
         })
+    }
+
+    /// The session's files in `directory`, of whichever request its
+    /// protobuf says, which `read` reads, but each plot read of a private
+    /// copy of its file, which no other process can name and none of
+    /// another user's reach, as `waveforms_dump` reads a file: so that what
+    /// it maps no other writer changes, of a directory that anyone may
+    /// write. Its protobuf, which it reads whole and maps not, and each
+    /// plot's file, which it copies as it opens it, it reads in place, in
+    /// the order that `read` would, so that what it refuses, and in what
+    /// words, is what `read` would.
+    pub fn copying(directory: &Path) -> Result<SessionFiles, Unread> {
+        // SAFETY: it maps no file of `directory` (`copying`): `read` reads
+        // its protobuf whole, and each plot is read of a private copy.
+        let mut found = unsafe { SessionFiles::read(directory) }?;
+        found.copying = true;
+        Ok(found)
     }
 
     /// The files of `digest`, the request at `position` of this session of
@@ -155,6 +177,7 @@ impl SessionFiles {
             digest: digest.to_string(),
             texts: self.texts,
             member: Some((format!("m{position}_"), shared.to_vec())),
+            copying: self.copying,
         }
     }
 
@@ -282,10 +305,16 @@ impl SessionFiles {
         if metadata.len() == 0 {
             return Ok(Some(Opened::Empty));
         }
+        let file = if self.copying {
+            private_copy(file).map_err(|error| machine(error.to_string()))?
+        } else {
+            file
+        };
         // SAFETY: whoever made `self` promised that no file of its directory
         // is modified or truncated while it, or anything read of it, lives
-        // (`SessionFiles::open`, `SessionFiles::read`); what this returns is
-        // read of it.
+        // (`SessionFiles::open`, `SessionFiles::read`), what this returns
+        // being read of it; or `file` is a private copy that no other
+        // process can name (`SessionFiles::copying`).
         let found = unsafe { Waveforms::open_file(&file) }.map_err(|error| {
             // What the filesystem fails to give apart from what the reader
             // says of the file's contents: a map that the system refuses.
@@ -300,6 +329,32 @@ impl SessionFiles {
         })?;
         Ok(Some(Opened::Plot(found)))
     }
+}
+
+/// The number of the next private copy of this process's.
+static COPIES: AtomicU64 = AtomicU64::new(0);
+
+/// A private copy of `source`, open: written in a directory of this
+/// process's own of the system's temporary directory, of mode 0700, as a
+/// file of mode 0600, both removed once it is open, so that no other
+/// process can name it and none of another user's could reach it, as
+/// `waveforms_dump` reads a file.
+fn private_copy(mut source: std::fs::File) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let n = COPIES.fetch_add(1, Ordering::Relaxed);
+    let directory = std::env::temp_dir().join(format!("ledare-plot-{}-{n}", std::process::id()));
+    std::fs::DirBuilder::new().mode(0o700).create(&directory)?;
+    let path = directory.join("plot.arrow");
+    let copied = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .and_then(|mut copy| std::io::copy(&mut source, &mut copy).map(|_| copy));
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir(&directory);
+    copied
 }
 
 /// A plot output's Arrow file as [`SessionFiles::plot`] opens it: its plot,
@@ -415,25 +470,27 @@ impl Results {
     }
 }
 
-/// One analysis's plot of a solver session's files, used apart from the
-/// decoded measurement protocol by tools that render every saved vector
-/// directly (such as the spec view's saved-vectors tab in
-/// `ledare/view/spec/curves.rs`).
-#[derive(Debug)]
-pub struct AnalysisPlot {
+/// One analysis's plot output of a planned session: its command, the
+/// prefix of its plot's name, and its output's name, `<seed>_<index>.raw`,
+/// which a reader opens where it reaches the analysis
+/// ([`SessionFiles::plot`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnalysisOutput {
     pub command: String,
     pub plot_prefix: String,
-    /// Its plot, or none where its file is empty ([`Opened::Empty`]).
-    pub plot: Option<Waveforms>,
+    pub name: String,
 }
 
-/// The plot of each analysis that `session` plans, of `files`, its
-/// request's: the plot output named `<seed>_<index>.raw` for the session's
-/// seed and each analysis's index.
-pub fn analysis_plots(
+/// The plot output of each analysis that `session` plans, of `files`, its
+/// request's, in the analyses' order, each there: refused where `files`
+/// are another request's, the session's commands and plots don't pair, or
+/// an output isn't there, as the decoder refused a result before it
+/// decoded any of its plots; each plot is opened where its analysis is
+/// reached, so that the first fault found of them is the first analysis's.
+pub fn analysis_outputs(
     session: &PreparedSession,
     files: &SessionFiles,
-) -> Result<Vec<AnalysisPlot>, Unread> {
+) -> Result<Vec<AnalysisOutput>, Unread> {
     if files.digest() != session.digest {
         return Err(Unread::Data(format!(
             "the result of {}, where {}'s is expected",
@@ -454,19 +511,16 @@ pub fn analysis_plots(
         .enumerate()
     {
         let name = format!("{}_{index}.raw", session.seed);
-        let Some(opened) = files.plot(&name)? else {
+        if files.plot_path(&name)?.is_none() {
             return Err(Unread::Data(format!(
                 "{} has no output {name}",
                 session.digest
             )));
-        };
-        found.push(AnalysisPlot {
+        }
+        found.push(AnalysisOutput {
             command: command.clone(),
             plot_prefix: prefix.clone(),
-            plot: match opened {
-                Opened::Plot(plot) => Some(plot),
-                Opened::Empty => None,
-            },
+            name,
         });
     }
     Ok(found)
@@ -626,17 +680,25 @@ pub fn simulation_result(
     files: &SessionFiles,
     lookup: &Lookup,
 ) -> Result<protocol::SimulationResult, Unread> {
-    let analyses = analysis_plots(session, files)?;
     let mut found = protocol::SimulationResult::default();
-    for analysis in &analyses {
-        let Some(plot) = &analysis.plot else {
-            return Err(Unread::Data(not_one_plot(
-                &analysis.command,
-                &analysis.plot_prefix,
-            )));
+    for analysis in analysis_outputs(session, files)? {
+        let plot = match files.plot(&analysis.name)? {
+            Some(Opened::Plot(plot)) => plot,
+            Some(Opened::Empty) => {
+                return Err(Unread::Data(not_one_plot(
+                    &analysis.command,
+                    &analysis.plot_prefix,
+                )));
+            }
+            None => {
+                return Err(Unread::Data(format!(
+                    "{} has no output {}",
+                    session.digest, analysis.name
+                )));
+            }
         };
         found.analyses.push(
-            decode_analysis(&analysis.command, &analysis.plot_prefix, plot, lookup)
+            decode_analysis(&analysis.command, &analysis.plot_prefix, &plot, lookup)
                 .map_err(Unread::Data)?,
         );
     }

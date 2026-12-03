@@ -11,6 +11,7 @@ nothing that the disk refuses failing a simulation."""
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 import threading
@@ -186,6 +187,8 @@ class SessionCacheTest(unittest.TestCase):
         first, second = _request("* a\n"), _request("* b\n")
         size = sum(len(data) for data in self.simulate(first).values())
         (path,) = self.kept()
+        # The least recently used, whatever the clock's grain.
+        os.utime(path, (0, 0))
         removed: list[tuple[bool, list[str]]] = []
         remove = shutil.rmtree
 

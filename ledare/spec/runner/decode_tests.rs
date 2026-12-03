@@ -7,6 +7,8 @@
 //! `StagePlans`, and `Results`' sessions' files, each plot written as the
 //! kernel writes it (ledare/sim/session_testing.rs).
 
+use std::os::unix::fs::PermissionsExt;
+
 use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, ExternalSpice, IdealResistor, Instance, Module, Netlist,
@@ -22,7 +24,8 @@ use crate::lookup::{
 };
 use crate::protocol::{self, response::Outcome};
 use crate::results::{
-    NOISE_PLOT_PREFIX, Opened, SessionFiles, analysis_plots, decode_analysis, simulation_result,
+    NOISE_PLOT_PREFIX, Opened, SessionFiles, Unread, analysis_outputs, decode_analysis,
+    simulation_result,
 };
 
 /// Builds a binary ngspice raw plot with `variables` (`(name, kind)`) and
@@ -548,6 +551,87 @@ fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
     assert_eq!(v_out.imaginary[1].to_bits(), 0.125_f64.to_bits());
 }
 
+#[test]
+fn a_sessions_plots_are_opened_as_their_analyses_are_reached() {
+    // The first analysis's plot is of no bytes and the second's corrupt: the
+    // first's fault is the one found, in main's words, as main decoded the
+    // analyses in order; a plot that isn't there is found before either.
+    let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
+    let lookup = Lookup::for_fixture(&fixture, None, &[]).expect("lookup");
+    let session = PreparedSession {
+        digest: "ordered".to_string(),
+        seed: 0,
+        commands: vec!["op".to_string(), "op".to_string()],
+        plot_prefixes: vec!["operating point".to_string(); 2],
+        ..Default::default()
+    };
+    let directory = scratch("decode_tests_ordered").join("ordered");
+    write_session(
+        &directory,
+        "ordered",
+        &[("0_0.raw", b""), ("0_1.raw", b"not a plot")],
+    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let files = unsafe { SessionFiles::open(&directory, "ordered") }.expect("its files");
+    assert_eq!(
+        simulation_result(&session, &files, &lookup).map(|_| ()),
+        Err(Unread::Data(
+            "the result of 'op' isn't one plot of 'operating point'".to_string()
+        ))
+    );
+    let mut three = session.clone();
+    three.commands.push("op".to_string());
+    three.plot_prefixes.push("operating point".to_string());
+    assert_eq!(
+        simulation_result(&three, &files, &lookup).map(|_| ()),
+        Err(Unread::Data("ordered has no output 0_2.raw".to_string()))
+    );
+}
+
+#[test]
+fn a_directory_of_anyones_is_read_of_copies_in_the_order_read_in_place() {
+    // Read of private copies, a session refuses what it refuses in place,
+    // in its words: another request's result before any plot is copied,
+    // though its plot couldn't be; and its plots alike.
+    let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
+    let lookup = Lookup::for_fixture(&fixture, None, &[]).expect("lookup");
+    let session = PreparedSession {
+        digest: "copied".to_string(),
+        seed: 0,
+        commands: vec!["op".to_string()],
+        plot_prefixes: vec!["operating point".to_string()],
+        ..Default::default()
+    };
+    let directory = scratch("decode_tests_copied").join("copied");
+    write_session(&directory, "other", &[("0_0.raw", b"not a plot")]);
+    let plot = directory.join("0_0.arrow");
+    std::fs::set_permissions(&plot, std::fs::Permissions::from_mode(0o000)).expect("closed");
+    let files = SessionFiles::copying(&directory).expect("its files");
+    assert_eq!(
+        simulation_result(&session, &files, &lookup).map(|_| ()),
+        Err(Unread::Data(
+            "the result of other, where copied's is expected".to_string()
+        ))
+    );
+    std::fs::set_permissions(&plot, std::fs::Permissions::from_mode(0o644)).expect("opened");
+    write_session(&directory, "copied", &[("0_0.raw", b"not a plot")]);
+    let files = SessionFiles::copying(&directory).expect("its files");
+    assert_eq!(
+        simulation_result(&session, &files, &lookup).map(|_| ()),
+        Err(Unread::Data(
+            "0_0.raw of copied doesn't read as a plot: the file is 10 bytes, too short for an \
+             Arrow file: cut short?"
+                .to_string()
+        ))
+    );
+    write_session(&directory, "copied", &[("0_0.raw", &point("in", 1.5))]);
+    let files = SessionFiles::copying(&directory).expect("its files");
+    assert!(matches!(
+        files.plot("0_0.raw").expect("its plot"),
+        Some(Opened::Plot(_))
+    ));
+}
+
 /// A directory of the test's own, `name`, made empty.
 fn scratch(name: &str) -> std::path::PathBuf {
     let base: std::path::PathBuf =
@@ -570,7 +654,7 @@ fn point(name: &str, value: f64) -> Vec<u8> {
 }
 
 #[test]
-fn analysis_plots_match_seed_and_check_digest() {
+fn analysis_outputs_match_seed_and_check_digest() {
     let session = PreparedSession {
         digest: "abc".to_string(),
         seed: 3,
@@ -592,24 +676,32 @@ fn analysis_plots_match_seed_and_check_digest() {
     );
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let files = unsafe { SessionFiles::open(&directory, "abc") }.expect("the session's files");
-    let found = analysis_plots(&session, &files).expect("the analyses' plots");
+    let found = analysis_outputs(&session, &files).expect("the analyses' outputs");
+    let first_vector = |name: &str| match files.plot(name).expect("its plot") {
+        Some(Opened::Plot(plot)) => plot.vectors()[0].name.clone(),
+        other => panic!("{other:?}"),
+    };
     assert_eq!(
         found
             .iter()
             .map(|a| (
                 a.command.as_str(),
                 a.plot_prefix.as_str(),
-                a.plot.as_ref().expect("a plot").vectors()[0].name.as_str()
+                a.name.as_str(),
+                first_vector(&a.name)
             ))
             .collect::<Vec<_>>(),
-        vec![("op", "o", "v(a)"), ("op", "a", "v(b)")]
+        vec![
+            ("op", "o", "3_0.raw", "v(a)".to_string()),
+            ("op", "a", "3_1.raw", "v(b)".to_string())
+        ]
     );
     let other_request = PreparedSession {
         digest: "abd".to_string(),
         ..session.clone()
     };
     assert_eq!(
-        analysis_plots(&other_request, &files).map(|_| ()),
+        analysis_outputs(&other_request, &files).map(|_| ()),
         Err(crate::results::Unread::Data(
             "the result of abc, where abd's is expected".to_string()
         ))
@@ -1039,8 +1131,8 @@ fn results_give_a_sessions_files_and_a_members_own() {
         ))
     );
 
-    // Each analysis's plot of a planned session, as `analysis_plots` gives
-    // it, and its refusal of a seed that the session didn't save.
+    // Each analysis's output of a planned session, as `analysis_outputs`
+    // gives it, and its refusal of a seed that the session didn't save.
     let session = PreparedSession {
         digest: "t".to_string(),
         seed: 3,
@@ -1049,7 +1141,7 @@ fn results_give_a_sessions_files_and_a_members_own() {
         ..Default::default()
     };
     assert_eq!(
-        analysis_plots(&session, &own).map(|_| ()),
+        analysis_outputs(&session, &own).map(|_| ()),
         Err(Unread::Data("t has no output 3_0.raw".to_string()))
     );
     std::fs::remove_dir_all(directory).expect("removed");

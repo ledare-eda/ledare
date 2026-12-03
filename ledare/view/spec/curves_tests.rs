@@ -393,6 +393,49 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
 }
 
 #[test]
+fn a_plot_that_doesnt_read_is_its_calls_sentence_and_the_others_curves_are_kept() {
+    // A session of two analyses whose first plot is corrupt: its sentence
+    // is the call's, and the second's curve is kept, as main kept it.
+    let results = directory("curves_one_corrupt");
+    write(
+        &results,
+        "two",
+        vec![
+            ("0_0.raw", b"not a plot".to_vec()),
+            ("0_1.raw", transient(10, 1.0)),
+        ],
+    );
+    let plan = Preparation {
+        invocations: vec![invocation(
+            "t/0/m/0",
+            vec![PreparedSession {
+                digest: "two".to_string(),
+                commands: vec!["tran 1n 1u".to_string(); 2],
+                plot_prefixes: vec!["transient".to_string(); 2],
+                ..Default::default()
+            }],
+        )],
+        ..Default::default()
+    };
+    let pool = Pool {
+        plan: plan.encode_to_vec(),
+        results: vec![results],
+        compile_inputs: Vec::new(),
+    };
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX) };
+    assert_eq!(found.calls[0].analyses.len(), 1);
+    assert_eq!(found.calls[0].analyses[0].kind, "tran");
+    assert!(
+        found.calls[0]
+            .error
+            .starts_with("0_0.raw of two doesn't read as a plot: "),
+        "{}",
+        found.calls[0].error
+    );
+}
+
+#[test]
 fn a_plot_that_repeats_a_name_gives_the_axis_its_first_and_each_curve_by_its_place() {
     // `time` and `v(out)` each twice, of other values: the x axis is the
     // first `time`, and each vector after the first is a curve of its own,

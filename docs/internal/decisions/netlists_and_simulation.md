@@ -1045,28 +1045,37 @@ gives `Unread::Data`, and the Python's `_decode` raises a `ValueError`. A plot's
 file of no bytes holds no plot (`Opened::Empty`), as a raw file of no bytes held
 none, and each reader says so in its own words as it did: sign-off's an invalid
 analysis, a `ValueError`; the runner's decoder that the result isn't one plot of
-its analysis; the operating point's reader "0 plots"; the curves none. A name
-that a plan, a request or a caller gives is joined onto a session's or a pool's
-directory only where it is one entry's name (`results::component`), so that no
-name leads out of it. A plot is read through a map of its file, which is sound
-only while nothing modifies or truncates the file, so that promise is made once,
-where a session's or a pool's directories are given: `SessionFiles::open`,
-`SessionFiles::read` and `Results::new` are `unsafe`, and so is each function of
-a library that takes such directories and ends in a map, up to each program's
-`main`, which says why it holds: the action's inputs, which no build changes
-while it runs (or a test's own directories). A Python function can't be
-`unsafe`, so the bindings that take a session's or a pool's directories
-(`_decode`, `_runner`) are private to the framework, which gives them only
-directories that it made and keeps (decode.py's `_Owned`), and the function that
-the framework offers its callers, decode.py's `simulation_result`, decodes a
-path that it didn't make of a private copy of the files that it reads. Their
-oracle is the tests' own reader, ledare/sim/raw_testing.py, which unpacks each
-value from its offset and assigns a complex value's parts as the file holds
-them: `raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots;
-solver/kernel_test.py holds each Arrow file that the kernel writes to the raw
-plot that its stand-in for ngspice wrote, bit for bit, signed zeros, infinities
-and NaNs with payloads among them, of real and complex plots, and of a plot that
-repeats a name in capitals; and
+its analysis; the operating point's reader "0 plots"; the curves none. Each
+reader opens a plot where it reaches its analysis, as the readers of raw plots
+decoded the analyses in order, so that the first fault found is the one found
+before: the runner's decoder checks the result's request, its analyses and that
+each output is there, then opens and decodes each plot in turn; the curves keep
+the other analyses' curves of a session whose plot doesn't read; the operating
+point's view reads the listing's mark of a failed capture before it opens the
+plot. A name that a plan, a request or a caller gives is joined onto a session's
+or a pool's directory only where it is one entry's name (`results::component`;
+the merge tool's markers likewise), so that no name leads out of it. A plot is
+read through a map of its file, which is sound only while nothing modifies or
+truncates the file, so that promise is made once, where a session's or a pool's
+directories are given: `SessionFiles::open`, `SessionFiles::read` and
+`Results::new` are `unsafe`, and so is each function of a library that takes
+such directories and ends in a map, up to each program's `main`, which says why
+it holds: the action's inputs, which no build changes while it runs (or a test's
+own directories). `SessionFiles::copying` is safe: it reads the protobuf whole
+and each plot of a private copy of its file, made as the plot is reached, which
+no other process can name, so that it refuses what `read` refuses, in the same
+order and words. A Python function can't be `unsafe`, so the bindings that take
+a session's or a pool's directories (`_decode`, `_runner`) are private to the
+framework: `_decode` reads of copies but where decode.py says that the directory
+is one that the framework made and keeps (its `_Owned`), and the function that
+the framework offers its callers, decode.py's `simulation_result`, says so of an
+`_Owned` directory alone. Their oracle is the tests' own reader,
+ledare/sim/raw_testing.py, which unpacks each value from its offset and assigns
+a complex value's parts as the file holds them: `raw_plot_test` holds `raw_plot`
+to it bit for bit on ngspice's own plots; solver/kernel_test.py holds each Arrow
+file that the kernel writes to the raw plot that its stand-in for ngspice wrote,
+bit for bit, signed zeros, infinities and NaNs with payloads among them, of real
+and complex plots, and of a plot that repeats a name in capitals; and
 `//ledare/spec/measurements/framework:decode_test` holds the decoded
 `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
 Noise, of ngspice's own plots replayed through the kernel

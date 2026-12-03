@@ -38,8 +38,11 @@ OUTPUT = "@LEDARE_OUTPUT@"
 _KERNEL = "ledare/sim/solver/kernel"
 _NGSPICE = "third_party/ngspice/ngspice"
 
-# The kernel's exit status where ngspice ran past its deadline, and where
-# its own I/O failed, not the session (solver/main.rs).
+# The kernel's exit status where its command line is wrong, as files to
+# write that aren't the request's or a session's directory that isn't absent
+# or empty, the caller's mistake; where ngspice ran past its deadline; and
+# where its own I/O failed, not the session (solver/main.rs).
+_USAGE = 2
 _TIMEOUT = 3
 _IO = 4
 
@@ -131,9 +134,11 @@ def execute(
     """Simulates `request` with the models in `model_root` into
     `directory`, its caller's, which it keeps until it has read what it
     needs of the session's files (`files`), and which nothing else writes:
-    the kernel writes the session in a directory beside it and renames that
-    one to `directory`, replacing it, so that `directory` holds one run's
-    whole session, or is left as it was where the session fails. It runs
+    a fresh one of each execution, absent or an empty directory, which the
+    kernel replaces with the session's directory, which it writes beside it
+    and renames, so that `directory` holds one run's whole session, or is
+    left as it was where the session fails; any other is refused, a
+    ValueError, before ngspice runs. It runs
     `ngspice` in `environment` and a directory of the session's own, its
     HOME, which it removes as it returns, and, given a `timeout` in seconds,
     kills it past that and raises SimulationTimeout; it raises
@@ -169,6 +174,8 @@ def execute(
             raise SimulationTimeout(message)
         if completed.returncode == _IO:
             raise OSError(message)
+        if completed.returncode == _USAGE:
+            raise ValueError(message)
         raise SimulationError(
             message or f"the kernel failed with status {completed.returncode}"
         )

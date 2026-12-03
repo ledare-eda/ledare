@@ -31,7 +31,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -136,55 +136,6 @@ pub fn digest(request: &SessionRequest) -> String {
     hex(&Sha256::digest(request.encode_to_vec()))
 }
 
-/// `data` without the ASCII whitespace at its ends, as Python's
-/// `bytes.strip()` strips it.
-fn strip(data: &[u8]) -> &[u8] {
-    let space = |byte: &u8| b" \t\n\r\x0b\x0c".contains(byte);
-    let start = data
-        .iter()
-        .position(|byte| !space(byte))
-        .unwrap_or(data.len());
-    let end = data
-        .iter()
-        .rposition(|byte| !space(byte))
-        .map_or(start, |at| at + 1);
-    &data[start..end]
-}
-
-/// The integer that Python's `int(text)` reads from stripped `text`: an
-/// optional sign, then decimal digits that single underscores may separate;
-/// None where `int` raises. One beyond i128 saturates, as only its sign and
-/// that it matches no payload's length matter.
-fn python_int(text: &[u8]) -> Option<i128> {
-    let (negative, digits) = match text.first() {
-        Some(b'-') => (true, &text[1..]),
-        Some(b'+') => (false, &text[1..]),
-        _ => (false, text),
-    };
-    if digits.is_empty() || digits[0] == b'_' || digits[digits.len() - 1] == b'_' {
-        return None;
-    }
-    let mut value: i128 = 0;
-    let mut underscore = false;
-    for &byte in digits {
-        if byte == b'_' {
-            if underscore {
-                return None;
-            }
-            underscore = true;
-            continue;
-        }
-        underscore = false;
-        if !byte.is_ascii_digit() {
-            return None;
-        }
-        value = value
-            .saturating_mul(10)
-            .saturating_add(i128::from(byte - b'0'));
-    }
-    Some(if negative { -value } else { value })
-}
-
 /// Whether Python's `str.isprintable` holds for non-ASCII `c`, for the
 /// characters that a plot's prefix could hold: not the C1 controls nor the
 /// separators and format characters that it escapes. (A plot's name is
@@ -257,15 +208,16 @@ fn space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\x0b' | b'\x0c')
 }
 
-/// What the kernel keeps of a binary raw plot's header, read a line at a
-/// time ([`read_header`]): the last value of each field that it uses, the
-/// plot's name, its flags and its counts, as a later line's field replaced
-/// an earlier one's in the Python's dict of them; and each variable's name
-/// and kind, of the lines that begin with a tab or a space. Of any other
-/// line, the title, the date, the command, a blank line or anything else,
-/// it keeps nothing, however long the line. So what it holds is in
-/// proportion to the variables that the header lists, as many as the plot's
-/// file can hold, which the plot needs anyway.
+/// What the kernel retains of a binary raw plot's header, read a byte at a
+/// time ([`read_header`]): of each field that it uses, the last line's, as
+/// a later line's field replaced an earlier one's in the Python's dict of
+/// them, what it uses of it, the plot's name, whether its flags say
+/// complex, and its two counts as numbers; and each variable's name and
+/// kind, of the lines that begin with a tab or a space, as many as the
+/// header declares and the file's length can hold. Of a variable's line it
+/// keeps its name and its kind alone, and of any other line, the title,
+/// the date, the command, a blank line or anything else, nothing, however
+/// long the line.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Header {
     /// The last `Plotname`'s value, stripped.
@@ -301,8 +253,8 @@ enum Key {
     /// In it: the bytes so far, and the whitespace since its last other
     /// byte, none, one space, or other (more, or not a space).
     Name([u8; KEY_MOST], usize, Gap),
-    /// Past the first colon, of a field that the kernel uses: which.
-    Used(usize),
+    /// Past the first colon, of a field that the kernel uses.
+    Used,
     /// Of no field that the kernel uses.
     Unused,
 }
@@ -315,48 +267,268 @@ enum Gap {
     Other,
 }
 
-/// A line of a header as it is read: what it keeps of it.
+/// A count's value as Python's `int` reads the stripped bytes: an optional
+/// sign, then decimal digits that single underscores may separate, read a
+/// byte at a time; one beyond i128 saturates, as `python_int` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Count {
+    /// Before its first byte, past leading whitespace.
+    Lead,
+    /// Past its sign, before its first digit.
+    Signed(bool),
+    /// In its digits: its sign, its magnitude, and whether its last byte
+    /// was an underscore.
+    Digits(bool, i128, bool),
+    /// Past its digits, in the whitespace after them: its value.
+    Trailing(i128),
+    /// Not a count.
+    Invalid,
+}
+
+impl Count {
+    fn take(self, byte: u8) -> Count {
+        match self {
+            Count::Lead if space(byte) => Count::Lead,
+            Count::Lead | Count::Signed(_) if byte.is_ascii_digit() => {
+                let negative = self == Count::Signed(true);
+                Count::Digits(negative, i128::from(byte - b'0'), false)
+            }
+            Count::Lead if byte == b'+' || byte == b'-' => Count::Signed(byte == b'-'),
+            Count::Digits(negative, value, _) if byte.is_ascii_digit() => Count::Digits(
+                negative,
+                value
+                    .saturating_mul(10)
+                    .saturating_add(i128::from(byte - b'0')),
+                false,
+            ),
+            Count::Digits(negative, value, false) if byte == b'_' => {
+                Count::Digits(negative, value, true)
+            }
+            Count::Digits(negative, value, false) if space(byte) => {
+                Count::Trailing(if negative { -value } else { value })
+            }
+            Count::Trailing(value) if space(byte) => Count::Trailing(value),
+            _ => Count::Invalid,
+        }
+    }
+
+    fn value(self) -> Option<i128> {
+        match self {
+            Count::Digits(negative, value, false) => Some(if negative { -value } else { value }),
+            Count::Trailing(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
+/// What the kernel reads of a field that it uses, past its colon.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Value {
+    /// The plot's name, stripped: its bytes, and the whitespace since its
+    /// last other byte, by runs of a byte, which is its own only where
+    /// another byte follows.
+    Name(Vec<u8>, Vec<(u8, u64)>),
+    /// Whether the flags hold `complex`, of their last bytes.
+    Flags([u8; 7], bool),
+    /// A count, `No. Variables` (true) or `No. Points`.
+    Count(bool, Count),
+}
+
+impl Value {
+    /// What it reads of the value of `key`, one of [`KEYS`].
+    fn of(key: &[u8]) -> Value {
+        match key {
+            NAME => Value::Name(Vec::new(), Vec::new()),
+            FLAGS => Value::Flags([0; 7], false),
+            _ => Value::Count(key == VARIABLES, Count::Lead),
+        }
+    }
+
+    fn take(&mut self, byte: u8) {
+        match self {
+            Value::Name(bytes, gap) if space(byte) => {
+                if !bytes.is_empty() {
+                    match gap.last_mut() {
+                        Some((last, run)) if *last == byte => *run += 1,
+                        _ => gap.push((byte, 1)),
+                    }
+                }
+            }
+            Value::Name(bytes, gap) => {
+                for (space, run) in gap.drain(..) {
+                    bytes.extend(std::iter::repeat_n(space, run as usize));
+                }
+                bytes.push(byte);
+            }
+            Value::Flags(tail, found) => {
+                tail.copy_within(1.., 0);
+                tail[6] = byte;
+                *found |= tail == b"complex";
+            }
+            Value::Count(_, count) => *count = count.take(byte),
+        }
+    }
+}
+
+/// The words of a line that lists a variable, as `String::from_utf8_lossy`
+/// and `str::split_whitespace` split it, read a byte at a time, which keeps
+/// of them the second, the variable's name, and the third, its kind, as
+/// their bytes, and counts the others to the second.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Words {
+    /// The bytes of a character not yet complete, and the range of its
+    /// next byte.
+    pending: Vec<u8>,
+    next: (u8, u8),
+    /// The bytes that it still needs.
+    needs: usize,
+    /// Whether it is in a word, and the words that it began, to four.
+    within: bool,
+    begun: u8,
+    name: Vec<u8>,
+    kind: Vec<u8>,
+}
+
+impl Words {
+    fn take(&mut self, byte: u8) {
+        if self.needs > 0 {
+            if (self.next.0..=self.next.1).contains(&byte) {
+                self.pending.push(byte);
+                self.next = (0x80, 0xbf);
+                self.needs -= 1;
+                if self.needs == 0 {
+                    let pending = std::mem::take(&mut self.pending);
+                    let space = std::str::from_utf8(&pending)
+                        .ok()
+                        .and_then(|text| text.chars().next())
+                        .is_some_and(char::is_whitespace);
+                    self.character(&pending, space);
+                }
+                return;
+            }
+            // A sequence cut short is one replacement character, then the
+            // byte is read anew.
+            self.finish();
+        }
+        let (needs, next) = match byte {
+            0x00..=0x7f => {
+                self.character(&[byte], char::from(byte).is_whitespace());
+                return;
+            }
+            0xc2..=0xdf => (1, (0x80, 0xbf)),
+            0xe0 => (2, (0xa0, 0xbf)),
+            0xed => (2, (0x80, 0x9f)),
+            0xe1..=0xef => (2, (0x80, 0xbf)),
+            0xf0 => (3, (0x90, 0xbf)),
+            0xf4 => (3, (0x80, 0x8f)),
+            0xf1..=0xf3 => (3, (0x80, 0xbf)),
+            _ => {
+                self.character(&[byte], false);
+                return;
+            }
+        };
+        self.pending.push(byte);
+        self.needs = needs;
+        self.next = next;
+    }
+
+    /// Ends a character cut short, a replacement character, not a space.
+    fn finish(&mut self) {
+        if !self.pending.is_empty() {
+            let pending = std::mem::take(&mut self.pending);
+            self.needs = 0;
+            self.character(&pending, false);
+        }
+    }
+
+    /// Takes a character of `bytes`, a space or not.
+    fn character(&mut self, bytes: &[u8], space: bool) {
+        if space {
+            self.within = false;
+            return;
+        }
+        if !self.within {
+            self.within = true;
+            self.begun = (self.begun + 1).min(4);
+        }
+        match self.begun {
+            2 => self.name.extend_from_slice(bytes),
+            3 => self.kind.extend_from_slice(bytes),
+            _ => {}
+        }
+    }
+}
+
+/// A line of a header as it is read: what it keeps of it. Its last seven
+/// bytes are held back until it is known whether they are `Binary:`, which
+/// ends the header and is none of its lines', so that none of what it reads
+/// of a line takes them.
 struct Line {
-    /// Its bytes so far.
+    /// The bytes that it read.
     length: u64,
+    /// Its last bytes, to seven, not yet read.
+    held: Vec<u8>,
+    /// Its first bytes, to seven, for `Values:`.
+    start: Vec<u8>,
     /// Whether it lists a variable, its first byte a tab or a space.
     variable: bool,
-    /// The whole line, where it lists a variable whose vector is kept.
-    kept: Option<Vec<u8>>,
+    /// Its words, where it lists a variable whose vector is kept.
+    words: Option<Words>,
     /// Where it is in the key of a field.
     key: Key,
-    /// The value of the field that the kernel uses, past its colon.
-    value: Vec<u8>,
-    /// Its last bytes, up to seven, for `Values:` and `Binary:`.
-    tail: [u8; 7],
+    /// What it reads of the value of the field that the kernel uses.
+    value: Option<Value>,
 }
 
 impl Line {
     fn new() -> Line {
         Line {
             length: 0,
+            held: Vec::with_capacity(7),
+            start: Vec::with_capacity(7),
             variable: false,
-            kept: None,
+            words: None,
             key: Key::Lead,
-            value: Vec::new(),
-            tail: [0; 7],
+            value: None,
         }
     }
 
-    /// Takes `byte`, not a line's end; `keep` says whether, where it is the
-    /// line's first and the line lists a variable, its vector is kept.
-    fn take(&mut self, byte: u8, keep: bool) {
+    /// Takes `byte`, not a line's end, holding the line's last seven back;
+    /// `keep` says whether, where the line lists a variable, its vector is
+    /// kept.
+    fn push(&mut self, byte: u8, keep: bool) {
+        if self.held.len() == 7 {
+            let first = self.held.remove(0);
+            self.read(first, keep);
+        }
+        self.held.push(byte);
+    }
+
+    /// Reads the bytes that it held back: the line has ended.
+    fn flush(&mut self, keep: bool) {
+        for byte in std::mem::take(&mut self.held) {
+            self.read(byte, keep);
+        }
+    }
+
+    /// Whether the bytes that it holds back are `Binary:`.
+    fn holds_binary(&self) -> bool {
+        self.held == b"Binary:"
+    }
+
+    fn read(&mut self, byte: u8, keep: bool) {
         if self.length == 0 {
             self.variable = byte == b'\t' || byte == b' ';
             if self.variable && keep {
-                self.kept = Some(Vec::new());
+                self.words = Some(Words::default());
             }
         }
         self.length += 1;
-        self.tail.copy_within(1.., 0);
-        self.tail[6] = byte;
-        if let Some(kept) = &mut self.kept {
-            kept.push(byte);
+        if self.start.len() < 7 {
+            self.start.push(byte);
+        }
+        if let Some(words) = &mut self.words {
+            words.take(byte);
         }
         self.key = match self.key {
             Key::Lead if space(byte) => Key::Lead,
@@ -366,10 +538,15 @@ impl Line {
                 bytes[0] = byte;
                 Key::Name(bytes, 1, Gap::None)
             }
-            Key::Name(bytes, length, _) if byte == b':' => KEYS
-                .iter()
-                .position(|key| *key == &bytes[..length])
-                .map_or(Key::Unused, Key::Used),
+            Key::Name(bytes, length, _) if byte == b':' => {
+                match KEYS.iter().find(|key| **key == &bytes[..length]) {
+                    Some(key) => {
+                        self.value = Some(Value::of(key));
+                        Key::Used
+                    }
+                    None => Key::Unused,
+                }
+            }
             Key::Name(bytes, length, gap) if space(byte) => {
                 let gap = match gap {
                     Gap::None if byte == b' ' => Gap::Space,
@@ -395,30 +572,19 @@ impl Line {
                     }
                 }
             }
-            Key::Used(key) => {
-                self.value.push(byte);
-                Key::Used(key)
+            Key::Used => {
+                if let Some(value) = &mut self.value {
+                    value.take(byte);
+                }
+                Key::Used
             }
             Key::Unused => Key::Unused,
         };
     }
 
-    /// Whether its last seven bytes are `word`'s.
-    fn ends_with(&self, word: &[u8]) -> bool {
-        self.length >= 7 && self.tail == word
-    }
-
-    /// Drops its last seven bytes, `Binary:`, which end the header and are
-    /// none of its lines'. None of them is a colon of a key that the kernel
-    /// uses, as no key ends with `Binary`.
-    fn drop_binary(&mut self) {
-        self.length -= 7;
-        if let Some(kept) = &mut self.kept {
-            kept.truncate(kept.len().saturating_sub(7));
-        }
-        if let Key::Used(_) = self.key {
-            self.value.truncate(self.value.len().saturating_sub(7));
-        }
+    /// Whether it is `Values:`, the line before a text plot's values.
+    fn is_values(&self) -> bool {
+        self.length == VALUES.len() as u64 && self.start == VALUES
     }
 }
 
@@ -437,29 +603,27 @@ impl Header {
     fn end(&mut self, line: &mut Line) {
         if line.variable {
             self.listed += 1;
-            match line.kept.take() {
-                Some(kept) => {
-                    let text = String::from_utf8_lossy(&kept);
-                    let words: Vec<&str> = text.split_whitespace().collect();
-                    match words.as_slice() {
-                        [_, name, rest @ ..] => self.vectors.push(Vector {
-                            name: name.to_ascii_lowercase(),
-                            kind: rest.first().copied().unwrap_or("").to_string(),
-                        }),
-                        _ => self.unnamed = true,
+            match line.words.take() {
+                Some(mut words) => {
+                    words.finish();
+                    if words.begun < 2 {
+                        self.unnamed = true;
+                    } else {
+                        self.vectors.push(Vector {
+                            name: String::from_utf8_lossy(&words.name).to_ascii_lowercase(),
+                            kind: String::from_utf8_lossy(&words.kind).into_owned(),
+                        });
                     }
                 }
                 None => self.kept_all = false,
             }
         }
-        if let Key::Used(key) = line.key {
-            let value = strip(&line.value);
-            match KEYS[key] {
-                NAME => self.name = Some(value.to_vec()),
-                FLAGS => self.complex = value.windows(7).any(|window| window == b"complex"),
-                VARIABLES => self.variables = python_int(value),
-                _ => self.points = python_int(value),
-            }
+        match line.value.take() {
+            Some(Value::Name(bytes, _)) => self.name = Some(bytes),
+            Some(Value::Flags(_, found)) => self.complex = found,
+            Some(Value::Count(true, count)) => self.variables = count.value(),
+            Some(Value::Count(false, count)) => self.points = count.value(),
+            None => {}
         }
         *line = Line::new();
     }
@@ -521,10 +685,10 @@ impl Header {
 /// `input` a byte at a time, of at most `length` bytes, the file's, which it
 /// leaves at the plot's first value; read as Python's `bytes.splitlines`
 /// splits it into lines, at `\n`, `\r\n` and `\r`, with no line after a
-/// last separator, and keeping only what it uses of each ([`Header`]).
+/// last separator, and retaining only what it uses of each ([`Header`]).
 /// None where the file has no `Binary:\n`, as ngspice's text plots haven't,
 /// which it knows of a plot written as text at its `Values:` line and of
-/// any other file at its end, having kept nothing of what it read past.
+/// any other file at its end, having retained nothing of what it read past.
 fn read_header(input: &mut impl BufRead, length: u64) -> io::Result<Option<Header>> {
     let mut header = Header {
         kept_all: true,
@@ -543,12 +707,14 @@ fn read_header(input: &mut impl BufRead, length: u64) -> io::Result<Option<Heade
         }
         for (at, &byte) in available.iter().enumerate() {
             let was_returned = std::mem::replace(&mut returned, false);
+            let keep = header.kept_all && header.listed < header.room(length);
             match byte {
                 b'\n' if was_returned => {}
                 // `Binary:\n` ends at a newline, so its first occurrence
-                // ends the line in which it is first read.
-                b'\n' if line.ends_with(b"Binary:") => {
-                    line.drop_binary();
+                // ends the line in which it is first read; the line is what
+                // came before it.
+                b'\n' if line.holds_binary() => {
+                    line.held.clear();
                     if line.length > 0 {
                         header.end(&mut line);
                     }
@@ -557,16 +723,14 @@ fn read_header(input: &mut impl BufRead, length: u64) -> io::Result<Option<Heade
                     return Ok(Some(header));
                 }
                 b'\n' | b'\r' => {
-                    if line.length == VALUES.len() as u64 && line.ends_with(VALUES) {
+                    line.flush(keep);
+                    if line.is_values() {
                         return Ok(None);
                     }
                     header.end(&mut line);
                     returned = byte == b'\r';
                 }
-                _ => {
-                    let keep = header.kept_all && header.listed < header.room(length);
-                    line.take(byte, keep);
-                }
+                _ => line.push(byte, keep),
             }
         }
         let taken = available.len();
@@ -620,19 +784,19 @@ enum PlotError {
 /// beside the session's, under a short name of this process's that holds
 /// no output's name, `.<pid>-<n>.writing`, which holds each of the
 /// session's files under its final name, and which it renames to the
-/// session's directory once every one is written ([`Session::publish`]).
-/// Where the session fails before then, dropping it removes that directory
-/// and nothing else.
+/// session's directory once every one is written ([`Session::publish`]), by
+/// the one rename that is atomic: onto a directory that is absent or empty
+/// ([`Session::destination`]), which it never replaces otherwise. Where the
+/// session fails before then, dropping it removes that directory and
+/// nothing else.
 ///
-/// What a reader may assume: a session's directory under its final name
-/// holds exactly one run's whole outputs, its plots' Arrow files and its
-/// protobuf. A run that fails or is stopped leaves it absent or as it was,
-/// never mixed; a reader that finds none has no result. A solver action,
-/// whose paths are mapped, runs in a sandbox, whose directories Bazel
-/// discards; a run stopped before its rename outside one leaves its
-/// directory under its own name, which no solver's template declares and
-/// which the removal of stale results (ledare/spec/stale_results) removes
-/// as an entry of no current request.
+/// What a reader may assume: a session's directory is absent, empty, or
+/// one run's whole outputs, its plots' Arrow files and its protobuf. A run
+/// stopped before its rename leaves the directory that it wrote beside the
+/// session's, which no solver's template declares: a solver action, whose
+/// paths are mapped, runs in a sandbox, which Bazel discards; outside one,
+/// the removal of stale results (ledare/spec/stale_results) removes it as
+/// an entry of no current request.
 struct Session {
     /// The session's directory.
     target: PathBuf,
@@ -647,18 +811,40 @@ struct Session {
 static NAMED: AtomicU64 = AtomicU64::new(0);
 
 impl Session {
-    /// A directory beside `target`, the session's, of this process's own,
-    /// named `.<pid>-<n>.<what>`.
-    fn beside(target: &Path, what: &str) -> PathBuf {
-        let n = NAMED.fetch_add(1, Ordering::Relaxed);
-        target.with_file_name(format!(".{}-{n}.{what}", std::process::id()))
+    /// Whether `target` can be the session's directory: absent, or an empty
+    /// directory, as Bazel makes the parent of an action's outputs; anything
+    /// else, a directory with entries or a file, is the caller's mistake,
+    /// refused before ngspice runs, and left as it is.
+    fn destination(target: &Path) -> Result<(), Error> {
+        let refused = |what: &str| {
+            Err(Error::Usage(format!(
+                "{} {what}, where the kernel writes a session's directory, which is absent or \
+                 empty",
+                target.display()
+            )))
+        };
+        match fs::symlink_metadata(target) {
+            Err(cause) if cause.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(cause) => Err(Error::Io(format!("{}: {cause}", target.display()))),
+            Ok(found) if found.is_dir() => {
+                let mut entries = fs::read_dir(target)
+                    .map_err(|cause| Error::Io(format!("{}: {cause}", target.display())))?;
+                match entries.next() {
+                    None => Ok(()),
+                    Some(_) => refused("holds files"),
+                }
+            }
+            Ok(_) => refused("isn't a directory"),
+        }
     }
 
-    /// The session whose directory is `target`, written beside it.
+    /// The session whose directory is `target`, written beside it, in a
+    /// directory of its own mode.
     fn create(target: &Path) -> Result<Session, Error> {
-        let written = Session::beside(target, "writing");
+        let n = NAMED.fetch_add(1, Ordering::Relaxed);
+        let written = target.with_file_name(format!(".{}-{n}.writing", std::process::id()));
         fs::DirBuilder::new()
-            .mode(0o700)
+            .mode(0o755)
             .create(&written)
             .map_err(|cause| Error::Io(format!("can't write {}: {cause}", target.display())))?;
         Ok(Session {
@@ -673,40 +859,14 @@ impl Session {
         self.written.join(name)
     }
 
-    /// Renames the directory that it wrote to the session's: over an empty
-    /// one, as Bazel makes the parent of an action's outputs, at once; over
-    /// one of an earlier run's files, as an in-process caller's retry finds
-    /// it, by setting that one aside under another name of its own, renaming
-    /// its own in, and then removing the one set aside, or, where its own
-    /// doesn't get in, renaming that one back. Its own takes the mode of the
-    /// one that it replaces, or a directory's usual one.
+    /// Renames the directory that it wrote to the session's, which is
+    /// absent or an empty directory, which the rename replaces at once.
+    /// Where it isn't by now, what holds it is left as it is.
     fn publish(mut self) -> Result<(), Error> {
-        let io =
-            |cause: io::Error| Error::Io(format!("can't write {}: {cause}", self.target.display()));
-        let mode = fs::metadata(&self.target).map_or(0o755, |found| found.permissions().mode());
-        fs::set_permissions(&self.written, fs::Permissions::from_mode(mode)).map_err(io)?;
-        match fs::rename(&self.written, &self.target) {
-            Ok(()) => {
-                self.published = true;
-                return Ok(());
-            }
-            Err(cause)
-                if matches!(
-                    cause.kind(),
-                    io::ErrorKind::DirectoryNotEmpty | io::ErrorKind::AlreadyExists
-                ) => {}
-            Err(cause) => return Err(io(cause)),
-        }
-        let aside = Session::beside(&self.target, "replaced");
-        fs::rename(&self.target, &aside).map_err(io)?;
-        if let Err(cause) = fs::rename(&self.written, &self.target) {
-            let _ = fs::rename(&aside, &self.target);
-            return Err(io(cause));
-        }
+        fs::rename(&self.written, &self.target).map_err(|cause| {
+            Error::Io(format!("can't write {}: {cause}", self.target.display()))
+        })?;
         self.published = true;
-        // What it can't remove of the one set aside is an entry of no
-        // current request, which the removal of stale results removes.
-        let _ = fs::remove_dir_all(&aside);
         Ok(())
     }
 }
@@ -1111,6 +1271,7 @@ pub fn execute(
         ));
     }
     let targets = files.of(&plots)?;
+    Session::destination(files.directory())?;
     let failure = |what: &str, cause: io::Error| Error::Io(format!("{what}: {cause}"));
     let scratch = Scratch::create("ledare-sim-")
         .map_err(|cause| failure("can't create a directory", cause))?;

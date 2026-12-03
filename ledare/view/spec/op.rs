@@ -216,20 +216,36 @@ pub fn snapshot(
     dut: &str,
     join: &Join,
 ) -> Option<proto::Snapshot> {
-    // The plot read, or why it wasn't, before the listing's mark is looked
-    // at, which says that the capture's solve failed whatever the plot is.
-    let point = match files.plot(&format!("{seed}_op.raw")) {
+    let name = format!("{seed}_op.raw");
+    let mut found = proto::Snapshot::default();
+    // None where the session kept no operating point, as a session of
+    // before the capture.
+    match files.plot_path(&name) {
+        Ok(None) => return None,
+        Ok(Some(_)) => {}
+        Err(why) => {
+            found.error = format!("{name}: {why}");
+            return Some(found);
+        }
+    }
+    // The listing's mark that the capture's solve failed, which holds
+    // whatever the plot is, before the plot is opened at all.
+    let listing = files
+        .text(&format!("{seed}_devices.show"))
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .unwrap_or_default();
+    let devices = op_point::devices(&listing);
+    if let Ok(Captured::NoOperatingPoint) = devices {
+        found.error = op_point::NO_OPERATING_POINT.replace('_', " ");
+        return Some(found);
+    }
+    let point = match files.plot(&name) {
         Ok(None) => return None,
         Ok(Some(Opened::Plot(plot))) => op_point::op_plot(Some(&plot)),
         Ok(Some(Opened::Empty)) => op_point::op_plot(None),
         Err(why) => Err(op_point::OpError(why.to_string())),
     };
-    let mut found = proto::Snapshot::default();
-    let listing = files
-        .text(&format!("{seed}_devices.show"))
-        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        .unwrap_or_default();
-    let (point, devices) = match (point, op_point::devices(&listing)) {
+    let (point, devices) = match (point, devices) {
         (Ok(Captured::Values(point)), Ok(Captured::Values(devices))) => (point, devices),
         (Ok(Captured::NoOperatingPoint), _) | (_, Ok(Captured::NoOperatingPoint)) => {
             found.error = op_point::NO_OPERATING_POINT.replace('_', " ");

@@ -11,10 +11,11 @@
 //! It is private to the framework: `simulation_result` reads the plots of
 //! the session's directory that it is given through maps of their files,
 //! which is sound only while no other writer changes them, a promise that
-//! Python can't make as Rust's `unsafe` does. Its one caller, decode.py,
-//! gives it a directory that the framework itself made and owns, or its
-//! own private copy of the files that it reads of any other path
-//! (decode.py's account).
+//! Python can't make as Rust's `unsafe` does. So it reads each plot of a
+//! private copy (`SessionFiles::copying`) but where its caller says that
+//! the directory is one that the framework itself made and keeps as it is
+//! (`in_place`), which its one caller, decode.py, says of its `_Owned`
+//! directories alone.
 
 #[pyo3::pymodule]
 mod _decode {
@@ -38,12 +39,13 @@ mod _decode {
     }
 
     /// Decodes the session's files in the directory `result`, where the
-    /// kernel wrote them (`kernel.execute`) and which its caller keeps as
-    /// it is until this returns, for `session` using `fixture`, optional
-    /// `pdk` bytes, and `probes`, returning a serialized
-    /// `protocol::SimulationResult`.
+    /// kernel wrote them (`kernel.execute`), for `session` using `fixture`,
+    /// optional `pdk` bytes, and `probes`, returning a serialized
+    /// `protocol::SimulationResult`: each plot read of a private copy of
+    /// its file, but where `in_place` says that `result` is a directory that
+    /// the framework itself made and keeps as it is until this returns.
     #[pyfunction]
-    #[pyo3(signature = (session, result, fixture, pdk=None, probes=vec![]))]
+    #[pyo3(signature = (session, result, fixture, pdk=None, probes=vec![], in_place=false))]
     fn simulation_result<'py>(
         py: Python<'py>,
         session: &[u8],
@@ -51,6 +53,7 @@ mod _decode {
         fixture: &[u8],
         pdk: Option<&[u8]>,
         probes: Vec<String>,
+        in_place: bool,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let session = decode_msg::<PreparedSession>(session, "PreparedSession")?;
         let fixture = decode_msg::<compile::Fixture>(fixture, "Fixture")?;
@@ -58,13 +61,17 @@ mod _decode {
             .map(|bytes| decode_msg::<Pdk>(bytes, "Pdk"))
             .transpose()?;
         let lookup = Lookup::for_fixture(&fixture, pdk.as_ref(), &probes).map_err(refused)?;
-        // SAFETY: decode.py, this private module's only caller, gives a
-        // directory that the framework itself created and keeps as it is
-        // until this returns (decode.py's `Owned`), or its own private copy
-        // of any other (`simulation_result`); the session's files and all
-        // that is read of them are gone before this returns.
-        let files =
-            unsafe { SessionFiles::read(&result) }.map_err(|why| refused(why.to_string()))?;
+        let files = if in_place {
+            // SAFETY: decode.py, this private module's only caller, says
+            // `in_place` of a directory that the framework itself made and
+            // keeps as it is until this returns (its `_Owned`); the
+            // session's files and all that is read of them are gone before
+            // this returns.
+            unsafe { SessionFiles::read(&result) }
+        } else {
+            SessionFiles::copying(&result)
+        }
+        .map_err(|why| refused(why.to_string()))?;
         let decoded = rust_simulation_result(&session, &files, &lookup)
             .map_err(|why| refused(why.to_string()))?;
         Ok(PyBytes::new(py, &decoded.encode_to_vec()))

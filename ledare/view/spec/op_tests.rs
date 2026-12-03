@@ -7,6 +7,7 @@
 //! stages.
 
 use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
 
 use spec_runner::{compile, protocol};
 
@@ -404,15 +405,26 @@ fn a_failed_solve_and_a_session_of_no_capture_are_told_apart() {
 
 #[test]
 fn a_listing_that_says_no_operating_point_is_read_before_the_plot() {
-    // Whatever the plot's file, a corrupt one or one of no bytes, a session
-    // whose listing marks its capture's solve failed shows that mark.
-    for plot in [b"not a plot".to_vec(), Vec::new()] {
+    // Whatever the plot's file, a corrupt one, one of no bytes or one that
+    // can't be opened, a session whose listing marks its capture's solve
+    // failed shows that mark: the plot isn't opened.
+    for (plot, closed) in [
+        (b"not a plot".to_vec(), false),
+        (Vec::new(), false),
+        (OP.to_vec(), true),
+    ] {
         let files = outputs(&[
             ("0_op.raw", plot),
             ("0_devices.show", b"no operating point\n".to_vec()),
         ]);
+        let path = files.directory().join("0_op.arrow");
+        if closed {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000))
+                .expect("closed");
+        }
         let snap = snapshot(&files, 0, "xdut", &Join::default()).unwrap();
         assert_eq!(snap.error, "no operating point");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("opened");
     }
     // Without the mark, a file of no bytes holds no plot, as a raw file of
     // none, and a corrupt one is the reader's refusal.

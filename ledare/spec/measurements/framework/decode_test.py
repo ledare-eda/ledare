@@ -943,6 +943,15 @@ class DecoderParityTest(unittest.TestCase):
         closed.chmod(0o000)
         self.addCleanup(closed.chmod, 0o700)
         self.assertEqual(simulation_result(session, result, fixture), clean)
+        # Another request's result is refused for that, before any plot is
+        # copied, though its plot couldn't be.
+        other = _written(self, "other", {"0_0.raw": raw_bytes})
+        (other / kernel.plot_file("0_0.raw")).chmod(0o000)
+        with self.assertRaises(ProtocolError) as raised:
+            simulation_result(session, other, fixture)
+        self.assertEqual(
+            str(raised.exception), "the result of other, where own's is expected"
+        )
         (result / kernel.SESSION).unlink()
         with self.assertRaises(ProtocolError) as raised:
             simulation_result(session, result, fixture)

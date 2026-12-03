@@ -26,7 +26,7 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
-use spec_runner::results::{Opened, SESSION, SessionFiles, analysis_plots, component};
+use spec_runner::results::{Opened, SESSION, SessionFiles, analysis_outputs, component};
 use waveforms_read::{Values, Waveforms};
 
 use crate::proto;
@@ -1034,23 +1034,32 @@ fn call_curves(
         return found;
     };
     for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
-        let analyses = reader
-            .result(session)
-            .and_then(|result| analysis_plots(session, &result).map_err(|why| why.to_string()));
-        match analyses {
-            Ok(analyses) => {
-                // A file of no plot gives no curve, as a raw file of none.
-                for (analysis, plot) in analyses
-                    .iter()
-                    .filter_map(|analysis| Some((analysis, analysis.plot.as_ref()?)))
-                {
-                    match curves_of(&analysis.command, plot, axes) {
-                        Ok(curves) => found.analyses.extend(curves),
-                        Err(why) => found.error = why,
-                    }
-                }
+        let analyses = reader.result(session).and_then(|files| {
+            let outputs = analysis_outputs(session, &files).map_err(|why| why.to_string())?;
+            Ok((files, outputs))
+        });
+        let (files, outputs) = match analyses {
+            Ok(found) => found,
+            Err(why) => {
+                found.error = why;
+                continue;
             }
-            Err(why) => found.error = why,
+        };
+        // Each analysis's plot opened as it is reached: one that doesn't
+        // read is its call's sentence, and the others' curves are kept; a
+        // file of no plot gives no curve, as a raw file of none.
+        for analysis in &outputs {
+            match files.plot(&analysis.name) {
+                Ok(Some(Opened::Plot(plot))) => match curves_of(&analysis.command, &plot, axes) {
+                    Ok(curves) => found.analyses.extend(curves),
+                    Err(why) => found.error = why,
+                },
+                Ok(Some(Opened::Empty)) => {}
+                Ok(None) => {
+                    found.error = format!("{} has no output {}", session.digest, analysis.name);
+                }
+                Err(why) => found.error = why.to_string(),
+            }
         }
     }
     found

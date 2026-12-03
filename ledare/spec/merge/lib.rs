@@ -402,6 +402,13 @@ fn mark(plots: &Path, digest: &str, request: &SessionRequest) -> Result<(), Erro
     Ok(())
 }
 
+/// Whether `name` is one entry's of a directory: not empty, `.` or `..`, and
+/// without a separator or a NUL, so that joined onto a directory it names an
+/// entry of it.
+fn entry_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
 /// The files of `directory`, in the order of their names.
 fn files(directory: &Path) -> Result<Vec<PathBuf>, Error> {
     let entries = fs::read_dir(directory)
@@ -491,6 +498,20 @@ pub fn merge(
         if stem != digest(&request) {
             return error(format!(
                 "invalid simulation request identity {}",
+                path.display()
+            ));
+        }
+        // Each output is a file of its session's directory, and a plot's
+        // marker one of the markers' (`mark`): a name that isn't one entry's
+        // would lead out of them, refused before anything is written.
+        if let Some(output) = request
+            .outputs
+            .iter()
+            .find(|output| !entry_name(&output.name))
+        {
+            return error(format!(
+                "invalid simulation output name {:?} in {}",
+                output.name,
                 path.display()
             ));
         }
