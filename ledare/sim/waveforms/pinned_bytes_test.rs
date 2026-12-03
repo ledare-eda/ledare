@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The bytes of two small files, a real plot's and a complex one's, held to
-//! the copies in testdata/, so that an upgrade of arrow-rs, or a change of
-//! the writer's options, its metadata or its batches, that moves them is
-//! seen before it merges: once the solver's kernel writes these files, such
-//! a change reruns every simulation of every block.
+//! the copies in testdata/, so that a change of the writer's options or its
+//! metadata, or an upgrade of arrow-rs, that moves them is seen before it
+//! merges: once the solver's kernel writes these files, such a change reruns
+//! every simulation of every block. Each file is one batch, so the batch
+//! rule is held by write_test's boundaries, not here; and arrow-rs's version
+//! is pinned by the lockfiles of @arrow_crates.
 //!
 //! Where it fails for a change that means to move the bytes, as a deliberate
 //! upgrade of the crates in @arrow_crates: check that the reader still reads

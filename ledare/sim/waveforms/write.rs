@@ -147,7 +147,9 @@ impl Plot {
 /// multiple of 8, so that every column's slice of a batch is a multiple of
 /// 64 bytes and none is padded, and at least 8.
 pub fn rows_per_batch(columns: usize) -> usize {
-    (BATCH_BYTES / (8 * columns.max(1)) / 8 * 8).max(8)
+    // BATCH_BYTES / 8 / C is BATCH_BYTES / (8 C), rounded down alike, and
+    // can't overflow for any C.
+    (BATCH_BYTES / 8 / columns.max(1) / 8 * 8).max(8)
 }
 
 /// The writer's options, `IpcWriteOptions::try_new(64, false,
@@ -161,15 +163,23 @@ fn options() -> Result<IpcWriteOptions, WriteError> {
         .map_err(|error| WriteError(format!("the writer's options: {error}")))
 }
 
-/// The field of `column`: float64, never null, named as the vector, or of a
-/// complex plot `real(<name>)` or `imag(<name>)`, as ngspice names the parts
-/// in its expressions; its metadata the vector's name, kind and part.
-fn field(column: &Column) -> Field {
-    let label = match column.part {
+/// The name of `column`'s field: the vector's name, or of a complex plot
+/// `real(<name>)` or `imag(<name>)`, as ngspice names the parts in its
+/// expressions. A reader finds a vector by the field's metadata, not by
+/// this name, which is for other tools; a name that a plot repeats repeats
+/// a field's.
+pub fn field_name(column: &Column) -> String {
+    match column.part {
         None => column.name.clone(),
         Some(Part::Real) => format!("real({})", column.name),
         Some(Part::Imaginary) => format!("imag({})", column.name),
-    };
+    }
+}
+
+/// The field of `column`: float64, never null, named by [`field_name`]; its
+/// metadata the vector's name, kind and part.
+fn field(column: &Column) -> Field {
+    let label = field_name(column);
     let mut metadata = vec![
         (NAME_KEY, column.name.as_str()),
         (KIND_KEY, column.kind.as_str()),
@@ -336,6 +346,8 @@ mod tests {
         // So wide that 8 MiB is fewer than 8 rows: 8 rows.
         assert_eq!(rows_per_batch(131_073), 8);
         assert_eq!(rows_per_batch(10_000_000), 8);
+        assert_eq!(rows_per_batch(usize::MAX), 8);
+        assert_eq!(rows_per_batch(0), BATCH_BYTES / 8);
     }
 
     #[test]

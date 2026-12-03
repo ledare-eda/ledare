@@ -74,7 +74,10 @@ fn written(name: &str, plot: &Plot, points: usize) -> (PathBuf, Waveforms) {
         write_points(plot, points, &points_of(plot, points)[..], Vec::new()).expect("written");
     let path = scratch(name);
     std::fs::write(&path, bytes).expect("saved");
-    let file = Waveforms::open(&path).expect("read");
+    // SAFETY: the file is this test's own, in its temporary directory, and
+    // nothing modifies or truncates it; removing it unlinks its name, which
+    // leaves the mapped file as it is.
+    let file = unsafe { Waveforms::open(&path) }.expect("read");
     (path, file)
 }
 

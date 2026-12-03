@@ -3,7 +3,9 @@
 
 """The crates waveforms_write and waveforms_read keep ngspice's own plots as
 the tests' own reader (ledare/sim/raw_testing.py) reads them, bit for bit:
-an RC's operating point, AC, DC, transient and noise plots, and plots of
+an RC's operating point, AC, DC and transient plots, both plots of its noise
+analysis, its spectra ("Noise Spectral Density Curves", which Ledare reads
+as the analysis's output) and its totals ("Integrated Noise"), and plots of
 vectors that ngspice computes, signed zeros, infinities and NaNs, real and
 complex, and a vector saved twice under one name, which ngspice writes here.
 Each plot is written as an Arrow file from the raw file's values
@@ -67,11 +69,13 @@ write tran.raw
 noise v(out) V1 dec 10 1 1g
 setplot noise1
 write noise.raw
+setplot previous
+write spectra.raw
 .endc
 .end
 """
 
-_FILES = ("op", "special", "complex", "ac", "dc", "tran", "noise")
+_FILES = ("op", "special", "complex", "ac", "dc", "tran", "noise", "spectra")
 
 
 def _located(path: str) -> str:
@@ -193,6 +197,7 @@ class WaveformsTest(unittest.TestCase):
                 "DC transfer characteristic",
                 "Transient Analysis",
                 "Integrated Noise",
+                "Noise Spectral Density Curves",
             ):
                 self.assertIn(analysis, names)
             self.assertTrue(repeated)

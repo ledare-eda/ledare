@@ -9,11 +9,15 @@
 //! The crate `waveforms_read`, apart from the writer, so that the solver's
 //! kernel, which is to link the writer, links no map and no decoder. It
 //! requires what the writer guarantees and refuses any other file, saying
-//! what is wrong: float64 columns that are never null, no compression and no
-//! dictionaries, buffers aligned to 64 bytes, the format's version, and
-//! every message, buffer and batch within the file, which it checks before
-//! it reads a batch, so that a file cut short is an error and not a fault.
-//! It decodes only the columns that it is asked for.
+//! what is wrong: a schema message that agrees with the footer's schema,
+//! little-endian; float64 columns that are never null, each field named as
+//! its metadata says; no compression and no dictionaries; the format's
+//! version; and every message, body and buffer within the file and aligned
+//! to 64 bytes, each column of each batch with its two buffers, its values'
+//! buffer holding the batch's rows. It checks all of it when it opens the
+//! file, before it decodes a batch, so that a file cut short or corrupt is
+//! an error and not a fault, whichever columns are read. It decodes only
+//! the columns that it is asked for.
 
 use std::fmt;
 use std::fs::File;
@@ -25,17 +29,22 @@ use arrow_array::{Array, Float64Array};
 use arrow_buffer::{Buffer, ScalarBuffer};
 use arrow_ipc::convert::try_fb_to_schema;
 use arrow_ipc::reader::{FileDecoder, read_footer_length};
-use arrow_ipc::{Block, MessageHeader, MetadataVersion, root_as_footer, root_as_message};
+use arrow_ipc::{
+    Block, Endianness, Message, MessageHeader, MetadataVersion, root_as_footer, root_as_message,
+};
 use arrow_schema::{DataType, SchemaRef};
 
-use waveforms_write::{ALIGNMENT, KIND_KEY, NAME_KEY, PART_KEY, PLOT_KEY, VERSION, VERSION_KEY};
+use waveforms_write::{
+    ALIGNMENT, KIND_KEY, NAME_KEY, PART_KEY, PLOT_KEY, VERSION, VERSION_KEY, field_name,
+};
 pub use waveforms_write::{Column, Part, Vector};
 
 /// Arrow's magic, which begins and ends an IPC file.
 const MAGIC: &[u8; 6] = b"ARROW1";
 
-/// The bytes before a file's first message: its magic, padded to 8.
-const HEAD: usize = 8;
+/// The bytes before a file's first message, its schema's: its magic, padded
+/// with zeros to the format's alignment, as arrow-rs pads it.
+const HEAD: usize = ALIGNMENT;
 
 /// The bytes after its footer: the footer's length and the magic.
 const TAIL: usize = 10;
@@ -184,11 +193,19 @@ fn columns(schema: &SchemaRef) -> Result<(Vec<Column>, bool), ReadError> {
                 ))
             })?),
         };
-        found.push(Column {
+        let column = Column {
             name: metadata(field, index, NAME_KEY)?.to_string(),
             kind: metadata(field, index, KIND_KEY)?.to_string(),
             part,
-        });
+        };
+        if field.name() != &field_name(&column) {
+            return Err(error(format!(
+                "column {index} is named {:?}, where its metadata names it {:?}",
+                field.name(),
+                field_name(&column)
+            )));
+        }
+        found.push(column);
     }
     if found.is_empty() {
         return Err(error("the plot has no columns"));
@@ -225,14 +242,52 @@ fn columns(schema: &SchemaRef) -> Result<(Vec<Column>, bool), ReadError> {
     Ok((found, complex))
 }
 
-/// The record batch of `block` checked against the file of `bytes` whose
-/// footer begins at `end`, of `columns` columns: its message and body within
-/// the file before the footer, aligned; a record batch, uncompressed, of a
-/// node of no nulls for each column, each buffer within the body and
-/// aligned.
+/// The message framed at `offset` of `bytes`, which ends no later than
+/// `end`: its continuation marker, its length, and its flatbuffer, verified;
+/// and where the framed message ends.
+fn message<'a>(
+    bytes: &'a [u8],
+    offset: usize,
+    end: usize,
+    what: &str,
+) -> Result<(Message<'a>, usize), ReadError> {
+    let short = || {
+        error(format!(
+            "{what} lies past the file's data: cut short or corrupt"
+        ))
+    };
+    if offset.checked_add(8).is_none_or(|at| at > end) {
+        return Err(short());
+    }
+    if bytes[offset..offset + 4] != CONTINUATION {
+        return Err(error(format!("{what} has no continuation marker")));
+    }
+    let length = usize::try_from(le_i32(bytes, offset + 4)).map_err(|_| short())?;
+    let stop = (offset + 8).checked_add(length).ok_or_else(short)?;
+    if stop > end {
+        return Err(short());
+    }
+    let message =
+        root_as_message(&bytes[offset + 8..stop]).map_err(|e| error(format!("{what}: {e}")))?;
+    if message.version() != MetadataVersion::V5 {
+        return Err(error(format!(
+            "{what}'s metadata is of version {:?}, where it is V5",
+            message.version()
+        )));
+    }
+    Ok((message, stop))
+}
+
+/// The record batch of `block` checked against the file of `bytes`, whose
+/// batches lie from `first` to `end`, where its footer begins, of `columns`
+/// columns: its message and body within them, aligned; a record batch,
+/// uncompressed, whose body is the footer's length, with a node of no nulls
+/// for each column, and for each column two buffers, its validity and its
+/// values, within the body and aligned, its values' buffer holding the
+/// batch's rows.
 fn batch(
     bytes: &[u8],
-    end: usize,
+    (first, end): (usize, usize),
     index: usize,
     block: &Block,
     columns: usize,
@@ -249,8 +304,13 @@ fn batch(
         .checked_add(meta)
         .and_then(|at| at.checked_add(body))
         .ok_or_else(short)?;
-    if offset < HEAD || stop > end || meta < 8 {
+    if stop > end || meta < 8 {
         return Err(short());
+    }
+    if offset < first {
+        return Err(error(format!(
+            "record batch {index} is at {offset}, within the schema's message, which ends at {first}"
+        )));
     }
     if offset % ALIGNMENT != 0 || meta % ALIGNMENT != 0 {
         return Err(error(format!(
@@ -258,27 +318,19 @@ fn batch(
              where both are multiples of {ALIGNMENT}"
         )));
     }
-    if bytes[offset..offset + 4] != CONTINUATION {
-        return Err(error(format!(
-            "record batch {index}'s message has no continuation marker"
-        )));
-    }
-    let length = usize::try_from(le_i32(bytes, offset + 4)).map_err(|_| short())?;
-    if 8 + length > meta {
-        return Err(short());
-    }
-    let message = root_as_message(&bytes[offset + 8..offset + 8 + length])
-        .map_err(|e| error(format!("record batch {index}'s message: {e}")))?;
-    if message.version() != MetadataVersion::V5 {
-        return Err(error(format!(
-            "record batch {index}'s metadata is of version {:?}, where it is V5",
-            message.version()
-        )));
-    }
+    let what = format!("record batch {index}'s message");
+    let (message, _) = message(bytes, offset, offset + meta, &what)?;
     if message.header_type() != MessageHeader::RecordBatch {
         return Err(error(format!(
             "message {index} is a {:?}, not a record batch",
             message.header_type()
+        )));
+    }
+    if usize::try_from(message.bodyLength()) != Ok(body) {
+        return Err(error(format!(
+            "record batch {index}'s message says that its body is {} bytes, where the \
+             footer says {body}",
+            message.bodyLength()
         )));
     }
     let header = message
@@ -311,7 +363,15 @@ fn batch(
             )));
         }
     }
-    for buffer in header.buffers().into_iter().flatten() {
+    let buffers: Vec<arrow_ipc::Buffer> = header.buffers().into_iter().flatten().copied().collect();
+    if buffers.len() != 2 * columns {
+        return Err(error(format!(
+            "record batch {index} has {} buffers, where its {columns} columns have two each, \
+             their validity and their values",
+            buffers.len()
+        )));
+    }
+    for buffer in &buffers {
         let (Ok(at), Ok(length)) = (
             usize::try_from(buffer.offset()),
             usize::try_from(buffer.length()),
@@ -328,15 +388,47 @@ fn batch(
             )));
         }
     }
+    let needed = rows.checked_mul(8).ok_or_else(|| {
+        error(format!(
+            "record batch {index}'s {rows} rows are more than any file holds"
+        ))
+    })?;
+    for (column, values) in buffers.iter().skip(1).step_by(2).enumerate() {
+        // Within the body, so not negative.
+        let length = values.length() as usize;
+        if length < needed {
+            return Err(error(format!(
+                "column {column}'s values in record batch {index} are {length} bytes, \
+                 where its {rows} rows take {needed}"
+            )));
+        }
+    }
     Ok(Batch {
         block: *block,
         rows,
     })
 }
 
+/// The points of batches of `rows`, their sum, unless it overflows.
+fn total(rows: impl IntoIterator<Item = usize>) -> Result<usize, ReadError> {
+    rows.into_iter()
+        .try_fold(0usize, usize::checked_add)
+        .ok_or_else(|| error("the batches' rows sum to more than any file holds"))
+}
+
 impl Waveforms {
     /// Maps the plot's file at `path` and checks it whole but its values.
-    pub fn open(path: &Path) -> Result<Waveforms, ReadError> {
+    ///
+    /// # Safety
+    ///
+    /// The file at `path` must not be modified or truncated, by this process
+    /// or any other, for as long as the `Waveforms` that this returns, or any
+    /// [`Series`] or slice of values obtained from it, is alive. Its values
+    /// are borrowed from a map of the file, which a change would change under
+    /// a shared reference, and a truncation would make a read of them fault,
+    /// as with `memmap2::Mmap::map`. A Bazel output, which a build doesn't
+    /// change once written, meets it while the build that reads it runs.
+    pub unsafe fn open(path: &Path) -> Result<Waveforms, ReadError> {
         let file = File::open(path).map_err(|e| error(format!("{}: {e}", path.display())))?;
         let length = file
             .metadata()
@@ -347,10 +439,7 @@ impl Waveforms {
                 "the file is {length} bytes, too short for an Arrow file: cut short?"
             )));
         }
-        // SAFETY: Bazel's outputs, which these files are, don't change once
-        // written; a file that another process truncated while mapped would
-        // fault, which this reader can't prevent (proposals/arrow_waveforms.md,
-        // "Risks").
+        // SAFETY: the caller's contract, which is this function's own.
         let map = unsafe { memmap2::Mmap::map(&file) }
             .map_err(|e| error(format!("mapping {}: {e}", path.display())))?;
         let pointer =
@@ -368,6 +457,11 @@ impl Waveforms {
         let len = bytes.len();
         if &bytes[..MAGIC.len()] != MAGIC {
             return Err(error("the file doesn't begin as an Arrow file does"));
+        }
+        if bytes[MAGIC.len()..HEAD].iter().any(|&byte| byte != 0) {
+            return Err(error(format!(
+                "the file's magic isn't padded with zeros to {HEAD} bytes, the format's alignment"
+            )));
         }
         let mut trailer = [0u8; TAIL];
         trailer.copy_from_slice(&bytes[len - TAIL..]);
@@ -392,14 +486,41 @@ impl Waveforms {
         {
             return Err(error("the file has dictionaries, where it has none"));
         }
+        let footer_schema = footer
+            .schema()
+            .ok_or_else(|| error("the file's footer has no schema"))?;
+        if footer_schema.endianness() != Endianness::Little {
+            return Err(error(format!(
+                "the file's schema is {:?}-endian, where it is little-endian",
+                footer_schema.endianness()
+            )));
+        }
         let schema = Arc::new(
-            try_fb_to_schema(
-                footer
-                    .schema()
-                    .ok_or_else(|| error("the file's footer has no schema"))?,
-            )
-            .map_err(|e| error(format!("the file's schema: {e}")))?,
+            try_fb_to_schema(footer_schema)
+                .map_err(|e| error(format!("the file's schema: {e}")))?,
         );
+        // The schema's message, which opens the file, agrees with the
+        // footer's.
+        let (opening, first) = message(bytes, HEAD, end, "the file's schema message")?;
+        let opened = opening.header_as_schema().ok_or_else(|| {
+            error(format!(
+                "the file's first message is a {:?}, not its schema",
+                opening.header_type()
+            ))
+        })?;
+        if opened.endianness() != Endianness::Little {
+            return Err(error(format!(
+                "the file's schema message is {:?}-endian, where it is little-endian",
+                opened.endianness()
+            )));
+        }
+        let opened = try_fb_to_schema(opened)
+            .map_err(|e| error(format!("the file's schema message: {e}")))?;
+        if &opened != schema.as_ref() {
+            return Err(error(
+                "the file's schema message and its footer's schema differ",
+            ));
+        }
         let version = schema.metadata().get(VERSION_KEY);
         if version.map(String::as_str) != Some(VERSION) {
             return Err(error(format!(
@@ -417,9 +538,9 @@ impl Waveforms {
             .into_iter()
             .flatten()
             .enumerate()
-            .map(|(index, block)| batch(bytes, end, index, block, columns.len()))
+            .map(|(index, block)| batch(bytes, (first, end), index, block, columns.len()))
             .collect::<Result<Vec<Batch>, ReadError>>()?;
-        let points = batches.iter().map(|batch| batch.rows).sum();
+        let points = total(batches.iter().map(|batch| batch.rows))?;
         let vectors = columns
             .iter()
             .step_by(if complex { 2 } else { 1 })
@@ -573,5 +694,17 @@ impl Waveforms {
             }
         }
         Ok(series)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::total;
+
+    #[test]
+    fn the_points_are_a_checked_sum() {
+        assert_eq!(total([3, 4]), Ok(7));
+        assert_eq!(total([]), Ok(0));
+        assert!(total([usize::MAX, 1]).is_err_and(|e| e.0.contains("more than any file")));
     }
 }

@@ -51,17 +51,31 @@ rust_library(
 rust_test(
     name = "writer_unit_test",
     size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
     crate = ":writer",
     edition = RUST_EDITION,
 )
 
+# The reader's checked sum of its batches' points. 0.1 s.
+rust_test(
+    name = "reader_unit_test",
+    size = "small",
+    crate = ":reader",
+    edition = RUST_EDITION,
+)
+
 # The writer's properties, read back: its bytes, its batches, a plot so wide
-# that its batches are 8 rows, what it refuses. About 2 s, the wide plot's
-# file of 131,073 columns most of it.
+# that its batches are 8 rows, what it refuses. 2.6 s, and 6.3 s on a
+# loaded machine, the wide plot's file of 131,073 columns most of it.
 rust_test(
     name = "write_test",
     size = "small",
     srcs = ["write_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
     edition = RUST_EDITION,
     deps = [
         ":reader",
@@ -86,6 +100,9 @@ rust_test(
     name = "read_test",
     size = "small",
     srcs = ["read_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
     edition = RUST_EDITION,
     deps = [
         ":reader",
@@ -102,6 +119,9 @@ rust_test(
     name = "pinned_bytes_test",
     size = "small",
     srcs = ["pinned_bytes_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
     compile_data = [
         "testdata/ac.arrow",
         "testdata/transient.arrow",

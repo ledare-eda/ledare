@@ -45,7 +45,11 @@ fn values(file: &Waveforms, series: &Series) -> Result<Vec<f64>, String> {
 
 /// What the reader reads of the file at `path`.
 fn dumped(path: &str) -> Result<String, String> {
-    let file = Waveforms::open(Path::new(path)).map_err(|error| format!("{path}: {error}"))?;
+    // SAFETY: the files that this dumps are waveforms_test's own, written by
+    // waveforms_from_raw in its temporary directory before this runs, and
+    // nothing modifies or truncates them while it does.
+    let file =
+        unsafe { Waveforms::open(Path::new(path)) }.map_err(|error| format!("{path}: {error}"))?;
     let mut out = String::new();
     let _ = writeln!(out, "plot {}", file.plot());
     let _ = writeln!(out, "complex {}", file.complex());
