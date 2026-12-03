@@ -226,8 +226,8 @@ reruns their blocks' merges.
 Step 4's second part landed on 2026-12-03: `ledare/signoff/local_pool.py`,
 `ledare/spec/stages.py`, their tests (`local_pool_test.py`, `stages_test.py`)
 and testdata fixtures, `ledare/spec/preparation.py`'s `merge` and `_merge_tool`
-(with `preparation_test.py`, which tested `preparation.merge` alone, already
-held by `merge_test.py` and `ledare/spec/merge/tests.rs`),
+(with `preparation_test.py`, whose standalone dual-model-set two-stage case and
+exit-status checks moved to `ledare/spec/merge/merge_test.py`),
 `ledare/spec/recorded_plans.py`'s `planning`, and
 `ledare/spec/runner_extension.rs`'s sweep-only `Runner` methods (`gather`,
 `advance`, `extract`, `report`) are deleted. `combined_test.py` and
@@ -1302,9 +1302,9 @@ channel and symmetry rules take it in a block's place, with `max_conditions` as
 the planners' `--max-conditions` (ledare/signoff/fixture_pools.bzl); and the
 tests above, the five recorders and recordings tests among them, read their
 readings as files. Every reading and recording is the bytes that the pools run
-in process wrote. What stays in process is local_pool.py's and stages.py's own
-tests (local_pool_test.py, stages_test.py), which test the code that the sweep
-runs, and go with it.
+in process wrote. Step 4's first part left only `local_pool.py`'s and
+`stages.py`'s own tests (`local_pool_test.py`, `stages_test.py`) in process;
+step 4's second part deleted both with the files.
 
 ## The spec classes as data
 

@@ -245,6 +245,7 @@ class _Outcome:
 
     files: dict[str, bytes]
     error: str = ""
+    returncode: int = 0
 
 
 def _written(root: Path) -> dict[str, bytes]:
@@ -276,7 +277,9 @@ def _rust(case: _Case, root: Path) -> _Outcome:
     )
     if completed.returncode:
         return _Outcome(
-            {}, completed.stderr.decode().strip().replace(str(root), "<root>")
+            {},
+            completed.stderr.decode().strip().replace(str(root), "<root>"),
+            completed.returncode,
         )
     return _Outcome(_written(root))
 
@@ -328,6 +331,7 @@ class MergeTest(unittest.TestCase):
 
     def test_a_stage_merges_to_the_bytes_that_the_python_wrote(self) -> None:
         found = self._merge("stage", _stage())
+        self.assertEqual(found.returncode, 0)
         self.assertEqual(found.error, "")
         plan = found.files.pop("plan.binpb")
         self.assertEqual(hashlib.sha256(plan).hexdigest(), _PLAN)
@@ -347,6 +351,78 @@ class MergeTest(unittest.TestCase):
             ),
             [(2, False), (2, False), (2, True), (3, False), (5, False)],
         )
+
+    def test_a_standalone_request_simulated_with_both_models_is_a_session_of_each(
+        self,
+    ) -> None:
+        """A standalone request's session is named by its digest and its
+        models: one request that sessions simulate with the PDK's models
+        and with the copy that deals mismatch is written to both output
+        directories in one stage, and only to the mismatch directory when
+        an earlier stage already handled the PDK copy, with each model
+        set tracked in its own seen list."""
+        request = session_pb2.SessionRequest(
+            deck="* the same deck\n",
+            outputs=[session_pb2.Output(name="0_0.raw", plot_prefix="operating point")],
+        )
+        digest = kernel.digest(request)
+
+        def stage(
+            name: str,
+            previous: preparation_pb2.Preparation | None,
+            models: dict[str, bool],
+        ) -> tuple[preparation_pb2.Preparation, list[str], list[str]]:
+            plan = preparation_pb2.Preparation(identity="pool")
+            if previous is not None:
+                plan.seen_requests.extend(previous.seen_requests)
+                plan.seen_mismatch_requests.extend(previous.seen_mismatch_requests)
+            for invocation_id, dealt in models.items():
+                plan.invocations.add(id=invocation_id).sessions.add(
+                    digest=digest,
+                    commands=["op"],
+                    plot_prefixes=["operating point"],
+                    mismatch_models=dealt,
+                )
+            outcome = self._merge(name, _Case(plan=plan, requests=[(request, 0)]))
+            self.assertEqual(outcome.returncode, 0)
+            self.assertEqual(outcome.error, "")
+            merged = preparation_pb2.Preparation.FromString(outcome.files["plan.binpb"])
+            out = [
+                Path(path).stem
+                for path in sorted(outcome.files)
+                if path.startswith("out/")
+            ]
+            mismatch = [
+                Path(path).stem
+                for path in sorted(outcome.files)
+                if path.startswith("mismatch/")
+            ]
+            return merged, out, mismatch
+
+        both, both_out, both_mismatch = stage(
+            "standalone_both", None, {"pdk": False, "dealt": True}
+        )
+        self.assertEqual((both_out, both_mismatch), ([digest], [digest]))
+        self.assertEqual(list(both.seen_requests), [digest])
+        self.assertEqual(list(both.seen_mismatch_requests), [digest])
+        self.assertEqual(
+            [(i.id, i.sessions[0].mismatch_models) for i in both.invocations],
+            [("dealt", True), ("pdk", False)],
+        )
+
+        first, first_out, first_mismatch = stage(
+            "standalone_first", None, {"pdk": False}
+        )
+        self.assertEqual((first_out, first_mismatch), ([digest], []))
+        self.assertEqual(list(first.seen_requests), [digest])
+        self.assertEqual(list(first.seen_mismatch_requests), [])
+
+        later, later_out, later_mismatch = stage(
+            "standalone_later", first, {"pdk": False, "dealt": True}
+        )
+        self.assertEqual((later_out, later_mismatch), ([], [digest]))
+        self.assertEqual(list(later.seen_requests), [digest])
+        self.assertEqual(list(later.seen_mismatch_requests), [digest])
 
     def test_failures_are_the_pythons(self) -> None:
         def broken(change: Callable[[_Case], None]) -> _Case:
@@ -409,6 +485,7 @@ class MergeTest(unittest.TestCase):
         ):
             with self.subTest(change.__name__):
                 found = self._merge(change.__name__, broken(change))
+                self.assertEqual(found.returncode, 1)
                 self.assertEqual(found.error, _FAILURES[change.__name__])
                 self.assertEqual(found.files, {})
 
