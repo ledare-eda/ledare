@@ -1065,34 +1065,43 @@ bytes, which arrow-rs's `with_require_alignment` doesn't check (it holds a
 buffer to its type's own 8 bytes, and refuses rather than copies); each batch's
 body the length that its message and the footer both state, and each column of
 it two buffers, its validity and its values, whose values' buffer holds the
-batch's rows, in checked arithmetic, as is the sum of the batches' rows. So no
-column read alone reads a file that another would have shown corrupt. It decodes
-the columns asked for alone, giving each as its batches' slices of the map. Its
-`open` is unsafe, as `memmap2`'s mapping is: its caller promises that the file
-is neither modified nor truncated while anything read of it lives, which a Bazel
-output meets while the build that reads it runs, and which no API can enforce on
-another process. The reader is a crate apart from the writer, as `raw_plot` is
-from the kernel: the kernel is to link the writer, and then an edit of the
-reader reruns no simulation, and the kernel links no map and no decoder. The
-writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`, `arrow-schema` and what
-they need, 25 crates, the reader `memmap2` besides, from a crate repository of
-their own, `@arrow_crates`, pinned exactly ("Rust crates come from crates.io
-through crate_universe, ..." in [PDKs and tools](pdks_and_tools.md)).
-`waveforms_test` holds both to the tests' own reader of raw files,
-raw_testing.py, bit for bit on ngspice's own plots, of every analysis, a noise
-analysis's spectra and totals among them, signed zeros, infinities and NaNs
-among their values, real and complex, and a vector saved twice. The figures
-behind the choices are the prototype's of the Arrow waveforms proposal
-(proposals/arrow_waveforms.md, "The prototype", on a plot of 810 vectors and
-276,600 points): arrow-rs's mapped reading copies nothing and its validation
-reads no value; batches of 8 MiB hold the writer to about 20 MiB, where 64 MiB
-took about 130, and their metadata, 48 bytes a column, to 0.48% of the file,
-where 1 MiB took 3.8%; a column is 215 slices; and pyarrow, Arrow's C++ library,
-read the files bit for bit. Until the kernel writes them, nothing writes or
-reads these files, and no Ledare format is an Arrow file. *Rejected:* a file of
-Ledare's own, an index and raw columns (about a hundred lines, nothing in the
-kernel's closure, but no other tool reads it, where an agent or a person may
-want to); Parquet (its pages are encoded and compressed, so a reader decodes
+batch's rows, in checked arithmetic, as is the sum of the batches' rows; and
+each batch's buffers in their columns' order, each beginning at or after the end
+of the one before, none overlapping, as the writer lays them out, so that no two
+columns read the same bytes. Then it decodes every batch once, every column,
+with arrow-rs's own decoder and the alignment required, dropping each before the
+next, so that whatever arrow-rs would refuse of a column read later (as a
+batch's variadic buffer counts, which `open` accepted until a review found it)
+it refuses now, and whatever a later arrow-rs adds to what it checks: where
+`open` returns a file, any vector of it, in any projection, reads without an
+error of the file's. Decoding reads no value, only each batch's metadata: 0.05 s
+and about 1 MiB allocated for a plot of 810 vectors and 276,600 points in 215
+batches. It decodes the columns asked for alone, giving each as its batches'
+slices of the map. Its `open` is unsafe, as `memmap2`'s mapping is: its caller
+promises that the file is neither modified nor truncated while anything read of
+it lives, which a Bazel output meets while the build that reads it runs, and
+which no API can enforce on another process. The reader is a crate apart from
+the writer, as `raw_plot` is from the kernel: the kernel is to link the writer,
+and then an edit of the reader reruns no simulation, and the kernel links no map
+and no decoder. The writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`,
+`arrow-schema` and what they need, 25 crates, the reader `memmap2` besides, from
+a crate repository of their own, `@arrow_crates`, pinned exactly ("Rust crates
+come from crates.io through crate_universe, ..." in
+[PDKs and tools](pdks_and_tools.md)). `waveforms_test` holds both to the tests'
+own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
+every analysis, a noise analysis's spectra and totals among them, signed zeros,
+infinities and NaNs among their values, real and complex, and a vector saved
+twice. The figures behind the choices are the prototype's of the Arrow waveforms
+proposal (proposals/arrow_waveforms.md, "The prototype", on a plot of 810
+vectors and 276,600 points): arrow-rs's mapped reading copies nothing and its
+validation reads no value; batches of 8 MiB hold the writer to about 20 MiB,
+where 64 MiB took about 130, and their metadata, 48 bytes a column, to 0.48% of
+the file, where 1 MiB took 3.8%; a column is 215 slices; and pyarrow, Arrow's
+C++ library, read the files bit for bit. Until the kernel writes them, nothing
+writes or reads these files, and no Ledare format is an Arrow file. *Rejected:*
+a file of Ledare's own, an index and raw columns (about a hundred lines, nothing
+in the kernel's closure, but no other tool reads it, where an agent or a person
+may want to); Parquet (its pages are encoded and compressed, so a reader decodes
 them into memory: a format for storage, not for mapping); compression (a
 compressed buffer is decoded into memory, and simulated doubles compress little:
 the prototype's plot by 5%); one table for every result, a row for each vector

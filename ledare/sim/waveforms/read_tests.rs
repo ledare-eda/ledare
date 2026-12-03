@@ -9,9 +9,12 @@
 //! changed (compressed, big-endian, without its schema's message or with one
 //! that differs, a buffer aligned to 8 bytes, a buffer missing, more rows
 //! than its values hold, a body whose length the message and the footer
-//! disagree on); and the writer's own file cut short at many places. Each
+//! disagree on, variadic buffer counts, two columns' buffers at one place
+//! or overlapping); and the writer's own file cut short at many places. Each
 //! is refused when it is opened, with an error, never a fault, so that no
-//! column of it, read alone, can be read.
+//! column of it, read alone, can be read. And the reader's guarantee itself,
+//! over 6,001 forged files, of one field or one byte changed: what `open`
+//! accepts reads whole.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -273,6 +276,8 @@ struct BatchParts {
     body: Vec<u8>,
     body_length: Option<i64>,
     compress: bool,
+    variadic: Vec<i64>,
+    block: (Option<i64>, Option<i32>, Option<i64>),
 }
 
 /// A file of float64 columns taken apart: its schema, as its footer and its
@@ -314,6 +319,8 @@ fn parts(valid: &[u8]) -> Parts {
                 body: valid[offset + meta..offset + meta + body].to_vec(),
                 body_length: None,
                 compress: false,
+                variadic: Vec::new(),
+                block: (None, None, None),
             }
         })
         .collect();
@@ -418,6 +425,7 @@ fn forged(parts: &Parts) -> Vec<u8> {
         let mut fbb = FlatBufferBuilder::new();
         let nodes = fbb.create_vector(&batch.nodes);
         let buffers = fbb.create_vector(&batch.buffers);
+        let variadic = (!batch.variadic.is_empty()).then(|| fbb.create_vector(&batch.variadic));
         let compression = batch.compress.then(|| {
             let mut builder = BodyCompressionBuilder::new(&mut fbb);
             builder.add_codec(CompressionType::LZ4_FRAME);
@@ -431,6 +439,9 @@ fn forged(parts: &Parts) -> Vec<u8> {
             builder.add_buffers(buffers);
             if let Some(compression) = compression {
                 builder.add_compression(compression);
+            }
+            if let Some(variadic) = variadic {
+                builder.add_variadicBufferCounts(variadic);
             }
             builder.finish()
         };
@@ -447,9 +458,9 @@ fn forged(parts: &Parts) -> Vec<u8> {
         out.extend_from_slice(&batch.body);
         out.resize(out.len().div_ceil(64) * 64, 0);
         blocks.push(Block::new(
-            offset as i64,
-            meta as i32,
-            batch.body.len() as i64,
+            batch.block.0.unwrap_or(offset as i64),
+            batch.block.1.unwrap_or(meta as i32),
+            batch.block.2.unwrap_or(batch.body.len() as i64),
         ));
     }
     let mut fbb = FlatBufferBuilder::new();
@@ -649,6 +660,198 @@ fn a_big_endian_schema_is_refused() {
     assert_eq!(
         error,
         "the file's schema message is Big-endian, where it is little-endian"
+    );
+}
+
+/// The vectors of a file that `open` accepted, each read by position.
+fn read_whole(file: &Waveforms) -> Result<(), ReadError> {
+    for index in 0..file.vectors().len() {
+        let values = file.vector(index)?;
+        let series = match &values {
+            Values::Real(series) => vec![series],
+            Values::Complex { real, imaginary } => vec![real, imaginary],
+        };
+        for series in series {
+            assert_eq!(series.len(), file.points(), "vector {index}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_batch_with_variadic_buffer_counts_is_refused() {
+    // A float64 column has no variadic buffers, and arrow-rs refuses a
+    // batch whose counts are left over when it decodes it.
+    let mut parts = small_parts();
+    parts.batches[0].variadic = vec![1];
+    let error = refused("variadic.arrow", &forged(&parts));
+    assert_eq!(
+        error,
+        "record batch 0 has variadic buffer counts, where no float64 column has any"
+    );
+}
+
+#[test]
+fn two_columns_values_at_one_place_are_refused() {
+    // The second column's values where the first's are: both would read
+    // the first's.
+    let mut parts = small_parts();
+    let first = parts.batches[0].buffers[1];
+    parts.batches[0].buffers[3] = first;
+    let error = refused("same.arrow", &forged(&parts));
+    assert!(error.contains("overlaps the one before it"), "{error}");
+}
+
+#[test]
+fn overlapping_buffers_are_refused() {
+    // The first column's values made long enough to reach into the
+    // second's, which begin 64 bytes into the body.
+    let mut parts = small_parts();
+    let first = parts.batches[0].buffers[1];
+    parts.batches[0].buffers[1] = ipc::Buffer::new(first.offset(), 128);
+    let error = refused("overlap.arrow", &forged(&parts));
+    assert!(error.contains("overlaps the one before it"), "{error}");
+}
+
+/// A generator of numbers from `seed`, the same every run.
+struct Seeded(u64);
+
+impl Seeded {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+
+    /// A value that a field might be forged to: small, at the edges of
+    /// the batch's sizes, or extreme.
+    fn value(&mut self) -> i64 {
+        const VALUES: [i64; 16] = [
+            -1,
+            0,
+            1,
+            2,
+            3,
+            7,
+            8,
+            24,
+            63,
+            64,
+            128,
+            192,
+            256,
+            i32::MAX as i64,
+            i64::MAX,
+            i64::MIN,
+        ];
+        VALUES[self.below(VALUES.len())]
+    }
+}
+
+/// `parts` with one of its batches' fields, or its footer's record of one,
+/// forged by `seeded`.
+fn mutated(parts: &Parts, seeded: &mut Seeded) -> Parts {
+    let mut parts = parts.clone();
+    let index = seeded.below(parts.batches.len());
+    let value = seeded.value();
+    let batch = &mut parts.batches[index];
+    match seeded.below(10) {
+        0 => batch.length = value,
+        1 => {
+            let node = seeded.below(batch.nodes.len());
+            let old = batch.nodes[node];
+            batch.nodes[node] = FieldNode::new(value, old.null_count());
+        }
+        2 => {
+            let node = seeded.below(batch.nodes.len());
+            let old = batch.nodes[node];
+            batch.nodes[node] = FieldNode::new(old.length(), value);
+        }
+        3 => {
+            let at = seeded.below(batch.buffers.len());
+            let old = batch.buffers[at];
+            batch.buffers[at] = ipc::Buffer::new(value, old.length());
+        }
+        4 => {
+            let at = seeded.below(batch.buffers.len());
+            let old = batch.buffers[at];
+            batch.buffers[at] = ipc::Buffer::new(old.offset(), value);
+        }
+        5 => batch.body_length = Some(value),
+        6 => batch.variadic = vec![value],
+        7 => {
+            if seeded.below(2) == 0 {
+                batch.nodes.pop();
+            } else {
+                batch.nodes.push(FieldNode::new(3, 0));
+            }
+        }
+        8 => {
+            if seeded.below(2) == 0 {
+                batch.buffers.pop();
+            } else {
+                batch.buffers.push(ipc::Buffer::new(0, 0));
+            }
+        }
+        _ => {
+            // The footer's record of the batch: its place, its message's
+            // length or its body's, one of them forged.
+            match seeded.below(3) {
+                0 => batch.block.0 = Some(value),
+                1 => batch.block.1 = Some(value as i32),
+                _ => batch.block.2 = Some(value),
+            }
+        }
+    }
+    parts
+}
+
+#[test]
+fn what_open_accepts_reads_whole() {
+    // Of every forgery here, and of 3,000 more, each of one field of a
+    // batch's message, or of the footer's record of it, forged, and of
+    // 3,000 files with one byte changed: either `open` refuses the file,
+    // or every vector of it reads, by position. None is accepted and then
+    // fails to read.
+    // The writer's small plot of three columns, in two batches.
+    let two = {
+        let mut parts = small_parts();
+        let second = parts.batches[0].clone();
+        parts.batches.push(second);
+        parts
+    };
+    let mut seeded = Seeded(0x5eed_1e0a_7ab1_e5ee);
+    let mut refused_count = 0;
+    let mut accepted = 0;
+    let mut check = |name: &str, bytes: &[u8]| match read(name, bytes) {
+        Err(_) => refused_count += 1,
+        Ok(file) => {
+            if let Err(error) = read_whole(&file) {
+                panic!("{name} was accepted at open, and then: {error}");
+            }
+            accepted += 1;
+        }
+    };
+    check("unchanged.arrow", &forged(&two));
+    for case in 0..3000 {
+        let forgery = mutated(&two, &mut seeded);
+        check(&format!("field{case}.arrow"), &forged(&forgery));
+    }
+    let valid = forged(&two);
+    for case in 0..3000 {
+        let mut bytes = valid.clone();
+        let at = seeded.below(bytes.len());
+        bytes[at] ^= 1 << seeded.below(8);
+        check(&format!("byte{case}.arrow"), &bytes);
+    }
+    assert!(
+        accepted > 0 && refused_count > 0,
+        "{accepted} accepted, {refused_count} refused"
     );
 }
 

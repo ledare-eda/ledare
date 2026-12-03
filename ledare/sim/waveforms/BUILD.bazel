@@ -67,8 +67,8 @@ rust_test(
 )
 
 # The writer's properties, read back: its bytes, its batches, a plot so wide
-# that its batches are 8 rows, what it refuses. 2.6 s, and 6.3 s on a
-# loaded machine, the wide plot's file of 131,073 columns most of it.
+# that its batches are 8 rows, what it refuses. 2.6 s, and up to 8.8 s at a
+# load average of 30, the wide plot's file of 131,073 columns most of it.
 rust_test(
     name = "write_test",
     size = "small",
@@ -95,7 +95,8 @@ rust_test(
 )
 
 # The reader's lookups and refusals, of files that arrow-rs writes otherwise
-# and of forged ones. 0.1 s.
+# and of forged ones, and that what it opens reads whole, of 6,001 forged
+# files. 1.5 s, most of it those files.
 rust_test(
     name = "read_test",
     size = "small",

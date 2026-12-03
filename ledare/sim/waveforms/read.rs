@@ -14,10 +14,13 @@
 //! its metadata says; no compression and no dictionaries; the format's
 //! version; and every message, body and buffer within the file and aligned
 //! to 64 bytes, each column of each batch with its two buffers, its values'
-//! buffer holding the batch's rows. It checks all of it when it opens the
-//! file, before it decodes a batch, so that a file cut short or corrupt is
-//! an error and not a fault, whichever columns are read. It decodes only
-//! the columns that it is asked for.
+//! buffer holding the batch's rows, a batch's buffers in their columns'
+//! order, each after the one before, none overlapping. It checks all of it
+//! when it opens the file, and then decodes every batch once, every column,
+//! with arrow-rs's own decoder, dropping each before the next: so that a
+//! file cut short or corrupt is an error and not a fault, and a file that it
+//! opens reads, any vector in any projection, without an error of the
+//! file's. It decodes only the columns that it is asked for.
 
 use std::fmt;
 use std::fs::File;
@@ -25,7 +28,7 @@ use std::path::Path;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
-use arrow_array::{Array, Float64Array};
+use arrow_array::{Array, Float64Array, RecordBatch};
 use arrow_buffer::{Buffer, ScalarBuffer};
 use arrow_ipc::convert::try_fb_to_schema;
 use arrow_ipc::reader::{FileDecoder, read_footer_length};
@@ -341,6 +344,14 @@ fn batch(
             "record batch {index} is compressed, where no batch is"
         )));
     }
+    if header
+        .variadicBufferCounts()
+        .is_some_and(|counts| !counts.is_empty())
+    {
+        return Err(error(format!(
+            "record batch {index} has variadic buffer counts, where no float64 column has any"
+        )));
+    }
     let rows = usize::try_from(header.length())
         .map_err(|_| error(format!("record batch {index} has a negative length")))?;
     let nodes = header.nodes().map_or(0, |nodes| nodes.len());
@@ -371,7 +382,11 @@ fn batch(
             buffers.len()
         )));
     }
-    for buffer in &buffers {
+    // Each buffer after the one before, as the writer lays them out: in
+    // their columns' order, none overlapping another, so that no two
+    // columns read the same bytes.
+    let mut previous = 0;
+    for (position, buffer) in buffers.iter().enumerate() {
         let (Ok(at), Ok(length)) = (
             usize::try_from(buffer.offset()),
             usize::try_from(buffer.length()),
@@ -387,6 +402,14 @@ fn batch(
                  buffer is at a multiple of {ALIGNMENT}"
             )));
         }
+        if at < previous {
+            return Err(error(format!(
+                "buffer {position} of record batch {index}, at {at} in its body, overlaps the \
+                 one before it, which ends at {previous}: a batch's buffers are in their \
+                 columns' order, each after the one before"
+            )));
+        }
+        previous = at + length;
     }
     let needed = rows.checked_mul(8).ok_or_else(|| {
         error(format!(
@@ -409,6 +432,25 @@ fn batch(
     })
 }
 
+/// Record batch `index`, `batch`, of the file in `buffer`, decoded by
+/// `decoder`: its place checked within the file when it was opened.
+fn decode(
+    decoder: &FileDecoder,
+    buffer: &Buffer,
+    index: usize,
+    batch: &Batch,
+) -> Result<RecordBatch, ReadError> {
+    let block = &batch.block;
+    let data = buffer.slice_with_length(
+        block.offset() as usize,
+        block.metaDataLength() as usize + block.bodyLength() as usize,
+    );
+    decoder
+        .read_record_batch(block, &data)
+        .map_err(|e| error(format!("record batch {index} doesn't decode: {e}")))?
+        .ok_or_else(|| error(format!("record batch {index} is empty")))
+}
+
 /// The points of batches of `rows`, their sum, unless it overflows.
 fn total(rows: impl IntoIterator<Item = usize>) -> Result<usize, ReadError> {
     rows.into_iter()
@@ -417,7 +459,10 @@ fn total(rows: impl IntoIterator<Item = usize>) -> Result<usize, ReadError> {
 }
 
 impl Waveforms {
-    /// Maps the plot's file at `path` and checks it whole but its values.
+    /// Maps the plot's file at `path` and checks it whole but its values,
+    /// decoding every batch once. Where it returns a `Waveforms`, reading
+    /// any of its vectors or columns returns its values, and fails on
+    /// nothing of the file's contents.
     ///
     /// # Safety
     ///
@@ -541,6 +586,37 @@ impl Waveforms {
             .map(|(index, block)| batch(bytes, (first, end), index, block, columns.len()))
             .collect::<Result<Vec<Batch>, ReadError>>()?;
         let points = total(batches.iter().map(|batch| batch.rows))?;
+        let buffer_ref = &buffer;
+        // Every batch decoded once, every column, by arrow-rs's own decoder
+        // with the alignment required, and dropped before the next: so that
+        // whatever it would refuse of a column read later, the file is
+        // refused now, and no read of a vector, in any projection, fails on
+        // the file's contents. Decoding reads no value, only the batch's
+        // metadata.
+        let decoder =
+            FileDecoder::new(schema.clone(), MetadataVersion::V5).with_require_alignment(true);
+        for (index, found) in batches.iter().enumerate() {
+            let columns_found = decode(&decoder, buffer_ref, index, found)?;
+            for (column, values) in columns_found.columns().iter().enumerate() {
+                let values = values
+                    .as_any()
+                    .downcast_ref::<Float64Array>()
+                    .ok_or_else(|| {
+                        error(format!(
+                            "column {column} of record batch {index} decodes as no float64"
+                        ))
+                    })?;
+                if values.null_count() != 0 || values.len() != found.rows {
+                    return Err(error(format!(
+                        "column {column} of record batch {index} decodes as {} values, {} \
+                         of them null, where the batch has {} rows and no nulls",
+                        values.len(),
+                        values.null_count(),
+                        found.rows
+                    )));
+                }
+            }
+        }
         let vectors = columns
             .iter()
             .step_by(if complex { 2 } else { 1 })
@@ -670,16 +746,7 @@ impl Waveforms {
             })
             .collect();
         for (index, batch) in self.batches.iter().enumerate() {
-            let block = &batch.block;
-            // Checked within the file when it was opened.
-            let data = self.buffer.slice_with_length(
-                block.offset() as usize,
-                block.metaDataLength() as usize + block.bodyLength() as usize,
-            );
-            let decoded = decoder
-                .read_record_batch(block, &data)
-                .map_err(|e| error(format!("record batch {index}: {e}")))?
-                .ok_or_else(|| error(format!("record batch {index} is empty")))?;
+            let decoded = decode(&decoder, &self.buffer, index, batch)?;
             for (found, column) in series.iter_mut().zip(decoded.columns()) {
                 let values = column
                     .as_any()
