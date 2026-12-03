@@ -36,25 +36,27 @@ here=$workspace/framework_tests/downstream_sweep
 copy=$(mktemp -d) || exit 1
 [ -n "$copy" ] && [ -d "$copy" ] || exit 1
 module=$copy/project
-startup="--output_base=$copy/output ${BAZEL_STARTUP_OPTIONS:-}"
 status=0
+
+# Bazel in the module, with the caller's startup options and then the
+# module's own output base, which comes last so that no `--output_base` of
+# $BAZEL_STARTUP_OPTIONS can stand in for it: the cleanup expunges and shuts
+# down this output base, and no other.
+bazel_in_module() {
+  # shellcheck disable=SC2086
+  (cd "$module" && bazel ${BAZEL_STARTUP_OPTIONS:-} "--output_base=$copy/output" "$@")
+}
+
 cleanup() {
   if [ -d "$module" ]; then
-    # shellcheck disable=SC2086
-    (cd "$module" && bazel $startup clean --expunge) > /dev/null 2>&1
-    # shellcheck disable=SC2086
-    (cd "$module" && bazel $startup shutdown) > /dev/null 2>&1
+    bazel_in_module clean --expunge > /dev/null 2>&1
+    bazel_in_module shutdown > /dev/null 2>&1
   fi
   chmod -R u+w "$copy" 2> /dev/null
   rm -rf "$copy"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-
-bazel_in_module() {
-  # shellcheck disable=SC2086
-  (cd "$module" && bazel $startup "$@")
-}
 
 fail() {
   echo "FAIL $1"
@@ -141,6 +143,8 @@ if [ -f "$table" ]; then
     esac
   done
   [ "$status" -eq 0 ] && echo "ok   the table has each variant with its size and the spec's columns"
+else
+  fail "//explore:widths_table wrote no table at $table"
 fi
 
 # Everything that the module declares: the block, the sweep's reports.
@@ -158,7 +162,9 @@ expect() {
   package=$module/ledare/tests/estimates_test
   mkdir -p "$package"
   cp "$here/$case.bazel" "$package/BUILD.bazel"
-  said=$(bazel_in_module build --nobuild "$@" //ledare/tests/estimates_test:all 2>&1)
+  # --keep_going, so that every target's refusal is said, not the first that
+  # analysis reaches, which varies from build to build.
+  said=$(bazel_in_module build --nobuild --keep_going "$@" //ledare/tests/estimates_test:all 2>&1)
   built=$?
   rm -rf "$module/ledare"
   if [ "$built" -ne 0 ] && printf '%s\n' "$said" | grep -qF -- "$words"; then
