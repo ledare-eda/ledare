@@ -1007,28 +1007,55 @@ pools' first-round views and dac_comparator's generated extractions, direct and
 wrapped. *Rejected:* forbidding dots in net names (the drawing parser names
 unlabelled nets after a terminal, `M1.d`).
 
-**ngspice's raw plots are read for the tools and the runner by the crate
-`raw_plot` of ledare/sim, and never by the solver's kernel
-(ledare/sim/solver).** Every solver action's key holds the kernel's closure
-(`kernel_closure_test`), so a reader in or under the kernel's package would
-rerun every simulation of every block at each edit of it; the kernel keeps the
-header checks that its normalizing needs (`normalize_raw`), and both the tools
-that show what a simulation saved, as the spec views' curves (ledare/view/spec),
-and the runner's result decoder (`spec_decode` of ledare/spec/runner, which
-decodes each analysis's plot into a decoded `AnalysisResult` for advances,
-extractions and `Show` calls) read plots with `raw_plot`. Their oracle is the
-tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from its
-offset and assigns a complex value's parts as the file holds them:
-`raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots, and
+**ngspice's raw plots are read by the solver's kernel, which writes each as an
+Arrow file of its session's directory, and otherwise by the tests alone, with
+the crate `raw_plot` of ledare/sim; every reader of a result reads its plots'
+Arrow files with `waveforms_read`, which the kernel never links.** Every solver
+action's key holds the kernel's closure (`kernel_closure_test`), so a reader in
+or under the kernel's package would rerun every simulation of every block at
+each edit of it: the kernel links the writer, `waveforms_write`, and keeps the
+checks of a plot's header that the Python kernel made, in its words
+(`plot_header`, ledare/sim/solver), naming each vector in lower case, its kind
+its line's third word, as `raw_plot` and the tests' reader do; it links no map
+and no decoder ("A simulated series is an Arrow IPC file, ..."). The readers,
+each through `spec_decode`'s `SessionFiles` (ledare/spec/runner/results.rs),
+which gives a session's files, of a member of a session of several its own
+outputs without their prefix and the shared ones, copying nothing: the
+runner's decoder (`decode_analysis`, which reads the vectors that it decodes
+alone, a name that a plot repeats its last vector's) for advances, extractions
+and `Show` calls, and through the extension `_decode` for the Python that
+simulates in process; the spec views' curves (ledare/view/spec/curves.rs, the
+vectors by their positions, the x axis the first vector of the first's name);
+the operating point's reader (ledare/sim/op_point.rs, a name's first vector);
+and sign-off's measurements (ledare/signoff/measure/extract.rs, a plot read
+whole, `raw_plot_of`, until step 4 of proposals/arrow_waveforms.md reads it in
+place). What a plot's file says wrong is the data's, in words that name the
+plot and its request and no path, so that a report or a reading that records
+them is the same wherever it is made; what the filesystem fails to give, a
+file that won't open or map, is the machine's (`Unread::Io`), which fails the
+action. Their oracle is the tests' own reader, ledare/sim/raw_testing.py, which
+unpacks each value from its offset and assigns a complex value's parts as the
+file holds them: `raw_plot_test` holds `raw_plot` to it bit for bit on
+ngspice's own plots; solver/kernel_test.py holds each Arrow file that the
+kernel writes to the raw plot that its stand-in for ngspice wrote, bit for bit,
+signed zeros, infinities and NaNs with payloads among them, of real and complex
+plots, and of a plot that repeats a name in capitals; and
 `//ledare/spec/measurements/framework:decode_test` holds the decoded
 `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
-Noise. `Result` converts a complex series as rawfile.py's reader did until step
-8 of proposals/done/measurement_api.md, `real + 1j * imag`, and `decode_test`
-holds that conversion of signed zeros, infinities and NaNs to the bits that
-rawfile.py gave on main before step 8. _Rejected:_ the kernel's reader made
-public (it validates and normalizes, and its crate is the kernel's); a reader in
-the spec view's crate (a second reader of the format for the next tool to copy);
-the plots read in Python (the view is Rust).
+Noise, of ngspice's own plots replayed through the kernel
+(ledare/sim/session_testing.py, `simulated`), so that the decoder reads the
+very plots that the oracle reads. `Result` converts a complex series as
+rawfile.py's reader did until step 8 of proposals/done/measurement_api.md,
+`real + 1j * imag`, and `decode_test` holds that conversion of signed zeros,
+infinities and NaNs to the bits that rawfile.py gave on main before step 8.
+_Rejected:_ the kernel's reader made public (it validates and converts, and
+its crate is the kernel's); a reader in the spec view's crate (a second reader
+of the format for the next tool to copy); the plots read in Python (the view
+is Rust); the kernel's raw plots kept, in a protobuf, as before (each reader
+copied a whole plot twice, and the kernel held each twice); an action after the
+kernel's that converts a result's plots (every result on disk twice: the
+proposal's Decision 6); a path in a plot's error (a report's bytes would depend
+on where its action ran).
 
 **A simulated series is an Arrow IPC file, which the crates `waveforms_write`
 and `waveforms_read` of ledare/sim/waveforms write and read, and which no other
@@ -1121,9 +1148,11 @@ prototype", on a plot of 810 vectors and 276,600 points): arrow-rs's mapped
 reading copies nothing and its validation reads no value; batches of 8 MiB hold
 the writer to about 20 MiB, where 64 MiB took about 130, and their metadata, 48
 bytes a column, to 0.48% of the file, where 1 MiB took 3.8%; a column is 215
-slices; and pyarrow, Arrow's C++ library, read the files bit for bit. Until the
-kernel writes them, nothing writes or reads these files, and no Ledare format is
-an Arrow file. *Rejected:* a file of Ledare's own, an index and raw columns
+slices; and pyarrow, Arrow's C++ library, read the files bit for bit. The
+kernel writes a session's plots so, a batch of points at a time ("A solver
+action runs the kernel alone, ..."), and every reader of a result reads them
+through the reader ("ngspice's raw plots are read by the solver's kernel, ...").
+*Rejected:* a file of Ledare's own, an index and raw columns
 (about a hundred lines, nothing in the kernel's closure, but no other tool reads
 it, where an agent or a person may want to); Parquet (its pages are encoded and
 compressed, so a reader decodes them into memory: a format for storage, not for
@@ -1213,21 +1242,36 @@ sessions are keyed by their requests no pool's or stage's path ("A solver
 session is keyed by its request, ..."), so a change to any of it reruns every
 simulation of every block (about 28 CPU-hours at commit 22a235d3c): the kernel's
 binary (ledare/sim/solver, `kernel`), which links the code that prost generates
-from session.proto, prost, sha2 and rules_rust's runfiles library, so that an
-edit of its Rust or of session.proto (even of a comment, which prost writes into
-its code), or an upgrade of rustc, rules_rust, rules_rust_prost's prost or sha2,
-changes its bytes; and ngspice, its launcher and its init file.
+from session.proto, prost, sha2, the writer of plots' Arrow files
+(`waveforms_write`, ledare/sim/waveforms) and the 25 crates of `@arrow_crates`
+that it links, and rules_rust's runfiles library, so that an edit of its Rust,
+of the writer or of session.proto (even of a comment, which prost writes into
+its code), or an upgrade of rustc, rules_rust, rules_rust_prost's prost, sha2 or
+arrow-rs, changes its bytes; and ngspice, its launcher and its init file.
 `//ledare/sim:kernel_closure_test` pins the kernel's files and its runfiles'
 repositories (what the binary links is in its bytes, not its runfiles, so no
 test can list it). No Python is in it, so that an upgrade of Python,
 rules_python, the protobuf wheel or Python's runfiles library reruns no
 simulation, and a solver action neither links an interpreter's runfiles nor
-starts one. It writes the bytes that the Python kernel wrote, and fails where it
-failed, with its messages: a result's encoding is prost's, protobuf's
-deterministic one for these messages, as the merge tool's is ("Merging is a Rust
-program, ..."), and it reads a plot's header with Python's semantics (`int`,
-`repr`, `splitlines`). solver/kernel_test.py pins what the Python wrote for 25
-sessions that take every branch. The merge request that made the change measured
+starts one. A session's result is a directory of its own
+(proposals/arrow_waveforms.md, "Results"): its protobuf, `session.binpb`, the
+request's digest and its text outputs, whose encoding is prost's, protobuf's
+deterministic one for these messages, as the merge tool's is ("Merging is a
+Rust program, ..."); and each plot's Arrow file, its output's name with `.raw`
+replaced by `.arrow`, which the kernel writes a batch of points at a time from
+ngspice's raw plot, holding the batch that it reads and the batch that it
+writes, about two batches of 8 MiB of values and never a whole plot, written
+before the protobuf, and none of them where the session fails. Its caller gives
+it each file to write (`--output`, the protobuf, and a `--plot` of each plot,
+beside it), as the solver's template declares them, and it refuses files that
+aren't the request's plots, each once, as a wrong command line, before ngspice
+runs. It fails where the Python kernel failed, with its messages, reading a
+plot's header with Python's semantics (`int`, `repr`, `splitlines`), and a
+variable's line of no name besides, which no plot of ngspice's has; its plots
+hold ngspice's values bit for bit: solver/kernel_test.py holds both, for
+sessions that take every branch, where it pinned the bytes that the Python
+wrote until the kernel came to write Arrow files. The merge request that made
+the change measured
 what a solver action's sandbox links (11 runfiles, where the Python's were
 1,928) and the kernel's time a request (3 ms with a stand-in for ngspice, where
 the Python took 160 ms), and found that both kernels wrote the bytes that the
@@ -1237,8 +1281,10 @@ for in-process callers (the loop of a pool's stages in process, stages.py, a
 call answered alone, data_run.py, the PDKs' conformance and the tests), runs the
 same binary, found in its runfiles, and gives it its ngspice and environment and
 its deadline (`--ngspice`, `--env`, `--timeout-s`), which a solver action's
-command line has none of; past the deadline the kernel kills ngspice, which it
-doesn't exec, as it validates and normalizes its plots after it, and returns at
+command line has none of, and the files of a directory that its caller gives,
+which nothing else writes and which the caller keeps as it is until it has
+decoded the session, as the reader's map requires; past the deadline the kernel kills ngspice, which it
+doesn't exec, as it validates and converts its plots after it, and returns at
 the deadline, as Python's `subprocess.run` did, waiting for no process that
 ngspice started (a deck's `shell` command) and that holds its pipes; and it
 exits with a status of its own, which `execute` raises as `SimulationTimeout`,
@@ -1247,9 +1293,9 @@ the session (a full disk, too many open files, no temporary directory), it exits
 with another status of its own, which `execute` raises as `OSError`, as the
 Python kernel raised it, which session_cache doesn't keep either, so that it
 isn't raised to the run's other askers of the session as a failure of ngspice's
-is. Beside the plots, it returns a text output, which a command's output sent
-there writes (`Output.text`), as it is, where it is UTF-8, as what ngspice reads
-back of its instances; it writes the session's directory in the deck as `.`,
+is. Beside the plots, it keeps a text output, which a command's output sent
+there writes (`Output.text`), in the session's protobuf as it is, where it is
+UTF-8, as what ngspice reads back of its instances; it writes the session's directory in the deck as `.`,
 where ngspice runs, as ngspice lower-cases the path to which a command's output
 is sent, so that under a temporary directory whose path had a capital letter the
 file was lost without a word; and it fails a session whose ngspice printed a

@@ -263,8 +263,11 @@ fn columns(schema: &SchemaRef) -> Result<(Vec<Column>, bool), ReadError> {
 /// two or three `KeyValue` tables, their keys and values, and an entry of
 /// the schema's vector of fields: about 156 bytes for a vector named `x` of
 /// kind `v`, charged about 220, of which the vtables' re-charges are about
-/// 80; 1.41 times, which longer names lower and a complex plot's parts, at
-/// about 1.35, don't raise. Four times leaves more than twice that.
+/// 80; 1.41 times. Longer names lower the ratio as they lengthen the
+/// flatbuffer, but a longer name can first fill padding that a shorter one
+/// left for alignment, which raises the charge a little while the length
+/// stays the same; a complex plot's parts give about 1.35. Neither comes
+/// near four times, which leaves more than twice the ratio.
 const APPARENT_SIZE_PER_BYTE: usize = 4;
 
 /// The limits of verifying a flatbuffer of `length` bytes, its tables and

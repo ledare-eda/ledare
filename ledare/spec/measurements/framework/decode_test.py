@@ -1,9 +1,12 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Tests the runner's Rust raw-plot decoder (`decode.simulation_result`) and
-probe walk (`decode.probed`), against the test's own reading of ngspice's
-plots (`_Want`: a binary raw file's vectors, by ngspice's own names of them),
+"""Tests the runner's Rust decoder of a session's files
+(`decode.simulation_result`), its plots the Arrow files that the kernel
+writes of ngspice's raw plots, and probe walk (`decode.probed`), against the
+test's own reading of ngspice's plots (`_Want`: a binary raw file's vectors,
+by ngspice's own names of them, of the very plots that the kernel converted:
+`session_testing.simulated` replays them through it),
 and the answers that ledare/sim/simulator.py's walk gave, recorded before
 step 8 of proposals/done/measurement_api.md deleted it:
 
@@ -26,9 +29,12 @@ step 8 of proposals/done/measurement_api.md deleted it:
 from __future__ import annotations
 
 import math
+import shutil
 import struct
+import tempfile
 import unittest
 from collections.abc import Sequence
+from pathlib import Path
 
 import numpy as np
 
@@ -37,7 +43,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.sim import kernel, raw_testing, session_pb2
+from ledare.sim import kernel, raw_testing, session_pb2, session_testing
 from ledare.spec import data_run
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
@@ -256,6 +262,35 @@ class _Want:
         return np.real(self._vectors["inoise_spectrum"]).astype(np.float64)
 
 
+def _directory(test: unittest.TestCase) -> Path:
+    """A directory of `test`'s own, removed after it."""
+    directory = Path(tempfile.mkdtemp(prefix="decode-test-"))
+    test.addCleanup(shutil.rmtree, directory)
+    return directory
+
+
+def _simulated(
+    test: unittest.TestCase, request: session_pb2.SessionRequest
+) -> tuple[Path, dict[str, bytes]]:
+    """The session's files of `request` on `_PDK`'s models, which the kernel
+    wrote of ngspice's own outputs (`session_testing.simulated`), so that
+    the decoder reads the very plots that `_Want` reads; and those outputs,
+    by their names."""
+    directory = _directory(test)
+    raw = session_testing.simulated(
+        request, pdk_lib.models_root(_PDK), directory, timeout=120
+    )
+    return directory, raw
+
+
+def _written(test: unittest.TestCase, digest: str, outputs: dict[str, bytes]) -> Path:
+    """A session's files of `outputs`, raw plots made by hand, as the kernel
+    writes them, of the request `digest`."""
+    directory = _directory(test)
+    session_testing.write_session(directory, digest, outputs)
+    return directory
+
+
 def _bits(values: Sequence[float]) -> bytes:
     """`values`' little-endian float64 bits, in their order."""
     return struct.pack(f"<{len(values)}d", *values)
@@ -315,15 +350,7 @@ class DecoderParityTest(unittest.TestCase):
             )
         )
         self.assertEqual(list(compiled.probes), list(probes))
-
-        ngspice, environment = kernel.ngspice()
-        raw_session = kernel.execute(
-            compiled.request,
-            pdk_lib.models_root(_PDK),
-            ngspice,
-            environment,
-            timeout=120,
-        )
+        raw_session, waveforms = _simulated(self, compiled.request)
         decoded_sim = simulation_result(
             compiled.session,
             raw_session,
@@ -332,7 +359,6 @@ class DecoderParityTest(unittest.TestCase):
             compiled.probes,
         )
         decoded_results = results_of([decoded_sim], WorkflowState()).sessions[0]
-        waveforms = {w.name: w.raw for w in raw_session.waveforms}
 
         self.assertEqual(len(decoded_results), len(analyses))
         for index, (analysis, got) in enumerate(
@@ -384,14 +410,7 @@ class DecoderParityTest(unittest.TestCase):
             condition,
             Simulation(analyses=(Tran(50e-9, 1e-6),)),
         )
-        ngspice, environment = kernel.ngspice()
-        raw_session = kernel.execute(
-            compiled.request,
-            pdk_lib.models_root(_PDK),
-            ngspice,
-            environment,
-            timeout=120,
-        )
+        raw_session, waveforms = _simulated(self, compiled.request)
         decoded_sim = simulation_result(
             compiled.session, raw_session, fixture, _PDK.descriptor
         )
@@ -446,14 +465,7 @@ class DecoderParityTest(unittest.TestCase):
             condition,
             Simulation(analyses=analyses, probes=probes),
         )
-        ngspice, environment = kernel.ngspice()
-        raw_session = kernel.execute(
-            compiled.request,
-            pdk_lib.models_root(_PDK),
-            ngspice,
-            environment,
-            timeout=120,
-        )
+        raw_session, waveforms = _simulated(self, compiled.request)
         decoded_sim = simulation_result(
             compiled.session,
             raw_session,
@@ -462,7 +474,6 @@ class DecoderParityTest(unittest.TestCase):
             compiled.probes,
         )
         decoded_results = results_of([decoded_sim], WorkflowState()).sessions[0]
-        waveforms = {w.name: w.raw for w in raw_session.waveforms}
 
         for index, (analysis, got) in enumerate(
             zip(analyses, decoded_results, strict=True)
@@ -683,7 +694,6 @@ class DecoderParityTest(unittest.TestCase):
         self.assertEqual(seen["stage2_advance"], seen["stage2_extract"])
 
         # Compare both stages against the test's own reading directly.
-        ngspice, environment = kernel.ngspice()
         for label, sim in (
             (
                 "stage1",
@@ -702,16 +712,8 @@ class DecoderParityTest(unittest.TestCase):
             ),
         ):
             compiled = _compile_one(bench, condition, sim)
-            raw_session = kernel.execute(
-                compiled.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=120,
-            )
-            raw_bytes = next(
-                w.raw for w in raw_session.waveforms if w.name == "0_0.raw"
-            )
+            raw_session, waveforms = _simulated(self, compiled.request)
+            raw_bytes = waveforms["0_0.raw"]
             want = _Want(raw_bytes)
             expected = (
                 want.x.tobytes(),
@@ -754,24 +756,17 @@ class DecoderParityTest(unittest.TestCase):
         self.assertIn(f"v({long_net})", compiled.request.deck)
         # `_saves` drops the >500-char capture extra `v(xDUT.<long_inner>)`.
         self.assertNotIn(f"v(xDUT.{long_inner})", compiled.request.deck)
-        ngspice, environment = kernel.ngspice()
 
         # 1. With the real compiled deck, ngspice saves the 503-char main-line
         # vector; the decoder decodes it bit-for-bit identically to `_Want`,
         # does not require the unprobed >500-char inner net, and raises
         # `KeyError` when reading that unprobed net.
-        saved_session = kernel.execute(
-            compiled.request,
-            pdk_lib.models_root(_PDK),
-            ngspice,
-            environment,
-            timeout=120,
-        )
+        saved_session, saved_raw = _simulated(self, compiled.request)
         decoded_saved = simulation_result(
             compiled.session, saved_session, fixture, _PDK.descriptor
         )
         (got_saved,) = results_of([decoded_saved], WorkflowState()).sessions[0]
-        raw_saved = next(w.raw for w in saved_session.waveforms if w.name == "0_0.raw")
+        raw_saved = saved_raw["0_0.raw"]
         want_saved = _Want(raw_saved)
 
         _assert_same_array(self, got_saved.v("out"), want_saved.v("out"), "saved.out")
@@ -791,14 +786,16 @@ class DecoderParityTest(unittest.TestCase):
         stripped_request.deck = stripped_request.deck.replace(
             f" v({long_net})", ""
         ).replace(f"v({long_net}) ", "")
-        missing_session = kernel.execute(
-            stripped_request,
-            pdk_lib.models_root(_PDK),
-            ngspice,
-            environment,
-            timeout=120,
+        missing_session, _ = _simulated(self, stripped_request)
+        # Its protobuf of the compiled session's request, as the decoder
+        # holds a session's files to it.
+        named = session_pb2.SessionResult.FromString(
+            (missing_session / kernel.SESSION).read_bytes()
         )
-        missing_session.request_digest = compiled.session.digest
+        named.request_digest = compiled.session.digest
+        (missing_session / kernel.SESSION).write_bytes(
+            named.SerializeToString(deterministic=True)
+        )
         with self.assertRaisesRegex(
             ProtocolError, f"has no vector 'v\\({long_net}\\)'"
         ):
@@ -819,14 +816,7 @@ class DecoderParityTest(unittest.TestCase):
             condition,
             Simulation(analyses=(Op(),), probes=probes),
         )
-        ngspice, environment = kernel.ngspice()
-        raw_session = kernel.execute(
-            compiled.request,
-            pdk_lib.models_root(_PDK),
-            ngspice,
-            environment,
-            timeout=120,
-        )
+        raw_session, waveforms = _simulated(self, compiled.request)
         decoded_sim = simulation_result(
             compiled.session,
             raw_session,
@@ -835,7 +825,7 @@ class DecoderParityTest(unittest.TestCase):
             compiled.probes,
         )
         (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
-        raw_bytes = next(w.raw for w in raw_session.waveforms if w.name == "0_0.raw")
+        raw_bytes = waveforms["0_0.raw"]
         want = _Want(raw_bytes)
 
         # Case-insensitive reads match ngspice's own names.
@@ -914,10 +904,7 @@ class DecoderParityTest(unittest.TestCase):
             commands=["ac dec 1 1 2"],
             plot_prefixes=["ac analysis"],
         )
-        raw_session = session_pb2.SessionResult(
-            request_digest="dup",
-            waveforms=[session_pb2.Waveform(name="0_0.raw", raw=raw_bytes)],
-        )
+        raw_session = _written(self, "dup", {"0_0.raw": raw_bytes})
         decoded_sim = simulation_result(session, raw_session, fixture)
         (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
         want = _Want(raw_bytes)
@@ -969,10 +956,7 @@ class DecoderParityTest(unittest.TestCase):
             commands=["ac dec 1 1 2"],
             plot_prefixes=["ac analysis"],
         )
-        raw_session = session_pb2.SessionResult(
-            request_digest="cx",
-            waveforms=[session_pb2.Waveform(name="0_0.raw", raw=raw_bytes)],
-        )
+        raw_session = _written(self, "cx", {"0_0.raw": raw_bytes})
         decoded_sim = simulation_result(session, raw_session, fixture)
         want = _Want(raw_bytes)
 

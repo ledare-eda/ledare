@@ -77,7 +77,11 @@ fn create_private() -> Result<(PathBuf, PathBuf, File), String> {
         .create_new(true)
         .mode(0o600)
         .open(&name)
-        .map_err(|error| format!("{}: {error}", name.display()))?;
+        .map_err(|error| {
+            // The directory, made above and still empty, goes with it.
+            let _ = std::fs::remove_dir(&directory);
+            format!("{}: {error}", name.display())
+        })?;
     Ok((directory, name, file))
 }
 

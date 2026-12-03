@@ -45,6 +45,7 @@ of the swing over tau ln(0.9 / 0.8).
 from __future__ import annotations
 
 import math
+import tempfile
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
@@ -370,22 +371,9 @@ def _simulated(
         ],
     )
     planned = compile_responses(compile_inputs, run(path, plan_requests)).responses
-    ngspice, environment = kernel.ngspice()
     results = {
         response.id: [
-            simulation_result(
-                simulation.session,
-                kernel.execute(
-                    simulation.request,
-                    pdk_lib.models_root(_PDK),
-                    ngspice,
-                    environment,
-                    timeout=60,
-                ),
-                fixture,
-                _PDK.descriptor,
-                simulation.probes,
-            )
+            _decoded(simulation, fixture)
             for simulation in response.planned.simulations
         ]
         for response in planned
@@ -1712,6 +1700,32 @@ class LibraryTest(unittest.TestCase):
         self.assertIn(
             "thermal noise",
             _refused("output_noise", pdk_params, built),
+        )
+
+
+
+def _decoded(
+    simulation: protocol_pb2.PlannedSimulation, fixture: compile_pb2.Fixture
+) -> protocol_pb2.SimulationResult:
+    """`simulation` simulated by the kernel on `_PDK`'s models, its
+    session's files in a directory of its own, which nothing else writes,
+    kept until they are decoded."""
+    ngspice, environment = kernel.ngspice()
+    with tempfile.TemporaryDirectory(prefix="library-test-") as directory:
+        kernel.execute(
+            simulation.request,
+            pdk_lib.models_root(_PDK),
+            ngspice,
+            environment,
+            timeout=60,
+            directory=Path(directory),
+        )
+        return simulation_result(
+            simulation.session,
+            Path(directory),
+            fixture,
+            _PDK.descriptor,
+            simulation.probes,
         )
 
 

@@ -1787,14 +1787,18 @@ def channel_pool(name, testonly = True, tags = [], visibility = None, **kwargs):
 def _sharing_round_impl(ctx):
     requests = ctx.actions.declare_directory("%s/requests_%d" % (ctx.attr.pool, ctx.attr.stage))
     dealt = ctx.actions.declare_directory("%s/mismatch_requests_%d" % (ctx.attr.pool, ctx.attr.stage))
+    plots = ctx.actions.declare_directory("%s/plots_%d" % (ctx.attr.pool, ctx.attr.stage))
     args = ctx.actions.args()
-    args.add_all([requests, dealt], expand_directories = False)
+    args.add_all([requests, dealt, plots], expand_directories = False)
     args.add_all(ctx.attr.contents)
+
+    # Each request, named by its digest, and one plot of each, marked as
+    # the merge marks a session's plots.
     ctx.actions.run_shell(
-        command = 'out=$1; dealt=$2; shift 2; mkdir -p "$out" "$dealt"; for c in "$@"; do printf %s "$c" > "$out/$(printf %s "$c" | sha256sum | cut -c1-64).binpb"; done',
+        command = 'out=$1; dealt=$2; plots=$3; shift 3; mkdir -p "$out" "$dealt" "$plots"; for c in "$@"; do d=$(printf %s "$c" | sha256sum | cut -c1-64); printf %s "$c" > "$out/$d.binpb"; mkdir -p "$plots/$d"; : > "$plots/$d/0_0.raw"; done',
         arguments = [args],
         inputs = ctx.files.after,
-        outputs = [requests, dealt],
+        outputs = [requests, dealt, plots],
         mnemonic = "LedareSharingRound",
         progress_message = "Planning %{label}",
     )
@@ -1805,6 +1809,7 @@ def _sharing_round_impl(ctx):
             label = "%s, stage %d" % (ctx.label.same_package_label(ctx.attr.pool), ctx.attr.stage),
             models = ctx.file.models,
             mismatch_models = ctx.file.models,
+            plots = plots,
             requests = requests,
             mismatch_requests = dealt,
         ),
@@ -1874,7 +1879,7 @@ def _sharing_results_impl(ctx):
         args.add_all([found], expand_directories = False)
         results.append(found)
     ctx.actions.run_shell(
-        command = 'out=$1; shift; : > "$out"; while [ $# -gt 0 ]; do for f in "$2"/*; do [ -e "$f" ] || continue; printf "== %s %s\\n" "$1" "${f##*/}" >> "$out"; cat "$f" >> "$out"; done; shift 2; done',
+        command = 'out=$1; shift; : > "$out"; while [ $# -gt 0 ]; do for f in "$2"/*/*; do [ -e "$f" ] || continue; printf "== %s %s\\n" "$1" "${f#"$2"/}" >> "$out"; cat "$f" >> "$out"; done; shift 2; done',
         arguments = [args],
         inputs = results,
         outputs = [out],
@@ -1883,8 +1888,9 @@ def _sharing_results_impl(ctx):
     )
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
 
-# Every result of each stage's results of `results`, {name: a pool's
-# `<pool>_results_<stage>`}, after a line `== <name> <file>`, in one file:
+# Every file of every session of each stage's results of `results`, {name:
+# a pool's `<pool>_results_<stage>`}, after a line `== <name>
+# <digest>/<file>`, in one file:
 # a test can't take them as runfiles, as each stage's directory has the
 # same path in the configuration that names its round.
 sharing_results = rule(

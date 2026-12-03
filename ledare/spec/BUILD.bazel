@@ -1174,6 +1174,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
+        "//ledare/sim:session_testing",
     ],
 )
 

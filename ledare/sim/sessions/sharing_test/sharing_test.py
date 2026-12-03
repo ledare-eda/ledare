@@ -5,9 +5,11 @@
 one key where the build maps the solver's paths, and two where it doesn't.
 
 Its argument is the listing of both pools' results (`sharing_results`),
-each written by a stand-in for the kernel: its command line, its
-environment and its inputs, by path and digest, as its spawn saw them,
-which make up the session's cache key, the request's content, and a nonce.
+each session's protobuf and its plot's file, which the solver's template
+declares in the session's directory, each written by a stand-in for the
+kernel: its command line, its environment and its inputs, by path and
+digest, as its spawn saw them, which make up the session's cache key, the
+request's content, and a nonce.
 With `--path-mapped`, the build maps the solver's paths, and both pools'
 sessions of "x" must have the same key, and those of "xa" and "xb", which
 differ by a byte, different keys; without, the two of "x" must differ, each
@@ -36,8 +38,13 @@ def _sessions(text: str) -> dict[tuple[str, str], list[str]]:
     return found
 
 
+def _digest(content: str) -> str:
+    return hashlib.sha256(content.encode()).hexdigest()
+
+
 def _name(content: str) -> str:
-    return hashlib.sha256(content.encode()).hexdigest() + ".binpb"
+    """The session's protobuf in its directory."""
+    return _digest(content) + "/session.binpb"
 
 
 def _key(lines: list[str]) -> list[str]:
@@ -66,18 +73,25 @@ def main() -> int:
     second = sessions[("second", _name("x"))]
     first_other = sessions[("first", _name("xa"))]
     second_other = sessions[("second", _name("xb"))]
-    for lines, content in (
-        (first, "x"),
-        (second, "x"),
-        (first_other, "xa"),
-        (second_other, "xb"),
+    for pool, lines, content in (
+        ("first", first, "x"),
+        ("second", second, "x"),
+        ("first", first_other, "xa"),
+        ("second", second_other, "xb"),
     ):
         assert _field(lines, "request") == content, lines
-    request = "--request=bazel-out/cfg/bin/ledare/sim/sessions/solve/requests/" + _name(
-        "x"
-    )
+        # The plot's file, declared beside it, of the same spawn.
+        assert sessions[(pool, _digest(content) + "/0_0.arrow")] == lines
+    solve = "bazel-out/cfg/bin/ledare/sim/sessions/solve/"
+    request = f"--request={solve}requests/{_digest('x')}.binpb"
+    written = [
+        f"--output={solve}results/{_name('x')}",
+        f"--plot={solve}results/{_digest('x')}/0_0.arrow",
+    ]
     if args.path_mapped:
         assert request in _field(first, "argv").split(), _field(first, "argv")
+        for argument in written:
+            assert argument in _field(first, "argv").split(), _field(first, "argv")
         assert _key(first) == _key(second), "\n".join(
             _key(first) + ["--"] + _key(second)
         )

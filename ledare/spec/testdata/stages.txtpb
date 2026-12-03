@@ -8,7 +8,11 @@
 # StagesTest, of results that the test made up, recorded at 39f1a5b42 on x86_64
 # before step 8 of proposals/done/measurement_api.md deleted the
 # catalog: don't edit it, record it again
-# (ledare/signoff/record_python.py).
+# (ledare/signoff/record_python.py). The results that each stage is handed,
+# which the test makes up (stages_test.py, `_numbered`), each a file of a
+# session's directory, were recorded again of the test's own when a
+# session's result became its directory of files (proposals/
+# arrow_waveforms.md, step 3); the plans are as recorded.
 pools {
   key: "adaptive"
   value {
@@ -119,8 +123,38 @@ pools {
       previous_sha256: "b71b935ebb34b0ee143af9cb3057b679606f2d365601540247e0258e010e6864"
       results {
         directory: "results_0"
-        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776.binpb"
-        sha256: "3d780e7ca9d33e915df848777a79778b865d5646a5798858780fac117b7a90e3"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_0.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_op.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_0.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_op.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_0.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_op.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/session.binpb"
+        sha256: "a1a2baf526e064067591a242bdaf60e805631afb251f62bdf8ee5c67e478343d"
       }
     }
     stages {
@@ -185,8 +219,38 @@ pools {
       previous_sha256: "d9e6217669e32a5eb947841f3810d1f6b187d433c97d32d9cfc106956d42a8db"
       results {
         directory: "results_0"
-        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776.binpb"
-        sha256: "3d780e7ca9d33e915df848777a79778b865d5646a5798858780fac117b7a90e3"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_0.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_op.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_0.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_op.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_0.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_op.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/session.binpb"
+        sha256: "a1a2baf526e064067591a242bdaf60e805631afb251f62bdf8ee5c67e478343d"
       }
     }
     stages {
@@ -254,8 +318,38 @@ pools {
       previous_sha256: "439824cab8f41bebadd801de0fbe1c38f1b1053fc6e3f36be5916164c88e8521"
       results {
         directory: "results_0"
-        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776.binpb"
-        sha256: "3d780e7ca9d33e915df848777a79778b865d5646a5798858780fac117b7a90e3"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_0.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_op.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_0.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_op.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_0.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_op.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/session.binpb"
+        sha256: "a1a2baf526e064067591a242bdaf60e805631afb251f62bdf8ee5c67e478343d"
       }
     }
   }
@@ -397,8 +491,18 @@ pools {
       previous_sha256: "b82d190560afd0d01dd39ecd40a098577e587ab98d71601b9f113c8071d927f3"
       results {
         directory: "results_0"
-        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8.binpb"
-        sha256: "68270869773bd3502c9dab12f5c2426dcf6002eff00b1bd1dd775e7ff9bad04c"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/0_0.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "results_0"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/0_op.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "results_0"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/session.binpb"
+        sha256: "20116da2e1dbe30bede480816e5bef5f1816ab12517ee3acb494733b27c912e0"
       }
     }
     stages {
@@ -428,13 +532,33 @@ pools {
       previous_sha256: "04c17a74591951d81a1509b2fc5f212af94f394b716be57cf10be2285c3e380c"
       results {
         directory: "mismatch_results_1"
-        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8.binpb"
-        sha256: "68270869773bd3502c9dab12f5c2426dcf6002eff00b1bd1dd775e7ff9bad04c"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/0_0.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "mismatch_results_1"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/0_op.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "mismatch_results_1"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/session.binpb"
+        sha256: "20116da2e1dbe30bede480816e5bef5f1816ab12517ee3acb494733b27c912e0"
       }
       results {
         directory: "results_0"
-        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8.binpb"
-        sha256: "68270869773bd3502c9dab12f5c2426dcf6002eff00b1bd1dd775e7ff9bad04c"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/0_0.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "results_0"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/0_op.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "results_0"
+        name: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8/session.binpb"
+        sha256: "20116da2e1dbe30bede480816e5bef5f1816ab12517ee3acb494733b27c912e0"
       }
     }
   }
@@ -566,13 +690,53 @@ pools {
       previous_sha256: "2a70431f16d8a600d701a528ffe80ba4a9b359e1ada3fcbc134331a6a19d4ecc"
       results {
         directory: "results_0"
-        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776.binpb"
-        sha256: "3d780e7ca9d33e915df848777a79778b865d5646a5798858780fac117b7a90e3"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_0.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
       }
       results {
         directory: "results_0"
-        name: "811e13dcecc2db7a47c9b2df0073016064db36f47924e68c71ffeb3ed535b7b7.binpb"
-        sha256: "a5a9b618ac8da03ccfc967a9aeac329c43ba233e65b542d05f5bf78a09da16a8"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m0_0_op.arrow"
+        sha256: "c70837b1bfd68fe9339f3223a244662ca5e5b5408342f9b7e1fff144e51c0204"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_0.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m1_0_op.arrow"
+        sha256: "82e7276eb15528f5bca2b654fa5d14089e7f636cb23e8f005d69edf4a1c25ab6"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_0.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/m2_0_op.arrow"
+        sha256: "c0dd30782f820f05012e15bda8f4947de2c29b8a6caa261b8cb7d8c8d08d3547"
+      }
+      results {
+        directory: "results_0"
+        name: "7712014b7756e537cda0e72a285ecccda94d70506b6dfde54b889bd9dc320776/session.binpb"
+        sha256: "a1a2baf526e064067591a242bdaf60e805631afb251f62bdf8ee5c67e478343d"
+      }
+      results {
+        directory: "results_0"
+        name: "811e13dcecc2db7a47c9b2df0073016064db36f47924e68c71ffeb3ed535b7b7/0_0.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "results_0"
+        name: "811e13dcecc2db7a47c9b2df0073016064db36f47924e68c71ffeb3ed535b7b7/0_op.arrow"
+        sha256: "9a7fb5fddcdf497bc12de7736d2ba45f6c9f0ef98f749438626505dd4f8b0014"
+      }
+      results {
+        directory: "results_0"
+        name: "811e13dcecc2db7a47c9b2df0073016064db36f47924e68c71ffeb3ed535b7b7/session.binpb"
+        sha256: "1870796aabed4b833634dc2d8c7ba594aefebb34e6784a06d8d327846bf27e14"
       }
     }
   }

@@ -241,20 +241,19 @@ impl SessionFiles {
         let Some(path) = self.plot_path(name)? else {
             return Ok(None);
         };
-        // What the filesystem fails to give is the machine's, apart from a
-        // file that the reader refuses.
-        std::fs::File::open(&path)
-            .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
+        let machine = |error: String| Unread::Io(format!("{}: {error}", path.display()));
+        let file = std::fs::File::open(&path).map_err(|error| machine(error.to_string()))?;
+        file.metadata().map_err(|error| machine(error.to_string()))?;
         // SAFETY: a session's files are a solver action's outputs, which no
-        // build modifies or truncates while it reads them, or the directory
-        // that an in-process caller gave the kernel, which it keeps as it
-        // was until it has decoded it (the module's account).
-        let found = unsafe { Waveforms::open(&path) }.map_err(|error| {
-            // The reader names the path where the filesystem fails it, as
-            // where it can't map the file, and never in what it says of a
-            // file's contents.
-            if error.0.contains(&path.display().to_string()) {
-                Unread::Io(error.0)
+        // build modifies or truncates while it reads them, or the files that
+        // the kernel wrote in the directory that an in-process caller gave
+        // it, which nothing else writes, and which the caller keeps as they
+        // are until it has decoded them (the module's account).
+        let found = unsafe { Waveforms::open_file(&file) }.map_err(|error| {
+            // What the filesystem fails to give apart from what the reader
+            // says of the file's contents: a map that the system refuses.
+            if error.0.starts_with("mapping the file") {
+                machine(error.0)
             } else {
                 Unread::Data(format!(
                     "{name} of {} doesn't read as a plot: {}",

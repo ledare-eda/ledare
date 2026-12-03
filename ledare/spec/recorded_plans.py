@@ -53,12 +53,18 @@ def handed(
 ) -> tuple[str, list[tuple[str, str, str]]]:
     """What a stage is handed, as a recording holds it: the SHA-256 of the
     merged plan of the stage before, empty for the first, and each file of
-    `results`, the results' directories so far, by its directory's name and
-    its own, with its SHA-256, sorted."""
+    each session's directory of `results`, the results' directories so far,
+    by the results' directory's name and its path in it,
+    `<digest>/<file>`, with its SHA-256, sorted."""
     files = sorted(
-        (directory.name, path.name, hashlib.sha256(path.read_bytes()).hexdigest())
+        (
+            directory.name,
+            str(path.relative_to(directory)),
+            hashlib.sha256(path.read_bytes()).hexdigest(),
+        )
         for directory in results
-        for path in directory.iterdir()
+        for path in directory.rglob("*")
+        if path.is_file()
     )
     sha = hashlib.sha256(previous.read_bytes()).hexdigest() if previous else ""
     return sha, files

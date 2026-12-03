@@ -22,8 +22,10 @@ import math
 import platform
 import re
 import sys
+import tempfile
 import unittest
 from collections.abc import Sequence
+from pathlib import Path
 
 from python.runfiles import runfiles
 
@@ -36,7 +38,7 @@ from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inp, out
-from ledare.sim import kernel, raw_testing, session_pb2
+from ledare.sim import raw_testing, session_pb2, session_testing
 from ledare.sim.compile import netlister_testing
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
@@ -269,12 +271,14 @@ def _compiled(
 def _run(
     request: session_pb2.SessionRequest, pdk: Pdk, mismatch_models: bool = False
 ) -> dict[str, bytes]:
-    """The outputs of `request`, by their names, simulated by the kernel
-    with the copy of `pdk`'s models, or of its models that deal mismatch."""
-    ngspice, environment = kernel.ngspice()
+    """The outputs of `request`, by their names, as ngspice wrote them with
+    the copy of `pdk`'s models, or of its models that deal mismatch, a plot
+    without its lines that differ from run to run; held, as a solver action
+    holds them, by the kernel, which they are replayed through
+    (`session_testing.simulated`)."""
     root = pdk_lib.mismatch_root(pdk) if mismatch_models else pdk_lib.models_root(pdk)
-    result = kernel.execute(request, root, ngspice, environment, timeout=300)
-    return {wave.name: wave.raw for wave in result.waveforms}
+    with tempfile.TemporaryDirectory(prefix="captured-test-") as directory:
+        return session_testing.simulated(request, root, Path(directory), timeout=300)
 
 
 def _without_capture(

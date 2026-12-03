@@ -3,10 +3,11 @@
 
 """A sweep's shared sessions (session_cache.py): none unless shared; while
 shared, a request simulated once with each models, by whichever asks
-first, a failure of ngspice's kept but not a timeout nor the kernel's own
-I/O failure, the least recently used evicted beyond the bound, and nothing
-that the disk refuses failing a simulation; none shared by a context
-alone; and each process's order of requests its own."""
+first, its session's files copied into each asker's directory, a failure of
+ngspice's kept but not a timeout nor the kernel's own I/O failure, the least
+recently used evicted beyond the bound, and nothing that the disk refuses
+failing a simulation; none shared by a context alone; and each process's
+order of requests its own."""
 
 from __future__ import annotations
 
@@ -33,6 +34,8 @@ class SessionCacheTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.directory)
+        self.asked = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.asked)
         self.addCleanup(session_cache.share, None)
         self.calls: list[tuple[str, str]] = []
         self.lock = threading.Lock()
@@ -45,6 +48,7 @@ class SessionCacheTest(unittest.TestCase):
             environment: object,
             *,
             timeout: int | None,
+            directory: Path,
         ) -> session_pb2.SessionResult:
             with self.lock:
                 self.calls.append((kernel.digest(request), str(model_root)))
@@ -55,10 +59,14 @@ class SessionCacheTest(unittest.TestCase):
                 raise kernel.SimulationTimeout("ngspice exceeded its 1 s")
             if self.failing == "io":
                 raise OSError("can't create a directory: No space left on device")
-            return session_pb2.SessionResult(
-                request_digest=kernel.digest(request),
-                waveforms=[session_pb2.Waveform(name="0_0.raw", raw=b"%d" % count)],
+            # The session's files, as the kernel writes them: its plot's,
+            # which names its call, and its protobuf.
+            (directory / "0_0.arrow").write_bytes(b"%d" % count)
+            result = session_pb2.SessionResult(request_digest=kernel.digest(request))
+            (directory / kernel.SESSION).write_bytes(
+                result.SerializeToString(deterministic=True)
             )
+            return result
 
         patcher = patch.object(kernel, "execute", side_effect=execute)
         patcher.start()
@@ -66,8 +74,22 @@ class SessionCacheTest(unittest.TestCase):
 
     def simulate(
         self, request: session_pb2.SessionRequest, root: str = "/models"
-    ) -> session_pb2.SessionResult:
-        return session_cache.execute(request, Path(root), "ngspice", {}, timeout=1)
+    ) -> dict[str, bytes]:
+        """The session's files that the asker is given, in a directory of
+        its own, by their names."""
+        given = Path(tempfile.mkdtemp(dir=self.asked))
+        result = session_cache.execute(
+            request, Path(root), "ngspice", {}, timeout=1, directory=given
+        )
+        found = {path.name: path.read_bytes() for path in given.iterdir()}
+        self.assertEqual(
+            found[kernel.SESSION], result.SerializeToString(deterministic=True)
+        )
+        return found
+
+    def kept(self) -> list[Path]:
+        """The sessions' directories that the shared directory keeps."""
+        return [path for path in self.directory.iterdir() if path.is_dir()]
 
     def test_unshared_every_session_simulates(self) -> None:
         first = _request("* a\n")
@@ -96,7 +118,7 @@ class SessionCacheTest(unittest.TestCase):
             # Nor the threads that map_conditions starts in it.
             map_conditions(lambda _: self.simulate(first), [0, 1])
         self.assertEqual(len(self.calls), 2)
-        self.assertEqual(list(self.directory.glob("*.binpb")), [])
+        self.assertEqual(self.kept(), [])
         self.simulate(first)
         self.simulate(first)
         self.assertEqual(len(self.calls), 3)
@@ -107,7 +129,7 @@ class SessionCacheTest(unittest.TestCase):
         with ThreadPoolExecutor(4) as pool:
             results = list(pool.map(lambda _: self.simulate(first), range(8)))
         self.assertEqual(len(self.calls), 1)
-        self.assertEqual(len({result.SerializeToString() for result in results}), 1)
+        self.assertEqual(len({tuple(sorted(result.items())) for result in results}), 1)
 
     def test_a_failure_of_ngspices_is_kept_but_not_a_timeout(self) -> None:
         session_cache.share(self.directory)
@@ -144,12 +166,12 @@ class SessionCacheTest(unittest.TestCase):
     def test_the_least_recently_used_go_beyond_the_bound(self) -> None:
         session_cache.share(self.directory)
         first, second, third = (_request(f"* {name}\n") for name in "abc")
-        size = len(self.simulate(first).SerializeToString(deterministic=True))
+        size = sum(len(data) for data in self.simulate(first).values())
         with patch.object(session_cache, "LIMIT_BYTES", 2 * size):
             self.simulate(second)
             self.simulate(first)
             self.simulate(third)
-            self.assertEqual(len(list(self.directory.glob("*.binpb"))), 2)
+            self.assertEqual(len(self.kept()), 2)
             self.simulate(first)
             self.simulate(third)
             self.assertEqual(len(self.calls), 3)

@@ -27,7 +27,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.runfiles import own_path
-from ledare.sim import kernel, session_pb2
+from ledare.sim import kernel, session_pb2, session_testing
 from ledare.spec import preparation as prep
 from ledare.spec import preparation_pb2, recorded_plans
 
@@ -72,19 +72,18 @@ _INVOCATIONS = 15
 
 def _simulated(sessions: Path, results: Path) -> None:
     """A result of every session in `sessions`, in `results`, as a pool's
-    solver actions write them."""
+    solver actions write them: each a directory of its files."""
     results.mkdir()
     for path in sessions.iterdir():
         request = session_pb2.SessionRequest.FromString(path.read_bytes())
-        result = session_pb2.SessionResult(request_digest=kernel.digest(request))
-        for output in request.outputs:
-            # A read-back of ngspice's instances lists none: the circuit has
-            # no MOSFET.
-            result.waveforms.add(
-                name=output.name,
-                raw=b"" if output.text else _RAW,
-            )
-        (results / path.name).write_bytes(result.SerializeToString(deterministic=True))
+        digest = kernel.digest(request)
+        # A read-back of ngspice's instances lists none: the circuit has no
+        # MOSFET.
+        session_testing.write_session(
+            results / digest,
+            digest,
+            {output.name: b"" if output.text else _RAW for output in request.outputs},
+        )
 
 
 class CopyTest(unittest.TestCase):

@@ -19,7 +19,9 @@ scans of twelve and a run of four, took 3.6 s alone and 7.0 s in a full
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 from google.protobuf.message import Message
@@ -39,6 +41,7 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.sim import kernel
+from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import analysis, protocol_pb2
@@ -287,7 +290,6 @@ class LatchTest(unittest.TestCase):
         step = 6e-3 / 11
         (condition,) = nominal.resolve(_PDK)
         path = program(library_program("comparator_offset"))
-        ngspice, environment = kernel.ngspice()
         rising = [_T / 2 + k * _T for k in range(12)]
         width = _T / 2 - _EDGE
         for source in (0.0, 2e-3):
@@ -322,19 +324,7 @@ class LatchTest(unittest.TestCase):
                 ).responses
                 self.assertEqual(plan.WhichOneof("outcome"), "planned")
                 sim_results = [
-                    simulation_result(
-                        sim.session,
-                        kernel.execute(
-                            sim.request,
-                            pdk_lib.models_root(_PDK),
-                            ngspice,
-                            environment,
-                            timeout=60,
-                        ),
-                        fixture,
-                        _PDK.descriptor,
-                        sim.probes,
-                    )
+                    _decoded(sim, fixture)
                     for sim in plan.planned.simulations
                 ]
                 (extracted,) = run(
@@ -588,6 +578,32 @@ class LatchTest(unittest.TestCase):
                         -source,
                         delta=0.1e-6 if source == 0 else 0.2e-6,
                     )
+
+
+
+def _decoded(
+    simulation: protocol_pb2.PlannedSimulation, fixture: compile_pb2.Fixture
+) -> protocol_pb2.SimulationResult:
+    """`simulation` simulated by the kernel on `_PDK`'s models, its
+    session's files in a directory of its own, which nothing else writes,
+    kept until they are decoded."""
+    ngspice, environment = kernel.ngspice()
+    with tempfile.TemporaryDirectory(prefix="library-test-") as directory:
+        kernel.execute(
+            simulation.request,
+            pdk_lib.models_root(_PDK),
+            ngspice,
+            environment,
+            timeout=60,
+            directory=Path(directory),
+        )
+        return simulation_result(
+            simulation.session,
+            Path(directory),
+            fixture,
+            _PDK.descriptor,
+            simulation.probes,
+        )
 
 
 if __name__ == "__main__":

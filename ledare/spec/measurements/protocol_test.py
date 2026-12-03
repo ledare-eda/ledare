@@ -9,8 +9,11 @@ into their protobuf messages, `pack`/`unpack` check types, and `results_of` /
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
@@ -21,7 +24,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.sim import session_pb2
+from ledare.sim import session_testing
 from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.mismatch import Estimated, Unit, Units
@@ -280,6 +283,15 @@ def _raw_plot(
 
 
 class SimulationResultTest(unittest.TestCase):
+    def _session(self, digest: str, outputs: dict[str, bytes]) -> Path:
+        """A session's files of `outputs`, raw plots and text by their
+        names, as the kernel writes them, of the request `digest`, in a
+        directory of the test's own."""
+        directory = Path(tempfile.mkdtemp(prefix="protocol-test-"))
+        self.addCleanup(shutil.rmtree, directory)
+        session_testing.write_session(directory, digest, outputs)
+        return directory
+
     def _bench(self, ground_name: str = "gnd") -> compile_pb2.Fixture:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("DD", parts.vsource(1.8), p="vdd", n=ground_name)
@@ -311,14 +323,14 @@ class SimulationResultTest(unittest.TestCase):
             commands=["op", "ac"],
             plot_prefixes=["operating point", "ac analysis"],
         )
-        result = session_pb2.SessionResult(
-            request_digest="abc",
-            waveforms=[
-                session_pb2.Waveform(name="3_1.raw", raw=ac_raw),
-                session_pb2.Waveform(name="4_0.raw", raw=op_raw),
-                session_pb2.Waveform(name="3_0.raw", raw=op_raw),
-                session_pb2.Waveform(name="readback_3", raw=b"ok"),
-            ],
+        result = self._session(
+            "abc",
+            {
+                "3_1.raw": ac_raw,
+                "4_0.raw": op_raw,
+                "3_0.raw": op_raw,
+                "readback_3": b"ok",
+            },
         )
         found = simulation_result(session, result, fixture)
         self.assertEqual(len(found.analyses), 2)
@@ -349,10 +361,8 @@ class SimulationResultTest(unittest.TestCase):
 
         # Wrong digest and missing waveform refused.
         with self.assertRaisesRegex(ProtocolError, "where abc's is expected"):
-            simulation_result(
-                session, session_pb2.SessionResult(request_digest="x"), fixture
-            )
-        del result.waveforms[0]
+            simulation_result(session, self._session("x", {}), fixture)
+        (result / "3_1.arrow").unlink()
         with self.assertRaisesRegex(ProtocolError, "has no output 3_1.raw"):
             simulation_result(session, result, fixture)
 
@@ -375,10 +385,7 @@ class SimulationResultTest(unittest.TestCase):
             commands=["noise ..."],
             plot_prefixes=["noise spectral density curves"],
         )
-        result = session_pb2.SessionResult(
-            request_digest="n1",
-            waveforms=[session_pb2.Waveform(name="0_0.raw", raw=noise_raw)],
-        )
+        result = self._session("n1", {"0_0.raw": noise_raw})
         found = simulation_result(session, result, fixture)
         (analysis,) = found.analyses
         self.assertEqual(list(analysis.voltages), [])
@@ -431,10 +438,7 @@ class SimulationResultTest(unittest.TestCase):
             commands=["op"],
             plot_prefixes=["operating point"],
         )
-        result = session_pb2.SessionResult(
-            request_digest="m1",
-            waveforms=[session_pb2.Waveform(name="0_0.raw", raw=incomplete)],
-        )
+        result = self._session("m1", {"0_0.raw": incomplete})
         with self.assertRaisesRegex(ProtocolError, "has no vector 'i\\(vDD\\)'"):
             simulation_result(session, result, fixture)
 

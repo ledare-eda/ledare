@@ -22,7 +22,7 @@ from unittest.mock import patch
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.runfiles import own_path
-from ledare.sim import kernel, session_pb2
+from ledare.sim import kernel, session_pb2, session_testing
 from ledare.spec import (
     measurement_pb2,
     preparation_pb2,
@@ -51,26 +51,28 @@ def _analyses(request: session_pb2.SessionRequest) -> int:
     )
 
 
-def _numbered(request: session_pb2.SessionRequest) -> session_pb2.SessionResult:
-    """A result of `request` whose every output's value is the position of
-    its request in a session of several, from 1 ("m0_0_0.raw": 1), or 9,
-    and whose read-backs list no instance, as `_result`'s."""
-    return session_pb2.SessionResult(
-        request_digest=kernel.digest(request),
-        waveforms=[
-            session_pb2.Waveform(
-                name=output.name,
-                raw=b""
-                if output.text
-                else _raw(
-                    int(output.name[1:].split("_")[0]) + 1
-                    if output.name.startswith("m")
-                    else 9
-                ),
+def _numbered(
+    request: session_pb2.SessionRequest, directory: Path
+) -> session_pb2.SessionResult:
+    """A result of `request`, its session's files written in `directory` as
+    the kernel writes them, whose every plot's value is the position of its
+    request in a session of several, from 1 ("m0_0_0.raw": 1), or 9, and
+    whose read-backs list no instance, as `_result`'s; its protobuf."""
+    session_testing.write_session(
+        directory,
+        kernel.digest(request),
+        {
+            output.name: b""
+            if output.text
+            else _raw(
+                int(output.name[1:].split("_")[0]) + 1
+                if output.name.startswith("m")
+                else 9
             )
             for output in request.outputs
-        ],
+        },
     )
+    return session_pb2.SessionResult.FromString((directory / kernel.SESSION).read_bytes())
 
 
 # Each stage written as the Python catalog planned it of a declaration,
@@ -119,10 +121,14 @@ class StagesTest(unittest.TestCase):
         self.simulated: list[tuple[session_pb2.SessionRequest, Path]] = []
 
         def execute(
-            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+            request: session_pb2.SessionRequest,
+            root: Path,
+            *args: object,
+            timeout: int,
+            directory: Path,
         ) -> session_pb2.SessionResult:
             self.simulated.append((request, root))
-            return _numbered(request)
+            return _numbered(request, directory)
 
         self.execute = patch("ledare.sim.kernel.execute", side_effect=execute).start()
 
@@ -210,25 +216,22 @@ class StagesTest(unittest.TestCase):
             sorted(invocation.sessions[0].digest for invocation in planned.invocations),
         )
         self.assertEqual(
-            [path.stem for path in pool.results[0].iterdir()], [session.digest]
+            [path.name for path in pool.results[0].iterdir()], [session.digest]
         )
         # Each invocation read its own value of the session, its request's
         # place among the session's members, from 1, as `_numbered` made the
         # result up, which its state at its last stage holds: the value in
         # its member's output of the result that the stages after the first
         # were handed (`recorded_plans.check_handed`).
-        result = session_pb2.SessionResult.FromString(
-            (pool.results[0] / f"{session.digest}.binpb").read_bytes()
-        )
-        raw = {wave.name: wave.raw for wave in result.waveforms}
+        files = pool.results[0] / session.digest
         members = list(session.members)
         for invocation in planned.invocations:
             with self.subTest(invocation=invocation.id):
                 place = members.index(invocation.sessions[0].digest)
                 state = measurement_pb2.NamedValue.FromString(invocation.state.payload)
                 self.assertEqual(state.value, place + 1)
-                (read,) = struct.unpack("<d", raw[f"m{place}_0_0.raw"][-8:])
-                self.assertEqual(read, state.value)
+                plot = session_testing.plot(files / f"m{place}_0_0.arrow")
+                self.assertEqual(plot.vectors["v(value)"][0], state.value)
         self.assertEqual(
             sorted(
                 measurement_pb2.NamedValue.FromString(i.state.payload).value
@@ -278,11 +281,15 @@ class StagesTest(unittest.TestCase):
         words = "missing m1_0_0.raw"
 
         def failing(
-            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+            request: session_pb2.SessionRequest,
+            root: Path,
+            *args: object,
+            timeout: int,
+            directory: Path,
         ) -> session_pb2.SessionResult:
             if _analyses(request) > 1:
                 raise kernel.SimulationError(words)
-            return _numbered(request)
+            return _numbered(request, directory)
 
         self.execute.side_effect = failing
         with self.assertRaises(kernel.SimulationError) as raised:
@@ -295,7 +302,11 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(str(raised.exception.__cause__), words)
 
         def alone(
-            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+            request: session_pb2.SessionRequest,
+            root: Path,
+            *args: object,
+            timeout: int,
+            directory: Path,
         ) -> session_pb2.SessionResult:
             raise kernel.SimulationError(words)
 
@@ -310,12 +321,16 @@ class StagesTest(unittest.TestCase):
         models' root."""
 
         def failing(
-            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+            request: session_pb2.SessionRequest,
+            root: Path,
+            *args: object,
+            timeout: int,
+            directory: Path,
         ) -> session_pb2.SessionResult:
             if _analyses(request) > 1:
                 raise error
             self.simulated.append((request, root))
-            return _numbered(request)
+            return _numbered(request, directory)
 
         self.execute.side_effect = failing
 
