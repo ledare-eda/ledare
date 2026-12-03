@@ -73,6 +73,8 @@ rust_library(
     srcs = [
         "channels.rs",
         "hot_carriers.rs",
+        "hot_carriers_memory_tests.rs",
+        "hot_carriers_stored_tests.rs",
         "hot_carriers_tests.rs",
         "nd.rs",
     ],
@@ -132,6 +134,40 @@ rust_test(
     },
     deps = [
         "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/sim/waveforms:writer",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# What the frontier allocates of channels' periods that name their plots'
+# rows, of one period and of 24 (hot_carriers_memory_tests.rs), counted by
+# an allocator of its own, the whole binary's: one thread, as it counts the
+# harness's too.
+rust_test(
+    name = "hot_carriers_memory_test",
+    size = "small",
+    args = [
+        "--test-threads=1",
+        "::memory::",
+    ],
+    crate = ":hot_carriers_rust",
+    crate_features = ["memory_test"],
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_hot_carriers_answers",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//ledare/pdk:sky130A_hot_carriers_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_hot_carriers_answers)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_hot_carriers_answers)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/sim/waveforms:writer",
         "@rules_rust//rust/runfiles",
     ],
 )

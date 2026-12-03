@@ -289,7 +289,12 @@ fn read_part(
 ) {
     let found = signoff_readings::voltages(PoolPart::of(part)).expect("the readings' voltages");
     let fetch = move |reading: usize, device: usize| -> Found<Terminals> {
-        Ok(signoff_readings::device(part, reading, device))
+        Ok(signoff_readings::device(
+            part,
+            &signoff_readings::Plots::none(),
+            reading,
+            device,
+        )?)
     };
     (found, fetch)
 }
@@ -605,7 +610,12 @@ fn measured_of_file(
     let late = Late {
         pool: || -> Result<_, Fault> {
             let fetch = move |reading: usize, device: usize| -> Found<Terminals> {
-                Ok(signoff_readings::device(readings, reading, device))
+                Ok(signoff_readings::device(
+                    readings,
+                    &signoff_readings::Plots::none(),
+                    reading,
+                    device,
+                )?)
             };
             Ok((PoolPart::of(readings), fetch))
         },
@@ -1922,7 +1932,12 @@ fn late_reads_where_the_python_read() {
     let late = Late {
         pool: || -> Result<_, Fault<String>> {
             let fetch = move |reading: usize, device: usize| -> Result<Terminals, Fault<String>> {
-                Ok(signoff_readings::device(file, reading, device))
+                Ok(signoff_readings::device(
+                    file,
+                    &signoff_readings::Plots::none(),
+                    reading,
+                    device,
+                )?)
             };
             Ok((PoolPart::of(file), fetch))
         },

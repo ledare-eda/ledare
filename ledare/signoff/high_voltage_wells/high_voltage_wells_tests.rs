@@ -864,7 +864,12 @@ fn each_nets_highest_over_a_period() {
     let read = signoff_readings::voltages(PoolPart::of(&readings)).expect("the readings' voltages");
     let period = read.periods.values().next().expect("a period");
     let fetch = |reading: usize, device: usize| -> Result<Terminals, Fault> {
-        Ok(signoff_readings::device(&readings, reading, device))
+        Ok(signoff_readings::device(
+            &readings,
+            &signoff_readings::Plots::none(),
+            reading,
+            device,
+        )?)
     };
     let found = net_peaks(&on, period, &fetch).expect("the peaks");
     let y = found.get(&"y".to_string()).expect("y's peak");

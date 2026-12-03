@@ -1031,9 +1031,12 @@ calls, and through the extension `_decode` for the Python that simulates in
 process; the spec views' curves (ledare/view/spec/curves.rs, the vectors by
 their positions, the x axis the first vector of the first's name); the operating
 point's reader (ledare/sim/op_point.rs, a name's first vector); and sign-off's
-measurements (ledare/signoff/measure/extract.rs, a plot read whole,
-`raw_plot_of`, until step 4 of proposals/arrow_waveforms.md reads it in place).
-What a plot's file says wrong is the data's, in words that name the plot and its
+measurements (ledare/signoff/measure/extract.rs): the planners' a plot read
+whole (`raw_plot_of`), and the readings action's an activity's plot mapped, the
+period that it names of its rows read of the map, none copied (`session_plots`,
+`stored_rows`; signoff.md, "A check's readings name an activity's period in its
+result's own plot, ..."), which a check's report reads of the same plot. What a
+plot's file says wrong is the data's, in words that name the plot and its
 request and no path, so that a report or a reading that records them is the same
 wherever it is made; what the filesystem fails to give, a file that won't open
 or map, is the machine's (`Unread::Io`), which fails the action. A plot that the

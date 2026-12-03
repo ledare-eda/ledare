@@ -9,10 +9,12 @@
 //! readings record, raised of its class and in its words.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use channel_readings_rust_proto::ledare::HotCarriersReadings;
 use channels_part_rust_proto::ledare::ChannelsPart;
 use channels_part_rust_proto::ledare::channels_part::Array;
+use readings_rust_proto::ledare::pool_readings::Stored;
 use readings_rust_proto::ledare::pool_readings::reading::Measured;
 use signoff_devices::series::Series;
 use signoff_readings::{At, Class, Dict, Raised};
@@ -35,11 +37,16 @@ pub struct Channels {
 /// program apart (`of_part`); or, of channels read in process by the
 /// binding, the index of its array among the caller's, which the check
 /// fetches where it reads it, one device's at a time, so that no copy of
-/// them all is held (`HotReadings::fetch`).
+/// them all is held (`HotReadings::fetch`); or, of a period that names its
+/// plot's rows (readings.proto's `Stored`), that period and the series'
+/// place in it, its device's index and its terminal's, or none of its
+/// times, which the check reads of the plot a batch at a time where it
+/// reads them (`frontier_of`), so that it holds no period's series.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Values {
     Owned(Nd<f64>),
     At(usize),
+    Stored(Rc<Stored>, Option<(usize, usize)>),
 }
 
 /// The class of channel_readings.py's `FAILURES` that `name` names: those
@@ -64,6 +71,8 @@ pub fn failure(name: &str) -> Option<Class> {
 /// the pool's group shares its own's, is given a copy of that reading's
 /// channels, as it was given its own before they shared; one that names
 /// no earlier reading of values is a ValueError (`signoff_readings::holding`).
+/// A period that names its plot's rows (`Stored`) holds none of its series,
+/// each named in it (`Values::Stored`).
 pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised> {
     if !found.failure.is_empty() {
         return Err(match failure(&found.failure_type) {
@@ -108,6 +117,20 @@ pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised>
         }
         let cycled = match reading.measured {
             Some(Measured::Cycled(cycled)) => *cycled,
+            Some(Measured::Stored(stored)) => {
+                let period = stored_channels(Rc::new(*stored))?;
+                if last.contains_key(&index) {
+                    kept.insert(index, period.clone());
+                }
+                channels.insert(
+                    At {
+                        state: reading.state,
+                        condition: reading.condition,
+                    },
+                    period,
+                );
+                continue;
+            }
             _ => Default::default(),
         };
         // Each device's terminals by name, a later of a name in an earlier
@@ -156,6 +179,47 @@ pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised>
         );
     }
     Ok(channels)
+}
+
+/// The channels of a period that names its plot's rows, `stored`, as
+/// `of_file` reads a period held whole: each device's terminals by name, a
+/// later of a name in an earlier one's place, a KeyError of one without its
+/// current, "id"; each series named in the period (`Values::Stored`).
+fn stored_channels(stored: Rc<Stored>) -> Result<Channels, Raised> {
+    let mut places: Dict<String, Dict<String, (usize, usize)>> = Dict::new();
+    for (d, device) in stored.devices.iter().enumerate() {
+        let terminals: Dict<String, (usize, usize)> = device
+            .terminals
+            .iter()
+            .enumerate()
+            .map(|(t, terminal)| (terminal.name.clone(), (d, t)))
+            .collect();
+        places.insert(device.name.clone(), terminals);
+    }
+    for (_, terminals) in places.iter() {
+        if !terminals.contains(&"id".to_string()) {
+            return Err(Raised::key("id"));
+        }
+    }
+    let named = |place: (usize, usize)| Values::Stored(stored.clone(), Some(place));
+    let mut amperes = Dict::new();
+    let mut volts = Dict::new();
+    for (device, terminals) in places.into_iter() {
+        let mut rest = Dict::new();
+        for (terminal, place) in terminals.into_iter() {
+            if terminal == "id" {
+                amperes.insert(device.clone(), named(place));
+            } else {
+                rest.insert(terminal, named(place));
+            }
+        }
+        volts.insert(device, rest);
+    }
+    Ok(Channels {
+        times: Values::Stored(stored.clone(), None),
+        amperes,
+        volts,
+    })
 }
 
 /// The channels of `found`, as a sweep's readings built in process gave

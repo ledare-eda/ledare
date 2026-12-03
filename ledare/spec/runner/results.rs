@@ -103,6 +103,9 @@ pub struct SessionFiles {
     /// Whether it maps each plot of a private copy of its file
     /// ([`SessionFiles::copying`]) rather than of the file in place.
     copying: bool,
+    /// Of a session that [`Results`] found, the position of the directory
+    /// that holds it among those that `Results` was given (`found_in`).
+    found_in: Option<usize>,
 }
 
 impl SessionFiles {
@@ -180,6 +183,7 @@ impl SessionFiles {
             texts: result.waveforms,
             member: None,
             copying,
+            found_in: None,
         })
     }
 
@@ -194,6 +198,7 @@ impl SessionFiles {
             texts: self.texts,
             member: Some((format!("m{position}_"), shared.to_vec())),
             copying: self.copying,
+            found_in: self.found_in,
         }
     }
 
@@ -205,6 +210,15 @@ impl SessionFiles {
     /// The session's directory.
     pub fn directory(&self) -> &Path {
         &self.directory
+    }
+
+    /// Of a session that [`Results`] found, the position of the results
+    /// directory that holds it in the list of those that `Results` was
+    /// given: its directories of the sessions with the PDK's models, in
+    /// their order, then those of the sessions with the models that deal
+    /// mismatch, in theirs; none of one opened apart.
+    pub fn found_in(&self) -> Option<usize> {
+        self.found_in
     }
 
     /// The name in the session of the output that is this request's `name`,
@@ -280,6 +294,15 @@ impl SessionFiles {
     /// that isn't one entry's of a directory is the data's: no name leads out
     /// of the session's directory.
     pub fn plot_path(&self, name: &str) -> Result<Option<PathBuf>, Unread> {
+        Ok(self.plot_file(name)?.map(|file| self.directory.join(file)))
+    }
+
+    /// The name of the Arrow file of the plot output `name` in the session's
+    /// directory, where the request has it, as [`SessionFiles::plot_path`]
+    /// finds it: of a member of a session of several, its own output's,
+    /// `m<position>_` before it, or the one that the members share, the
+    /// later of the two that is there.
+    pub fn plot_file(&self, name: &str) -> Result<Option<String>, Unread> {
         let mut found = None;
         for file in self
             .in_session(name)
@@ -292,9 +315,9 @@ impl SessionFiles {
                     ledare_literals::quoted(&file)
                 )));
             }
-            let path = self.directory.join(file);
+            let path = self.directory.join(&file);
             match std::fs::metadata(&path) {
-                Ok(_) => found = Some(path),
+                Ok(_) => found = Some(file),
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(error) => return Err(Unread::Io(format!("{}: {error}", path.display()))),
             }
@@ -486,10 +509,10 @@ impl Results {
     /// so, and anything else that the filesystem says of it, as a file in
     /// its place, is the machine's.
     fn session(&self, digest: &str, mismatch_models: bool) -> Result<SessionFiles, Unread> {
-        let directories = if mismatch_models {
-            &self.mismatch
+        let (directories, before) = if mismatch_models {
+            (&self.mismatch, self.directories.len())
         } else {
-            &self.directories
+            (&self.directories, 0)
         };
         if !component(digest) {
             return Err(Unread::Data(format!(
@@ -497,7 +520,7 @@ impl Results {
                 ledare_literals::quoted(digest)
             )));
         }
-        for directory in directories {
+        for (position, directory) in directories.iter().enumerate() {
             let session = directory.join(digest);
             let path = session.join(SESSION);
             match std::fs::metadata(&path) {
@@ -507,7 +530,9 @@ impl Results {
             }
             // SAFETY: `Results::new`'s contract, of the directories that
             // hold `session`; what this returns is read of `self`.
-            return unsafe { SessionFiles::open(&session, digest) };
+            let mut found = unsafe { SessionFiles::open(&session, digest) }?;
+            found.found_in = Some(before + position);
+            return Ok(found);
         }
         Err(Unread::Data(format!(
             "missing simulation result {digest}{}",

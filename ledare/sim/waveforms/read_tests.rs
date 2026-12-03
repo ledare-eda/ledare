@@ -277,6 +277,51 @@ fn a_file_of_arrow_rs_with_the_writers_options_is_read() {
     );
 }
 
+/// A column from a point on, and one value, of a file of two batches: the
+/// batches that hold them alone, borrowed from the map, the first slice from
+/// the point; none from the plot's points; and what is past them refused.
+#[test]
+fn a_column_from_a_point_and_a_value_read_the_batches_that_hold_them() {
+    let values = [1.0, -0.0, 3.0];
+    let (field, array) = doubles(&values);
+    let file = read("from.arrow", &arrow_file(field, array, VERSION, options())).expect("read");
+    let whole: Vec<u64> = values.iter().chain(&values).map(|v| v.to_bits()).collect();
+    for row in 0..=6 {
+        let series = file.column_from(0, row).expect("the column from the point");
+        assert!(file.borrows(&series), "from {row}");
+        let bits: Vec<u64> = series.to_vec().iter().map(|v| v.to_bits()).collect();
+        assert_eq!(bits, whole[row..], "from {row}");
+        let slices: Vec<usize> = series.slices().map(<[f64]>::len).collect();
+        let expected: &[usize] = match row {
+            0 => &[3, 3],
+            1 | 2 => &[3 - row, 3],
+            6 => &[],
+            _ => &[6 - row],
+        };
+        assert_eq!(slices, expected, "from {row}");
+    }
+    for (row, bits) in whole.iter().enumerate() {
+        let found = file.value(0, row).expect("a value");
+        assert_eq!(found.to_bits(), *bits, "at {row}");
+    }
+    assert!(
+        file.value(0, 6)
+            .is_err_and(|e| e.0.contains("has 6 points"))
+    );
+    assert!(
+        file.column_from(0, 7)
+            .is_err_and(|e| e.0.contains("has 6 points"))
+    );
+    assert!(
+        file.value(1, 0)
+            .is_err_and(|e| e.0.contains("has 1 columns"))
+    );
+    assert!(
+        file.column_from(1, 0)
+            .is_err_and(|e| e.0.contains("has 1 columns"))
+    );
+}
+
 /// The little-endian i32 of `bytes` at `at`.
 fn le_i32(bytes: &[u8], at: usize) -> i32 {
     i32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))

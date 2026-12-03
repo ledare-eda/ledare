@@ -25,7 +25,8 @@
 //! with arrow-rs's own decoder, dropping each before the next: so that a
 //! file cut short or corrupt is an error and not a fault, and a file that it
 //! opens reads, any vector in any projection, without an error of the
-//! file's. It decodes only the columns that it is asked for.
+//! file's. It decodes only the columns that it is asked for, and of a
+//! column from a point on, or of one value, only the batches that hold it.
 
 use std::fmt;
 use std::fs::File;
@@ -839,6 +840,60 @@ impl Waveforms {
             .ok_or_else(|| error("a column decoded empty"))
     }
 
+    /// The values of the file's column at `index` from the point `row` to
+    /// the plot's end, none where `row` is its points: the slices of the
+    /// record batches that hold them, the first from `row`, each batch
+    /// before it left undecoded.
+    pub fn column_from(&self, index: usize, row: usize) -> Result<Series, ReadError> {
+        self.column_index(index)?;
+        self.decoded_from(&[index], row)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| error("a column decoded empty"))
+    }
+
+    /// The value of the file's column at `index` at the point `row`: of
+    /// the record batch that holds it alone, decoded.
+    pub fn value(&self, index: usize, row: usize) -> Result<f64, ReadError> {
+        self.column_index(index)?;
+        if row >= self.points {
+            return Err(error(format!(
+                "the plot has {} points, and point {row} was asked for",
+                self.points
+            )));
+        }
+        let decoder = FileDecoder::new(self.schema.clone(), MetadataVersion::V5)
+            .with_require_alignment(true)
+            .with_projection(vec![index]);
+        let mut start = 0usize;
+        for (at, batch) in self.batches.iter().enumerate() {
+            // The batches' rows sum to the points, checked as it opened.
+            let end = start + batch.rows;
+            if row < end {
+                let decoded = decode(&decoder, &self.buffer, at, batch)?;
+                let values = decoded
+                    .column(0)
+                    .as_any()
+                    .downcast_ref::<Float64Array>()
+                    .ok_or_else(|| error(format!("record batch {at} decoded no float64")))?;
+                return Ok(values.values()[row - start]);
+            }
+            start = end;
+        }
+        Err(error(format!("no record batch holds point {row}")))
+    }
+
+    /// `index`, where the file has a column of it.
+    fn column_index(&self, index: usize) -> Result<(), ReadError> {
+        if index >= self.columns.len() {
+            return Err(error(format!(
+                "the file has {} columns, and column {index} was asked for",
+                self.columns.len()
+            )));
+        }
+        Ok(())
+    }
+
     /// Whether every slice of `series` lies in this file's map, as every
     /// series that it gives does: nothing was copied.
     pub fn borrows(&self, series: &Series) -> bool {
@@ -854,6 +909,19 @@ impl Waveforms {
     /// with those columns alone, alignment required, so that nothing is
     /// copied.
     fn decoded(&self, indices: &[usize]) -> Result<Vec<Series>, ReadError> {
+        self.decoded_from(indices, 0)
+    }
+
+    /// The series of the columns at `indices` from the point `row` on, as
+    /// `decoded` gives them whole: of `row` 0, every batch; of a later one,
+    /// the batches that hold a point from it on, the first slice from it.
+    fn decoded_from(&self, indices: &[usize], row: usize) -> Result<Vec<Series>, ReadError> {
+        if row > self.points {
+            return Err(error(format!(
+                "the plot has {} points, and the points from {row} were asked for",
+                self.points
+            )));
+        }
         let decoder = FileDecoder::new(self.schema.clone(), MetadataVersion::V5)
             .with_require_alignment(true)
             .with_projection(indices.to_vec());
@@ -863,7 +931,15 @@ impl Waveforms {
                 slices: Vec::with_capacity(self.batches.len()),
             })
             .collect();
+        let mut start = 0usize;
         for (index, batch) in self.batches.iter().enumerate() {
+            // The batches' rows sum to the points, checked as it opened.
+            let end = start + batch.rows;
+            if row > 0 && end <= row {
+                start = end;
+                continue;
+            }
+            let skip = row.saturating_sub(start);
             let decoded = decode(&decoder, &self.buffer, index, batch)?;
             for (found, column) in series.iter_mut().zip(decoded.columns()) {
                 let values = column
@@ -875,8 +951,14 @@ impl Waveforms {
                         "record batch {index} holds nulls, where no column holds one"
                     )));
                 }
-                found.slices.push(values.values().clone());
+                let values = values.values();
+                found.slices.push(if skip == 0 {
+                    values.clone()
+                } else {
+                    values.slice(skip, values.len() - skip)
+                });
             }
+            start = end;
         }
         Ok(series)
     }

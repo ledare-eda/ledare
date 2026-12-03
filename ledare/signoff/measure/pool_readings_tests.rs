@@ -844,7 +844,61 @@ fn every_checks_readings_whole() {
         channels: vec![cycled(condition, channel)],
         ..Default::default()
     };
-    let decoded = |bytes: &[u8]| PoolReadings::decode_from_slice(bytes).expect("the readings");
+    // Each period names its plot's rows: the activity's stored entry's
+    // session, s1, its plot, the time column, the row after the start, at
+    // 15 ns, and each terminal's column and its first point, at 10 ns.
+    let raw = PoolReadings::decode_from_slice(&found[1]).expect("the readings");
+    let Some(Measured::Stored(stored)) = &raw.currents[1].measured else {
+        panic!("a period that names its plot's rows: {:?}", raw.currents[1]);
+    };
+    assert_eq!(
+        (
+            stored.results,
+            stored.session.as_str(),
+            stored.plot.as_str(),
+            stored.time,
+            stored.row,
+            stored.start
+        ),
+        (0, "s1", "0_0.arrow", 0, 2, 1e-8)
+    );
+    let m2 = &stored.devices[1];
+    assert_eq!(m2.name, "M2");
+    let d = &m2.terminals[1];
+    assert_eq!(
+        (d.name.as_str(), d.column, d.signed.is_set()),
+        ("d", 12, false)
+    );
+    assert_eq!(d.first, 1e-6 * 111.0);
+    let carried = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
+    let Some(Measured::Stored(stored)) = &carried.channels[0].measured else {
+        panic!("a period of channels that names its plot's rows");
+    };
+    let id = &stored.devices[1].terminals[0];
+    let signed = id
+        .signed
+        .as_option()
+        .expect("a channel's current is signed");
+    assert_eq!(
+        (id.name.as_str(), id.column, signed.drain, signed.source),
+        ("id", 18, 13, 17)
+    );
+    assert_eq!(id.first, -2e-6);
+    let results = scratch.0.join("results");
+    let channel_results = scratch.0.join("channel_results");
+    let decoded = |bytes: &[u8]| {
+        cycled_pool(
+            PoolReadings::decode_from_slice(bytes).expect("the readings"),
+            &results,
+        )
+    };
+    let carried = |bytes: &[u8]| {
+        cycled_carriers(
+            HotCarriersReadings::decode_from_slice(bytes).expect("the hot carriers'"),
+            &results,
+            &channel_results,
+        )
+    };
     // Each part apart first, so that a failure shows what differs.
     for (k, expected) in [
         (0, &of_voltages),
@@ -866,15 +920,15 @@ fn every_checks_readings_whole() {
         assert_eq!(found.currents, expected.currents, "{k}'s currents");
         assert_eq!(found.voltages, expected.voltages, "{k}'s voltages");
     }
-    let carried = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
-    assert_eq!(carried.channels, hot_carriers.channels, "the channels");
+    assert_eq!(
+        carried(&found[3]).channels,
+        hot_carriers.channels,
+        "the channels"
+    );
     assert_eq!(decoded(&found[0]), of_voltages);
     assert_eq!(decoded(&found[1]), electromigration);
     assert_eq!(decoded(&found[2]), of_voltages);
-    assert_eq!(
-        HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'"),
-        hot_carriers
-    );
+    assert_eq!(carried(&found[3]), hot_carriers);
     assert_eq!(decoded(&found[4]), of_poly);
     assert_eq!(decoded(&found[5]), of_poly);
     assert_eq!(decoded(&found[6]), of_currents);
@@ -1075,6 +1129,59 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
     found.iter().map(Written::encode).collect()
 }
 
+/// `readings`, a repeated field of a file's, each period that names its
+/// plot's rows, of `of`'s results in `directory`, held whole, as the
+/// readings' resolver gives it (`signoff_readings::Plots`), which the
+/// readings action wrote before periods named their rows.
+fn cycled_in(readings: &[Reading], directory: &Path, of: signoff_readings::Pool) -> Vec<Reading> {
+    let directories = vec![directory.to_path_buf()];
+    let (pool, channels) = match of {
+        signoff_readings::Pool::Pool => (directories, Vec::new()),
+        signoff_readings::Pool::Channels => (Vec::new(), directories),
+    };
+    // SAFETY: the test's own directories, which nothing else writes while it
+    // reads them.
+    let plots = unsafe { signoff_readings::Plots::new(pool, Vec::new(), channels) };
+    readings
+        .iter()
+        .map(|reading| match &reading.measured {
+            Some(Measured::Stored(stored)) => Reading {
+                measured: Some(Measured::Cycled(Box::new(
+                    plots
+                        .period(of, stored)
+                        .and_then(|period| period.cycled())
+                        .expect("the period that it names"),
+                ))),
+                ..reading.clone()
+            },
+            _ => reading.clone(),
+        })
+        .collect()
+}
+
+/// `found`'s currents and voltages held whole, of the pool's results in
+/// `directory` (`cycled_in`).
+fn cycled_pool(mut found: PoolReadings, directory: &Path) -> PoolReadings {
+    found.currents = cycled_in(&found.currents, directory, signoff_readings::Pool::Pool);
+    found.voltages = cycled_in(&found.voltages, directory, signoff_readings::Pool::Pool);
+    found
+}
+
+/// The hot carrier check's `found` held whole: its pool's part, of the
+/// pool's results in `directory`, and its channels, of the pool of
+/// channels' in `channels` (`cycled_in`).
+fn cycled_carriers(
+    mut found: HotCarriersReadings,
+    directory: &Path,
+    channels: &Path,
+) -> HotCarriersReadings {
+    if let Some(part) = found.pool.as_option().cloned() {
+        found.pool = MessageField::some(cycled_pool(part, directory));
+    }
+    found.channels = cycled_in(&found.channels, channels, signoff_readings::Pool::Channels);
+    found
+}
+
 /// `readings`, a repeated field of a file's, each that shares an earlier
 /// reading's values given them, as the decoders give them
 /// (`signoff_readings::holding`).
@@ -1117,15 +1224,10 @@ fn same_as(readings: &[Reading]) -> Vec<Option<u32>> {
 fn a_groups_logical_entries_share_their_stored_entrys_readings() {
     let given = given(None);
     let hooks = Fixed::of(&["rest"], &["cycling"]);
-    let grouped = readings_of(
-        &given,
-        Some(&hooks),
-        &Scratch::new("grouped"),
-        true,
-        "channels",
-    )
-    .expect("the readings");
-    let apart = readings_apart(&given, &hooks, &Scratch::new("apart"));
+    let (grouped_scratch, apart_scratch) = (Scratch::new("grouped"), Scratch::new("apart"));
+    let grouped = readings_of(&given, Some(&hooks), &grouped_scratch, true, "channels")
+        .expect("the readings");
+    let apart = readings_apart(&given, &hooks, &apart_scratch);
     assert_ne!(grouped, apart);
     let pool = |bytes: &[u8]| PoolReadings::decode_from_slice(bytes).expect("the readings");
     let whole = |mut found: PoolReadings| {
@@ -1133,19 +1235,36 @@ fn a_groups_logical_entries_share_their_stored_entrys_readings() {
         found.voltages = resolved(&found.voltages);
         found
     };
+    // Each period held whole of its own pool's results, whose sessions the
+    // stored entries name apart.
+    let results =
+        |scratch: &Scratch| (scratch.0.join("results"), scratch.0.join("channel_results"));
+    let (grouped_results, grouped_channels) = results(&grouped_scratch);
+    let (apart_results, apart_channels) = results(&apart_scratch);
     for (k, (check, _)) in READERS.iter().enumerate() {
         if *check == "hot_carriers" {
-            let mut found =
-                HotCarriersReadings::decode_from_slice(&grouped[k]).expect("the hot carriers'");
+            let mut found = cycled_carriers(
+                HotCarriersReadings::decode_from_slice(&grouped[k]).expect("the hot carriers'"),
+                &grouped_results,
+                &grouped_channels,
+            );
             let part = found.pool.as_option().cloned().expect("its pool's part");
             found.pool = MessageField::some(whole(part));
             found.channels = resolved(&found.channels);
             assert_eq!(
                 found,
-                HotCarriersReadings::decode_from_slice(&apart[k]).expect("the hot carriers'")
+                cycled_carriers(
+                    HotCarriersReadings::decode_from_slice(&apart[k]).expect("the hot carriers'"),
+                    &apart_results,
+                    &apart_channels,
+                )
             );
         } else {
-            assert_eq!(whole(pool(&grouped[k])), pool(&apart[k]), "{check}'s file");
+            assert_eq!(
+                whole(cycled_pool(pool(&grouped[k]), &grouped_results)),
+                cycled_pool(pool(&apart[k]), &apart_results),
+                "{check}'s file"
+            );
         }
     }
     // Each group's first at the typical passive corner, at its own
@@ -2537,3 +2656,7 @@ fn run_spools_large_sequences_anonymously() {
         vec!["diode_bias.binpb".to_string()]
     );
 }
+
+#[cfg(feature = "memory_test")]
+#[path = "pool_readings_memory_tests.rs"]
+mod memory;

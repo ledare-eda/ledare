@@ -717,9 +717,10 @@ fn of_periods_as_strong_the_first() {
         voltages: &Dict::new(),
         channels: &channels,
         fetch: &none,
+        plots: &Plots::none(),
     };
     let read = periods("M1", "M1", &hot, &[]).unwrap();
-    let points = frontier(&read, 1.0).unwrap();
+    let points = frontier_of(&read, 1.0, &Plots::none()).unwrap();
     assert_eq!(points.len(), 1);
     assert_eq!(points[0].state, "first");
 }
@@ -760,6 +761,7 @@ fn a_devices_series_fetched_where_it_is_read() {
         voltages: &Dict::new(),
         channels: &channels,
         fetch: &fetch,
+        plots: &Plots::none(),
     };
     let read = periods("M1", "M1", &hot, &[]).unwrap();
     assert_eq!(read.len(), 1);
@@ -1245,6 +1247,7 @@ fn findings(
         voltages: &made.voltages,
         channels: &made.channels,
         fetch: &none,
+        plots: &Plots::none(),
     };
     let states: Vec<String> = states.iter().map(|s| s.to_string()).collect();
     let named: HashSet<String> = aging_critical.iter().map(|s| s.to_string()).collect();
@@ -1739,3 +1742,6 @@ fn a_conducting_device_whose_source_charges_a_capacitance_is_held() {
         almost_equal(device.drain.current_ua, 20.0);
     }
 }
+
+#[path = "hot_carriers_stored_tests.rs"]
+mod stored;

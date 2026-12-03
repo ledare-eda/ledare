@@ -24,9 +24,12 @@
 //! each condition (layout_pool.rs's `Pooled`): each stored entry's
 //! sessions' results read in turn where the walk reaches its own logical
 //! entry, the first of its group, each held to its read-back of the stress
-//! and then decoded, and read, an activity's period of its transient's
-//! plot, which is then dropped, so that no more than one session's plot is
-//! held at once; a later logical entry of a group shares its own's reading,
+//! and then mapped, an activity's period of its transient's plot named in
+//! the plot's rows, which the readings hold no waveform of
+//! (readings.proto's `Stored`; extract.rs's `stored_rows`), or held whole
+//! where its rows aren't a range of the plot, and the plot dropped, so that
+//! no more than one session's plots are mapped at once and none is copied;
+//! a later logical entry of a group shares its own's reading,
 //! which the readings record as the position of that reading in the same
 //! field as it is written (readings.proto's `Reading.same_as`), in place of
 //! its values. What the action decides in the pool's order, it decides in
@@ -64,20 +67,25 @@ use declarations_rust_proto::ledare::procedural::part::Part as DeclaredPart;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
 use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::{
-    Activity, Cycled, CycledDevice, CycledTerminal, Declared, Held, HeldDevice, Reading, State,
-    reading::Measured,
+    Activity, Cycled, CycledDevice, CycledTerminal, Declared, Held, HeldDevice, Reading, Signed,
+    State, Stored, StoredDevice, StoredTerminal, reading::Measured,
 };
 use signoff_readings::{Class, Dict, Failure, Raised};
-use spec_decode::results::Results;
+use spec_decode::results::{Results, raw_plot_of};
+use waveforms_read::Waveforms;
 
 use crate::em_plan::{dc_state, period};
 use crate::layout_pool::{Entry, Flags, Given, Measure, POOL_FLAGS, Pooled, main_of};
 use crate::spool::{self, Spool};
-use signoff_measure::extract::{Analysis, channels_of, metered_currents, metered_voltages};
+use signoff_measure::extract::{
+    Analysis, Channels, Columns, Mapped, Place, Recipe, Rows, channel_recipes, channels_of,
+    first_value, metered_current_columns, metered_currents, metered_voltage_columns,
+    metered_voltages, stored_rows,
+};
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::upb_maps;
-use signoff_prepared::{Cells, Fault, data_of, decoded, read, validate, value_error};
+use signoff_prepared::{Cells, Fault, decoded, plots_of, read, validate, value_error};
 
 /// What a check reads of the pool and of the spec, beside what the spec
 /// declares and the conditions of its use: the currents, the terminals'
@@ -429,11 +437,11 @@ pub struct Pool<'p> {
 }
 
 /// What `bind` gives its reader of a logical entry: of its stored entry's
-/// own, the stored entry's invocation, bound, and its sessions' analyses;
-/// of a later logical entry of a group, the position among the logical
-/// entries of its stored entry's own, whose reading it shares.
+/// own, the stored entry's invocation, bound, and its sessions' plots,
+/// mapped; of a later logical entry of a group, the position among the
+/// logical entries of its stored entry's own, whose reading it shares.
 enum Bound<'b> {
-    Own(&'b PreparedInvocation, &'b [Vec<Analysis>]),
+    Own(&'b PreparedInvocation, &'b [Vec<Mapped>]),
     Same(usize),
 }
 
@@ -470,7 +478,7 @@ fn bind(
             continue;
         }
         let invocation = found[ids[catalog.of[index]].as_str()];
-        let data = data_of(invocation, results, cells, &entry.id)?;
+        let data = plots_of(invocation, results, cells, &entry.id)?;
         read(index, entry, at, Bound::Own(invocation, &data))?;
     }
     Ok(())
@@ -491,32 +499,95 @@ fn bound_state(invocation: &PreparedInvocation) -> Result<Result<DcTerminalsStat
     Ok(Ok(dc_state(&state)?))
 }
 
-/// The first analysis of the first session of `data`.
-fn first(data: &[Vec<Analysis>]) -> Result<&Analysis, Fault> {
+/// The first analysis's plot of the first session of `data`.
+fn first(data: &[Vec<Mapped>]) -> Result<&Mapped, Fault> {
     data.first()
         .and_then(|session| session.first())
         .ok_or_else(|| Fault::Raised(Raised::new(Class::IndexError, "tuple index out of range")))
 }
 
-/// An activity's period, as the checks read it: its times, and each
-/// terminal's current and voltage at them (simulation.py's
-/// `ActivityTerminals`).
+/// Where a period is in its plot, as a `Stored` names it: the plot's
+/// place, its time column, the first row after the period's start, and the
+/// start.
 #[derive(Clone, Debug, PartialEq)]
-struct Period {
-    times: Vec<f64>,
-    currents: Terminals<Vec<f64>>,
-    volts: Terminals<Vec<f64>>,
+struct StoredAt {
+    place: Place,
+    time: usize,
+    row: usize,
+    start: f64,
+}
+
+/// A terminal's series of a period that names its plot's rows: its recipe
+/// and its first point.
+type Named = (Recipe, f64);
+
+/// An activity's period, as the checks read it (simulation.py's
+/// `ActivityTerminals`): where its rows are a range of its plot
+/// (`stored_rows`), named there, each terminal's current and voltage a
+/// column of it with its first point; else held whole, its times and each
+/// terminal's current and voltage at them, as `period` chooses them.
+#[derive(Clone, Debug, PartialEq)]
+enum Period {
+    Stored {
+        at: StoredAt,
+        currents: Terminals<Named>,
+        volts: Terminals<Named>,
+    },
+    Cycled {
+        times: Vec<f64>,
+        currents: Terminals<Vec<f64>>,
+        volts: Terminals<Vec<f64>>,
+    },
+}
+
+/// A RawFileError of a plot that the reader opened and that doesn't read
+/// whole, which no plot that it opened gives.
+fn unread_plot(words: String) -> Fault {
+    Fault::Raised(Raised::new(Class::RawFileError, words))
+}
+
+/// The analysis of `plot` read whole, as a period held whole reads it.
+fn whole(plot: &Waveforms) -> Result<Analysis, Fault> {
+    Ok(Analysis::of(raw_plot_of(plot).map_err(unread_plot)?))
+}
+
+/// Each terminal's recipe of `columns`, its column, with its first point
+/// of `plot`'s period of `rows` from `start`, whose times are its column
+/// `time`, by device and terminal in their names' order (`by_name`).
+fn named(
+    plot: &Waveforms,
+    columns: Dict<String, Dict<String, usize>>,
+    time: usize,
+    rows: Rows,
+    start: f64,
+) -> Result<Terminals<Named>, Fault> {
+    let mut found = Terminals::new();
+    for (device, terminals) in by_name(columns) {
+        let mut named = BTreeMap::new();
+        for (terminal, column) in terminals {
+            let recipe = Recipe::Column(column);
+            let first = first_value(plot, time, rows, start, |row| recipe.value(plot, row))?;
+            named.insert(terminal, (recipe, first));
+        }
+        found.insert(device, named);
+    }
+    Ok(found)
 }
 
 /// The period of `entry`'s activity of `data`, its transient of the metered
 /// testbench of `hooks`' activity, whose block under test is `dut`
 /// (simulation.py's `_ActivityTerminals.terminals` and
-/// `activity_terminals`).
+/// `activity_terminals`): refused as the period held whole is refused, in
+/// its order and its words, of the plot's columns and its times, read of
+/// the map; then named in the plot where its rows are a range of it, its
+/// values read of their batches at the rows that its first points
+/// interpolate alone, and else, as of a complex plot, which no transient
+/// is, held whole, as `period` chooses its rows.
 fn period_of(
     hooks: &dyn HooksSource,
     dut: &Package,
     entry: &Entry,
-    data: &[Vec<Analysis>],
+    data: &[Vec<Mapped>],
 ) -> Result<Period, Fault> {
     let built = period(hooks, entry.measure.name(), &entry.condition)?;
     let bench = built
@@ -525,23 +596,145 @@ fn period_of(
         .as_option()
         .cloned()
         .unwrap_or_default();
-    let result = first(data)?;
+    let (start, stop) = (built.start_s, built.stop_s);
+    let mapped = first(data)?;
+    let plot = &mapped.plot;
+    if plot.complex() {
+        return period_whole(&bench, dut, plot, start, stop);
+    }
+    let columns = Columns::of(plot);
+    let time = columns.x()?;
+    let currents = metered_current_columns(&bench, dut, &columns)?;
+    let Some(rows) = stored_rows(plot, time, start, stop)? else {
+        return period_whole(&bench, dut, plot, start, stop);
+    };
+    let volts = metered_voltage_columns(&bench, dut, &columns)?;
+    Ok(Period::Stored {
+        at: StoredAt {
+            place: mapped.place.clone(),
+            time,
+            row: rows.row,
+            start,
+        },
+        currents: named(plot, currents, time, rows, start)?,
+        volts: named(plot, volts, time, rows, start)?,
+    })
+}
+
+/// The period of `plot` from `start` to `stop` held whole, of its whole
+/// analysis, as it was read before periods named their plots' rows.
+fn period_whole(
+    bench: &Package,
+    dut: &Package,
+    plot: &Waveforms,
+    start: f64,
+    stop: f64,
+) -> Result<Period, Fault> {
+    let result = whole(plot)?;
     let (times, currents) = signoff_measure::extract::period(
         &result.x()?,
-        &metered_currents(&bench, dut, result)?,
-        built.start_s,
-        built.stop_s,
+        &metered_currents(bench, dut, &result)?,
+        start,
+        stop,
     )?;
     let (_, volts) = signoff_measure::extract::period(
         &result.x()?,
-        &metered_voltages(&bench, dut, result)?,
-        built.start_s,
-        built.stop_s,
+        &metered_voltages(bench, dut, &result)?,
+        start,
+        stop,
     )?;
-    Ok(Period {
+    Ok(Period::Cycled {
         times,
         currents: by_name(currents),
         volts: by_name(volts),
+    })
+}
+
+impl Period {
+    /// Its currents, as the readings record them.
+    fn currents(&self) -> Measured {
+        match self {
+            Period::Stored { at, currents, .. } => stored(at, named_terminals(currents)),
+            Period::Cycled {
+                times, currents, ..
+            } => cycled(times, terminals(currents)),
+        }
+    }
+
+    /// Its voltages, as the readings record them.
+    fn volts(&self) -> Measured {
+        match self {
+            Period::Stored { at, volts, .. } => stored(at, named_terminals(volts)),
+            Period::Cycled { times, volts, .. } => cycled(times, terminals(volts)),
+        }
+    }
+}
+
+/// A period named in its plot, at `at`, of each device's terminals'
+/// recipes and first points in their order, as the readings record it
+/// (readings.proto's `Stored`).
+fn stored<'v>(
+    at: &StoredAt,
+    devices: impl Iterator<Item = (&'v String, Vec<(&'v str, Named)>)>,
+) -> Measured {
+    let index = |n: usize| u32::try_from(n).expect("a plot's columns fit in u32");
+    Measured::Stored(Box::new(Stored {
+        results: index(at.place.results),
+        session: at.place.session.clone(),
+        plot: at.place.file.clone(),
+        time: index(at.time),
+        row: u64::try_from(at.row).expect("a plot's points fit in u64"),
+        start: at.start,
+        devices: devices
+            .map(|(device, terminals)| StoredDevice {
+                name: device.clone(),
+                terminals: terminals
+                    .into_iter()
+                    .map(|(terminal, (recipe, first))| {
+                        let (column, signed) = match recipe {
+                            Recipe::Column(column) => (column, MessageField::none()),
+                            Recipe::Signed {
+                                magnitude,
+                                drain,
+                                source,
+                            } => (
+                                magnitude,
+                                MessageField::some(Signed {
+                                    drain: index(drain),
+                                    source: index(source),
+                                    ..Default::default()
+                                }),
+                            ),
+                        };
+                        StoredTerminal {
+                            name: terminal.to_string(),
+                            column: index(column),
+                            signed,
+                            first,
+                            ..Default::default()
+                        }
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }))
+}
+
+/// `values`, recipes, as `stored` takes them, each device's terminals in
+/// their names' order.
+fn named_terminals(
+    values: &Terminals<Named>,
+) -> impl Iterator<Item = (&String, Vec<(&str, Named)>)> {
+    values.iter().map(|(device, terminals)| {
+        (
+            device,
+            terminals
+                .iter()
+                .map(|(terminal, named)| (terminal.as_str(), *named))
+                .collect(),
+        )
     })
 }
 
@@ -881,18 +1074,21 @@ impl Read {
                 })?;
             } else {
                 let period = period_of(hooks, dut, entry, data);
-                found
-                    .currents
-                    .push_if(needed.currents, index, &at, &period, 6, |period| {
-                        cycled(&period.times, terminals(&period.currents))
-                    })?;
+                found.currents.push_if(
+                    needed.currents,
+                    index,
+                    &at,
+                    &period,
+                    6,
+                    Period::currents,
+                )?;
                 found.cycled_voltages.push_if(
                     needed.cycled_voltages,
                     index,
                     &at,
                     &period,
                     7,
-                    |period| cycled(&period.times, terminals(&period.volts)),
+                    Period::volts,
                 )?;
                 // The checks that read the DC states alone read every
                 // activity's currents too, as the Python's `prepared` did
@@ -1003,6 +1199,121 @@ impl Part {
     }
 }
 
+/// The terminals of a channel's period, in the order that the readings
+/// record them: its current, then its drain's and its source's voltages.
+const CHANNEL_TERMINALS: [&str; 3] = ["id", "d", "s"];
+
+/// An activity's channels over its period: named in its plot where its rows
+/// are a range of it, each MOSFET's recipes with their first points, by its
+/// name; else held whole, as `channels_of` reads them.
+#[derive(Clone, Debug, PartialEq)]
+enum ChannelsPeriod {
+    Stored {
+        at: StoredAt,
+        devices: BTreeMap<String, [Named; 3]>,
+    },
+    Cycled(Channels),
+}
+
+impl ChannelsPeriod {
+    /// The period as the readings record it, each MOSFET in their names'
+    /// order, its current, "id", then its drain's and its source's
+    /// voltages, "d" and "s".
+    fn measured(&self) -> Measured {
+        match self {
+            ChannelsPeriod::Stored { at, devices } => stored(
+                at,
+                devices.iter().map(|(device, named)| {
+                    (device, CHANNEL_TERMINALS.into_iter().zip(*named).collect())
+                }),
+            ),
+            ChannelsPeriod::Cycled(period) => {
+                let channels: BTreeMap<&String, [&Vec<f64>; 3]> = period
+                    .channels
+                    .iter()
+                    .map(|(device, channel)| {
+                        (
+                            device,
+                            [
+                                &channel.amperes,
+                                &channel.drain_volts,
+                                &channel.source_volts,
+                            ],
+                        )
+                    })
+                    .collect();
+                cycled(
+                    &period.times,
+                    channels.into_iter().map(|(device, series)| {
+                        (device, CHANNEL_TERMINALS.into_iter().zip(series).collect())
+                    }),
+                )
+            }
+        }
+    }
+}
+
+/// The channels of `entry`'s activity of `data`, its transient of the
+/// metered testbench of `hooks`' activity with the hot carrier pool's
+/// saves, whose block under test is `dut` (channels.py's `channels_of`):
+/// refused as the channels held whole are refused, in their order and their
+/// words, of the plot's columns and its times, read of the map; then named
+/// in the plot where the period's rows are a range of it, and else, as of a
+/// complex plot, held whole.
+fn channels_period(
+    hooks: &dyn HooksSource,
+    dut: &Package,
+    entry: &Entry,
+    data: &[Vec<Mapped>],
+) -> Result<ChannelsPeriod, Fault> {
+    let built = period(hooks, entry.measure.name(), &entry.condition)?;
+    let bench = built
+        .fixture
+        .testbench
+        .as_option()
+        .cloned()
+        .unwrap_or_default();
+    let (start, stop) = (built.start_s, built.stop_s);
+    let mapped = first(data)?;
+    let plot = &mapped.plot;
+    let held_whole = || -> Result<ChannelsPeriod, Fault> {
+        Ok(ChannelsPeriod::Cycled(channels_of(
+            &bench,
+            dut,
+            &whole(plot)?,
+            start,
+            stop,
+        )?))
+    };
+    if plot.complex() {
+        return held_whole();
+    }
+    let columns = Columns::of(plot);
+    let recipes = channel_recipes(&bench, dut, &columns)?;
+    let time = columns.x()?;
+    let Some(rows) = stored_rows(plot, time, start, stop)? else {
+        return held_whole();
+    };
+    let mut devices = BTreeMap::new();
+    for (device, recipes) in recipes {
+        let mut named = [(Recipe::Column(0), 0.0); 3];
+        for (k, recipe) in recipes.into_iter().enumerate() {
+            let first = first_value(plot, time, rows, start, |row| recipe.value(plot, row))?;
+            named[k] = (recipe, first);
+        }
+        devices.insert(device, named);
+    }
+    Ok(ChannelsPeriod::Stored {
+        at: StoredAt {
+            place: mapped.place.clone(),
+            time,
+            row: rows.row,
+            start,
+        },
+        devices,
+    })
+}
+
 /// Each activity's channels at each condition, of the hot carrier check's
 /// own pool of channels, `pool`, each bound and read in turn, an activity at
 /// a condition twice refused, as the readings record them, each MOSFET's
@@ -1037,44 +1348,8 @@ fn channels_piece(
             (Bound::Same(own), None) => return found.same(&at, own, 2),
             (Bound::Own(_, data), None) => data,
         };
-        let read = (|| -> Result<_, Fault> {
-            let built = period(hooks, entry.measure.name(), &entry.condition)?;
-            let bench = built
-                .fixture
-                .testbench
-                .as_option()
-                .cloned()
-                .unwrap_or_default();
-            Ok(channels_of(
-                &bench,
-                dut,
-                first(data)?,
-                built.start_s,
-                built.stop_s,
-            )?)
-        })();
-        found.push(index, &at, &read, 2, |period| {
-            let channels: BTreeMap<&String, [&Vec<f64>; 3]> = period
-                .channels
-                .iter()
-                .map(|(device, channel)| {
-                    (
-                        device,
-                        [
-                            &channel.amperes,
-                            &channel.drain_volts,
-                            &channel.source_volts,
-                        ],
-                    )
-                })
-                .collect();
-            cycled(
-                &period.times,
-                channels
-                    .into_iter()
-                    .map(|(device, [id, d, s])| (device, vec![("id", id), ("d", d), ("s", s)])),
-            )
-        })?;
+        let read = channels_period(hooks, dut, entry, data);
+        found.push(index, &at, &read, 2, ChannelsPeriod::measured)?;
         Ok(())
     })?;
     match found.failed {

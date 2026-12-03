@@ -38,7 +38,7 @@ use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, PreparedSession, StressedSession, WorkflowState,
 };
 use session_buffa_proto::ledare::sim::SessionResult;
-use signoff_measure::extract::{Analysis, Unreadable, session_analyses};
+use signoff_measure::extract::{Analysis, Mapped, Unreadable, session_analyses, session_plots};
 use signoff_readings::{Class, Failure, Raised};
 use sim_compile::adapt::{self, ExtractedFixture};
 use sim_compile::deck;
@@ -262,12 +262,55 @@ pub fn data_of(
     cells: &Cells,
     name: &str,
 ) -> Result<Vec<Vec<Analysis>>, Fault> {
+    held_sessions(
+        invocation,
+        results,
+        cells,
+        name,
+        |results, session, verify| session_analyses(results, session, verify),
+    )
+}
+
+/// The plots of each session of `invocation`'s last stage, as `data_of`
+/// reads its analyses and refuses them, in its order and its words, each
+/// held to its read-back first, but mapped and where it is
+/// (`session_plots`), none of its values read: what a period that names its
+/// plot's rows reads (readings.proto's `Stored`).
+pub fn plots_of(
+    invocation: &PreparedInvocation,
+    results: &mut Results,
+    cells: &Cells,
+    name: &str,
+) -> Result<Vec<Vec<Mapped>>, Fault> {
+    held_sessions(
+        invocation,
+        results,
+        cells,
+        name,
+        |results, session, verify| session_plots(results, session, verify),
+    )
+}
+
+/// What `read` gives of each session of `invocation`'s last stage, of its
+/// result in `results`, held to its read-back first, as `data_of` reads
+/// it.
+fn held_sessions<T>(
+    invocation: &PreparedInvocation,
+    results: &mut Results,
+    cells: &Cells,
+    name: &str,
+    read: impl Fn(
+        &mut Results,
+        &PreparedSession,
+        &mut dyn FnMut(&SessionFiles) -> Result<(), Raised>,
+    ) -> Result<Vec<T>, Unreadable>,
+) -> Result<Vec<Vec<T>>, Fault> {
     let mut sessions = Vec::with_capacity(invocation.sessions.len());
     for session in &invocation.sessions {
-        // What the read-back's check raised, which `session_analyses` gives
-        // back as its own error, kept as the check raised it.
+        // What the read-back's check raised, which `read` gives back as its
+        // own error, kept as the check raised it.
         let mut held: Option<Fault> = None;
-        let found = session_analyses(results, session, |result| {
+        let found = read(results, session, &mut |result| {
             check_read_back(session, &invocation.stressed, result, cells, name).map_err(|fault| {
                 let raised = Raised::new(Class::RuntimeError, fault.to_string());
                 held = Some(fault);

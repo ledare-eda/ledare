@@ -227,6 +227,8 @@ rust_library(
     name = "check_rust",
     srcs = [
         "check.rs",
+        "check_memory_tests.rs",
+        "check_stored_tests.rs",
         "check_tests.rs",
     ],
     crate_name = "signoff_electromigration",
@@ -303,6 +305,29 @@ rust_test(
     deps = [
         ":electromigration_reading_rust",
         "//ledare/signoff:fixture_reading_rust",
+        "//ledare/sim/waveforms:writer",
+    ],
+)
+
+# What the check allocates of its activities' periods, of periods held
+# whole and named in their plots' rows, at one condition and at 24
+# (check_memory_tests.rs), counted by an allocator of its own, the whole
+# binary's: one thread, as it counts the harness's too. 4 s at a load of 12.
+rust_test(
+    name = "check_memory_test",
+    size = "small",
+    args = [
+        "--test-threads=1",
+        "::memory::",
+    ],
+    crate = ":check_rust",
+    crate_features = ["memory_test"],
+    data = [":fixtures"],
+    edition = RUST_EDITION,
+    deps = [
+        ":electromigration_reading_rust",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/sim/waveforms:writer",
     ],
 )
 

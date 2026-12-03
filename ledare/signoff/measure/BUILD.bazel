@@ -65,6 +65,7 @@ rust_library(
         "//ledare/signoff/voltages:devices_rust",
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:reader",
         "//ledare/spec/format",
         "//ledare/spec/runner:data_spec_rust_proto",
         "//ledare/spec/runner:decode",
@@ -202,6 +203,7 @@ rust_library(
         "layout_pool_tests.rs",
         "layout_pools.rs",
         "pool_readings.rs",
+        "pool_readings_memory_tests.rs",
         "pool_readings_tests.rs",
         "pools_testing.rs",
         "spool.rs",
@@ -234,6 +236,7 @@ rust_library(
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:reader",
         "//ledare/spec/runner",
         "//ledare/spec/runner:data_spec_rust_proto",
         "//ledare/spec/runner:decode",
@@ -268,6 +271,28 @@ rust_test(
         "--skip=physics_",
     ],
     crate = ":layout_pools_rust",
+    data = _LAYOUT_POOLS_TEST_DATA.values(),
+    edition = RUST_EDITION,
+    env = {
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _LAYOUT_POOLS_TEST_DATA.items()
+    },
+    deps = _LAYOUT_POOLS_TEST_DEPS,
+)
+
+# What the readings action allocates of its periods, the mirror's pools'
+# transients 40,000 times long, at one condition and at 25
+# (pool_readings_memory_tests.rs), counted by an allocator of its own, the
+# whole binary's: one thread, as it counts the harness's too.
+rust_test(
+    name = "pool_readings_memory_test",
+    size = "small",
+    args = [
+        "--test-threads=1",
+        "::memory::",
+    ],
+    crate = ":layout_pools_rust",
+    crate_features = ["memory_test"],
     data = _LAYOUT_POOLS_TEST_DATA.values(),
     edition = RUST_EDITION,
     env = {

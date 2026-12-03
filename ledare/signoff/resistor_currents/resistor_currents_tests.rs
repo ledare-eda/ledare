@@ -451,7 +451,12 @@ fn each_resistors_peak_over_the_activities_unchecked() {
         })
         .collect();
     let fetch = |reading: usize, device: usize| -> Result<Terminals, Fault> {
-        Ok(signoff_readings::current_device(&part, reading, device))
+        Ok(signoff_readings::current_device(
+            &part,
+            &signoff_readings::Plots::none(),
+            reading,
+            device,
+        )?)
     };
     let found = transient_findings(&devices(), &periods, &fetch).unwrap();
     assert_eq!(items(&found), ["R1", "X1:R1"]);

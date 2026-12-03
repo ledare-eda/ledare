@@ -1,0 +1,250 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The check of activities' periods that name their plots' rows
+//! (readings.proto's `Stored`), read where they are measured
+//! (`StoredEntering`): each case measured of its periods held whole and of
+//! the same periods named in plots written as the kernel writes them gives
+//! the same report and the same problems, or the same refusal, a period
+//! that two states share read once, of a results directory that holds
+//! besides a session that no reader can read, which the check never opens;
+//! and what the check allocates of a
+//! period, counted by an allocator of the test's own, doesn't grow with the
+//! periods that it measures (`memory_tests`, its own test binary).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use buffa::MessageField;
+use readings_rust_proto::ledare::pool_readings::{Stored, StoredDevice, StoredTerminal};
+use waveforms_write::{Plot, Vector, write_points};
+
+use super::*;
+
+/// A directory of the test's own, emptied first.
+pub(crate) fn scratch(name: &str) -> PathBuf {
+    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let path = base.join(format!("{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).expect("a scratch directory");
+    path
+}
+
+/// `period`, a period held whole, written as a plot into `directory`'s
+/// session `session` as the kernel writes one, a row before its start and
+/// then a row for each of its times after its start, and named in it, as
+/// the readings action names it: its time column first, then each device's
+/// terminals' columns in their order, the period from its plot's second
+/// row, its first point each series' first value.
+pub(crate) fn stored_of(
+    directory: &Path,
+    session: &str,
+    times: &[f64],
+    currents: &Dict<String, Dict<String, Vec<f64>>>,
+) -> Stored {
+    let mut columns: Vec<(String, Vec<f64>)> = vec![("time".to_string(), times.to_vec())];
+    let mut devices = Vec::new();
+    for (device, terminals) in currents.iter() {
+        let mut named = Vec::new();
+        for (terminal, values) in terminals.iter() {
+            named.push(StoredTerminal {
+                name: terminal.clone(),
+                column: u32::try_from(columns.len()).expect("few columns"),
+                signed: MessageField::none(),
+                first: values[0],
+                ..Default::default()
+            });
+            columns.push((format!("i(vv{device}_{terminal})"), values.clone()));
+        }
+        devices.push(StoredDevice {
+            name: device.clone(),
+            terminals: named,
+            ..Default::default()
+        });
+    }
+    let plot = Plot {
+        name: "Transient Analysis".to_string(),
+        complex: false,
+        vectors: columns
+            .iter()
+            .map(|(name, _)| Vector {
+                name: name.clone(),
+                kind: "current".to_string(),
+            })
+            .collect(),
+    };
+    // A row before the start, of other values, which the period leaves out;
+    // then the times after it.
+    let points = times.len();
+    let mut raw = Vec::with_capacity(points * columns.len() * 8);
+    for row in 0..points {
+        for (c, (_, values)) in columns.iter().enumerate() {
+            let value = match (row, c) {
+                (0, 0) => times[0] - 1.0,
+                (0, _) => 7.0,
+                (row, _) => values[row],
+            };
+            raw.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    let bytes = write_points(&plot, points, &raw[..], Vec::new()).expect("written");
+    let path = directory.join(session);
+    std::fs::create_dir_all(&path).expect("the session's directory");
+    std::fs::write(path.join("0_0.arrow"), bytes).expect("the plot");
+    Stored {
+        session: session.to_string(),
+        plot: "0_0.arrow".to_string(),
+        row: 1,
+        start: times[0],
+        devices,
+        ..Default::default()
+    }
+}
+
+/// `states` with each period held whole named in a plot of its own in
+/// `directory` (`stored_of`), the same period, by its values, one `Stored`
+/// that the states share, as the readings that share a group's values do.
+pub(crate) fn named(directory: &Path, states: &[(At, Measured)]) -> Vec<(At, Measured)> {
+    let mut written: HashMap<Vec<u64>, Rc<Stored>> = HashMap::new();
+    let mut found = Vec::with_capacity(states.len());
+    for (at, measured) in states {
+        let Measured::Cycled { times, currents } = measured else {
+            found.push((at.clone(), measured.clone()));
+            continue;
+        };
+        let mut key: Vec<u64> = times.iter().map(|t| t.to_bits()).collect();
+        for (device, terminals) in currents.iter() {
+            key.push(device.len() as u64);
+            for (_, values) in terminals.iter() {
+                key.extend(values.iter().map(|v| v.to_bits()));
+            }
+        }
+        let session = format!("s{}", written.len());
+        let stored = written
+            .entry(key)
+            .or_insert_with(|| Rc::new(stored_of(directory, &session, times, currents)))
+            .clone();
+        found.push((at.clone(), Measured::Stored(stored)));
+    }
+    found
+}
+
+/// `fixture` measured at a junction of `temperature_c` at `states`, of the
+/// plots in `directory`.
+pub(crate) fn measured_of(
+    fixture: &Fixture,
+    temperature_c: f64,
+    states: Vec<(At, Measured)>,
+    directory: &Path,
+) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
+    let readings = PoolReadings::default();
+    // SAFETY: the test's own directory, which nothing else writes while it
+    // reads it.
+    let plots = unsafe { Plots::new(vec![directory.to_path_buf()], Vec::new(), Vec::new()) };
+    let check = Check {
+        tree: &fixture.tree,
+        package: &fixture.package,
+        pdk: &fixture.pdk,
+        tech: &fixture.tech,
+        readings: &readings,
+        plots: &plots,
+        target: "//t",
+        limits: None,
+    };
+    measure(&check, temperature_c, &states.into_iter().collect())
+}
+
+/// `states` measured of `fixture` held whole and named in plots alike, the
+/// plots' results directory holding beside their sessions one that no
+/// reader can read, of a session that wasn't held to its read-back: the
+/// check opens the plots that its readings name and no other.
+fn alike(name: &str, fixture: &str, states: Vec<(At, Measured)>) {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = super::fixture(fixture);
+    let directory = scratch(name);
+    let named = named(&directory, &states);
+    let unread = directory.join("unread");
+    std::fs::create_dir_all(&unread).expect("a session's directory");
+    for file in ["session.binpb", "0_0.arrow"] {
+        std::fs::write(unread.join(file), b"not a session").expect("a file");
+    }
+    let mode = |mode: u32| std::fs::Permissions::from_mode(mode);
+    std::fs::set_permissions(&unread, mode(0o000)).expect("unreadable");
+    let held = measured_of(&fixture, 125.0, states.clone(), &directory);
+    let found = measured_of(&fixture, 125.0, named, &directory);
+    std::fs::set_permissions(&unread, mode(0o700)).expect("readable again");
+    assert_eq!(found, held, "{name}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The inverter cycling at three conditions, two of one period, which they
+/// share, and a DC state: its report and its problems, held or named.
+#[test]
+fn a_periods_named_rows_measure_as_the_period_held() {
+    let times: Vec<f64> = (0..7).map(|k| k as f64 * 1e-10).collect();
+    let into = |scale: f64| -> Vec<f64> {
+        (0..7)
+            .map(|k| scale * 1e-3 * (k as f64 - 3.0) / 3.0)
+            .collect()
+    };
+    alike(
+        "inverter",
+        "inverter_gf180mcuD",
+        vec![
+            (at("on", TT), through_inverter(0.1e-3)),
+            (at("cycling", TT), cycle(&times, &into(1.0))),
+            (at("cycling", "tt, passives ll"), cycle(&times, &into(1.0))),
+            (
+                at("cycling", "ff, 125 °C, vdd 3.3 V"),
+                cycle(&times, &into(2.5)),
+            ),
+            (at("quiet", TT), cycle(&times[..1], &[0.0])),
+        ],
+    );
+}
+
+/// A piece without a pin, at a DC state and over a period, of a passive
+/// that draws less than 1 pA, which the floor leaves out; and an imbalance
+/// beyond it, a problem: each the same, held or named.
+#[test]
+fn a_piece_without_a_pin_measures_as_the_period_held() {
+    let times: Vec<f64> = (0..3).map(|k| k as f64 * 5e-10).collect();
+    alike(
+        "plates",
+        "capacitors_gf180mcuD",
+        vec![
+            (at("on", TT), through_plates(1.2e-12, 4e-13)),
+            (
+                at("cycling", TT),
+                through_plates_over(&times, &[1.2e-12; 3], &[4e-13; 3]),
+            ),
+            (
+                at("leaking", TT),
+                through_plates_over(&times, &[5e-6; 3], &[1e-6; 3]),
+            ),
+        ],
+    );
+}
+
+/// What a period's currents are refused of, held or named: a current that
+/// isn't finite, at a time of the period, the first of the first device
+/// that the check reads.
+#[test]
+fn a_named_periods_refusals_are_the_held_ones() {
+    let times = [0.0, 1e-9, 2e-9];
+    let mut bad = cycle(&times, &[0.0, 1e-4, 0.0]);
+    if let Measured::Cycled { currents, .. } = &mut bad {
+        let mn = currents.get_mut(&"MN".to_string()).expect("MN");
+        *mn.get_mut(&"d".to_string()).expect("d") = vec![0.0, f64::NAN, f64::INFINITY];
+    }
+    alike(
+        "refused",
+        "inverter_gf180mcuD",
+        vec![(at("cycling", TT), bad)],
+    );
+}
+
+#[cfg(feature = "memory_test")]
+#[path = "check_memory_tests.rs"]
+mod memory;

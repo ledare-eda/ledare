@@ -159,6 +159,15 @@ message PoolReadings {
       // reading keeps its own state and condition. The decoders give it
       // that reading's values (signoff/readings.rs's `holding`).
       uint32 same_as = 5;
+      // An activity's period, as `cycled` would hold it, named in its
+      // session's plot rather than copied out of it: the plot, the rows, a
+      // recipe of each series over the plot's columns, and the first point,
+      // which the decoders give as they give a `Cycled`
+      // (signoff/readings.rs's `Plots`). The readings action writes it
+      // where the period's rows after its start are a range to the plot's
+      // end, and a `cycled` where they aren't, as where a time decreases or
+      // isn't a number (signoff/measure/extract.rs's `stored_rows`).
+      Stored stored = 6;
     }
   }
 
@@ -204,5 +213,75 @@ message PoolReadings {
     // The terminal's series at each of `times`, in amperes of `Waveforms`,
     // in volts of `VoltageWaveforms`.
     repeated double values = 2;
+  }
+
+  // An activity's period of its session's plot, as the readings action
+  // found the plot after it bound the entry and held its session to its
+  // read-back: the `Cycled` that it names is `start` and the time column's
+  // values from `row` to the plot's end, and of each terminal its `first`
+  // and its recipe's values at those rows.
+  message Stored {
+    // The results directory that holds the session: its position in the
+    // list of the pool's results directories, in the order that the
+    // readings action was given them and the check's report is given them:
+    // of the electromigration check's pool, the directories of its sessions
+    // with the PDK's models, each stage's in turn (`--simulation-results`),
+    // then those of its sessions with the models that deal mismatch, each
+    // stage's in turn (`--simulation-mismatch-results`); of the hot carrier
+    // check's channels, its pool of channels' (`--channel-results`). A set
+    // of models more would add its directories after them.
+    uint32 results = 1;
+    // The session's directory in it, its digest: of a request that a
+    // session of several simulated, that session's.
+    string session = 2;
+    // The plot's file in the session's directory, `<seed>_<index>.arrow`:
+    // of a member of a session of several, its own, `m<position>_` before
+    // it, or one that the members share.
+    string plot = 3;
+    // The column of the plot's times, by its position among the file's
+    // columns, which `Analysis::x` reads: the last vector of the plot's
+    // first vector's name.
+    uint32 time = 4;
+    // The first row after the period's start: the rows from it to the
+    // plot's end, none where it is the plot's points.
+    uint64 row = 5;
+    // The period's start, in seconds, `Cycled.times`' first.
+    double start = 6;
+    // Each device, as `Cycled.devices` orders them.
+    repeated StoredDevice devices = 7;
+  }
+
+  message StoredDevice {
+    // `CycledDevice.name`.
+    string name = 1;
+    // Its terminals, as `CycledDevice.terminals` orders them.
+    repeated StoredTerminal terminals = 2;
+  }
+
+  // A terminal's series of a `Stored`, as a recipe over the plot's columns.
+  message StoredTerminal {
+    // `CycledTerminal.name`.
+    string name = 1;
+    // The column whose rows are the series, by its position among the
+    // plot's columns, as the readings action found it by the vector's name:
+    // a current's or a voltage's vector; of a channel's current, "id", its
+    // static drain current's. A report reads the plot that the readings
+    // action read, and refuses one of fewer columns than a recipe names.
+    uint32 column = 2;
+    // Of a channel's current alone: `column` is a magnitude, signed at each
+    // row by the drain's voltage less the source's, these columns'
+    // (signoff/measure/extract.rs's `channels_of`); absent of a series that
+    // is its column's values.
+    Signed signed = 3;
+    // The series at the period's start, `CycledTerminal.values`' first: as
+    // `period` interpolates it over the plot's whole time column.
+    double first = 4;
+  }
+
+  // The columns that sign a channel's current: its drain's voltage and its
+  // source's.
+  message Signed {
+    uint32 drain = 1;
+    uint32 source = 2;
   }
 }
