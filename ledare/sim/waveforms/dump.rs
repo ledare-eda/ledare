@@ -22,13 +22,20 @@
 //! value isn't borrowed from the file's map, or a vector's values read as
 //! slices differ from their copy.
 //!
-//! It reads its argument into a private copy first, a file that it creates
-//! and unlinks at once, so that nothing else can name it, and maps that: so
-//! that the mapped reader's contract holds whatever its argument is, as a
-//! file that another process rewrites, or a pipe, which can't be mapped.
+//! It reads its argument into a private copy first, and maps that: a file
+//! that it creates, with mode 0600, in a directory that it creates, with
+//! mode 0700, and unlinks with its directory at once. No process of another
+//! user can reach the copy, and once unlinked no process can name it; a
+//! process of the same user is outside what a file's permissions can
+//! exclude. So the mapped reader's contract holds whatever its argument is,
+//! a file that another process rewrites, or a pipe, which can't be mapped.
+
+#![cfg_attr(test, allow(dead_code))]
 
 use std::fmt::Write as _;
-use std::fs::{File, OpenOptions};
+use std::fs::{DirBuilder, File, OpenOptions};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,22 +56,41 @@ fn values(file: &Waveforms, series: &Series) -> Result<Vec<f64>, String> {
     Ok(copied)
 }
 
-/// A private copy of the file at `path`: created anew in the temporary
-/// directory, its name unlinked once it is open, and `path`'s bytes copied
-/// into it.
-fn private_copy(path: &str) -> Result<File, String> {
-    let directory = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, Into::into);
+/// A directory of this process's own and a file in it, both created anew,
+/// neither there before: the directory with mode 0700 and the file with mode
+/// 0600, which a umask can only narrow. Gives the directory, the file's name
+/// and the file, open to read and write.
+fn create_private() -> Result<(PathBuf, PathBuf, File), String> {
+    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos());
-    let name = directory.join(format!("waveforms_dump.{}.{nanos}", std::process::id()));
-    let mut copy = OpenOptions::new()
+    let directory = base.join(format!("waveforms_dump.{}.{nanos}", std::process::id()));
+    DirBuilder::new()
+        .mode(0o700)
+        .create(&directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
+    let name = directory.join("copy.arrow");
+    let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
+        .mode(0o600)
         .open(&name)
         .map_err(|error| format!("{}: {error}", name.display()))?;
+    Ok((directory, name, file))
+}
+
+/// A private copy of the file at `path`: created by [`create_private`], its
+/// name and its directory removed once it is open, and `path`'s bytes copied
+/// into it. From its creation no process of another user can open it, as
+/// its directory admits none; once unlinked no process can name it. A
+/// process of this user could open it in the moment between, which no
+/// file's permissions can exclude.
+fn private_copy(path: &str) -> Result<File, String> {
+    let (directory, name, mut copy) = create_private()?;
     std::fs::remove_file(&name).map_err(|error| format!("{}: {error}", name.display()))?;
+    std::fs::remove_dir(&directory).map_err(|error| format!("{}: {error}", directory.display()))?;
     let mut source = File::open(path).map_err(|error| format!("{path}: {error}"))?;
     std::io::copy(&mut source, &mut copy).map_err(|error| format!("{path}: {error}"))?;
     Ok(copy)
@@ -138,5 +164,32 @@ fn main() -> ExitCode {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::create_private;
+
+    #[test]
+    fn the_copys_directory_and_file_admit_no_other_user() {
+        let (directory, name, file) = create_private().expect("created");
+        let mode = |path: &std::path::Path| {
+            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+        };
+        // A umask can only narrow them: nothing for the group or others.
+        assert_eq!(mode(&directory) & 0o077, 0, "{:o}", mode(&directory));
+        assert_eq!(mode(&directory) & 0o700, 0o700);
+        assert_eq!(mode(&name) & 0o077, 0, "{:o}", mode(&name));
+        assert_eq!(mode(&name) & 0o600, 0o600);
+        drop(file);
+        std::fs::remove_file(&name).expect("removed");
+        std::fs::remove_dir(&directory).expect("removed");
+        // A second is another, as the first is gone.
+        let (again, _, _) = create_private().expect("created again");
+        assert_ne!(again, directory);
+        std::fs::remove_dir_all(again).expect("removed");
     }
 }

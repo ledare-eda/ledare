@@ -310,6 +310,7 @@ struct Parts {
     batches: Vec<BatchParts>,
     block_copy: Option<(usize, usize)>,
     trailing: Vec<u8>,
+    schema_body: i64,
 }
 
 /// `valid`, a file that arrow-rs or the writer wrote, taken apart.
@@ -360,6 +361,7 @@ fn parts(valid: &[u8]) -> Parts {
         batches,
         block_copy: None,
         trailing: Vec::new(),
+        schema_body: 0,
     }
 }
 
@@ -448,7 +450,7 @@ fn forged(parts: &Parts) -> Vec<u8> {
             builder.add_version(MetadataVersion::V5);
             builder.add_header_type(MessageHeader::Schema);
             builder.add_header(schema.as_union_value());
-            builder.add_bodyLength(0);
+            builder.add_bodyLength(parts.schema_body);
             builder.finish()
         };
         fbb.finish(message, None);
@@ -1007,6 +1009,57 @@ fn bytes_between_the_last_batch_and_the_footer_are_refused() {
          of the stream"
     );
 }
+#[test]
+fn a_schema_message_with_a_body_is_refused() {
+    // A body of 64 bytes declared, which the first batch, right after the
+    // schema's metadata, would overlap.
+    let mut parts = small_parts();
+    parts.schema_body = 64;
+    let error = refused("schema_body.arrow", &forged(&parts));
+    assert_eq!(
+        error,
+        "the file's schema message says that it has a body of 64 bytes, where it has none"
+    );
+}
+
+#[test]
+fn a_schema_that_shares_much_verifies_though_its_charge_exceeds_its_size() {
+    // 300,000 vectors of one short name and one kind: each field's tables
+    // share their vtables, which the verifier charges again at every field,
+    // so that the footer's apparent size, as the verifier counts it, exceeds
+    // its bytes. The reader's limit, four times its bytes, admits it; a
+    // limit of its bytes alone doesn't.
+    let vectors = 300_000;
+    let plot = Plot {
+        name: "Operating Point".to_string(),
+        complex: false,
+        vectors: (0..vectors)
+            .map(|_| Vector {
+                name: "x".to_string(),
+                kind: "v".to_string(),
+            })
+            .collect(),
+    };
+    let bytes = write_points(&plot, 0, &[][..], Vec::new()).expect("written");
+    let file = read("shared.arrow", &bytes).expect("it opens");
+    assert_eq!(file.vectors().len(), vectors);
+    assert!(file.vector(vectors - 1).is_ok());
+    assert_eq!(file.last("x"), Some(vectors - 1));
+    let len = bytes.len();
+    let footer_len = le_i32(&bytes, len - 10) as usize;
+    let footer = &bytes[len - 10 - footer_len..len - 10];
+    let limits = |apparent: usize| flatbuffers::VerifierOptions {
+        max_tables: footer.len() / 4 + 1,
+        max_apparent_size: apparent,
+        ..flatbuffers::VerifierOptions::default()
+    };
+    assert!(ipc::root_as_footer_with_opts(&limits(4 * footer.len()), footer).is_ok());
+    assert!(matches!(
+        ipc::root_as_footer_with_opts(&limits(footer.len()), footer),
+        Err(flatbuffers::InvalidFlatbuffer::ApparentSizeTooLarge)
+    ));
+}
+
 #[test]
 fn a_file_cut_short_anywhere_is_refused() {
     let (_, valid) = small(&["v(a)", "v(b)"]);

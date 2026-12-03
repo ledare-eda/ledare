@@ -9,8 +9,8 @@
 //! The crate `waveforms_read`, apart from the writer, so that the solver's
 //! kernel, which is to link the writer, links no map and no decoder. It
 //! requires what the writer guarantees and refuses any other file, saying
-//! what is wrong: a schema message that agrees with the footer's schema,
-//! little-endian; float64 columns that are never null, each field named as
+//! what is wrong: a schema message without a body that agrees with the
+//! footer's schema, little-endian; float64 columns that are never null, each field named as
 //! its metadata says; no compression and no dictionaries; the format's
 //! version; and every message, body and buffer within the file and aligned
 //! to 64 bytes, each column of each batch with its two buffers, its values'
@@ -251,14 +251,36 @@ fn columns(schema: &SchemaRef) -> Result<(Vec<Column>, bool), ReadError> {
     Ok((found, complex))
 }
 
-/// The limits of verifying a flatbuffer of `length` bytes: a table takes 4
-/// bytes at least, so no flatbuffer that a writer wrote holds more tables
-/// than a quarter of its bytes, however many columns its plot has; and the
-/// library's defaults for its depth and its apparent size, which no plot
-/// nears.
+/// The verifier's charge of a flatbuffer's apparent size, at most, as a
+/// multiple of its length, for every flatbuffer that the writer writes.
+///
+/// The pinned verifier charges what it reads each time it reads it: a shared
+/// vtable again on every table that uses it (its length, 2 bytes, its bytes,
+/// and 2 bytes for each field that the verifier looks up), and each element
+/// of a vector of offsets twice (the vector's range, then each offset as it
+/// follows it). A column of the writer's schema is a `Field` table, its
+/// `FloatingPoint` type, its name, an empty vector of children, a vector of
+/// two or three `KeyValue` tables, their keys and values, and an entry of
+/// the schema's vector of fields: about 156 bytes for a vector named `x` of
+/// kind `v`, charged about 220, of which the vtables' re-charges are about
+/// 80; 1.41 times, which longer names lower and a complex plot's parts, at
+/// about 1.35, don't raise. Four times leaves more than twice that.
+const APPARENT_SIZE_PER_BYTE: usize = 4;
+
+/// The limits of verifying a flatbuffer of `length` bytes, its tables and
+/// its apparent size: a table takes 4 bytes at least, so that no flatbuffer
+/// that a writer wrote holds more tables than a quarter of its bytes, and
+/// none that the writer wrote is charged more than
+/// [`APPARENT_SIZE_PER_BYTE`] times its length; and the library's default
+/// depth, which a schema of float64 fields nears not. Both limits are
+/// proportional to the flatbuffer's length, so that its verification's work
+/// is too, however its tables share, and every plot that the writer writes
+/// verifies, of any width: its width is bounded by FlatBuffers' own limit of
+/// 2 GiB on a buffer, which the footer's length, an i32, states.
 fn verifier(length: usize) -> flatbuffers::VerifierOptions {
     flatbuffers::VerifierOptions {
         max_tables: length / 4 + 1,
+        max_apparent_size: length.saturating_mul(APPARENT_SIZE_PER_BYTE),
         ..flatbuffers::VerifierOptions::default()
     }
 }
@@ -594,6 +616,12 @@ impl Waveforms {
                 opening.header_type()
             ))
         })?;
+        if opening.bodyLength() != 0 {
+            return Err(error(format!(
+                "the file's schema message says that it has a body of {} bytes, where it has none",
+                opening.bodyLength()
+            )));
+        }
         if opened.endianness() != Endianness::Little {
             return Err(error(format!(
                 "the file's schema message is {:?}-endian, where it is little-endian",
@@ -853,7 +881,20 @@ impl Waveforms {
 
 #[cfg(test)]
 mod tests {
-    use super::total;
+    use super::{total, verifier};
+
+    #[test]
+    fn the_verifiers_limits_are_proportional_to_a_flatbuffers_length() {
+        let limits = verifier(1000);
+        assert_eq!(limits.max_tables, 251);
+        assert_eq!(limits.max_apparent_size, 4000);
+        assert_eq!(
+            limits.max_depth,
+            flatbuffers::VerifierOptions::default().max_depth
+        );
+        assert_eq!(verifier(0).max_tables, 1);
+        assert_eq!(verifier(usize::MAX).max_apparent_size, usize::MAX);
+    }
 
     #[test]
     fn the_points_are_a_checked_sum() {

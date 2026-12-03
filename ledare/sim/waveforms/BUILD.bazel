@@ -100,7 +100,8 @@ rust_test(
 
 # The reader's lookups and refusals, of files that arrow-rs writes otherwise
 # and of forged ones, and that what it opens reads whole, of 8,000 forged
-# files. 1.3 s, most of it those files.
+# files; a schema of 300,000 vectors that shares its vtables. 7.8 s at a load
+# average of 30, most of it that schema and those files.
 rust_test(
     name = "read_test",
     size = "small",
@@ -133,6 +134,19 @@ rust_test(
     ],
     edition = RUST_EDITION,
     deps = [":writer"],
+)
+
+# The dump tool's private copy: its directory's and its file's modes. 0.1 s.
+rust_test(
+    name = "dump_test",
+    size = "small",
+    srcs = ["dump.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "dump.rs",
+    edition = RUST_EDITION,
+    deps = [":reader"],
 )
 
 # Writes each plot of an ngspice raw file as an Arrow file, for

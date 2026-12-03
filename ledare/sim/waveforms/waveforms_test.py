@@ -14,10 +14,12 @@ oracle: its name, whether it is complex, its vectors' names, kinds and order,
 each value's bits, a complex vector's two parts, and the first and the last
 vector of each name."""
 
+import errno
 import os
 import struct
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -176,8 +178,28 @@ class WaveformsTest(unittest.TestCase):
                 stderr=subprocess.PIPE,
                 text=True,
             )
-            with open(pipe, "wb") as writing:
-                writing.write(arrow)
+            # The pipe's write side opened without blocking, once the dump
+            # has opened its read side: so that a dump that exits first
+            # fails the test at once, saying why, and never leaves it
+            # waiting.
+            deadline = time.monotonic() + 60
+            while True:
+                try:
+                    writing = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
+                    break
+                except OSError as error:
+                    if error.errno != errno.ENXIO:
+                        raise
+                if dump.poll() is not None:
+                    _, err = dump.communicate()
+                    self.fail(f"the dump exited before it read: {err}")
+                if time.monotonic() > deadline:
+                    dump.kill()
+                    self.fail("the dump didn't open the pipe in 60 s")
+                time.sleep(0.01)
+            os.set_blocking(writing, True)
+            with os.fdopen(writing, "wb") as stream:
+                stream.write(arrow)
             out, err = dump.communicate(timeout=60)
             self.assertEqual(dump.returncode, 0, err)
             self.assertEqual(out, from_file)
