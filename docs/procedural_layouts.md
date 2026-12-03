@@ -352,7 +352,9 @@ rows of cells alone, and `exclude_fill` of rows of cells and passive rows:
   cells, and of a passive row's devices, each capacitor once, for the reason
   `why`: their areas merged over the gaps between them, where the rows'
   placement keeps no fill marker's space, nor a fill exclusion's between two
-  neighbouring passive rows of one. Each row is named once over the script's
+  passive rows of one, neighbours or not, where no row of cells stands between
+  them: so two capacitor rows either side of a rail stand as near as their
+  other rules allow. Each row is named once over the script's
   calls, declared before it, and a row of a capacitor's units with every other
   row that `place_rows` takes that holds one, which `place_rows` checks.
 

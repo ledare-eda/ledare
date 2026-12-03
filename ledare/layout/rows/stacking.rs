@@ -850,9 +850,11 @@ fn merged(groups: &[Option<usize>], j: usize, i: usize) -> bool {
 /// doesn't hold, so they keep the rules between their shapes there, as
 /// they do anywhere else. Two passive rows of one `exclude_fill` (`groups`,
 /// each row's group by index, bottom up; none where it holds no more),
-/// neighbours or not, keep no space between their fill exclusions, which
-/// the layout merges over what stands between them, as cells of one keep
-/// none (`Cells::fills`).
+/// neighbours or not, keep no space between their fill exclusions where no
+/// row of cells stands between them, which the layout merges over what
+/// stands between them, as cells of one keep none (`Cells::fills`); across
+/// a row of cells they keep it, as [`faced`] places that pair by the shapes
+/// that face each other, without the groups.
 pub fn native_offsets_abutting(
     tech: &Tech,
     least_rows: LeastRows,

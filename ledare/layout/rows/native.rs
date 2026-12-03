@@ -244,7 +244,8 @@ pub struct Given<'a> {
     /// The `exclude_fill` groups (`Declarations.fill_groups`): rows of
     /// cells' instances, whose cells' fill markers keep no space from each
     /// other's (`instances::drawn_in`), and passive rows' devices, whose
-    /// rows' fill exclusions keep none ([`fills_merged`]).
+    /// rows' fill exclusions keep none where no row of cells stands between
+    /// them ([`fill_groups`]).
     pub fill_groups: &'a [Vec<String>],
 }
 
