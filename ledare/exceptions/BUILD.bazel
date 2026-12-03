@@ -98,11 +98,13 @@ rust_test(
     data = [
         "exceptions_test_fixture.txtpb",
         "//ledare:listing.bzl",
+        "//ledare/tests:pdk_guidelines",
     ],
     edition = RUST_EDITION,
     env = {
         "EXCEPTIONS_TEST_FIXTURE": "$(rlocationpath exceptions_test_fixture.txtpb)",
         "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",
+        "PDK_GUIDELINES": "$(rlocationpath //ledare/tests:pdk_guidelines)",
     },
 )
 

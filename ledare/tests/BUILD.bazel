@@ -7,9 +7,9 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pdk_parameters.bzl", "pdk_parameters_files")
+load(":pdks.bzl", "PDKS", "pdk_guidelines_file")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -67,6 +67,15 @@ py_binary(
     deps = [":pdk_parameters"],
 )
 
+pdk_guidelines_file(
+    name = "pdk_guidelines",
+    pdks = PDKS.values(),
+    visibility = [
+        "//ledare/exceptions:__pkg__",
+        "//ledare/pdk:__pkg__",
+    ],
+)
+
 _TEST_BASE_PARAMS = pdk_parameters_files(
     name = "test_base_pdk_parameters",
     fields = {"l": "device.core.min_length"},
@@ -85,15 +94,12 @@ py_test(
     srcs = ["pdk_parameters_test.py"],
     args = [
         "%s|%s" % (
-            "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "$(rlocationpath %s)" % PDKS[pdk],
             "$(rlocationpath %s)" % _TEST_MERGED_PARAMS[pdk],
         )
-        for pdk in PDKS
+        for pdk in sorted(PDKS)
     ],
-    data = [
-        "//ledare/pdk:%s_descriptor_binpb" % pdk
-        for pdk in PDKS
-    ] + list(_TEST_MERGED_PARAMS.values()),
+    data = list(PDKS.values()) + list(_TEST_MERGED_PARAMS.values()),
     python_version = PYTHON_VERSION,
     deps = [
         ":pdk_parameters",

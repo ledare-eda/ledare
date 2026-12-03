@@ -11,20 +11,21 @@ as values.bzl, which any package loads, can't hold what ledare.bzl reads of it
 privately."""
 
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
-load(":block_info.bzl", "LedareBlockInfo")
+load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 
 # values.bzl and ledare.bzl load it.
 visibility(["//ledare/..."])
 
 LedareValuesInfo = provider(
-    doc = """Where a file that `ledare_values` wrote is from: its own file and
-its dict, which the parameters view tells a value's origin by, as it tells
-a block's file from a dict that the BUILD file states.""",
+    doc = """Where a file that `ledare_values` wrote is from: its own file,
+its dict and its process, which a block holds to the key under which it names
+the file and the parameters view tells a value's origin by.""",
     fields = {
         "file": "The compiled `.binpb` of its file on the process, or None.",
         "file_path": "The short path of its file, as written, or None.",
         "label": "Its label, as a string.",
+        "pdk": "The process name this file was written for.",
         "values": "Its dict on the process, as `json.encode` gave it, or \"\".",
     },
 )
@@ -60,6 +61,7 @@ def values_impl(ctx):
         # (ledare.bzl, `_swept_base`).
         if info.sweep:
             fail("%s: its block, %s, is a variant that the sweep %s made, which no variant can be a variant of: a sweep's variant is for exploring, and one to keep is a ledare_variant of the block that the sweep sweeps, at its parameters" % (ctx.label, info.block, info.sweep))
+        check_process(info, pdk)
         if kind == "parameters":
             message = info.script.parameters_message
             descriptor_sets = [info.script.descriptors]
@@ -137,6 +139,7 @@ def values_impl(ctx):
             file = compiled,
             file_path = file_path,
             label = str(ctx.label),
+            pdk = pdk,
             values = ctx.attr.values,
         ),
     ]

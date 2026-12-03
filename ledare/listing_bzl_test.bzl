@@ -7,7 +7,7 @@ the exceptions' extraction gets them, with their readers."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load(":internal.bzl", "INTERNAL")
-load(":listing.bzl", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "estimate_extraction_arguments", "unsimulated_arguments", "unsimulated_problems")
+load(":listing.bzl", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "estimate_extraction_arguments", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_problems")
 
 visibility(INTERNAL)
 
@@ -74,6 +74,18 @@ def _estimates_impl(ctx):
         "--estimate-reader=spec|estimated_mismatch,estimated_stress",
         "--estimate-reader=voltages|",
     ], estimate_extraction_arguments(
+        estimates = _ESTIMATES,
+        readers = {"spec": ["estimated_mismatch", "estimated_stress"], "voltages": []},
+    ))
+    asserts.equals(env, [
+        "--estimate-spec=estimated_column|signoff||times|1",
+        "--estimate-spec=estimated_mismatch|mismatch||% um|0",
+        "--estimate-spec=estimated_rule|signoff|core: nmos,core: pmos|V|0",
+        "--estimate-spec=estimated_stress|stress||times the coefficients|0",
+        "--estimate-spec=estimated_well|signoff|||0",
+        "--estimate-reader=spec|estimated_mismatch,estimated_stress",
+        "--estimate-reader=voltages|",
+    ], estimate_spec_extraction_arguments(
         estimates = _ESTIMATES,
         readers = {"spec": ["estimated_mismatch", "estimated_stress"], "voltages": []},
     ))

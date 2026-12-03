@@ -6,7 +6,7 @@ and the guideline IDs that Ledare's checks judge are the ledger's."""
 
 from __future__ import annotations
 
-import ast
+import os
 import unittest
 from pathlib import Path
 
@@ -66,12 +66,19 @@ def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
     return answers, descriptor
 
 
-def _mapped(name: str = "GUIDELINE_CHECKS") -> dict[str, list[str]]:
-    listing = _read("ledare/listing.bzl")
-    literal = listing.split(f"\n{name} = {{", 1)[1].split("\n}", 1)[0]
-    result = ast.literal_eval("{" + literal + "\n}")
-    if not isinstance(result, dict):
-        raise TypeError(f"{name} must be a dictionary")
+def _mapped(kind: str = "check") -> dict[str, list[str]]:
+    files = runfiles.Create()
+    rlocation = os.environ["PDK_GUIDELINES"]
+    path = files.Rlocation(rlocation) if files is not None else None
+    if path is None:
+        raise FileNotFoundError(rlocation)
+    result: dict[str, list[str]] = {}
+    for line in Path(path).read_text().splitlines():
+        parts = line.split("|")
+        if parts[0] == "pdk" and len(parts) == 2:
+            result.setdefault(parts[1], [])
+        elif parts[0] == kind and len(parts) == 3:
+            result.setdefault(parts[1], []).append(parts[2])
     return result
 
 
@@ -105,7 +112,7 @@ class GuidelineBasisTest(unittest.TestCase):
                 self.assertEqual(set(mapped), flagged)
 
     def test_build_map_of_matching_guidelines_is_the_sign_off_files(self) -> None:
-        mapped = _mapped("GUIDELINE_MATCHING_RULES")
+        mapped = _mapped("matching")
         self.assertEqual(set(mapped), {"gf180mcuD", "sky130A"})
         for pdk, rules in mapped.items():
             with self.subTest(pdk=pdk):

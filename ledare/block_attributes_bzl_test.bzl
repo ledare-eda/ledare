@@ -8,14 +8,14 @@ can't be a test's target, so they call the functions, as
 layout_file_bzl_test.bzl calls layout_file.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("//ledare/pdk:pdks.bzl", "PDKS")
 load(":block_attributes.bzl", "layout_golden_problem", "processes_of", "written")
 
 visibility(["//ledare/..."])
 
-# Two of Ledare's PDKs, which the tests key attributes by.
-_FIRST = PDKS[0]
-_SECOND = PDKS[1]
+# Two short PDK names for testing block attribute validation.
+_FIRST = "pdk_a"
+_SECOND = "pdk_b"
+_PDKS = [_FIRST, _SECOND]
 
 # The target whose attributes are checked, of the calling package, as the
 # macros give its label.
@@ -29,9 +29,9 @@ def _attributes(parameters_files = {}, requirements_files = {}, processes = []):
         "requirements_files": requirements_files,
     }
 
-def _refused(env, attributes, problem, variant = False):
+def _refused(env, attributes, problem, pdks = _PDKS, variant = False):
     """Asserts that `attributes` are refused with `problem`, and no processes."""
-    found = processes_of("x", attributes, variant = variant)
+    found = processes_of("x", attributes, pdks = pdks, variant = variant)
     asserts.equals(env, problem, found.problem)
     asserts.equals(env, [], found.processes, "%r leaves no processes" % (problem,))
 
@@ -50,11 +50,12 @@ def _block_processes_impl(ctx):
         # A process with requirements and no parameters file.
         (_attributes(requirements_files = {_FIRST: "r.txtpb"}, processes = [_FIRST]), [_FIRST]),
     ]:
-        found = processes_of("x", attributes)
+        found = processes_of("x", attributes, pdks = _PDKS)
         asserts.equals(env, None, found.problem, "%r is well formed" % (attributes,))
         asserts.equals(env, processes, found.processes, "the processes of %r" % (attributes,))
     _refused(env, _attributes(), "x has no parameters on any PDK: parameters_files and processes are empty")
     _refused(env, _attributes(requirements_files = {_FIRST: "r.txtpb"}), "x has no parameters on any PDK: parameters_files and processes are empty")
+    _refused(env, _attributes(parameters_files = {_FIRST: "x.txtpb"}), "pdks: x has no PDKs: pass `pdks = PDKS`, mapping each PDK's short name to its `ledare_pdk` target", pdks = {})
     return unittest.end(env)
 
 _block_processes_test = unittest.make(_block_processes_impl)
@@ -114,45 +115,57 @@ def _stated_impl(ctx):
 _stated_test = unittest.make(_stated_impl)
 
 def _pdks_impl(ctx):
-    """Every key of the files and every one of `processes` is a PDK of Ledare's.
+    """Every key of a block's files and every one of its `processes` is a key of `pdks`.
 
-    So a misspelled one isn't a process of its own.
+    So a misspelled one isn't a process of its own. A variant doesn't take
+    `pdks`: its names are checked at analysis against its base block's facts,
+    except blank or untrimmed names which are refused here.
     """
     env = unittest.begin(ctx)
-    pdks = ", ".join(PDKS)
+    pdks = ", ".join(sorted(_PDKS))
     for attribute in ("parameters_files", "requirements_files", "processes"):
         attributes = _attributes(parameters_files = {_FIRST: "x.txtpb"})
         attributes[attribute] = ["nonesuch"] if attribute == "processes" else {"nonesuch": "x.txtpb"}
-        for variant in (False, True):
-            _refused(
-                env,
-                attributes,
-                "%s: x names nonesuch, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % (attribute, pdks),
-                variant = variant,
-            )
+        _refused(
+            env,
+            attributes,
+            "%s: x names nonesuch, which isn't a key of its pdks (%s)" % (attribute, pdks),
+            variant = False,
+        )
 
-    # Of two attributes that name PDKs that aren't Ledare's, the first in
+    # Of two attributes that name PDKs that aren't in `pdks`, the first in
     # the order in which the macros pass them is the one given, as the
     # macro fails with it; of two keys of one attribute, its first.
-    for variant in (False, True):
-        _refused(
-            env,
-            _attributes(processes = ["nonesuch_a"], parameters_files = {"nonesuch_b": "x.txtpb"}),
-            "parameters_files: x names nonesuch_b, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % pdks,
-            variant = variant,
-        )
-        _refused(
-            env,
-            _attributes(parameters_files = {_FIRST: "x.txtpb", "nonesuch_a": "y.txtpb"}, requirements_files = {"nonesuch_b": "r.txtpb"}),
-            "parameters_files: x names nonesuch_a, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % pdks,
-            variant = variant,
-        )
-        _refused(
-            env,
-            _attributes(parameters_files = {_FIRST: "x.txtpb"}, processes = ["nonesuch_a", "nonesuch_c"], requirements_files = {"nonesuch_b": "r.txtpb"}),
-            "requirements_files: x names nonesuch_b, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % pdks,
-            variant = variant,
-        )
+    _refused(
+        env,
+        _attributes(processes = ["nonesuch_a"], parameters_files = {"nonesuch_b": "x.txtpb"}),
+        "parameters_files: x names nonesuch_b, which isn't a key of its pdks (%s)" % pdks,
+        variant = False,
+    )
+    _refused(
+        env,
+        _attributes(parameters_files = {_FIRST: "x.txtpb", "nonesuch_a": "y.txtpb"}, requirements_files = {"nonesuch_b": "r.txtpb"}),
+        "parameters_files: x names nonesuch_a, which isn't a key of its pdks (%s)" % pdks,
+        variant = False,
+    )
+    _refused(
+        env,
+        _attributes(parameters_files = {_FIRST: "x.txtpb"}, processes = ["nonesuch_a", "nonesuch_c"], requirements_files = {"nonesuch_b": "r.txtpb"}),
+        "requirements_files: x names nonesuch_b, which isn't a key of its pdks (%s)" % pdks,
+        variant = False,
+    )
+
+    # Variants accept arbitrary trimmed names at loading time (checked at
+    # analysis against the base block's facts), and refuse blank/untrimmed ones.
+    found = processes_of("x", _attributes(parameters_files = {"custom_pdk": "x.txtpb"}), variant = True)
+    asserts.equals(env, None, found.problem)
+    asserts.equals(env, ["custom_pdk"], found.processes)
+    _refused(
+        env,
+        _attributes(parameters_files = {" bad ": "x.txtpb"}),
+        "parameters_files: x has a blank or untrimmed PDK name \" bad \"",
+        variant = True,
+    )
     return unittest.end(env)
 
 _pdks_test = unittest.make(_pdks_impl)

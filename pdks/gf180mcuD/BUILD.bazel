@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("//ledare:pdk.bzl", "ledare_pdk")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//visibility:public"],
+)
+
+_ANSWERS = [
+    "electromigration",
+    "hot_carriers",
+    "matching",
+    "narrow_poly",
+    "poly_currents",
+    "pool",
+    "signoff",
+    "table",
+    "voltages",
+]
+
+_ESTIMATES = [
+    "estimated_contact_coverage",
+    "estimated_diffusion_stress",
+    "estimated_forward_bias",
+    "estimated_hot_carriers",
+    "estimated_hot_carriers_current",
+    "estimated_mos_capacitor_area",
+    "estimated_narrow_poly",
+    "estimated_narrow_poly_drop",
+    "estimated_poly_resistor_voltage",
+    "estimated_resistor_mismatch",
+]
+
+ledare_pdk(
+    name = "gf180mcuD",
+    answers = {
+        key: "//ledare/pdk:gf180mcuD_%s_answers" % key
+        for key in _ANSWERS
+    },
+    cell_devices = "//ledare/pdk:gf180mcuD_cell_devices_binpb",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    estimate_read_files = {
+        name: "//ledare/pdk:gf180mcuD_%s_read_binpb" % name
+        for name in _ESTIMATES
+    },
+    fill_files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+    ],
+    guideline_checks = [
+        "butted_taps",
+        "contact_coverage",
+        "guard_rings",
+        "hot_carriers",
+        "matched_cuts",
+        "mos_capacitor_area",
+        "redundant_cuts",
+        "source_tap_distance",
+        "speed_critical_fanout",
+        "tap_contacts",
+        "u_shaped_diffusion",
+        "well_bias",
+    ],
+    guideline_matching_rules = [
+        "no MIM above",
+        "same contact positions",
+        "same well",
+    ],
+    installed = ["@gf180mcu//:gf180mcuD"],
+    layer_properties = ["//ledare/pdk:gf180mcuD_klayout_layer_files"],
+    mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
+    model_bins = "//ledare/pdk:gf180mcuD_model_bins_binpb",
+    models = "//ledare/pdk:gf180mcuD_models",
+    physical_verification = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+    root = "@gf180mcu//:PDK_ROOT",
+    signoff = "//ledare/pdk:gf180mcuD_signoff_binpb",
+    stress_coefficients = {
+        "estimated_diffusion_stress": "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+    },
+)
+
+license_check(name = "license_query")

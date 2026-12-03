@@ -11,8 +11,6 @@ block_attributes_bzl_test.bzl can call it, as a BUILD file that fails to
 load can't be a test's target. Each gives the first problem that it finds.
 """
 
-load("//ledare/pdk:pdks.bzl", "PDKS")
-
 visibility(["//ledare/..."])
 
 def written(label, here, file = True):
@@ -42,7 +40,7 @@ def in_package(label, here):
     """Whether `label` is of the package of `here`, a Label of the calling package."""
     return label.repo_name == here.repo_name and label.package == here.package
 
-def processes_of(name, attributes, variant = False):
+def processes_of(name, attributes, pdks = None, variant = False):
     """The processes of a block or a variant, from its attributes.
 
     It checks the attributes that name processes first. `attributes` is a
@@ -51,12 +49,15 @@ def processes_of(name, attributes, variant = False):
     the processes on which the target states no file. A block's processes
     are the keys of `parameters_files` and then `processes`; a variant's
     the keys of `parameters_files`, `requirements_files` and then
-    `processes`. Each must be a PDK of Ledare's, and `processes` names
-    each once and none that a file names.
+    `processes`. For a block, each must be a key of its `pdks` table; for a
+    variant, analysis holds each to its base block's processes. `processes`
+    names each once and none that a file names.
 
     Args:
       name: The block's or the variant's name.
       attributes: Dict from each attribute's name to its value.
+      pdks: For a block (`variant = False`), the block's `pdks` table (dict
+        or list of short names). Unused for a variant.
       variant: Whether it is a variant's.
 
     Returns:
@@ -66,12 +67,25 @@ def processes_of(name, attributes, variant = False):
     """
     stated = attributes.get("processes", [])
 
-    # A misspelled PDK would be a process of its own, and the one meant
-    # would keep its file's values.
-    for attribute in ("parameters_files", "requirements_files", "processes"):
-        for pdk in attributes.get(attribute, {}):
-            if pdk not in PDKS:
-                return _refused("%s: %s names %s, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % (attribute, name, pdk, ", ".join(PDKS)))
+    if not variant:
+        if not pdks:
+            return _refused("pdks: %s has no PDKs: pass `pdks = PDKS`, mapping each PDK's short name to its `ledare_pdk` target" % name)
+        known = sorted(pdks)
+        for pdk in known:
+            if not pdk or pdk != pdk.strip():
+                return _refused("pdks: %s has a blank or untrimmed PDK name %r" % (name, pdk))
+
+        # A misspelled PDK would be a process of its own, and the one meant
+        # would keep its file's values.
+        for attribute in ("parameters_files", "requirements_files", "processes"):
+            for pdk in attributes.get(attribute, {}):
+                if pdk not in pdks:
+                    return _refused("%s: %s names %s, which isn't a key of its pdks (%s)" % (attribute, name, pdk, ", ".join(known)))
+    else:
+        for attribute in ("parameters_files", "requirements_files", "processes"):
+            for pdk in attributes.get(attribute, {}):
+                if not pdk or pdk != pdk.strip():
+                    return _refused("%s: %s has a blank or untrimmed PDK name %r" % (attribute, name, pdk))
 
     # `processes` names those on which the target states no file: a
     # block's parameters, a variant's either.

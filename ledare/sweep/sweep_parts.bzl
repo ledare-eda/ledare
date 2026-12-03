@@ -61,6 +61,7 @@ _VARIANT_TARGETS = [
     "{pdk}_parameters_binary",
     "{pdk}_parameters_file_binary",
     "{pdk}_parameters_view",
+    "{pdk}_pdk_descriptor",
     "{pdk}_prelayout_verification_view",
     "{pdk}_report",
     "{pdk}_report_text_test",

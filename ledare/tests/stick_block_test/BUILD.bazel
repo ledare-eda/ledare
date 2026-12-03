@@ -16,6 +16,7 @@ load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -91,6 +92,7 @@ ledare_block(
     layout_golden = "drawn_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    pdks = PDKS,
     schematic = "drawn.schi.star",
     verification = ":drawn_verification",
     visibility = [
@@ -296,6 +298,7 @@ ledare_block(
     layout = "parent_drawn.stk",
     layout_golden = "parent_drawn_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -380,6 +383,7 @@ ledare_block(
     layout = "grandparent_drawn.stk",
     layout_golden = "grandparent_drawn_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.GrandparentDrawnParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -601,6 +605,7 @@ ledare_block(
     layout = "placing.stk",
     layout_golden = "placing_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -652,6 +657,7 @@ ledare_block(
     layout = "tapping.stk",
     layout_golden = "tapping_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -799,6 +805,7 @@ ledare_block(
     layout = "tapping_upright.stk",
     layout_golden = "tapping_upright_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -1183,6 +1190,7 @@ ledare_block(
     layout = "quartered.stk",
     layout_golden = "quartered_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.QuarteredParameters",
+    pdks = PDKS,
     # None of its own: its children's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -1228,6 +1236,7 @@ ledare_block(
     layout_golden = "matched_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    pdks = PDKS,
     schematic = "matched.schi.star",
     verification = ":matched_verification",
     visibility = ["//ledare/layout:__pkg__"],
@@ -1355,6 +1364,7 @@ ledare_block(
     layout = "capped.stk",
     layout_golden = "capped_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.CappedParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -1566,6 +1576,7 @@ ledare_block(
     layout_golden = "precise_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    pdks = PDKS,
     schematic = "precise.schi.star",
     verification = ":precise_verification",
     deps = [":drawn_py_pb2"],
@@ -1597,6 +1608,7 @@ ledare_block(
     layout_golden = "precise_kept_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    pdks = PDKS,
     schematic = "precise.schi.star",
     verification = ":precise_kept_verification",
     deps = [":drawn_py_pb2"],
@@ -1661,6 +1673,7 @@ ledare_block(
     layout = "over_precise.stk",
     layout_golden = "over_precise_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    pdks = PDKS,
     # None of its own: its children's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -1769,6 +1782,7 @@ ledare_block(
     layout = "over_precise_def.stk",
     layout_golden = "over_precise_def_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
@@ -1811,6 +1825,7 @@ ledare_block(
     layout = "over_precise.stk.star",
     layout_golden = "over_precise_script_layout_golden.txtpb",
     parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    pdks = PDKS,
     # None of its own: its children's are all its parameters.
     processes = [
         "gf180mcuD",

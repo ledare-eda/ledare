@@ -87,8 +87,8 @@ class MainTest(unittest.TestCase):
 
 class DescriptorsTest(unittest.TestCase):
     def test_the_names_are_every_pdks_and_familys(self) -> None:
-        """//ledare/pdk:descriptors, which the aspect reads, gives each
-        PDK of pdks.bzl with its family."""
+        """//pdks:descriptors, which the aspect reads, gives each PDK with
+        its family."""
         files = runfiles.Create()
         if files is None:
             raise AssertionError("runfiles were not supplied")

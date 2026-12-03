@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":action_inputs_test.bzl", "no_python_binary_proto_test", "no_txtpb_inputs_test")
@@ -160,6 +161,7 @@ ledare_block(
     name = "aliased_parent",
     children = {"leaf": ":leaf_alias"},
     parameters_message = "ledare.tests.parameters_view_test.AliasedParentParameters",
+    pdks = PDKS,
     processes = ["sky130A"],
     schematic = "aliased_parent.schi.star",
     deps = [":aliased_hierarchy_py_pb2"],

@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -50,6 +51,7 @@ ledare_block(
     name = "required",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     parameters_message = "ledare.NoParameters",
+    pdks = PDKS,
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     schematic = "required.schi.star",
     verification = ":required_verification",

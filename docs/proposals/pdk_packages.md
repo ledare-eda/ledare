@@ -6,9 +6,14 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a PDK is a package of its own, with its tools and its checks
 
 Status: proposed on 2026-11-30, from a design discussion with the user, whose
-decisions are recorded in [The user's decisions](#the-users-decisions). Nothing
-is built. Revised on 2026-12-01 after an independent review, which found readers
-of a PDK's facts that the design had given no place
+decisions are recorded in [The user's decisions](#the-users-decisions). Step 1
+is in progress in an ordered 3-PR split (PR 1: `ledare_pdk`, `PdkInfo`,
+`pdks/<pdk>` targets, `pdks = PDKS` on blocks, facts/exceptions/Starlark rules
+and the `pdk_names` label flag, with source files still in `ledare/pdk/` so no
+simulations rerun; PR 2: PDK manifest for programs and `testonly` test loader;
+PR 3: move per-PDK files into `pdks/<pdk>/` and delete `ledare/pdk/pdks.bzl`).
+Revised on 2026-12-01 after an independent review, which found readers of a
+PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:

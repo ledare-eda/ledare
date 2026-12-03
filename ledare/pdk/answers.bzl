@@ -9,7 +9,14 @@ in place of filling them (decisions/pdks_and_tools.md, "A check's figure
 that the PDK leaves out is filled from Ledare's estimate ...")."""
 
 load("//ledare:internal.bzl", "INTERNAL")
-load("//ledare:listing.bzl", "ESTIMATE_READERS", "estimates_planned", "estimates_read_by")
+load(
+    "//ledare:listing.bzl",
+    "ESTIMATE_READERS",
+    "estimates_planned",
+    "estimates_read_by",
+    "pdk_estimates_planned",
+    "pdk_estimates_read_by",
+)
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 
 visibility(INTERNAL)
@@ -90,6 +97,50 @@ def answers_inputs(pdk, answers):
         planned = [part(name) for name in planned],
     )
 
+def answers_inputs_from_pdk(pdk_info, answers):
+    """The Files of what `answers`' file of `pdk_info` is filled from.
+
+    Args:
+      pdk_info: A `PdkInfo` provider.
+      answers: A key of `ANSWERS`.
+
+    Returns:
+      A struct of `descriptor`, `signoff` (or None), `estimates` (list of Files),
+      and `planned` (list of Files), in the order of the estimates' names.
+    """
+    traits = ANSWERS[answers]
+    planned = pdk_estimates_planned(pdk_info) if traits.planned else []
+    read = sorted({
+        name: True
+        for reader in traits.readers
+        for name in pdk_estimates_read_by(pdk_info, reader)
+    })
+    columns = {name: True for name in planned}
+    return struct(
+        descriptor = pdk_info.descriptor,
+        signoff = pdk_info.signoff if traits.catalogue else None,
+        estimates = [pdk_info.estimate_read_files[name] for name in read if name not in columns],
+        planned = [pdk_info.estimate_read_files[name] for name in planned],
+    )
+
+def answers_action_files(ctx, out, descriptor, signoff, estimates, planned, taken = None):
+    """Writes `out` from explicit File inputs (`answers_inputs_from_pdk`)."""
+    signoff_files = [signoff] if signoff else []
+    taken_files = [taken] if taken else []
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._answers_tool[DefaultInfo].files_to_run,
+        args = ["--descriptor=" + descriptor.path] +
+               ["--signoff=" + f.path for f in signoff_files] +
+               ["--estimate=" + f.path for f in estimates] +
+               ["--planned=" + f.path for f in planned] +
+               ["--taken-estimates=" + f.path for f in taken_files] + ["--out=" + out.path],
+        inputs = [descriptor] + signoff_files + estimates + planned + taken_files,
+        outputs = [out],
+        mnemonic = "LedareAnswers",
+        progress_message = "Filling the PDK's answers of %{label} from Ledare's estimates",
+    )
+
 def answers_action(ctx, out, taken = None):
     """Writes `out`, the answers of `ctx`'s attributes (`ANSWERS_ATTRS`).
 
@@ -100,31 +151,31 @@ def answers_action(ctx, out, taken = None):
         that the pool's planning reads (`TakenEstimates`, the names and the
         figures, without why), or None for the PDK's own.
     """
-    signoff = [ctx.file.signoff] if ctx.file.signoff else []
-    taken_files = [taken] if taken else []
-    single_cpu_action(
+    answers_action_files(
         ctx,
-        runner = ctx.attr._answers_tool[DefaultInfo].files_to_run,
-        args = ["--descriptor=" + ctx.file.descriptor.path] +
-               ["--signoff=" + f.path for f in signoff] +
-               ["--estimate=" + f.path for f in ctx.files.estimates] +
-               ["--planned=" + f.path for f in ctx.files.planned] +
-               ["--taken-estimates=" + f.path for f in taken_files] + ["--out=" + out.path],
-        inputs = [ctx.file.descriptor] + signoff + ctx.files.estimates + ctx.files.planned + taken_files,
-        outputs = [out],
-        mnemonic = "LedareAnswers",
-        progress_message = "Filling the PDK's answers of %{label} from Ledare's estimates",
+        out,
+        descriptor = ctx.file.descriptor,
+        signoff = ctx.file.signoff,
+        estimates = ctx.files.estimates,
+        planned = ctx.files.planned,
+        taken = taken,
     )
+
+ANSWERS_TOOL_ATTR = {
+    "_answers_tool": attr.label(default = "//ledare/pdk:answers_tool", executable = True, cfg = "exec"),
+}
 
 # The attributes from which `answers_action` writes a file, as
 # `answers_inputs` names them.
-ANSWERS_ATTRS = {
-    "descriptor": attr.label(allow_single_file = [".binpb"], mandatory = True),
-    "estimates": attr.label_list(allow_files = [".binpb"]),
-    "planned": attr.label_list(allow_files = [".binpb"]),
-    "signoff": attr.label(allow_single_file = [".binpb"]),
-    "_answers_tool": attr.label(default = "//ledare/pdk:answers_tool", executable = True, cfg = "exec"),
-}
+ANSWERS_ATTRS = dict(
+    {
+        "descriptor": attr.label(allow_single_file = [".binpb"], mandatory = True),
+        "estimates": attr.label_list(allow_files = [".binpb"]),
+        "planned": attr.label_list(allow_files = [".binpb"]),
+        "signoff": attr.label(allow_single_file = [".binpb"]),
+    },
+    **ANSWERS_TOOL_ATTR
+)
 
 def _pdk_answers_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")

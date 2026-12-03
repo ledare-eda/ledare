@@ -339,6 +339,7 @@ py_library(
         "//ledare:block",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],

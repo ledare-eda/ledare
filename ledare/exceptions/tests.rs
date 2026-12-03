@@ -41,7 +41,7 @@ fn read_runfile(env_key: &str) -> String {
         .unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()))
 }
 
-// --- Minimal Starlark parser for CHECKS, GUIDELINE_CHECKS, GUIDELINE_MATCHING_RULES ---
+// --- Minimal Starlark parser for CHECKS ---
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum BzlTok {
@@ -166,28 +166,37 @@ fn expect_bzl_punct(tokens: &[BzlTok], pos: &mut usize, ch: char) {
     *pos += 1;
 }
 
-fn parse_bzl_str_list_map(tokens: &[BzlTok], name: &str) -> BTreeMap<String, BTreeSet<String>> {
-    let mut pos = find_assignment(tokens, name);
-    expect_bzl_punct(tokens, &mut pos, '{');
-    let mut out = BTreeMap::new();
-    while tokens.get(pos) != Some(&BzlTok::Punct('}')) {
-        let key = parse_bzl_str(tokens, &mut pos);
-        expect_bzl_punct(tokens, &mut pos, ':');
-        expect_bzl_punct(tokens, &mut pos, '[');
-        let mut vals = BTreeSet::new();
-        while tokens.get(pos) != Some(&BzlTok::Punct(']')) {
-            vals.insert(parse_bzl_str(tokens, &mut pos));
-            if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
-                pos += 1;
+fn parse_pdk_guidelines(
+    text: &str,
+) -> (
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeMap<String, BTreeSet<String>>,
+) {
+    let mut checks: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut matching: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split('|').collect();
+        match parts.as_slice() {
+            ["pdk", pdk] => {
+                checks.entry((*pdk).to_string()).or_default();
+                matching.entry((*pdk).to_string()).or_default();
             }
-        }
-        expect_bzl_punct(tokens, &mut pos, ']');
-        out.insert(key, vals);
-        if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
-            pos += 1;
+            ["check", pdk, name] => {
+                checks
+                    .entry((*pdk).to_string())
+                    .or_default()
+                    .insert((*name).to_string());
+            }
+            ["matching", pdk, name] => {
+                matching
+                    .entry((*pdk).to_string())
+                    .or_default()
+                    .insert((*name).to_string());
+            }
+            _ => panic!("unexpected line in PDK_GUIDELINES: {line:?}"),
         }
     }
-    out
+    (checks, matching)
 }
 
 fn parse_bzl_checks(tokens: &[BzlTok]) -> BTreeMap<String, CheckSpec> {
@@ -258,10 +267,12 @@ fn listing_metadata() -> &'static ListingMetadata {
     META.get_or_init(|| {
         let src = read_runfile("LISTING_BZL");
         let tokens = tokenize_bzl(&src);
+        let (guideline_checks, guideline_matching_rules) =
+            parse_pdk_guidelines(&read_runfile("PDK_GUIDELINES"));
         ListingMetadata {
             checks: parse_bzl_checks(&tokens),
-            guideline_checks: parse_bzl_str_list_map(&tokens, "GUIDELINE_CHECKS"),
-            guideline_matching_rules: parse_bzl_str_list_map(&tokens, "GUIDELINE_MATCHING_RULES"),
+            guideline_checks,
+            guideline_matching_rules,
         }
     })
 }
@@ -309,6 +320,9 @@ fn problems_with(text: &str, opts: TestOpts<'_>) -> Vec<String> {
                 processes: opts.processes.iter().map(|s| (*s).to_string()).collect(),
                 layout: opts.layout,
                 spec: opts.spec,
+                guideline_checks: None,
+                guideline_matching_rules: None,
+                pdk_estimates: None,
             },
         )])
     });
@@ -359,6 +373,9 @@ fn ab_readers_custom(
                 processes: a_procs.iter().map(|s| (*s).to_string()).collect(),
                 layout: a_layout,
                 spec: a_spec,
+                guideline_checks: None,
+                guideline_matching_rules: None,
+                pdk_estimates: None,
             },
         ),
         (
@@ -367,6 +384,9 @@ fn ab_readers_custom(
                 processes: b_procs.iter().map(|s| (*s).to_string()).collect(),
                 layout: b_layout,
                 spec: b_spec,
+                guideline_checks: None,
+                guideline_matching_rules: None,
+                pdk_estimates: None,
             },
         ),
     ])
@@ -4312,6 +4332,9 @@ transient_figure {{
                     processes: vec!["gf180mcuD".to_string(), "sky130A".to_string()],
                     layout: false,
                     spec: true,
+                    guideline_checks: None,
+                    guideline_matching_rules: None,
+                    pdk_estimates: None,
                 },
             )])),
             ..TestOpts::default()
@@ -5379,5 +5402,192 @@ fn cli_writes_estimate_files() {
         assert_eq!(cli::run(&bad, &mut stderr), 2);
         let said = String::from_utf8_lossy(&stderr);
         assert!(said.contains(words), "{said}");
+    }
+}
+
+#[test]
+fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk() {
+    let dir = TempDir::new("per_reader_pdk");
+    let root = dir.path();
+    let base_args = |file: &Path| {
+        let mut args = vec![
+            format!("--file={}", file.display()),
+            "--target=a".to_string(),
+            "--reader=a|shared_pdk|1|1".to_string(),
+            "--reader=b|shared_pdk|1|1".to_string(),
+            "--known-pdk=shared_pdk".to_string(),
+            "--check=well_bias|false|true|false|false|false|".to_string(),
+            "--check=matching|false|true|false|false|false|".to_string(),
+            // On shared_pdk: reader `a` has well_bias as a guideline, `dummies` as a
+            // guideline matching rule, and `estimated_mismatch` as an estimate.
+            // Reader `b` has well_bias as a rule, `dummies` as a rule, and no estimates.
+            "--guideline-check=a|shared_pdk|well_bias".to_string(),
+            "--guideline-matching-rule=a|shared_pdk|dummies".to_string(),
+            "--estimate-spec=estimated_mismatch|mismatch||%|0".to_string(),
+            "--reader-pdk-estimates=a|shared_pdk|estimated_mismatch".to_string(),
+            "--reader-pdk-estimates=b|shared_pdk|".to_string(),
+            "--estimate-reader=spec|estimated_mismatch".to_string(),
+        ];
+        args.push(format!(
+            "--out-estimates=shared_pdk|mismatch|{}",
+            root.join("mismatch.binpb").display()
+        ));
+        args
+    };
+
+    // Targeting each reader according to its own PDK succeeds.
+    let valid_path = root.join("valid.txtpb");
+    fs::write(
+        &valid_path,
+        format!(
+            r#"target: "a"
+target: "b"
+guideline_decline {{
+  check: "well_bias"
+  pdk: "shared_pdk"
+  target: "a"
+  why: "{WHY}"
+  item {{ name: "M1" }}
+}}
+known_violation {{
+  check: "well_bias"
+  pdk: "shared_pdk"
+  target: "b"
+  why: "{WHY}"
+  item {{ name: "M1" }}
+}}
+guideline_decline {{
+  check: "matching"
+  pdk: "shared_pdk"
+  target: "a"
+  why: "{WHY}"
+  item {{ name: "M1/M2: dummies" }}
+}}
+known_violation {{
+  check: "matching"
+  pdk: "shared_pdk"
+  target: "b"
+  why: "{WHY}"
+  item {{ name: "M1/M2: dummies" }}
+}}
+estimate_decline {{
+  estimate: "estimated_mismatch"
+  pdk: "shared_pdk"
+  target: "a"
+  why: "{WHY}"
+}}
+"#
+        ),
+    )
+    .unwrap();
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run(&base_args(&valid_path), &mut stderr),
+        0,
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let found =
+        TakenEstimates::decode_from_slice(&fs::read(root.join("mismatch.binpb")).unwrap()).unwrap();
+    assert_eq!(found.declined, vec!["estimated_mismatch".to_string()]);
+
+    // Applying a known_violation to both `a` and `b` fails only for `a` (guideline).
+    let mixed_check = root.join("mixed_check.txtpb");
+    fs::write(
+        &mixed_check,
+        format!(
+            r#"target: "a"
+target: "b"
+known_violation {{
+  check: "well_bias"
+  pdk: "shared_pdk"
+  why: "{WHY}"
+  item {{ name: "M1" }}
+}}
+"#
+        ),
+    )
+    .unwrap();
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&base_args(&mixed_check), &mut stderr), 1);
+    let said = String::from_utf8_lossy(&stderr);
+    assert!(
+        said.contains("known_violation: a on shared_pdk lists guideline well_bias's 'M1'; use guideline_decline"),
+        "{said}"
+    );
+    assert!(!said.contains("b on shared_pdk"), "{said}");
+
+    // Applying a matching guideline_decline to both fails only for `b` (rule).
+    let mixed_matching = root.join("mixed_matching.txtpb");
+    fs::write(
+        &mixed_matching,
+        format!(
+            r#"target: "a"
+target: "b"
+guideline_decline {{
+  check: "matching"
+  pdk: "shared_pdk"
+  why: "{WHY}"
+  item {{ name: "M1/M2: dummies" }}
+}}
+"#
+        ),
+    )
+    .unwrap();
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&base_args(&mixed_matching), &mut stderr), 1);
+    let said = String::from_utf8_lossy(&stderr);
+    assert!(
+        said.contains("guideline_decline: b on shared_pdk lists rule matching's 'M1/M2: dummies'; use known_violation"),
+        "{said}"
+    );
+    assert!(!said.contains("a on shared_pdk"), "{said}");
+
+    // Declining `estimated_mismatch` on `b` (whose PDK lacks it) fails naming `b`.
+    let bad_est = root.join("bad_est.txtpb");
+    fs::write(
+        &bad_est,
+        format!(
+            r#"target: "a"
+target: "b"
+estimate_decline {{
+  estimate: "estimated_mismatch"
+  pdk: "shared_pdk"
+  why: "{WHY}"
+}}
+"#
+        ),
+    )
+    .unwrap();
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&base_args(&bad_est), &mut stderr), 1);
+    let said = String::from_utf8_lossy(&stderr);
+    assert!(
+        said.contains("estimate_decline: b's estimated_mismatch is no estimate of shared_pdk"),
+        "{said}"
+    );
+    assert!(!said.contains("a's estimated_mismatch"), "{said}");
+
+    // Mixing 2-part and 3-part guideline flags or --estimate with --estimate-spec exits 2.
+    for (extra, expected) in [
+        (
+            "--guideline-check=shared_pdk|well_bias",
+            "may not mix <pdk>|<name> and <reader>|<pdk>|<name>",
+        ),
+        (
+            "--estimate=estimated_x|shared_pdk|mismatch||%|0",
+            "--estimate and --estimate-spec may not be combined",
+        ),
+        (
+            "--reader-pdk-estimates=ghost|shared_pdk|",
+            "reader 'ghost' is not among --reader targets",
+        ),
+    ] {
+        let mut bad = base_args(&valid_path);
+        bad.push(extra.to_string());
+        let mut stderr = Vec::new();
+        assert_eq!(cli::run(&bad, &mut stderr), 2);
+        let said = String::from_utf8_lossy(&stderr);
+        assert!(said.contains(expected), "{said}");
     }
 }

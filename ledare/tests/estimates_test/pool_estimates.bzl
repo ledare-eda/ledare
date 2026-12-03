@@ -13,6 +13,7 @@ load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:spec_check_test.bzl", "all_actions", "estimate_inputs", "pool_actions", "spec_simulations_test")
 load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
+load("//ledare/tests:pdks.bzl", "PDKS")
 
 visibility(INTERNAL)
 
@@ -81,10 +82,6 @@ _CHECKS = {
     "resistor_currents": ("//ledare/signoff/resistor_currents:resistor_currents_report", "LedareResistorCurrentsReport", "pool"),
     "voltages": ("//ledare/signoff/voltages:voltages_report", "LedareVoltagesReport", "pool"),
 }
-
-# The checks whose Rust programs read the PDK's sign-off file, which their
-# actions give them (`signoff` of ledare.bzl's _POOL_CHECKS).
-_SIGNOFF = ["diode_bias", "high_voltage_wells", "preferred_resistor_currents", "resistor_currents"]
 
 # What no report is given: the pools' plans, the block's code and its spec,
 # which the readings action reads in its place; of the pools, only the
@@ -182,6 +179,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         exceptions = "@@//%s:%s" % (package, exceptions),
         has_layout = True,
         has_spec = True,
+        pdks = {pdk: PDKS[pdk]},
         processes = [pdk],
         target = name,
         tags = ["manual"],
@@ -198,6 +196,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         testonly = True,
         block = "//%s:%s" % (package, of),
         exceptions = ":" + name + "_exceptions_extract",
+        facts = ":" + name + "_facts",
         parameters_files = {pdk: ":%s_%s_parameters" % (of, pdk)},
         processes = [pdk],
         requirements_files = {pdk: ":%s_%s_requirements" % (of, pdk)},
@@ -224,8 +223,6 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         )
     layout = ":%s_%s_layout" % (of, pdk)
     tools = ":%s_%s_" % (of, pdk)
-    descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk
-    stress = rules_for_tests.stress_coefficient_files(pdk)
 
     # What the pools' Rust programs are given in place of the block's code
     # and its PDK's files, each file once by its flag: the PDK's descriptor,
@@ -246,11 +243,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         testonly = True,
         answers = ":%s_pool_answers" % name,
         block = ":" + name,
-        descriptor = descriptor,
         layout = layout,
-        models = "//ledare/pdk:%s_models" % pdk,
-        mismatch_models = "//ledare/pdk:%s_mismatch_models" % pdk,
-        stress = stress,
         tags = ["manual"],
     )
     pool_actions_test(
@@ -274,11 +267,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         testonly = True,
         answers = ":%s_pool_answers" % name,
         block = ":" + name,
-        descriptor = descriptor,
         layout = layout,
-        models = "//ledare/pdk:%s_models" % pdk,
-        mismatch_models = "//ledare/pdk:%s_mismatch_models" % pdk,
-        stress = stress,
         tags = ["manual"],
     )
     pool_actions_test(
@@ -302,12 +291,10 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         testonly = True,
         block = ":" + name,
         channels = ":" + channels,
-        descriptor = descriptor,
         layout = layout,
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
         simulations = ":" + pool,
-        stress = stress,
         tags = ["manual"],
     )
     pool_actions_test(
@@ -324,7 +311,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     )
     for check, (tool, mnemonic, answers) in _CHECKS.items():
         report = "%s_%s_report" % (name, check)
-        chosen = rules_for_tests.pool_check_answers(name, pdk, check)
+        chosen = rules_for_tests.pool_check_answers(name, check)
         rust = tool.startswith("//")
         rules_for_tests.pool_report(
             name = report,
@@ -332,8 +319,6 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
             answers = chosen.answers,
             block = ":" + name,
             check = check,
-            descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk if rust else None,
-            signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if rust and check in _SIGNOFF else None,
             layout = layout,
             pool_answers = chosen.pool_answers,
             readings = ":" + readings,

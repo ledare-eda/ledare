@@ -18,6 +18,7 @@ has one, and a process whose dict is empty, `{}`, with no file, is one of its
 
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant")
 load("//ledare:values.bzl", "ledare_values")
+load("//ledare/tests:pdks.bzl", "PDKS")
 
 visibility([
     "//framework_tests/...",
@@ -115,6 +116,7 @@ def fixture_block(
         parameters_message = None,
         verification = None,
         requirements_message = None,
+        pdks = PDKS,
         deps = [],
         **kwargs):
     """A `ledare_block` that takes dicts of values beside its files.
@@ -133,6 +135,8 @@ def fixture_block(
       requirements_message: The message of `requirements`, its
         verification's requirements message, which a BUILD file can't read
         of the verification's target; only with `requirements`.
+      pdks: As `ledare_block`'s, defaulting to `//ledare/tests:pdks.bzl`'s
+        `PDKS` for test fixtures.
       deps: As `ledare_block`'s, which hold the protos of both messages.
       **kwargs: The rest of `ledare_block`'s.
     """
@@ -157,6 +161,7 @@ def fixture_block(
         _write(name, "requirements", requirements, requirements_files, required, message = requirements_message, deps = deps)
     ledare_block(
         name = name,
+        pdks = pdks,
         parameters_files = files,
         requirements_files = _files(name, "requirements", requirements, requirements_files, required),
         processes = processes,

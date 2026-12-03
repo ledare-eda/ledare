@@ -14,12 +14,11 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareDrcInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "circuit_signoff", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
-load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
-load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
+load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action_files", "answers_inputs_from_pdk")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -27,7 +26,8 @@ load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_unsimulated", "estimate_extraction_arguments", "estimates_of", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "estimates_of", "unsimulated_arguments", "unsimulated_words")
+load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
@@ -35,6 +35,10 @@ load(":values_rule.bzl", "VALUES_ATTRS", "values_impl")
 load(":verification.bzl", "LedareVerificationInfo", _ledare_verification = "ledare_verification")
 
 visibility("public")
+
+# A PDK's compiled descriptor, models, answers and metadata (ledare/pdk.bzl).
+PdkInfo = _PdkInfo
+ledare_pdk = _ledare_pdk
 
 # A block's bench and the spec that its measurements are held to, a target
 # that its `verification` names (ledare/verification.bzl).
@@ -74,16 +78,18 @@ _unusable = rule(
 _FactsInfo = provider(
     doc = """What a block or a variant is, as its BUILD file states it when it
 loads, for the extraction of its exceptions file and a shared file's
-`ledare_exceptions`: its `name_facts`, which depends on nothing, so that a
-shared file's target can read every reader's facts while each reader's
-extraction depends on the shared target (decisions/signoff.md, "A
-check's accepted shortfalls and opt-outs live in the target's exceptions
-file; ...").""",
+`ledare_exceptions`: its `name_facts`, which depends only on its PDKs (or its
+base block's facts), so that a shared file's target can read every reader's
+facts and `PdkInfo` map while each reader's extraction depends on the shared
+target (decisions/signoff.md, "A check's accepted shortfalls and opt-outs live
+in the target's exceptions file; ...").""",
     fields = {
         "exceptions": "The label of the exceptions that it names, a `.txtpb` file or a `ledare_exceptions` target, as a canonical string, or \"\" where it names none.",
         "has_layout": "Whether it has a layout.",
         "has_spec": "Whether it has a spec.",
+        "known_pdks": "Sorted list of all PDK short names known to the target's block (`pdks` keys).",
         "label": "The target's label, beside its facts' (`<target>_facts`), which a `ledare_exceptions` compares with the label that it lists, so that an alias in the facts' place names no other target.",
+        "pdks": "Dict from each process name in `processes` to its `PdkInfo`.",
         "processes": "The target's processes, a list of PDK names.",
         "target": "The target's name in its package, as a file's `target:` lines name it.",
         "unfinished": "The processes on which it is declared unfinished.",
@@ -91,25 +97,75 @@ file; ...").""",
 )
 
 def _facts_impl(ctx):
-    return [_FactsInfo(
-        label = ctx.label.same_package_label(ctx.attr.target),
-        target = ctx.attr.target,
-        processes = ctx.attr.processes,
-        has_layout = ctx.attr.has_layout,
-        has_spec = ctx.attr.has_spec,
-        unfinished = ctx.attr.unfinished,
-        exceptions = ctx.attr.exceptions,
-    )]
+    if ctx.attr.base_facts and ctx.attr.pdks:
+        fail("%s: facts take either `base_facts` or `pdks`, not both" % ctx.label)
+    if ctx.attr.base_facts:
+        base = ctx.attr.base_facts[_FactsInfo]
+        resolved_pdks = {}
+        for pdk in ctx.attr.processes:
+            if pdk not in base.pdks:
+                base_label = "//%s:%s" % (base.label.package, base.label.name) if not base.label.repo_name else str(base.label)
+                fail("%s: a variant's processes are its block's, and %s has no parameters on %s, only on %s" % (
+                    ctx.label,
+                    base_label,
+                    pdk,
+                    ", ".join(base.processes),
+                ))
+            resolved_pdks[pdk] = base.pdks[pdk]
+        known_pdks = base.known_pdks
+    elif ctx.attr.pdks:
+        resolved_pdks = {}
+        for pdk in ctx.attr.processes:
+            if pdk not in ctx.attr.pdks:
+                fail("%s: process %s is not in `pdks` (%s)" % (
+                    ctx.label,
+                    pdk,
+                    ", ".join(sorted(ctx.attr.pdks)),
+                ))
+            pdk_info = ctx.attr.pdks[pdk][_PdkInfo]
+            if pdk_info.name != pdk:
+                fail("%s: pdks[%r] points to %s, whose pdk_name is %r, not %r" % (
+                    ctx.label,
+                    pdk,
+                    pdk_info.label,
+                    pdk_info.name,
+                    pdk,
+                ))
+            resolved_pdks[pdk] = pdk_info
+        known_pdks = sorted(ctx.attr.known_pdks) if ctx.attr.known_pdks else sorted(ctx.attr.pdks)
+    else:
+        fail("%s: facts need either `pdks` or `base_facts`" % ctx.label)
+
+    validation = depset(transitive = [pdk_info.validation for pdk_info in resolved_pdks.values()])
+    return [
+        _FactsInfo(
+            label = ctx.label.same_package_label(ctx.attr.target),
+            target = ctx.attr.target,
+            processes = ctx.attr.processes,
+            has_layout = ctx.attr.has_layout,
+            has_spec = ctx.attr.has_spec,
+            unfinished = ctx.attr.unfinished,
+            exceptions = ctx.attr.exceptions,
+            known_pdks = known_pdks,
+            pdks = resolved_pdks,
+        ),
+        _PdkSetInfo(pdks = resolved_pdks),
+        OutputGroupInfo(_validation = validation),
+    ]
 
 # A block's or a variant's facts (`_FactsInfo`), `name_facts`, which every
 # block and variant declares, whether it names exceptions or not, so that a
-# `ledare_exceptions` that lists it can tell that it names none.
+# `ledare_exceptions` that lists it can tell that it names none, and so that
+# variants, sweeps and `no_dependency_test` receive its `PdkInfo` map.
 _facts = rule(
     implementation = _facts_impl,
     attrs = {
+        "base_facts": attr.label(providers = [_FactsInfo]),
         "exceptions": attr.string(),
         "has_layout": attr.bool(mandatory = True),
         "has_spec": attr.bool(mandatory = True),
+        "known_pdks": attr.string_list(),
+        "pdks": attr.string_keyed_label_dict(providers = [_PdkInfo]),
         "processes": attr.string_list(mandatory = True),
         "target": attr.string(mandatory = True),
         "unfinished": attr.string_list(),
@@ -129,6 +185,7 @@ _SharedExceptionsInfo = provider(
     doc = "An exceptions file that several targets read, from `ledare_exceptions`.",
     fields = {
         "file": "The exceptions file, a source `.txtpb` File.",
+        "reader_facts": "Dict from each reader's name to its `_FactsInfo`.",
         "readers": "Dict from each reader's name to its spec for `--reader` (`_reader`).",
     },
 )
@@ -159,6 +216,7 @@ def _shared_exceptions_impl(ctx):
     if len(ctx.attr.targets) != len(ctx.attr.facts):
         fail("%s: has %d targets and %d facts" % (ctx.label, len(ctx.attr.targets), len(ctx.attr.facts)))
     readers = {}
+    reader_facts = {}
     for declared, target in zip(ctx.attr.targets, ctx.attr.facts):
         facts = target[_FactsInfo]
         label = Label(declared)
@@ -189,9 +247,10 @@ def _shared_exceptions_impl(ctx):
                 ctx.label.name,
             ))
         readers[facts.target] = _reader(facts)
+        reader_facts[facts.target] = facts
     return [
         DefaultInfo(files = depset([src])),
-        _SharedExceptionsInfo(file = src, readers = readers),
+        _SharedExceptionsInfo(file = src, readers = readers, reader_facts = reader_facts),
     ]
 
 _shared_exceptions = rule(
@@ -271,8 +330,9 @@ _ExceptionsInfo = provider(
         "estimate_reasons": "Dict from pdk to dict from a reader of `ESTIMATE_REASON_READERS` to EstimateReasons binary File; empty without an exceptions file.",
         "estimates": "Dict from pdk to dict from a kind of `ESTIMATE_KINDS` to TakenEstimates binary File, of every target, empty files without an exceptions file.",
         "guidelines": "Dict from pdk to GuidelineDeclines binary File; empty without an exceptions file.",
+        "pdks": "Dict from each process name to its `PdkInfo`, forwarded from the target's facts.",
         "transient_figures": "Dict from pdk to TransientFigures binary File; empty without an exceptions file.",
-        "validation": "Depset of File(s) produced by extraction, wired into `_validation`.",
+        "validation": "Depset of File(s) produced by extraction and PDK validation, wired into `_validation`.",
     },
 )
 
@@ -294,6 +354,7 @@ def _estimate_files(ctx, processes):
 
 def _exceptions_extract_impl(ctx):
     facts = ctx.attr.facts[_FactsInfo]
+    facts_validation = depset(transitive = [pdk_info.validation for pdk_info in facts.pdks.values()])
     estimates_out = _estimate_files(ctx, facts.processes)
     if not ctx.attr.exceptions:
         # A target that names no exceptions takes none of Ledare's
@@ -311,10 +372,11 @@ def _exceptions_extract_impl(ctx):
                 estimate_reasons = {},
                 estimates = estimates_out,
                 guidelines = {},
+                pdks = facts.pdks,
                 transient_figures = {},
-                validation = depset(),
+                validation = facts_validation,
             ),
-            OutputGroupInfo(_validation = depset()),
+            OutputGroupInfo(_validation = facts_validation),
         ]
     if _SharedExceptionsInfo in ctx.attr.exceptions:
         # A file that several targets read: its readers are those that its
@@ -329,6 +391,7 @@ def _exceptions_extract_impl(ctx):
             ))
         source_file = shared.file
         readers = [shared.readers[reader] for reader in sorted(shared.readers)]
+        reader_facts_list = [shared.reader_facts[reader] for reader in sorted(shared.reader_facts)]
     else:
         # A file that this target alone reads, named as a source file of
         # the package, not an alias or a rule's output in its place.
@@ -349,6 +412,7 @@ def _exceptions_extract_impl(ctx):
                 ),
             )
         readers = [_reader(facts)]
+        reader_facts_list = [facts]
     checks_out = {}
     guidelines_out = {}
     transient_figures_out = {}
@@ -360,7 +424,11 @@ def _exceptions_extract_impl(ctx):
     ]
     for reader in readers:
         raw_args.append("--reader=" + reader)
-    for pdk in PDKS:
+    known_pdks = {}
+    for rf in reader_facts_list:
+        for pdk in rf.known_pdks:
+            known_pdks[pdk] = True
+    for pdk in sorted(known_pdks):
         raw_args.append("--known-pdk=" + pdk)
     for pdk in facts.unfinished:
         raw_args.append("--unfinished=" + pdk)
@@ -374,13 +442,15 @@ def _exceptions_extract_impl(ctx):
             1 if spec.unfinished else 0,
             spec.opt_out_follows,
         ))
-    for pdk, check_names in sorted(GUIDELINE_CHECKS.items()):
-        for check_name in sorted(check_names):
-            raw_args.append("--guideline-check=%s|%s" % (pdk, check_name))
-    for pdk, rule_names in sorted(GUIDELINE_MATCHING_RULES.items()):
-        for rule_name in sorted(rule_names):
-            raw_args.append("--guideline-matching-rule=%s|%s" % (pdk, rule_name))
-    raw_args.extend(estimate_extraction_arguments())
+    for rf in reader_facts_list:
+        for pdk in rf.processes:
+            pdk_info = rf.pdks[pdk]
+            for check_name in pdk_info.guideline_checks:
+                raw_args.append("--guideline-check=%s|%s|%s" % (rf.target, pdk, check_name))
+            for rule_name in pdk_info.guideline_matching_rules:
+                raw_args.append("--guideline-matching-rule=%s|%s|%s" % (rf.target, pdk, rule_name))
+            raw_args.append("--reader-pdk-estimates=%s|%s|%s" % (rf.target, pdk, ",".join(pdk_info.estimates)))
+    raw_args.extend(estimate_spec_extraction_arguments())
     for pdk in facts.processes:
         by_check = {}
         for check_name in sorted(CHECKS):
@@ -422,7 +492,7 @@ def _exceptions_extract_impl(ctx):
         mnemonic = "LedareExceptions",
         progress_message = "Extracting exceptions for %{label}",
     )
-    validation = depset([opt_out])
+    validation = depset([opt_out], transitive = [facts_validation])
     return [
         DefaultInfo(files = depset(outputs)),
         _ExceptionsInfo(
@@ -431,6 +501,7 @@ def _exceptions_extract_impl(ctx):
             estimate_reasons = reasons_out,
             estimates = estimates_out,
             guidelines = guidelines_out,
+            pdks = facts.pdks,
             transient_figures = transient_figures_out,
             validation = validation,
         ),
@@ -850,6 +921,16 @@ def _merge_child_arguments(children, pdk):
         descriptors.append(child.script.descriptors)
     return struct(args = args, files = files, descriptors = descriptors)
 
+def _check_values_pdk(ctx, target, pdk):
+    """Refuse a `ledare_values` target whose process differs from `pdk`."""
+    if pdk and LedareValuesInfo in target and target[LedareValuesInfo].pdk != pdk:
+        fail("%s: %s holds values for %s, not %s" % (
+            ctx.label,
+            target.label,
+            target[LedareValuesInfo].pdk,
+            pdk,
+        ))
+
 def _stage1_input(ctx, message, descriptor_sets):
     """Resolves the optional Stage-1 raw binary input for `_block_parameters` / `_block_requirements`."""
     if ctx.attr.file_binary and ctx.file.file:
@@ -858,6 +939,7 @@ def _stage1_input(ctx, message, descriptor_sets):
         fb = ctx.attr.file_binary[_BlockProtoBinaryInfo]
         return fb.file, fb.source_short_path, fb.origins
     if ctx.file.file:
+        _check_values_pdk(ctx, ctx.attr.file, ctx.attr.pdk)
         src = ctx.file.file
         if src.extension == "binpb":
             return src, src.short_path, _origins(ctx.attr.file, src, src.short_path)
@@ -1120,6 +1202,7 @@ _sweep_values = rule(
 )
 
 def _block_proto_binary_impl(ctx):
+    _check_values_pdk(ctx, ctx.attr.src, ctx.attr.pdk)
     if ctx.attr.block:
         info = _variant_block(ctx, ctx.attr.pdk)
         if ctx.attr.kind == "parameters":
@@ -1198,6 +1281,7 @@ def _schematic_circuit_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
+    pdk_info = info.pdks[pdk]
     files = [ctx.outputs.circuit, ctx.outputs.images]
 
     # A schematic file's circuit, from its front end's action and the finish's,
@@ -1207,7 +1291,7 @@ def _schematic_circuit_impl(ctx):
         info,
         pdk,
         parameters = ctx.file.parameters_binary,
-        pdk_descriptor = ctx.file.pdk_descriptor,
+        pdk_descriptor = pdk_info.descriptor,
         front_ends = {
             ".schi": ctx.attr._schi_declarations[DefaultInfo].files_to_run,
             ".schi.star": ctx.attr._script_declarations[DefaultInfo].files_to_run,
@@ -1232,7 +1316,7 @@ def _schematic_circuit_impl(ctx):
         ),
         # For the checks of a sweep's variant that draws no layout, in the
         # place of the circuit that its layout would draw.
-        LedareCircuitInfo(block = info.block, circuit = ctx.outputs.circuit, pdk = pdk),
+        LedareCircuitInfo(block = info.block, circuit = ctx.outputs.circuit, pdk = pdk, pdk_info = pdk_info),
         OutputGroupInfo(**groups),
     ]
 
@@ -1252,7 +1336,6 @@ _schematic_circuit = rule(
         "images": attr.output(mandatory = True),
         "parameters_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
-        "pdk_descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The finish's program and each kind's front end, which a schematic
         # file's actions run, the one of its extension (SCHEMATIC_KINDS).
         "_finish": attr.label(
@@ -1936,14 +2019,15 @@ def _parameters_view_impl(ctx):
     # Pass the elaborated root circuit protobuf, drawn root `.schi` (if any),
     # and the child hierarchy's already-built elaborated circuits and drawn
     # `.schi` files (from `LedareBlockInfo.children` + `_BlockParametersViewInfo`).
+    pdk_descriptor = info.pdks[pdk].descriptor
     probe_group = "%s@%s" % (root.block, pdk) if pdk else root.block
     hierarchy = _parameters_view_hierarchy(root, info, pdk)
     render_args = [
         "--data=" + data_file.path,
-        "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+        "--pdk-descriptor=" + pdk_descriptor.path,
         "--probe-group=" + probe_group,
     ]
-    render_inputs = [data_file, ctx.file.pdk_descriptor]
+    render_inputs = [data_file, pdk_descriptor]
     if ctx.attr.circuit != None:
         circ_file = ctx.attr.circuit[_SchematicCircuitInfo].circuit
         render_args.append("--circuit=" + circ_file.path)
@@ -1996,7 +2080,6 @@ _parameters_view = rule(
         "circuit": attr.label(providers = [_SchematicCircuitInfo]),
         "parameters_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
-        "pdk_descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "raw_parameters_binary": attr.label(providers = [_BlockProtoBinaryInfo]),
         "raw_requirements_binary": attr.label(providers = [_BlockProtoBinaryInfo]),
         "requirements_binary": attr.label(allow_single_file = [".binpb"]),
@@ -2133,6 +2216,7 @@ def _bench_view_impl(ctx):
     # Its requirements in binary, compiled from `name_<pdk>_requirements` by
     # `name_<pdk>_requirements_binary` (`binary_proto`).
     requirements = ctx.file.requirements_binary
+    pdk_descriptor = info.pdks[pdk].descriptor
     out = ctx.outputs
     block = ctx.label.name.removesuffix(ctx.attr.suffix).removesuffix("_" + pdk)
     checked = _view_checks(ctx)
@@ -2148,7 +2232,7 @@ def _bench_view_impl(ctx):
         "--circuit=" + circ.circuit.path,
         "--parameters=" + ctx.file.parameters_binary.path,
         "--requirements=" + requirements.path,
-        "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+        "--pdk-descriptor=" + pdk_descriptor.path,
         "--scenes-dir=" + scenes.scenes_dir.path,
         "--block=" + block,
         "--pdk=" + pdk,
@@ -2191,7 +2275,7 @@ def _bench_view_impl(ctx):
         circ.circuit,
         ctx.file.parameters_binary,
         requirements,
-        ctx.file.pdk_descriptor,
+        pdk_descriptor,
         scenes.scenes_dir,
     ] + [found.description for found in data.types] + checked.inputs + layout + scene
     single_cpu_action(
@@ -2427,7 +2511,6 @@ _VIEW_ATTRS = {
     "html": attr.output(mandatory = True),
     "parameters_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     "pdk": attr.string(mandatory = True),
-    "pdk_descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     # The block's compiled requirements on the process, `name_<pdk>_requirements_binary`.
     "requirements_binary": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     "scenes": attr.label(mandatory = True, providers = [_BenchScenesInfo]),
@@ -2515,7 +2598,6 @@ def _view_attributes(name, block, pdk, kind):
         html = prefix + "_" + kind + ".html",
         parameters_binary = ":" + prefix + "_parameters_binary",
         pdk = pdk,
-        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         requirements_binary = ":" + prefix + "_requirements_binary",
         scenes = ":" + prefix + "_bench_scenes",
         summary = prefix + "_" + kind + "_summary.txt",
@@ -2860,15 +2942,24 @@ def _block_impl(ctx):
         _swept_base(ctx.attr.block, base)
     _swept_children(ctx.attr.block, ctx.attr.children, sweep)
     exceptions_info = ctx.attr.exceptions[_ExceptionsInfo]
+    if ctx.attr.facts:
+        pdks = ctx.attr.facts[_FactsInfo].pdks
+        facts_validation = depset(transitive = [pdk_info.validation for pdk_info in pdks.values()])
+    elif base:
+        pdks = {pdk: base.pdks[pdk] for pdk in ctx.attr.processes if pdk in base.pdks}
+        facts_validation = depset(transitive = [pdk_info.validation for pdk_info in pdks.values()])
+    else:
+        pdks = exceptions_info.pdks
+        facts_validation = depset()
 
     # The block's code, forwarded unchanged (`_forwarded`), with this
-    # target's exceptions validation merged into `_validation` so building
-    # the block or any dependent validates its exceptions file without making
-    # exception outputs inputs to layout or measurement actions. A rule that
-    # reads LedareBlockInfo reads these from the same target. No default
-    # files: `$(locations ...)` of a block names none of its sources, which
-    # are private to its package.
-    providers = _forwarded(code, validation = exceptions_info.validation)
+    # target's exceptions and PDK validations merged into `_validation` so
+    # building the block or any dependent validates its exceptions file and
+    # PDK names without making exception outputs inputs to layout or
+    # measurement actions. A rule that reads LedareBlockInfo reads these from
+    # the same target. No default files: `$(locations ...)` of a block names
+    # none of its sources, which are private to its package.
+    providers = _forwarded(code, validation = depset(transitive = [exceptions_info.validation, facts_validation]))
 
     # A block's layout is one of a stick diagram and a procedural layout,
     # either of which places children in rows of cells (decisions/blocks.md,
@@ -3067,6 +3158,22 @@ def _block_impl(ctx):
     if ctx.attr.inherit_estimates:
         estimates, estimate_reasons, transient_figures = _inherited_estimates(ctx, base)
 
+    # A parent and every child it places on a process must resolve that
+    # process to the same `ledare_pdk` target, so a parent cannot place a
+    # child drawn on a different PDK under the same short name.
+    for field, child in shared.children.items():
+        for pdk, pdk_info in pdks.items():
+            child_pdk = child.info.pdks.get(pdk)
+            if child_pdk and child_pdk.label != pdk_info.label:
+                fail("%s: child `%s` (%s) maps %s to %s, not %s: a parent and its children must use the same ledare_pdk target for a process" % (
+                    ctx.attr.block,
+                    field,
+                    child.info.block,
+                    pdk,
+                    child_pdk.label,
+                    pdk_info.label,
+                ))
+
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
     # test gets the parameter files of the blocks that it knows as drawn by
@@ -3087,6 +3194,7 @@ def _block_impl(ctx):
         layout_edit = shared.layout_edit,
         layout_script = shared.layout_script,
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
+        pdks = pdks,
         process = shared.process,
         processes = ctx.attr.processes,
         requirements_files = {pdk: _single_file(target) for pdk, target in ctx.attr.requirements_files.items()},
@@ -3247,6 +3355,8 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # variant has, of the exceptions that it names or of none (a
     # block's or a variant's own, never its block's).
     "exceptions": attr.label(mandatory = True, providers = [_ExceptionsInfo]),
+    # The target's `name_facts`, supplying its `PdkInfo` map.
+    "facts": attr.label(providers = [_FactsInfo]),
     # Of a variant, whether it takes what its block takes of Ledare's
     # estimates, and its block's figures for its devices' transients, in
     # place of its own extraction's (`ledare_variant`'s
@@ -3940,30 +4050,6 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     )
     return report
 
-def _stress_coefficients(pdk):
-    """The libraries of the coefficients of `pdk`'s stress estimates.
-
-    Against them a program that reads a pool's sessions holds what they
-    read back of what ngspice simulated of each finger's stress
-    (ledare/sim/readback.py, `stress_estimates.coefficients`)."""
-    return [
-        Label("//ledare/pdk:%s_%s_coefficients" % (pdk, estimate))
-        for estimate in estimates_of(pdk, "stress")
-    ]
-
-def _stress_coefficient_files(pdk):
-    """The files of the coefficients of `pdk`'s stress estimates, by label.
-
-    Each the part of its estimate that holds its coefficients alone, in the
-    estimates' names' order, which a Rust program that reads a pool's
-    sessions is given (`--stress-coefficients`), as it carries no PDK's
-    files, and holds what they read back of what ngspice simulated of each
-    finger's stress against."""
-    return [
-        Label("//ledare/pdk:%s_%s_coefficients_binpb" % (pdk, estimate))
-        for estimate in estimates_of(pdk, "stress")
-    ]
-
 def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = []):
     """A spec check's simulations and reports, without the spec test.
 
@@ -4021,9 +4107,6 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         layout = layout,
         extracted = extracted,
         lvs = lvs,
-        models = Label("//ledare/pdk:" + pdk + "_models"),
-        mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
-        cell_devices = Label("//ledare/pdk:" + pdk + "_cell_devices_binpb"),
         tags = ["manual"],
         visibility = _package_default(),
         # Only where they are set, so that every other check's targets
@@ -4186,7 +4269,7 @@ def _check_exceptions(name, processes, exceptions, unfinished, here):
     if not in_package(exceptions, here):
         fail("exceptions: %s's exceptions (%r) must be a file or a ledare_exceptions target in this package (//%s)" % (name, _exceptions_text(exceptions, here), here.package))
 
-def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exceptions, testonly = None):
+def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exceptions, pdks = None, known_pdks = None, base_facts = None, testonly = None):
     """Declare a block's or a variant's facts, and its exceptions' extraction.
 
     Every target has `name_facts`, which a `ledare_exceptions` that lists it
@@ -4201,6 +4284,10 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
       has_spec: Whether it has a spec.
       unfinished: The processes on which it is declared unfinished.
       exceptions: The exceptions that it names, or None.
+      pdks: Dict from process name to `ledare_pdk` label, for a block.
+      known_pdks: Sorted list of all keys in the block's `pdks` table.
+      base_facts: Label of the base block's `<base>_facts`, for a variant or
+        sweep.
       testonly: True where its targets are `testonly`, a sweep's
         (`ledare_sweep`), or None for the package's default.
 
@@ -4210,14 +4297,18 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
     _facts(
         name = name + "_facts",
         testonly = testonly,
+        base_facts = base_facts,
         target = name,
         processes = processes,
+        known_pdks = known_pdks or [],
+        pdks = pdks or {},
         has_layout = has_layout,
         has_spec = has_spec,
         unfinished = unfinished,
         exceptions = str(exceptions) if exceptions != None else "",
-        # A `ledare_exceptions` target, a symbolic macro of //ledare, names
-        # it by a label that it derives, which is checked from //ledare.
+        # A `ledare_exceptions` target, a `ledare_variant` or a `ledare_sweep`,
+        # symbolic macros of //ledare, name it by a label that they derive,
+        # which is checked from //ledare.
         visibility = [Label("//ledare:__pkg__")] + _private(),
     )
     _exceptions_extract(
@@ -4329,6 +4420,15 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
         tags = ["manual"],
         visibility = visibility,
     )
+
+    # Alias `<name>_library_facts` to `<name>_facts` so a variant or sweep
+    # naming `:<name>_library` finds its base's facts by `<block>_facts`.
+    native.alias(
+        name = library + "_facts",
+        actual = ":" + name + "_facts",
+        testonly = testonly,
+        visibility = [Label("//ledare:__pkg__")] + _private(),
+    )
     return library, _UNFINISHED_USERS + _private()
 
 # The implementation of `ledare_block`, whose `doc` says what it makes.
@@ -4339,6 +4439,7 @@ def _ledare_block_impl(
         schematic,
         parameters_message,
         verification,
+        pdks,
         parameters_files,
         requirements_files,
         processes,
@@ -4363,7 +4464,7 @@ def _ledare_block_impl(
         "parameters_files": parameters_files,
         "processes": processes,
         "requirements_files": requirements_files,
-    })
+    }, pdks = pdks)
     if of_processes.problem:
         fail(of_processes.problem)
     processes = of_processes.processes
@@ -4429,7 +4530,16 @@ def _ledare_block_impl(
         unfinished = unfinished,
         exceptions = exceptions_text,
     )
-    exceptions_extract = _facts_and_extraction(name, processes, has_layout, spec, unfinished, exceptions)
+    exceptions_extract = _facts_and_extraction(
+        name,
+        processes,
+        has_layout,
+        spec,
+        unfinished,
+        exceptions,
+        pdks = {pdk: pdks[pdk] for pdk in processes},
+        known_pdks = sorted(pdks),
+    )
 
     # The descriptor set of the protos of the block's code, its parameters
     # message's among them, which types its stick diagram's formulas and
@@ -4534,6 +4644,7 @@ def _ledare_block_impl(
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
         exceptions = exceptions_extract,
+        facts = ":" + name + "_facts",
         unsimulated = unsimulated,
         stages = simulation_stages,
         visibility = library_visibility,
@@ -4596,12 +4707,17 @@ def _ledare_block_impl(
         args = ["--description=$(rlocationpath :%s_description_file)" % name] + [
             "--circuit=%s=$(rlocationpath :%s_%s_schematic_circuit.binpb)" % (pdk, name, pdk)
             for pdk in processes
+        ] + [
+            "--pdk-descriptor=%s=$(rlocationpath %s)" % (pdk, pdks[pdk])
+            for pdk in processes
         ],
-        data = [":%s_description_file" % name] + [":%s_%s_schematic_circuit.binpb" % (name, pdk) for pdk in processes],
+        data = [":%s_description_file" % name] +
+               [":%s_%s_schematic_circuit.binpb" % (name, pdk) for pdk in processes] +
+               [pdks[pdk] for pdk in processes],
         deps = [
             ":" + name + "_description",
             Label("//ledare/schematic/procedural:generator_circuits"),
-        ] + [Label("//ledare/pdk:" + pdk + "_descriptor") for pdk in processes],
+        ],
         visibility = _package_default(),
     )
 
@@ -4628,7 +4744,7 @@ def _ledare_block_impl(
                 parameters = ":%s_%s_parameters.binpb" % (name, pdk),
                 circuit = ":%s_%s_schematic_circuit.binpb" % (name, pdk),
                 images = ":%s_%s_net_images.binpb" % (name, pdk),
-                descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
+                descriptor = pdks[pdk],
             )
             for pdk in processes
         }
@@ -5360,16 +5476,26 @@ Omit (`None`) to skip generating a layout golden test. Only with a
 with the block's parameters for that PDK, a file of the package or
 one that a rule writes, as `ledare_values` (ledare/values.bzl) writes
 one from a dict where values are shared or composed. The block's
-PDKs are the keys of this and `processes`, each one of `PDKS` in
-ledare/pdk/pdks.bzl, as are the keys of `requirements_files`;
-another fails when the BUILD file loads. Each value is a file's label:
-a process without a file is named in `processes`, as `None`, which the
-legacy macros took for one, isn't a label.""",
+PDKs are the keys of this and `processes`, each a key of `pdks`,
+as are the keys of `requirements_files`; another fails when the BUILD
+file loads. Each value is a file's label: a process without a file is
+named in `processes`, as `None`, which the legacy macros took for one,
+isn't a label.""",
             configurable = False,
         ),
         "parameters_message": attr.string(
             doc = """The full name of the block's parameters message,
 e.g. "blocks.cdac.CdacParameters" (or `"ledare.NoParameters"`).""",
+            configurable = False,
+        ),
+        "pdks": attr.string_keyed_label_dict(
+            doc = """Dict from short PDK name (e.g. `"sky130A"`) to the
+`ledare_pdk` target (returning `PdkInfo`) for that PDK, typically loaded
+as `PDKS` from the project's `pdks.bzl`. Every key in `parameters_files`,
+`processes` and `requirements_files` must be a key of `pdks`. Only the
+targets for the block's own processes are added as dependencies, so
+listing unused PDKs in a shared `PDKS` table does not fetch them.""",
+            mandatory = True,
             configurable = False,
         ),
         "processes": attr.string_list(
@@ -5599,7 +5725,16 @@ def _ledare_variant_impl(
         exceptions = exceptions_text,
         testonly = testonly,
     )
-    exceptions_extract = _facts_and_extraction(name, processes, has_layout, True, unfinished, exceptions, testonly = testonly)
+    exceptions_extract = _facts_and_extraction(
+        name,
+        processes,
+        has_layout,
+        True,
+        unfinished,
+        exceptions,
+        base_facts = block.same_package_label(block.name + "_facts"),
+        testonly = testonly,
+    )
 
     # Its parameters and requirements on each process, over its block's,
     # which its checks read, and its tests and binaries through
@@ -5698,6 +5833,7 @@ def _ledare_variant_impl(
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
         exceptions = exceptions_extract,
+        facts = ":" + name + "_facts",
         inherit_estimates = inherit_estimates,
         unsimulated = unsimulated,
         stages = simulation_stages,
@@ -6592,8 +6728,8 @@ def _ledare_sweep_impl(
     sweep = str(native.package_relative_label(name))
     children = children or {}
     clear = clear or {}
-    if pdk not in PDKS:
-        fail("%s: pdk = %s, which isn't a PDK of Ledare's (%s)" % (name, json.encode(pdk), ", ".join(PDKS)))
+    if not pdk or pdk != pdk.strip():
+        fail("%s: pdk = %s must be a non-empty PDK name" % (name, json.encode(pdk)))
     has_layout = True if has_layout == None else has_layout
     layout = True if layout == None else layout
     if not has_layout and not layout:
@@ -6664,7 +6800,16 @@ def _ledare_sweep_impl(
     if exceptions:
         if not in_package(exceptions, native.package_relative_label(name)):
             fail("exceptions: %s's exceptions (%s) must be a file of its package" % (name, exceptions))
-        extract = _facts_and_extraction(name, [pdk], has_layout, True, [], exceptions, testonly = True)
+        extract = _facts_and_extraction(
+            name,
+            [pdk],
+            has_layout,
+            True,
+            [],
+            exceptions,
+            base_facts = block.same_package_label(block.name + "_facts"),
+            testonly = True,
+        )
         estimates = ":" + name + "_estimates"
         _sweep_estimates(
             name = name + "_estimates",
@@ -7196,6 +7341,7 @@ def _requirements(name, package, processes, requirements_files, verification, fi
                 allow_partial = True,
                 kind = "requirements",
                 out = name + "_" + pdk + "_requirements_file.binpb",
+                pdk = pdk,
                 src = file,
                 verification = verification,
                 visibility = file_binary_visibility,
@@ -7239,6 +7385,7 @@ def _merged_parameters(name, package, processes, parameters_files, parameters_me
                 kind = "parameters",
                 message = parameters_message,
                 out = name + "_" + pdk + "_parameters_file.binpb",
+                pdk = pdk,
                 src = file,
                 visibility = file_binary_visibility,
             )
@@ -7293,13 +7440,16 @@ def _listed_child_arguments(ctx, children, pdk, checks):
 
 def _drc_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    check_process(info, ctx.attr.pdk)
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    pdk_info = info.pdks[pdk]
     drc = ctx.attr.drc[LedareDrcInfo]
     signoff = ctx.attr.signoff[DefaultInfo].files.to_list()[0]
-    listed = _listed_arguments(ctx, info, ctx.attr.pdk, _DRC_CHECKS)
-    guideline_file = info.guideline_files.get(ctx.attr.pdk)
+    listed = _listed_arguments(ctx, info, pdk, _DRC_CHECKS)
+    guideline_file = info.guideline_files.get(pdk)
     guideline_args = ["--listed-guidelines=" + _rlocationpath(ctx, guideline_file)] if guideline_file else []
     guideline_files = [guideline_file] if guideline_file else []
+    pdk_files = [pdk_info.descriptor] + ([pdk_info.signoff] if pdk_info.signoff else [])
     out = _arguments_file(ctx, [
         "drc",
         "--report=" + _rlocationpath(ctx, drc.report),
@@ -7308,7 +7458,7 @@ def _drc_arguments_impl(ctx):
     ] + listed.args + guideline_args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, drc.report, drc.files, signoff] + listed.files + guideline_files),
+        runfiles = ctx.runfiles(files = [out, drc.report, drc.files, signoff] + listed.files + guideline_files + pdk_files),
     )]
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
@@ -7414,7 +7564,6 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         # beside its parameters, as Stick's programs read it.
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
-        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         visibility = private,
     )
 
@@ -7540,15 +7689,12 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # plus Devices and Nets highlighting from the block's cells and circuit, to
     # pan and zoom in a browser or a T3 Code reply. Built only on request, as
     # the render is.
-    layer_files = Label("//ledare/pdk:%s_klayout_layer_files" % pdk)
     layout_view(
         name = name + "_gds_view",
         testonly = testonly,
         html = name + "_gds_view.html",
-        layer_files = layer_files,
         layout = layout,
         mask_only = True,
-        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         tags = ["manual"],
         visibility = private,
     )
@@ -7559,9 +7705,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         name = name + "_view",
         testonly = testonly,
         html = name + "_view.html",
-        layer_files = layer_files,
         layout = layout,
-        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         summary = name + "_view_summary.txt",
         tags = ["manual"],
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
@@ -7604,17 +7748,13 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
 
     # The tests' answers program, which reads the PDK's descriptor and
-    # sign-off file by its name, as pdk.py and signoff.py read them.
+    # sign-off file carried in `name_drc_arguments`' runfiles.
     _layout_check_test(
         "drc",
         name = name + "_drc",
         size = "small",
         args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
-        data = [
-            ":" + name + "_drc_arguments",
-            Label("//ledare/pdk:" + pdk + "_descriptor_binpb"),
-            Label("//ledare/pdk:" + pdk + "_signoff_binpb"),
-        ],
+        data = [":" + name + "_drc_arguments"],
         tags = test_tags,
         visibility = _package_default(),
     )
@@ -7690,7 +7830,7 @@ def _symmetry_report_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     readings = ctx.file.readings
-    descriptor = ctx.file.descriptor
+    descriptor = layout.pdk_info.descriptor
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -7713,14 +7853,13 @@ def _symmetry_report_impl(ctx):
 # it whether or not the layout passes (`report` of
 # ledare/signoff/symmetry/symmetry_report.rs, one program for every block
 # and PDK, which carries none of the block's code): of the layout's circuit
-# and process, from its LedareLayoutInfo, the PDK's descriptor, and its
-# readings (`_symmetry_readings`), whose cards it reads in place of the
-# extracted netlist; not what the block lists, which its test reads.
+# and process, from its LedareLayoutInfo, the PDK's descriptor from its
+# PdkInfo, and its readings (`_symmetry_readings`), whose cards it reads in
+# place of the extracted netlist; not what the block lists, which its test
+# reads.
 _symmetry_report = rule(
     implementation = _symmetry_report_impl,
     attrs = {
-        # The PDK's descriptor, compiled, which the program is given.
-        "descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The block's `name_<pdk>_symmetry_readings`.
@@ -7856,6 +7995,10 @@ def _matching_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
+    pdk_info = info.pdks[pdk]
+    descriptor = pdk_info.descriptor
+    signoff = pdk_info.signoff
+    answers = pdk_info.answers["matching"]
 
     # The block's layout, which its layout action drew: the check reads its
     # cells and the circuit beside them rather than drawing it.
@@ -7875,8 +8018,8 @@ def _matching_report_impl(ctx):
         args = [
             "report",
             "--pdk=" + pdk,
-            "--descriptor=" + ctx.file.descriptor.path,
-            "--signoff=" + ctx.file.signoff.path,
+            "--descriptor=" + descriptor.path,
+            "--signoff=" + signoff.path,
             "--cells=" + drawn.cells.path,
             "--circuit=" + drawn.circuit.path,
         ] + [
@@ -7884,10 +8027,10 @@ def _matching_report_impl(ctx):
             for file in tested
         ] + [
             "--origins=" + ctx.file.origins.path,
-            "--answers=" + ctx.file.answers.path,
+            "--answers=" + answers.path,
             "--report=" + report.path,
         ],
-        inputs = depset([ctx.file.descriptor, ctx.file.signoff, drawn.cells, drawn.circuit, ctx.file.origins, ctx.file.answers] + tested).to_list(),
+        inputs = depset([descriptor, signoff, drawn.cells, drawn.circuit, ctx.file.origins, answers] + tested).to_list(),
         outputs = [report],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
@@ -7912,13 +8055,7 @@ def _matching_report_impl(ctx):
 _matching_report = rule(
     implementation = _matching_report_impl,
     attrs = {
-        # The PDK's catalogue filled from Ledare's estimates of the check's
-        # figures, `//ledare/pdk:<pdk>_matching_answers`
-        # (ledare/pdk/answers.bzl).
-        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The PDK's descriptor, compiled, which the program is given.
-        "descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The block's `name_<pdk>_layout`, whose cells and circuit the check
         # reads.
         "drawn": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
@@ -7927,9 +8064,6 @@ _matching_report = rule(
         "pdk": attr.string(mandatory = True),
         # The check's program, ledare/signoff/matching:matching_report.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        # The PDK's sign-off file, compiled, whose poly's resistance the
-        # same wiring meshes a net's poly at.
-        "signoff": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
 
@@ -8002,9 +8136,7 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
     _matching_report(
         name = name + "_report",
         testonly = True,
-        answers = Label("//ledare/pdk:%s_matching_answers" % pdk),
         block = block,
-        descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         drawn = drawn,
         origins = ":" + name + "_origins",
         pdk = pdk,
@@ -8014,7 +8146,6 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
         # the `matching` that it holds the groups to, filled from Ledare's
         # estimates, from the PDK's answers file of it.
         runner = Label("//ledare/signoff/matching:matching_report"),
-        signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk),
         tags = ["manual"],
         visibility = private,
     )
@@ -8336,13 +8467,19 @@ def _pool_report_impl(ctx):
     found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
     layout = found.drawn
     pdk = found.pdk
+    pdk_info = info.pdks[pdk]
     if traits.cells and not found.cells:
         fail("%s: the %s check reads the layout's cells, so it has no report of a circuit alone" % (ctx.label, ctx.attr.check))
     cells = [found.cells] if traits.cells else []
 
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     pool_answers = [ctx.file.pool_answers] if ctx.file.pool_answers else []
-    answers = [ctx.file.answers] if ctx.file.answers else []
+    if ctx.file.answers:
+        answers = [ctx.file.answers]
+    elif traits.answers and not ANSWERS[traits.answers].planned:
+        answers = [pdk_info.answers[traits.answers]]
+    else:
+        answers = []
 
     # The answers files that the check's program reads, as
     # `_pool_check_answers` chooses them: its own set's, where it has one,
@@ -8383,9 +8520,7 @@ def _pool_report_impl(ctx):
 
     # The PDK's files that a Rust program is given, which it doesn't carry
     # (`binary` of the check's traits).
-    pdk_files = []
-    if getattr(traits, "binary", None):
-        pdk_files = [ctx.file.descriptor] + ([ctx.file.signoff] if traits.signoff else [])
+    pdk_files = [pdk_info.descriptor] + ([pdk_info.signoff] if traits.signoff else [])
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -8421,19 +8556,19 @@ def _pool_report_impl(ctx):
 # build action that writes it whether or not the block passes (`report` of
 # the check's program, `runner`): of the circuit that the layout action
 # drew, and its cells where the check reads them, and its process, from the
-# layout's LedareLayoutInfo; with the block's label, from its
-# LedareBlockInfo; and what it reads of the block's spec and the DC states'
-# and the activities' simulations in the electromigration check's pool, and
-# of the hot carrier check its own pool's channels, its file of the pools'
-# readings (`readings`). Not what the block lists (`known_violations`,
-# `unchecked`), which its test reads.
+# layout's LedareLayoutInfo; with the block's label and PDK's files, from
+# its LedareBlockInfo; and what it reads of the block's spec and the DC
+# states' and the activities' simulations in the electromigration check's
+# pool, and of the hot carrier check its own pool's channels, its file of
+# the pools' readings (`readings`). Not what the block lists
+# (`known_violations`, `unchecked`), which its test reads.
 _pool_report = rule(
     implementation = _pool_report_impl,
     attrs = {
-        # The PDK's answers file of the check's set of readers
-        # (`answers` of its traits), the block's own where the set reads
-        # the estimates that the pool's planning reads
-        # (`_planned_answers`).
+        # The block's own answers file of the check's set of readers when that
+        # set reads the estimates that the pool's planning reads
+        # (`_planned_answers`); unset for non-planned sets, which are read from
+        # `info.pdks[pdk].answers`.
         "answers": attr.label(allow_single_file = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The check's key, one of `_POOL_CHECKS`.
@@ -8442,9 +8577,6 @@ _pool_report = rule(
         # `layout`, of a sweep's variant that draws no layout, of a check
         # that reads no cells (`drawn_or_circuit`).
         "circuit": attr.label(providers = [LedareCircuitInfo]),
-        # The PDK's descriptor and sign-off file, compiled, which a check's
-        # Rust program is given (`binary` of its traits).
-        "descriptor": attr.label(allow_single_file = [".binpb"]),
         # The block's `name_<pdk>_layout`, or with `circuit` none.
         "layout": attr.label(providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own,
@@ -8455,10 +8587,8 @@ _pool_report = rule(
         # The pools' readings, `name_<pdk>_electromigration_readings`.
         "readings": attr.label(mandatory = True, providers = [LedareReadingsInfo]),
         # The check's report's program, without the block's code: a Rust
-        # program (`binary` of its traits), or a binary with its PDK of the
-        # check's main module under ledare/signoff.
+        # program (`binary` of its traits).
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        "signoff": attr.label(allow_single_file = [".binpb"]),
     },
 )
 
@@ -8492,7 +8622,7 @@ def _pool_readings_impl(ctx):
     given = pool_readings_arguments(
         info.block,
         pdk,
-        signoff_pdk_files(ctx) + signoff_block_files(info, layout, pdk) +
+        signoff_pdk_files(info.pdks[pdk]) + signoff_block_files(info, layout, pdk) +
         [("--declarations", found) for found in declarations] +
         [("--pool-answers", ctx.file.pool_answers)],
         ctx.attr.simulations[SimulationsInfo],
@@ -8557,7 +8687,7 @@ def _pool_readings_impl(ctx):
 # nothing of that check.
 _pool_readings = rule(
     implementation = _pool_readings_impl,
-    attrs = dict(SIGNOFF_PDK_ATTRS, **{
+    attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The hot carrier check's own pool of channels,
         # `name_<pdk>_hot_carriers_simulations`.
@@ -8585,7 +8715,7 @@ _pool_readings = rule(
             executable = True,
             cfg = "exec",
         ),
-    }),
+    },
 )
 
 def _resolved_readings_impl(ctx):
@@ -8686,9 +8816,19 @@ _pool_arguments = rule(
 
 def _planned_answers_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    check_process(info, ctx.attr.pdk)
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    inputs = answers_inputs_from_pdk(info.pdks[pdk], ctx.attr.answers_set)
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    answers_action(ctx, out, info.estimates[ctx.attr.pdk]["planned"])
+    answers_action_files(
+        ctx,
+        out,
+        descriptor = inputs.descriptor,
+        signoff = inputs.signoff,
+        estimates = inputs.estimates,
+        planned = inputs.planned,
+        taken = info.estimates[pdk]["planned"],
+    )
     return [DefaultInfo(files = depset([out]))]
 
 # The PDK's answers file of a set of readers that reads the estimates that
@@ -8700,14 +8840,14 @@ def _planned_answers_impl(ctx):
 # pool's actions, and of a check's figure alone none of them
 # (decisions/pdks_and_tools.md, "A check's figure that the PDK leaves out is
 # filled from Ledare's estimate ..."). Every block compiles its own, of an
-# empty file where it takes none, whose bytes are the PDK's shared file's
-# (`//ledare/pdk:<pdk>_<answers>_answers`): a rule can't read the
-# extraction's file when it chooses, and choosing by whether the block has
-# exceptions would rerun its pools when it gained its first, so neither a
-# path nor a byte of what its pools read depends on it.
+# empty file where it takes none, whose bytes are the PDK's shared file's:
+# a rule can't read the extraction's file when it chooses, and choosing by
+# whether the block has exceptions would rerun its pools when it gained its
+# first, so neither a path nor a byte of what its pools read depends on it.
 _planned_answers = rule(
     implementation = _planned_answers_impl,
-    attrs = dict(ANSWERS_ATTRS, **{
+    attrs = dict(ANSWERS_TOOL_ATTR, **{
+        "answers_set": attr.string(mandatory = True, values = sorted(ANSWERS)),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "pdk": attr.string(mandatory = True),
     }),
@@ -8722,48 +8862,43 @@ def _block_answers(name, block, pdk, answers):
       pdk: The process.
       answers: A key of ANSWERS whose `planned` is set.
     """
-    inputs = answers_inputs(pdk, answers)
     _planned_answers(
         name = name,
         testonly = True,
+        answers_set = answers,
         block = block,
         pdk = pdk,
-        descriptor = inputs.descriptor,
-        signoff = inputs.signoff,
-        estimates = inputs.estimates,
-        planned = inputs.planned,
         tags = ["manual"],
         visibility = _private(),
     )
 
-def _pool_check_answers(prefix, pdk, check):
-    """The answers files that a check of `_POOL_CHECKS` reads on `pdk`.
+def _pool_check_answers(prefix, check):
+    """The block's own planned answers files that a check of `_POOL_CHECKS` reads.
+
+    Non-planned answers sets are read from `info.pdks[pdk].answers` by
+    `_pool_report` itself.
 
     Args:
       prefix: The prefix of the block's own answers files,
         `<prefix>_<answers>_answers` (`_block_answers`): `<block>_<pdk>`.
-      pdk: The process.
       check: The check's key.
 
     Returns:
-      A struct of `answers`, the check's own set's file (`answers` of its
-      traits), the block's where that set reads the estimates that the
-      pool's planning reads, the PDK's otherwise, or None for a check that
-      reads none; and `pool_answers`, the block's file of the pool's
-      programs, or None for the electromigration check, whose own holds
-      the limits.
+      A struct of `answers`, the block's own planned answers file when the
+      check's set reads estimates that planning reads, or None otherwise; and
+      `pool_answers`, the block's file of the pool's programs, or None for
+      the electromigration check, whose own holds the limits.
     """
     traits = _POOL_CHECKS[check]
     answers = None
-    if traits.answers:
-        planned = ANSWERS[traits.answers].planned
-        answers = ":%s_%s_answers" % (prefix, traits.answers) if planned else Label("//ledare/pdk:%s_%s_answers" % (pdk, traits.answers))
+    if traits.answers and ANSWERS[traits.answers].planned:
+        answers = ":%s_%s_answers" % (prefix, traits.answers)
     return struct(
         answers = answers,
         pool_answers = None if traits.plans else ":%s_pool_answers" % prefix,
     )
 
-def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None, descriptor = None, signoff = None, test_tags = [], circuit = None):
+def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None, test_tags = [], circuit = None):
     """A check of `_POOL_CHECKS`: its report, its test's arguments and its test.
 
     Args:
@@ -8774,15 +8909,12 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
       layout: The block's `name_<pdk>_layout`, or None with `circuit`.
       runner: The check's program.
       readings: The pools' readings, `name_<pdk>_electromigration_readings`.
-      answers: The PDK's answers file of the check's set of readers, or
-        None for a check that reads none.
+      answers: The block's planned answers file of the check's set of readers,
+        or None for a check that reads none or reads the PDK's own answers from
+        `PdkInfo`.
       pool_answers: The PDK's answers file of the pool's programs, as the
         block takes the estimates that the pool's planning reads, or None
         for the electromigration check, whose own holds the limits.
-      descriptor: The PDK's compiled descriptor, of a check whose program
-        is Rust's, or None.
-      signoff: The PDK's compiled sign-off file, of such a check that loads
-        it, or None.
       test_tags: What its test is tagged beside its check's tag
         (`_block_checks`).
       circuit: The block's `name_<pdk>_schematic_circuit`, in the place of
@@ -8801,8 +8933,6 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
         pool_answers = pool_answers,
         block = block,
         check = check,
-        descriptor = descriptor,
-        signoff = signoff,
         readings = readings,
         runner = runner,
         tags = ["manual"],
@@ -8896,23 +9026,26 @@ def _signoff_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
+    pdk_info = info.pdks[pdk]
+    pdk_files = [pdk_info.descriptor] + ([pdk_info.signoff] if pdk_info.signoff else [])
     report = ctx.file.report
     listed = _listed_arguments(ctx, info, pdk, _SIGNOFF_CHECKS)
+    taken = _estimates_taken(ctx, info, pdk, "signoff")
     out = _arguments_file(ctx, [
         "signoff",
         "--report=" + _rlocationpath(ctx, report),
-    ] + listed.args + _estimates_taken(ctx, info, pdk, "signoff").args)
+    ] + listed.args + taken.args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed.files + _estimates_taken(ctx, info, pdk, "signoff").files),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files + taken.files + pdk_files),
     )]
 
 # The sign-off test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see the tests' answers program,
 # ledare/signoff/answers_tests): the report of the sign-off checks' action, and the target's extracted
 # exceptions for the checks that it runs on the process, from its
-# LedareBlockInfo. With the report and extracted exceptions in its runfiles.
-# The layout (`layout`) gives the process.
+# LedareBlockInfo. With the report, extracted exceptions and PDK files in its
+# runfiles. The layout (`layout`) gives the process.
 _signoff_arguments = rule(
     implementation = _signoff_arguments_impl,
     attrs = {
@@ -8923,19 +9056,6 @@ _signoff_arguments = rule(
         "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
-
-def _mismatch_estimate_files(pdk):
-    """The files of Ledare's estimates of a mismatch on `pdk`, by label.
-
-    Each the part of its estimate that programs read, in the estimates'
-    names' order, which the symmetry check's Rust programs are given
-    (`--estimate`), as they carry no PDK's files, and whose figures the
-    units of a group of resistors or capacitors deal as the block takes
-    them."""
-    return [
-        Label("//ledare/pdk:%s_%s_read_binpb" % (pdk, estimate))
-        for estimate in estimates_of(pdk, "mismatch")
-    ]
 
 def _layout_checks(name, block, pdk, test_tags = []):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
@@ -8951,9 +9071,8 @@ def _layout_checks(name, block, pdk, test_tags = []):
     simulations, every check's report and every test's arguments from the
     block's LedareBlockInfo and the layout's LedareLayoutInfo, at analysis
     time; what is chosen when BUILD files load is stated here: the targets'
-    names and the programs' dependencies (the PDK that each imports). The
-    tests only read their reports, so they are small. See `ledare_block`
-    for each test.
+    names and the programs' dependencies. The tests only read their reports,
+    so they are small. See `ledare_block` for each test.
 
     Args:
       name: The targets' prefix, `<block>_<pdk>`, as `_layout_targets`'s,
@@ -8979,7 +9098,6 @@ def _layout_checks(name, block, pdk, test_tags = []):
     layout_signoff(
         name = signoff + "_report",
         testonly = True,
-        answers = Label("//ledare/pdk:%s_signoff_answers" % pdk),
         layout = layout,
         report = signoff + "_report.binpb",
         tags = ["manual"],
@@ -8996,27 +9114,16 @@ def _layout_checks(name, block, pdk, test_tags = []):
     )
 
     # The tests' answers program, which reads the PDK's descriptor and
-    # sign-off file by its name, as pdk.py and signoff.py read them.
+    # sign-off file carried in `signoff_arguments`' runfiles.
     _layout_check_test(
         "signoff",
         name = signoff,
         size = "small",
         args = ["@$(rlocationpath :" + signoff + "_arguments)"],
-        data = [
-            ":" + signoff + "_arguments",
-            Label("//ledare/pdk:" + pdk + "_descriptor_binpb"),
-            Label("//ledare/pdk:" + pdk + "_signoff_binpb"),
-        ],
+        data = [":" + signoff + "_arguments"],
         tags = test_tags,
         visibility = _package_default(),
     )
-
-    # The PDK's files that sign-off's Rust programs, the symmetry check's and
-    # the pools' planners and readings' programs, are given, as they carry
-    # none: its descriptor, and the coefficients of its estimates of each
-    # finger's stress (`SIGNOFF_PDK_ATTRS`).
-    descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk)
-    stress = _stress_coefficient_files(pdk)
 
     # The mirror images of nets must have the same parasitics, and the
     # members of matched groups what their levels ask for; see
@@ -9024,15 +9131,8 @@ def _layout_checks(name, block, pdk, test_tags = []):
     # program and the report's are three programs, each one for every
     # block and PDK, in Rust, which carry none of the block's code
     # (proposals/done/measurement_api.md, step 7): the pool runs the planner, the
-    # readings and the report the others. The pool and the readings are
-    # given the PDK's files and its estimates of a mismatch
-    # (`SYMMETRY_ATTRS`).
+    # readings and the report the others.
     symmetry = name + "_symmetry"
-    calibrated = dict(
-        descriptor = descriptor,
-        estimates = _mismatch_estimate_files(pdk),
-        stress = stress,
-    )
     pool = symmetry + "_simulations"
     symmetry_pool(
         name = pool,
@@ -9040,11 +9140,8 @@ def _layout_checks(name, block, pdk, test_tags = []):
         block = block,
         layout = layout,
         extraction = extraction,
-        models = Label("//ledare/pdk:" + pdk + "_models"),
-        mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
         tags = ["manual"],
         visibility = private,
-        **calibrated
     )
     _symmetry_readings(
         name = symmetry + "_readings",
@@ -9055,7 +9152,6 @@ def _layout_checks(name, block, pdk, test_tags = []):
         simulations = ":" + pool,
         tags = ["manual"],
         visibility = private,
-        **calibrated
     )
 
     # The readings as their action writes them, for the framework's tests
@@ -9072,7 +9168,6 @@ def _layout_checks(name, block, pdk, test_tags = []):
         name = symmetry + "_report",
         testonly = True,
         layout = layout,
-        descriptor = descriptor,
         readings = ":" + symmetry + "_readings",
         runner = Label("//ledare/signoff/symmetry:symmetry_report"),
         tags = ["manual"],
@@ -9149,27 +9244,6 @@ def _layout_checks(name, block, pdk, test_tags = []):
 
     for check, traits in _POOL_CHECKS.items():
         target = name + "_" + check
-
-        # The report's program: a Rust program is the check's own, one for
-        # every block and PDK, which the report runs; of another, a binary
-        # of its library, `<target>_tool`, which carries none of the block's
-        # code, as the report reads its readings (`_pool_readings`).
-        tool = target + "_tool"
-        rust = getattr(traits, "binary", None)
-        if not rust:
-            program = traits.program.same_package_label(traits.program.name + "_run")
-            py_binary(
-                python_version = PYTHON_VERSION,
-                name = tool,
-                testonly = True,
-                main_module = _library_module(program),
-                deps = [
-                    program,
-                    Label("//ledare/pdk:" + pdk + "_descriptor"),
-                ] + ([Label("//ledare/pdk:" + pdk + "_signoff")] if traits.signoff else []) + _stress_coefficients(pdk),
-                tags = ["manual"],
-                visibility = private,
-            )
         if traits.plans:
             # Planned by the check's planner, a Rust program apart from its
             # report's, one for every block and PDK
@@ -9179,11 +9253,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
                 testonly = True,
                 answers = ":%s_pool_answers" % name,
                 block = block,
-                descriptor = descriptor,
                 layout = layout,
-                models = Label("//ledare/pdk:" + pdk + "_models"),
-                mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
-                stress = stress,
                 tags = ["manual"],
                 visibility = private,
             )
@@ -9196,13 +9266,11 @@ def _layout_checks(name, block, pdk, test_tags = []):
                 testonly = True,
                 block = block,
                 channels = ":%s_hot_carriers_simulations" % name,
-                descriptor = descriptor,
                 layout = layout,
                 pool_answers = ":%s_pool_answers" % name,
                 prefix = name,
                 schematic_circuit = ":%s_schematic_circuit" % name,
                 simulations = ":" + pool,
-                stress = stress,
                 tags = ["manual"],
                 visibility = private,
             )
@@ -9228,26 +9296,20 @@ def _layout_checks(name, block, pdk, test_tags = []):
                 testonly = True,
                 answers = ":%s_pool_answers" % name,
                 block = block,
-                descriptor = descriptor,
                 layout = layout,
-                models = Label("//ledare/pdk:" + pdk + "_models"),
-                mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
-                stress = stress,
                 tags = ["manual"],
                 visibility = private,
             )
-        chosen = _pool_check_answers(name, pdk, check)
+        chosen = _pool_check_answers(name, check)
         _pool_check(
             target,
             check,
             block,
             layout,
-            rust or ":" + tool,
+            traits.binary,
             ":" + readings,
             answers = chosen.answers,
             pool_answers = chosen.pool_answers,
-            descriptor = descriptor if rust else None,
-            signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk) if rust and traits.signoff else None,
             test_tags = test_tags,
         )
 
@@ -9288,22 +9350,15 @@ def _circuit_checks(name, block, pdk, test_tags = []):
     circuit_signoff(
         name = name + "_circuit_signoff_report",
         testonly = True,
-        answers = Label("//ledare/pdk:%s_signoff_answers" % pdk),
         circuit = circuit,
         tags = ["manual"],
         visibility = private,
     )
-    descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk)
-    stress = _stress_coefficient_files(pdk)
     pools = dict(
         testonly = True,
         answers = ":%s_pool_answers" % name,
         block = block,
         circuit = circuit,
-        descriptor = descriptor,
-        models = Label("//ledare/pdk:" + pdk + "_models"),
-        mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
-        stress = stress,
         tags = ["manual"],
         visibility = private,
     )
@@ -9317,44 +9372,25 @@ def _circuit_checks(name, block, pdk, test_tags = []):
         block = block,
         channels = ":%s_hot_carriers_simulations" % name,
         circuit = circuit,
-        descriptor = descriptor,
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
         schematic_circuit = circuit,
         simulations = ":%s_electromigration_simulations" % name,
-        stress = stress,
         tags = ["manual"],
         visibility = private,
     )
     for check, traits in _CIRCUIT_POOL_CHECKS.items():
         target = name + "_" + check
-        rust = getattr(traits, "binary", None)
-        if not rust:
-            program = traits.program.same_package_label(traits.program.name + "_run")
-            py_binary(
-                python_version = PYTHON_VERSION,
-                name = target + "_tool",
-                testonly = True,
-                main_module = _library_module(program),
-                deps = [
-                    program,
-                    Label("//ledare/pdk:" + pdk + "_descriptor"),
-                ] + ([Label("//ledare/pdk:" + pdk + "_signoff")] if traits.signoff else []) + _stress_coefficients(pdk),
-                tags = ["manual"],
-                visibility = private,
-            )
-        chosen = _pool_check_answers(name, pdk, check)
+        chosen = _pool_check_answers(name, check)
         _pool_check(
             target,
             check,
             block,
             None,
-            rust or ":" + target + "_tool",
+            traits.binary,
             ":" + readings,
             answers = chosen.answers,
             pool_answers = chosen.pool_answers,
-            descriptor = descriptor if rust else None,
-            signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk) if rust and traits.signoff else None,
             test_tags = test_tags,
             circuit = circuit,
         )
@@ -9776,6 +9812,24 @@ def _children_test(name, block, pdk, spec_libraries = [], test_tags = []):
         visibility = _package_default(),
     )
 
+def _pdk_descriptor_file_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    descriptor = info.pdks[pdk].descriptor
+    return [DefaultInfo(
+        files = depset([descriptor]),
+        data_runfiles = ctx.runfiles(files = [descriptor]),
+    )]
+
+_pdk_descriptor_file = rule(
+    implementation = _pdk_descriptor_file_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "pdk": attr.string(mandatory = True),
+    },
+)
+
 def _block_checks(
         name,
         block,
@@ -10013,7 +10067,6 @@ def _block_checks(
             circuit = name + "_" + pdk + "_schematic_circuit.binpb",
             images = name + "_" + pdk + "_net_images.binpb",
             parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
-            pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
             visibility = visibility,
         )
         _parameters_view(
@@ -10023,7 +10076,6 @@ def _block_checks(
             circuit = ":" + name + "_" + pdk + "_schematic_circuit",
             parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
             pdk = pdk,
-            pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
             raw_parameters_binary = ":" + name + "_" + pdk + "_parameters_file_binary" if pdk in raw_parameters_files else None,
             raw_requirements_binary = ":" + name + "_" + pdk + "_requirements_file_binary" if spec and pdk in raw_requirements_files else None,
             requirements_binary = ":" + name + "_" + pdk + "_requirements_binary" if spec else None,
@@ -10071,7 +10123,6 @@ def _block_checks(
                 html = name + "_" + pdk + "_bench_view.html",
                 parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
                 pdk = pdk,
-                pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
                 requirements_binary = ":" + name + "_" + pdk + "_requirements_binary",
                 scenes = ":" + name + "_" + pdk + "_bench_scenes",
                 suffix = "_bench_view",
@@ -10095,10 +10146,18 @@ def _block_checks(
     # decisions/schematics.md, "The circuit's library is Python's and
     # Rust's, ..."), whichever language wrote it.
     circuit_answers = Label("//ledare/circuit/parity:circuit_answers")
-    circuit_descriptors = {
-        pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk)
-        for pdk in processes
-    }
+    circuit_descriptors = {}
+    for pdk in processes:
+        desc_target = name + "_" + pdk + "_pdk_descriptor"
+        _pdk_descriptor_file(
+            name = desc_target,
+            testonly = testonly,
+            block = block,
+            pdk = pdk,
+            tags = ["manual"],
+            visibility = _private(),
+        )
+        circuit_descriptors[pdk] = ":" + desc_target
     _check_test(
         "circuit_parity",
         name = name + "_circuit_parity_test",
@@ -10332,11 +10391,6 @@ def _block_checks(
     # the runner plans and reports, and the expectation core holds the
     # quantiles that bound a statistic (ledare/spec/quantiles.rs), so that a
     # dependency that brought it back fails here, at analysis.
-    pdk_files = [Label("@%s//:%s" % (REPOSITORIES[pdk], pdk)) for pdk in PDKS] + [
-        Label("//ledare/pdk:%s_%s" % (pdk, copy))
-        for pdk in PDKS
-        for copy in ("models", "mismatch_models")
-    ]
     drawing = [
         Label("//ledare/layout/routing/lowering"),
         Label("//ledare/layout/routing/lowering/program:lower"),
@@ -10355,7 +10409,8 @@ def _block_checks(
             size = "small",
             tags = ["ledare_check_check_imports"] + test_tags,
             programs = checking + planners,
-            forbidden_targets = pdk_files + drawing + ([layout_file] if layout_file else []),
+            forbidden_pdks = ":" + name + "_facts",
+            forbidden_targets = drawing + ([layout_file] if layout_file else []),
             why = "The programs of its checks, which read what its layout's action drew and draw nothing, depend on its code without its layout's (name_schematic) and on its PDK's descriptor, no PDK file nor copy of the models (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\"; decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
             visibility = _package_default(),
         )
@@ -10419,7 +10474,7 @@ def _block_checks(
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
-    _signoff_table(name, block, processes, signoff_reports, test_tags, drawn = drawn)
+    _signoff_table(name, block, signoff_reports, test_tags, drawn = drawn)
 
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
@@ -10700,16 +10755,6 @@ def _compiled_reports(ctx, check, reports):
         binaries.append(binary)
     return binaries
 
-def _one_file(ctx, attribute, pdk):
-    """The one file of `attribute`'s label for `pdk`, of a string-keyed label dict."""
-    found = getattr(ctx.attr, attribute).get(pdk)
-    if not found:
-        fail("%s: %s names no file for %s" % (ctx.label, attribute, pdk))
-    files = found[DefaultInfo].files.to_list()
-    if len(files) != 1:
-        fail("%s: %s's %s is %d files, not one" % (ctx.label, attribute, pdk, len(files)))
-    return files[0]
-
 _SignoffArgumentsInfo = provider(
     doc = "A sign-off table or data arguments file and the files that its paths name.",
     fields = {
@@ -10742,9 +10787,15 @@ def _signoff_table_arguments_impl(ctx):
     args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
     args += unsimulated_arguments(info.unsimulated)
 
-    # Each estimate of a check's figures and each of its readers.
+    # Each estimate of a check's figures and each of its readers, with the
+    # PDK list taken from the block's `PdkInfo` map.
     args += [
-        "--estimate=%s|%s|%s|%s" % (name, ",".join(estimate.pdks), estimate.answers, estimate.unit)
+        "--estimate=%s|%s|%s|%s" % (
+            name,
+            ",".join([pdk for pdk in sorted(info.pdks) if name in info.pdks[pdk].estimates]),
+            estimate.answers,
+            estimate.unit,
+        )
         for name, estimate in sorted(ESTIMATES.items())
         if estimate.fills == "signoff"
     ]
@@ -10755,11 +10806,11 @@ def _signoff_table_arguments_impl(ctx):
     files = []
     for pdk in processes:
         args.append("--process=" + pdk)
+        pdk_info = info.pdks[pdk]
 
         # The PDK's answers as the table's set fills them, and its
         # descriptor.
-        for flag, attribute in (("--answers", "answers"), ("--descriptor", "descriptors")):
-            file = _one_file(ctx, attribute, pdk)
+        for flag, file in (("--answers", pdk_info.answers["table"]), ("--descriptor", pdk_info.descriptor)):
             args.append("%s=%s" % (flag, path_of(ctx, file)))
             files.append(file)
         for key, target in ctx.attr.reports.items():
@@ -10838,12 +10889,7 @@ def _signoff_table_arguments_impl(ctx):
 _signoff_table_arguments = rule(
     implementation = _signoff_table_arguments_impl,
     attrs = {
-        # Each process's answers file of the table's set (`table` of
-        # ANSWERS in ledare/pdk/answers.bzl) and its compiled descriptor,
-        # by the PDK's name.
-        "answers": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        "descriptors": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         # Whether a block with a layout draws it: False of a variant of a
         # sweep without layout (`_block_checks`' `drawn`), which has no
         # layout's report for the table's layout's lines to read.
@@ -10868,7 +10914,7 @@ _signoff_table_arguments = rule(
     },
 )
 
-def _signoff_table(name, block, processes, reports, test_tags = [], drawn = True):
+def _signoff_table(name, block, reports, test_tags = [], drawn = True):
     """The binary that renders a block's sign-off table, its launcher and its test.
 
     The binary, `name_signoff_table`, prints the sign-off table of the
@@ -10897,7 +10943,6 @@ def _signoff_table(name, block, processes, reports, test_tags = [], drawn = True
       block: The block's `name` (`name_library` for an unfinished
         block, or for one without a spec), which returns its
         LedareBlockInfo.
-      processes: The block's processes, whose PDKs' answers the table reads.
       reports: Every check's report, by "<pdk>|<check>".
       test_tags: What the test is tagged (`_block_checks`).
       drawn: Whether a block with a layout draws it (`_block_checks`'
@@ -10913,8 +10958,6 @@ def _signoff_table(name, block, processes, reports, test_tags = [], drawn = True
         block = block,
         drawn = drawn,
         reports = reports,
-        answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk) for pdk in processes},
-        descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk) for pdk in processes},
         tags = ["manual"],
         visibility = _private(),
     )
@@ -11075,9 +11118,7 @@ def _signoff_data_targets(name, block, processes, reports, layout = False, drawn
         _signoff_table_arguments(
             name = stem + "_arguments",
             testonly = True,
-            answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk)},
             block = block,
-            descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk)},
             drawn = drawn,
             exec_paths = True,
             processes = [pdk],
@@ -11267,13 +11308,11 @@ rules_for_tests = struct(
     symmetry_arguments = _symmetry_arguments,
     verification_measurement_types = _verification_measurement_types,
     symmetry_readings = _symmetry_readings,
-    mismatch_estimate_files = _mismatch_estimate_files,
     pool_arguments = _pool_arguments,
     pool_report = _pool_report,
     pool_readings = _pool_readings,
     block_answers = _block_answers,
     pool_check_answers = _pool_check_answers,
-    stress_coefficient_files = _stress_coefficient_files,
     matching_arguments = _matching_arguments,
     children_arguments = _children_arguments,
     block_proto_binary = _block_proto_binary,

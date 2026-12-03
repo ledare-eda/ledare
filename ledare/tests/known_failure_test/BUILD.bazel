@@ -21,6 +21,7 @@ load("//ledare/spec:simulation.bzl", "spec_pool", "symmetry_pool")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
@@ -340,6 +341,7 @@ ledare_block(
     layout_golden = "mismatched_layout_golden.txtpb",
     parameters_files = _MISMATCHED_PARAMETERS,
     parameters_message = "ledare.tests.MinLengthParameters",
+    pdks = PDKS,
     schematic = "mismatched.schi.star",
     verification = ":mismatched_verification",
     # For ./elsewhere's test of its parent's variant, which holds that the
@@ -462,6 +464,7 @@ ledare_block(
     layout = "mismatched_parent.stk",
     layout_golden = "mismatched_parent_layout_golden.txtpb",
     parameters_message = "ledare.tests.known_failure_test.MismatchedParentParameters",
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = ["gf180mcuD"],
     schematic = "mismatched_parent.schi.star",
@@ -714,10 +717,7 @@ spec_pool(
     name = "wrong_process_simulations",
     testonly = True,
     block = ":mismatched",
-    cell_devices = "//ledare/pdk:gf180mcuD_cell_devices_binpb",
     dut = ":mismatched_gf180mcuD_block_under_test",
-    mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
-    models = "//ledare/pdk:gf180mcuD_models",
     pdk = "sky130A",
     stages = 1,
     tags = ["manual"],
@@ -736,10 +736,7 @@ spec_pool(
     name = "no_cells_simulations",
     testonly = True,
     block = ":mismatched",
-    cell_devices = "//ledare/pdk:gf180mcuD_cell_devices_binpb",
     dut = ":mismatched_gf180mcuD_block_under_test",
-    mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
-    models = "//ledare/pdk:gf180mcuD_models",
     pdk = "gf180mcuD",
     stages = 1,
     tags = ["manual"],
@@ -755,11 +752,8 @@ spec_pool(
     name = "wrong_cells_simulations",
     testonly = True,
     block = ":mismatched",
-    cell_devices = "//ledare/pdk:gf180mcuD_cell_devices_binpb",
     dut = ":mismatched_gf180mcuD_block_under_test",
     layout = ":unfinished_gf180mcuD_layout",
-    mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
-    models = "//ledare/pdk:gf180mcuD_models",
     pdk = "gf180mcuD",
     stages = 1,
     tags = ["manual"],
@@ -1636,6 +1630,7 @@ rules_for_tests.facts(
     name = "names_none_facts",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     tags = ["manual"],
     target = "names_none",
@@ -1660,6 +1655,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     tags = ["manual"],
     target = "names_other",
@@ -1684,6 +1680,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     tags = ["manual"],
     target = "unlisted",
@@ -1710,6 +1707,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:aliased_facts_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     tags = ["manual"],
     target = "real",
@@ -1815,6 +1813,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -1991,6 +1990,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     target = "mismatched_overcurrents_in_resistors",
     visibility = ["//ledare:__pkg__"],
@@ -2083,6 +2083,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -2143,7 +2144,6 @@ rules_for_tests.pool_report(
     answers = ":mismatched_gf180mcuD_electromigration_answers",
     block = ":mismatched_overcurrents",
     check = "electromigration",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
     layout = ":mismatched_gf180mcuD_layout",
     readings = ":mismatched_gf180mcuD_electromigration_readings",
     runner = "//ledare/signoff/electromigration:electromigration_report",
@@ -2195,6 +2195,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     target = "mismatched_parent_overcurrents",
     visibility = ["//ledare:__pkg__"],
@@ -2211,6 +2212,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     target = "mismatched_child_overcurrents",
     visibility = ["//ledare:__pkg__"],
@@ -2289,7 +2291,6 @@ rules_for_tests.pool_report(
     answers = ":mismatched_parent_gf180mcuD_electromigration_answers",
     block = ":mismatched_parent_overcurrents",
     check = "electromigration",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
     layout = ":mismatched_parent_gf180mcuD_layout",
     readings = ":mismatched_parent_gf180mcuD_electromigration_readings",
     runner = "//ledare/signoff/electromigration:electromigration_report",
@@ -2452,6 +2453,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     target = "mismatched_groups",
     visibility = ["//ledare:__pkg__"],
@@ -2557,11 +2559,8 @@ symmetry_pool(
     name = "wrong_layout_simulations",
     testonly = True,
     block = ":mismatched",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
     extraction = ":unfinished_gf180mcuD_extraction",
     layout = ":unfinished_gf180mcuD_layout",
-    mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
-    models = "//ledare/pdk:gf180mcuD_models",
     tags = ["manual"],
 )
 
@@ -2577,11 +2576,8 @@ symmetry_pool(
     name = "wrong_extraction_simulations",
     testonly = True,
     block = ":mismatched",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
     extraction = ":unfinished_gf180mcuD_extraction",
     layout = ":mismatched_gf180mcuD_layout",
-    mismatch_models = "//ledare/pdk:gf180mcuD_mismatch_models",
-    models = "//ledare/pdk:gf180mcuD_models",
     tags = ["manual"],
 )
 
@@ -2957,6 +2953,7 @@ ledare_block(
     name = "unjudged",
     parameters_files = _MISMATCHED_PARAMETERS,
     parameters_message = "ledare.tests.MinLengthParameters",
+    pdks = PDKS,
     schematic = "mismatched.schi.star",
     deps = [
         ":mismatched",
@@ -3463,6 +3460,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/known_failure_test:forward_exceptions_alias.txtpb",
     has_layout = True,
     has_spec = True,
+    pdks = PDKS,
     processes = ["gf180mcuD"],
     tags = ["manual"],
     target = "forward_alias_target",

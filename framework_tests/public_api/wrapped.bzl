@@ -10,11 +10,12 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant")
 
 visibility("private")
 
-def _wrapped_block_impl(name, visibility, schematic, parameters_message, parameters_files, verification, deps):
+def _wrapped_block_impl(name, visibility, schematic, parameters_message, pdks, parameters_files, verification, deps):
     ledare_block(
         name = name,
         schematic = schematic,
         parameters_message = parameters_message,
+        pdks = pdks,
         parameters_files = parameters_files,
         verification = verification,
         deps = deps,
@@ -47,6 +48,11 @@ macros make of it.""",
             configurable = False,
         ),
         "parameters_message": attr.string(
+            doc = "As `ledare_block`'s.",
+            mandatory = True,
+            configurable = False,
+        ),
+        "pdks": attr.string_keyed_label_dict(
             doc = "As `ledare_block`'s.",
             mandatory = True,
             configurable = False,

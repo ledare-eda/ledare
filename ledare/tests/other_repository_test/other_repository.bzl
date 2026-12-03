@@ -18,6 +18,7 @@ ledare_block(
     layout_golden = "cell_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     parameters_message = "ledare.NoParameters",
+    pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"},
     schematic = "cell.schi.star",
 )
 """

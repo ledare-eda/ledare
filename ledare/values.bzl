@@ -6,7 +6,6 @@ process, from a dict that a BUILD file composes, where values are shared or
 computed from a `.bzl` file's constants (decisions/blocks.md, "A .bzl file
 of blocks' values holds data and simple composition, ...")."""
 
-load("//ledare/pdk:pdks.bzl", "PDKS")
 load(":block_info.bzl", "LedareBlockInfo")
 load(":values_rule.bzl", "VALUES_ATTRS", "VALUES_KINDS", "values_impl", _LedareValuesInfo = "LedareValuesInfo")
 
@@ -38,13 +37,15 @@ def _ledare_values_impl(name, visibility, message, deps, block, kind, files, val
     if kind and kind not in _KINDS:
         fail("%s: kind = %s, not %s" % (name, json.encode(kind), " or ".join([json.encode(found) for found in _KINDS])))
 
-    # A misspelled PDK would be a process of its own.
+    # Process membership against a PDK table is checked at analysis: a variant's
+    # `ledare_values` holds each key to its block's `LedareBlockInfo.pdks`, and
+    # a block holds each `LedareValuesInfo.pdk` that it names to its key.
     processes = list(files) + [pdk for pdk in values if pdk not in files]
     if not processes:
         fail("%s names no process: give `files` or `values`, each keyed by a PDK" % name)
     for pdk in processes:
-        if pdk not in PDKS:
-            fail("%s names %s, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % (name, pdk, ", ".join(PDKS)))
+        if not pdk or pdk != pdk.strip():
+            fail("%s has a blank or untrimmed PDK name %r" % (name, pdk))
     for pdk, encoded in values.items():
         if type(json.decode(encoded, default = None)) != "dict":
             fail("%s: its values on %s are %s, not a dict as `json.encode` gives it" % (name, pdk, encoded))

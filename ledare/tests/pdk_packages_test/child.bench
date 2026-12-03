@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+held = fixture(
+    ground = "gnd",
+    elements = {
+        "DUT": dut(at = (16, 8)),
+        "VA": vsource(condition().vdd, at = (4, 12), doc = "The input held at the supply."),
+        "VY": vsource(q("0 V"), at = (26, 12), doc = "The output held at ground."),
+    },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+        wire("y", ["DUT.y", "VY.p"]),
+    ],
+    labels = [
+        label("a", at = (9, 8), side = "top"),
+        label("y", at = (22, 8), side = "top"),
+        label("gnd", at = "VA.n"),
+        label("gnd", at = "VY.n"),
+    ],
+    doc = "Minimal bench holding both ports.",
+)
+
+bench(
+    measurements = {
+        "idle": operating_point(held, currents = ["VA"], doc = "Idle input current."),
+    },
+)

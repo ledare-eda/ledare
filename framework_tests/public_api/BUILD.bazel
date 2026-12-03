@@ -127,6 +127,7 @@ wrapped_block(
     name = "wrapped",
     parameters_files = {"gf180mcuD": "wrapped_parameters.txtpb"},
     parameters_message = "ledare.NoParameters",
+    pdks = {"gf180mcuD": "//pdks/gf180mcuD"},
     schematic = "wrapped.schi.star",
     verification = ":wrapped_verification",
 )

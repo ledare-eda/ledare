@@ -4,6 +4,7 @@
 load("@ledare//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//:pdks.bzl", "PDKS")
 
 # A block of the module's own: a copy of Ledare's inverter on gf180mcuD
 # alone, which `//explore` sweeps.
@@ -44,6 +45,7 @@ ledare_block(
     layout = "inverter.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     parameters_message = "gates.InverterParameters",
+    pdks = PDKS,
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     schematic = "inverter.schi",
     verification = ":inverter_verification",

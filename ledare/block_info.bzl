@@ -176,6 +176,8 @@ block uses them (`name_<pdk>_parameters`): built by
 `//ledare/params:merge_parameters` from its parameter file, which may be one
 that `ledare_values` wrote, with a parent's children's filled in. Keyed in the
 order of `processes`.""",
+        "pdks": """Dict from each of the block's processes (short PDK name) to
+its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
         "process": """The module that states the gradients across the die
 that every spec assumes, as blocks/process.py does, e.g.
 "blocks.process", which a spec of data's checks are given (`--process` of

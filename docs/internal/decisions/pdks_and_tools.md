@@ -64,6 +64,31 @@ has targets of its own, so one `bazel test //...` checks every supported PDK and
 caches each one's results independently. *Rejected:* a global PDK flag (a build
 would check one PDK only).
 
+**A PDK is a `ledare_pdk` target in `pdks/<pdk>` (under Apache-2.0) returning
+`PdkInfo`; blocks receive their project's PDK table via `pdks = PDKS` and keep
+short names everywhere else (proposals/pdk_packages.md, step 1).** Each PDK
+exposes its compiled descriptor, sign-off file, models, answers, estimates,
+installed tree, and guideline check/matching-rule lists through `PdkInfo`
+(`ledare/pdk.bzl`). A validation action (`LedareValidatePdkName`, wired into
+`_validation` and forwarded through `_facts` and `_block`) holds `pdk_name`
+equal to the descriptor's own `name` field. A block's `ledare_block` takes
+`pdks = PDKS` (`attr.string_keyed_label_dict`), forwards only
+`{pdk: pdks[pdk] for pdk in processes}` to `_facts` (so unused PDKs in a shared
+table are never fetched) alongside `known_pdks` (all keys of `pdks`), and
+carries the `PdkInfo` map on `_FactsInfo`/`PdkSetInfo` and `LedareBlockInfo`.
+Variants (`ledare_variant`) and sweeps (`ledare_sweep`) inherit their `PdkInfo`
+map from their base block's `<base>_facts` without restating `pdks` (unfinished
+and no-spec blocks alias `<name>_library_facts` to `<name>_facts`; hand-written
+block aliases declare `<alias>_facts`). `_block` checks at analysis that every
+placed child maps each shared short PDK name to the same `ledare_pdk` label as
+its parent, while shared `ledare_exceptions` files validate guideline declines
+and estimates against each reader's own `PdkInfo` per `(reader, pdk)`.
+`LedareValuesInfo` records its process so passing another process's
+`ledare_values` file under a key is refused at analysis. *Rejected:* keying
+dicts by Bazel labels (breaks target naming and `ledare_values` keys); passing a
+Starlark struct dict to `ledare_block` (impossible on symbolic macros, whose
+attributes are typed).
+
 **Ledare's Python names no PDK: what differs between PDKs is in their files, so
 that a new PDK is added by data alone, and the build fails on a PDK's name, or
 its family's, in a string of a Python file of Ledare's but its tests' (approved
@@ -81,35 +106,36 @@ and the readers judge by it the end pads' guideline. The package's own readings,
 a guideline output's title and published ID, are in its ledger, which its report
 carries (signoff.md, "The sign-off table names guideline checks in words in
 Check ..."). The `pdk_names` aspect (ledare/lint/pdk_names.bzl) holds it,
-applied to every build in .bazelrc with its output group, as ty's aspect is, so
-that `bazel test //...` fails on a name, and following `deps`, so that building
-a binary checks its libraries. Of a target in an ledare package of the main
-repository, but one that is `testonly` or a test or that `ledare_block` tags as
-a block's code (`block-code`), it reads a `py_library`'s or `py_binary`'s own
-source files in one action, pdk_names.py, against the PDKs' names and families
-from their compiled descriptors (//ledare/pdk:descriptors), and fails a rule of
-another kind with Python sources at analysis, as they would go unread. A
-docstring, another string that stands alone as a statement, or a comment may
-name a PDK, as pdk.py's example does; so may a test, a `testonly` fixture, a
-block, whose layout may differ on one PDK, and a file that the build writes from
-data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its one
-trade-off: a `manual` target, which `//...` leaves out, is read only when
-something builds it. A .bzl or BUILD file names a PDK only where loading needs
-it, as loading reads no proto: ledare/pdk's BUILD file, where each PDK has its
-targets (pdks.bzl), with its family's repository; and, keyed by the PDK, a copy
-of what the PDK's files say that a test holds to them, as listing.bzl's
-`GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES` are to the answers' guideline
-flags and matching rules (guideline_basis_test.py). Their code tests no PDK's
-name but for a test's own targets, which review holds, as the aspect reads
-Python alone. *Rejected:* a finalizer macro that every BUILD file of Ledare's
-called, `non_test_python`, gathering the package's files for one test (the user,
-2026-11-05: a call in every BUILD file is brittle, and its name unclear); a list
-of the files, or of the fixtures, by hand (each new one needs an entry, and a
-stale one passes unseen); the files that the programs reach from a few roots
-(rules_index.py, which only a test loads, is out of their reach); a check of the
-names in code against pdks.bzl's (a new PDK would still edit code for its data);
-the DRC action given the PDK's end pads' guideline (every DRC would rerun on an
-edit of the sign-off file, which only its readers load).
+applied to every build in this repository's `.bazelrc` with its output group, as
+ty's aspect is, so that `bazel test //...` fails on a name, and following
+`deps`, so that building a binary checks its libraries. The aspect reads its
+descriptors from the label flag `//ledare/lint:pdk_descriptors`, which defaults
+to the empty `//ledare/lint:no_pdk_descriptors` (so downstream modules emit no
+actions and incur no PDK dependency without setting anything in their
+`.bazelrc`); this repository's `.bazelrc` sets it to `//pdks:descriptors`. Of a
+target in an ledare package of the main repository, but one that is `testonly`
+or a test or that `ledare_block` tags as a block's code (`block-code`), it reads
+a `py_library`'s or `py_binary`'s own source files in one action, pdk_names.py,
+against the PDKs' names and families from the flag's compiled descriptors, and
+fails a rule of another kind with Python sources at analysis, as they would go
+unread. A docstring, another string that stands alone as a statement, or a
+comment may name a PDK, as pdk.py's example does; so may a test, a `testonly`
+fixture, a block, whose layout may differ on one PDK, and a file that the build
+writes from data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its
+one trade-off: a `manual` target, which `//...` leaves out, is read only when
+something builds it. Guideline check and matching-rule sets live on each PDK's
+`ledare_pdk` target (`PdkInfo.guideline_checks` and
+`PdkInfo.guideline_matching_rules`, checked against the PDKs' files by
+`guideline_basis_test.py`) rather than in `ledare/listing.bzl`. *Rejected:* a
+finalizer macro that every BUILD file of Ledare's called, `non_test_python`,
+gathering the package's files for one test (the user, 2026-11-05: a call in
+every BUILD file is brittle, and its name unclear); a list of the files, or of
+the fixtures, by hand (each new one needs an entry, and a stale one passes
+unseen); the files that the programs reach from a few roots (rules_index.py,
+which only a test loads, is out of their reach); a check of the names in code
+against pdks.bzl's (a new PDK would still edit code for its data); the DRC
+action given the PDK's end pads' guideline (every DRC would rerun on an edit of
+the sign-off file, which only its readers load).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model

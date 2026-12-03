@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("//ledare:pdk.bzl", "ledare_pdk")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//visibility:public"],
+)
+
+_ANSWERS = [
+    "electromigration",
+    "hot_carriers",
+    "matching",
+    "narrow_poly",
+    "poly_currents",
+    "pool",
+    "signoff",
+    "table",
+    "voltages",
+]
+
+_ESTIMATES = [
+    "estimated_electromigration_at_125c",
+    "estimated_gate_body_voltage",
+    "estimated_hot_carriers",
+    "estimated_hot_carriers_current",
+    "estimated_licon_electromigration",
+    "estimated_matched_sizes",
+    "estimated_mos_capacitor_area",
+    "estimated_narrow_poly",
+    "estimated_narrow_poly_drop",
+    "estimated_poly_currents",
+    "estimated_speed_critical_fanout",
+    "estimated_tap_contacts",
+    "estimated_well_bias",
+]
+
+ledare_pdk(
+    name = "sky130A",
+    answers = {
+        key: "//ledare/pdk:sky130A_%s_answers" % key
+        for key in _ANSWERS
+    },
+    cell_devices = "//ledare/pdk:sky130A_cell_devices_binpb",
+    descriptor = "//ledare/pdk:sky130A_descriptor_binpb",
+    estimate_read_files = {
+        name: "//ledare/pdk:sky130A_%s_read_binpb" % name
+        for name in _ESTIMATES
+    },
+    fill_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    guideline_checks = [
+        "contact_coverage",
+        "hot_carriers",
+        "matched_cuts",
+        "mos_capacitor_area",
+        "preferred_resistor_currents",
+        "redundant_cuts",
+        "routing_over_resistors",
+        "speed_critical_fanout",
+        "tap_contacts",
+        "well_bias",
+    ],
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//ledare/pdk:sky130A_klayout_layer_files"],
+    mismatch_models = "//ledare/pdk:sky130A_mismatch_models",
+    model_bins = "//ledare/pdk:sky130A_model_bins_binpb",
+    models = "//ledare/pdk:sky130A_models",
+    physical_verification = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//ledare/pdk:sky130A_signoff_binpb",
+)
+
+license_check(name = "license_query")
