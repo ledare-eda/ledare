@@ -412,11 +412,11 @@ that the part of Arrow that Ledare depends on is small:
   plot's.
 
 - **The reader holds a file to the format's structure, not to the writer's
-  bytes.** The list of what it refuses is the decision's
+  bytes.** The list of what it refuses is `ledare/sim/waveforms/read.rs`'s, of
+  which this is an outline; the reasons are the decision's
   ([netlists and simulation](../internal/decisions/netlists_and_simulation.md),
-  "A simulated series is an Arrow IPC file, ...") and
-  `ledare/sim/waveforms/read.rs`'s, and this is its outline. As it opens a file,
-  and before it returns, it checks, with words that say what is wrong:
+  "A simulated series is an Arrow IPC file, ..."). As it opens a file, and
+  before it returns, it checks, with words that say what is wrong:
 
   - **the file's frame:** Arrow's magic at both ends, the first padded with
     zeros to 64 bytes, and the footer's length; the schema message at byte 64,
@@ -431,21 +431,23 @@ that the part of Arrow that Ledare depends on is small:
     and the footer; each message and each body at a multiple of 64 bytes and
     within the file; each message ending where the footer says its body begins,
     and its body's length the same in the message and the footer;
-  - **each batch:** uncompressed; no null counted and no count of variadic
-    buffers given; a node for each column, of the batch's rows; each column's
-    two buffers, validity and values, in the columns' order, each at or after
-    the end of the one before, at a multiple of 64 bytes and within the body; a
-    values buffer of the rows times 8 bytes at least; rows that aren't negative,
-    with their products and their sum checked.
+  - **each batch:** uncompressed; no declared count of nulls but zero; no list
+    of variadic buffers' counts but an empty one or none; a node for each
+    column, of the batch's rows; each column's two buffers, validity and values,
+    in the columns' order, each at or after the end of the one before, at a
+    multiple of 64 bytes and within the body; a values buffer of the rows times
+    8 bytes at least; rows that aren't negative, with their products and their
+    sum checked.
 
   What it accepts beyond what the writer writes: batches of any numbers of rows;
   a file without the end marker; room between a batch's buffers; a values buffer
-  longer than its rows need. Each flatbuffer is verified within limits set by
-  its own length, a quarter of its bytes and one in tables and four times its
-  bytes of apparent size, with the library's limit of depth, so that the
-  verifier's work is in proportion to the file. The format has no greatest
-  number of columns: FlatBuffers' own limit of 2 GiB on a buffer bounds a plot's
-  width, which the writer can't pass.
+  longer than its rows need; an empty list of variadic buffers' counts, where
+  the writer writes none. Each flatbuffer is verified within limits set by its
+  own length, a quarter of its bytes and one in tables and four times its bytes
+  of apparent size, with the library's limit of depth, so that the verifier's
+  work is in proportion to the file. The format has no greatest number of
+  columns: FlatBuffers' own limit of 2 GiB on a buffer bounds a plot's width,
+  which the writer can't pass.
 
 - **A file that opens reads.** Having checked that, the reader decodes every
   batch once, every column, with arrow-rs's decoder, dropping each before the
