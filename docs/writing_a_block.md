@@ -1152,12 +1152,15 @@ bazel run @ledare//pdks/sky130A:render -- \
     --out=scratch/strongarm.png --window=0,0,8,8 --size=1200
 ```
 
-Each PDK package provides a `:render` program bound to its runfiles manifest and
-layer properties. A project that uses Ledare as a Bazel module runs Ledare's
-bundled PDKs as `@ledare//pdks/<pdk>:render` (for example,
-`@ledare//pdks/gf180mcuD:render` or `@ledare//pdks/sky130A:render`; inside a
-Ledare checkout, `//pdks/<pdk>:render` is equivalent). A project with its own
-`ledare_pdk` target declares one in its PDK package with `ledare_pdk_render`:
+Each PDK package provides a `:render` program bound to its PDK's runfiles
+manifest, descriptor, and KLayout layer properties (carrying only what rendering
+reads, with no simulator models or model bins). A project that uses Ledare as a
+Bazel module runs Ledare's bundled PDKs as `@ledare//pdks/<pdk>:render` (for
+example, `@ledare//pdks/gf180mcuD:render` or `@ledare//pdks/sky130A:render`;
+inside a Ledare checkout, `//pdks/<pdk>:render` is equivalent). A project with
+its own `ledare_pdk` target declares one in its PDK package with
+`ledare_pdk_render` (its `layer_properties` `.lyp` file is resolved through the
+manifest and does not need to sit beside `PDK_ROOT`):
 
 ```starlark
 load("@ledare//ledare:pdk.bzl", "ledare_pdk_render")
@@ -1168,10 +1171,12 @@ ledare_pdk_render(
 )
 ```
 
-`--cell` renders another cell of the GDS, such as an instantiated block's.
-Relative paths are relative to where `bazel run` was invoked. Labels, such as
-pins' net names, are too small to read unless zoomed far in. The descriptor's
-pin layers are visible even where the PDK's layer properties hide them.
+`--cell` renders another cell of the GDS, such as an instantiated block's, and
+`--layer-properties` overrides the `.lyp` file for one invocation (the bound PDK
+itself cannot be overridden with `--pdk-manifest`). Relative paths are relative
+to where `bazel run` was invoked. Labels, such as pins' net names, are too small
+to read unless zoomed far in. The descriptor's pin layers are visible even where
+the PDK's layer properties hide them.
 
 To pan and zoom, look at the GDS view: one HTML page with everything inline,
 which opens from `bazel-bin` in a browser and shows in a T3 Code reply given its

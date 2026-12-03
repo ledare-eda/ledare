@@ -61,3 +61,50 @@ def _pdk_default_runfiles_impl(ctx):
     return analysistest.end(env)
 
 pdk_default_runfiles_test = analysistest.make(_pdk_default_runfiles_impl)
+
+def _pdk_render_runfiles_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = ctx.attr.pdk[PdkInfo]
+    runfiles = {f.short_path: True for f in target[DefaultInfo].default_runfiles.files.to_list()}
+    for required in [info.runfiles_manifest, info.descriptor, info.layer_properties_file]:
+        if required != None:
+            asserts.true(
+                env,
+                required.short_path in runfiles,
+                "ledare_pdk_render runfiles should contain %s" % required.short_path,
+            )
+    forbidden = []
+    for f in [
+        info.signoff,
+        info.cell_devices,
+        info.model_bins,
+        info.root,
+        info.models,
+        info.mismatch_models,
+    ]:
+        if f != None:
+            forbidden.append(f)
+    for entries in (info.estimate_read_files, info.stress_coefficients):
+        for _, f in sorted(entries.items()):
+            forbidden.append(f)
+    for group in info.installed:
+        for f in group.files.to_list():
+            forbidden.append(f)
+    for f in forbidden:
+        asserts.false(
+            env,
+            f.short_path in runfiles,
+            "ledare_pdk_render runfiles must not carry %s" % f.short_path,
+        )
+    return analysistest.end(env)
+
+pdk_render_runfiles_test = analysistest.make(
+    _pdk_render_runfiles_impl,
+    attrs = {
+        "pdk": attr.label(
+            mandatory = True,
+            providers = [PdkInfo],
+        ),
+    },
+)

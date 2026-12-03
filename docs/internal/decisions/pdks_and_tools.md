@@ -121,10 +121,22 @@ sandbox) with no canonicalization, no execution-root search, and no fallback; an
 nothing else. Standalone rendering gets its PDK from runfiles through
 `ledare_pdk_render` (`ledare/pdk.bzl`), declared in each PDK's package (such as
 `//pdks/sky130A:render` and `//pdks/gf180mcuD:render`, or
-`@ledare//pdks/<pdk>:render` from a downstream module): it runs
-`//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
-`RLOCATION_PATH` manifest and carries that manifest, every file the manifest
-names, and KLayout layer properties in its runfiles. `ledare_pdk`'s
+`@ledare//pdks/<pdk>:render` from a downstream module): its wrapper uses
+`@rules_shell//shell/runfiles`, invokes `//ledare/view/layout:render` with
+`--pdk-manifest` bound to the PDK's `RLOCATION_PATH` manifest (which `render.py`
+refuses to accept more than once, so callers cannot override the bound PDK,
+while keeping `--layer-properties` for per-invocation `.lyp` overrides), and
+carries only the renderer's own runfiles, the Bash runfiles library, the PDK's
+runfiles manifest, its descriptor, and its KLayout `.lyp` file—never simulator
+models, model bins, sign-off catalogues, or estimates. Because `rules_python`'s
+launcher requires a runfiles directory for all of Ledare's Python programs,
+manifest-only launches (such as `--enable_runfiles=no`) are unsupported and the
+wrapper fails with a clear error if no runfiles directory is found.
+`PdkManifest` records the PDK's `layer_properties` (`.lyp`) path from
+`ledare_pdk`'s `layer_properties` in both `EXEC_PATH` and `RLOCATION_PATH`
+forms, and `render.py` resolves it through the manifest
+(`pdk.layer_properties_path`) rather than beside `PDK_ROOT`, so nothing in
+production code finds a `.lyp` file relative to the root marker. `ledare_pdk`'s
 `DefaultInfo` carries only the compiled descriptor in its `files` and
 `default_runfiles` (keeping installed trees and models out of default runfiles),
 while `OutputGroupInfo` exposes `descriptor`, `manifest`, and
@@ -165,7 +177,12 @@ actions on any PDK edit); keeping `pdk.load(name)` in production code (couples
 `PdkManifest` (variants can decline or override estimates differently, so
 answers are block-specific and passed directly); bundling every PDK file into
 `test_library` (bloats lightweight unit tests and breaks minimal-sandbox tests
-like `compile_extension_no_cell_devices_test`).
+like `compile_extension_no_cell_devices_test`); carrying every file named by
+`PdkManifest` in `ledare_pdk_render`'s runfiles (copies simulator model trees
+and runs model-bin extraction for a layout-only command); resolving `.lyp`
+relative to `PDK_ROOT` in `render.py` (fails under `RUNFILES_MANIFEST_FILE` when
+a PDK's `PDK_ROOT` marker is generated under `bazel-out` while its `.lyp` is a
+checked-in source file in another directory).
 
 **Ledare's Python names no PDK: what differs between PDKs is in their files, so
 that a new PDK is added by data alone, and the build fails on a PDK's name, or

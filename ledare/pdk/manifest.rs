@@ -193,6 +193,11 @@ impl LoadedManifest {
     pub fn signoff_path(&self) -> Result<PathBuf, Error> {
         self.resolve(&self.manifest.signoff, "signoff")
     }
+
+    /// Resolves the PDK's KLayout layer properties (`.lyp`) file.
+    pub fn layer_properties_path(&self) -> Result<PathBuf, Error> {
+        self.resolve(&self.manifest.layer_properties, "layer_properties")
+    }
 }
 
 #[cfg(test)]
@@ -214,13 +219,17 @@ mod tests {
     fn exec_path_resolves_descriptor_root_and_model_bins() {
         let dir = temp_dir("exec_ok");
         let pdk_root = dir.join("pdk");
+        let lyp_dir = dir.join("other_dir");
         std::fs::create_dir_all(&pdk_root).expect("pdk dir");
+        std::fs::create_dir_all(&lyp_dir).expect("lyp dir");
         let root_marker = pdk_root.join("PDK_ROOT");
         let descriptor = dir.join("custom.binpb");
         let model_bins = dir.join("custom_model_bins.binpb");
+        let lyp = lyp_dir.join("custom.lyp");
         std::fs::write(&root_marker, b"").expect("root marker");
         std::fs::write(&descriptor, b"desc").expect("descriptor");
         std::fs::write(&model_bins, b"bins").expect("bins");
+        std::fs::write(&lyp, b"<layer-properties/>").expect("lyp");
 
         let manifest = PdkManifest {
             name: "custom".into(),
@@ -228,6 +237,7 @@ mod tests {
             descriptor: descriptor.to_string_lossy().into_owned(),
             root: root_marker.to_string_lossy().into_owned(),
             model_bins: model_bins.to_string_lossy().into_owned(),
+            layer_properties: lyp.to_string_lossy().into_owned(),
             ..Default::default()
         };
         let manifest_path = dir.join("custom_manifest.binpb");
@@ -238,6 +248,10 @@ mod tests {
         assert_eq!(loaded.descriptor_path().expect("descriptor"), descriptor);
         assert_eq!(loaded.root_dir().expect("root"), pdk_root);
         assert_eq!(loaded.model_bins_path().expect("bins"), model_bins);
+        assert_eq!(
+            loaded.layer_properties_path().expect("layer_properties"),
+            lyp
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -293,6 +307,13 @@ mod tests {
                 .unwrap_err()
                 .to_string()
                 .contains("no model_bins")
+        );
+        assert!(
+            loaded
+                .layer_properties_path()
+                .unwrap_err()
+                .to_string()
+                .contains("no layer_properties")
         );
 
         let _ = std::fs::remove_dir_all(&dir);

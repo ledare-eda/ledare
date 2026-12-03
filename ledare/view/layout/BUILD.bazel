@@ -6,6 +6,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_pdk", "ledare_pdk_render")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -523,17 +524,49 @@ py_binary(
     ],
 )
 
+# Test PDK whose generated PDK_ROOT marker lives under bazel-out while its
+# checked-in .lyp lives in another directory (regression test for manifest
+# layer_properties resolution when the wrapper exports RUNFILES_MANIFEST_FILE).
+genrule(
+    name = "split_pdk_root",
+    testonly = True,
+    outs = ["split_pdk/PDK_ROOT"],
+    cmd = "touch $@",
+)
+
+ledare_pdk(
+    name = "split_pdk",
+    testonly = True,
+    descriptor = "//ledare/pdk:sky130A_descriptor_binpb",
+    layer_properties = [
+        ":split_pdk_root",
+        "//ledare/view/layout/gds:testdata/square.lyp",
+    ],
+    pdk_name = "sky130A",
+    root = ":split_pdk_root",
+)
+
+ledare_pdk_render(
+    name = "split_pdk_render",
+    testonly = True,
+    pdk = ":split_pdk",
+)
+
 py_test(
     name = "render_test",
     size = "small",
     srcs = ["render_test.py"],
     data = [
+        ":split_pdk_render",
+        "//ledare/view/layout/gds:testdata/square.lyp",
         "//pdks/gf180mcuD:render",
         "//pdks/sky130A:render",
     ],
     env = {
         "GF180MCUD_RENDER": "$(rlocationpath //pdks/gf180mcuD:render)",
         "SKY130A_RENDER": "$(rlocationpath //pdks/sky130A:render)",
+        "SPLIT_PDK_RENDER": "$(rlocationpath :split_pdk_render)",
+        "SQUARE_LYP": "$(rlocationpath //ledare/view/layout/gds:testdata/square.lyp)",
     },
     python_version = PYTHON_VERSION,
     deps = [

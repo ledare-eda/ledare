@@ -60,6 +60,9 @@ message PdkManifest {
   // Compiled stress-coefficients `.binpb` files of this PDK's stress
   // estimates, keyed by estimate name.
   map<string, string> stress_coefficients = 11;
+
+  // KLayout layer properties (`.lyp`) file, or empty if absent.
+  string layer_properties = 12;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

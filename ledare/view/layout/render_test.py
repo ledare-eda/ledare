@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -112,9 +113,7 @@ class RenderTest(unittest.TestCase):
         pdk = pdk_testing.load("gf180mcuD")
         view = klay.LayoutView()
         view.load_layout(str(self.gds), True)
-        view.load_layer_props(
-            str(pdk_lib.root(pdk) / pdk.descriptor.klayout_layer_properties)
-        )
+        view.load_layer_props(str(pdk_lib.layer_properties_path(pdk)))
         before = self.dir / "before.lyp"
         after = self.dir / "after.lyp"
         view.save_layer_props(str(before))
@@ -152,7 +151,7 @@ class RenderTest(unittest.TestCase):
         top.add(gdstk.rectangle((0, 0), (4, 2), layer=pin.layer, datatype=pin.datatype))
         gds = self.dir / "pins.gds"
         library.write_gds(gds)
-        properties = pdk_lib.root(pdk) / pdk.descriptor.klayout_layer_properties
+        properties = pdk_lib.layer_properties_path(pdk)
         hidden = self.dir / "hidden.png"
         visible = self.dir / "visible.png"
         cli = self.dir / "cli.png"
@@ -202,6 +201,149 @@ class RenderTest(unittest.TestCase):
                     f"stdout={result.stdout!r}\nstderr={result.stderr!r}",
                 )
                 self.assertEqual(_png_size(self.dir / out_rel), (200, 100))
+
+    def test_split_pdk_layer_properties_in_other_directory(self) -> None:
+        rf = runfiles.Create()
+        assert rf is not None
+        binary = rf.Rlocation(os.environ["SPLIT_PDK_RENDER"])
+        square_lyp = rf.Rlocation(os.environ["SQUARE_LYP"])
+        assert binary is not None and square_lyp is not None
+
+        library = gdstk.Library(unit=1e-6, precision=1e-9)
+        top = library.new_cell("square")
+        top.add(gdstk.rectangle((0, 0), (4, 2), layer=1, datatype=0))
+        gds = self.dir / "square.gds"
+        library.write_gds(gds)
+
+        expected = self.dir / "expected_square.png"
+        render.render(
+            gds,
+            Path(square_lyp),
+            expected,
+            200,
+            pdk=pdk_testing.load("sky130A"),
+        )
+
+        out = self.dir / "split_out.png"
+        env = dict(os.environ)
+        env["BUILD_WORKING_DIRECTORY"] = str(self.dir)
+        result = subprocess.run(
+            [
+                binary,
+                "--gds=square.gds",
+                "--out=split_out.png",
+                "--size=200",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"stdout={result.stdout!r}\nstderr={result.stderr!r}",
+        )
+        self.assertEqual(out.read_bytes(), expected.read_bytes())
+
+    def test_repeated_pdk_manifest_is_rejected(self) -> None:
+        sky_manifest = str(pdk_testing.manifest_path("sky130A"))
+        gf_manifest = str(pdk_testing.manifest_path("gf180mcuD"))
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit) as exited:
+            render.main(
+                [
+                    f"--gds={self.gds}",
+                    f"--pdk-manifest={sky_manifest}",
+                    f"--pdk-manifest={gf_manifest}",
+                    f"--out={self.dir / 'out.png'}",
+                ]
+            )
+        self.assertEqual(exited.exception.code, 2)
+        self.assertIn("--pdk-manifest", stderr.getvalue())
+        self.assertIn("more than once", stderr.getvalue())
+
+        rf = runfiles.Create()
+        assert rf is not None
+        binary = rf.Rlocation(os.environ["SKY130A_RENDER"])
+        assert binary is not None
+        env = dict(os.environ)
+        env["BUILD_WORKING_DIRECTORY"] = str(self.dir)
+        for extra in (
+            [f"--pdk-manifest={gf_manifest}"],
+            ["--pdk-manifest", gf_manifest],
+        ):
+            with self.subTest(extra=extra):
+                result = subprocess.run(
+                    [
+                        binary,
+                        "--gds=layout.gds",
+                        "--out=override.png",
+                        "--cell=top",
+                        "--size=100",
+                        *extra,
+                    ],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--pdk-manifest", result.stderr)
+                self.assertIn("more than once", result.stderr)
+                self.assertFalse((self.dir / "override.png").exists())
+
+    def test_bound_render_fails_clearly_without_runfiles_directory(self) -> None:
+        rf = runfiles.Create()
+        assert rf is not None
+        binary = rf.Rlocation(os.environ["SKY130A_RENDER"])
+        runfiles_bash = rf.Rlocation("bazel_tools/tools/bash/runfiles/runfiles.bash")
+        assert binary is not None and runfiles_bash is not None
+
+        isolated = self.dir / "manifest_only"
+        isolated.mkdir()
+        wrapper = isolated / "render.sh"
+        shutil.copy2(binary, wrapper)
+        manifest_entry = (
+            f"bazel_tools/tools/bash/runfiles/runfiles.bash {runfiles_bash}\n"
+        )
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "TEST_SRCDIR")
+        }
+
+        # Case 1: only `<binary>.runfiles_manifest`, no `.runfiles` directory.
+        manifest_file = isolated / "render.sh.runfiles_manifest"
+        manifest_file.write_text(manifest_entry, encoding="utf-8")
+        result = subprocess.run(
+            [str(wrapper), "--gds=layout.gds", "--out=out.png"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("runfiles directory not found", result.stderr)
+
+        # Case 2: `--enable_runfiles=no` layout (`<binary>.runfiles/MANIFEST`
+        # exists, but the symlink tree is unpopulated).
+        manifest_file.unlink()
+        stub_dir = isolated / "render.sh.runfiles"
+        stub_dir.mkdir()
+        (stub_dir / "MANIFEST").write_text(manifest_entry, encoding="utf-8")
+        stub_env = dict(env)
+        stub_env["RUNFILES_DIR"] = str(stub_dir)
+        stub_env["RUNFILES_MANIFEST_FILE"] = str(stub_dir / "MANIFEST")
+        result = subprocess.run(
+            [str(wrapper), "--gds=layout.gds", "--out=out.png"],
+            env=stub_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("runfiles directory not found", result.stderr)
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ PdkInfo = provider(
         "installed": "List of `struct(label = <str>, files = <depset of Files>)` for the PDK's installed tree and copies of its models, which `no_dependency_test` forbids from check programs.",
         "label": "The canonical Label of the `ledare_pdk` target, by which a parent and its children are held to one PDK per name.",
         "layer_properties": "Depset of Files for KLayout layer properties (`.lyp` and root marker).",
+        "layer_properties_file": "The PDK's KLayout layer properties (`.lyp`) File, or None.",
         "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
         "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models, or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
@@ -107,6 +108,7 @@ def _write_manifest(
         root,
         models,
         mismatch_models,
+        layer_properties,
         estimate_read_files,
         stress_coefficients):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
@@ -122,6 +124,7 @@ def _write_manifest(
         ("root", root),
         ("models_root", models),
         ("mismatch_models_root", mismatch_models),
+        ("layer_properties", layer_properties),
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
@@ -144,6 +147,23 @@ def _write_manifest(
         descriptor_sets = ctx.attr._manifest_proto[ProtoInfo].transitive_descriptor_sets,
     )
     return out
+
+def _layer_properties_file(ctx):
+    lyp_files = [f for f in ctx.files.layer_properties if f.extension == "lyp"]
+    if len(lyp_files) > 1:
+        fail("%s: layer_properties must contain at most one .lyp file, got %s" % (
+            ctx.label,
+            ", ".join([f.short_path for f in lyp_files]),
+        ))
+    if not lyp_files:
+        non_marker = [f for f in ctx.files.layer_properties if f.basename != "PDK_ROOT"]
+        if non_marker:
+            fail("%s: layer_properties has no .lyp file (got %s)" % (
+                ctx.label,
+                ", ".join([f.short_path for f in non_marker]),
+            ))
+        return None
+    return lyp_files[0]
 
 def _check_unique_sorted(ctx, attr_name, values, allowed = None):
     seen = {}
@@ -253,6 +273,8 @@ def _ledare_pdk_impl(ctx):
             files = depset([ctx.file.mismatch_models]),
         ))
 
+    layer_properties_file = _layer_properties_file(ctx)
+
     manifest = _write_manifest(
         ctx,
         "_manifest",
@@ -266,6 +288,7 @@ def _ledare_pdk_impl(ctx):
         ctx.file.root,
         ctx.file.models,
         ctx.file.mismatch_models,
+        layer_properties_file,
         estimate_read_files,
         stress_coefficients,
     )
@@ -282,6 +305,7 @@ def _ledare_pdk_impl(ctx):
         ctx.file.root,
         ctx.file.models,
         ctx.file.mismatch_models,
+        layer_properties_file,
         estimate_read_files,
         stress_coefficients,
     )
@@ -309,6 +333,7 @@ def _ledare_pdk_impl(ctx):
             installed = installed,
             label = ctx.label,
             layer_properties = depset(ctx.files.layer_properties),
+            layer_properties_file = layer_properties_file,
             manifest = manifest,
             mismatch_models = ctx.file.mismatch_models,
             model_bins = ctx.file.model_bins,
@@ -430,57 +455,43 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
 def _shell_quoted(text):
     return "'" + text.replace("'", "'\\''") + "'"
 
-_RENDER_WRAPPER = """#!/bin/sh
-set -eu
-if [ -n "${{RUNFILES_DIR:-}}" ] && [ -d "${{RUNFILES_DIR}}" ]; then
-  runfiles_dir="${{RUNFILES_DIR}}"
-elif [ -n "${{TEST_SRCDIR:-}}" ] && [ -d "${{TEST_SRCDIR}}" ]; then
-  runfiles_dir="${{TEST_SRCDIR}}"
-elif [ -d "$0.runfiles" ]; then
-  runfiles_dir="$0.runfiles"
-else
-  runfiles_dir=""
+_RENDER_WRAPPER = """#!/usr/bin/env bash
+# --- begin runfiles.bash initialization v3 ---
+# Copy-pasted from the Bazel Bash runfiles library v3.
+set -uo pipefail; set +e; f=bazel_tools/tools/bash/runfiles/runfiles.bash
+# shellcheck disable=SC1090
+source "${{RUNFILES_DIR:-/dev/null}}/$f" 2>/dev/null || \\
+  source "$(grep -sm1 "^$f " "${{RUNFILES_MANIFEST_FILE:-/dev/null}}" | cut -f2- -d' ')" 2>/dev/null || \\
+  source "$0.runfiles/$f" 2>/dev/null || \\
+  source "$(grep -sm1 "^$f " "$0.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \\
+  source "$(grep -sm1 "^$f " "$0.exe.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \\
+  {{ echo>&2 "$0: runfiles directory not found (cannot find $f)"; exit 1; }}; f=; set -e
+# --- end runfiles.bash initialization v3 ---
+runfiles_export_envvars || true
+if [[ ! -d "${{RUNFILES_DIR:-}}" || ! -e "${{RUNFILES_DIR}}/"{renderer} ]]; then
+  printf '%s: runfiles directory not found; manifest-only runfiles (such as --enable_runfiles=no) are not supported\\n' "$0" >&2
+  exit 1
 fi
-if [ -n "$runfiles_dir" ]; then
-  case "$runfiles_dir" in
+case "$RUNFILES_DIR" in
+  /*) ;;
+  *) export RUNFILES_DIR="$(pwd)/$RUNFILES_DIR" ;;
+esac
+if [[ -n "${{RUNFILES_MANIFEST_FILE:-}}" ]]; then
+  case "$RUNFILES_MANIFEST_FILE" in
     /*) ;;
-    *) runfiles_dir="$(pwd)/$runfiles_dir" ;;
+    *) export RUNFILES_MANIFEST_FILE="$(pwd)/$RUNFILES_MANIFEST_FILE" ;;
   esac
-  export RUNFILES_DIR="$runfiles_dir"
 fi
-if [ -n "${{RUNFILES_MANIFEST_FILE:-}}" ] && [ -f "${{RUNFILES_MANIFEST_FILE}}" ]; then
-  runfiles_manifest="${{RUNFILES_MANIFEST_FILE}}"
-elif [ -f "$0.runfiles_manifest" ]; then
-  runfiles_manifest="$0.runfiles_manifest"
-elif [ -n "$runfiles_dir" ] && [ -f "$runfiles_dir/MANIFEST" ]; then
-  runfiles_manifest="$runfiles_dir/MANIFEST"
-else
-  runfiles_manifest=""
+renderer="$(rlocation {renderer} "" || true)"
+manifest="$(rlocation {manifest} "" || true)"
+if [[ -z "$renderer" || ! -e "$renderer" ]]; then
+  printf '%s: renderer not found in runfiles: %s\\n' "$0" {renderer} >&2
+  exit 1
 fi
-if [ -n "$runfiles_manifest" ]; then
-  case "$runfiles_manifest" in
-    /*) ;;
-    *) runfiles_manifest="$(pwd)/$runfiles_manifest" ;;
-  esac
-  export RUNFILES_MANIFEST_FILE="$runfiles_manifest"
+if [[ -z "$manifest" || ! -e "$manifest" ]]; then
+  printf '%s: PDK manifest not found in runfiles: %s\\n' "$0" {manifest} >&2
+  exit 1
 fi
-locate() {{
-  if [ -n "$runfiles_dir" ] && [ -e "$runfiles_dir/$1" ]; then
-    printf '%s\\n' "$runfiles_dir/$1"
-    return 0
-  fi
-  if [ -n "$runfiles_manifest" ]; then
-    found="$(LC_ALL=C awk -v k="$1" '$1 == k {{ print substr($0, length($1) + 2); exit }}' "$runfiles_manifest")"
-    if [ -n "$found" ]; then
-      printf '%s\\n' "$found"
-      return 0
-    fi
-  fi
-  printf '%s: runfile not found: %s\\n' "$0" "$1" >&2
-  return 1
-}}
-renderer="$(locate {renderer})"
-manifest="$(locate {manifest})"
 exec "$renderer" "--pdk-manifest=$manifest" "$@"
 """
 
@@ -489,19 +500,8 @@ def _ledare_pdk_render_impl(ctx):
     renderer = ctx.attr._render[DefaultInfo]
     executable = renderer.files_to_run.executable
     files = [executable, pdk_info.runfiles_manifest, pdk_info.descriptor]
-    for f in [
-        pdk_info.signoff,
-        pdk_info.cell_devices,
-        pdk_info.model_bins,
-        pdk_info.root,
-        pdk_info.models,
-        pdk_info.mismatch_models,
-    ]:
-        if f != None:
-            files.append(f)
-    for entries in (pdk_info.estimate_read_files, pdk_info.stress_coefficients):
-        for _, f in sorted(entries.items()):
-            files.append(f)
+    if pdk_info.layer_properties_file != None:
+        files.append(pdk_info.layer_properties_file)
 
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.write(
@@ -514,8 +514,7 @@ def _ledare_pdk_render_impl(ctx):
     )
     runfiles = ctx.runfiles(
         files = files,
-        transitive_files = pdk_info.layer_properties,
-    ).merge(renderer.default_runfiles)
+    ).merge(renderer.default_runfiles).merge(ctx.attr._runfiles[DefaultInfo].default_runfiles)
     return [
         DefaultInfo(
             executable = script,
@@ -531,9 +530,18 @@ ledare_pdk_render = rule(
     executable = True,
     doc = """Declares a standalone layout renderer bound to one `ledare_pdk` target.
 
-Runs `//ledare/view/layout:render` with `--pdk-manifest` set to the PDK's
-`RLOCATION_PATH` manifest, carrying that manifest, every file the manifest
-names, and the PDK's KLayout layer properties in its runfiles.
+Runs `//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
+`RLOCATION_PATH` manifest (a caller cannot override `--pdk-manifest`, though
+`--layer-properties` may still override the `.lyp` per invocation). The
+wrapper's runfiles carry only the renderer's own runfiles, the Bash runfiles
+library, the PDK's runfiles manifest, its descriptor, and its KLayout layer
+properties file — never simulator models, model bins, sign-off catalogues, or
+estimates.
+
+Requires a runfiles directory (as `bazel run` and `bazel test` provide); a
+manifest-only launch (such as `--enable_runfiles=no`) is not supported for any
+of Ledare's Python programs because `rules_python`'s launcher requires a
+runfiles directory.
 """,
     attrs = {
         "pdk": attr.label(
@@ -545,6 +553,9 @@ names, and the PDK's KLayout layer properties in its runfiles.
             default = Label("//ledare/view/layout:render"),
             executable = True,
             cfg = "target",
+        ),
+        "_runfiles": attr.label(
+            default = Label("@rules_shell//shell/runfiles"),
         ),
     },
 )

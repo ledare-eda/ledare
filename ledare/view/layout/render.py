@@ -159,6 +159,24 @@ def render(
     view.save_image_with_options(str(out), width, height, 0, 0, 0, box, False)
 
 
+class _OnceAction(argparse.Action):
+    """Rejects a flag supplied more than once (e.g. overriding a bound PDK)."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[object] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(
+                f"{option_string} may not be specified more than once "
+                "(a PDK-bound renderer's PDK cannot be overridden)"
+            )
+        setattr(namespace, self.dest, values)
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
@@ -168,6 +186,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--pdk-manifest",
         required=True,
+        action=_OnceAction,
         help="compiled ledare.PdkManifest .binpb for the PDK",
     )
     parser.add_argument("--out", required=True, help="the PNG to write")
@@ -198,10 +217,7 @@ def main(argv: Sequence[str]) -> int:
     if args.layer_properties:
         properties = _user_path(args.layer_properties)
     else:
-        layer_properties = pdk.descriptor.klayout_layer_properties
-        if not layer_properties:
-            raise ValueError(f"{pdk.name}'s descriptor has no klayout_layer_properties")
-        properties = pdk_lib.root(pdk) / layer_properties
+        properties = pdk_lib.layer_properties_path(pdk)
     render(
         _user_path(args.gds),
         properties,

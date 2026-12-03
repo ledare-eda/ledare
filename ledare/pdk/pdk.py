@@ -348,6 +348,17 @@ def cell_devices_path(pdk: Pdk) -> Path:
     return _resolve_manifest_path(manifest, manifest.cell_devices, "cell_devices")
 
 
+def layer_properties_path(pdk: Pdk) -> Path:
+    """The KLayout layer properties (`.lyp`) file for `pdk`.
+
+    For framework code only: block code must not read files.
+    """
+    manifest = manifest_of(pdk)
+    return _resolve_manifest_path(
+        manifest, manifest.layer_properties, "layer_properties"
+    )
+
+
 def _in_descriptor() -> tuple[str, ...]:
     message = pdk_pb2.DescriptorSignoff.DESCRIPTOR
     assert message is not None

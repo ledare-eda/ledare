@@ -7995,9 +7995,9 @@ def _tested_cells(children, pdk):
 def _layout_render_impl(ctx):
     pdk_info = ctx.attr.layout[LedareLayoutInfo].pdk_info
     out = ctx.outputs.out
-    direct_inputs = [ctx.file.gds, pdk_info.manifest, pdk_info.descriptor]
-    if pdk_info.root != None:
-        direct_inputs.append(pdk_info.root)
+    inputs = [ctx.file.gds, pdk_info.manifest, pdk_info.descriptor]
+    if pdk_info.layer_properties_file != None:
+        inputs.append(pdk_info.layer_properties_file)
     single_cpu_action(
         ctx,
         runner = ctx.attr._render[DefaultInfo].files_to_run,
@@ -8006,10 +8006,7 @@ def _layout_render_impl(ctx):
             "--pdk-manifest=" + pdk_info.manifest.path,
             "--out=" + out.path,
         ],
-        inputs = depset(
-            direct_inputs,
-            transitive = [pdk_info.layer_properties],
-        ),
+        inputs = inputs,
         outputs = [out],
         mnemonic = "LedareLayoutRender",
         progress_message = "Rendering layout %{label}",

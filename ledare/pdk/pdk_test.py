@@ -366,24 +366,28 @@ class ManifestTest(unittest.TestCase):
             descriptor = bin_dir / "ledare" / "pdk" / "custom.binpb"
             pdk_root = execroot / "external" / "custom_repo"
             root_marker = pdk_root / "PDK_ROOT"
+            lyp = execroot / "other_pkg" / "custom.lyp"
             manifest_dir.mkdir(parents=True)
             descriptor.parent.mkdir(parents=True)
             pdk_root.mkdir(parents=True)
+            lyp.parent.mkdir(parents=True)
             descriptor.write_bytes(pdk_pb2.Pdk(name="custom").SerializeToString())
             root_marker.write_bytes(b"")
+            lyp.write_text("<layer-properties/>", encoding="utf-8")
 
             manifest = manifest_pb2.PdkManifest(
                 name="custom",
                 path_kind=manifest_pb2.PdkManifest.EXEC_PATH,
                 descriptor="out/cfg/bin/ledare/pdk/custom.binpb",
                 root="external/custom_repo/PDK_ROOT",
+                layer_properties="other_pkg/custom.lyp",
             )
             real_manifest = manifest_dir / "custom_manifest.binpb"
             real_manifest.write_bytes(manifest.SerializeToString())
 
             # A sandbox containing only a symlink to the manifest (without the
-            # descriptor or root marker) must fail rather than follow the
-            # symlink back into the real execution root.
+            # descriptor, root marker, or layer properties) must fail rather
+            # than follow the symlink back into the real execution root.
             sandbox = root / "sandbox"
             sandbox_manifest = (
                 sandbox
@@ -403,8 +407,9 @@ class ManifestTest(unittest.TestCase):
             with self.assertRaisesRegex(FileNotFoundError, "does not exist"):
                 pdk.from_manifest(sandbox_manifest)
 
-            # Even when the descriptor is declared in the sandbox, a missing
-            # root marker must fail rather than resolve from the real execroot.
+            # Even when the descriptor is declared in the sandbox, missing
+            # root marker and layer properties must fail rather than resolve
+            # from the real execroot.
             sandbox_descriptor = (
                 sandbox / "out" / "cfg" / "bin" / "ledare" / "pdk" / "custom.binpb"
             )
@@ -414,12 +419,17 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(loaded.name, "custom")
             with self.assertRaisesRegex(FileNotFoundError, "does not exist"):
                 pdk.root(loaded)
+            with self.assertRaisesRegex(FileNotFoundError, "does not exist"):
+                pdk.layer_properties_path(loaded)
 
             # Relative exec paths succeed when present in the working directory.
             os.chdir(execroot)
             loaded = pdk.from_manifest(real_manifest)
             self.assertEqual(loaded.name, "custom")
             self.assertEqual(pdk.root(loaded), Path("external/custom_repo"))
+            self.assertEqual(
+                pdk.layer_properties_path(loaded), Path("other_pkg/custom.lyp")
+            )
 
 
 if __name__ == "__main__":
