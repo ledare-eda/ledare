@@ -841,7 +841,10 @@ What it measured (*landed*):
 
 - **What each allocates of waveforms, of periods that are `Stored`,** counted by
   an allocator in a test of each: the peak of what it has allocated on the heap,
-  beyond what it held before it began:
+  beyond what it held before it began. The last column is the size of the
+  waveforms themselves for the readings action and the hot carrier frontier, and
+  the measured peak, of the same test with its periods held whole, for the
+  electromigration check:
 
   | Measured | One period or condition | Many | Held whole |
   | -- | -- | -- | -- |
@@ -860,10 +863,11 @@ What it measured (*landed*):
   ([What the steps' briefs carry](#what-the-steps-briefs-carry)).
 
 - **What holding a plot to its readings costs a report,** with the plot in the
-  page cache: the scan of the time column, once for a plot and a start, 1.8 ms
-  of 2,000,000 points and 0.06 ms of this repository's largest plot, of 25,076;
-  the footer's SHA-256, 0.28 ms of 4,096 columns and microseconds of a few; a
-  first point, 0.6 µs a series, and 13 µs of a plot 4,096 columns wide.
+  page cache: the scan of the time column, once for a plot, a time column and a
+  start, 1.8 ms of 2,000,000 points and 0.06 ms of this repository's largest
+  plot, of 25,076; the footer's SHA-256, 0.28 ms of 4,096 columns and
+  microseconds of a few; a first point, 0.6 µs a series, and 13 µs of a plot
+  4,096 columns wide.
 
 ## The prototype
 
@@ -1244,9 +1248,12 @@ what a pool or a file gives:
   calls every buffer of the integration the period's length, where the steps'
   have an entry for each interval. The boundary test's header doesn't say that a
   NaN agrees with any NaN, and no test holds that a report accepts either of the
-  two time columns that `readings.proto` names, where the plots' shapes and the
-  first points of the series that it reads agree: their times alone don't make
-  the first points agree, as the two interpolate between different rows.
+  two time columns that `readings.proto` names, where the plot is of the shape
+  that the readings hold, its time column qualifies at their start with its rows
+  after the start beginning at their row, and each series that the report reads
+  has their first point. The two take a first point of different rows, the
+  sample at row 0 of one and at row 1 of the other, so their times alone don't
+  make the first points agree.
 
 ## Acceptance
 
