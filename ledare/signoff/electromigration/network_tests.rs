@@ -3305,3 +3305,214 @@ fn builder_budgets_poly_end_remapping_and_diagonal_sorting() {
     assert_eq!(net_exact.sections.len(), net.sections.len());
     assert_eq!(exact_budget.steps_left, 0);
 }
+
+/// Round-11 Finding 1 regression: when a concave corner's rounded coordinate
+/// collapses onto an outer mesh boundary (`ip == 0`, `xs[iq] == xs[columns]`,
+/// `j_lo == 0`, `ys[j_hi] == ys[rows]`) or loses an occupied neighbor block in
+/// `f64`, exact discovery must raise `Raised::Overflow` rather than panicking
+/// on `diag.ip - 1` during poly boundary averaging.
+#[test]
+fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
+    let b: i64 = 1_i64 << 54;
+    let cases: [(&str, Vec<Rect>); 5] = [
+        // Exact repro: left endpoint rounds onto mesh index 0 (`ip == 0`).
+        (
+            "west boundary collapse",
+            vec![rect(b - 1, 0, b + 8, 8), rect(b, 4, b + 12, 12)],
+        ),
+        // Mirrored east boundary collapse (`xs[iq] == xs[columns]`).
+        (
+            "east boundary collapse",
+            vec![rect(b - 12, 0, b, 8), rect(b - 8, 4, b + 1, 12)],
+        ),
+        // South boundary collapse (`j_lo == 0`).
+        (
+            "south boundary collapse",
+            vec![rect(0, b - 1, 8, b + 8), rect(4, b, 12, b + 12)],
+        ),
+        // North boundary collapse (`ys[j_hi] == ys[rows]`).
+        (
+            "north boundary collapse",
+            vec![rect(0, b - 12, 8, b), rect(4, b - 8, 12, b + 1)],
+        ),
+        // Non-boundary west foot with sub-ULP collapsed arm `[b - 1, b]`:
+        // `ip == 1 > 0` but occupied west neighbor `(ip - 1, jp - 1)` is lost.
+        (
+            "lost west neighbor",
+            vec![
+                rect(b - 10, 0, b - 1, 2),
+                rect(b - 1, 0, b + 8, 8),
+                rect(b, 4, b + 12, 12),
+            ],
+        ),
+    ];
+    for (name, rects) in cases {
+        for mode in [
+            LayerSections::KeepAllDiagonals,
+            LayerSections::CurrentDensity(1.0),
+        ] {
+            let mut budget = DiagonalBudget::default();
+            let err = mesh::meshed_raw(
+                &rects,
+                2.0,
+                f64::INFINITY,
+                &[],
+                &mut mesh::LazyRectTree::empty(),
+                MOST_CELLS,
+                mode,
+                &mut budget,
+            );
+            assert!(
+                matches!(err, Err(Raised::Overflow(_))),
+                "{name} ({mode:?}): expected Overflow, got {:?}",
+                err.err()
+            );
+        }
+    }
+}
+
+/// Round-11 Finding 2 regression: when a wire layer has no configured
+/// `min_width_nm` at or past `2^53` nm, fallback mesh sizing must derive from
+/// the canonical union's feature width so adding a buried rectangle or
+/// splitting a rectangle never shrinks `least` to a sub-ULP step and causes
+/// `Overflow` at finite aspect.
+#[test]
+fn fallback_min_width_past_2_to_53_is_invariant_to_buried_and_split_rects() {
+    let b: i64 = 1_i64 << 53;
+    let mut no_min_rules = rules();
+    no_min_rules.min_width_nm.clear();
+
+    let run_net = |rects: &[Rect]| -> Network {
+        let c = cell(
+            rects.iter().map(|&r| shape("m1", r, "a")).collect(),
+            Vec::new(),
+        );
+        let mut nets =
+            networks(&c, &no_min_rules, 1.0, 3.0, None).expect("networks should succeed");
+        assert_eq!(nets.len(), 1);
+        nets.pop().expect("one network")
+    };
+
+    let base = [rect(b, 0, b + 8, 8), rect(b + 4, 4, b + 12, 12)];
+    let buried_odd = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 12, 12),
+        rect(b + 1, 1, b + 3, 2),
+    ];
+    let buried_even = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 12, 12),
+        rect(b + 2, 1, b + 4, 2),
+    ];
+    let split = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 4, b + 5, 12),
+        rect(b + 5, 4, b + 12, 12),
+    ];
+
+    let net_base = run_net(&base);
+    for (label, variant) in [
+        ("buried_odd", buried_odd.as_slice()),
+        ("buried_even", buried_even.as_slice()),
+        ("split", split.as_slice()),
+    ] {
+        let net = run_net(variant);
+        assert_eq!(net.a, net_base.a, "{label}: edges a differ");
+        assert_eq!(net.b, net_base.b, "{label}: edges b differ");
+        assert_eq!(net.sections, net_base.sections, "{label}: sections differ");
+    }
+
+    // Thin 1 nm vertical overlap between two 8x8 nm arms must still keep the
+    // 8 nm canonical feature width (not shrink to the 1 nm overlap strip).
+    let thin_base = [rect(b, 0, b + 8, 8), rect(b + 4, 7, b + 12, 15)];
+    let thin_buried = [
+        rect(b, 0, b + 8, 8),
+        rect(b + 4, 7, b + 12, 15),
+        rect(b + 1, 1, b + 3, 2),
+    ];
+    let net_thin_base = run_net(&thin_base);
+    let net_thin_buried = run_net(&thin_buried);
+    assert_eq!(net_thin_buried.a, net_thin_base.a);
+    assert_eq!(net_thin_buried.b, net_thin_base.b);
+    assert_eq!(net_thin_buried.sections, net_thin_base.sections);
+}
+
+/// Round-11 Finding 3 regression: 400 nested rectangles past `2^53` nm whose
+/// union is a single rectangle must canonicalize in `O(N log N)` via the
+/// coverage sweep without repeatedly filling covered grid cells or exhausting
+/// the diagonal budget, whether sections are disabled or enabled.
+#[test]
+fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
+    let b: i64 = 1_i64 << 53;
+    let nested: Vec<Rect> = (0..400i64)
+        .map(|k| rect(b + k, k, b + 800 - k, 800 - k))
+        .collect();
+
+    for mode in [
+        LayerSections::None,
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
+    ] {
+        let mut budget = DiagonalBudget::default();
+        let raw = mesh::meshed_raw(
+            &nested,
+            1000.0,
+            3.0,
+            &[],
+            &mut mesh::LazyRectTree::empty(),
+            MOST_CELLS,
+            mode,
+            &mut budget,
+        )
+        .unwrap_or_else(|e| panic!("400 nested rects failed in {mode:?}: {e:?}"));
+        assert_eq!(raw.mesh.cells.len(), 1, "mode {mode:?}");
+        assert!(raw.diagonals.is_empty(), "mode {mode:?}");
+        assert!(
+            budget.steps_left > MOST_DIAGONAL_STEPS * 99 / 100,
+            "400 nested rects spent too many steps in {mode:?}: {} left",
+            budget.steps_left
+        );
+    }
+
+    // Both `networks_without_sections` and `networks` succeed cleanly with
+    // `min_width_nm` unset as well.
+    let nested_cell = cell(
+        nested.iter().map(|&r| shape("m1", r, "a")).collect(),
+        Vec::new(),
+    );
+    let mut no_min_rules = rules();
+    no_min_rules.min_width_nm.clear();
+    let without = networks_without_sections(&nested_cell, &no_min_rules, 1.0, 3.0, None)
+        .expect("networks_without_sections on 400 nested rects");
+    let with = networks(&nested_cell, &no_min_rules, 1.0, 3.0, None)
+        .expect("networks on 400 nested rects");
+    assert_eq!(without.len(), 1);
+    assert_eq!(with.len(), 1);
+    assert_eq!(without[0].a, with[0].a);
+    assert_eq!(without[0].b, with[0].b);
+
+    // 400 nested rectangles inside the lower arm of a corner overlap still
+    // canonicalize cleanly and measure the exact diagonal `(b+400, 800)->(b+800, 400)`.
+    let mut nested_corner = nested;
+    nested_corner.push(rect(b + 400, 400, b + 1200, 1200));
+    let mut corner_budget = DiagonalBudget::default();
+    let raw_corner = mesh::meshed_raw(
+        &nested_corner,
+        1000.0,
+        3.0,
+        &[],
+        &mut mesh::LazyRectTree::empty(),
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut corner_budget,
+    )
+    .expect("nested corner");
+    assert_eq!(raw_corner.diagonals.len(), 1);
+    let d = &raw_corner.diagonals[0];
+    assert_eq!((d.x0, d.y0, d.x1, d.y1), (b + 400, 800, b + 800, 400));
+    assert!(
+        corner_budget.steps_left > MOST_DIAGONAL_STEPS * 99 / 100,
+        "nested corner spent too many steps: {} left",
+        corner_budget.steps_left
+    );
+}

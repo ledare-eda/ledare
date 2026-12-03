@@ -678,35 +678,31 @@ pub(crate) fn meshed_raw(
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, Raised> {
     let with_sections = sections.has_sections();
-    // When multiple shapes include coordinates past 2^53 nm that round in f64,
-    // canonicalize their exact integer union into maximal horizontal strips
-    // before building the mesh grid so redundant interior seams (split
-    // rectangles) and buried shapes cannot create spurious zero-width f64
-    // blocks or alter the grid. Single-rectangle pieces stay untouched to
-    // preserve exact mesh.py error behavior on degenerate 1-rect inputs.
-    let has_inexact_rect = rects.len() >= 2
-        && size != 0.0
-        && !size.is_nan()
-        && rects.iter().any(|r| {
-            !is_exact_f64(r.x0) || !is_exact_f64(r.x1) || !is_exact_f64(r.y0) || !is_exact_f64(r.y1)
-        });
-    let (exact_union, canonical_rects) = if has_inexact_rect {
-        let mut local_budget = DiagonalBudget::default();
-        let active_budget: &mut DiagonalBudget = if with_sections {
-            &mut *budget
+    // When multiple shapes include coordinates at or past 2^53 nm where f64
+    // loses nanometre precision, canonicalize their exact integer union via a
+    // budgeted O((N + S) log N) sweep into pairwise-disjoint maximal horizontal
+    // strips before building the mesh grid. This removes redundant interior
+    // seams, split rectangles, and nested/buried shapes without scanning
+    // already-covered grid cells, while keeping single-rectangle mesh.py error
+    // semantics untouched.
+    let canonical_rects =
+        if rects.len() >= 2 && size != 0.0 && !size.is_nan() && rects.iter().any(near_f64_limit) {
+            let mut local_budget = DiagonalBudget::default();
+            let active_budget: &mut DiagonalBudget = if with_sections {
+                &mut *budget
+            } else {
+                &mut local_budget
+            };
+            let strips = canonical_union_strips(rects, active_budget)?;
+            if strips.is_empty() {
+                None
+            } else {
+                Some(strips)
+            }
         } else {
-            &mut local_budget
+            None
         };
-        let exact = build_exact_union(rects, active_budget)?;
-        let strips = exact.maximal_strips(active_budget)?;
-        if strips.is_empty() {
-            (Some(exact), None)
-        } else {
-            (Some(exact), Some(strips))
-        }
-    } else {
-        (None, None)
-    };
+    let already_canonical = canonical_rects.is_some();
     let mesh_rects: &[Rect] = canonical_rects.as_deref().unwrap_or(rects);
     let spans = |along_x: bool, of: &[Rect]| -> Vec<(i64, i64)> {
         of.iter()
@@ -779,7 +775,7 @@ pub(crate) fn meshed_raw(
     let (diagonals, split_grid) = if with_sections {
         find_diagonals(
             mesh_rects,
-            exact_union.as_ref(),
+            already_canonical,
             &x_edges,
             &y_edges,
             &xs,
@@ -2292,18 +2288,26 @@ impl RawMesh {
             };
             budget.take_steps((j_hi - j_lo).saturating_add(diag.iq - diag.ip))?;
             for j in j_lo..j_hi {
-                if let Some(fs) = self.right_faces.get(&(diag.ip - 1, j)) {
+                if let Some(prev_i) = diag.ip.checked_sub(1)
+                    && let Some(fs) = self.right_faces.get(&(prev_i, j))
+                {
                     add_edge(fs, true, false, budget)?;
                 }
-                if let Some(fs) = self.right_faces.get(&(diag.iq - 1, j)) {
+                if let Some(last_i) = diag.iq.checked_sub(1)
+                    && let Some(fs) = self.right_faces.get(&(last_i, j))
+                {
                     add_edge(fs, true, true, budget)?;
                 }
             }
             for i in diag.ip..diag.iq {
-                if let Some(fs) = self.above_faces.get(&(i, j_lo - 1)) {
+                if let Some(prev_j) = j_lo.checked_sub(1)
+                    && let Some(fs) = self.above_faces.get(&(i, prev_j))
+                {
                     add_edge(fs, false, diag.rising, budget)?;
                 }
-                if let Some(fs) = self.above_faces.get(&(i, j_hi - 1)) {
+                if let Some(last_j) = j_hi.checked_sub(1)
+                    && let Some(fs) = self.above_faces.get(&(i, last_j))
+                {
                     add_edge(fs, false, !diag.rising, budget)?;
                 }
             }
@@ -3130,6 +3134,17 @@ pub(crate) struct DiagonalCut {
 /// with `|v| <= 2^53`).
 fn is_exact_f64(v: i64) -> bool {
     (v as f64) as i128 == i128::from(v)
+}
+
+/// Whether `r` reaches coordinates at or past `2^53` nm where `f64` ULP exceeds
+/// 1 nm and interior seams, buried shapes, or fallback step sizes can collapse
+/// distinct nanometre grid lines onto one float.
+pub(crate) fn near_f64_limit(r: &Rect) -> bool {
+    const LIMIT: u64 = 1u64 << 53;
+    r.x0.unsigned_abs() >= LIMIT
+        || r.x1.unsigned_abs() >= LIMIT
+        || r.y0.unsigned_abs() >= LIMIT
+        || r.y1.unsigned_abs() >= LIMIT
 }
 
 /// Each original edge mapped to its first index in `lines`, deduplicated so
@@ -4904,7 +4919,7 @@ fn walk_right(
 #[allow(clippy::too_many_arguments)]
 fn find_diagonals(
     rects: &[Rect],
-    exact_union: Option<&ExactUnion>,
+    already_canonical: bool,
     x_edges: &[i64],
     y_edges: &[i64],
     xs: &[f64],
@@ -4926,7 +4941,7 @@ fn find_diagonals(
     if !all_exact_x || !all_exact_y {
         return find_diagonals_exact_i64(
             rects,
-            exact_union,
+            already_canonical,
             xs,
             ys,
             inside,
@@ -5084,15 +5099,233 @@ fn find_diagonals(
     Ok((found, split_grid))
 }
 
+#[derive(Clone, Copy, Default)]
+struct CoverNode {
+    cover: u32,
+    full: bool,
+    any: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cover_update(
+    tree: &mut [CoverNode],
+    node: usize,
+    l: usize,
+    r: usize,
+    ql: usize,
+    qr: usize,
+    delta: i32,
+    budget: &mut DiagonalBudget,
+) -> Result<(), Raised> {
+    budget.take_step()?;
+    if ql <= l && r <= qr {
+        if delta > 0 {
+            tree[node].cover += 1;
+        } else {
+            tree[node].cover -= 1;
+        }
+    } else {
+        let mid = l + (r - l) / 2;
+        if ql < mid {
+            cover_update(tree, node * 2, l, mid, ql, qr, delta, budget)?;
+        }
+        if qr > mid {
+            cover_update(tree, node * 2 + 1, mid, r, ql, qr, delta, budget)?;
+        }
+    }
+    if tree[node].cover > 0 {
+        tree[node].full = true;
+        tree[node].any = true;
+    } else if r - l == 1 {
+        tree[node].full = false;
+        tree[node].any = false;
+    } else {
+        let left = tree[node * 2];
+        let right = tree[node * 2 + 1];
+        tree[node].full = left.full && right.full;
+        tree[node].any = left.any || right.any;
+    }
+    Ok(())
+}
+
+fn cover_extract_runs(
+    tree: &[CoverNode],
+    node: usize,
+    l: usize,
+    r: usize,
+    runs: &mut Vec<(usize, usize)>,
+    budget: &mut DiagonalBudget,
+) -> Result<(), Raised> {
+    budget.take_step()?;
+    let cur = tree[node];
+    if !cur.any {
+        return Ok(());
+    }
+    if cur.full {
+        if let Some(last) = runs.last_mut()
+            && last.1 == l
+        {
+            last.1 = r;
+        } else {
+            runs.push((l, r));
+        }
+        return Ok(());
+    }
+    let mid = l + (r - l) / 2;
+    cover_extract_runs(tree, node * 2, l, mid, runs, budget)?;
+    cover_extract_runs(tree, node * 2 + 1, mid, r, runs, budget)
+}
+
+/// Computes the exact canonical horizontal trapezoidal decomposition of the
+/// union of `rects` via a budgeted `O((N + S) log N)` y-sweep with a coverage
+/// segment tree, producing pairwise interior-disjoint rectangles without ever
+/// filling already-covered cells.
+pub(crate) fn canonical_union_strips(
+    rects: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<Vec<Rect>, Raised> {
+    budget.take_steps(rects.len().saturating_mul(2))?;
+    let mut ex: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
+    let mut non_empty = 0usize;
+    for r in rects {
+        if r.x0 < r.x1 && r.y0 < r.y1 {
+            ex.push(r.x0);
+            ex.push(r.x1);
+            non_empty += 1;
+        }
+    }
+    if non_empty == 0 {
+        return Ok(Vec::new());
+    }
+    sort_budgeted_by(&mut ex, Ord::cmp, || budget.take_step())?;
+    ex.dedup();
+    if ex.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let nx = ex.len() - 1;
+    let search_cost = 2 * binary_search_steps(ex.len());
+    let mut events: Vec<(i64, i32, usize, usize)> = Vec::with_capacity(non_empty.saturating_mul(2));
+    for r in rects {
+        if r.x0 >= r.x1 || r.y0 >= r.y1 {
+            continue;
+        }
+        budget.take_steps(search_cost)?;
+        let i0 = ex.binary_search(&r.x0).expect("x0 in ex");
+        let i1 = ex.binary_search(&r.x1).expect("x1 in ex");
+        events.push((r.y0, 1, i0, i1));
+        events.push((r.y1, -1, i0, i1));
+    }
+    sort_budgeted_by(&mut events, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
+
+    let tree_size = nx.saturating_mul(4).max(4);
+    budget.take_steps(tree_size)?;
+    let mut tree = vec![CoverNode::default(); tree_size];
+    let mut active: Vec<(usize, usize, i64)> = Vec::new();
+    let mut next_active: Vec<(usize, usize, i64)> = Vec::new();
+    let mut cur_runs: Vec<(usize, usize)> = Vec::new();
+    let mut strips: Vec<Rect> = Vec::new();
+
+    let mut idx = 0usize;
+    while idx < events.len() {
+        let y_cur = events[idx].0;
+        while idx < events.len() && events[idx].0 == y_cur {
+            let (_, delta, i0, i1) = events[idx];
+            cover_update(&mut tree, 1, 0, nx, i0, i1, delta, budget)?;
+            idx += 1;
+        }
+        cur_runs.clear();
+        if idx < events.len() && tree[1].any {
+            cover_extract_runs(&tree, 1, 0, nx, &mut cur_runs, budget)?;
+        }
+        budget.take_steps(active.len().saturating_add(cur_runs.len()))?;
+        next_active.clear();
+        let (mut p, mut c) = (0usize, 0usize);
+        while p < active.len() && c < cur_runs.len() {
+            let (pa0, pa1, py0) = active[p];
+            let (ca0, ca1) = cur_runs[c];
+            match (pa0, pa1).cmp(&(ca0, ca1)) {
+                Ordering::Equal => {
+                    next_active.push((pa0, pa1, py0));
+                    p += 1;
+                    c += 1;
+                }
+                Ordering::Less => {
+                    strips.push(Rect {
+                        x0: ex[pa0],
+                        y0: py0,
+                        x1: ex[pa1],
+                        y1: y_cur,
+                    });
+                    p += 1;
+                }
+                Ordering::Greater => {
+                    next_active.push((ca0, ca1, y_cur));
+                    c += 1;
+                }
+            }
+        }
+        for &(pa0, pa1, py0) in &active[p..] {
+            strips.push(Rect {
+                x0: ex[pa0],
+                y0: py0,
+                x1: ex[pa1],
+                y1: y_cur,
+            });
+        }
+        for &(ca0, ca1) in &cur_runs[c..] {
+            next_active.push((ca0, ca1, y_cur));
+        }
+        std::mem::swap(&mut active, &mut next_active);
+    }
+    Ok(strips)
+}
+
+/// Canonical minimum orthogonal feature width of the exact integer union of
+/// `rects`: the minimum over every maximal horizontal run's width and every
+/// maximal vertical run's height. Invariant to splitting rectangles, adding
+/// buried shapes, or small corner overlaps, used as the fallback mesh size when
+/// a layer has no configured `min_width_nm` at or past `2^53` nm.
+pub(crate) fn canonical_min_feature_nm(
+    rects: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<Option<i128>, Raised> {
+    let h_strips = canonical_union_strips(rects, budget)?;
+    if h_strips.is_empty() {
+        return Ok(None);
+    }
+    budget.take_steps(h_strips.len().saturating_mul(2))?;
+    let min_h = h_strips
+        .iter()
+        .map(|r| i128::from(r.x1) - i128::from(r.x0))
+        .min()
+        .expect("non-empty h_strips");
+    let transposed: Vec<Rect> = h_strips
+        .iter()
+        .map(|r| Rect {
+            x0: r.y0,
+            y0: r.x0,
+            x1: r.y1,
+            y1: r.x1,
+        })
+        .collect();
+    let v_strips = canonical_union_strips(&transposed, budget)?;
+    budget.take_steps(v_strips.len())?;
+    let min_v = v_strips
+        .iter()
+        .map(|r| i128::from(r.x1) - i128::from(r.x0))
+        .min()
+        .unwrap_or(min_h);
+    Ok(Some(min_h.min(min_v)))
+}
+
 enum ExactGrid {
     Dense { ny: usize, inside: Vec<bool> },
     Sparse(std::collections::HashSet<(usize, usize)>),
 }
 
-/// Exact `i64` coordinate-compressed union of rectangles and its canonical
-/// horizontal trapezoidal decomposition. Used past `2^53` nm both to strip
-/// redundant interior seams / buried shapes before float meshing and to run
-/// exact concave-corner visibility discovery.
+/// Exact `i64` coordinate-compressed union of pairwise-disjoint canonical
+/// strips and its horizontal trapezoidal decomposition, used for exact
+/// concave-corner visibility discovery when any edge rounds in `f64`.
 struct ExactUnion {
     ex: Vec<i64>,
     ey: Vec<i64>,
@@ -5110,30 +5343,16 @@ impl ExactUnion {
             ExactGrid::Sparse(set) => set.contains(&(a, b)),
         }
     }
-
-    fn maximal_strips(&self, budget: &mut DiagonalBudget) -> Result<Vec<Rect>, Raised> {
-        let Some(traps) = &self.traps else {
-            return Ok(Vec::new());
-        };
-        budget.take_steps(traps.traps.len())?;
-        Ok(traps
-            .traps
-            .iter()
-            .map(|t| Rect {
-                x0: self.ex[t.a0],
-                y0: self.ey[t.b0],
-                x1: self.ex[t.a1],
-                y1: self.ey[t.b1],
-            })
-            .collect())
-    }
 }
 
-fn build_exact_union(rects: &[Rect], budget: &mut DiagonalBudget) -> Result<ExactUnion, Raised> {
-    budget.take_steps(rects.len().saturating_mul(2))?;
-    let mut ex: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
-    let mut ey: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
-    for r in rects {
+fn build_exact_union(
+    disjoint_rects: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<ExactUnion, Raised> {
+    budget.take_steps(disjoint_rects.len().saturating_mul(2))?;
+    let mut ex: Vec<i64> = Vec::with_capacity(disjoint_rects.len().saturating_mul(2));
+    let mut ey: Vec<i64> = Vec::with_capacity(disjoint_rects.len().saturating_mul(2));
+    for r in disjoint_rects {
         if r.x0 < r.x1 && r.y0 < r.y1 {
             ex.push(r.x0);
             ex.push(r.x1);
@@ -5172,7 +5391,7 @@ fn build_exact_union(rects: &[Rect], budget: &mut DiagonalBudget) -> Result<Exac
     };
     let mut exact_blocks: Vec<(usize, usize, usize, usize)> = Vec::new();
     let rect_search = 2 * binary_search_steps(ex.len()) + 2 * binary_search_steps(ey.len());
-    for r in rects {
+    for r in disjoint_rects {
         if r.x0 >= r.x1 || r.y0 >= r.y1 {
             continue;
         }
@@ -5257,7 +5476,7 @@ fn build_exact_union(rects: &[Rect], budget: &mut DiagonalBudget) -> Result<Exac
 #[allow(clippy::too_many_arguments)]
 fn find_diagonals_exact_i64(
     rects: &[Rect],
-    precomputed: Option<&ExactUnion>,
+    already_canonical: bool,
     xs: &[f64],
     ys: &[f64],
     inside: &[bool],
@@ -5270,14 +5489,14 @@ fn find_diagonals_exact_i64(
     sections: LayerSections,
     budget: &mut DiagonalBudget,
 ) -> Result<(Vec<DiagonalCut>, Option<SplitGrid>), Raised> {
-    let owned;
-    let exact = match precomputed {
-        Some(u) => u,
-        None => {
-            owned = build_exact_union(rects, budget)?;
-            &owned
-        }
+    let owned_strips;
+    let disjoint_rects = if already_canonical || rects.len() < 2 {
+        rects
+    } else {
+        owned_strips = canonical_union_strips(rects, budget)?;
+        &owned_strips
     };
+    let exact = build_exact_union(disjoint_rects, budget)?;
     if exact.ex.len() < 3 || exact.ey.len() < 3 {
         return Ok((Vec::new(), None));
     }
@@ -5308,11 +5527,42 @@ fn find_diagonals_exact_i64(
         + 2 * binary_search_steps(ys.len())
         + 2 * binary_search_steps(gx.len())
         + 2 * binary_search_steps(gy.len());
+    // Reject any visible exact diagonal whose endpoints collapse onto each
+    // other, onto an outer piece boundary, or lose the occupied mesh blocks
+    // adjacent to either concave corner due to `f64` rounding.
     let endpoints_collapsed = |ip: usize, jp: usize, iq: usize, jq: usize, rising: bool| {
-        ip >= iq
+        let (j_lo, j_hi) = if rising { (jp, jq) } else { (jq, jp) };
+        if ip == 0
+            || iq >= columns
+            || j_lo == 0
+            || j_hi >= rows
+            || ip >= iq
             || xs[ip] >= xs[iq]
+            || xs[ip] <= xs[0]
+            || xs[iq] >= xs[columns]
             || (rising && (jp >= jq || ys[jp] >= ys[jq]))
             || (!rising && (jp <= jq || ys[jp] <= ys[jq]))
+            || ys[j_lo] <= ys[0]
+            || ys[j_hi] >= ys[rows]
+        {
+            return true;
+        }
+        let has_neighbors = if rising {
+            inside[(ip - 1) * rows + jp]
+                && inside[ip * rows + (jp - 1)]
+                && inside[ip * rows + jp]
+                && inside[(iq - 1) * rows + (jq - 1)]
+                && inside[(iq - 1) * rows + jq]
+                && inside[iq * rows + (jq - 1)]
+        } else {
+            inside[(ip - 1) * rows + (jp - 1)]
+                && inside[ip * rows + (jp - 1)]
+                && inside[ip * rows + jp]
+                && inside[(iq - 1) * rows + (jq - 1)]
+                && inside[(iq - 1) * rows + jq]
+                && inside[iq * rows + jq]
+        };
+        !has_neighbors
     };
 
     let split_grid = match sections {

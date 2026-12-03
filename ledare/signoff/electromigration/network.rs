@@ -733,14 +733,43 @@ impl<'a> Builder<'a> {
         for (layer, ks) in &sorted {
             let layer: &'a str = layer;
             let piece_rects: Vec<Rect> = ks.iter().map(|&k| shapes[k].rect).collect();
+            let layer_sections = builder.layer_sections(layer);
+            let groups = geometry::regions(&piece_rects);
             let least = match rules.min_width_nm.get(layer).copied().unwrap_or(0) {
-                0 => (piece_rects.iter())
-                    .map(|r| {
-                        let (w, h) = r.spans();
-                        w.min(h)
-                    })
-                    .min()
-                    .unwrap_or(0),
+                0 => {
+                    let mut best: Option<i128> = None;
+                    let mut local_budget = DiagonalBudget::default();
+                    for group in &groups {
+                        let piece_least = if group.len() >= 2
+                            && size != 0.0
+                            && !size.is_nan()
+                            && group.iter().any(|&k| mesh::near_f64_limit(&piece_rects[k]))
+                        {
+                            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+                            let active_budget: &mut DiagonalBudget =
+                                if layer_sections.has_sections() {
+                                    &mut *diagonal_budget
+                                } else {
+                                    &mut local_budget
+                                };
+                            mesh::canonical_min_feature_nm(&piece, active_budget)?
+                        } else {
+                            None
+                        };
+                        let found = piece_least.unwrap_or_else(|| {
+                            group
+                                .iter()
+                                .map(|&k| {
+                                    let (w, h) = piece_rects[k].spans();
+                                    w.min(h)
+                                })
+                                .min()
+                                .unwrap_or(0)
+                        });
+                        best = Some(best.map_or(found, |cur| cur.min(found)));
+                    }
+                    best.unwrap_or(0)
+                }
                 least => i128::from(least),
             };
             let joining_cuts = builder.joining(layer);
@@ -748,7 +777,6 @@ impl<'a> Builder<'a> {
             for (k, cut) in joining_cuts.iter().enumerate() {
                 joining.add(k, cut)?;
             }
-            let layer_sections = builder.layer_sections(layer);
             let layer_faces = faces_by_layer.get(layer).map(Vec::as_slice).unwrap_or(&[]);
             let layer_pins = pins_by_layer.get(layer).map(Vec::as_slice).unwrap_or(&[]);
             let mut layer_obstacles = if matches!(layer_sections, LayerSections::CurrentDensity(_))
@@ -774,7 +802,7 @@ impl<'a> Builder<'a> {
             };
             let mut layer_meshes = Vec::new();
             let places = builder.places.entry(layer).or_default();
-            for group in geometry::regions(&piece_rects) {
+            for group in groups {
                 let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
                 let mut under: Vec<usize> = (piece.iter())
                     .flat_map(|r| {
