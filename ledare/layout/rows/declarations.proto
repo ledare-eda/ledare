@@ -85,6 +85,26 @@ message DeclaredFrame {
   repeated StatedGap gaps = 3;
   // An item given among the frames that is no frame.
   bool other = 4;
+  // The pairs of its rows of a capacitor that a symmetry statement of the
+  // frame turns top to bottom onto each other (Stick's `mirror_y`, and its
+  // `half_turn` about the frame's axis), each two once, by their places in
+  // `rows`; a row that a statement turns onto itself, the middle band of an
+  // odd number, is its own image. The rows' placement holds each two to be
+  // mirror images as drawn, and the rows' pairs' check takes their
+  // capacitors as pictured, the one the other's image
+  // (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
+  repeated RowImage images = 5;
+}
+
+// Two rows of a frame that a symmetry statement makes each other's images
+// top to bottom (`DeclaredFrame.images`), by their places in the frame's
+// rows, `a` the upper; the same place twice for a row that is its own
+// image.
+message RowImage {
+  uint32 a = 1;
+  uint32 b = 2;
+  // Mirrored across x about the frame's axis as well: a `half_turn`'s.
+  bool across = 3;
 }
 
 message DeclaredRow {

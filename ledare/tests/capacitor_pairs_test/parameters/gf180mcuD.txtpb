@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/tests/capacitor_pairs_test/pairs.proto
+# proto-message: ledare.tests.capacitor_pairs_test.PairsParameters

@@ -1830,13 +1830,29 @@ row centres it, so the side of the cuts turns with it: `contacts = "left"`
 stands them below the top plates turned 90, at their right turned 180, and above
 them turned 270 (capacitor_rows_test.py). A half turn isn't the same geometry as
 the other side's drawing, its mirror image, as gf180mcuD's `MIM_L_MK` marker
-then stands at the top (passives_test.py's rotation test). A quarter turn stands
-the cuts above or below and the marker on a vertical edge, and swaps the width
-and the length that Magic reads, which the cell records and LVS and the
-extraction answer (layout_library.md, "A cell records each MIM capacitor and
-resistor that it turns a quarter, ..."). Stick's `capacitors` and a procedural
-layout's take `turned` as `rows/declarations.rs` defines it, which each front
-end checks with the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
+then stands at the top (passives_test.py's rotation test). Two rows of the same
+side are images top to bottom in their netted shapes, their conductors and cuts,
+every one of which the drawing has as its own image top to bottom, the marker,
+which has no net, aside: so two rows of a capacitor that a symmetry statement of
+their frame makes each other's images (rows.md, "A row's axis mirrors the
+schematic's pairs.") are held by the placement to be mirror images as drawn by
+their netted shapes, by layer and box, the one's turned top to bottom about the
+middle of their box, and across x about the axis under a `half_turn`, as the
+other's (native.rs's `check_images`, which refuses after the rows' sources and
+says on which layers they differ, as `check_mirrored` holds a row of resistors'
+halves): under `mirror_y` one side, or the other with a half turn, the exact
+image; under a `half_turn` the other side; and rows of capacitor units with
+their legs on opposite sides, their places, sizes and turns alike (the user's
+decision of 2026-12-02, proposals/capacitor_pairs.md, "The placement's mirror
+check", where the exact image, marker and all, was rejected: a pair would write
+the other side and a half turn for no difference in any conductor). The nets are
+the rows' pairs' check's. A quarter turn stands the cuts above or below and the
+marker on a vertical edge, and swaps the width and the length that Magic reads,
+which the cell records and LVS and the extraction answer (layout_library.md, "A
+cell records each MIM capacitor and resistor that it turns a quarter, ...").
+Stick's `capacitors` and a procedural layout's take `turned` as
+`rows/declarations.rs` defines it, which each front end checks with the rows'
+crate (`check_turned_capacitors`): `turned_rc_drawn`
 (ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
 by a script, each hold a row turned 90 through DRC, LVS and post-layout
 simulation on both PDKs. The middle of its top plates' span stands at x = 0, on
@@ -7445,16 +7461,31 @@ point whose image is written alike becomes a correspondence for the lowering,
 and a point that is its own image is held on the axis ("A point that is its own
 image is held on the axis"). A diagram's length isn't a cost to cut in itself:
 what matters is that an agent can write and edit it, which is the tools' work
-(`stick_edit`, and the search for a better track order). `resolve` refuses a
-free end without an image, as it has no place of its own, and lists the other
-points that no statement gives one in its `Variant`, which `stick_check` prints.
-It lists as well each free end that the statements pair only with free ends,
-which places neither, so that its length is the lowering's choice, not the
-diagram's (the current lowering draws it toward its image: a stub where the
-image lies behind it, and out toward it, as a crossing's ends that a `half_turn`
-pairs reach toward one another up to the opposing vias, where it lies ahead). A
-block's test in `framework_tests` pins each diagram's list, merged across its
-variants, in a file of its own,
+(`stick_edit`, and the search for a better track order). A top-to-bottom
+statement's pairs of rows of a capacitor reach the rows' placement too: each two
+that a `mirror_y`, or a `half_turn` about the frame's axis, makes each other's
+images by its band order (`Judged.lines`) are a row image of the frame's
+declarations (`DeclaredFrame.images`), which the placement holds to be mirror
+images as drawn and the rows' pairs' check takes as a pictured pair (rows.md, "A
+row's axis mirrors the schematic's pairs."), so one statement says what the
+routing and the rows hold; a `half_turn` with a written `about`, which turns
+about two contacts' midpoint that the text can't place on the axis about which a
+row of a capacitor is centred, writes none, nor does a `mirror_x`, and the
+expansion and the lowering read the statement as before. A statement speaks of
+its frame, so a pair in a frame among several is its frame's image and no more:
+nothing but the frames' rails' alignment puts its axis at another frame's
+height, the fill is mirrored top to bottom in a layout of one frame alone, and
+the wires between the frames are the symmetry test's to judge (the user's
+decision of 2026-12-02, proposals/capacitor_pairs.md, "Several frames").
+`resolve` refuses a free end without an image, as it has no place of its own,
+and lists the other points that no statement gives one in its `Variant`, which
+`stick_check` prints. It lists as well each free end that the statements pair
+only with free ends, which places neither, so that its length is the lowering's
+choice, not the diagram's (the current lowering draws it toward its image: a
+stub where the image lies behind it, and out toward it, as a crossing's ends
+that a `half_turn` pairs reach toward one another up to the opposing vias, where
+it lies ahead). A block's test in `framework_tests` pins each diagram's list,
+merged across its variants, in a file of its own,
 `framework_tests/private/stick/<block>_unpaired.commented.txt`, so that a new
 asymmetry fails a test and one block's port changes one file. A statement that
 compares points but pairs none, which would hold nothing, is refused at its
@@ -10456,6 +10487,10 @@ diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
 - A row of resistors' body takes none of a tap row's options, which its row of
   Python's states none of either: `resolve` refuses `contact_rows`, `width` and
   `ring` on it, and the expansion refuses them rather than drop them.
+- A frame's rows of a capacitor that a symmetry statement of it makes each
+  other's images, by its band order, are its row images
+  (`DeclaredFrame.images`), each two once, by their places among its rows
+  ("Everything in a stick diagram is written out, ...").
 - A rail is a tap row, whichever its net: a rail of a ground port that no
   transistor of its frame's rows has as its bulk is declared as any other, and
   the rows' crate takes it as a substrate tie or refuses it (rows.md, "Taps are

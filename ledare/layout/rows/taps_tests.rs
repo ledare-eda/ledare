@@ -61,7 +61,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
     };
     let declared: Vec<Native> = rows.iter().cloned().map(Native::Cell).collect();
     let gaps: Vec<StatedGap> = gaps.iter().map(|&g| StatedGap::Nm(g)).collect();
-    native::place(&given, &declared, &gaps, None, &[], &[]).unwrap_or_else(|f| panic!("{f:?}"))
+    native::place(&given, &declared, &gaps, None, &[], &[], &[]).unwrap_or_else(|f| panic!("{f:?}"))
 }
 
 /// How native placement holds `rows`, of transistors and taps alone, placed

@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A symmetric pair of capacitors, C1 on outp and C2 on outn, in rows of the two contacts sides
+    about a substrate tie, under the frame's `half_turn` about its axis: the statement makes the two
+    rows each other's images across, which the rows' placement holds, and pairs the straps' joins on
+    their terminals and the columns that they reach.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                p_col := column("outp", to = "top", pin = "top"),
+                vss_left := column("vss"),
+                left_end(c1, tie, c2),
+                right_end(c1, tie, c2),
+                vss_right := column("vss"),
+                n_col := column("outn", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                tie := rail("vss", vss_left, vss_right),
+                c2 := capacitors("C2", contacts = "left"),
+            ],
+            straps = [
+                strap("outp", p_col, contacts(c1, "outp"), layer = "m5"),
+                strap("vss", contacts(c1, "vss"), vss_right, layer = "m5"),
+                strap("vss", vss_left, contacts(c2, "vss"), layer = "m5"),
+                strap("outn", contacts(c2, "outn"), n_col, layer = "m5"),
+            ],
+            symmetry = [
+                half_turn(nets = schematic(), columns = {p_col: n_col, vss_left: vss_right}),
+            ],
+        ),
+    ],
+)

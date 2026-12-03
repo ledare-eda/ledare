@@ -1,0 +1,11 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters of the fixture of a symmetric pair of capacitors, which
+// has none: its devices' sizes are its schematic's own.
+
+edition = "2023";
+
+package ledare.tests.capacitor_pairs_test;
+
+message PairsParameters {}

@@ -27,7 +27,7 @@ use tech::{LeastRows, Tech};
 
 use crate::declarations::{
     self, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Instances, Meet, Pins, Resistors,
-    Taps, Transistors,
+    RowImage, Taps, Transistors,
 };
 use crate::instances::{Children, Subcell};
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
@@ -138,6 +138,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     if let Some(frame) = rows_of(&declarations) {
         let rows: Vec<Native> = frame.rows.iter().map(native_of).collect();
         let declared: Vec<StatedGap> = frame.gaps.iter().map(gap_of).collect();
+        let images = images_of(frame);
         return match at.as_ref().and_then(|at| at.first()) {
             Some(gaps) => {
                 let gaps: Vec<StatedGap> = gaps.iter().map(|&nm| StatedGap::Nm(nm)).collect();
@@ -146,9 +147,25 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
                 } else {
                     declared
                 };
-                native::place(&given, &rows, &gaps, Some(&stated), &rail_widths, &meets)
+                native::place(
+                    &given,
+                    &rows,
+                    &gaps,
+                    Some(&stated),
+                    &rail_widths,
+                    &meets,
+                    &images,
+                )
             }
-            None => native::place(&given, &rows, &declared, None, &rail_widths, &meets),
+            None => native::place(
+                &given,
+                &rows,
+                &declared,
+                None,
+                &rail_widths,
+                &meets,
+                &images,
+            ),
         };
     }
     let frames: Vec<Option<Frame>> = declarations
@@ -159,6 +176,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
                 name: f.name.clone(),
                 rows: f.rows.iter().map(native_of).collect(),
                 gaps: f.gaps.iter().map(gap_of).collect(),
+                images: images_of(f),
             })
         })
         .collect();
@@ -214,6 +232,30 @@ pub fn meet_message(meet: &Meet) -> message::Meet {
         a: MessageField::some(pins(&meet.a)),
         b: MessageField::some(pins(&meet.b)),
         source: meet.source.clone(),
+        ..Default::default()
+    }
+}
+
+/// The row images of a frame's message (`DeclaredFrame.images`), as given.
+pub fn images_of(frame: &message::DeclaredFrame) -> Vec<RowImage> {
+    frame
+        .images
+        .iter()
+        .map(|image| RowImage {
+            a: image.a as usize,
+            b: image.b as usize,
+            across: image.across,
+        })
+        .collect()
+}
+
+/// A row image as its message holds it.
+pub fn image_message(image: &RowImage) -> message::RowImage {
+    let place = |k: usize| u32::try_from(k).expect("a row's place within 32 bits");
+    message::RowImage {
+        a: place(image.a),
+        b: place(image.b),
+        across: image.across,
         ..Default::default()
     }
 }

@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The pairs in one frame under a `mirror_y` without `within`, the capacitors' rows below the
+    transistors': the statement's bands pair off in reverse order, M1's row with C2's and the rail
+    with C1's, so that nothing makes C1's row C2's image, and the rows' placement refuses the pair,
+    naming the statement to write. Its rows alone, which the placement refuses before any routing is
+    drawn (refusals_test.py).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground, lower, c1, c2),
+                right_end(upper, ground, lower, c1, c2),
+            ],
+            rows = [
+                upper := row("M1", sd = "down"),
+                ground := rail("vss", contacts(upper, "vss"), contacts(lower, "vss")),
+                lower := row("M2", sd = "up"),
+                c1 := capacitors("C1", contacts = "right"),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)

@@ -27,9 +27,61 @@ stacking now keeps a passive row's rules from the rows beyond its neighbour
 (`beyond_passives`), so the bare frame draws through DRC and LVS on both PDKs
 with no gap stated: its bottom plates 1.2 µm apart under one
 `exclude_fill(c1, c2)`, which draws the stated box over both rows and the rail,
-and its `ndmy` 20 µm apart on gf180mcuD without it. Steps 1b and 2 are not yet
-built. The rest of this document was read at main `71196c897`; what is marked
-*reported* is that project's own run, not repeated here.
+and its `ndmy` 20 µm apart on gf180mcuD without it. Step 1b is built: the
+declarations' row images, which `stick_declarations` writes, the pairs check's
+pictured pairs, plates and the transistor rows' allowance keyed to rows with an
+axis of their own, and the placement's mirror check, with the decisions and docs
+that the table below marks 1b. What differed from the design:
+
+- A `half_turn` with any written `about` writes no row images, as the text can't
+  say that it turns about the frame's axis.
+- The plates are held by evidence of which plate is which: for a pair declared
+  symmetric, and a capacitor that is its own image, by the symmetric pairs' map,
+  every net's image; for a pair declared only mirrored, by the map with the
+  mirrored pairs where it has an image, else by a net that both capacitors
+  share, else not at all (docs/internal/decisions/rows.md). The advice to
+  declare a pictured pair says that it checks neither the plates nor the
+  declarations' validity.
+- A subcell's layout pictures no pair: its cut carries one axis, across, which
+  its parent credits with every pair that it owns, so the front end refuses the
+  statement there ([Left for later](#left-for-later)).
+- The acceptance's two frames "without the rail" was wrong to ask of two frames:
+  nothing aligns the capacitors' frame's axis with the other's without a rail on
+  it. The fixture drew it on gf180mcuD with the frames aligned at their tops,
+  its axis 1.76 µm from the transistors' frame's, and the symmetry test refused
+  its gate and drain wires' coupling, 0.176 against 0.205 fF; it is no fixture,
+  and docs/layout.md states the limit.
+
+The fixtures (`ledare/tests/capacitor_pairs_test`), built on the stacking's
+`beyond_passives` and stating no gap, confirmed what was read: the statement
+takes its centre from the two capacitors' terminals, on which the straps' joins
+stand, pairs the straps' other joins and keeps the gaps to a tie alike (the
+expansion's `capacitor_pair_*` fixtures). The two-frame shape, `c1`, `tie`, `c2`
+under one `exclude_fill` beside the transistors' frame, aligned at their ties,
+passes DRC, LVS, the symmetry test and its capacitors' `minimal_match`, their
+nearest plates 3.22 µm apart on gf180mcuD and 2.36 µm on sky130A. Without the
+`exclude_fill` it draws and passes DRC and LVS on both, but on gf180mcuD its
+plates stand 40.8 µm apart, past the match's 20 µm proximity, and in two frames
+the fill isn't mirrored top to bottom ([Risks](#risks)): on sky130A the two
+outputs coupled to vss 3.774 and 3.907 fF, which the symmetry test refuses. The
+one-frame shape passes DRC, LVS and the symmetry test on both, its capacitors'
+exclusions kept apart on gf180mcuD across the transistors' rows, which no
+`exclude_fill` over them should merge. The fixtures showed what the bound costs
+under a symmetry statement: the gap that it opens on one side of the pair is
+held on the other side too. Across the tie the bottom plates stand 2.02 µm apart
+on gf180mcuD, 0.82 µm either side of the tie, where step 1a's bare
+`[c1, tie, c2]` stands them MIMTM.1's 1.2 µm apart; in one frame the capacitors'
+`ndmy` stand 36.53 µm apart, 12.75 µm from the transistors' rails on each side,
+where DE.4 asks 20 µm and the same frame without a symmetry statement stands
+them 23.78 µm apart, and the frame is 15.5 µm taller than with the 5 µm stated
+either side before the bound, which drew through DRC too. Building them showed a
+limit of the lowering's beside this proposal: two rows of transistors whose
+sources a rail between them takes from both sides are refused, as no proof
+separates the two straps at one x; the fixtures give each row a rail of its own.
+Step 2 isn't built. The code was read at main `71196c897`; no build was run and
+nothing was prototyped for the other steps, so what they cost is an estimate
+from reading. What is marked *reported* is that project's own run, not repeated
+here.
 
 ## What
 
@@ -449,9 +501,11 @@ Step 1, on a fixture of two MOSFETs and two MIM capacitors on their drains,
 `symmetric("M1", "M2")` and `symmetric("C1", "C2")`:
 
 - **Two frames, the downstream block's shape, draw:** the capacitors' frame
-  (`c1`, `tie`, `c2`, and the same without the rail) beside a frame of the
-  transistors (`row("M1")`, `rail`, `row("M2")`), each under its own `mirror_y`,
-  through DRC, LVS and the symmetry test on both PDKs.
+  (`c1`, `tie`, `c2`) beside a frame of the transistors (`row("M1")`, `rail`,
+  `row("M2")`), each under its own `mirror_y`, aligned at the two rails on their
+  axes, through DRC, LVS and the symmetry test on both PDKs. (Without the rail
+  the capacitors' frame has nothing on its axis to align on, so its axis needn't
+  stand at the other's height; see the Status.)
 - **One frame draws:** `c1`, `row("M1")`, `rail`, `row("M2")`, `c2` under one
   `mirror_y`, with the capacitors' exclusions at least 20 µm apart on gf180mcuD,
   which the stacking keeps where the rows between them are lower than that.
@@ -465,7 +519,19 @@ Step 1, on a fixture of two MOSFETs and two MIM capacitors on their drains,
   `exclude_fill` the stacking stands the two exclusions 20 µm apart; with one
   `exclude_fill` over both rows, with or without the rail, the top plates stand
   within 20 µm, the fill-exclusion rules pass, and a `minimal_match` with its
-  proximity requirement passes.
+  proximity requirement passes. Built, and what shows which:
+  - **Tested, unpaired capacitors:** step 1a's `capacitor_fill_exclusion_test`
+    draws two rows of a capacitor with and without the rail, with and without
+    one `exclude_fill`, through DRC and LVS on both PDKs, and holds their
+    spacing in each case.
+  - **Tested, the pair under its `exclude_fill`:** step 1b's two-frame fixture,
+    with the rail, holds the `minimal_match` with its proximity, the symmetry
+    test and the two frames' axes at one height, on both PDKs.
+  - **Measured once, the pair without its `exclude_fill`:** drawn from a
+    temporary copy of that fixture and not kept as a test; the figures are in
+    the Status.
+  - **Not a fixture:** two frames without the rail, which have nothing to align
+    the capacitors' frame's axis on.
 - **The mirror check:** under `mirror_y` the placement refuses the other
   `contacts` side and a turn alone, and accepts the other side with a half turn;
   under a `half_turn` about the frame's axis it accepts the other side and
@@ -513,8 +579,13 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   design.
 - **Fill in a layout of several frames.** The fill isn't mirrored top to bottom
   there, and sky130A states no fill exclusion over a MIM capacitor, so the two
-  capacitors' fill may differ and the symmetry test may find it. A stated
-  `exclude_fill` over the pair keeps the fill out on either PDK. Not checked.
+  capacitors' fill may differ and the symmetry test may find it. Step 1b's
+  two-frame fixture decided it: under one `exclude_fill` over the pair the
+  symmetry test passes on both PDKs, which is tested; without the statement,
+  measured once, sky130A's test refuses the two outputs' coupling to vss, 3.774
+  against 3.907 fF, and on gf180mcuD the fill makes no difference to the
+  extraction but the top plates stand 40.8 µm apart, past the match's proximity.
+  So a pair in a frame among several states its `exclude_fill`, as the docs say.
 - **Step 2 lands without a block that asks for it.** Its fixtures show that it
   draws and checks, not that it routes well.
 - **A statement written for the capacitors holds the frame's other points too**,
@@ -564,6 +635,11 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   need a drawing with the tap on the other side, or the tap left out of the
   comparison. The downstream project has no resistor or diode.
 - **One axis across frames**, as composition.md designs it.
+- **A pair of rows of a capacitor in a subcell.** A subcell's cut carries one
+  axis, across at its x = 0, which its parent's pairs check credits with every
+  pair that the part owns, where a row with a `|` gives the part one; a pair
+  pictured top to bottom inside it needs the cut to carry each pair's axis, so
+  until then the front end refuses the statement that would picture one there.
 - **A pair among transistor rows with proximity.** One `exclude_fill` over both
   would cover the rows between with NDMY, so such a pair stands in a frame of
   its own, or at least 20 µm apart. The downstream project's first stage has

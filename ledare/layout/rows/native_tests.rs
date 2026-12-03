@@ -196,7 +196,9 @@ mod rows_of_cells {
 
     /// `rows` placed on `pdk` as one frame ([`given`]).
     fn placed(pdk: &str, rows: &[Native]) -> Placing<Placement> {
-        given(pdk, |given| super::place(given, rows, &[], None, &[], &[]))
+        given(pdk, |given| {
+            super::place(given, rows, &[], None, &[], &[], &[])
+        })
     }
 
     #[test]
@@ -219,7 +221,7 @@ mod rows_of_cells {
         };
         let rows = [at(3, tap("ground", "vss")), at(4, mos("nmos", "MN", "up"))];
         let found = given("gf180mcuD", |given| {
-            super::place(given, &rows, &[StatedGap::Nm(-1)], None, &[], &[])
+            super::place(given, &rows, &[StatedGap::Nm(-1)], None, &[], &[], &[])
         });
         let Err(Failure::Error(Error::Rows(words))) = found else {
             panic!("{found:?}");
@@ -276,7 +278,7 @@ mod rows_of_cells {
                         .map(Into::into)
                         .to_vec();
                     },
-                    |given| super::place(given, &rows, &[gap], None, &[], &[]),
+                    |given| super::place(given, &rows, &[gap], None, &[], &[], &[]),
                 )
                 .expect("placed")
             };
@@ -315,7 +317,7 @@ mod rows_of_cells {
                 .map(Into::into)
                 .to_vec();
             },
-            |given| super::place(given, &unturned, &[StatedGap::Nm(0)], None, &[], &[]),
+            |given| super::place(given, &unturned, &[StatedGap::Nm(0)], None, &[], &[], &[]),
         );
         let found = found.expect("placed");
         assert!(found.rows[0].envelope.y0 > found.rows[1].envelope.y1);
@@ -362,7 +364,7 @@ mod rows_of_cells {
                         .map(Into::into)
                         .to_vec();
                     },
-                    |given| super::place(given, &rows, gaps, stated, &[], &[]),
+                    |given| super::place(given, &rows, gaps, stated, &[], &[], &[]),
                 )
                 .expect("placed")
             };
@@ -680,7 +682,7 @@ mod rows_of_cells {
             metal_only,
             "top",
             |_| {},
-            |given| super::place(given, &[cells_row(&["X4"])], &[], None, &[], &[]),
+            |given| super::place(given, &[cells_row(&["X4"])], &[], None, &[], &[], &[]),
         )
         .expect("placed");
         assert_eq!(found.no_layers, BTreeSet::from(["row.stages".to_string()]));
@@ -723,6 +725,7 @@ mod rows_of_cells {
                 name: name.to_string(),
                 rows,
                 gaps: Vec::new(),
+                images: Vec::new(),
             })
         };
         let found = given("sky130A", |given| {
@@ -794,7 +797,7 @@ mod rows_of_cells {
     /// `meets`.
     fn dac(pdk: &str, rows: &[Native], gaps: &[StatedGap], meets: &[Meet]) -> Placing<Placement> {
         given_in(pdk, "dac", |given| {
-            super::place(given, rows, gaps, None, &[], meets)
+            super::place(given, rows, gaps, None, &[], meets, &[])
         })
     }
 
@@ -841,6 +844,7 @@ mod rows_of_cells {
                         None,
                         &[],
                         &dac_meets(),
+                        &[],
                     )
                 },
             )
@@ -917,6 +921,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                 )
             })
         };
@@ -1008,7 +1013,7 @@ mod rows_of_cells {
                 },
                 |given| {
                     let gaps = vec![StatedGap::Nm(0); rows.len() - 1];
-                    super::place(given, rows, &gaps, None, &[], meets)
+                    super::place(given, rows, &gaps, None, &[], meets, &[])
                 },
             )
         };
@@ -1127,11 +1132,13 @@ mod rows_of_cells {
                         name: "left".to_string(),
                         rows: vec![tap("ground", "vss"), mos("nmos", "MN", "up")],
                         gaps: Vec::new(),
+                        images: Vec::new(),
                     }),
                     Some(Frame {
                         name: "right".to_string(),
                         rows: vec![tap("tie", "vss"), mos("other", "MN", "up")],
                         gaps: Vec::new(),
+                        images: Vec::new(),
                     }),
                 ],
                 &[],
@@ -1250,6 +1257,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                 )
             },
         );
@@ -1287,6 +1295,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                 )
             },
         );
@@ -1306,6 +1315,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                 )
             }) {
                 Err(Failure::Error(Error::Rows(words))) => words,
@@ -1383,6 +1393,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                 )
             },
         );
@@ -1459,6 +1470,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                 )
             },
         );
@@ -1507,6 +1519,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                 )
             },
         )
@@ -1603,7 +1616,7 @@ mod rows_of_a_diode {
             rows: (0xd10de, rows.len() as u64),
             fill_groups: &[],
         };
-        super::place(&given, rows, &[], None, &[], &[])
+        super::place(&given, rows, &[], None, &[], &[], &[])
     }
 
     use pdk_rust_proto::ledare::{Pdk, diode_class};

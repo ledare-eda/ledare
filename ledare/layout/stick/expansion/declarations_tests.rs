@@ -3,7 +3,9 @@
 
 //! Tests of the rows' declarations, on small diagrams of a block of the
 //! tests' own: a differential pair M1 and M2 on a tail M0, their loads M3
-//! and M4, two resistors R1 and R2, a capacitor C1, and instances of child
+//! and M4, two resistors R1 and R2, capacitors C1 and C2 on outp and outn,
+//! each other's images under the pairs' nets, and C3 on mid, and instances
+//! of child
 //! blocks, two stages X1 and X2 and two arrays XP and XN, each read,
 //! evaluated and resolved on gf180mcuD against expansion_test.proto's
 //! parameters, unset.
@@ -84,6 +86,14 @@ fn facts() -> Facts {
         (
             "C1",
             device(DeviceKind::Capacitor, &[("a", "outp"), ("b", "vss")]),
+        ),
+        (
+            "C2",
+            device(DeviceKind::Capacitor, &[("a", "outn"), ("b", "vss")]),
+        ),
+        (
+            "C3",
+            device(DeviceKind::Capacitor, &[("a", "mid"), ("b", "vss")]),
         ),
         ("X1", stage("inp", "mid")),
         ("X2", stage("mid", "outp")),
@@ -1049,4 +1059,143 @@ fn an_unexpected_row_kind_in_exclude_fill_is_refused() {
                 .to_string()
         ])
     );
+}
+
+/// The row images of each frame of the diagram `text`, as `(a, b,
+/// across)`.
+fn images(text: &str) -> Vec<Vec<(u32, u32, bool)>> {
+    expanded(text)
+        .unwrap()
+        .frames
+        .iter()
+        .map(|frame| {
+            frame
+                .images
+                .iter()
+                .map(|image| (image.a, image.b, image.across))
+                .collect()
+        })
+        .collect()
+}
+
+/// A layout of one frame of `rows`, `bands` its bands, under `symmetry`.
+fn under(bands: &str, rows: &str, symmetry: &str) -> String {
+    layout(
+        &[frame(
+            "",
+            bands,
+            rows,
+            &format!("            symmetry = [{symmetry}],\n"),
+        )],
+        "",
+    )
+}
+
+const CAPS: &str = "                c1 := capacitors(\"C1\", contacts = \"right\"),
+                tie := rail(\"vss\"),
+                c2 := capacitors(\"C2\", contacts = \"right\"),
+";
+
+#[test]
+fn a_mirror_y_makes_two_rows_of_a_capacitor_at_mirrored_places_images() {
+    assert_eq!(
+        images(&under("c1, tie, c2", CAPS, "mirror_y(nets = schematic())")),
+        [[(0, 2, false)]]
+    );
+    // Rows of transistors between them are no images that the
+    // declarations write.
+    let text = under(
+        "c1, upper, ground, lower, c2",
+        "                c1 := capacitors(\"C1\", contacts = \"right\"),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\"),
+                lower := row(\"M2\", sd = \"down\"),
+                c2 := capacitors(\"C2\", contacts = \"right\"),
+",
+        "mirror_y(nets = schematic())",
+    );
+    assert_eq!(images(&text), [[(0, 4, false)]]);
+}
+
+#[test]
+fn a_band_order_that_pairs_a_capacitors_row_with_another_pictures_nothing() {
+    let rows = "                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\"),
+                lower := row(\"M2\", sd = \"down\"),
+                c1 := capacitors(\"C1\", contacts = \"right\"),
+                c2 := capacitors(\"C2\", contacts = \"right\"),
+";
+    let bands = "upper, ground, lower, c1, c2";
+    // Without `within`, M1's row pairs with c2 and M2's with c1.
+    assert_eq!(
+        images(&under(bands, rows, "mirror_y(nets = schematic())")),
+        [Vec::<(u32, u32, bool)>::new()]
+    );
+    // `within` pairs the two alone.
+    assert_eq!(
+        images(&under(
+            bands,
+            rows,
+            "mirror_y(nets = schematic(), within = [c1, c2])"
+        )),
+        [[(3, 4, false)]]
+    );
+}
+
+#[test]
+fn a_half_turn_about_the_axis_makes_them_images_across_and_a_mirror_x_none() {
+    assert_eq!(
+        images(&under("c1, tie, c2", CAPS, "half_turn(nets = schematic())")),
+        [[(0, 2, true)]]
+    );
+    // Turned about two contacts' midpoint, which the text can't place on
+    // the axis, or under `mirror_x`, the rows are no images.
+    let about = "half_turn(nets = schematic(), about = [contact_set(c1, \"outp\"), \
+                 contact_set(c2, \"outn\")])";
+    assert_eq!(
+        images(&under("c1, tie, c2", CAPS, about)),
+        [Vec::<(u32, u32, bool)>::new()]
+    );
+    assert_eq!(
+        images(&under("c1, tie, c2", CAPS, "mirror_x(nets = schematic())")),
+        [Vec::<(u32, u32, bool)>::new()]
+    );
+}
+
+#[test]
+fn a_middle_row_of_a_capacitor_is_its_own_image_and_each_two_are_written_once() {
+    let text = under(
+        "c1, c3, c2",
+        "                c1 := capacitors(\"C1\", contacts = \"right\"),
+                c3 := capacitors(\"C3\", contacts = \"right\"),
+                c2 := capacitors(\"C2\", contacts = \"right\"),
+",
+        "mirror_y(nets = schematic()), mirror_y(nets = schematic(), within = [c1, c2])",
+    );
+    assert_eq!(images(&text), [[(0, 2, false), (1, 1, false)]]);
+}
+
+#[test]
+fn each_frame_writes_its_own_row_images() {
+    let text = layout(
+        &[
+            frame(
+                "",
+                "c1, tie, c2",
+                CAPS,
+                "            symmetry = [mirror_y(nets = schematic())],\n",
+            ),
+            frame(
+                "",
+                "upper, ground, lower",
+                "                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\"),
+                lower := row(\"M2\", sd = \"down\"),
+",
+                "            symmetry = [mirror_y(nets = schematic())],\n",
+            ),
+        ],
+        "    align = \"bottom\",\n",
+    );
+    assert_eq!(images(&text), [vec![(0, 2, false)], vec![]]);
 }

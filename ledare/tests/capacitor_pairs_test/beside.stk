@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The pair of transistors in a frame of their own, M1 over a substrate tie over M2, each with its
+    sources' rail and its drain's track away from the tie and its gate's track toward it, beside the
+    pair of capacitors, C1 over a substrate tie over C2, each frame under its own `mirror_y`, the
+    two aligned at their ties, which a strap joins, so that their axes stand at one height: the
+    downstream comparator's charge pump's shape. Each drain's wire runs on the top metal to its
+    capacitor's top plate, each bottom plate's strap to a column down to the tie, and each rail to a
+    column of its frame. One `exclude_fill` over the two capacitors' rows keeps the fill off them
+    alike, and on gf180mcuD merges their fill exclusions across the tie, so that the two top plates
+    stand within the matching's proximity; without it the rows' stacking keeps the exclusions their
+    space, 20 um, apart, and the plates farther.
+"""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_mos := column("vss"),
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+            ],
+            rows = [
+                rail_u := rail("vss", contacts(upper, "vss"), vss_mos),
+                t_on := track(
+                    wire(
+                        "outn",
+                        contacts(upper, "outn"),
+                        contacts(c1, "outn"),
+                        layer = top,
+                        pin = True,
+                    ),
+                ),
+                upper := row("M1", sd = "up"),
+                t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                ground := rail("vss", vss_mos, pin = True),
+                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_op := track(
+                    wire(
+                        "outp",
+                        contacts(lower, "outp"),
+                        contacts(c2, "outp"),
+                        layer = top,
+                        pin = True,
+                    ),
+                ),
+                rail_l := rail("vss", contacts(lower, "vss"), vss_mos),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(c1, tie, c2),
+                right_end(c1, tie, c2),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                tie := rail("vss", vss_col),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("vss", contacts(c1, "vss"), vss_col, layer = top),
+                strap("vss", contacts(c2, "vss"), vss_col, layer = top),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", ground, tie, layer = "m2"),
+    ],
+    statements = [
+        exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike"),
+    ],
+)

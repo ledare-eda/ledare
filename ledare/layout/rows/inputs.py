@@ -244,6 +244,7 @@ def place(
     fill_groups: Sequence[declarations_pb2.FillGroup] = (),
     subcells: Sequence[placement_pb2.Subcell] = (),
     gap_sources: GapSources = ((), ()),
+    images: Sequence[declarations_pb2.RowImage] = (),
 ) -> NativeRows:
     """The rows that `place_rows` places, ``rows`` with ``gaps`` between
     them, or else ``frames`` side by side as `place_frames` places them,
@@ -265,7 +266,9 @@ def place(
     statements state its gaps, ``gap_sources``, which only a stick
     diagram's declarations state, each in the request's declarations
     (`StatedGap.source`), as `place_rows` is given them, so that the
-    placement refuses a stated gap at its statement."""
+    placement refuses a stated gap at its statement; and ``rows``' row
+    images, ``images``, which only a stick diagram's declarations state
+    (`DeclaredFrame.images`; each `Frame` holds its own)."""
     declared = native.declared(
         rows=rows,
         frames=frames,
@@ -274,6 +277,7 @@ def place(
         rail_widths=rail_widths,
         at=at,
         apart=apart,
+        images=images,
     )
     found = placement_pb2.PlaceRequest.FromString(
         _placement.request(

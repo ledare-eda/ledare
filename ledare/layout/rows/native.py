@@ -542,11 +542,15 @@ class Frame:
     ``rows``, named rows of transistors, taps, resistors or a capacitor
     from the top down, placed as `Layout.place_rows` places rows, about an
     axis of their own, with ``gaps`` between them as `place_rows` takes
-    them; and its ``name``, which the frames' gaps and errors name it by."""
+    them; its ``name``, which the frames' gaps and errors name it by; and
+    the pairs of its rows of a capacitor that a symmetry statement of it
+    makes each other's images, ``images``, as their messages
+    (`DeclaredFrame.images`), which only a stick diagram writes."""
 
     name: str
     rows: tuple[Native, ...]
     gaps: tuple[Gap, ...] = ()
+    images: tuple[declarations_pb2.RowImage, ...] = ()
 
     def __post_init__(self) -> None:
         crate.check_frame(self.name, len(self.rows))
@@ -811,6 +815,7 @@ def declared(
     rail_widths: Mapping[str, object] | None = None,
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
+    images: Sequence[declarations_pb2.RowImage] = (),
 ) -> placement_pb2.PlaceRequest:
     """A request of what no derivation gives: ``rows`` as `place_rows`
     places them, with ``gaps`` between them, or else ``frames`` side by
@@ -818,12 +823,20 @@ def declared(
     and aligned as ``align`` says, each declaration as given; the legacy
     ``rail_widths``; and, placed again at the gaps that a lowering found,
     ``at``, each frame's gaps between its rows, ``rows``' one frame's too,
-    and ``apart``, the gaps between the frames (`Again`). The rest is a
-    layout's, which the rows' inputs' crate derives (rows/inputs.py), or a
-    test's (`request`)."""
+    and ``apart``, the gaps between the frames (`Again`); and the row
+    images of each frame (`DeclaredFrame.images`), ``rows``' one frame's
+    ``images``, each `Frame`'s its own. The rest is a layout's, which the
+    rows' inputs' crate derives (rows/inputs.py), or a test's
+    (`request`)."""
     found = placement_pb2.PlaceRequest.FromString(
         _REQUESTS.request(rows, frames, list(gaps), align, rail_widths or {})
     )
+    if rows is not None:
+        found.declarations.frames[0].images.extend(images)
+    else:
+        for message, frame in zip(found.declarations.frames, frames or (), strict=True):
+            if isinstance(frame, Frame):
+                message.images.extend(frame.images)
     if at is not None:
         found.again.at.SetInParent()
         for frame_gaps in at:
@@ -861,6 +874,7 @@ def request(
     modules: Sequence[circuit_pb2.Module] = (),
     meets: Sequence[declarations_pb2.Meet] = (),
     fill_groups: Sequence[declarations_pb2.FillGroup] = (),
+    images: Sequence[declarations_pb2.RowImage] = (),
 ) -> placement_pb2.PlaceRequest:
     """The request that places the declarations of `declared` with the
     inputs that a test gives (rows/testing.py): ``circuit`` the module whose
@@ -872,7 +886,8 @@ def request(
     ``modules``, as given (`PlaceRequest.cells`, `modules`); and the meets
     between rows of cells, ``meets``, which only a stick diagram states, as
     their messages (`Declarations.meets`), as the groups of their instances
-    whose fill exclusions merge, ``fill_groups`` (`Declarations.fill_groups`)."""
+    whose fill exclusions merge, ``fill_groups`` (`Declarations.fill_groups`),
+    and ``rows``' row images, ``images`` (`DeclaredFrame.images`)."""
     found = declared(
         rows=rows,
         frames=frames,
@@ -881,6 +896,7 @@ def request(
         rail_widths=rail_widths,
         at=at,
         apart=apart,
+        images=images,
     )
     found.rules.CopyFrom(tech.pdk.descriptor)
     found.least_rows.extend(sorted(tech.least_rows))
