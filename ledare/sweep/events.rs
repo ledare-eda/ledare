@@ -323,16 +323,18 @@ fn report_files(sets: &HashMap<String, Value>, ids: &[String]) -> (Vec<PathBuf>,
 /// a variant's entry `parameters`, each with the SHA-256 of the bytes of
 /// one read of it, which the record holds as the variant's; and why each
 /// other can't be read. A file whose bytes aren't those that the event file
-/// records of it, its `length` and its `digest`, which Bazel writes by its
-/// digest function, SHA-256 unless a build's `--digest_function` names
-/// another, isn't the one that the build wrote, as a later build may have
-/// replaced it at its path: that is its entry's failure, and the record
-/// holds no digest of it. Of an event file that records no digest of a
-/// file, the bytes that are at its path are taken, as the reader takes a
-/// report's.
+/// records of it, its `length` and its `digest`, isn't the one that the
+/// build wrote, as a later build may have replaced it at its path: that is
+/// its entry's failure, and the record holds no digest of it. Bazel writes
+/// `digest` by the build's digest function, which `sha256` says is
+/// SHA-256: of another, as BLAKE3, whose digest no crate of the reader's
+/// computes, its length alone is compared. Of an event file that records
+/// no digest of a file, the bytes that are at its path are taken, as the
+/// reader takes a report's.
 fn parameters_files(
     sets: &HashMap<String, Value>,
     ids: &[String],
+    sha256: bool,
 ) -> (Vec<(PathBuf, String)>, Vec<String>) {
     let (found, mut unread) = located_reports(sets, ids);
     let mut readable = Vec::new();
@@ -361,7 +363,7 @@ fn parameters_files(
         {
             differs.push(format!("{} bytes, not the build's {length}", bytes.len()));
         }
-        if !recorded.is_empty() && recorded != digest {
+        if sha256 && !recorded.is_empty() && recorded != digest {
             differs.push(format!(
                 "its sha256 {digest}, not the build's digest {recorded}"
             ));
@@ -378,6 +380,16 @@ fn parameters_files(
         }
     }
     (readable, unread)
+}
+
+/// Whether `function`, a build's `--digest_function`, as Bazel takes its
+/// value, in any case, is SHA-256, or none, Bazel's default.
+fn sha256(function: &str) -> bool {
+    let name: String = function
+        .chars()
+        .filter(|c| *c != '-' && *c != '_')
+        .collect();
+    name.is_empty() || name.eq_ignore_ascii_case("sha256")
 }
 
 /// A report's local path with what the event file says of its file.
@@ -475,6 +487,10 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     // event names a target that failed it.
     let mut stopped: Ordered<(String, String), (String, String)> = Ordered::new();
     let mut console = String::new();
+    // The build's digest function, by which Bazel writes each file's
+    // `digest`: its startup option `--digest_function`, which the options'
+    // event names, or none, Bazel's default, SHA-256.
+    let mut digest_function = String::new();
     for line in splitlines(&text) {
         if strip(line).is_empty() {
             continue;
@@ -498,6 +514,16 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         };
         let label = canonical(&string(&found, "label"));
         match kind.as_str() {
+            "optionsParsed" => {
+                let options = object(&event, "optionsParsed");
+                for field in ["startupOptions", "explicitStartupOptions"] {
+                    for option in list(options, field).iter().filter_map(Value::as_str) {
+                        if let Some(value) = option.strip_prefix("--digest_function=") {
+                            value.clone_into(&mut digest_function);
+                        }
+                    }
+                }
+            }
             "namedSet" => {
                 sets.insert(
                     string(&found, "id"),
@@ -640,7 +666,7 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     let mut digests = BTreeMap::new();
     for (place, ids) in &built.entries {
         let (readable, unread) = if place.1 == PARAMETERS {
-            let (found, unread) = parameters_files(&sets, ids);
+            let (found, unread) = parameters_files(&sets, ids, sha256(&digest_function));
             let mut paths = Vec::new();
             for (path, digest) in found {
                 digests.insert(path.clone(), digest);

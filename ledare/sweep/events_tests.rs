@@ -510,6 +510,56 @@ fn a_parameters_file_is_the_builds() {
     assert_eq!(found.errors, BTreeMap::new());
 }
 
+/// Of a build whose digest function isn't SHA-256, as BLAKE3, which the
+/// options' event names, a parameters' file is held to its length alone,
+/// and the record takes the SHA-256 of its bytes: `a`'s, intact, under a
+/// digest that no SHA-256 of it is; `b`'s, replaced by one of another
+/// length, refused.
+#[test]
+fn a_parameters_file_of_another_digest_function() {
+    let directory = Directory::new();
+    let a = directory.write("s_a_gf180mcuD_parameters.binpb", b"a-params");
+    let b = directory.write("s_b_gf180mcuD_parameters.binpb", b"b-params, later");
+    let blake3 = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
+    let written = [
+        json!({
+            "id": {"optionsParsed": {}},
+            "optionsParsed": {
+                "startupOptions": ["--max_idle_secs=10800", "--digest_function=blake3"],
+                "explicitStartupOptions": ["--digest_function=blake3"],
+            },
+        }),
+        named_with("0", &[(&a, Some(blake3), Some("8"))]),
+        built("//p:s_a_parameters_entry", "0"),
+        named_with("1", &[(&b, Some(blake3), Some("8"))]),
+        built("//p:s_b_parameters_entry", "1"),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
+    assert_eq!(found.reports, vec![report("a", "parameters", &a)]);
+    assert_eq!(
+        found.digests,
+        BTreeMap::from([(a.clone(), crate::record::sha256_hex(b"a-params"))])
+    );
+    assert_eq!(
+        found.failures,
+        failures(&[(
+            ("b", "parameters"),
+            &format!(
+                "//p:s_b_parameters_entry built, but the reader can't read it: its file \
+                 s_b_gf180mcuD_parameters.binpb at {} isn't the one that the build wrote: 15 \
+                 bytes, not the build's 8; a later build may have replaced it: build the sweep \
+                 again",
+                b.display()
+            )
+        )])
+    );
+}
+
 /// Each abort's words by its event's kind, label and configuration, as a
 /// target's two configurations fail apart.
 #[test]
