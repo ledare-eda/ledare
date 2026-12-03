@@ -326,24 +326,42 @@ that the part of Arrow that Ledare depends on is small:
 
 - Every column is float64 and holds no nulls.
 - No compression and no dictionaries.
-- Buffers are aligned to 64 bytes, and the reader requires the alignment. The
-  writer states every option and leaves none to the library's default:
-  `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`, which also sets no
-  compression and the current format, not the legacy one.
-- **A plot's vectors are its columns, each of them, in its order.** A field's
-  metadata holds the vector's name and its kind as ngspice wrote them, and, of a
-  complex plot, which part it is. A reader finds a vector by that metadata, by
-  its position, or by its name: the first of that name or the last, as each
-  reader does today. The schema's metadata holds the plot's name and the
-  format's version.
-- A complex plot (an AC analysis) has two columns for each vector, its real and
-  its imaginary parts. [Decision 3](#decisions-for-the-lead).
-- A record batch is a range of consecutive points. Every batch but the last has
-  the same number of rows: as many as 8 MiB of values hold, 8 MiB over 8 bytes
-  times the number of columns, rounded down to a multiple of 8 and at least 8. A
-  multiple of 8 rows makes every column's slice a multiple of 64 bytes, so that
-  no column is padded. The format fixes the number, so that two writers write
-  the same bytes ([The prototype](#the-prototype)).
+- **Every buffer and message is at a multiple of 64 bytes of the file.** The
+  writer's options are
+  `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`: the alignment, the
+  current framing and not the legacy one, the metadata's version, and no
+  compression. They leave the handling of dictionaries at the library's default,
+  which no float64 column uses. The reader checks the 64 bytes itself, of each
+  batch's place in the file and of each buffer of a column that it reads.
+  arrow-rs's own check, `with_require_alignment(true)`, holds a buffer to its
+  type's alignment, 8 bytes of a float64, and makes the decoder refuse a buffer
+  where it would otherwise copy one; the reader sets it too, so that nothing is
+  copied.
+- **A plot's vectors are its columns, each of them, in its order,** a complex
+  vector's real part and then its imaginary part. A field is float64 and never
+  null. Its metadata holds the vector's name (`ledare.waveforms.name`) and its
+  kind (`ledare.waveforms.kind`), as the writer is given them, and, of a complex
+  plot, its part (`ledare.waveforms.part`: `real` or `imaginary`). Its own name
+  is the vector's, or of a complex plot `real(<name>)` and `imag(<name>)`, for
+  the tools that show a file; a plot that repeats a name repeats a field's. A
+  reader finds a vector by the metadata, by its position, or by its name: the
+  first of that name or the last, as each reader does today. The schema's
+  metadata holds the plot's name (`ledare.waveforms.plot`) and the format's
+  version (`ledare.waveforms.version`, `1`).
+- A complex plot (an AC analysis) has two columns for each vector.
+  [Decision 3](#decisions-for-the-lead).
+- **A record batch is a range of consecutive points.** Of a plot of `C` columns,
+  a complex vector's two among them, every batch but the last has
+  `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, `//` dividing whole numbers:
+  as many rows as 8 MiB of values hold, rounded down to a multiple of 8, and at
+  least 8. The last batch has the rows that are left. A multiple of 8 rows makes
+  every column's slice a multiple of 64 bytes, so that no batch but the last is
+  padded. A plot of 810 columns has 1,288 rows a batch, so one of 1,290 rows is
+  two batches, though its values are under 8 MiB.
+- **The bytes are the format's.** The schema above, the rows of a batch and the
+  writer's options and version fix a file's bytes, so that two writers of one
+  plot write the same file ([The prototype](#the-prototype)). Step 2's test of a
+  small file's bytes holds them.
 
 One crate, `waveforms` in `ledare/sim`, holds the writer and the reader, apart,
 and no other code names an Arrow type. The writer takes rows and writes batches.
@@ -359,8 +377,8 @@ reads no value; and the writer writes a batch's buffers to the file without
 copying them, so that it holds two batches (*prototyped*). `arrow-ipc` depends
 on `arrow-array`, `arrow-buffer`, `arrow-data`, `arrow-schema`, `arrow-select`
 and `flatbuffers`, and has no default features; at 60.2.0 `arrow-select` brings
-`arrow-cmp` too, and the writer links 25 crates in all
-([The prototype](#the-prototype)).
+`arrow-cmp` too, and the prototype's writer links 25 crates in all: `arrow-ipc`,
+those six, `arrow-cmp` and 17 that they need ([The prototype](#the-prototype)).
 
 ### Results
 
@@ -378,11 +396,10 @@ step 0 found:
 
 1. **Each plot a file that the template declares: serves.** The template learns
    the plots' names from a second input directory of the `map_directory`, which
-   the merge tool writes beside the requests, as it knows each session's
-   outputs: an empty file `<digest>/<name>` for each plot. A request's file name
-   could carry the names too, but a name is at most 255 bytes, which a merged
-   session of many members can pass. The sweeps proposal's step 2 rewrites this
-   wiring, and step 3 lands on it.
+   the merge tool writes beside the requests: an empty file `<digest>/<name>`
+   for each plot. A request's file name could carry the names too, but a name is
+   at most 255 bytes, which a merged session of many members can pass. The
+   sweeps proposal's step 2 rewrites this wiring, and step 3 lands on it.
 2. **One file for a session,** which holds its plots' Arrow files one after
    another, each aligned, and an index: serves too, and stays the fallback. Both
    the mapped reader and pyarrow read a plot at its offset without copying, but
@@ -391,11 +408,33 @@ step 0 found:
    first in Bazel 10.0.0's release candidates, behind an allowlist that Bazel
    leaves empty (*documented*: its source).
 
-The template must declare each plot before the kernel runs, and the kernel
-writes every file declared. `ledare/spec/stale_results` removes the files
-directly in a results directory and leaves subdirectories, so it is taught to
-remove a session's directory in the same change, so that results of an earlier
-build still go.
+What the merge tool, the template, the kernel and the readers agree on, stated
+once and held by a test of each:
+
+- **The plots of a session are its final request's outputs that aren't text**
+  (`Output.text` false), as the merge tool writes the request: a member's, under
+  its `m<position>_` name, and the plots that the members share, under their
+  own. Text outputs, a member's prefixed ones among them, stay in the session's
+  protobuf.
+- **A plot's file is its output's name with `.raw` replaced by `.arrow`:**
+  `m0_7_0.raw` is `<digest>/m0_7_0.arrow`. The prototype's toy named its plots
+  without `.raw`, which the requests' outputs have.
+- **The template declares each plot before the kernel runs, and the kernel
+  writes every file declared.** Every declared output reaches the kernel as a
+  `File` argument, and the results stay in the directories that the sweeps
+  proposal's step 2 gives them, `results` and `mismatch_results`, which don't
+  name a stage.
+- **That step's test that a session is a cache hit across pools and stages** is
+  kept for the new outputs. The toy showed a second build of one target and a
+  restored request to be hits, not that.
+
+`ledare/spec/stale_results` keeps today the entries of a results directory whose
+names are the current requests', `<digest>.binpb`, and removes the other files
+directly in it; it leaves subdirectories. In the same change it comes to keep a
+session's directory by a current request's digest, of the directory's own
+models, and to remove the directories of no current request, without following a
+symlink. What it is given, the requests alone, and that a reader's stamp follows
+it, stay as they are. The toy didn't run it.
 
 The kernel reads ngspice's plot as it does now, checks its header as
 `normalize_raw` does, and then reads its points a batch at a time, turns each
@@ -510,6 +549,14 @@ were using (load averages of about 12 to 48), so that times are indicative and
 were repeated where they varied. Sizes are in MiB, of 2^20 bytes, where a
 program reported them so.
 
+What the reader's figures are: it samples its own `/proc/self/status` and
+`/proc/self/io`. "Anonymous" below is its resident memory that no file backs,
+which stands for what it allocated; no allocator was counted. "Read from the
+disk" is the bytes that the kernel read for it. A cold run asks the kernel to
+evict the file from the page cache first, and dropping a column's pages
+(`MADV_DONTNEED`) drops them from this process's mapping, not from the cache.
+Step 4's acceptance counts allocations, which this doesn't replace.
+
 **What was built:**
 
 - **The crates.** `arrow-ipc`, `arrow-array`, `arrow-buffer` and `arrow-schema`,
@@ -578,13 +625,13 @@ range is of two or three runs.
 | File's size, beyond the values' 1,792,368,000 bytes | 1,859,955,090, +3.8% | 1,800,909,090, +0.48% | 1,793,577,090, +0.07% |
 | The writer's peak resident memory | 5.5 to 5.8 MiB | 19.3 to 19.8 MiB | 131 to 132 MiB |
 | The writer's CPU time (user and system), wall time | 2.0 to 2.8 s, 2.1 to 3.1 s | 1.8 to 2.1 s, 2.1 to 3.6 s | 1.8 to 2.4 s, 2.5 to 5.3 s |
-| Decoding every batch's every column: time, allocated | 0.24 to 0.42 s, 193 MiB | 0.04 to 0.05 s, 24 MiB | 0.01 s, 3 MiB |
-| Decoding the 4 columns alone (projection): time, allocated | 0.017 s, 2 MiB | 0.004 s, under 1 MiB | 0.001 s, under 1 MiB |
+| Decoding every batch's every column: time, anonymous | 0.24 to 0.42 s, 193 MiB | 0.04 to 0.05 s, 24 MiB | 0.01 s, 3 MiB |
+| Decoding the 4 columns alone (`reader <file> 100 4 project`, which `read_all.sh` doesn't run): time, anonymous | 0.017 s, 2 MiB | 0.004 s, under 1 MiB | 0.001 s, under 1 MiB |
 | A column's own pages, of 2.1 MiB of values | about 8.8 MiB | about 2.9 MiB | about 2.2 MiB |
 | Resident growth of the first column read, page cache warm; of each next | 110 MiB; 2 MiB | 16 MiB; 2 MiB | 3 MiB; 2 to 2.5 MiB |
 | 4 columns, the file evicted: read from the disk, wall time | 432 MiB, 1.9 s | 107 MiB, 0.26 s | 23 MiB, 0.29 s |
 | The same, readahead off | 86 MiB, 4.8 s | 18 MiB, 0.70 s | 9 MiB, 1.2 s |
-| 752 columns one after another: time, peak resident (allocated) | 1.5 s, 1,957 MiB (193) | 1.0 s, 1,637 MiB (24) | 1.4 s, 1,596 MiB (3) |
+| 752 columns one after another: time, peak resident (anonymous) | 1.5 s, 1,957 MiB (193) | 1.0 s, 1,637 MiB (24) | 1.4 s, 1,596 MiB (3) |
 | The same, each column's pages dropped after it | 1,857 MiB | 1,455 MiB | 597 MiB |
 
 - **A batch costs about 40 KB of metadata at 810 columns,** 48 bytes a column: a
@@ -598,8 +645,8 @@ range is of two or three runs.
   batch: run in the opposite order, 64 MiB took 2.5 s and 1 MiB 3.1 s. Its CPU
   time is about the same at every size.
 - **A reader decodes the columns that it reads,** with the decoder's projection:
-  decoding all of them allocates about 140 bytes a column a batch, 193 MiB at 1
-  MiB batches.
+  decoding all of them takes about 140 bytes a column a batch, by the anonymous
+  memory's growth, 193 MiB at 1 MiB batches.
 - **The 752 columns' figures are the page cache's.** The machine's cache didn't
   hold the whole file while other builds ran, so those runs read 1.3 to 1.5 GiB
   from the disk. Dropping a column's pages after it bounds what is resident only
@@ -609,11 +656,11 @@ range is of two or three runs.
 **What it decides: batches of 8 MiB of values.** Against 64 MiB, the kernel's
 writer holds about 20 MiB where it would hold about 130, for a file 0.48% larger
 rather than 0.07%, a column of 215 slices rather than 27, and a cold read of a
-few columns that reads about four times more from the disk through readahead.
-Against 1 MiB, a column is eight times fewer slices, the metadata is 0.48% of
-the file rather than 3.8%, and the first column read maps 16 MiB of pages rather
-than 110. A smaller plot, or one of fewer columns, is fewer batches, and a plot
-smaller than 8 MiB is one.
+few columns that reads 4.7 times more from the disk through readahead. Against 1
+MiB, a column is eight times fewer slices, the metadata is 0.48% of the file
+rather than 3.8%, and the first column read maps 16 MiB of pages rather than
+110\. A smaller plot, or one of fewer columns, is fewer batches, and a plot of no
+more rows than a batch's is one. The percentages are of the values' bytes.
 
 ### Are the bytes stable?
 
@@ -676,8 +723,9 @@ Building them runs, besides, seven crates' build scripts and the proc macro
 `compile-time-rng`.
 
 - **Its size.** The writer is 1,876,312 bytes at `-c opt`, 1,412,952 stripped;
-  the same program without Arrow, 469,648 and 362,616. Arrow adds about 1.4 MB.
-  The kernel is 708,144 bytes today.
+  the same program without Arrow, 469,648 and 362,616. Arrow adds about 1.4 MB
+  to this program. The kernel is 708,144 bytes today; what it gains was not
+  measured.
 - **What `tool_files` lists:** the writer's binary alone, as for the program
   without Arrow. A crate is linked into the binary, so `kernel_closure_test`'s
   lists don't change; the crates enter every solver action's key through the
@@ -721,11 +769,12 @@ the checksum of its own file; pyarrow read it from a slice of its memory map,
 column 100 bit for bit the raw plot's.
 
 `declare_subdirectory` is in no 9.x release. It came in on Bazel's main branch
-on 2026-02-05 and is first in 10.0.0rc1, of 2026-10-07, to rc4, of 2026-11-19. A
-change of 2026-09-24, also in rc1, restricts it to the packages of an allowlist,
-which Bazel's own tools define with no packages, "completely restricting
-external usage", in its message's words (*documented*: Bazel's source and
-history; not tried).
+on 2026-02-05, is in the weekly prerelease of 2026-02-11, and of the release
+candidates is first in 10.0.0rc1, of 2026-10-07, to rc4, of 2026-11-19. A change
+of 2026-09-24, also in rc1, restricts it to the packages of an allowlist, which
+Bazel's own tools define with no packages, "completely restricting external
+usage", in its message's words (*documented*: Bazel's source and history; not
+tried).
 
 **What it decides:** the first layout, a directory for each session, its files
 declared one by one, and the plots' names in a second directory that the merge
@@ -844,8 +893,12 @@ From Sol's third review, for the implementing steps and their own reviews:
   with the periods that it reads, measured by what each allocates, as resident
   memory counts the pages that it maps, and recorded beside the rules' declared
   memory.
-- **Steps 2 to 4.** `kernel_closure_test` lists what entered, and the
-  pinned-bytes test of step 2 passes.
+- **Steps 2 to 4.** `kernel_closure_test` passes: it holds the kernel's files
+  and its runfiles' repositories, which the Arrow crates don't change, as they
+  are linked into its binary and enter a solver action's key through the
+  binary's bytes. The pinned-bytes test of step 2 passes: it holds the bytes of
+  a file that the writer writes, which an upgrade can leave the same while it
+  changes the kernel.
 
 ## What it changes of the decisions
 
@@ -884,8 +937,9 @@ From Sol's third review, for the implementing steps and their own reviews:
   the plots' names being known before the kernel runs.
 - **Mapped pages count as resident memory.** A reader of many columns has much
   of the file resident, which the page cache can take back, as it isn't
-  allocated (*prototyped*). Measured by resident memory, a report's reading
-  looks like an allocation; Acceptance measures what each allocates.
+  allocated (*prototyped*, by the reader's anonymous memory beside its
+  resident). Measured by resident memory, a report's reading looks like an
+  allocation; Acceptance measures what each allocates.
 - **A group could hold conditions that a check tells apart.** Step 1 groups by
   the passive corner alone, and holds by tests that no hook, check or deck of a
   group reads it. A check that came to have a limit by passive corner would have
@@ -894,9 +948,9 @@ From Sol's third review, for the implementing steps and their own reviews:
   results. A report reruns where a result changes that its readings don't name.
 - **A reader of many columns reads many batches.** A column is as many slices as
   the plot has batches, 215 for the slice's plot at 8 MiB. Readers that want one
-  slice copy the column. Decoding every column of every batch allocates about
-  140 bytes a column a batch, 24 MiB for that plot, so a reader decodes the
-  columns that it reads alone (*prototyped*).
+  slice copy the column. Decoding every column of every batch takes about 140
+  bytes a column a batch, 24 MiB for that plot, by its anonymous memory, so a
+  reader decodes the columns that it reads alone (*prototyped*).
 - **A mapped file that is cut short faults the process.** Bazel's outputs don't
   change once written; the reader checks the footer and the file's length before
   it reads a batch.
@@ -911,9 +965,11 @@ From Sol's third review, for the implementing steps and their own reviews:
    to read these files one day. Arrow with arrow-rs, if step 0 shows that the
    mapped reader copies nothing and the closure is the six crates and what they
    need. Step 0 showed both on 2026-12-03: the reader copies nothing, and the
-   writer links the six, `arrow-cmp`, which `arrow-select` needs at 60.2.0, and
-   17 crates that they need, 25 in all, adding about 1.4 MB to the kernel's
-   binary ([The prototype](#the-prototype)). If arrow-rs doesn't serve, another
+   prototype's writer links `arrow-ipc`, its six, `arrow-cmp`, which
+   `arrow-select` needs at 60.2.0, and 17 crates that they need, 25 in all. It
+   is about 1.4 MB larger than the same program without Arrow, both unstripped;
+   what the kernel itself gains is step 3's to measure
+   ([The prototype](#the-prototype)). If arrow-rs doesn't serve, another
    implementation of Arrow's file format, and then another standard format, as
    NumPy's `.npy` (a header and the raw values, one array to a file, which maps
    as well), before a file of Ledare's own.
