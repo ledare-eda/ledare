@@ -1,0 +1,6 @@
+variant  size µm   DRC  LVS  sym      match  em  signoff  volts  delay
+fast     4.0x15.0  2    ok   1 off    2      2   -        -      1ns / 2ns!3
+grouped  4.0x15.0  0    ok   1 short  -      ok  -        -      1ns / 1ns
+broken   error: ValueError: no
+
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.

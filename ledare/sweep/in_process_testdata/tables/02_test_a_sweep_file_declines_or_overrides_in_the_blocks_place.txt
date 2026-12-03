@@ -1,0 +1,6 @@
+variant  size µm  DRC  LVS  sym  match  em  signoff  volts
+a        -        -    -    -    -      -   -        -
+
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.
+
+On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at nominal, declining Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's figure: SKY130's res_high_po): offset. Its exceptions file declines it.

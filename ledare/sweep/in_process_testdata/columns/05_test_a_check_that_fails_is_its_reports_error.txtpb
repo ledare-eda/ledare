@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's PoolChecksTest.test_a_check_that_fails_is_its_reports_error: a
+# variant whose volts column sweep.py showed (README.md).
+
+name: "v"
+voltages {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  error: "Traceback (most recent call last):\n  File \"ledare/sweep/sweep.py\", line 1124, in _pool_report\n    found.CopyFrom(pooled.measure(given))\n                   ^^^^^^^^^^^^^^^^^^^^^\n  File \"ledare/sweep/sweep.py\", line 360, in measure\n    return importlib.import_module(self.program).measure(given)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"ledare/sweep/sweep_test.py\", line 1277, in measure\n    raise ValueError(f\"a broken check, given {given.target}\")\nValueError: a broken check, given //t:inverter\n"
+}

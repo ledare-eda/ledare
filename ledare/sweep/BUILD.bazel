@@ -82,7 +82,6 @@ rust_library(
     srcs = [
         "events.rs",
         "events_tests.rs",
-        "in_process_tests.rs",
         "record.rs",
         "render.rs",
         "sweep_table.rs",
@@ -131,14 +130,26 @@ rust_binary(
 # reports of its own, each failed check in its column (events_tests.rs,
 # sweep_table_tests.rs); and the in-process sweep's cases of its table, its
 # columns and its counts, the bytes and the words that its Python gave
-# (in_process_tests.rs). Small: they run no simulation.
+# (in_process_tests.rs), whose records and tables are the test's data, not
+# the library's (in_process_testdata/README.md). Small: they run no
+# simulation.
 rust_test(
     name = "sweep_table_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    # The test's module of the in-process sweep's cases, which the crate's
+    # root names for its tests alone (`#[cfg(test)]`): an input of the
+    # test's compile, not the library's, as a test of a crate takes no
+    # `srcs` of its own.
+    compile_data = ["in_process_tests.rs"],
     crate = ":sweep_table_rust",
+    data = glob([
+        "in_process_testdata/columns/*.txtpb",
+        "in_process_testdata/tables/*.txt",
+        "in_process_testdata/tables/*.txtpb",
+    ]),
     edition = RUST_EDITION,
     deps = [
         "//ledare/signoff/drc:drc_report_rust_proto",

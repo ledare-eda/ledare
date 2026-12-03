@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's
+# SignoffTest.test_what_keeps_the_checks_from_measuring_is_their_error: a
+# variant whose signoff column sweep.py showed (README.md).
+
+name: "v"
+signoff {
+  cell: "inverter_9cdce268eb0c"
+  pdk: "gf180mcuD"
+  errors {
+    reason: "Traceback (most recent call last):\n  File \"ledare/sweep/sweep.py\", line 1139, in signoff\n    return measuring.measure(cell.library(pdk.name), package, pdk)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"ledare/signoff/measuring.py\", line 174, in measure\n    found = programs.run(PROGRAM, _arguments(\"report\", files), files, [\"report\"])\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"ledare/signoff/programs.py\", line 261, in run\n    ran(program, [argument.format(**paths) for argument in arguments])\n  File \"ledare/signoff/programs.py\", line 275, in ran\n    raise raised(written)\nValueError: the cells are of inverter_9cdce268eb0c, the circuit of inverter_2edc2e07017b\n"
+  }
+}

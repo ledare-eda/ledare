@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's ElectromigrationTest.test_a_variants_wires_and_cuts: a variant
+# whose em column sweep.py showed (README.md).
+
+name: "v"
+electromigration {
+  cell: "inverter_2edc2e07017b"
+  pdk: "gf180mcuD"
+  unchecked: "its spec declares no DC state and no activity: CMOS logic: no current at rest but leakage; a fixture whose input nothing drives"
+  no_operating_point: "CMOS logic: no current at rest but leakage"
+  no_activity: "a fixture whose input nothing drives"
+}

@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_table_shows_worst_values_and_failures: a record
+# that sweep.table rendered (README.md).
+
+variants {
+  name: "fast"
+  schematic {
+    expectations {
+      test: "test_speed"
+      label: "delay"
+      passed: true
+      worst {
+        test: "test_speed"
+        label: "delay"
+        value: 1e-09
+        unit: "s"
+        quantity: true
+      }
+    }
+  }
+  width_um: 4.0
+  height_um: 15.0
+  drc { violations: 2 }
+  lvs { netlists_match: true properties_match: true }
+  extracted {
+    expectations {
+      test: "test_speed"
+      label: "delay"
+      failures: 3
+      worst {
+        test: "test_speed"
+        label: "delay"
+        value: 2e-09
+        unit: "s"
+        quantity: true
+      }
+    }
+  }
+  symmetry {
+    symmetric: true
+    compared: 10
+    mismatches { quantity: "capacitance between a and b" }
+  }
+  matching {
+    groups {
+      name: "M1/M2"
+      rules { rule: "distance" passed: true }
+      rules { rule: "dummies" }
+    }
+    groups {
+      name: "X1:M1/M2"
+      rules { rule: "dummies" inner: true }
+      rules { rule: "same metal" }
+    }
+    groups { name: "R1/R2" unchecked: "resistors" }
+  }
+  electromigration {
+    nets {
+      net: "vdd"
+      layers {
+        layer: "m1"
+        over { ratio: 1.2 }
+        over { ratio: 1.1 }
+      }
+      layers { layer: "via1" }
+    }
+    nets {
+      net: "vss"
+      layers {
+        layer: "m2"
+        over { ratio: 2.0 }
+      }
+    }
+  }
+}
+variants {
+  name: "grouped"
+  schematic {
+    expectations {
+      test: "test_speed"
+      label: "delay"
+      passed: true
+      worst {
+        test: "test_speed"
+        label: "delay"
+        value: 1e-09
+        unit: "s"
+        quantity: true
+      }
+    }
+  }
+  width_um: 4.0
+  height_um: 15.0
+  drc {}
+  lvs { netlists_match: true properties_match: true }
+  extracted {
+    expectations {
+      test: "test_speed"
+      label: "delay"
+      passed: true
+      worst {
+        test: "test_speed"
+        label: "delay"
+        value: 1e-09
+        unit: "s"
+        quantity: true
+      }
+    }
+  }
+  symmetry {
+    groups {
+      group: "M1/M2"
+      level: "moderate"
+      rules {
+        rule: "same drops"
+        compared: 2
+        shortfalls { net: "vss" }
+      }
+    }
+  }
+  electromigration {
+    nets {
+      net: "vdd"
+      layers { layer: "m1" }
+    }
+  }
+}
+variants { name: "broken" error: "Traceback\nValueError: no" }

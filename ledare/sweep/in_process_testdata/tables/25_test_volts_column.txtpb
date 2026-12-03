@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.SweepReport
+#
+# sweep_test.py's TableTest.test_volts_column: a record that sweep.table
+# rendered (README.md).
+
+variants {
+  name: "v"
+  voltages {
+    supply_v: 1.9
+    transients {
+      item: "M1: V_GS"
+      quantity: "V_GS"
+      volts: 2.0
+      state: "cycling"
+      condition: "ss"
+      limit_v: 1.95
+      ratio: 1.0256410256410258
+      over: true
+      time_s: 1e-09
+      causes { node: "y" beyond_v: 0.2 volts: 2.0 }
+    }
+    transients {
+      item: "M1: V_GD"
+      quantity: "V_GD"
+      volts: 2.0
+      state: "cycling"
+      condition: "ss"
+      limit_v: 1.95
+      ratio: 1.0256410256410258
+      over: true
+      time_s: 1e-09
+      causes { node: "y" beyond_v: 0.2 volts: 2.0 }
+    }
+    transients {
+      item: "M2: V_DS"
+      quantity: "V_DS"
+      volts: 2.0
+      state: "cycling"
+      condition: "ss"
+      limit_v: 1.95
+      ratio: 1.0256410256410258
+      over: true
+      time_s: 1e-09
+    }
+  }
+  resistor_currents {
+    resistors { item: "R1" over: true }
+    resistors { item: "R2" }
+  }
+  high_voltage_wells { unchecked: "the PDK answers it unchecked" }
+  preferred_resistor_currents {
+    resistors { item: "R1" over: true }
+    resistors { item: "R2" over: true }
+    guideline: true
+  }
+}

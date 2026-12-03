@@ -1,0 +1,9 @@
+variant  size µm  DRC  LVS  sym  match  em  signoff  volts  undeclared
+base     -        -    -    -    -      -   -        -      -
+wide     -        -    -    -    -      -   -        -      2
+
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.
+
+Undeclared: cells that no target declares, which the block's children test would fail for. To adopt a variant that places one, make it a target first: a child's module at other parameters as a ledare_variant of the child, which the block names in children, and another block's module that is no child by naming its target in children (sweeps.md, "Children"):
+  wide: X2: made by blocks.inverter.inverter:inverter at parameters that are no child's: they differ from second (//blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; l.um: 0.3, not 0.15 (and 1 more instance)
+  wide: bench test_delay/0/delays/0/0: XL: made by blocks.load.load:load, the code of //blocks/load, which is no child: name its target in children

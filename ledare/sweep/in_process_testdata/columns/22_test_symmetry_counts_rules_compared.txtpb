@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's TableTest.test_symmetry_counts_rules_compared: a variant whose
+# sym column sweep.py showed (README.md).
+
+name: "v"
+symmetry {
+  groups {
+    group: "M1/M2"
+    rules { rule: "same drops" compared: 2 }
+  }
+}

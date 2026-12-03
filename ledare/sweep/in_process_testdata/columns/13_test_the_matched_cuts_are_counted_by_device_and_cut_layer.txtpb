@@ -1,0 +1,318 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sweep/sweep.proto
+# proto-message: ledare.VariantReport
+#
+# sweep_test.py's
+# SignoffTest.test_the_matched_cuts_are_counted_by_device_and_cut_layer: a
+# variant whose signoff column sweep.py showed (README.md).
+
+name: "v"
+signoff {
+  cell: "matched_cuts_b8c0c1f7cd2f"
+  pdk: "gf180mcuD"
+  findings {
+    hazard: "tap_distance"
+    item: "M1"
+    x_um: -0.98
+    y_um: 1.11
+    value: 0.8364358911476719
+    limit: 20.0
+    ratio: 0.04182179455738359
+    unit: "um"
+    source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+    context: "no n-well near n-diffusion within 50 um"
+    well_space_um: inf
+    devices: "M1"
+  }
+  findings {
+    hazard: "well_bias"
+    item: "M1"
+    source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+    guideline: true
+    context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    devices: "M1"
+    nets: "b"
+  }
+  findings {
+    hazard: "well_bias"
+    item: "M2"
+    source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+    guideline: true
+    context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    devices: "M2"
+    nets: "b"
+  }
+  findings {
+    hazard: "tap_contacts"
+    item: "substrate"
+    value: 96.03174603174604
+    limit: 3.0
+    ratio: 0.0312396694214876
+    unit: "%"
+    source: "GF180MCU design manual, 14.3.1 (LU.7)"
+    guideline: true
+    context: "4 contacts of 0.1936 um^2 on its taps, against 0.2016 um^2 of channels"
+    at_least: true
+  }
+  findings {
+    hazard: "butted_taps"
+    item: "M1"
+    x_um: -0.98
+    y_um: 0.93
+    source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+    guideline: true
+    context: "its source on b, its body\'s net, stands at its row\'s left end, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
+    devices: "M1"
+  }
+  findings {
+    hazard: "butted_taps"
+    item: "M2"
+    x_um: 0.98
+    y_um: 0.93
+    source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+    guideline: true
+    context: "its source on b, its body\'s net, stands at its row\'s right end, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
+    devices: "M2"
+  }
+  findings {
+    hazard: "contact_coverage"
+    item: "b: diff"
+    x_um: 0.0
+    y_um: 0.785
+    value: 0.07
+    limit: 0.305
+    ratio: 0.2295081967213115
+    unit: "um"
+    source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+    guideline: true
+    estimate: "estimated_contact_coverage"
+  }
+  findings {
+    hazard: "contact_coverage"
+    item: "d1: diff"
+    x_um: -0.76
+    y_um: 0.785
+    value: 0.07
+    limit: 0.305
+    ratio: 0.2295081967213115
+    unit: "um"
+    source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+    guideline: true
+    estimate: "estimated_contact_coverage"
+  }
+  findings {
+    hazard: "contact_coverage"
+    item: "d2: diff"
+    x_um: 0.76
+    y_um: 0.785
+    value: 0.07
+    limit: 0.305
+    ratio: 0.2295081967213115
+    unit: "um"
+    source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+    guideline: true
+    estimate: "estimated_contact_coverage"
+  }
+  findings {
+    hazard: "redundant_cuts"
+    item: "b: contact"
+    x_um: 0.0
+    y_um: 0.93
+    source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+    guideline: true
+    context: "a connection by one contact, between diff or tap or poly and m1"
+  }
+  findings {
+    hazard: "redundant_cuts"
+    item: "d1: contact"
+    x_um: -0.8
+    y_um: 0.93
+    source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+    guideline: true
+    context: "a connection by one contact, between diff or tap or poly and m1"
+  }
+  findings {
+    hazard: "redundant_cuts"
+    item: "d2: contact"
+    x_um: 0.8
+    y_um: 0.93
+    source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+    guideline: true
+    context: "a connection by one contact, between diff or tap or poly and m1"
+  }
+  findings {
+    hazard: "matched_cuts"
+    item: "M1: contact"
+    x_um: -0.4
+    y_um: 1.485
+    value: 0.005
+    limit: 0.12
+    ratio: 24.0
+    unit: "um"
+    source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+    guideline: true
+    context: "m1 reaches 0.005 um past a contact on its narrowest side"
+    at_least: true
+    may_equal: true
+    devices: "M1"
+  }
+  findings {
+    hazard: "matched_cuts"
+    item: "M2: contact"
+    x_um: 0.4
+    y_um: 1.485
+    value: 0.005
+    limit: 0.12
+    ratio: 24.0
+    unit: "um"
+    source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+    guideline: true
+    context: "m1 reaches 0.005 um past a contact on its narrowest side"
+    at_least: true
+    may_equal: true
+    devices: "M2"
+  }
+  unchecked {
+    hazard: "preferred_resistor_currents"
+    reason: "GF180MCU\'s design manual states no preferred current for its resistors, only PRES.8\'s and HRES.11\'s limit of 1 mA per um, which the resistor current line holds"
+  }
+  unchecked {
+    hazard: "high_voltage_wells"
+    reason: "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well\'s voltage"
+  }
+  unchecked {
+    hazard: "routing_over_resistors"
+    reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+  }
+  unchecked {
+    hazard: "aging"
+    reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn\'t published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn\'t quantify (14.1), so the voltages hold every time point to the DC maximum; its models don\'t age"
+  }
+  unchecked {
+    hazard: "stress_migration"
+    reason: "GF180MCU publishes no rules for stress migration"
+  }
+  unchecked {
+    hazard: "density_gradients"
+    reason: "GF180MCU has no rule for density gradients"
+  }
+  unchecked {
+    hazard: "self_heating"
+    reason: "GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C"
+  }
+  unchecked {
+    hazard: "substrate_injection"
+    reason: "GF180MCU publishes no data on injection into the substrate"
+  }
+  checked: "tap_distance"
+  checked: "well_bias"
+  checked: "tap_contacts"
+  checked: "butted_taps"
+  checked: "source_tap_distance"
+  checked: "guard_rings"
+  checked: "u_shaped_diffusion"
+  checked: "contact_coverage"
+  checked: "redundant_cuts"
+  checked: "matched_cuts"
+  checked: "device_sizes"
+  checked: "mos_capacitor_area"
+  checked: "speed_critical_fanout"
+  estimated {
+    hazard: "contact_coverage"
+    estimate: "estimated_contact_coverage"
+    phrase: "contact coverage"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "the same PDK\'s figure"
+    source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+    missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+    held: 3
+  }
+  estimated {
+    hazard: "mos_capacitor_area"
+    estimate: "estimated_mos_capacitor_area"
+    phrase: "MOS capacitors\' gate area"
+    firmness: "Ledare\'s rough estimate"
+    estimated: "Ledare\'s roughly estimated"
+    basis: "a rule of thumb"
+    source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+    missing: "GF180MCU\'s 5.3 item 5 recommends limiting MOS decoupling area. The manual gives neither an area limit nor an oxide defect density."
+  }
+  matched_cut_guidelines {
+    device: "M1"
+    output: "CO.6iii"
+    cut { x0: -910 y0: 820 x1: -690 y1: 1040 }
+    enclosure_nm: 20
+    required_nm: 120
+  }
+  matched_cut_guidelines {
+    device: "M1"
+    output: "CO.6iii"
+    cut { x0: -110 y0: 820 x1: 110 y1: 1040 }
+    enclosure_nm: 20
+    required_nm: 120
+  }
+  matched_cut_guidelines {
+    device: "M1"
+    output: "CO.6iii"
+    cut { x0: -510 y0: 1375 x1: -290 y1: 1595 }
+    enclosure_nm: 5
+    required_nm: 120
+  }
+  matched_cut_guidelines {
+    device: "M1"
+    output: "CO.6iii"
+    cut { x0: -510 y0: 1845 x1: -290 y1: 2065 }
+    enclosure_nm: 5
+    required_nm: 120
+  }
+  matched_cut_guidelines {
+    device: "M2"
+    output: "CO.6iii"
+    cut { x0: 690 y0: 820 x1: 910 y1: 1040 }
+    enclosure_nm: 20
+    required_nm: 120
+  }
+  matched_cut_guidelines {
+    device: "M2"
+    output: "CO.6iii"
+    cut { x0: 290 y0: 1375 x1: 510 y1: 1595 }
+    enclosure_nm: 5
+    required_nm: 120
+  }
+  matched_cut_guidelines {
+    device: "M2"
+    output: "CO.6iii"
+    cut { x0: 290 y0: 1845 x1: 510 y1: 2065 }
+    enclosure_nm: 5
+    required_nm: 120
+  }
+  end_pads {
+    cell: "matched_cuts_b8c0c1f7cd2f"
+    cut {
+      layer: "contact"
+      net: "g1"
+      rect { x0: -510 y0: 1845 x1: -290 y1: 2065 }
+    }
+    metal: "poly"
+    drawn: true
+  }
+  end_pads {
+    cell: "matched_cuts_b8c0c1f7cd2f"
+    cut {
+      layer: "contact"
+      net: "g2"
+      rect { x0: 290 y0: 1845 x1: 510 y1: 2065 }
+    }
+    metal: "poly"
+    drawn: true
+  }
+  unstated_least_widths {
+    cell: "matched_cuts_b8c0c1f7cd2f"
+    net: "b"
+    layer: "m1"
+    line { x0: -115 y0: 65 x1: 115 y1: 1100 }
+  }
+}

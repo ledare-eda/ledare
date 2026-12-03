@@ -1,0 +1,11 @@
+variant  size µm  DRC  LVS  sym  match  em  signoff  volts
+a        -        -    -    -    -      -   -        -
+b        -        -    -    -    -      -   -        -
+
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.
+
+The `signoff` column counts shortfalls against Ledare's rough estimate of the well bias (another PDK's rule: GF180MCU's LU.9 and LU.10), as SkyWater's latch-up rules are under NDA.
+
+The `volts` column counts shortfalls against Ledare's rough estimate of the gate-to-body voltage (another PDK's rule: GF180MCU's gate maximum to any node), as SkyWater's ranges give none.
+
+The `volts` column counts shortfalls against Ledare's rough estimate of the hot carriers' high V_DS (a rule of thumb: half of the class's most |V_DS|), as GF180MCU's 14.1.4.1 a gives no V_DS.

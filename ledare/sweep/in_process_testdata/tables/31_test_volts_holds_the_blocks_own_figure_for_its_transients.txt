@@ -1,0 +1,4 @@
+variant  size µm  DRC  LVS  sym  match  em  signoff  volts
+v        -        -    -    -    -      -   -        2
+
+Worst value over the spec's conditions: schematic / post-layout; of a statistic of Monte Carlo samples, its one-sided confidence bound, which its limit is checked against. '!n': fails at n conditions.
