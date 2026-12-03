@@ -29,9 +29,11 @@ The Python was `ledare/sweep/sweep.py` and `sweep_test.py` as of `626723776` on
 main, the last commit before they went. Their files under `ledare/sweep` were
 the same in the tree that the capture ran in.
 
-The capture appended the hook below to `sweep_test.py` and ran
-`bazel test //ledare/sweep:sweep_test`. The hook wrote one JSON line for each
-outermost call of the wrapped functions to `oracle.jsonl` in the test's
+The capture put the hook below into `sweep_test.py` immediately before its
+`if __name__ == "__main__":` guard, so that it wraps the functions before
+`unittest.main()` runs the tests (appended after the guard, it would never run),
+and ran `bazel test //ledare/sweep:sweep_test`. The hook wrote one JSON line for
+each outermost call of the wrapped functions to `oracle.jsonl` in the test's
 undeclared outputs. A script then wrote each call of `table` that returned, and
 each column's call, as these files, in the order of the calls. The 91 calls were
 33 tables, 25 columns, 20 quantities, which `QUANTITIES` holds, and 13 counts,

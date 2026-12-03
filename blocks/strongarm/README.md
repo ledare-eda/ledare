@@ -1050,12 +1050,15 @@ variant, `picture`, which the configuration's cases name, here in
 ```python
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 
-ledare_sweep(
-    name = "picture_gf180mcuD",
+[ledare_sweep(
+    name = "picture_" + pdk,
     block = "//blocks/strongarm",
-    pdk = "gf180mcuD",
+    pdk = pdk,
+    # The StrongARM's four stages, which a sweep states as each of its
+    # variants does.
+    simulation_stages = 4,
     variants = {"picture": json.encode({})},
-)
+) for pdk in ("gf180mcuD", "sky130A")]
 ```
 
 The tool reads the sweep's record and the variant's parameters, GDS and
@@ -1075,7 +1078,7 @@ bazel run //blocks/strongarm:strongarm_characterize -- \
   --out=scratch/strongarm_characterization_gf180mcuD.txtpb
 ```
 
-There is a SKY130 configuration too, of a `picture_sky130A` sweep alike. Without
+There is a SKY130 configuration too, of the `picture_sky130A` sweep. Without
 `--record`, `--parameters`, `--gds` and `--extracted`, the tool reads the
 directory that the configuration's `sweep_report` names, as an in-process sweep
 of the sweep files `experiments/picture_<pdk>.txtpb` saved it: its report
