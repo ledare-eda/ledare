@@ -2992,7 +2992,8 @@ meets it today: of the 252 layouts that the repository draws, none states gaps
 alike across a fold but the capacitor fixtures, whose bound is a passive row's
 (a survey of each layout's first placement and its `alike` sets, December 2026;
 subcells' own drawings, an action of their own, not surveyed). It waits for a
-layout that does.
+layout that does (proposals/framework_feedback.md, "Rows of cells, and a new
+well, fold a bound beyond a neighbour into one gap, as passive rows did.").
 
 **A passive row's bound beyond its neighbour is the lowering's, a least between
 the two rows' offsets, each gap between them at least its own least, and the
