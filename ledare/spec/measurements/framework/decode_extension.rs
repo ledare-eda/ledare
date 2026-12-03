@@ -50,7 +50,13 @@ mod _decode {
             .map(|bytes| decode_msg::<Pdk>(bytes, "Pdk"))
             .transpose()?;
         let lookup = Lookup::for_fixture(&fixture, pdk.as_ref(), &probes).map_err(refused)?;
-        let files = SessionFiles::read(&result).map_err(|why| refused(why.to_string()))?;
+        // SAFETY: decode.py, this private module's only caller, gives a
+        // directory that the framework itself created and keeps as it is
+        // until this returns (decode.py's `Owned`), or its own private copy
+        // of any other (`simulation_result`); the session's files and all
+        // that is read of them are gone before this returns.
+        let files =
+            unsafe { SessionFiles::read(&result) }.map_err(|why| refused(why.to_string()))?;
         let decoded = rust_simulation_result(&session, &files, &lookup)
             .map_err(|why| refused(why.to_string()))?;
         Ok(PyBytes::new(py, &decoded.encode_to_vec()))

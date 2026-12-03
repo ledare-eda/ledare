@@ -125,7 +125,8 @@ fn a_sessions_analyses_are_read_from_its_result() {
         false,
     );
     let directory = results_of("sessions", "d1", &[("7_0.raw", &plot)]);
-    let mut results = Results::new(vec![directory], vec![], &[]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
     let found = session_analyses(
         &mut results,
         &session("d1", &["operating point"]),
@@ -166,6 +167,34 @@ fn a_sessions_analyses_are_read_from_its_result() {
     );
 }
 
+/// A plot that repeats a name is read by its last vector of that name, as
+/// rawfile.py's reader read it: each analysis's values of `v(a)` and of
+/// `i(vvdd)` are those of the last column of the name.
+#[test]
+fn a_sessions_analysis_reads_the_last_vector_of_a_repeated_name() {
+    let plot = raw(
+        "Operating Point",
+        &[
+            ("v(a)", vec![(1.5, 0.0)]),
+            ("i(vvdd)", vec![(-2e-3, 0.0)]),
+            ("v(a)", vec![(2.5, 0.0)]),
+            ("i(vvdd)", vec![(-4e-3, 0.0)]),
+        ],
+        false,
+    );
+    let directory = results_of("repeated", "d1", &[("7_0.raw", &plot)]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
+    let found = session_analyses(
+        &mut results,
+        &session("d1", &["operating point"]),
+        unchecked,
+    )
+    .expect("the analyses");
+    assert_eq!(found[0].scalar_v("a", &[]), Ok(2.5));
+    assert_eq!(found[0].scalar_i("vdd"), Ok(-4e-3));
+}
+
 /// The verifier is given the result that is decoded, a request's own of a
 /// session of several, its outputs under their own names, before anything
 /// of it is decoded: what it raises is the reading's error, so that a
@@ -182,15 +211,18 @@ fn a_sessions_result_is_held_before_it_is_decoded() {
             ("m1_7_0.raw", b"not a raw file"),
         ],
     );
-    let mut results = Results::new(
-        vec![directory],
-        vec![],
-        &[CombinedSession {
-            digest: "c1".to_string(),
-            members: vec!["d1".to_string(), "d2".to_string()],
-            ..Default::default()
-        }],
-    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe {
+        Results::new(
+            vec![directory],
+            vec![],
+            &[CombinedSession {
+                digest: "c1".to_string(),
+                members: vec!["d1".to_string(), "d2".to_string()],
+                ..Default::default()
+            }],
+        )
+    };
     let mut seen: Vec<(String, Vec<String>)> = Vec::new();
     let mut verify = |result: &SessionFiles| {
         seen.push((
@@ -226,7 +258,8 @@ fn a_sessions_result_is_held_before_it_is_decoded() {
         ]
     );
     // Unheld, the member's plot is refused: its file isn't one that the
-    // kernel writes, in words that name no path.
+    // kernel writes, a RawFileError as a raw plot that didn't parse was, in
+    // the reader's words, which name no path.
     assert_eq!(
         session_analyses(
             &mut results,
@@ -234,7 +267,7 @@ fn a_sessions_result_is_held_before_it_is_decoded() {
             unchecked
         ),
         Err(Unreadable::Raised(Raised::new(
-            Class::ValueError,
+            Class::RawFileError,
             "7_0.raw of d2 doesn't read as a plot: the file is 14 bytes, too short for an \
              Arrow file: cut short?"
         )))

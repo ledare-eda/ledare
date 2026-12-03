@@ -10,7 +10,6 @@ simulate a call's plan without a pool."""
 
 from __future__ import annotations
 
-import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
@@ -21,7 +20,7 @@ from ledare.sim import kernel, session_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework.decode import simulation_result
+from ledare.spec.measurements.framework.decode import owned, simulation_result
 
 
 class Execute(Protocol):
@@ -71,8 +70,9 @@ def simulated(
     ]
     results = []
     for simulation in planned:
-        with tempfile.TemporaryDirectory(prefix="ledare-session-") as temporary:
-            directory = Path(temporary)
+        # A directory of the framework's own, which nothing but the kernel
+        # writes, and which stays as it is until its session is decoded.
+        with owned() as directory:
             result = execute(
                 simulation.request,
                 pdk_lib.mismatch_root(pdk)
@@ -81,7 +81,7 @@ def simulated(
                 ngspice,
                 environment,
                 timeout=timeout,
-                directory=directory,
+                directory=directory.path,
             )
             # Its text outputs, which its read-backs are.
             preparation.check_read_back(

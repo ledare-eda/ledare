@@ -178,6 +178,39 @@ class SessionCacheTest(unittest.TestCase):
             self.simulate(second)
             self.assertEqual(len(self.calls), 4)
 
+    def test_an_evicted_result_leaves_its_key_whole_before_it_is_removed(
+        self,
+    ) -> None:
+        # Where eviction removes a result's files, none of them is under its
+        # key: a reader lists all of a session's files there or none.
+        session_cache.share(self.directory)
+        first, second = _request("* a\n"), _request("* b\n")
+        size = sum(len(data) for data in self.simulate(first).values())
+        (path,) = self.kept()
+        removed: list[tuple[bool, list[str]]] = []
+        remove = shutil.rmtree
+
+        def rmtree(gone: Path, ignore_errors: bool = False) -> None:
+            removed.append(
+                (
+                    path.exists(),
+                    sorted(
+                        str(found.relative_to(gone)) for found in Path(gone).rglob("*")
+                    ),
+                )
+            )
+            remove(gone, ignore_errors=ignore_errors)
+
+        with (
+            patch.object(session_cache, "LIMIT_BYTES", size),
+            patch.object(session_cache.shutil, "rmtree", side_effect=rmtree),
+        ):
+            self.simulate(second)
+        files = [path.name, f"{path.name}/0_0.arrow", f"{path.name}/session.binpb"]
+        self.assertEqual(removed, [(False, files)])
+        self.assertEqual(len(self.kept()), 1)
+        self.assertEqual(list(self.directory.glob("*.evicted")), [])
+
     def test_what_the_disk_refuses_fails_nothing(self) -> None:
         first = _request("* a\n")
         session_cache.share(self.directory / "gone")

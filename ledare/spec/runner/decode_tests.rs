@@ -470,7 +470,8 @@ fn probes_inside_extracted_block_at_multiple_levels() {
     };
     let directory = scratch("decode_tests_probes").join("abc");
     write_session(&directory, "abc", &[("2_0.raw", &raw)]);
-    let result = SessionFiles::open(&directory, "abc").expect("the session's files");
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let result = unsafe { SessionFiles::open(&directory, "abc") }.expect("the session's files");
     let sim = simulation_result(&session, &result, &lookup).expect("decoded simulation");
     assert_eq!(sim.analyses.len(), 1);
     let analysis = &sim.analyses[0];
@@ -589,7 +590,8 @@ fn analysis_plots_match_seed_and_check_digest() {
             ("readback_3", b"text"),
         ],
     );
-    let files = SessionFiles::open(&directory, "abc").expect("the session's files");
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let files = unsafe { SessionFiles::open(&directory, "abc") }.expect("the session's files");
     let found = analysis_plots(&session, &files).expect("the analyses' plots");
     assert_eq!(
         found
@@ -932,7 +934,8 @@ fn results_give_a_sessions_files_and_a_members_own() {
         shared_outputs: vec!["0_shared.raw".to_string(), "stress_0.show".to_string()],
         ..Default::default()
     }];
-    let found = Results::new(vec![directory.clone()], vec![mismatch.clone()], &combined);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { Results::new(vec![directory.clone()], vec![mismatch.clone()], &combined) };
     let value = |files: &SessionFiles, name: &str| -> Option<f64> {
         let plot = files.plot(name).expect("a plot")?;
         match plot.vector(0).expect("its vector") {

@@ -57,7 +57,8 @@ fn outputs(files: &[(&str, Vec<u8>)]) -> SessionFiles {
         .map(|(name, bytes)| (*name, bytes.as_slice()))
         .collect();
     session_testing::write_session(&directory, "d", &given);
-    SessionFiles::open(&directory, "d").expect("a session's files")
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    unsafe { SessionFiles::open(&directory, "d") }.expect("a session's files")
 }
 
 /// A listing block of MOSFETs, each `(name, id, vds, vdsat)`.

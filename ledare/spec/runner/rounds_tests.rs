@@ -360,7 +360,8 @@ fn results(name: &str, plan: &Preparation) -> (PathBuf, Results) {
             )],
         );
     }
-    let found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
     (directory, found)
 }
 
@@ -636,7 +637,8 @@ fn one_digest_is_read_of_each_models() {
             .expect("its text")
             .to_vec()
     };
-    let found = Results::new(vec![plain.clone()], vec![dealt.clone()], &[]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { Results::new(vec![plain.clone()], vec![dealt.clone()], &[]) };
     assert_eq!(text(found.result("d", false)), b"plain");
     assert_eq!(text(found.result("d", true)), b"dealt");
     assert_eq!(text(found.result("d", false)), b"plain");
@@ -651,9 +653,11 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     let path = directory.join(&digest).join("session.binpb");
     std::fs::remove_file(&path).expect("removed");
     std::fs::create_dir(&path).expect("a directory in its place");
-    let found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
     assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
-    let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
     let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
         .expect_err("the action fails, refusing no call");
     assert!(
@@ -669,7 +673,9 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     let path = directory.join(&digest).join("session.binpb");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("its mode");
     if std::fs::read(&path).is_err() {
-        let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        let mut found =
+            unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
         let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
             .expect_err("the action fails, refusing no call");
         assert!(
@@ -703,7 +709,8 @@ fn a_member_reads_its_own_of_its_sessions_outputs() {
         shared_outputs: vec!["stress_3.show".to_string()],
         ..Default::default()
     };
-    let found = Results::new(vec![directory.clone()], Vec::new(), &[combined]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &[combined]) };
     let own = found.result("b", false).expect("b's files");
     assert_eq!(own.digest(), "b");
     assert_eq!(

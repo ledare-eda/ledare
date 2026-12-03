@@ -425,7 +425,8 @@ fn a_dc_state_twice_at_one_condition_is_every_checks_error() {
             let twice = Pooled::apart(twice);
             Pool {
                 planned: pool_of(&twice, "pool", &directory),
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog: twice,
@@ -654,7 +655,8 @@ fn readings_with(
         &checks,
         |catalog| Pool {
             planned: pool_of(&catalog, "pool", &directory),
-            results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+            results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
             cells: &given.cells,
             identity: "pool".to_string(),
             catalog,
@@ -667,7 +669,8 @@ fn readings_with(
             Some(Box::new(move || {
                 Ok(Pool {
                     planned,
-                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                    results: unsafe { Results::new(vec![channel_directory], Vec::new(), &[]) },
                     cells: &given.cells,
                     identity: "channels".to_string(),
                     catalog,
@@ -933,7 +936,8 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
             &checks,
             |catalog| Pool {
                 planned,
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &unchecked,
                 identity: "pool".to_string(),
                 catalog,
@@ -1044,7 +1048,8 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
             let catalog = Pooled::apart(catalog.logical);
             Pool {
                 planned: pool_of(&catalog, "pool", &directory),
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog,
@@ -1056,7 +1061,8 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
             Some(Box::new(move || {
                 Ok(Pool {
                     planned,
-                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                    results: unsafe { Results::new(vec![channel_directory], Vec::new(), &[]) },
                     cells: &given.cells,
                     identity: "channels".to_string(),
                     catalog,
@@ -1215,7 +1221,8 @@ fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
                     };
                     Pool {
                         planned: pool_of(&catalog, "another", &directory),
-                        results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "pool".to_string(),
                         catalog,
@@ -1281,7 +1288,8 @@ fn a_failing_stored_entry_is_named_by_its_logical_entry() {
             planned.invocations[1].sessions[0].read_back = "printed".to_string();
             Pool {
                 planned,
-                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
                 cells: &unchecked,
                 identity: "pool".to_string(),
                 catalog,
@@ -1382,7 +1390,8 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
         &checks,
         |catalog| Pool {
             planned: pool_of(&catalog, "pool", &directory),
-            results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+            results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
             cells: &given.cells,
             identity: "pool".to_string(),
             catalog,
@@ -1399,7 +1408,8 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
             Some(Box::new(move || {
                 Ok(Pool {
                     planned,
-                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                    results: unsafe { Results::new(vec![channel_directory], Vec::new(), &[]) },
                     cells: &given.cells,
                     identity: "channels".to_string(),
                     catalog: twice,
@@ -1716,8 +1726,9 @@ fn the_programs_files_and_what_fails_them() {
         "DecodeError",
         "Error parsing message with type 'ledare.sim.SessionResult'",
     );
-    // A result that parses, of a plot that doesn't: the plot's reader's
-    // words, a ValueError, which name no path.
+    // A result that parses, of a plot that doesn't: a RawFileError, which
+    // the readings record by its class, in the plot's reader's words, which
+    // name no path.
     let malformed = Program::new("malformed_channel_plot");
     write_result(
         &malformed.at("channel_results"),
@@ -1726,7 +1737,7 @@ fn the_programs_files_and_what_fails_them() {
     );
     hot_failed(
         &malformed,
-        "ValueError",
+        "RawFileError",
         "0_0.raw of s0 doesn't read as a plot: the file is 14 bytes, too short for an \
          Arrow file: cut short?",
     );
@@ -2094,7 +2105,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
             },
             |catalog| Pool {
                 planned: pool_of(&catalog, "pool", &results),
-                results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog,
@@ -2104,7 +2116,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 Some(Box::new(move || {
                     Ok(Pool {
                         planned,
-                        results: Results::new(vec![ch_results], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![ch_results], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "channels".to_string(),
                         catalog,
@@ -2165,7 +2178,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                     std::fs::remove_dir_all(results.join(remove)).expect("remove result");
                     Pool {
                         planned,
-                        results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "pool".to_string(),
                         catalog,
@@ -2216,7 +2230,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                     let catalog = Pooled::apart(entries);
                     Pool {
                         planned: pool_of(&catalog, "pool", &results),
-                        results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                        results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                         cells: &given.cells,
                         identity: "pool".to_string(),
                         catalog,
@@ -2236,7 +2251,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                     Some(Box::new(move || {
                         Ok(Pool {
                             planned,
-                            results: Results::new(vec![ch_results], Vec::new(), &[]),
+                            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                            results: unsafe { Results::new(vec![ch_results], Vec::new(), &[]) },
                             cells: &given.cells,
                             identity: "channels".to_string(),
                             catalog,
@@ -2284,7 +2300,8 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
             },
             |catalog| Pool {
                 planned: pool_of(&catalog, "pool", &results),
-                results: Results::new(vec![results.clone()], Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                results: unsafe { Results::new(vec![results.clone()], Vec::new(), &[]) },
                 cells: &given.cells,
                 identity: "pool".to_string(),
                 catalog,

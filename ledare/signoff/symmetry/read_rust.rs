@@ -92,7 +92,10 @@ fn read(given: &Given) -> Result<(), Fault> {
     let found = calibration_files::given(files, pdk_bytes, circuit, &spice)?;
     let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
     let planned: Preparation = decoded(&calibration_files::read(&given.manifest)?)?;
-    let mut results = calibration_files::results(files, &planned.combined);
+    // SAFETY: the results' directories that the command line names are the
+    // action's inputs, the solver target's outputs, which no build modifies
+    // or truncates while the action runs.
+    let mut results = unsafe { calibration_files::results(files, &planned.combined) };
     let cells = calibration_files::coefficients(files, &pdk)?;
     let readings = written(&calibration, &found, &planned, &mut results, &cells)?;
     std::fs::write(&given.readings, readings.encode_to_vec())

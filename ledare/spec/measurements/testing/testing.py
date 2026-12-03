@@ -12,10 +12,8 @@ exposing Ledare's internal simulator, PDK, or deck-compiler packages directly.
 
 from __future__ import annotations
 
-import tempfile as _tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path as _Path
 
 from google.protobuf.message import Message
 
@@ -34,6 +32,9 @@ from ledare.spec.measurements.framework.decode import (
 )
 from ledare.spec.measurements.framework.decode import (
     fixture_view as _decode_fixture_view,
+)
+from ledare.spec.measurements.framework.decode import (
+    owned as _owned,
 )
 from ledare.spec.measurements.framework.decode import (
     simulation_result as _simulation_result,
@@ -175,15 +176,16 @@ def simulate(
     models = _pdk_lib.models_root(loaded)
     found = []
     for simulation in simulations:
-        with _tempfile.TemporaryDirectory(prefix="ledare-session-") as temporary:
-            directory = _Path(temporary)
+        # A directory of the framework's own, which nothing but the kernel
+        # writes, and which stays as it is until its session is decoded.
+        with _owned() as directory:
             _kernel.execute(
                 simulation.request,
                 models,
                 ngspice,
                 environment,
                 timeout=timeout,
-                directory=directory,
+                directory=directory.path,
             )
             found.append(
                 _simulation_result(

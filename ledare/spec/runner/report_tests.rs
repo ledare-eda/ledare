@@ -266,7 +266,8 @@ fn report_of(
     let pool = pool();
     let messages = messages(&pool);
     let extracted = Extracted::new(pool, responses).expect("extractions");
-    let mut results = Results::new(directories.0, directories.1, &plan.combined);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(directories.0, directories.1, &plan.combined) };
     let cells = BTreeMap::from([("nfet".to_string(), COEFFICIENTS)]);
     report(
         &Check {

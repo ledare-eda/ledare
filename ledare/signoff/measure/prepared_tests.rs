@@ -197,7 +197,8 @@ fn a_sessions_read_back_held_to_the_estimate() {
     let files = |name: &str, outputs: &[(&str, &[u8])]| {
         let directory = scratch.0.join(name);
         session_testing::write_session(&directory, "d", outputs);
-        SessionFiles::open(&directory, "d").expect("the session's files")
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        unsafe { SessionFiles::open(&directory, "d") }.expect("the session's files")
     };
     let result = |shown: &str| {
         files(
@@ -435,7 +436,8 @@ fn planned(
     cells: &Cells,
     stages: u32,
 ) -> Result<Stage, Fault> {
-    let mut results = Results::new(results.to_vec(), Vec::new(), &[]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(results.to_vec(), Vec::new(), &[]) };
     plan_stage(
         fake,
         "pool",
@@ -977,7 +979,8 @@ fn a_sky130_population_in_whole_sessions_of_its_seeds() {
         "pool",
         &sky130,
         None,
-        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         1,
     )

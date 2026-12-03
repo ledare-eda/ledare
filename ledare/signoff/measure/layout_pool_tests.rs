@@ -391,7 +391,8 @@ fn conditions_of_other_supplies_store_an_entry_each() {
         "pool",
         &given.pdk,
         None,
-        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         2,
     )
@@ -418,7 +419,8 @@ fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Pdk) -> Result<Stage, Fault
         "pool",
         pdk,
         None,
-        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         2,
     )
@@ -567,7 +569,8 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
         "pool",
         &pdk,
         None,
-        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         2,
     )
@@ -637,7 +640,8 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
                 identity,
                 &given.pdk,
                 previous,
-                &mut Results::new(Vec::new(), Vec::new(), &[]),
+                // SAFETY: the test's own directories, which nothing else writes while it reads them.
+                &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
                 &Cells(None),
                 2,
             )

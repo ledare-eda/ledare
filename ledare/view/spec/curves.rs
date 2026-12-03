@@ -577,7 +577,13 @@ pub(crate) struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     /// A reader of the results of `plan`'s sessions in `directories`.
-    pub(crate) fn new(plan: &Preparation, directories: &'a [PathBuf]) -> Reader<'a> {
+    ///
+    /// # Safety
+    ///
+    /// As `Results::new`'s: no file under `directories` may be modified or
+    /// truncated while the reader, or anything read of it, lives, as it
+    /// reads plots through maps of their files.
+    pub(crate) unsafe fn new(plan: &Preparation, directories: &'a [PathBuf]) -> Reader<'a> {
         let mut members = HashMap::new();
         for session in plan.combined.iter().filter(|s| !s.mismatch_models) {
             for (position, member) in session.members.iter().enumerate() {
@@ -604,7 +610,11 @@ impl<'a> Reader<'a> {
             let session = directory.join(digest);
             let path = session.join(SESSION);
             match std::fs::metadata(&path) {
-                Ok(_) => return SessionFiles::read(&session).map_err(|why| why.to_string()),
+                Ok(_) => {
+                    // SAFETY: `Reader::new`'s contract, of the directories
+                    // that hold `session`; what this returns is read of it.
+                    return unsafe { SessionFiles::read(&session) }.map_err(|why| why.to_string());
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(error) => return Err(format!("{}: {error}", path.display())),
             }
@@ -720,7 +730,12 @@ pub(crate) fn read_with_omitted(
             .iter()
             .map(|i| (i.id.as_str(), i))
             .collect();
-    let mut reader = Reader::new(&plan, &pool.results);
+    // SAFETY: a pool's results are, in the view's program, its action's
+    // inputs, the solver target's outputs, which no build modifies or
+    // truncates while the action runs, and in a test the test's own
+    // directories; the reader and all that is read of it are gone before
+    // this returns.
+    let mut reader = unsafe { Reader::new(&plan, &pool.results) };
     let mut axes = Axes::default();
     let mut om_bytes = OmittedBytes::default();
     let (kept, rest): (Vec<&Call>, Vec<&Call>) = calls.iter().partition(|c| first.contains(*c));

@@ -484,7 +484,12 @@ pub fn read(
             .iter()
             .map(|i| (i.id.as_str(), i))
             .collect();
-    let mut reader = Reader::new(&plan, &pool.results);
+    // SAFETY: a pool's results are, in the view's program, its action's
+    // inputs, the solver target's outputs, which no build modifies or
+    // truncates while the action runs, and in a test the test's own
+    // directories; the reader and all that is read of it are gone before
+    // this returns.
+    let mut reader = unsafe { Reader::new(&plan, &pool.results) };
     // Each call's condition as its first round's compile inputs record it, by
     // the call's id.
     let ran: HashMap<&str, String> = pool

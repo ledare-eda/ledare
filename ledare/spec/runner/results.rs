@@ -15,12 +15,17 @@
 //! A session's directory, as the kernel writes it (ledare/sim/solver), is
 //! its protobuf, `session.binpb`, of the request's digest and its text
 //! outputs, and each plot's Arrow file, its output's name with `.raw`
-//! replaced by `.arrow`. A plot is read through a map of its file, which
-//! assumes, as every reader here does, that nothing modifies or truncates a
-//! session's files while anything read of them lives: a solver action's
-//! outputs, which no build changes while it reads them, and the directory
-//! that an in-process caller gives the kernel and keeps until it has
-//! decoded it (ledare/sim/kernel.py, `execute`).
+//! replaced by `.arrow`. A plot is read through a map of its file
+//! (`waveforms_read`), which is sound only where nothing modifies or
+//! truncates the file while anything read of it lives. That promise is made
+//! once, where the directories are given: [`SessionFiles::open`] and
+//! [`SessionFiles::read`] of a session's directory, and [`Results::new`] of
+//! a pool's, are `unsafe`, and each caller says why it holds. A solver
+//! action's outputs, which no build modifies while an action that reads
+//! them runs, meet it, and so does a directory that its caller created and
+//! that nothing else writes, as the framework's own temporary directories;
+//! a directory of anyone else's is read from a private copy
+//! (ledare/spec/measurements/framework/decode.py).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -101,8 +106,16 @@ impl SessionFiles {
     /// ([`SESSION`]) and its plots' files: of the data, a protobuf that
     /// doesn't decode, or of another request than `digest`; of the machine,
     /// what the filesystem fails to give.
-    pub fn open(directory: &Path, digest: &str) -> Result<SessionFiles, Unread> {
-        let found = SessionFiles::read(directory)?;
+    ///
+    /// # Safety
+    ///
+    /// No file of `directory` may be modified or truncated while what this
+    /// returns, or anything read of it (a plot, [`Waveforms`]), lives, as
+    /// its plots are read through maps of their files (the module's
+    /// account).
+    pub unsafe fn open(directory: &Path, digest: &str) -> Result<SessionFiles, Unread> {
+        // SAFETY: this function's own contract.
+        let found = unsafe { SessionFiles::read(directory) }?;
         if found.digest != digest {
             return Err(Unread::Data(format!(
                 "result identity mismatch for {digest}"
@@ -113,7 +126,12 @@ impl SessionFiles {
 
     /// The session's files in `directory`, of whichever request its
     /// protobuf says, as `open` reads them.
-    pub fn read(directory: &Path) -> Result<SessionFiles, Unread> {
+    ///
+    /// # Safety
+    ///
+    /// As [`SessionFiles::open`]'s: no file of `directory` may be modified or
+    /// truncated while what this returns, or anything read of it, lives.
+    pub unsafe fn read(directory: &Path) -> Result<SessionFiles, Unread> {
         let path = directory.join(SESSION);
         let bytes = std::fs::read(&path)
             .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
@@ -129,12 +147,13 @@ impl SessionFiles {
 
     /// The files of `digest`, the request at `position` of this session of
     /// several, its own outputs under their own names, and the outputs that
-    /// the members' shared lines wrote for them all, `shared`, under theirs.
-    pub fn member(&self, position: usize, digest: &str, shared: &[String]) -> SessionFiles {
+    /// the members' shared lines wrote for them all, `shared`, under theirs:
+    /// the session's, which it takes, copying none of its outputs.
+    pub fn member(self, position: usize, digest: &str, shared: &[String]) -> SessionFiles {
         SessionFiles {
-            directory: self.directory.clone(),
+            directory: self.directory,
             digest: digest.to_string(),
-            texts: self.texts.clone(),
+            texts: self.texts,
             member: Some((format!("m{position}_"), shared.to_vec())),
         }
     }
@@ -250,11 +269,10 @@ impl SessionFiles {
         let file = std::fs::File::open(&path).map_err(|error| machine(error.to_string()))?;
         file.metadata()
             .map_err(|error| machine(error.to_string()))?;
-        // SAFETY: a session's files are a solver action's outputs, which no
-        // build modifies or truncates while it reads them, or the files that
-        // the kernel wrote in the directory that an in-process caller gave
-        // it, which nothing else writes, and which the caller keeps as they
-        // are until it has decoded them (the module's account).
+        // SAFETY: whoever made `self` promised that no file of its directory
+        // is modified or truncated while it, or anything read of it, lives
+        // (`SessionFiles::open`, `SessionFiles::read`); what this returns is
+        // read of it.
         let found = unsafe { Waveforms::open_file(&file) }.map_err(|error| {
             // What the filesystem fails to give apart from what the reader
             // says of the file's contents: a map that the system refuses.
@@ -285,7 +303,13 @@ pub struct Results {
 impl Results {
     /// The results in `directories` and `mismatch`, of a pool whose plans
     /// name its sessions of several `combined` (`Preparation.combined`).
-    pub fn new(
+    ///
+    /// # Safety
+    ///
+    /// No file under `directories` or `mismatch` may be modified or
+    /// truncated while what this returns, or anything read of it (a
+    /// session's files, a plot), lives, as [`SessionFiles::open`] requires.
+    pub unsafe fn new(
         directories: Vec<PathBuf>,
         mismatch: Vec<PathBuf>,
         combined: &[CombinedSession],
@@ -341,7 +365,9 @@ impl Results {
                 Err(error) => return Err(Unread::Io(format!("{}: {error}", path.display()))),
                 Ok(_) => {}
             }
-            return SessionFiles::open(&session, digest);
+            // SAFETY: `Results::new`'s contract, of the directories that
+            // hold `session`; what this returns is read of `self`.
+            return unsafe { SessionFiles::open(&session, digest) };
         }
         Err(Unread::Data(format!(
             "missing simulation result {digest}{}",

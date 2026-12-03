@@ -136,7 +136,8 @@ fn staged(
         "identity",
         &pdk,
         None,
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &cells,
         3,
     )
@@ -228,7 +229,8 @@ fn simulated(
     let ran = ran(name, item, samples, estimates, declined, here);
     let sessions = data_of(
         &ran.invocation,
-        &mut Results::new(vec![], vec![ran.results], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![ran.results], &[]) },
         &ran.cells,
         &ran.invocation.id,
     )
@@ -403,7 +405,8 @@ fn physics_a_session_read_without_its_stress_coefficients_is_refused() {
     let refused = |cells: &Cells| {
         data_of(
             &ran.invocation,
-            &mut Results::new(vec![], vec![ran.results.clone()], &[]),
+            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+            &mut unsafe { Results::new(vec![], vec![ran.results.clone()], &[]) },
             cells,
             &ran.invocation.id,
         )
@@ -430,7 +433,8 @@ fn physics_a_session_read_without_its_stress_coefficients_is_refused() {
     assert!(
         data_of(
             &ran.invocation,
-            &mut Results::new(vec![], vec![ran.results], &[]),
+            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+            &mut unsafe { Results::new(vec![], vec![ran.results], &[]) },
             &ran.cells,
             &ran.invocation.id,
         )

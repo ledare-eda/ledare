@@ -264,17 +264,47 @@ fn python_repr(text: &str) -> String {
 /// The line that ends a binary raw plot's header, before its values.
 const BINARY: &[u8] = b"Binary:\n";
 
+/// The longest line of a raw plot's header that the kernel reads, newline
+/// aside: 64 KiB. ngspice writes a header's lines of the plot's title (the
+/// deck's first line, a comment that names the bench), its date, its name,
+/// its flags, its counts, its command (ngspice's version and the deck's
+/// path, which a path's limit of 4 KiB bounds) and a line for each vector
+/// (its index, its name and its kind), whose name the deck's `save` gives;
+/// none of Ledare's comes near 1 KiB.
+pub const HEADER_LINE_LIMIT: usize = 64 * 1024;
+
+/// The most bytes of a raw plot's header that the kernel reads: 64 MiB. A
+/// header is a few fixed lines and a line for each vector, so its size is in
+/// proportion to the plot's vectors: the largest of Ledare's plots, the
+/// prototype's of 810 vectors (proposals/arrow_waveforms.md), has a header
+/// of about 30 KB, and 64 MiB holds a million vectors' lines of 64 bytes.
+/// What the kernel holds of a file that passes it is at most about twice
+/// it, as the header's buffer grows by doubling, whatever the file's size.
+pub const HEADER_LIMIT: usize = 64 * 1024 * 1024;
+
 /// A raw plot's header, the bytes before its first `Binary:\n`, read from
 /// `input` a line at a time, which it leaves at the plot's first value; none
-/// where the file has no `Binary:\n`, as ngspice's text plots haven't.
+/// where the file has no `Binary:\n`, as ngspice's text plots haven't, or
+/// none before a line longer than [`HEADER_LINE_LIMIT`] or a header longer
+/// than [`HEADER_LIMIT`], which no binary plot of ngspice's has: so that
+/// what it holds of a file that isn't a binary plot, a text plot of any
+/// length or a line without end, is bounded, and it reads no further.
 fn read_header(input: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
     let mut header = Vec::new();
     loop {
-        // `Binary:\n` ends at a newline, so its first occurrence is where
-        // the header first ends with it after a line is read.
-        if input.read_until(b'\n', &mut header)? == 0 {
+        // A line, of at most the limit and its newline: one that doesn't
+        // end by then is longer than the limit.
+        let read = input
+            .by_ref()
+            .take(HEADER_LINE_LIMIT as u64 + 1)
+            .read_until(b'\n', &mut header)?;
+        // A line without its newline is longer than the limit, or the
+        // file's last: no `Binary:\n` follows either.
+        if read == 0 || !header.ends_with(b"\n") || header.len() > HEADER_LIMIT {
             return Ok(None);
         }
+        // `Binary:\n` ends at a newline, so its first occurrence is where
+        // the header first ends with it after a line is read.
         if header.ends_with(BINARY) {
             header.truncate(header.len() - BINARY.len());
             return Ok(Some(header));
@@ -355,12 +385,13 @@ pub fn plot_header(header: &[u8], payload: u64, prefix: &str) -> Result<(Plot, u
 }
 
 /// Checks the binary raw plot at `path` (`plot_header`), whose name begins
-/// with `prefix`, and writes its Arrow file at `target`, a batch of its
-/// points at a time (`waveforms_write::write_points`), holding its header,
-/// the batch that it reads and the batch that it writes. A plot that
-/// doesn't check fails the session, in the Python kernel's words; what the
-/// file system fails to give or take is the kernel's.
-fn convert(path: &Path, prefix: &str, target: &Path) -> Result<(), PlotError> {
+/// with `prefix`, and writes its Arrow file at `staged`, which becomes
+/// `target` ([`Staged`]), a batch of its points at a time
+/// (`waveforms_write::write_points`), holding its header, the batch that it
+/// reads and the batch that it writes. A plot that doesn't check fails the
+/// session, in the Python kernel's words; what the file system fails to
+/// give or take is the kernel's, in words that name `target`.
+fn convert(path: &Path, prefix: &str, staged: &Path, target: &Path) -> Result<(), PlotError> {
     let file = File::open(path).map_err(PlotError::Io)?;
     let length = file.metadata().map_err(PlotError::Io)?.len();
     let mut input = BufReader::new(file);
@@ -369,7 +400,7 @@ fn convert(path: &Path, prefix: &str, target: &Path) -> Result<(), PlotError> {
         .ok_or_else(|| PlotError::Failed("ngspice did not write a binary raw plot".to_string()))?;
     let payload = length.saturating_sub(header.len() as u64 + BINARY.len() as u64);
     let (plot, points) = plot_header(&header, payload, prefix).map_err(PlotError::Failed)?;
-    let output = File::create(target).map_err(|cause| {
+    let output = File::create(staged).map_err(|cause| {
         PlotError::Io(io::Error::new(
             cause.kind(),
             format!("can't write {}: {cause}", target.display()),
@@ -386,16 +417,58 @@ enum PlotError {
     Io(io::Error),
 }
 
-/// The files that the kernel has written of a session, which it removes
-/// where the session fails after it wrote them, so that a session that
-/// fails leaves none.
-struct Written(Vec<PathBuf>);
+/// A session's files as the kernel writes them: each under a name of its
+/// own beside its final one ([`Staged::stage`]), hidden and of this process,
+/// and, once every one is written, renamed into place in the order staged,
+/// the session's protobuf last ([`Staged::publish`]). Where the session
+/// fails before then, dropping it removes the files that it staged and
+/// nothing else, so that a session's files that an earlier run wrote in
+/// the same directory stay as they were.
+///
+/// What a reader of a session's directory may assume: each file in it is
+/// whole, of this run or of an earlier one; and a `session.binpb` there was
+/// renamed into place after every plot of its run, so that each plot that
+/// it names is there, whole. A run that fails leaves the directory as it
+/// found it, but for plots that its renames replaced before one of them
+/// failed (where the file system fails as it publishes), each a whole file
+/// of the same request's plot.
+struct Staged(Vec<(PathBuf, PathBuf)>);
 
-impl Written {
-    /// Removes what it holds.
-    fn remove(&mut self) {
-        for path in self.0.drain(..) {
-            let _ = fs::remove_file(path);
+impl Staged {
+    /// The name, beside `target`, at which it writes `target` until it
+    /// publishes it.
+    fn stage(&mut self, target: &Path) -> PathBuf {
+        let name = target
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let staged = target.with_file_name(format!(".{name}.{}.partial", std::process::id()));
+        self.0.push((staged.clone(), target.to_path_buf()));
+        staged
+    }
+
+    /// Renames each staged file into place, in the order staged; where a
+    /// rename fails, the files that it hasn't renamed stay its own, which
+    /// dropping it removes.
+    fn publish(mut self) -> Result<(), Error> {
+        while !self.0.is_empty() {
+            let (staged, target) = self.0.remove(0);
+            if let Err(cause) = fs::rename(&staged, &target) {
+                let _ = fs::remove_file(&staged);
+                return Err(Error::Io(format!(
+                    "can't write {}: {cause}",
+                    target.display()
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Staged {
+    /// Removes what it staged and didn't publish.
+    fn drop(&mut self) {
+        for (staged, _) in self.0.drain(..) {
+            let _ = fs::remove_file(staged);
         }
     }
 }
@@ -730,8 +803,10 @@ fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
 /// session's files where `files` says: each plot output's Arrow file, its
 /// raw plot checked (`plot_header`), a batch of its points at a time
 /// (`convert`), and then the protobuf of its digest and its text outputs,
-/// so that a session's protobuf is there only where its plots are. A
-/// session that fails leaves none of them.
+/// each under a name of its own, and only when every one is written renames
+/// them into place, the protobuf last ([`Staged`]): so that a session's
+/// protobuf is there only where its plots are, and a session that fails
+/// leaves what the directory held as it was.
 pub fn execute(
     request: &SessionRequest,
     model_root: &Path,
@@ -814,29 +889,24 @@ pub fn execute(
     if let Some(line) = reported_error(&written) {
         return failed(format!("ngspice reported an error: {line}\n{log}"));
     }
-    let mut written = Written(Vec::new());
-    let found = outputs(request, directory, &targets, &log, &mut written).and_then(|result| {
-        written.0.push(files.session.clone());
-        fs::write(&files.session, result.encode_to_vec())
-            .map_err(|cause| Error::Io(format!("can't write {}: {cause}", files.session.display())))
-    });
-    if found.is_err() {
-        written.remove();
-    }
-    found
+    let mut staged = Staged(Vec::new());
+    let result = outputs(request, directory, &targets, &log, &mut staged)?;
+    fs::write(staged.stage(&files.session), result.encode_to_vec())
+        .map_err(|cause| Error::Io(format!("can't write {}: {cause}", files.session.display())))?;
+    staged.publish()
 }
 
 /// The session's protobuf of `request`'s outputs in `directory`, where
 /// ngspice wrote them, in the request's order: each text output's bytes,
-/// where they are UTF-8, and each plot's Arrow file written at its target
-/// in `targets`, which `written` records; or why the session fails, `log`
-/// the end of what ngspice printed.
+/// where they are UTF-8, and each plot's Arrow file written, staged, for
+/// its target in `targets` (`staged`); or why the session fails, `log` the
+/// end of what ngspice printed.
 fn outputs(
     request: &SessionRequest,
     directory: &Path,
     targets: &HashMap<String, PathBuf>,
     log: &str,
-    written: &mut Written,
+    staged: &mut Staged,
 ) -> Result<SessionResult, Error> {
     let mut result = SessionResult {
         request_digest: digest(request),
@@ -860,8 +930,8 @@ fn outputs(
             continue;
         }
         let target = &targets[&output.name];
-        written.0.push(target.clone());
-        convert(&path, &output.plot_prefix, target).map_err(|error| match error {
+        let at = staged.stage(target);
+        convert(&path, &output.plot_prefix, &at, target).map_err(|error| match error {
             PlotError::Failed(error) => Error::Failed(format!("{}: {error}\n{log}", output.name)),
             PlotError::Io(cause) => io(cause),
         })?;

@@ -8,7 +8,10 @@ without pulling the decoder into measurement types' own programs."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import shutil
+import tempfile
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,23 +62,66 @@ def packed_bound_probes(packed: protocol_pb2.Packed) -> list[str]:
     return bound_probes(kind.FromString(packed.payload))
 
 
+@dataclass(frozen=True)
+class Owned:
+    """A directory that the framework itself created and owns, which nothing
+    else writes, made only by `owned`: the decoder reads a session's files
+    there in place, through maps of its plots' files."""
+
+    path: Path
+
+
+@contextmanager
+def owned(prefix: str = "ledare-session-") -> Iterator[Owned]:
+    """A new directory of this process's own (`tempfile.mkdtemp`, mode
+    0700), for a session's files that the kernel writes and the decoder
+    reads in place, removed as the context ends. Its caller writes nothing
+    there but the kernel's session, and keeps it as it is until it is
+    decoded."""
+    with tempfile.TemporaryDirectory(prefix=prefix) as temporary:
+        yield Owned(Path(temporary))
+
+
 def simulation_result(
     session: preparation_pb2.PreparedSession,
-    result: Path,
+    result: Owned | Path,
     fixture: compile_pb2.Fixture,
     pdk: pdk_pb2.Pdk | None = None,
     probes: Sequence[str] = (),
 ) -> protocol_pb2.SimulationResult:
     """The decoded results of the simulation that `session` plans, from the
     solver's result, the session's files in the directory `result`, where the
-    kernel wrote them (`kernel.execute`), which the caller keeps as they are
-    until this returns, decoded by the runner's Rust decoder using `fixture`,
-    `pdk` and `probes`; raises `ProtocolError` where the result is another
-    request's, lacks an output or expected vector, or doesn't decode."""
+    kernel wrote them (`kernel.execute`), decoded by the runner's Rust
+    decoder using `fixture`, `pdk` and `probes`; raises `ProtocolError` where
+    the result is another request's, lacks an output or expected vector, or
+    doesn't decode.
+
+    The decoder maps the plots' files that it reads, which another writer
+    mustn't change while it does: a directory that the framework owns
+    (`Owned`) is read in place, and any other is copied first into one of
+    this call's own, so that no file that another writer may change is
+    mapped."""
+    if isinstance(result, Owned):
+        return _decoded(session, result.path, fixture, pdk, probes)
+    with owned("ledare-decode-") as private:
+        copied = private.path / "session"
+        shutil.copytree(result, copied)
+        return _decoded(session, copied, fixture, pdk, probes)
+
+
+def _decoded(
+    session: preparation_pb2.PreparedSession,
+    directory: Path,
+    fixture: compile_pb2.Fixture,
+    pdk: pdk_pb2.Pdk | None,
+    probes: Sequence[str],
+) -> protocol_pb2.SimulationResult:
+    """`simulation_result` of the session's files in `directory`, one that
+    the framework owns, read in place."""
     try:
         raw = _decode.simulation_result(
             session.SerializeToString(deterministic=True),
-            result,
+            directory,
             fixture.SerializeToString(deterministic=True),
             pdk.SerializeToString(deterministic=True) if pdk is not None else None,
             list(probes),

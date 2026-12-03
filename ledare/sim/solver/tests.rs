@@ -8,6 +8,8 @@
 
 use super::*;
 
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::os::unix::fs::PermissionsExt;
 use std::time::SystemTime;
 
@@ -79,6 +81,171 @@ fn a_header_gives_its_plots_name_and_vectors_as_raw_plot_reads_them() {
     // No line `Binary:`, no binary plot.
     let mut text: &[u8] = b"Title: x\nValues:\n0 1\n";
     assert_eq!(read_header(&mut text).unwrap(), None);
+}
+
+/// The test binary's allocator: the system's, counting what each thread
+/// holds of it and the most that it held (`held_at_most`).
+struct Counting;
+
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
+thread_local! {
+    static HELD: Cell<usize> = const { Cell::new(0) };
+    static PEAK: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Counts `taken` bytes more held by this thread, less `given` back.
+fn count(taken: usize, given: usize) {
+    let _ = HELD.try_with(|held| {
+        let now = (held.get() + taken).saturating_sub(given);
+        held.set(now);
+        let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now)));
+    });
+}
+
+// SAFETY: each call is the system allocator's, with the same arguments;
+// the counting allocates nothing.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let found = unsafe { System.alloc(layout) };
+        if !found.is_null() {
+            count(layout.size(), 0);
+        }
+        found
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let found = unsafe { System.alloc_zeroed(layout) };
+        if !found.is_null() {
+            count(layout.size(), 0);
+        }
+        found
+    }
+
+    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(at, layout) };
+        count(0, layout.size());
+    }
+
+    unsafe fn realloc(&self, at: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        let found = unsafe { System.realloc(at, layout, size) };
+        if !found.is_null() {
+            count(size, layout.size());
+        }
+        found
+    }
+}
+
+/// What `run` returns, and the most bytes that this thread held of the
+/// allocator while it ran beyond what it held before.
+fn held_at_most<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    let before = HELD.with(Cell::get);
+    PEAK.with(|peak| peak.set(before));
+    let found = run();
+    (found, PEAK.with(Cell::get) - before)
+}
+
+/// An endless source of `line`, counting what it served.
+struct Endless {
+    line: &'static [u8],
+    at: usize,
+    served: u64,
+}
+
+impl Read for Endless {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let mut written = 0;
+        while written < into.len() {
+            let left = &self.line[self.at..];
+            let taken = left.len().min(into.len() - written);
+            into[written..written + taken].copy_from_slice(&left[..taken]);
+            written += taken;
+            self.at = (self.at + taken) % self.line.len();
+        }
+        self.served += written as u64;
+        Ok(written)
+    }
+}
+
+/// The most that reading a header that passes a limit may hold: what it
+/// read, at most the limits and its reader's buffer, in a buffer that grows
+/// by doubling, so twice that and what a growth copies.
+const HEADER_HELD: usize = 3 * (HEADER_LIMIT + HEADER_LINE_LIMIT + 1);
+
+#[test]
+fn a_header_is_read_to_a_bound_of_its_lines_and_of_its_size() {
+    // A text plot's values without end, which no `Binary:\n` follows: read
+    // to the header's limit and its last line, and no further, and what it
+    // held bounded by the limit, not by what follows.
+    let mut values = BufReader::new(Endless {
+        line: b" 0\t1.000000000000000e-09\t3.300000000000000e+00\t-0.000000000000000e+00\n",
+        at: 0,
+        served: 0,
+    });
+    let (found, held) = held_at_most(|| read_header(&mut values).unwrap());
+    assert_eq!(found, None);
+    let served = values.get_ref().served;
+    let capacity = values.capacity() as u64;
+    assert!(
+        served <= (HEADER_LIMIT + HEADER_LINE_LIMIT + 1) as u64 + capacity,
+        "{served}"
+    );
+    assert!(held <= HEADER_HELD, "{held}");
+
+    // A line without end: read to the line's limit, and no further.
+    let mut endless = BufReader::new(Endless {
+        line: b"x",
+        at: 0,
+        served: 0,
+    });
+    let (found, held) = held_at_most(|| read_header(&mut endless).unwrap());
+    assert_eq!(found, None);
+    let served = endless.get_ref().served;
+    assert!(
+        served <= (HEADER_LINE_LIMIT + 1) as u64 + capacity,
+        "{served}"
+    );
+    assert!(held <= 4 * (HEADER_LINE_LIMIT + 1), "{held}");
+
+    // A line of the limit, its newline aside, is read; one byte more isn't.
+    for (length, read) in [(HEADER_LINE_LIMIT, true), (HEADER_LINE_LIMIT + 1, false)] {
+        let title = format!("Title: {}\n", "x".repeat(length - "Title: ".len()));
+        let mut data = title.into_bytes();
+        data.extend_from_slice(&raw("today", "x"));
+        let header = read_header(&mut data.as_slice()).unwrap();
+        assert_eq!(header.is_some(), read, "{length}");
+    }
+}
+
+#[test]
+fn a_large_file_that_isnt_a_binary_plot_fails_its_session_and_is_held_in_part() {
+    // A text plot of more than the header's limit: it fails as a file
+    // without `Binary:\n` fails, and what the kernel held of it is bounded.
+    let directory = scratch("kernel-large-text");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("0_0.raw");
+    let line = b" 0\t1.000000000000000e-09\t3.300000000000000e+00\t-0.000000000000000e+00\n";
+    let mut text = b"Title: * a bench\nPlotname: Transient Analysis\nValues:\n".to_vec();
+    while text.len() < HEADER_LIMIT + 8 * 1024 * 1024 {
+        text.extend_from_slice(line);
+    }
+    fs::write(&path, &text).unwrap();
+    drop(text);
+    let target = directory.join("0_0.arrow");
+    let (found, held) =
+        held_at_most(|| convert(&path, "transient", &directory.join(".staged"), &target));
+    match found {
+        Err(PlotError::Failed(message)) => {
+            assert_eq!(message, "ngspice did not write a binary raw plot");
+        }
+        Err(PlotError::Io(cause)) => panic!("{cause}"),
+        Ok(()) => panic!("a text plot converted"),
+    }
+    assert!(held <= HEADER_HELD, "{held}");
+    assert_eq!(listed(&directory), ["0_0.raw"]);
+    fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
@@ -541,6 +708,101 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
         usage(&given, &files_in(&directory, &["point.arrow"])),
         Error::Io(_)
     ));
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+/// A raw plot of `name`, of one real vector `v(out)` of one point, `value`.
+fn plot_of(name: &str, value: f64) -> Vec<u8> {
+    let mut raw = format!(
+        "Title: * a bench\nPlotname: {name}\nFlags: real\nNo. Variables: 1\n\
+         No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nBinary:\n"
+    )
+    .into_bytes();
+    raw.extend_from_slice(&value.to_le_bytes());
+    raw
+}
+
+#[test]
+fn a_session_is_published_whole_or_its_directory_is_left_as_it_was() {
+    // The stand-in writes the two plots that the case gives.
+    let (directory, ngspice) = stand_in(
+        "kernel-publish",
+        "#!/bin/sh\ncp \"$WHERE/first.raw\" 0_0.raw\ncp \"$WHERE/second.raw\" 0_1.raw\n",
+    );
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let mut given = request("* deck\n");
+    given.outputs = ["0_0.raw", "0_1.raw"]
+        .into_iter()
+        .map(|name| Output {
+            name: name.to_string(),
+            plot_prefix: "operating point".to_string(),
+            text: false,
+        })
+        .collect();
+    let session = directory.join("session");
+    let files = files_in(&session, &["0_0.arrow", "0_1.arrow"]);
+    let contents = || -> Vec<(String, Vec<u8>)> {
+        listed(&session)
+            .into_iter()
+            .map(|name| {
+                let data = fs::read(session.join(&name)).unwrap();
+                (name, data)
+            })
+            .collect()
+    };
+    fs::write(directory.join("first.raw"), plot_of("Operating Point", 1.5)).unwrap();
+    fs::write(
+        directory.join("second.raw"),
+        plot_of("Operating Point", 2.5),
+    )
+    .unwrap();
+    execute(&given, &directory, &solver, &files).unwrap();
+    let complete = contents();
+    let names: Vec<&str> = complete.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+
+    // A retry into the complete session whose second plot fails, after its
+    // first was written: the session's files are as they were, and nothing
+    // of the retry is left.
+    fs::write(directory.join("first.raw"), plot_of("Operating Point", 3.5)).unwrap();
+    fs::write(directory.join("second.raw"), plot_of("AC Analysis", 4.5)).unwrap();
+    assert_eq!(
+        execute(&given, &directory, &solver, &files).unwrap_err(),
+        Error::Failed("0_1.raw: expected 'operating point', received 'AC Analysis'\n".to_string())
+    );
+    assert_eq!(contents(), complete);
+
+    // A retry that passes replaces them, and leaves none of its own names.
+    fs::write(
+        directory.join("second.raw"),
+        plot_of("Operating Point", 4.5),
+    )
+    .unwrap();
+    execute(&given, &directory, &solver, &files).unwrap();
+    let replaced = contents();
+    let names: Vec<&str> = replaced.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["0_0.arrow", "0_1.arrow", "session.binpb"]);
+    assert_ne!(replaced[0].1, complete[0].1);
+    assert_ne!(replaced[1].1, complete[1].1);
+    assert_eq!(replaced[2].1, complete[2].1);
+
+    // A plot whose header has a line longer than the limit fails as a file
+    // that isn't a binary plot fails.
+    let mut long = format!("Title: {}\n", "x".repeat(HEADER_LINE_LIMIT)).into_bytes();
+    long.extend_from_slice(&plot_of("Operating Point", 1.5));
+    fs::write(directory.join("second.raw"), long).unwrap();
+    assert_eq!(
+        execute(&given, &directory, &solver, &files).unwrap_err(),
+        Error::Failed("0_1.raw: ngspice did not write a binary raw plot\n".to_string())
+    );
+    assert_eq!(contents(), replaced);
     fs::remove_dir_all(&directory).unwrap();
 }
 

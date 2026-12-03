@@ -200,9 +200,16 @@ mod _runner {
     }
 
     /// A pool's results, as `plan` names its sessions of several.
-    fn results(plan: &Preparation, found: &[String], mismatch: &[String]) -> Results {
+    ///
+    /// # Safety
+    ///
+    /// As `Results::new`'s: no file under `found` or `mismatch` may be
+    /// modified or truncated while what this returns, or anything read of
+    /// it, lives.
+    unsafe fn results(plan: &Preparation, found: &[String], mismatch: &[String]) -> Results {
         let paths = |given: &[String]| given.iter().map(PathBuf::from).collect();
-        Results::new(paths(found), paths(mismatch), &plan.combined)
+        // SAFETY: this function's own contract.
+        unsafe { Results::new(paths(found), paths(mismatch), &plan.combined) }
     }
 
     /// What a request's result holds.
@@ -232,7 +239,10 @@ mod _runner {
     ) -> PyResult<StageResult<'py>> {
         let plan: Preparation = decoded(plan, "the plan")?;
         let unread = |why: spec_runner::results::Unread| refused(why.to_string());
-        let files = results(&plan, &found, &mismatch)
+        // SAFETY: nothing of the results is mapped: this reads the session's
+        // protobuf's bytes and lists its plots' paths, which it gives, and
+        // the results and the session's files are gone before it returns.
+        let files = unsafe { results(&plan, &found, &mismatch) }
             .result(digest, mismatch_models)
             .map_err(unread)?;
         let texts = files
@@ -469,7 +479,12 @@ mod _runner {
             let previous = decoded::<Preparation>(previous, "the previous plan")?;
             let first = self::first(&first, &first_inputs)?;
             let plans = stage_plans(&plans)?;
-            let mut read = results(&previous, &found, &mismatch);
+            // SAFETY: data_run.run, this method's only caller, gives the
+            // results' directories of the pool that stages.run made in the
+            // run's own directory, which only the kernel writes, and keeps
+            // them as they are until the report is made; all that is read
+            // of them is gone before this returns.
+            let mut read = unsafe { results(&previous, &found, &mismatch) };
             let calls = advances(
                 &previous,
                 &first,
@@ -500,7 +515,12 @@ mod _runner {
             let plan = decoded::<Preparation>(plan, "the last plan")?;
             let first = self::first(&first, &first_inputs)?;
             let plans = stage_plans(&plans)?;
-            let mut read = results(&plan, &found, &mismatch);
+            // SAFETY: data_run.run, this method's only caller, gives the
+            // results' directories of the pool that stages.run made in the
+            // run's own directory, which only the kernel writes, and keeps
+            // them as they are until the report is made; all that is read
+            // of them is gone before this returns.
+            let mut read = unsafe { results(&plan, &found, &mismatch) };
             let (calls, refused_calls) = extractions(
                 &plan,
                 &first,
@@ -540,7 +560,12 @@ mod _runner {
             let extracted =
                 Extracted::new(loaded.pool.clone(), &collected(given).map_err(refused)?)
                     .map_err(refused)?;
-            let mut read = results(&plan, &found, &mismatch);
+            // SAFETY: data_run.run, this method's only caller, gives the
+            // results' directories of the pool that stages.run made in the
+            // run's own directory, which only the kernel writes, and keeps
+            // them as they are until the report is made; all that is read
+            // of them is gone before this returns.
+            let mut read = unsafe { results(&plan, &found, &mismatch) };
             let made = report(
                 &Reported {
                     spec: &loaded.spec,

@@ -1466,7 +1466,12 @@ fn run_with(
                 spool: Some(&spool),
             },
             |catalog| Pool {
-                results: Results::new(results, mismatch, &planned.combined),
+                // SAFETY: the results' directories that the readings'
+                // command line names are its action's inputs, the solver
+                // target's outputs, which no build modifies or truncates
+                // while the action runs, or those of a test that runs the
+                // program, its own; the pool is gone before this returns.
+                results: unsafe { Results::new(results, mismatch, &planned.combined) },
                 planned,
                 cells: &given.cells,
                 identity: given.identity(Kind::ELECTROMIGRATION, &catalog),
@@ -1478,7 +1483,10 @@ fn run_with(
                 Some(Box::new(move || {
                     let planned: Preparation = decoded(&read(&manifest)?)?;
                     Ok(Pool {
-                        results: Results::new(channel_results, Vec::new(), &planned.combined),
+                        // SAFETY: as of the pool's results above.
+                        results: unsafe {
+                            Results::new(channel_results, Vec::new(), &planned.combined)
+                        },
                         planned,
                         cells: &given.cells,
                         identity: given.identity(Kind::CHANNELS, &catalog),

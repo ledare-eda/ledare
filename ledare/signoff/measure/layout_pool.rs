@@ -794,13 +794,20 @@ pub fn planned(
         Some(path) => Some(decoded::<Preparation>(&read(path)?)?),
         None => None,
     };
-    let mut results = Results::new(
-        run.results.clone(),
-        run.mismatch_results.clone(),
-        previous
-            .as_ref()
-            .map_or(&[][..], |plan| plan.combined.as_slice()),
-    );
+    // SAFETY: `run`'s results' directories are those that a planning
+    // program's command line names, its action's inputs, the solver
+    // target's outputs, which no build modifies or truncates while the
+    // action runs; the results and all that is read of them are gone before
+    // this returns.
+    let mut results = unsafe {
+        Results::new(
+            run.results.clone(),
+            run.mismatch_results.clone(),
+            previous
+                .as_ref()
+                .map_or(&[][..], |plan| plan.combined.as_slice()),
+        )
+    };
     let stage = plan_stage(
         &Catalog::new(&pooled, measuring.as_ref(), type_name),
         &identity,

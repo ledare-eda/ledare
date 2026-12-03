@@ -76,7 +76,8 @@ fn first_stage(next: Next, pdk: &Pdk) -> Stage {
         "identity",
         pdk,
         None,
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &Cells(None),
         3,
     )
@@ -399,7 +400,8 @@ fn sky130_samples_are_three_complete_sessions() {
     }
     let sessions = data_of(
         invocation,
-        &mut Results::new(vec![], vec![results], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![results], &[]) },
         &Cells(None),
         &invocation.id,
     )
@@ -691,7 +693,8 @@ fn a_session_without_its_result_fails_the_stage_after() {
         &found.identity,
         &pdk,
         None,
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &cells,
         3,
     )
@@ -702,7 +705,8 @@ fn a_session_without_its_result_fails_the_stage_after() {
         &found.identity,
         &pdk,
         Some(&first.plan),
-        &mut Results::new(vec![], vec![], &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![], vec![], &[]) },
         &cells,
         3,
     )

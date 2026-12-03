@@ -130,11 +130,16 @@ fn run() -> Result<(), String> {
     own.invocations
         .retain(|invocation| shown.contains(&invocation.id));
     let paths = |flag: &str| all(flag).into_iter().map(PathBuf::from).collect();
-    let mut results = Results::new(
-        paths("--results"),
-        paths("--mismatch-results"),
-        &plan.combined,
-    );
+    // SAFETY: the directories that the command line names are the action's
+    // inputs, the solver target's outputs, which no build modifies or
+    // truncates while the action runs.
+    let mut results = unsafe {
+        Results::new(
+            paths("--results"),
+            paths("--mismatch-results"),
+            &plan.combined,
+        )
+    };
     let (extracted_calls, _) =
         extractions(&own, &first, &plans, &mut results, &coefficients(&block))?;
     let extracted: Responses = decoded(one("--extracted")?)?;

@@ -151,7 +151,8 @@ fn planned(
     results: Vec<std::path::PathBuf>,
 ) -> Result<Stage, Fault> {
     let given = given(Some(1));
-    let mut results = Results::new(results, Vec::new(), &[]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(results, Vec::new(), &[]) };
     let pooled = Pooled::apart(entries.to_vec());
     plan_stage(
         &Catalog::new(&pooled, pool, DcTerminalsState::FULL_NAME),
@@ -441,7 +442,8 @@ fn the_pools_catalog_of_the_stages() {
         )))
     );
     let given = given(Some(1));
-    let mut results = Results::new(Vec::new(), Vec::new(), &[]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let mut results = unsafe { Results::new(Vec::new(), Vec::new(), &[]) };
     assert_eq!(
         plan_stage(
             &found,
@@ -725,7 +727,8 @@ fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
         "pool",
         &pdk,
         None,
-        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &cells,
         1,
     )
@@ -751,7 +754,8 @@ fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
     }
     data_of(
         &stage.plan.invocations[0],
-        &mut Results::new(vec![results], Vec::new(), &[]),
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        &mut unsafe { Results::new(vec![results], Vec::new(), &[]) },
         &cells,
         &stage.plan.invocations[0].id,
     )

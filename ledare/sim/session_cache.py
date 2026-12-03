@@ -21,6 +21,12 @@ action's program calls; a call site whose sessions no variant repeats
 simulates them `alone`. A result read is the kernel's files, copied into the
 directory that its caller gives, so a variant's report is the same whatever
 it read.
+
+A result's directory there is whole whenever it is there under its key: it
+is published by renaming a directory of all its files into place (`_keep`),
+and evicted by renaming it away before it is removed (`_evict`), so that a
+reader lists either all of a session's files or none, and a file that goes
+while it copies fails its read, which then simulates (`_kept`).
 """
 
 from __future__ import annotations
@@ -221,10 +227,11 @@ def _keep_failure(path: Path, payload: bytes) -> None:
 
 def _evict(directory: Path) -> None:
     """The least recently used results of `directory` removed until what is
-    left is within `LIMIT_BYTES`."""
+    left is within `LIMIT_BYTES`: each renamed away from its key first, so
+    that no reader finds part of it there, and then removed."""
     kept = []
     for path in directory.iterdir():
-        if not path.is_dir() or path.suffix == ".tmp":
+        if not path.is_dir() or path.suffix in (".tmp", ".evicted"):
             continue
         try:
             status = path.stat()
@@ -236,5 +243,10 @@ def _evict(directory: Path) -> None:
     for _, size, path in sorted(kept):
         if total <= LIMIT_BYTES:
             break
-        shutil.rmtree(path, ignore_errors=True)
+        try:
+            away = Path(tempfile.mkdtemp(dir=directory, suffix=".evicted"))
+            os.replace(path, away / path.name)
+        except OSError:
+            continue
+        shutil.rmtree(away, ignore_errors=True)
         total -= size

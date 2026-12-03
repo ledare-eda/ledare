@@ -386,6 +386,48 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
 }
 
 #[test]
+fn a_plot_that_repeats_a_name_gives_the_axis_its_first_and_each_curve_by_its_place() {
+    // `time` and `v(out)` each twice, of other values: the x axis is the
+    // first `time`, and each vector after the first is a curve of its own,
+    // in its place, none merged with another of its name.
+    let rows: Vec<Vec<f64>> = (0..4)
+        .map(|i| {
+            let i = f64::from(i);
+            vec![i * 1e-9, 1.0 + i, 7.0 - i, -5.0 * i]
+        })
+        .collect();
+    let plot = raw(
+        "Transient Analysis",
+        "real",
+        &[
+            ("time", "time"),
+            ("v(out)", "voltage"),
+            ("time", "time"),
+            ("v(out)", "voltage"),
+        ],
+        &rows,
+    );
+    let pool = pool_of(
+        "curves_repeated",
+        &[("repeated", "tran 1n 3n", "transient")],
+        vec![("repeated", vec![("0_0.raw", plot)])],
+    );
+    let found = read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX);
+    assert_eq!(found.calls[0].error, "");
+    let analysis = &found.calls[0].analyses[0];
+    let column = |at: usize| rows.iter().map(|row| row[at]).collect::<Vec<f64>>();
+    assert_eq!(
+        found.axes[analysis.axis as usize],
+        super::f32_bytes(&column(0))
+    );
+    let curves: Vec<_> = [(1, "v(out)", "V"), (2, "time", "s"), (3, "v(out)", "V")]
+        .into_iter()
+        .map(|(at, vector, unit)| super::series(vector, unit, "", &column(at), false))
+        .collect();
+    assert_eq!(analysis.series, curves);
+}
+
+#[test]
 fn each_analysis_kind_gives_its_curves_and_others_none() {
     // An AC plot of one complex vector whose phase goes past -180°.
     let mut ac = String::from("Title: * t\nPlotname: AC Analysis\nFlags: complex\nNo. Variables: 2\nNo. Points: 3\nVariables:\n\t0\tfrequency\tfrequency\n\t1\tv(out)\tvoltage\nBinary:\n").into_bytes();

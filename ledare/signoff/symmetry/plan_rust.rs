@@ -131,12 +131,17 @@ fn plan(given: &Given) -> Result<(), Fault> {
         Some(path) => Some(decoded(&calibration_files::read(path)?)?),
         None => None,
     };
-    let mut results = calibration_files::results(
-        files,
-        previous
-            .as_ref()
-            .map_or(&[][..], |found| &found.combined[..]),
-    );
+    // SAFETY: the results' directories that the command line names are the
+    // action's inputs, the solver target's outputs, which no build modifies
+    // or truncates while the action runs.
+    let mut results = unsafe {
+        calibration_files::results(
+            files,
+            previous
+                .as_ref()
+                .map_or(&[][..], |found| &found.combined[..]),
+        )
+    };
     let cells = calibration_files::coefficients(files, &pdk)?;
     let stage = plan_stage(
         &calibration,

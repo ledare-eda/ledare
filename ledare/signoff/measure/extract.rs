@@ -451,6 +451,10 @@ pub fn session_analyses(
         .map_err(Unreadable::Unread)?;
     verify(&result).map_err(Unreadable::Raised)?;
     let refused = |words: String| Unreadable::Raised(Raised::new(Class::ValueError, words));
+    // A plot that the reader refuses is a RawFileError, as a raw plot that
+    // rawfile.py's reader refused was, so that a reading records the class
+    // that it recorded; its words are the reader's.
+    let unparsed = |words: String| Unreadable::Raised(Raised::new(Class::RawFileError, words));
     if session.commands.len() != session.plot_prefixes.len() {
         return Err(refused("invalid session analysis metadata".to_string()));
     }
@@ -466,13 +470,13 @@ pub fn session_analyses(
                     session.digest
                 )));
             }
-            Err(Unread::Data(words)) => return Err(refused(words)),
+            Err(Unread::Data(words)) => return Err(unparsed(words)),
             Err(unread) => return Err(Unreadable::Unread(unread)),
         };
         if !plot.plot().to_lowercase().starts_with(prefix.as_str()) {
             return Err(refused(invalid()));
         }
-        let plot = raw_plot_of(&plot).map_err(refused)?;
+        let plot = raw_plot_of(&plot).map_err(unparsed)?;
         analyses.push(Analysis::of(plot));
     }
     Ok(analyses)
