@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two matched MIM capacitors C0 and C1 straddling a substrate tie to vss, under one fill
+    exclusion, with full-height m3 pin columns for top on the left and b0, b1 and vss on the right.
+"""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                top_col := column("top", width = pin_width, to = ["top", "bottom"], pin = True),
+                left_end(c0, tie, c1),
+                right_end(c0, tie, c1),
+                b0_col := column("b0", width = pin_width, to = ["top", "bottom"], pin = True),
+                b1_col := column("b1", width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                c0 := capacitors("C0", contacts = "right"),
+                tie := rail("vss", vss_col),
+                c1 := capacitors("C1", contacts = "right"),
+            ],
+            straps = [
+                strap("top", top_col, contacts(c0, "top"), layer = top),
+                strap("top", top_col, contacts(c1, "top"), layer = top),
+                strap("b0", contacts(c0, "b0"), b0_col, layer = top),
+                strap("b1", contacts(c1, "b1"), b1_col, layer = top),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(c0, c1, why = "the leaf's capacitors, merged under one fill exclusion (DE.4)"),
+    ],
+)

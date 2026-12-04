@@ -1,0 +1,143 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+proto_library(
+    name = "parallel_caps_proto",
+    srcs = ["parallel_caps.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "parallel_caps_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":parallel_caps_proto"],
+)
+
+ledare_exceptions(
+    name = "parallel_caps_shared_exceptions",
+    src = "parallel_caps_exceptions.txtpb",
+    targets = [
+        ":cap_leaf",
+        ":parallel_caps",
+    ],
+)
+
+ledare_verification(
+    name = "cap_leaf_verification",
+    bench = "caps.bench",
+    measurements = ["//ledare/spec/measurements/library:low_pass_response"],
+    parameters_message = "ledare.tests.parallel_passives_test.CapLeafParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cap_leaf.spec",
+    deps = [
+        ":parallel_caps_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# A leaf block of two matched 5 um MIM capacitors C0 and C1, drawn from its
+# stick diagram through DRC, LVS, matching and post-layout simulation.
+fixture_block(
+    name = "cap_leaf",
+    exceptions = ":parallel_caps_shared_exceptions",
+    layout = "cap_leaf.stk",
+    parameters = {pdk: {"size": {"um": 5}} for pdk in _PDKS},
+    parameters_message = "ledare.tests.parallel_passives_test.CapLeafParameters",
+    schematic = "cap_leaf.schi.star",
+    verification = ":cap_leaf_verification",
+    deps = [":parallel_caps_py_pb2"],
+)
+
+ledare_verification(
+    name = "parallel_caps_verification",
+    bench = "caps.bench",
+    measurements = ["//ledare/spec/measurements/library:low_pass_response"],
+    parameters_message = "ledare.tests.parallel_passives_test.ParallelCapsParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "parallel_caps.spec",
+    deps = [
+        ":parallel_caps_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# A parent placing two `cap_leaf` instances whose MIM capacitors its nets join
+# in parallel: the downstream leaf construction's shape, running its post-layout
+# spec (nominal cutoff and 8-sample Monte Carlo spread) and matching test on
+# both PDKs.
+fixture_block(
+    name = "parallel_caps",
+    children = {
+        "first": ":cap_leaf",
+        "second": ":cap_leaf",
+    },
+    exceptions = ":parallel_caps_shared_exceptions",
+    layout = "parallel_caps.stk",
+    parameters = {pdk: {} for pdk in _PDKS},
+    parameters_message = "ledare.tests.parallel_passives_test.ParallelCapsParameters",
+    schematic = "parallel_caps.schi.star",
+    verification = ":parallel_caps_verification",
+    deps = [":parallel_caps_py_pb2"],
+)
+
+# Checks that `parallel_caps`'s real Magic-extracted netlist deals the exact
+# same mismatch unit identities as its schematic before layout (each of the
+# four parallel capacitors across X1 and X2 dealt to a distinct extracted card)
+# and that its matching report passes cleanly. Small (60 s timeout): reads
+# already-built circuit, extraction and matching artifacts.
+py_test(
+    name = "parallel_caps_units_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["parallel_caps_units_test.py"],
+    args = [
+        "|".join([
+            pdk,
+            "$(rlocationpath :parallel_caps_%s_schematic_circuit.binpb)" % pdk,
+            "$(rlocationpath :parallel_caps_%s_extracted.spice)" % pdk,
+            "$(rlocationpath :parallel_caps_%s_matching_report)" % pdk,
+        ])
+        for pdk in _PDKS
+    ],
+    data = [
+        ":parallel_caps_%s%s" % (pdk, suffix)
+        for pdk in _PDKS
+        for suffix in (
+            "_schematic_circuit.binpb",
+            "_extracted.spice",
+            "_matching_report",
+        )
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:places",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "//ledare/sim/compile:netlister_testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")
