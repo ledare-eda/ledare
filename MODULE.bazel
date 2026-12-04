@@ -901,6 +901,7 @@ http_archive(
     patches = [
         "//third_party/ngspice:bsim4_mulu0_stress.patch",
         "//third_party/ngspice:keep_lines.patch",
+        "//third_party/ngspice:op_soundness.patch",
         "//third_party/ngspice:show_exact.patch",
     ],
     sha256 = "894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f",

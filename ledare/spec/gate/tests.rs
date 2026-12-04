@@ -1826,7 +1826,7 @@ fn make_dealt_mc_request(
         first.push_str(&format!(".param ledare_mm_{i}=0\n"));
     }
     first.push_str(
-        "V1 in 0 0\n.control\nset filetype=binary\nsetseed 1\nalterparam ledare_sign=1\n",
+        "V1 in 0 0\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsetseed 1\nalterparam ledare_sign=1\n",
     );
     for (i, (v1, _)) in dealt_values.iter().enumerate() {
         first.push_str(&format!("alterparam ledare_mm_{i}={v1}\n"));
@@ -2379,6 +2379,19 @@ fn dealt_mc_eligibility_and_stripping_rules() {
     assert!(!m_bs.dealt_mc_eligible);
     assert_eq!(m_bs.dealt_values_stripped, 0);
     assert_ne!(m_bs.normalized_request_sha256, m1.normalized_request_sha256);
+
+    // Removing or altering `optran 1 1 1 0 0 0` breaks eligibility.
+    for replacement in ["", "optran 1 1 1 100n 10u 0\n"] {
+        let mut bad_optran = req1.clone();
+        bad_optran.deck = bad_optran
+            .deck
+            .replacen("optran 1 1 1 0 0 0\n", replacement, 1);
+        let d_bo = sha256_hex(&bad_optran.encode_to_vec());
+        let m_bo = analyze_mismatch_member(&d_bo, &bad_optran, 0, &[]).unwrap();
+        assert!(!m_bo.dealt_mc_eligible);
+        assert_eq!(m_bo.dealt_values_stripped, 0);
+        assert_ne!(m_bo.normalized_request_sha256, m1.normalized_request_sha256);
+    }
 
     // Changing non-dealt deck line, spiceinit, or outputs changes normalized hash!
     let (other_src, d_os, s_os, seams_os) =

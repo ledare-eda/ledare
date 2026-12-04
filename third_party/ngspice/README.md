@@ -106,6 +106,104 @@ their mobility is as before, and so is their mismatch, which multiplies it by
 Upstream ngspice's master branch, whose BSIM4 is 4.8.3, has the old code
 (2026-11-08), and no report of it was found on its bug tracker: not reported.
 
+[`op_soundness.patch`](op_soundness.patch) fixes four operating-point soundness
+issues in ngspice 47. Because of this patch, the pinned build differs from stock
+ngspice 47 in several ways beyond turning off transient operating points: it
+rejects non-ground equations without matrix entries at setup, rejects non-finite
+iterates (`±inf` or `NaN`), and does not leak a diagonal `gmin` shunt after
+source stepping.
+
+- **No transient operating point by construction (`src/frontend/init.c`,
+  `src/spicelib/analysis/cktop.c`, `src/spicelib/analysis/optran.c`)**: unlike
+  stock ngspice 47, which enables `optran 1 1 1 100n 10u 0` on startup in
+  `cp_init` and runs a 10 µs transient when DC stepping fails, this build has no
+  transient operating point at all. `cp_init` no longer calls `com_optran`
+  (leaving stock stepping defaults — direct solve on, 1 gmin step, 1 source step
+  — with zero startup output), `CKTop` never invokes `OPtran`, and `OPtran()`
+  returns `oldconverged` immediately. `com_optran` keeps stock storage semantics
+  (pre-circuit `.spiceinit` settings with step size `0` persist across load and
+  `mc_source` reloads; `.control` settings apply only to the current circuit and
+  do not leak into unrelated circuits or reloads), rejects any non-zero step
+  size with a clear `Error:` on stderr without mutating stepping settings, and
+  keeps step size `0` (such as compiled decks' `optran 1 1 1 0 0 0`) valid with
+  stock output (`Note: Optran is deselected.`).
+- **Entry-less circuit node check (`src/spicelib/analysis/cktsetup.c`)**: in
+  stock ngspice, any non-ground equation with no matrix entry (such as a node
+  driven only by an independent current source, `I1 0 n 1m`, or two current
+  sources in series) is silently omitted by SPARSE (`TRANSLATE=YES`) and
+  triggers KLU's `NodeCollapsing` compaction in `src/maths/KLU/klusmp.c` (added
+  upstream in `b08eb2266` for VBIC's 5th netlist terminal `dt` in
+  `examples/vbic/self-heat.sp` when `RTH = 0`), whose 0-based/1-based indexing
+  bug on `KLUmatrixNodeCollapsingNewToOld` shifts the solution mapping and
+  corrupts healthy nodes when an empty node precedes another node. After
+  `DEVsetup` and `rshunt` allocation and before `SMPconvertCOOtoCSC`, `CKTsetup`
+  now walks all allocated matrix entries (KLU's `KLUmatrixLinkedListCOO` and
+  SPARSE's `FirstInCol` via `IntToExtRowMap`/`IntToExtColMap`) and fails with
+  `E_SINGULAR` and `Error:` lines naming the first ten missing nodes and
+  counting any remaining ones. Every non-ground equation in `ckt->CKTnodes` is
+  checked — voltage or current, netlist-named or device-internal, with no
+  name-based or origin-based exemption: a `#` name exemption can be bypassed by
+  user node names such as `bad#foo`, no built-in device in this build produces a
+  legitimately entry-less internal node (VBIC's `dt` is a netlist terminal, and
+  the only built-in `CKTmkVolt` node that can lack entries is `BSIM3SOI-FD`'s
+  `m1#Body` when `rbody > 0` with `e = 0` and `b = 0`, an upstream
+  missing-`B3SOIFDBbPtr` bug that fails as singular whenever `e != 0` or
+  `b != 0`), and exempting any entry-less internal node still triggers KLU's
+  `NodeCollapsing` bug and corrupts healthy circuit nodes. A deck using a VBIC
+  transistor with self-heating disabled (`RTH = 0`) must omit or ground the
+  thermal terminal `dt` so it is not left as an entry-less netlist node.
+  Pure-digital XSPICE circuits store event nodes outside `ckt->CKTnodes`, so
+  they have no non-ground analog equations and pass untouched.
+- **Non-finite iterate rejection (`src/maths/ni/niconv.c`)**: `NIconvTest`
+  previously checked only `isnan(new)`, letting `±inf` pass because
+  `fabs(inf - old) > inf` is false. It now rejects
+  `!isfinite(new) || !isfinite(old)`, sets `CKTtroubleNode`, and returns `1`.
+  KLU's refactorisation (`KLU_refactor`) accepts a zero pivot in a one-by-one
+  block without flagging singularity, so `KLU_solve` divides by zero and writes
+  `±inf` or `NaN`; this non-finite check is what rejects the result, and KLU
+  itself is left unpatched.
+- **Source-stepping diagonal shunt leak (`src/spicelib/analysis/cktop.c`)**:
+  `gillespie_src` ended its source-stepping block with
+  `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, leaving `CKTdiagGmin` at
+  `gminstart` (`1e-12` S by default) after the source-stepping loop finished.
+  Because the matrix loaders add `CKTdiagGmin` to the matrix diagonals that
+  exist and nothing resets it, any source-stepped operating point left a `gmin`
+  shunt (`1e-12` S by default) to ground on every node with a diagonal entry for
+  the rest of that job (a `tran` after its own source-stepped operating point,
+  or later points of a `dc` sweep) and for every later analysis in the session
+  until some gmin-stepping run happened to reset it: a 1 V source across two 100
+  GΩ resistors reads 0.5 V before source stepping and 0.47619 V in a following
+  plain `op` and during a `tran` whose own operating point was source-stepped.
+  The patch keeps stock's statement
+  (`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`) unchanged whenever
+  `ckt->CKTgshunt > 0`, and otherwise (including the default `gshunt = 0`)
+  restores `CKTgmin` to `gminstart` and sets `CKTdiagGmin` to `0`. With a
+  positive `gshunt` the routine therefore does what stock does from the same
+  incoming state. A session that source-steps at `gshunt = 0` and then sets a
+  positive `gshunt` still differs from stock, which carries the earlier `1e-12`
+  S into the later analysis: after source stepping on the 100 GΩ divider at
+  `gshunt = 0`, a direct `op` at `gshunt = 0.001` reads 0.5 V in this build and
+  0.47619 V in stock. Stock ngspice applies an explicit `gshunt` inconsistently
+  (the first direct solve ignores it, after any gmin stepping it applies, and on
+  the zero-source-ladder path a transient following a shunted operating point
+  runs without it), and Ledare's decks never set `gshunt`.
+
+Unlike `keep_lines.patch`, this patch changes the simulator binary, so every
+simulation reruns. Upstream ngspice's `master` is the ngspice-47 tag and its
+development branch `pre-master-48` at `6af3a7d08` (2026-12-02) has a
+byte-identical `cktop.c` with these behaviours unchanged (checked 2026-12-03):
+not reported.
+
+[`op_soundness_test`](op_soundness_test.py) regresses `op_soundness.patch`
+(no-`OPtran` behaviour, non-zero `optran` error, two-circuit and `mc_source`
+storage semantics, SPARSE/KLU parity across the entry-less and no-DC battery
+including `#` / `#branch` user names and re-setup, healthy internal-node and
+pure-digital XSPICE decks, `NIconvTest` rejecting `+inf` on SPARSE and KLU as
+well as KLU's 1-node zero-pivot circuit, cross-job and within-job
+source-stepping shunt checks at default `gshunt = 0`, stock-equivalence checks
+across four explicit `.options gshunt=0.001` paths, and `.options gshunt`
+first-direct-solve preservation).
+
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
 after `set show_exact`. `show` lists the instances of the circuit's state, each
@@ -222,3 +320,11 @@ its file's own).
    default output fails it: check the difference against an unpatched build of
    the release, and that Ledare's read-back still parses `show_exact`'s output
    (ledare/spec/runner/readback.rs, `shown`), before updating its `_DEFAULT`.
+7. Check whether the release still enables `OPtran` in `init.c`/`cktop.c`
+   (keeping `OPtran` disabled in this build and `com_optran` rejecting non-zero
+   step size with stock storage semantics), checks for entry-less equations
+   after setup in `cktsetup.c` (and whether KLU `NodeCollapsing` still mis-maps
+   empty columns), checks `!isfinite` in `NIconvTest` (`niconv.c`), or still
+   assigns `gminstart` to `CKTdiagGmin` on exit from `gillespie_src` in
+   `cktop.c`; drop any hunks it no longer needs from `op_soundness.patch`, and
+   run `//third_party/ngspice:op_soundness_test`.

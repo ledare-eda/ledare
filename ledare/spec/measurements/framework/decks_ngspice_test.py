@@ -354,6 +354,98 @@ class IdealCircuitTest(unittest.TestCase):
                 with self.assertRaises(kernel.SimulationError):
                     _run(_rc(), *analyses)
 
+    def test_a_circuit_with_no_dc_solution_fails_op_tran_and_dc(self) -> None:
+        """A compiled deck runs under KLU with ngspice's transient fallback
+        disabled (`optran 1 1 1 0 0 0`), so both a one-node capacitor-only
+        circuit (whose zero 1x1 KLU pivot during refactorisation is rejected by
+        NIconvTest's non-finite guard) and a two-node capacitor-only island fail
+        `Op`, `Tran` and `Dc` with ngspice's operating-point error."""
+        singleton = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        singleton.add("I1", parts.isource(1e-3), p=GROUND, n="n")
+        singleton.add("C1", parts.capacitor(_C), a="n", b=GROUND)
+        singleton_bench = singleton.build("nodc_singleton", [ground(GROUND)])
+        for label, analysis in (
+            ("singleton op", Op()),
+            ("singleton tran", Tran(1e-6, 1e-5)),
+        ):
+            with self.subTest(analysis=label):
+                with self.assertRaises(kernel.SimulationError) as raised:
+                    _run(singleton_bench, analysis)
+                message = str(raised.exception)
+                self.assertIn(
+                    "The operating point could not be simulated successfully.",
+                    message,
+                )
+                self.assertIn("Warning: singular matrix:  check node n", message)
+                self.assertNotIn("Transient op started", message)
+
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("V1", parts.vsource(1.0), p="a", n=GROUND)
+        netlist.add("R2", parts.resistor(_R), a="a", b=GROUND)
+        netlist.add("I1", parts.isource(1e-3), p=GROUND, n="n1")
+        netlist.add("R1", parts.resistor(_R), a="n1", b="n2")
+        netlist.add("C1", parts.capacitor(_C), a="n1", b=GROUND)
+        netlist.add("C2", parts.capacitor(_C), a="n2", b=GROUND)
+        bench = netlist.build("nodc_island", [ground(GROUND)])
+        for label, analysis in (
+            ("island op", Op()),
+            ("island tran", Tran(1e-6, 1e-5)),
+            ("island dc", Dc("V1", 0, 1, 0.5)),
+        ):
+            with self.subTest(analysis=label):
+                with self.assertRaises(kernel.SimulationError) as raised:
+                    _run(bench, analysis)
+                message = str(raised.exception)
+                self.assertIn(
+                    "The operating point could not be simulated successfully.",
+                    message,
+                )
+                self.assertRegex(
+                    message,
+                    r"Warning: singular matrix:  check (?:node n[12]|nodes n[12] and n[12])\b",
+                )
+                self.assertNotIn("Transient op started", message)
+
+    def test_dangling_current_source_fails_in_either_card_order(self) -> None:
+        """A compiled deck (KLU) with a healthy 1 V / 1 kOhm leg plus a 1 mA
+        current source into a node `n` that no matrix-stamping device touches
+        fails naming `n` whether the current source is emitted last or first
+        (without corrupting `v(ok)` via KLU node collapsing)."""
+        for order, isrc_name in (("isrc_last", "Z1"), ("isrc_first", "A1")):
+            with self.subTest(order=order):
+                netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+                netlist.add("V1", parts.vsource(1.0), p="ok", n=GROUND)
+                netlist.add("R1", parts.resistor(_R), a="ok", b=GROUND)
+                netlist.add(isrc_name, parts.isource(1e-3), p=GROUND, n="n")
+                bench = netlist.build(f"dangling_{order}", [ground(GROUND)])
+                planned = _compiled(bench, Simulation((Op(),)))
+                deck_lines = planned.request.deck.splitlines()
+                i_idx = next(
+                    idx
+                    for idx, line in enumerate(deck_lines)
+                    if line.startswith(f"I{isrc_name} ")
+                )
+                v_idx = next(
+                    idx
+                    for idx, line in enumerate(deck_lines)
+                    if line.startswith("VV1 ")
+                )
+                r_idx = next(
+                    idx
+                    for idx, line in enumerate(deck_lines)
+                    if line.startswith("RR1 ")
+                )
+                if order == "isrc_last":
+                    self.assertGreater(i_idx, max(v_idx, r_idx))
+                else:
+                    self.assertLess(i_idx, min(v_idx, r_idx))
+                with self.assertRaises(kernel.SimulationError) as raised:
+                    _run(bench, Op())
+                self.assertIn(
+                    "Error: circuit node n has no matrix entry in its row or column.",
+                    str(raised.exception),
+                )
+
 
 class DriveTest(unittest.TestCase):
     def test_a_simulations_drives_set_its_sources(self) -> None:

@@ -26,10 +26,10 @@ use crate::adapt::{
     TYPICAL_PASSIVE_CORNER, extract_fixture,
 };
 use crate::deck::{
-    MODELS_PLACEHOLDER, OUTPUT_PLACEHOLDER, SAVE_ARGUMENTS, SAVED_LONGEST, SAVED_PER_LINE,
-    analysis_saves, check_noise, check_noise_resistors, compile_simulation, converged,
-    corner_sections, emit_deck, inner_nets, load_cell_devices, lowered, noise_totals, pdk_diodes,
-    pdk_passives, request_digest, saves, section_file, shares, structure,
+    MODELS_PLACEHOLDER, OPTRAN_OFF, OUTPUT_PLACEHOLDER, SAVE_ARGUMENTS, SAVED_LONGEST,
+    SAVED_PER_LINE, analysis_saves, check_noise, check_noise_resistors, compile_simulation,
+    converged, corner_sections, emit_deck, inner_nets, load_cell_devices, lowered, noise_totals,
+    pdk_diodes, pdk_passives, request_digest, saves, section_file, shares, structure,
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::readback;
@@ -933,21 +933,22 @@ fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
         .lines()
         .collect();
     assert_eq!(control[0], "set filetype=binary");
+    assert_eq!(control[1], OPTRAN_OFF);
     assert_eq!(
-        control[1],
+        control[2],
         "save v(in) v(out) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total"
     );
-    assert_eq!(control[2], "save onoise_total_rr1");
-    assert_eq!(control[3], "destroy all");
-    assert_eq!(control[4], "option reltol=1e-3");
-    assert_eq!(control[5], "unset sqrnoise");
-    assert_eq!(control[6], "option sparse");
-    assert_eq!(control[7], "noise v(out) VVIN dec 10 1.0 1000000.0 1");
-    assert_eq!(control[8], "option klu");
-    assert_eq!(control[9], "setplot previous");
-    assert_eq!(control[10], "write /out/0_0.raw all");
-    assert_eq!(control[11], "setplot next");
-    assert_eq!(control[12], "write /out/0_0_noise.raw all");
+    assert_eq!(control[3], "save onoise_total_rr1");
+    assert_eq!(control[4], "destroy all");
+    assert_eq!(control[5], "option reltol=1e-3");
+    assert_eq!(control[6], "unset sqrnoise");
+    assert_eq!(control[7], "option sparse");
+    assert_eq!(control[8], "noise v(out) VVIN dec 10 1.0 1000000.0 1");
+    assert_eq!(control[9], "option klu");
+    assert_eq!(control[10], "setplot previous");
+    assert_eq!(control[11], "write /out/0_0.raw all");
+    assert_eq!(control[12], "setplot next");
+    assert_eq!(control[13], "write /out/0_0_noise.raw all");
     assert!(
         emitted.captured.iter().any(|o| {
             o.name == "0_0_noise.raw" && o.plot_prefix == "integrated noise" && !o.text
@@ -2253,4 +2254,119 @@ fn a_conditions_own_session_seeds_are_the_decks() {
         seeds_of(&pdk_session),
         expected(&(33..=40).collect::<Vec<u32>>())
     );
+}
+
+#[test]
+fn every_compiled_deck_disables_optran_before_first_analysis() {
+    let mut cache = SpiceCache::new();
+    let fix = rc_fixture();
+    let gf = load_pdk("GF180MCUD_PDK");
+    let cases: Vec<(&str, SimulatorConfig, Vec<Analysis>)> = vec![
+        ("op", default_sim(), vec![Analysis::Op]),
+        (
+            "dc",
+            default_sim(),
+            vec![Analysis::Dc {
+                source: "VIN".to_string(),
+                start: 0.0,
+                stop: 1.0,
+                step: 0.5,
+            }],
+        ),
+        (
+            "ac",
+            default_sim(),
+            vec![Analysis::Ac {
+                start_hz: 1.0,
+                stop_hz: 1e6,
+                points_per_decade: 10,
+            }],
+        ),
+        (
+            "tran",
+            default_sim(),
+            vec![Analysis::Tran {
+                step_s: 1e-6,
+                stop_s: 1e-5,
+                max_step_s: None,
+                read_from_s: None,
+                method: IntegrationMethod::Trapezoidal,
+            }],
+        ),
+        (
+            "noise",
+            default_sim(),
+            vec![Analysis::Noise {
+                output: "out".to_string(),
+                source: "VIN".to_string(),
+                start_hz: 1.0,
+                stop_hz: 1e6,
+                points_per_decade: 10,
+            }],
+        ),
+        (
+            "monte_carlo",
+            Condition {
+                corner: "tt".to_string(),
+                passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+                temperature_c: 27.0,
+                supply_scale: 1.0,
+                supply_class: "core".to_string(),
+                sample: 1,
+                mismatch: true,
+                process: false,
+                values: Vec::new(),
+                gradient: None,
+                estimated: Vec::new(),
+                session_seeds: vec![1, 2],
+            }
+            .simulator_config(&gf)
+            .unwrap(),
+            vec![Analysis::Op],
+        ),
+    ];
+    for (name, sim, analyses) in &cases {
+        let low = lowered(
+            &fix,
+            sim,
+            analyses,
+            &[],
+            false,
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap();
+        let control: Vec<&str> = low
+            .request
+            .deck
+            .split_once(".control\n")
+            .unwrap()
+            .1
+            .split_once("\n.endc")
+            .unwrap()
+            .0
+            .lines()
+            .collect();
+        let optran_idx = control
+            .iter()
+            .position(|&l| l == OPTRAN_OFF)
+            .unwrap_or_else(|| panic!("{name}: missing {OPTRAN_OFF}"));
+        let first_analysis_idx = control
+            .iter()
+            .position(|&l| {
+                l == "op"
+                    || l.starts_with("op ")
+                    || l.starts_with("dc ")
+                    || l.starts_with("ac ")
+                    || l.starts_with("tran ")
+                    || l.starts_with("noise ")
+            })
+            .unwrap_or_else(|| panic!("{name}: missing analysis command"));
+        assert!(
+            optran_idx < first_analysis_idx,
+            "{name}: optran at {optran_idx}, first analysis at {first_analysis_idx}"
+        );
+    }
 }

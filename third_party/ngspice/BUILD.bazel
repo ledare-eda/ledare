@@ -29,6 +29,7 @@ exports_files([
     "cards.c",
     "keep_lines.patch",
     "ngspice.sh.tpl",
+    "op_soundness.patch",
     "show_exact.patch",
 ])
 
@@ -45,6 +46,23 @@ ngspice_binary(
     # Simulations use the exec-configuration build. Without this, `//...` would
     # compile ngspice a second time for the target configuration.
     tags = ["manual"],
+)
+
+# Regression tests of op_soundness.patch: no transient operating point (OPtran
+# removed from CKTop, non-zero step size errors in com_optran, stock com_optran
+# storage semantics), entry-less circuit equation rejection after CKTsetup and
+# SPARSE/KLU parity battery across re-setup and internal-node circuits,
+# NIconvTest rejecting +/-inf (including KLU's unpatched 1x1 zero-pivot divide),
+# and source stepping clearing CKTdiagGmin to 0 when CKTgshunt <= 0 while
+# executing stock's exit statement unchanged when CKTgshunt > 0.
+py_test(
+    name = "op_soundness_test",
+    size = "small",
+    srcs = ["op_soundness_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # A regression test of show_exact.patch, which fails without it: `show`

@@ -849,6 +849,268 @@ class KernelTest(unittest.TestCase):
             ),
         )
 
+    def test_failed_operating_points_and_disabled_optran_fail_the_session(
+        self,
+    ) -> None:
+        """With real patched ngspice:
+        - With no `optran` line, a capacitor-only node fails directly.
+        - Explicitly enabling `optran` (non-zero step size) — directly, with
+          `set printinfo`, with `op >& file`, or from `.spiceinit` — always
+          fails the session because this build has no transient operating point.
+        - Echoing `Note: Transient op started` on stdout in a sound 1 V deck
+          does not fail the session.
+        - Under KLU, the one-node capacitor-only circuit fails even when only
+          an unrelated finite node is saved.
+        - An entry-less node (including one with `#` in its name) fails with
+          ngspice's setup error.
+        - Failing `op`, `tran`, and `dc` analyses fail the session through
+          ngspice's own error text."""
+        # Sound session echoing `Note: Transient op started` to stdout succeeds.
+        sound_echo = session_pb2.SessionRequest(
+            deck="* sound echo\n"
+            "V1 out 0 1\n"
+            "R1 out 0 1k\n"
+            ".control\n"
+            "set filetype=binary\n"
+            "echo Note: Transient op started\n"
+            "op\n"
+            f"write {kernel.OUTPUT}/0_0.raw all\n"
+            ".endc\n"
+            ".end\n",
+            outputs=[session_pb2.Output(name="0_0.raw", plot_prefix=_OP)],
+        )
+        self.assertEqual(self.simulate(sound_echo, None, {}, 60), (0, ""))
+
+        cases: list[
+            tuple[
+                str,
+                str,
+                list[str],
+                tuple[str, str],
+                tuple[str, ...],
+                tuple[str, ...],
+            ]
+        ] = [
+            (
+                "default no optran fails directly",
+                "* nodc without optran\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "Warning: singular matrix:  check node n",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "explicit enabling optran fails",
+                "* nodc with explicit optran\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 100n 10u 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "explicit enabling optran with set printinfo fails",
+                "* nodc with explicit optran and set printinfo\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "set printinfo\n"
+                "optran 1 1 1 100n 10u 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "explicit enabling optran with op redirected to file fails",
+                "* nodc with explicit optran and redirected op\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 100n 10u 0\n"
+                "op >& ./op.log\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "enabling optran in spiceinit fails even with printinfo and redirected op",
+                "* nodc with spiceinit optran\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "set printinfo\n"
+                "op >& ./op.log\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                ["optran 1 1 1 100n 10u 0"],
+                ("0_0.raw", _OP),
+                (
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "klu one-node fails even when saving only a finite node",
+                "* nodc klu singleton\n"
+                ".options klu\n"
+                "V1 ok 0 1\n"
+                "R1 ok 0 1k\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "save v(ok)\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "Warning: singular matrix:  check node n",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "entryless user hash node fails at setup under klu",
+                "* entryless hash node\n"
+                ".options klu\n"
+                "V1 ok 0 1\n"
+                "R1 ok 0 1k\n"
+                "I1 0 bad#foo 1m\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "Error: circuit node bad#foo has no matrix entry in its row or column.",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "tran initial op fails",
+                "* nodc tran\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "tran 1u 10u\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", "transient"),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "Warning: singular matrix:  check node n",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "dc sweep singular point",
+                "* nodc dc singular\n"
+                "V1 a 0 1\n"
+                "R1 a 0 1k\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "dc V1 0 1 0.5\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                ["set ngbehavior=hsa"],
+                ("0_0.raw", "dc transfer"),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "Warning: singular matrix:  check node n",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "dc sweep non-converging point",
+                "* nodc dc non-converging\n"
+                "V1 a 0 1\n"
+                "R1 a 0 1k\n"
+                "B1 bad_node 0 V = (v(a) > 0.4) ? ((v(bad_node) > 0) ? -1 : 1) : 0\n"
+                "R2 bad_node 0 1k\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "dc V1 0 1 0.5\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                ["set ngbehavior=hsa"],
+                ("0_0.raw", "dc transfer"),
+                ("The operating point could not be simulated successfully.",),
+                ("Transient op started",),
+            ),
+        ]
+        for label, deck, spiceinit, (out_name, plot_prefix), expected, absent in cases:
+            with self.subTest(case=label):
+                req = session_pb2.SessionRequest(
+                    deck=deck,
+                    spiceinit=spiceinit,
+                    outputs=[
+                        session_pb2.Output(name=out_name, plot_prefix=plot_prefix)
+                    ],
+                )
+                status, message = self.simulate(req, None, {}, 60)
+                self.assertEqual(status, 1, message)
+                for fragment in expected:
+                    self.assertIn(fragment, message)
+                for fragment in absent:
+                    self.assertNotIn(fragment, message)
+                self.assertEqual(list(self.session.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()

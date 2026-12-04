@@ -383,6 +383,7 @@ mod tests {
             "\n",
             ".control\n",
             "set filetype=binary\n",
+            "optran 1 1 1 0 0 0\n",
             "save v(inp) v(out) i(VVIN)\n",
             "alter VVIN dc = 1.0\n",
             "destroy all\n",
@@ -443,13 +444,13 @@ mod tests {
                 ..Default::default()
             }),
             session: MessageField::some(PreparedSession {
-                digest: "274f7b25dec86eb68e2a772b383216910366b0214c802300c47cc82f59dfaaa6"
+                digest: "34892a4ffb6df576b618ca6fd920ff2188e0c3100c4597b572142ed66fa6c41f"
                     .to_string(),
                 seed: 0,
                 commands: vec!["option reltol=1e-6\nop".to_string()],
                 plot_prefixes: vec!["operating point".to_string()],
                 mismatch_models: false,
-                shared: 621,
+                shared: 640,
                 seams: Vec::new(),
                 estimates: Vec::new(),
                 added: Vec::new(),

@@ -22,6 +22,7 @@ VVG g 0 DC 0.0
 
 .control
 set filetype=binary
+optran 1 1 1 0 0 0
 save v(d) v(g) i(VVD) i(VVG)
 alter VVD dc = 1.0
 alter VVG dc = 0.8

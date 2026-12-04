@@ -193,20 +193,20 @@ _CASES: dict[
         tuple[str, int, int, int, list[int]],
     ],
 ] = {
-    "sources_op": (_sources, (Op(),), Condition(_GF), (), ("show", 0, 0, 732, [])),
+    "sources_op": (_sources, (Op(),), Condition(_GF), (), ("show", 0, 0, 751, [])),
     "sources_op_ac": (
         _sources,
         (Op(), Ac(1, 10)),
         Condition(_GF),
         (),
-        ("show", 0, 0, 732, []),
+        ("show", 0, 0, 751, []),
     ),
     "sources_op_ac_sample": (
         _sources,
         (Op(), Ac(1, 10)),
         _SAMPLE,
         (1, 2),
-        ("show", 0, 0, 824, [1649, 1956, 2781]),
+        ("show", 0, 0, 843, [1668, 1975, 2800]),
     ),
     "sources_op_tran": (
         lambda: _sources(1.25),
@@ -243,7 +243,7 @@ _CASES: dict[
         (),
         ("", 2, 0, 0, []),
     ),
-    "inverters_gradient_op": (_inverters, (Op(),), _GRADIENTS, (), ("", 2, 0, 653, [])),
+    "inverters_gradient_op": (_inverters, (Op(),), _GRADIENTS, (), ("", 2, 0, 672, [])),
     # A gradient's AC analysis alone, and its transient alone: neither sets
     # vntol, which only its `Op` and `Dc` tighten.
     "inverters_gradient_ac": (
@@ -251,7 +251,7 @@ _CASES: dict[
         (Ac(1e3, 1e6),),
         _GRADIENTS,
         (),
-        ("", 2, 0, 653, []),
+        ("", 2, 0, 672, []),
     ),
     "inverters_gradient_tran": (
         _inverters,
@@ -265,35 +265,35 @@ _CASES: dict[
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 2, 0, 903, []),
+        ("show", 2, 0, 922, []),
     ),
     "pair_gf_sample": (
         lambda: _pair(_GF),
         (Op(),),
         Condition(_GF, sample=1, mismatch=True),
         (1, 2),
-        ("show", 2, 0, 1376, [2146, 2640, 3410]),
+        ("show", 2, 0, 1395, [2165, 2659, 3429]),
     ),
     "pair_sky": (
         lambda: _pair(_SKY),
         (Op(),),
         Condition(_SKY),
         (),
-        ("", 2, 0, 573, []),
+        ("", 2, 0, 592, []),
     ),
     "fingers_gf": (
         lambda: _fingers(_GF),
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 2, 2, 768, []),
+        ("show", 2, 2, 787, []),
     ),
     "pairs_gf": (
         lambda: _pairs(_GF),
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 7, 4, 1053, []),
+        ("show", 7, 4, 1072, []),
     ),
 }
 
@@ -378,6 +378,18 @@ class DecksTest(unittest.TestCase):
                 self.assertEqual(
                     "vntol" in deck.lower(), condition.gradient is not None and static
                 )
+                control = (
+                    deck.split(".control\n", 1)[1].split("\n.endc", 1)[0].splitlines()
+                )
+                self.assertEqual(control[0], "set filetype=binary")
+                self.assertEqual(control[1], "optran 1 1 1 0 0 0")
+                first_analysis = next(
+                    i
+                    for i, line in enumerate(control)
+                    if line == "op"
+                    or line.startswith(("op ", "dc ", "ac ", "tran ", "noise "))
+                )
+                self.assertLess(1, first_analysis)
         self.assertIn(
             '.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/'
             'sm141064.ngspice.typical.section"\n',

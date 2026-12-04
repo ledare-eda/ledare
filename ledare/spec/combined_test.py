@@ -409,7 +409,7 @@ class CombineTest(unittest.TestCase):
                 first,
                 Simulation(
                     analyses=(Op(), Ac(1, 1e3)),
-                    drives=_driven(first, {"drive": 3, "bias": 0}),
+                    drives=_driven(first, {"drive": 2.5, "bias": 0}),
                 ),
             ),
             (_sources(1.0, 1e-3), Simulation(analyses=(Op(), Ac(1, 1e3)))),
