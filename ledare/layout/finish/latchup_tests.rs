@@ -120,7 +120,7 @@ fn the_checks_are_the_pythons_on_each_case() {
             }
             ("unringed", Ok(Answer::Problems(expected))) => {
                 assert_eq!(
-                    unringed(native.as_ref(), &stated),
+                    unringed(native.as_ref(), &stated, &figures.source),
                     expected.to_vec(),
                     "{}",
                     case.name
@@ -154,6 +154,37 @@ fn the_checks_are_the_pythons_on_each_case() {
             (check, _) => panic!("{}: no case of {check}", case.name),
         }
     }
+}
+
+#[test]
+fn unringed_quotes_nonempty_source_and_uses_neutral_wording_when_empty() {
+    let native = Native {
+        rows: vec![Row {
+            name: "r".to_owned(),
+            active: Rect::new(0, 0, 1000, 1000),
+            devices: Some(vec!["M1".to_owned()]),
+        }],
+        rings: Vec::new(),
+    };
+    let stated = vec!["M1".to_owned()];
+    assert_eq!(
+        unringed(Some(&native), &stated, "the foundry's latch-up rules"),
+        vec![
+            "M1 is stated forward-biased (ForwardBiased), and its row 'r' stands in no guard \
+             ring, which the foundry's latch-up rules ask of a forward-biased diffusion: state \
+             ring(...) around it"
+                .to_owned()
+        ]
+    );
+    assert_eq!(
+        unringed(Some(&native), &stated, ""),
+        vec![
+            "M1 is stated forward-biased (ForwardBiased), and its row 'r' stands in no guard \
+             ring, which a forward-biased diffusion needs for latch-up protection: state \
+             ring(...) around it"
+                .to_owned()
+        ]
+    );
 }
 
 #[test]
@@ -3565,7 +3596,7 @@ const CASES: &[Case] = &[
         )),
         figures: "",
         expected: Ok(Answer::Problems(&[
-            "M3 is stated forward-biased (ForwardBiased), and its row 'other' stands in no guard ring, which GF180MCU's I/O latch-up rules ask of a forward-biased diffusion (IO.1 a1, IO.3 a1): state ring(...) around it",
+            "M3 is stated forward-biased (ForwardBiased), and its row 'other' stands in no guard ring, which a forward-biased diffusion needs for latch-up protection: state ring(...) around it",
         ])),
     },
     Case {
@@ -4201,7 +4232,7 @@ const CASES: &[Case] = &[
         )),
         figures: "",
         expected: Ok(Answer::Problems(&[
-            "M3 is stated forward-biased (ForwardBiased), and its row 'other' stands in no guard ring, which GF180MCU's I/O latch-up rules ask of a forward-biased diffusion (IO.1 a1, IO.3 a1): state ring(...) around it",
+            "M3 is stated forward-biased (ForwardBiased), and its row 'other' stands in no guard ring, which a forward-biased diffusion needs for latch-up protection: state ring(...) around it",
         ])),
     },
     Case {
@@ -5253,7 +5284,7 @@ const CASES: &[Case] = &[
         )),
         figures: "",
         expected: Ok(Answer::Problems(&[
-            "M1 is stated forward-biased (ForwardBiased), and its row 'row2' stands in no guard ring, which GF180MCU's I/O latch-up rules ask of a forward-biased diffusion (IO.1 a1, IO.3 a1): state ring(...) around it",
+            "M1 is stated forward-biased (ForwardBiased), and its row 'row2' stands in no guard ring, which a forward-biased diffusion needs for latch-up protection: state ring(...) around it",
         ])),
     },
     Case {

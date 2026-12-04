@@ -346,18 +346,23 @@ fn every_extra_names_its_descriptor_s_layers_and_its_rules() {
             .iter()
             .map(|l| l.name.as_str())
             .collect();
-        for e in extras(pdk) {
-            for layer in [e.layer, e.other].iter().chain(e.when) {
+        let seam_spaces = &tech.pdk().layout.seam_spaces;
+        assert!(!seam_spaces.is_empty(), "{pdk}: expected seam_spaces");
+        for e in seam_spaces {
+            for layer in [e.layer.as_str(), e.other.as_str()]
+                .into_iter()
+                .chain(e.when.iter().map(String::as_str))
+            {
                 assert!(names.contains(layer), "{pdk}: {e:?} names no layer {layer}");
             }
             assert!(!e.rules.is_empty() && e.space_nm > 0, "{pdk}: {e:?}");
-            // Each is needed: the descriptor's figures alone keep less.
-            let present: BTreeSet<&str> = e.when.iter().copied().collect();
+            // Each is needed: the descriptor's other figures alone keep less.
+            let present: BTreeSet<&str> = e.when.iter().map(String::as_str).collect();
             let mut without = tech.pdk().clone();
-            without.name = String::new();
+            without.layout.get_or_insert_default().seam_spaces.clear();
             let bare = Tech::new(without).expect("the descriptor");
             let found =
-                space(&bare, LeastRows::default(), e.layer, e.other, &present).expect("a space");
+                space(&bare, LeastRows::default(), &e.layer, &e.other, &present).expect("a space");
             assert!(found < e.space_nm, "{pdk}: {e:?} adds nothing to {found}");
         }
         // And each cites rules that the audit read.
@@ -366,14 +371,13 @@ fn every_extra_names_its_descriptor_s_layers_and_its_rules() {
             .filter(|row| row.0 == pdk)
             .map(|row| row.1)
             .collect();
-        for e in extras(pdk) {
-            for rule in e.rules {
+        for e in seam_spaces {
+            for rule in &e.rules {
                 assert!(
-                    audited.contains(rule),
+                    audited.contains(rule.as_str()),
                     "{pdk}: {rule} isn't among the audited"
                 );
             }
         }
     }
-    assert!(extras("other").is_empty());
 }

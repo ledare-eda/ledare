@@ -2298,7 +2298,8 @@ fn um(nm: i64) -> String {
 /// `shapes` asks more of than the rules hold (`asks`, [`cut_asks`]), where
 /// the shape stands nearer the pin's metal than that space, both ways, as
 /// a via there draws its cut within the metal; and each cut that the PDK's
-/// decks refuse on a MIM capacitor's bottom plate metal ([`seams::plate_cuts`]),
+/// decks refuse on a MIM capacitor's bottom plate metal
+/// (`CapacitorLayout.forbidden_bottom_cuts`),
 /// where the pin is on the plate's layer and its piece of the row's metal
 /// there, the shapes that touch or overlap it, corner to corner too, and
 /// those that touch them, touches or overlaps the capacitor's top plate, as
@@ -2350,46 +2351,43 @@ fn no_cuts(
             }
         }
     }
-    for plate in seams::plate_cuts(tech.name()) {
-        if pin.layer != plate.bottom || found.iter().any(|(c, _)| c == plate.cut) {
+    for cap in &tech.pdk().layout.capacitors {
+        if pin.layer != cap.bottom {
             continue;
         }
-        let tops: Vec<&str> = tech
-            .pdk()
-            .layout
-            .capacitors
-            .iter()
-            .filter(|c| c.bottom == plate.bottom)
-            .map(|c| c.plate.as_str())
-            .collect();
-        let on: Vec<usize> = (0..shapes.len())
-            .filter(|&k| shapes[k].layer == plate.bottom)
-            .collect();
-        let mut rects: Vec<Rect> = on.iter().map(|&k| shapes[k].rect).collect();
-        rects.push(*r);
-        let piece = stacking::pieces(&rects);
-        let own = piece[rects.len() - 1];
-        let touch =
-            |a: &Rect, b: &Rect| a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
-        let joined = shapes.iter().zip(owners).find(|(s, _)| {
-            tops.contains(&s.layer.as_str())
-                && rects
-                    .iter()
-                    .enumerate()
-                    .any(|(k, m)| piece[k] == own && touch(m, &s.rect))
-        });
-        if let Some((_, owner)) = joined {
-            found.push((
-                plate.cut.to_string(),
-                format!(
-                    "its metal is of {owner}'s MIM capacitor's bottom plate, on {}, which {}'s \
-                     decks reach from above alone: no {} on it ({})",
-                    plate.bottom,
-                    tech.name(),
-                    plate.cut,
-                    plate.rules.join(", ")
-                ),
-            ));
+        for forbidden in &cap.forbidden_bottom_cuts {
+            if found.iter().any(|(c, _)| c == &forbidden.cut) {
+                continue;
+            }
+            let on: Vec<usize> = (0..shapes.len())
+                .filter(|&k| shapes[k].layer == cap.bottom)
+                .collect();
+            let mut rects: Vec<Rect> = on.iter().map(|&k| shapes[k].rect).collect();
+            rects.push(*r);
+            let piece = stacking::pieces(&rects);
+            let own = piece[rects.len() - 1];
+            let touch =
+                |a: &Rect, b: &Rect| a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+            let joined = shapes.iter().zip(owners).find(|(s, _)| {
+                s.layer == cap.plate
+                    && rects
+                        .iter()
+                        .enumerate()
+                        .any(|(k, m)| piece[k] == own && touch(m, &s.rect))
+            });
+            if let Some((_, owner)) = joined {
+                found.push((
+                    forbidden.cut.clone(),
+                    format!(
+                        "its metal is of {owner}'s MIM capacitor's bottom plate, on {}, which {}'s \
+                         decks reach from above alone: no {} on it ({})",
+                        cap.bottom,
+                        tech.name(),
+                        forbidden.cut,
+                        forbidden.rules.join(", ")
+                    ),
+                ));
+            }
         }
     }
     let order = route_layers(tech)?;

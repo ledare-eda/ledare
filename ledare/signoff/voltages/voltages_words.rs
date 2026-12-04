@@ -554,13 +554,18 @@ pub fn known_issues(
     }
     let mut by_name: Vec<At> = over.clone();
     by_name.sort_by(|&a, &b| at(report, a).item.cmp(&at(report, b).item));
+    let latchup_source = if report.latchup_mark_source.is_empty() {
+        "the PDK's latch-up rule"
+    } else {
+        report.latchup_mark_source.as_str()
+    };
     for k in by_name {
         let finding = at(report, k);
         if needs_statement(report, finding) {
             problems.push((
                 finding.item.clone(),
                 format!(
-                    "{} is forward-biased past its figure, which GF180MCU's 14.3 asks a block to \
+                    "{} is forward-biased past its figure, which {latchup_source} asks a block to \
                      state (ForwardBiased), marking its diffusion and ringing it, and which no \
                      entry of the exceptions file waives on {}: {}",
                     finding.item,

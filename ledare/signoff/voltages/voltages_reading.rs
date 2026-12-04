@@ -284,6 +284,11 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
     }
     let pdk = report.pdk.clone();
     let latchup_marked = report.latchup_marked;
+    let latchup_source = if report.latchup_mark_source.is_empty() {
+        "the PDK's latch-up rule".to_owned()
+    } else {
+        report.latchup_mark_source.clone()
+    };
     for list in [List::Terminals, List::Transients] {
         for (at, finding) in list_mut(report, list).iter_mut().enumerate() {
             if finding.estimate.is_empty() {
@@ -295,7 +300,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                         estimate: finding.estimate.clone(),
                         message: format!(
                             "the target declines {} on {pdk}, whose figure tells which junctions \
-                             are forward-biased, which GF180MCU's 14.3 asks a block to state: \
+                             are forward-biased, which {latchup_source} asks a block to state: \
                              give the figure of the block's own, with why, in its place",
                             finding.estimate
                         ),

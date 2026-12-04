@@ -308,6 +308,7 @@ reports {
     }
     latchup_marked: true
     device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
   }
 }
 reports {
@@ -593,6 +594,7 @@ reports {
     }
     latchup_marked: true
     device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
   }
 }
 reports {
@@ -859,6 +861,7 @@ reports {
     }
     latchup_marked: true
     device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
   }
 }
 reports {
@@ -1077,6 +1080,7 @@ reports {
     }
     latchup_marked: true
     device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
   }
 }
 reports {
@@ -1547,6 +1551,7 @@ reports {
     }
     latchup_marked: true
     device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
   }
 }
 reports {
@@ -2122,6 +2127,7 @@ reports {
     }
     latchup_marked: true
     device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
   }
 }
 reports {
@@ -2793,6 +2799,7 @@ reports {
     }
     latchup_marked: true
     device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
   }
 }
 reports {

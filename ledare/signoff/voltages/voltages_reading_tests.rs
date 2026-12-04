@@ -820,6 +820,7 @@ fn forward(volts: f64, stated: bool) -> Report {
     let mut report = sky130_report();
     report.terminals.clear();
     report.latchup_marked = true;
+    report.latchup_mark_source = "GF180MCU's 14.3".into();
     report.terminals.push(Finding {
         item: "M1: forward V_DB".into(),
         device: "M1".into(),
@@ -1302,6 +1303,19 @@ fn an_unstated_junction_past_its_figure_needs_the_statement() {
         let mut judged = report.clone();
         assert_eq!(judged_words(&mut judged, "", &known), expected);
     }
+    // Without a latchup_mark_source on the report, fall back to neutral wording.
+    let mut without_source = forward(0.4, false);
+    without_source.latchup_mark_source.clear();
+    let (mut neutral, _) = held_report(&without_source, &Taken::default(), &Dict::new());
+    assert_eq!(
+        judged_words(&mut neutral, "", &[]),
+        [
+            "M1: forward V_DB is forward-biased past its figure, which the PDK's latch-up rule \
+             asks a block to state (ForwardBiased), marking its diffusion and ringing it, and \
+             which no entry of the exceptions file waives on sky130A: M1: forward V_DB, 0.4 V, \
+             1.33 of 0.3 V; typical at tt",
+        ]
+    );
 }
 
 #[test]
@@ -1421,6 +1435,21 @@ fn the_forward_bias_estimate_cant_be_declined() {
             message: "the target declines estimated_forward_bias on sky130A, whose figure tells \
                       which junctions are forward-biased, which GF180MCU's 14.3 asks a block to \
                       state: give the figure of the block's own, with why, in its place"
+                .to_string(),
+            figure: "core: nmos".to_string(),
+            quantity: "forward V_DB".into(),
+        }]
+    );
+    let mut without_source = forward(0.4, false);
+    without_source.latchup_mark_source.clear();
+    let neutral = hold(&without_source, &taken, &Dict::new());
+    assert_eq!(
+        neutral.issues,
+        [Issue {
+            estimate: "estimated_forward_bias".to_string(),
+            message: "the target declines estimated_forward_bias on sky130A, whose figure tells \
+                      which junctions are forward-biased, which the PDK's latch-up rule asks a \
+                      block to state: give the figure of the block's own, with why, in its place"
                 .to_string(),
             figure: "core: nmos".to_string(),
             quantity: "forward V_DB".into(),

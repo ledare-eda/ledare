@@ -358,7 +358,14 @@ impl Finishing<'_, '_> {
             "unringed_junctions" => {
                 let stated = self.stated_junctions().to_vec();
                 let native = self.latchup_native()?;
-                Ok(latchup::unringed(native.as_ref(), &stated))
+                let rules = self.rules();
+                let source = rules
+                    .second_ring
+                    .as_option()
+                    .map(|s| s.source.as_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(rules.latchup_mark_source.as_str());
+                Ok(latchup::unringed(native.as_ref(), &stated, source))
             }
             "latchup_marks" => self.latchup_marks(),
             "second_rings" => {
