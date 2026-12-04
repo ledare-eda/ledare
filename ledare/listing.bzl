@@ -20,7 +20,7 @@ and views that say why.
 
 `ESTIMATES` names Ledare's estimates of what a PDK doesn't publish, with
 the PDKs that have each, what it fills and its unit, from which
-ledare/pdk/BUILD.bazel declares their binaries and ledare.bzl the
+each PDK package declares their binaries and ledare.bzl the
 programs that read them. A target declines one or gives its own figure in
 its place in its exceptions file (`estimate_decline`, `estimate_override`
 in ledare/exceptions.proto), which its extraction validates against
@@ -572,13 +572,12 @@ def unsimulated_words(unsimulated):
     return " and ".join([words for kind, words in _UNSIMULATED_WORDS if kind in unsimulated])
 
 # Ledare's estimates of what a PDK doesn't publish, by their names, each in
-# `ledare/pdk/<pdk>_estimates.txtpb` of every PDK that has it
+# the PDK's estimates file for every PDK that has it
 # (decisions/pdks_and_tools.md, "Estimates"):
 # - `pdks`: the PDKs whose file has it, and only they, which the compile of
-#   each file holds it to (ledare/pdk/BUILD.bazel), declaring a binary
-#   of each, `<pdk>_<name>.binpb`, in a library of its own,
-#   `//ledare/pdk:<pdk>_<name>`, which a program that reads it depends
-#   on;
+#   each file holds it to (via `ledare_pdk`), declaring a binary of each in a
+#   target of its own in the PDK's package, which a program that reads it
+#   depends on;
 # - `fills`: what it fills, the field of `PdkEstimate.fills` that it sets:
 #   `mismatch`, a mismatch that the PDK's models don't draw, which the copy
 #   of the models takes from each instance and the spec checks' planning

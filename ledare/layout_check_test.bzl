@@ -180,7 +180,12 @@ def _layout_action_test_impl(ctx):
     if LedareExtractionInfo in target:
         info = target[LedareExtractionInfo]
         asserts.equals(env, ctx.attr.outputs["--out"], info.extracted.short_path)
-        asserts.equals(env, ctx.attr.inputs["--gds"], info.layout.gds.short_path)
+        if "--gds" in ctx.attr.input_targets:
+            gds_files = ctx.attr.input_targets["--gds"][DefaultInfo].files.to_list()
+            if len(gds_files) == 1:
+                asserts.equals(env, gds_files[0].path, info.layout.gds.path)
+        else:
+            asserts.equals(env, ctx.attr.inputs["--gds"], info.layout.gds.short_path)
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a block's `name_<pdk>_layout`,
@@ -204,7 +209,7 @@ def _layout_action_test_impl(ctx):
 # fixture whose edit writes the layout's cells and Drawing again
 # (`layout_edit`), none of those two; of an extraction,
 # its LedareExtractionInfo: the netlist and the layout's GDS, as `outputs`
-# and `inputs` name them.
+# and `inputs` (or `input_targets`) name them.
 layout_action_test = analysistest.make(
     _layout_action_test_impl,
     attrs = {

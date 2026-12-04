@@ -147,10 +147,9 @@ fn message<M: Message + buffa::MessageName>(path: &std::path::Path) -> Result<M,
     decoded(&read(path).map_err(raised)?).map_err(raised)
 }
 
-/// The PDK's descriptor, compiled from ledare/pdk/<name>.txtpb, as its
-/// action gives it: of the PDK that `--pdk` names, else the
-/// FileNotFoundError of pdk.py's `load`, which found no descriptor of that
-/// name.
+/// The PDK's compiled descriptor, as its action gives it: of the PDK that
+/// `--pdk` names, else the FileNotFoundError of pdk.py's `load`, which found
+/// no descriptor of that name.
 fn descriptor(given: &Arguments) -> Result<Pdk, String> {
     let unknown = || line("FileNotFoundError", &missing_descriptor(&given.pdk));
     let bytes = match read(&given.descriptor) {

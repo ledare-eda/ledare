@@ -12,6 +12,7 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -109,9 +110,11 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/voltages/voltages_report",
+    input_targets = {
+        "--descriptor": PDK_TARGETS["sky130A"].descriptor_binpb,
+    },
     inputs = {
         "--circuit": "ledare/tests/transient_figures_test/kicked_sky130A_circuit.binpb",
-        "--descriptor": "pdks/sky130A/sky130A.binpb",
         "--readings": "ledare/tests/transient_figures_test/kicked_sky130A_voltages_readings.binpb",
     },
     mnemonic = "LedareVoltagesReport",

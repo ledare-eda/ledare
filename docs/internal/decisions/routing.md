@@ -10395,7 +10395,7 @@ variant's files as the block's targets write them (diagram.py, `variant_files`).
 blocks.md, "A block's parameters are written in binary too, and its circuit from
 its schematic alone, ...", gives the files and why each is written so.
 `stick_check` reads the PDK's descriptor whole
-(`//ledare/pdk:<pdk>_descriptor_binpb`) for its layers, as the layout's readers
+(`//pdks/<pdk>:<pdk>_descriptor_binpb`) for its layers, as the layout's readers
 do; an extraction of the layers can come with the framework's action that runs
 the front end (pdks_and_tools.md, "A program reads the part of a PDK's file that
 it needs, ..."). *Rejected:* parsing the parameters' textprotos in the front end

@@ -6,8 +6,8 @@
 #
 # sky130A's fixtures of device recognition (foundry_lvs_test), each of the
 # devices that Ledare draws, run through the PDK's KLayout LVS deck and
-# through Ledare's LVS. Each answers rows of the rules index
-# (ledare/pdk/sky130A_rules.txtpb), which its comment names.
+# through Ledare's LVS. Each answers rows of the PDK's rules index, which its
+# comment names.
 
 # One thread, as every action and test uses one CPU; the deck takes them
 # all otherwise.

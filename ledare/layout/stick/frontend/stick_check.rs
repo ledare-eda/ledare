@@ -21,8 +21,7 @@
 //!
 //! A variant's files are what its block's targets write:
 //! `name_<pdk>_parameters.binpb`, `name_<pdk>_schematic_circuit.binpb`,
-//! `name_<pdk>_net_images.binpb`, and the PDK's descriptor
-//! (`//ledare/pdk:<pdk>_descriptor_binpb`).
+//! `name_<pdk>_net_images.binpb`, and the PDK's compiled descriptor.
 //!
 //! A diagram with subcells is checked whole, its call tree among it, at
 //! the file's own lines (stick_format.md, "Subcells"). A scope's derived

@@ -29,7 +29,7 @@ max_ratio_error { value: 0.001 unit: "1" }
 # Pelgrom's figure as the population's, a redraw fails this limit about
 # 0.06 % of the time. GF's models draw no mismatch of ppolyf_u_1k, so the
 # samples vary the units by Ledare's estimate of it, 3.47 % um a device
-# (ledare/pdk/gf180mcuD_estimates.txtpb), on which the limit rests.
+# (pdks/gf180mcuD/gf180mcuD_estimates.txtpb), on which the limit rests.
 max_ratio_3sigma { value: 0.052125 unit: "V/V" }
 
 # No use gives the divider a budget: it draws its input's voltage over its

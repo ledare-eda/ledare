@@ -418,7 +418,7 @@ on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
 package's deck configuration and, of the PDK's files, KLayout's decks and
 Magic's setup, which the DRC package names (`//third_party/drc:resources`),
 while extraction and LVS read Ledare's descriptor and Magic's and netgen's
-setup, which `//ledare/pdk:<pdk>_physical_verification` holds (`<variant>_magic`
+setup, which `//pdks/<pdk>:<pdk>_physical_verification` holds (`<variant>_magic`
 and `<variant>_netgen` in third_party/pdk/ciel.bzl), with the parasitic
 extraction's patched copy of the tech file (`<variant>_magic_extraction`;
 signoff.md, "The parasitic extraction reads a copy of a PDK's Magic tech file,
@@ -443,7 +443,7 @@ signoff.md, "The devices that Ledare draws ...").
 and the extraction's programs carry nothing else of a PDK's tree, nor a copy of
 the models, and each block's `name_check_imports_test` that the programs of its
 checks carry no PDK file at all, both judged at analysis. The DRC tests read the
-PDK's answers from `//ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file
+PDK's answers from `//pdks/<pdk>:<pdk>_signoff` ("A sign-off answer is in a file
 that only its readers load, ..."), and `:<pdk>` adds the copies for what
 simulates, so that a change to the copies reruns no block's DRC, LVS or
 extraction, as it reran every one on both PDKs while `:<pdk>` held them (commit
@@ -506,26 +506,27 @@ descriptor hazard misplaced in `<pdk>_signoff.txtpb` — live in
 error that names a PDK's file names its textproto, which a human edits. Each
 `binary_proto` action passes only its own `proto_library`'s transitive
 descriptor sets (`pdk_proto` alone for descriptors), so that an edit of
-signoff.proto reruns no descriptor's compile. The textprotos are private to
-ledare/pdk (`exports_files(..., visibility = ["//visibility:private"])`), as
-Bazel 9 exports to every package a source file that a rule names, so that a
-target elsewhere that names one fails with a visibility error, and in the
-package only the compiles read them: an aquery finds no other action with one
-among its inputs or runfiles (commit 333a32fbf). A block's parameters and
-requirements reach its programs written again by an action, its parameters also
-where the block merges no values (blocks.md, "`ledare_block` states a block's
-loading-time facts, ..."), as textprotos, the format of every block's built
-parameters; the other textprotos are goldens, qualification tables and fixtures,
-each read by a few tests, and sweeps' inputs, which `bazel run` reads.
-*Rejected:* the textprotos in the runfiles, as they were (an edit of a comment
-reran every program that loads them); protoc's `--encode` (its errors name the
-file as `input`, `input:3:9`); a Python compiler per message (Python on the
-build path, and duplicated textproto compilation beside
-`//tools/proto:binary_proto`); the textprotos visible, as Bazel exports them by
-default (a target elsewhere could read one again, and rerun on every comment,
-without a word); a block's built parameters compiled too (every reader of a
-block's parameters, the merge, the sweeps and the tools that print them, reads
-them as text, and writing a block's file again spares as much).
+signoff.proto reruns no descriptor's compile. The descriptor and sign-off
+textprotos are private to their PDK's package, `pdks/<pdk>`
+(`exports_files(..., visibility = ["//visibility:private"])`), as Bazel 9
+exports to every package a source file that a rule names, so that a target
+elsewhere that names one fails with a visibility error, and in the package only
+the compiles read them: an aquery finds no other action with one among its
+inputs or runfiles (commit 333a32fbf). A block's parameters and requirements
+reach its programs written again by an action, its parameters also where the
+block merges no values (blocks.md, "`ledare_block` states a block's loading-time
+facts, ..."), as textprotos, the format of every block's built parameters; the
+other textprotos are goldens, qualification tables and fixtures, each read by a
+few tests, and sweeps' inputs, which `bazel run` reads. *Rejected:* the
+textprotos in the runfiles, as they were (an edit of a comment reran every
+program that loads them); protoc's `--encode` (its errors name the file as
+`input`, `input:3:9`); a Python compiler per message (Python on the build path,
+and duplicated textproto compilation beside `//tools/proto:binary_proto`); the
+textprotos visible, as Bazel exports them by default (a target elsewhere could
+read one again, and rerun on every comment, without a word); a block's built
+parameters compiled too (every reader of a block's parameters, the merge, the
+sweeps and the tools that print them, reads them as text, and writing a block's
+file again spares as much).
 
 **The devices that ngspice builds of each subcircuit cell are a file of their
 own per PDK, `<pdk>_cell_devices.txtpb`, of a message of their own
@@ -752,7 +753,7 @@ plans nothing for a use whose temperature they don't cover), and so every check
 of the pool. The sign-off file is a `Signoff`, the catalogue (signoff.proto),
 each of whose fields that `DescriptorSignoff` has too is the same, by name,
 number and message (pdk_test.py), in a library of its own,
-`//ledare/pdk:<pdk>_signoff`, on which only the programs of the checks that read
+`//pdks/<pdk>:<pdk>_signoff`, on which only the programs of the checks that read
 it depend (the sign-off checks' of the cell and the circuit,
 `//ledare/signoff:report`, which reads the well bias and lists the unchecked
 hazards, on both PDKs' files, the resistor currents', the high-voltage wells'
@@ -1519,7 +1520,7 @@ needs).
 ## Estimates
 
 **What a PDK doesn't publish, Ledare estimates in a file of its own per PDK,
-`ledare/pdk/<pdk>_estimates.txtpb`, apart from the PDK's descriptor and sign-off
+`pdks/<pdk>/<pdk>_estimates.txtpb`, apart from the PDK's descriptor and sign-off
 file, which hold the PDK's answers alone; every gap with any basis gets an
 estimate, on by default, and the PDK's own figure always wins (decided by the
 user, 2026-10-31: proposals/done/estimates.md).** The user: "Ledare shouldn't
@@ -1623,7 +1624,7 @@ naming the file and `ESTIMATES`, where the file's names aren't those, each once,
 a file of none too (via `<name>.checked` in `_validation`). `estimate_part`
 (estimates.bzl, estimate_part.py) extracts of each the part that programs read,
 `<pdk>_<name>_read.binpb`, its figure and the words that results quote, the
-library `//ledare/pdk:<pdk>_<name>`, on which a program that reads it depends,
+library `//pdks/<pdk>:<pdk>_<name>`, on which a program that reads it depends,
 and of a mismatch's its form alone, without its coefficient,
 `<pdk>_<name>_form.binpb`, which the copy of the models reads; the whole, with
 its citations, derivation, spread and pins, is `<pdk>_<name>_whole`'s, the

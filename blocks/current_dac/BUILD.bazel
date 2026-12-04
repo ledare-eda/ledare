@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//blocks:pdks.bzl", "PDKS")
+load("//blocks:pdks.bzl", "PDKS", "PDK_RUNFILES_MANIFESTS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -276,14 +276,14 @@ py_binary(
     testonly = True,
     srcs = ["characterize.py"],
     args = ["--spec=$(rlocationpath :current_dac_verification_data_spec)"] + [
-        "--pdk-manifest=%s=$(rlocationpath %s:runfiles_manifest)" % (
+        "--pdk-manifest=%s=$(rlocationpath %s)" % (
             pdk,
-            PDKS[pdk],
+            PDK_RUNFILES_MANIFESTS[pdk],
         )
         for pdk in sorted(_PARAMETERS_FILES)
     ],
     data = [":current_dac_verification_data_spec"] + [
-        "%s:runfiles_manifest" % PDKS[pdk]
+        PDK_RUNFILES_MANIFESTS[pdk]
         for pdk in sorted(_PARAMETERS_FILES)
     ],
     main = "characterize.py",

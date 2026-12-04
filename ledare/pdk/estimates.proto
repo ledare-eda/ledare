@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Ledare's estimates of what a PDK doesn't publish, in
-// <pdk>_estimates.txtpb in ledare/pdk/, apart from the PDK's descriptor
-// and sign-off file, which hold the PDK's answers alone. Each fills a
+// Ledare's estimates of what a PDK doesn't publish, in the PDK's estimates
+// file, apart from the PDK's descriptor and sign-off file, which hold the PDK's
+// answers alone. Each fills a
 // figure that the PDK answers unchecked, or data that its models lack,
 // never what they give; every result that rests on one names it, and how
 // far to trust it (docs/internal/decisions/pdks_and_tools.md,

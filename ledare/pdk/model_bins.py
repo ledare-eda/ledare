@@ -4,7 +4,7 @@
 """The bins of a PDK's MOSFET cells' models (model_bins.proto), which a
 build step extracts from Ledare's copy of the PDK's models
 (model_bins_extraction.py), for the device sizes' check and its tests:
-`//ledare/pdk:<pdk>_model_bins` has them, which only they depend on, so
+the PDK's model-bins target has them, which only they depend on, so
 that no other program carries them."""
 
 from __future__ import annotations

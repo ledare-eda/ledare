@@ -281,7 +281,7 @@ visibility(USERS)
 # gf180mcuD, the hottest temperature at which any block's spec checks that
 # it works, 125 C, at which the folded cascode's parameter file reckons its
 # supplies' widths; on sky130A, 90 C, the temperature of SKY130's own
-# limits (its standard cells' tech LEF; ledare/pdk/sky130A.txtpb), as of
+# limits (its standard cells' tech LEF; pdks/sky130A/sky130A.txtpb), as of
 # the sky130A blocks, which are demos of the framework, the inverter alone
 # states 125 C, where Ledare's rough estimate of the limits holds it
 # (docs/proposals/done/estimates.md, decision 9); and the

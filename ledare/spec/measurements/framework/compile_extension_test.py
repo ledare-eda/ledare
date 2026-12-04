@@ -22,7 +22,7 @@ Step 4i):
   empty `{}` / `b""`).
 - Lazy Noise-only runfiles resolution: non-Noise calls never call
   `runfiles.Create()` when `cell_devices=None`, while Noise calls lazily load
-  `ledare/pdk/<pdk>_cell_devices.binpb` from Ledare's runfiles.
+  the PDK's compiled cell-devices file from runfiles.
 """
 
 from __future__ import annotations

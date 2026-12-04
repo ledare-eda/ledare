@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//blocks:pdks.bzl", "PDKS")
+load("//blocks:pdks.bzl", "PDKS", "PDK_RUNFILES_MANIFESTS")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
@@ -507,16 +507,16 @@ py_binary(
     args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS + [
         "--draw=$(rlocationpath //ledare/layout/draw:draw)",
     ] + [
-        "--pdk-manifest=%s=$(rlocationpath %s:runfiles_manifest)" % (
+        "--pdk-manifest=%s=$(rlocationpath %s)" % (
             pdk,
-            PDKS[pdk],
+            PDK_RUNFILES_MANIFESTS[pdk],
         )
         for pdk in sorted(_PARAMETERS_FILES)
     ],
     data = _SCRIPT_DATA + _DIAGRAM_DATA + [
         "//ledare/layout/draw",
     ] + [
-        "%s:runfiles_manifest" % PDKS[pdk]
+        PDK_RUNFILES_MANIFESTS[pdk]
         for pdk in sorted(_PARAMETERS_FILES)
     ],
     python_version = PYTHON_VERSION,

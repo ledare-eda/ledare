@@ -1507,7 +1507,7 @@ metal1"). The test (the answers program's DRC test,
 signoff/answers_tests/drc.rs, by the crate `answers_reading`'s `drc_problems`,
 whose failures are by the key that they fail, which the sign-off table's lines
 read too) loads the PDK's answers itself, the report's PDK's, from its sign-off
-file, `//ledare/pdk:<pdk>_signoff`, which the macro makes a dependency of it and
+file, `//pdks/<pdk>:<pdk>_signoff`, which the macro makes a dependency of it and
 no action's program has (pdks_and_tools.md, "A sign-off answer is in a file that
 only its readers load, ..."), and gets what the block lists for `drc` and for
 each hazard that `CHECKS` marks `deck`, as every test does ("A check's accepted

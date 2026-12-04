@@ -5124,7 +5124,7 @@ With a layout, also for each PDK:
   test passes when exactly the listed rules fail, each under its key:
   it tells a hazard's rules from DRC's own by the PDK's answer to the
   hazard (`Signoff` in ledare/pdk/signoff.proto), from the PDK's
-  sign-off file in its runfiles (`//ledare/pdk:<pdk>_signoff`).
+  sign-off file in its runfiles.
 * `name_<pdk>_extraction`: the netlist extracted from the layout, with
   parasitic capacitances and wire resistance, and with the schematic's
   net names, `name_<pdk>_extracted.spice`. It runs at the same time as

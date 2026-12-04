@@ -458,7 +458,7 @@ figure always wins; an estimate loosens no figure that Ledare holds or changes
 what a layout draws.** A drawing may use Ledare's stated reading of a figure
 that the PDK itself publishes, as G13 uses GF180MCU's 5.3 item 2
 (decisions/pdks_and_tools.md, "Estimates"). The file is
-`ledare/pdk/<pdk>_estimates.txtpb`, beside the PDK's descriptor and sign-off
+`pdks/<pdk>/<pdk>_estimates.txtpb`, beside the PDK's descriptor and sign-off
 file, which hold the PDK's answers alone; each estimate is a binary of its own,
 which a program names to load, and its messages are estimates.proto's, which
 neither pdk.proto nor signoff.proto imports. A result that rests on one says so

@@ -3,8 +3,7 @@
 
 // A PDK's answers to what sign-off checks that a block's own layout or
 // circuit can break: the catalogue of hazards, `Signoff`, and the messages
-// of the answers that only a PDK's sign-off file,
-// `<name>_signoff.txtpb` in ledare/pdk/, holds, which only the
+// of the answers that only a PDK's sign-off file holds, which only the
 // checks and tests that read them load (signoff.py). The descriptor's
 // answers, which programs that draw or simulate read, are pdk.proto's
 // (`DescriptorSignoff`), which imports nothing of this file, so that a

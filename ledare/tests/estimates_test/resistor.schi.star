@@ -3,7 +3,7 @@
 
 """A statistic of resistors alone, on gf180mcuD, whose models draw no mismatch
 of its poly resistor: its samples spread by Ledare's estimate
-(ledare/pdk/gf180mcuD_estimates.txtpb), which its report names, where without
+(the PDK's estimates file), which its report names, where without
 the estimate they wouldn't spread, and the statistic would be refused
 (decisions/specs.md, "A statistic of samples that don't spread is refused").
 Its spec, resistor.spec, holds the resistance's spread."""

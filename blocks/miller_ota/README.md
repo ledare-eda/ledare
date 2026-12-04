@@ -2698,7 +2698,7 @@ In the slewing activity the switched-capacitor stage's step holds `inn` below
 -0.462 V at fs with passives hl, which puts M1's gate 2.411 V from its n-well,
 on `vdd`, 1.24 of Ledare's rough estimate of a gate-to-body figure for sky130A,
 1.95 V, SKY130's V_GS figure held to the body as GF180MCU's and IHP's limits for
-a device's life hold it (`ledare/pdk/sky130A_estimates.txtpb`). The exceptions
+a device's life hold it (`pdks/sky130A/sky130A_estimates.txtpb`). The exceptions
 file listed it.
 
 Here the rule is too strict for the block, rather than the block wrong. The

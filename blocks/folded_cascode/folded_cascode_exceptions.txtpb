@@ -198,7 +198,7 @@ known_violation {
 # After layout on gf180mcuD the gains, the offsets without mismatch and the
 # settling fall short, since each extracted finger has its diffusion's stress
 # by Ledare's rough estimate (SKY130's coefficients,
-# ledare/pdk/gf180mcuD_estimates.txtpb). This marks `folded_cascode`
+# pdks/gf180mcuD/gf180mcuD_estimates.txtpb). This marks `folded_cascode`
 # unfinished on gf180mcuD (`unfinished = ["gf180mcuD"]` in BUILD.bazel).
 known_violation {
   check: "postlayout"

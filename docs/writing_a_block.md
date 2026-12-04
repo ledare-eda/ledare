@@ -1669,7 +1669,7 @@ estimate holds, beside what to list.
 Seven more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width, each
 strip's width times their number, at the DC states to the PDK's figure
-(`resistor_currents` in its sign-off file, `ledare/pdk/<pdk>_signoff.txtpb`):
+(`resistor_currents` in its sign-off file, `pdks/<pdk>/<pdk>_signoff.txtpb`):
 GF180MCU's HRES.11 and PRES.8, 1 mA per µm each, SKY130's 500 µA where
 `res_high_po`'s models are valid; it reports each resistor's peak over the
 activities unchecked, as neither source says whether its figure is an average,
@@ -1886,7 +1886,7 @@ framework limitation, or the geometry that the block chose. A listed shortfall
 of another check is a trade-off that a finished block accepts, with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
-publish, in `ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
+publish, in `pdks/<pdk>/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
 mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched sizes,
 which GF180MCU's rules give, sky130A's electromigration limits at 125 °C and of
 `licon`, which GF180MCU's derating and its contact give, gf180mcuD's junctions'
@@ -2921,7 +2921,7 @@ estimate", or in part, "Voltages: gate and channel: Not OK, V_GB against
 Ledare's rough estimate", Not OK so only where an item that the estimate holds
 falls short, and what checked it is the estimate, with why the PDK has none:
 such a line is held to a figure that Ledare chose
-(`ledare/pdk/<pdk>_estimates.txtpb`), not the foundry's sign-off, as the table's
+(`pdks/<pdk>/<pdk>_estimates.txtpb`), not the foundry's sign-off, as the table's
 introduction says wherever one is; declined, it is Unchecked, with the reason;
 overridden, "against the block's own figure, in place of Ledare's estimate",
 with both figures and the reason. The voltage check keeps the one `voltages` key

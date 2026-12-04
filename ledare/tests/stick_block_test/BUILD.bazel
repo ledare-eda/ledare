@@ -16,7 +16,7 @@ load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -895,12 +895,14 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
     files = ["--tested=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_cells.binpb"],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/stick_block_test/placing_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/stick_block_test/placing_gf180mcuD_circuit.binpb",
-        "--descriptor": "pdks/gf180mcuD/gf180mcuD.binpb",
         "--origins": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_origins.binpb",
-        "--signoff": "pdks/gf180mcuD/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb"},

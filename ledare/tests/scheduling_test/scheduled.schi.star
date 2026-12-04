@@ -5,7 +5,7 @@
 whole-target condition sharding: a poly resistor 10 um long, of its class's
 least width, on gf180mcuD, whose models draw no mismatch of its poly resistor,
 so that its spec's Monte Carlo samples spread by Ledare's estimate
-(ledare/pdk/gf180mcuD_estimates.txtpb). Its spec is scheduled.spec."""
+(the PDK's estimates file). Its spec is scheduled.spec."""
 
 ports([inout("a"), ground("b")])
 
