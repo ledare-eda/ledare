@@ -1086,9 +1086,30 @@ fn pdk_mismatch_across_list_manifest_config_and_reports_fails() {
     assert_eq!(status, 1);
     let cases = parse_xml_cases(&xml);
     assert_eq!((cases[1].0.as_str(), cases[1].1), ("well_bias", "error"));
-    assert!(cases[1].2.as_deref().unwrap().contains("PDK mismatch"));
+    let wb_msg = cases[1].2.as_deref().unwrap();
+    assert!(
+        wb_msg.starts_with("well_bias: ") && wb_msg.contains("PDK mismatch"),
+        "expected entry key and PDK mismatch in <error message>, got {wb_msg:?}"
+    );
     assert_eq!((cases[2].0.as_str(), cases[2].1), ("voltages", "error"));
-    assert!(cases[2].2.as_deref().unwrap().contains("PDK mismatch"));
+    let v_msg = cases[2].2.as_deref().unwrap();
+    assert!(
+        v_msg.starts_with("voltages: ") && v_msg.contains("PDK mismatch"),
+        "expected entry key and PDK mismatch in <error message>, got {v_msg:?}"
+    );
+    let raw_xml = std::fs::read_to_string(&xml).unwrap();
+    assert!(
+        raw_xml.contains("ValueError: well_bias: PDK mismatch"),
+        "expected entry key in <error> details:\n{raw_xml}"
+    );
+    assert!(
+        raw_xml.contains("ValueError: voltages: PDK mismatch"),
+        "expected entry key in <error> details:\n{raw_xml}"
+    );
+    assert!(
+        !raw_xml.contains("well_bias: well_bias:"),
+        "entry key must not be duplicated:\n{raw_xml}"
+    );
 }
 
 // =========================================================================

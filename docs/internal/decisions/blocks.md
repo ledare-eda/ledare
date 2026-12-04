@@ -419,7 +419,16 @@ variants' too, later ones included (`_check_suites` in ledare.bzl), but those
 tagged manual: a sweep's variant, whose tests are, declares none ("A sweep's
 targets are `testonly`, ...", below). `//blocks:<check>_tests`, such as
 `signoff_tests` or `postlayout_tests`, names the suite of the block that each
-package under `blocks/` is named after, which each has. The aggregate discovers
+package under `blocks/` is named after, which each has. After step 2's 2.8
+folded the PDK-listed checks into `name_<pdk>_signoff`
+(`//ledare/signoff/judge`), `BLOCK_TEST_CHECKS` holds the 13 stage and invariant
+families (`lvs`, `matching`, `symmetry`, `signoff`, `spec`, `postlayout`,
+`children`, `circuit_parity`, `generated_module`, `layout_golden`, `purity`,
+`signoff_imports`, `check_imports`), removing the 10 per-check tags and suites
+(`drc_tests`, `electromigration_tests`, `voltages_tests`, and the rest); one
+PDK-listed check is run across all blocks via
+`bazel test //blocks:signoff_tests --test_filter=<key>` (for example
+`--test_filter=drc`, alongside `//blocks:lvs_tests`). The aggregate discovers
 block packages, so adding a block or variant needs no second list. It selects
 tests without analyzing an unfinished block's unusable `name`. The aggregates
 are `manual`: named, each still expands; but `bazel test //blocks:all`, and
@@ -1053,14 +1062,21 @@ output (commit 333a32fbf; pdks_and_tools.md, "A PDK's descriptor and sign-off
 file are compiled to binary protos, ..."); `name`, and for an unfinished block
 or one without a spec the target that fails to build in its place; and the
 purity test of the block's own sources, which a variant, without sources, has
-none of. *Rejected:* the built files as rules that read the block's own provider
-(a cycle, as `name` returns them); the purity test as a rule (it checks the
-files that the BUILD file names, and a variant has none); the sweep's arguments
-in its `args`, formatted by the macro (a variant's sweep, which the proposal
-gives every variant, would name its block's entry points, which only the block's
-BUILD file states); a block's file itself where it merges no values, an alias,
-as it was until commit 333a32fbf (a comment in the StrongARM's gf180mcuD file
-reran 180 actions, 167 of them planning, in a build of every sign-off table).
+none of. Since step 2's 2.7 and 2.8, PDK-listed checks are no longer enumerated
+at loading time (`_DRC_CHECKS`, `_SIGNOFF_CHECKS`, `_TABLE_CHECKS`, and
+`_READING_PROGRAM_CHECKS` are deleted): `_block_checks` declares only the stage
+targets (`name_<pdk>_signoff_reports`, `name_<pdk>_signoff`, and for no-layout
+sweep variants `name_<pdk>_circuit_signoff_reports` and
+`name_<pdk>_circuit_signoff`) plus Ledare's own invariants, and rules read
+`PdkInfo.checks` and `PdkInfo.list` at analysis. *Rejected:* the built files as
+rules that read the block's own provider (a cycle, as `name` returns them); the
+purity test as a rule (it checks the files that the BUILD file names, and a
+variant has none); the sweep's arguments in its `args`, formatted by the macro
+(a variant's sweep, which the proposal gives every variant, would name its
+block's entry points, which only the block's BUILD file states); a block's file
+itself where it merges no values, an alias, as it was until commit 333a32fbf (a
+comment in the StrongARM's gf180mcuD file reran 180 actions, 167 of them
+planning, in a build of every sign-off table).
 
 **A variant is made from its block's target: the block's code, its own files and
 loading-time facts.** `ledare_variant` and `ledare_block` share one

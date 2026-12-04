@@ -502,6 +502,90 @@ fn parse_legacy_signoff_failing_hazards(stdout: &str) -> BTreeSet<String> {
     found
 }
 
+/// Runs one recorded `SignoffReport` through both legacy `answers_reading
+/// signoff` and `signoff_judge`, asserting exact failing-hazard parity on the
+/// legacy stdout and exact per-entry JUnit parity on the judge.
+///
+/// Called by `recorded_signoff_reports_match_answers_program_per_entry` for
+/// every recorded report, and directly exercised by
+/// `legacy_signoff_stdout_exact_set_catches_extra_failing_hazard` so the
+/// production parity check itself is held to reject an extra failing hazard.
+#[allow(clippy::too_many_arguments)]
+fn verify_recorded_signoff_report_parity(
+    h: &mut Harness,
+    name: &str,
+    tag: &str,
+    report: &SignoffReport,
+    expected_failing: &BTreeSet<&str>,
+    pdk_list: &PdkList,
+    list_rloc: &str,
+    pdk_manifest: &str,
+) -> Result<(), String> {
+    let rep_rloc = h.write_proto(&format!("_main/rep_{tag}.binpb"), report);
+    let (old_status, old_stdout) = h.run_answers_full(&[
+        "signoff".into(),
+        format!("--report={rep_rloc}"),
+        format!("--pdk-manifest={pdk_manifest}"),
+    ]);
+    let expected_old_status = if expected_failing.is_empty() { 0 } else { 1 };
+    if old_status != expected_old_status {
+        return Err(format!(
+            "legacy status on {name}: got {old_status}, expected {expected_old_status}\n{old_stdout}"
+        ));
+    }
+    let actual_legacy_failing = parse_legacy_signoff_failing_hazards(&old_stdout);
+    let expected_legacy_failing: BTreeSet<String> =
+        expected_failing.iter().map(|&h| h.to_owned()).collect();
+    if actual_legacy_failing != expected_legacy_failing {
+        return Err(format!(
+            "legacy failing hazards mismatch on {name}: actual={actual_legacy_failing:?}, \
+             expected={expected_legacy_failing:?}\n{old_stdout}"
+        ));
+    }
+
+    let mut new_argv = vec![
+        format!("--pdk-list={list_rloc}"),
+        "--block=//test:block".into(),
+        format!("--pdk-manifest={pdk_manifest}"),
+    ];
+    for c in &pdk_list.checks {
+        if matches!(c.kind, Some(CheckKind::Tool(_))) {
+            new_argv.push(format!("--entry={}", c.key));
+            new_argv.push(format!("--report={rep_rloc}"));
+        }
+    }
+    let (new_status, outcomes) = h.run_judge(&new_argv);
+    if new_status != old_status {
+        return Err(format!(
+            "status mismatch on {name}: judge={new_status}, legacy={old_status}"
+        ));
+    }
+    if outcomes.len() != pdk_list.checks.len() {
+        return Err(format!(
+            "case count mismatch on {name}: got {}, expected {}",
+            outcomes.len(),
+            pdk_list.checks.len()
+        ));
+    }
+    for c in &pdk_list.checks {
+        let expected = if matches!(c.kind, Some(CheckKind::Unimplemented(_))) {
+            "skipped"
+        } else if expected_failing.contains(c.key.as_str()) {
+            "failure"
+        } else {
+            "passed"
+        };
+        let actual = outcomes[&c.key].0;
+        if actual != expected {
+            return Err(format!(
+                "{} on {name}: got {actual:?}, expected {expected:?}",
+                c.key
+            ));
+        }
+    }
+    Ok(())
+}
+
 // =========================================================================
 // 1. Recorded SignoffReports against independently declared PDK lists
 // =========================================================================
@@ -532,58 +616,22 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
         let expected_failing = expected_by_name
             .get(golden.name.as_str())
             .unwrap_or_else(|| panic!("missing independent expectation for {}", golden.name));
-        let rep_rloc = h.write_proto(&format!("_main/rep_{idx}.binpb"), report);
         let (pdk_list, list_rloc, pdk_manifest) = if report.pdk == "gf180mcuD" {
             (&gf_list, &gf_list_rloc, GF180_MANIFEST)
         } else {
             (&sky_list, &sky_list_rloc, SKY130_MANIFEST)
         };
-
-        let (old_status, old_stdout) = h.run_answers_full(&[
-            "signoff".into(),
-            format!("--report={rep_rloc}"),
-            format!("--pdk-manifest={pdk_manifest}"),
-        ]);
-        let expected_old_status = if expected_failing.is_empty() { 0 } else { 1 };
-        assert_eq!(
-            old_status, expected_old_status,
-            "legacy status on {}",
-            golden.name
-        );
-        let actual_legacy_failing = parse_legacy_signoff_failing_hazards(&old_stdout);
-        let expected_legacy_failing: BTreeSet<String> =
-            expected_failing.iter().map(|&h| h.to_owned()).collect();
-        assert_eq!(
-            actual_legacy_failing, expected_legacy_failing,
-            "legacy failing hazards mismatch on {}:\n{old_stdout}",
-            golden.name
-        );
-
-        let mut new_argv = vec![
-            format!("--pdk-list={list_rloc}"),
-            "--block=//test:block".into(),
-            format!("--pdk-manifest={pdk_manifest}"),
-        ];
-        for c in &pdk_list.checks {
-            if matches!(c.kind, Some(CheckKind::Tool(_))) {
-                new_argv.push(format!("--entry={}", c.key));
-                new_argv.push(format!("--report={rep_rloc}"));
-            }
-        }
-        let (new_status, outcomes) = h.run_judge(&new_argv);
-        assert_eq!(new_status, old_status, "status mismatch on {}", golden.name);
-        assert_eq!(outcomes.len(), pdk_list.checks.len());
-
-        for c in &pdk_list.checks {
-            let expected = if matches!(c.kind, Some(CheckKind::Unimplemented(_))) {
-                "skipped"
-            } else if expected_failing.contains(c.key.as_str()) {
-                "failure"
-            } else {
-                "passed"
-            };
-            assert_eq!(outcomes[&c.key].0, expected, "{} on {}", c.key, golden.name);
-        }
+        verify_recorded_signoff_report_parity(
+            &mut h,
+            &golden.name,
+            &idx.to_string(),
+            report,
+            expected_failing,
+            pdk_list,
+            list_rloc,
+            pdk_manifest,
+        )
+        .unwrap_or_else(|err| panic!("{err}"));
         compared += 1;
     }
     assert_eq!(compared, 32, "expected all 32 recorded signoff reports");
@@ -1319,49 +1367,68 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
     } else {
         SKY130_MANIFEST
     };
-    let expected_set: BTreeSet<String> = base_expected.iter().map(|&h| h.to_owned()).collect();
+    let expected_set: BTreeSet<&str> = base_expected.iter().copied().collect();
     let extra_hazard = ["well_bias", "tap_distance", "tap_contacts"]
         .into_iter()
-        .find(|h| !expected_set.contains(*h))
+        .find(|h| !expected_set.contains(h))
         .expect("spare hazard not already failing");
 
     let mut h = Harness::new("legacy_extra_hazard");
-    let base_rloc = h.write_proto("_main/base.binpb", &base_report);
-    let (base_status, base_stdout) = h.run_answers_full(&[
-        "signoff".into(),
-        format!("--report={base_rloc}"),
-        format!("--pdk-manifest={pdk_manifest}"),
-    ]);
-    assert_eq!(base_status, 1);
-    assert_eq!(
-        parse_legacy_signoff_failing_hazards(&base_stdout),
-        expected_set
-    );
+    let pdk_list = declared_signoff_list(&base_report.pdk);
+    let list_rloc = h.write_proto("_main/pdk_list.binpb", &pdk_list);
+
+    verify_recorded_signoff_report_parity(
+        &mut h,
+        base_name,
+        "base",
+        &base_report,
+        &expected_set,
+        &pdk_list,
+        &list_rloc,
+        pdk_manifest,
+    )
+    .expect("baseline recorded report must satisfy production parity check");
 
     // Inject an unexpected extra failing hazard onto the already-failing report:
     // exit status stays 1 and every expected substring stays present, yet the
-    // exact parsed failing-hazard set catches the extra hazard.
+    // production parity check's legacy exact-set assertion rejects it.
     let mut augmented = base_report;
     augmented.errors.push(SignoffError {
         hazard: extra_hazard.into(),
         reason: "unexpected injected failure".into(),
         ..Default::default()
     });
-    let aug_rloc = h.write_proto("_main/aug.binpb", &augmented);
-    let (aug_status, aug_stdout) = h.run_answers_full(&[
-        "signoff".into(),
-        format!("--report={aug_rloc}"),
-        format!("--pdk-manifest={pdk_manifest}"),
-    ]);
-    assert_eq!(aug_status, 1);
-    let mut expected_with_extra = expected_set.clone();
-    expected_with_extra.insert(extra_hazard.to_owned());
-    let actual_aug = parse_legacy_signoff_failing_hazards(&aug_stdout);
-    assert_eq!(actual_aug, expected_with_extra);
-    assert_ne!(
-        actual_aug, expected_set,
-        "exact failing-hazard set must reject unexpected extra failure {extra_hazard}"
+    let err = verify_recorded_signoff_report_parity(
+        &mut h,
+        base_name,
+        "aug_reject",
+        &augmented,
+        &expected_set,
+        &pdk_list,
+        &list_rloc,
+        pdk_manifest,
+    )
+    .expect_err("production parity check must reject an extra failing hazard");
+    assert!(
+        err.contains("legacy failing hazards mismatch") && err.contains(extra_hazard),
+        "expected legacy exact-set mismatch naming {extra_hazard}, got: {err}"
     );
+
+    // Adding the injected hazard to the expected set restores parity across
+    // both legacy answers_reading and signoff_judge.
+    let mut expected_with_extra = expected_set;
+    expected_with_extra.insert(extra_hazard);
+    verify_recorded_signoff_report_parity(
+        &mut h,
+        base_name,
+        "aug_accept",
+        &augmented,
+        &expected_with_extra,
+        &pdk_list,
+        &list_rloc,
+        pdk_manifest,
+    )
+    .expect("augmented report must satisfy production parity check when extra hazard is expected");
 }
 
 #[test]

@@ -15,8 +15,10 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_pool")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//ledare/signoff:program.bzl", "exec_program")
@@ -1906,11 +1908,13 @@ rust_test(
 
 pdk_tools_agreement_test(
     name = "sky130A_tools_agreement_test",
+    expected_drc_config = ["//third_party/drc/sky130A:decks"],
     target_under_test = "//pdks/sky130A",
 )
 
 pdk_tools_agreement_test(
     name = "gf180mcuD_tools_agreement_test",
+    expected_drc_config = ["//third_party/drc/gf180mcuD:decks"],
     target_under_test = "//pdks/gf180mcuD",
 )
 
@@ -2587,6 +2591,86 @@ fails_to_build_test(
     name = "tool_pool_missing_readings_refused_test",
     message = "shape \"pool_check\" requires `readings`",
     target_under_test = ":tool_pool_missing_readings",
+)
+
+# 15. Step 2.8: `signoff_arguments` and wired `//ledare/signoff/judge`.
+# Verifies secondary DRC run paths, `--pool-check=` when an entry's key differs
+# from its tool's readings family (`supply_voltage` -> `voltages`), and end-to-end
+# judge JUnit XML and `--test_filter` behaviour on `omitted_hazard_block`.
+rules_for_tests.signoff_arguments(
+    name = "ordered_runs_sky130A_signoff_arguments",
+    block = ":ordered_runs",
+    reports = ":ordered_runs_sky130A_signoff_reports",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "ordered_runs_signoff_arguments_test",
+    arguments = [
+        "--entry=density",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_reports/density/report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_reports/density/files"),
+        "--entry=drc",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/drc.binpb"),
+        ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/guidelines.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_report.binpb"),
+        "--entry=supply_voltage",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_voltages_report.binpb"),
+        "--pool-check=voltages",
+        ("--estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/estimates_voltages.binpb"),
+        ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/transient_figures.binpb"),
+    ],
+    data = [
+        ":ordered_runs_pdk_list.binpb",
+        ":ordered_runs_pdk_runfiles_manifest.binpb",
+        "//third_party/drc/sky130A:decks",
+    ],
+    entries = [
+        "density",
+        "drc",
+        "supply_voltage",
+    ],
+    files = [
+        "--config",
+        "--estimates",
+        "--files",
+        "--listed",
+        "--listed-guidelines",
+        "--pdk-list",
+        "--pdk-manifest",
+        "--report",
+        "--signoff-report",
+        "--transient-figures",
+    ],
+    global_arguments = [
+        "--pdk-list=$(rlocationpath :ordered_runs_pdk_list.binpb)",
+        "--block=//ledare/tests/pdk_packages_test:omitted_hazard_block",
+        "--pdk-manifest=$(rlocationpath :ordered_runs_pdk_runfiles_manifest.binpb)",
+    ],
+    target_under_test = ":ordered_runs_sky130A_signoff_arguments",
+)
+
+rust_test(
+    name = "signoff_judge_wired_test",
+    size = "small",
+    srcs = ["signoff_judge_wired_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":omitted_hazard_block_sky130A_signoff_arguments",
+        "//ledare/signoff/judge",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "JUDGE_BIN": "$(rlocationpath //ledare/signoff/judge)",
+        "SIGNOFF_ARGS": "$(rlocationpath :omitted_hazard_block_sky130A_signoff_arguments)",
+    },
+    deps = [
+        "@crates//:roxmltree",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

@@ -18,11 +18,13 @@ format, and each PDK's list beside the old tables, moving exceptions, tables,
 views, rules index, and the Rust sign-off judge onto the list, then folding the
 per-check report targets into `<block>_<pdk>_signoff_reports` without rerunning
 cached reports (done: 2,825 fewer targets, no report rerun, the tables the same)
-and the per-check tests into `<block>_<pdk>_signoff`; layout pools, sweeps,
-`ledare_estimate`, the toolbox moves (planners and each check family with its
-per-tool configuration), catalogue removal, and Gate M's custom PDK follow in
-order. Revised on 2026-12-01 after an independent review, which found readers of
-a PDK's facts that the design had given no place
+and the per-check tests into `<block>_<pdk>_signoff` (done: ~6,970 fewer
+targets, 9,179 fewer than baseline, no report/answers/plan/simulation rerun, the
+tables the same); layout pools, sweeps, `ledare_estimate`, the toolbox moves
+(planners and each check family with its per-tool configuration), catalogue
+removal, and Gate M's custom PDK follow in order. Revised on 2026-12-01 after an
+independent review, which found readers of a PDK's facts that the design had
+given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:

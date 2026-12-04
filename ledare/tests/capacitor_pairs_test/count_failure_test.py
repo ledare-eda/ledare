@@ -12,12 +12,10 @@ exiting-1 stub generator on `one_frame`'s drawn and filled GDS, verifies
 byte-for-byte identical degraded `FillMirrored` and `SignoffReport` outputs
 with the fixed reason string and stub stderr diagnostics, checks that missing
 tools and corrupt inputs stay fatal, and runs:
-  - `drc` and `signoff` (`answers_reading`) against the degraded `SignoffReport`
-  - every other layout check target (`lvs`, `matching`, `symmetry`,
-    `diode_bias`, `electromigration`, `high_voltage_wells`, `hot_carriers`,
-    `narrow_poly`, `poly_currents`, `preferred_resistor_currents`,
-    `resistor_currents`, `voltages`) via `reading`, verifying none read
-    `signoff_report` or `fill_mirrored`
+  - the sign-off judge (`//ledare/signoff/judge`, covering DRC, every sign-off
+    hazard, and every pool check) against the degraded `SignoffReport`
+  - Ledare's invariant layout check targets (`lvs`, `matching`, `symmetry`) via
+    `reading`, verifying none read `signoff_report` or `fill_mirrored`
   - `signoff_table`, `signoff_data`, and `signoff_view`, verifying the degraded
     `Note` line with the fixed reason, the `Note` legend, and unchanged Rules
     pass/fail tallies.
@@ -46,18 +44,9 @@ _EXPECTED_REASONS = {
     "sky130A": "Magic exited unsuccessfully",
 }
 _OTHER_CHECKS = (
-    "diode_bias",
-    "electromigration",
-    "high_voltage_wells",
-    "hot_carriers",
     "lvs",
     "matching",
-    "narrow_poly",
-    "poly_currents",
-    "preferred_resistor_currents",
-    "resistor_currents",
     "symmetry",
-    "voltages",
 )
 
 _ARGS: argparse.Namespace
@@ -115,7 +104,7 @@ class CountFailureTest(unittest.TestCase):
     def test_degraded_count_never_blocks_drc_or_other_checks(self) -> None:
         fill_mirrored_bin = _located(_ARGS.fill_mirrored_program)
         signoff_report_bin = _located(_ARGS.signoff_report_program)
-        answers_reading_bin = _located(_ARGS.answers_reading)
+        judge_bin = _located(_ARGS.judge)
         reading_bin = _located(_ARGS.reading)
         signoff_table_bin = _located(_ARGS.signoff_table)
         signoff_data_bin = _located(_ARGS.signoff_data)
@@ -136,7 +125,6 @@ class CountFailureTest(unittest.TestCase):
         removed_by_pdk = _parse_kv(_ARGS.fill_removed)
         answers_by_pdk = _parse_kv(_ARGS.answers)
         manifests_by_pdk = _parse_kv(_ARGS.pdk_manifest)
-        drc_args_by_pdk = _parse_kv(_ARGS.drc_args)
         signoff_args_by_pdk = _parse_kv(_ARGS.signoff_args)
         other_args = _parse_kv(_ARGS.other_args)
         table_args_path = _located(_ARGS.table_args)
@@ -305,51 +293,41 @@ class CountFailureTest(unittest.TestCase):
                 )
                 degraded_signoff_by_pdk[pdk] = signoff_out
 
-                # 3. DRC test runs and passes with the degraded SignoffReport.
-                drc_lines = (
-                    _located(drc_args_by_pdk[pdk])
-                    .read_text(encoding="utf-8")
-                    .splitlines()
-                )
-                replaced_drc = [
-                    f"--signoff-report={signoff_out}"
-                    if line.startswith("--signoff-report=")
-                    else line
-                    for line in drc_lines
-                ]
-                self.assertIn(f"--signoff-report={signoff_out}", replaced_drc)
-                drc_args_file = work / f"{pdk}_drc.args"
-                drc_args_file.write_text(
-                    "\n".join(replaced_drc) + "\n", encoding="utf-8"
-                )
-                _run_checked(
-                    [str(answers_reading_bin), f"@{drc_args_file}"],
-                    what=f"drc check ({pdk})",
-                    outputs_dir=work / "outputs" / pdk / "drc",
-                )
-
-                # 4. Sign-off test runs and passes with the degraded SignoffReport.
+                # 3. Sign-off judge (DRC, all sign-off hazards, and all pool
+                #    checks) runs and passes with the degraded SignoffReport.
                 signoff_lines = (
                     _located(signoff_args_by_pdk[pdk])
                     .read_text(encoding="utf-8")
                     .splitlines()
                 )
-                replaced_signoff = [
-                    f"--report={signoff_out}" if line.startswith("--report=") else line
-                    for line in signoff_lines
-                ]
-                self.assertIn(f"--report={signoff_out}", replaced_signoff)
+                orig_suffix = f"one_frame_{pdk}_signoff_report.binpb"
+                replaced_signoff: list[str] = []
+                replaced_drc_secondary = 0
+                replaced_signoff_reports = 0
+                for line in signoff_lines:
+                    if line.startswith("--signoff-report=") and line.endswith(
+                        orig_suffix
+                    ):
+                        replaced_signoff.append(f"--signoff-report={signoff_out}")
+                        replaced_drc_secondary += 1
+                    elif line.startswith("--report=") and line.endswith(orig_suffix):
+                        replaced_signoff.append(f"--report={signoff_out}")
+                        replaced_signoff_reports += 1
+                    else:
+                        replaced_signoff.append(line)
+                self.assertEqual(replaced_drc_secondary, 1, pdk)
+                self.assertGreater(replaced_signoff_reports, 0, pdk)
                 signoff_args_file = work / f"{pdk}_signoff.args"
                 signoff_args_file.write_text(
                     "\n".join(replaced_signoff) + "\n", encoding="utf-8"
                 )
                 _run_checked(
-                    [str(answers_reading_bin), f"@{signoff_args_file}"],
-                    what=f"signoff check ({pdk})",
+                    [str(judge_bin), f"@{signoff_args_file}"],
+                    what=f"signoff judge ({pdk})",
                     outputs_dir=work / "outputs" / pdk / "signoff",
                 )
 
-                # 5. Every other check target runs and passes independently.
+                # 4. Ledare's invariant check targets run and pass independently.
                 for check in _OTHER_CHECKS:
                     args_rloc = other_args[f"{pdk}:{check}"]
                     args_text = _located(args_rloc).read_text(encoding="utf-8")
@@ -449,7 +427,7 @@ def _parse_args() -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--fill-mirrored-program", required=True)
     parser.add_argument("--signoff-report-program", required=True)
-    parser.add_argument("--answers-reading", required=True)
+    parser.add_argument("--judge", required=True)
     parser.add_argument("--reading", required=True)
     parser.add_argument("--signoff-table", required=True)
     parser.add_argument("--signoff-data", required=True)
@@ -462,7 +440,6 @@ def _parse_args() -> tuple[argparse.Namespace, list[str]]:
     parser.add_argument("--fill-removed", action="append", default=[])
     parser.add_argument("--answers", action="append", default=[])
     parser.add_argument("--pdk-manifest", action="append", default=[])
-    parser.add_argument("--drc-args", action="append", default=[])
     parser.add_argument("--signoff-args", action="append", default=[])
     parser.add_argument("--other-args", action="append", default=[])
     return parser.parse_known_args()

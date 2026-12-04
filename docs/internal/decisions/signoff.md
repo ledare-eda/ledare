@@ -125,25 +125,43 @@ private toolbox aliases of the programs behind symbolic macros, to hold a tool's
 readings (the programs are public targets, which a tool may name directly); the
 tool's configuration as an input of its run (DRC's would rerun on an edit of a
 deck's rules, which only the judge reads, and every report would rerun for a
-file that its program doesn't read yet). Its test, `name_<pdk>_<check>`, small,
-reads that report, prints what it says, and writes it, marked with what the
-block lists where the report has a field for it (DRC's hasn't), as textproto to
-its undeclared outputs for people, with KLayout's DRC report, `drc/drc.lyrdb`,
-or netgen's report. So a check runs once, for its test and for whatever else
-reads its report: the sign-off table ("Ledare renders every block's and
-variant's sign-off table, ..."), a parent's test that reads its children's
-(framework_feedback.md). A test judges as the check in a test did, so making a
-check an action changes no verdict. As of a spec check, `bazel build` of a test
-runs its check. A sweep's variants are checked by their own targets, the block's
-actions of each check, whose reports its table reads (specs.md, "Sweeps run the
-block's own spec, ..."); the in-process sweep, whose variants had no targets,
-called the functions that the actions call, and went at
+file that its program doesn't read yet). In step 2's 2.8, the 10 per-check test
+families (`drc`, `electromigration`, `voltages`, `resistor_currents`,
+`preferred_resistor_currents`, `high_voltage_wells`, `poly_currents`,
+`narrow_poly`, `hot_carriers`, `diode_bias`) and their argument rules and suites
+are folded into one small test per block and PDK, `name_<pdk>_signoff` (and
+`name_<pdk>_circuit_signoff` for no-layout sweep variants), running
+`//ledare/signoff/judge` over `signoff_arguments` (`ledare/signoff_test.bzl`),
+which reads `LedareSignoffReportsInfo`, `PdkInfo.list`, listed exceptions,
+estimate reasons (emitting explicit `--owns-estimate` ownership for shared
+`estimates_signoff.binpb`, including layout-only owners in circuit-only mode),
+transient figures, and DRC deck configurations (`drc_tool.config`, wired to
+`//third_party/drc/<pdk>:decks` on each real PDK). The judge writes one JUnit
+case per entry of the PDK's list (marking unimplemented and spec-held entries
+skipped with their reason per decision 27), prints what the reports say, writes
+them as textproto to its undeclared outputs with KLayout's `drc/drc.lyrdb`, and
+honours `--test_filter=<key>` (a filter naming no listed key passes per decision
+22). Ledare's own invariants (`lvs`, `symmetry`, `matching`) keep their own
+report and test targets (`name_<pdk>_<check>`, small, reading their reports and
+writing textproto and netgen's report to their undeclared outputs). Transitional
+runs of unimplemented families stay in `signoff_reports` only until step 2's
+2.10 moves sweeps off per-report families. So a check runs once, for its test
+and for whatever else reads its report: the sign-off table ("Ledare renders
+every block's and variant's sign-off table, ..."), a parent's test that reads
+its children's (framework_feedback.md). A test judges as the check in a test
+did, so making a check an action changes no verdict. As of a spec check,
+`bazel build` of a test runs its check. A sweep's variants are checked by their
+own targets, the block's actions of each check, whose reports its table reads
+(specs.md, "Sweeps run the block's own spec, ..."); the in-process sweep, whose
+variants had no targets, called the functions that the actions call, and went at
 proposals/done/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
 writing to the undeclared outputs (no other target can read a test's outputs, so
 the table could be checked only by hand, from `bazel-testlogs`, which keeps the
 last report that passed); a test that measures again what the action measured
 (each check twice); textproto reports (LVS's are binary, as programs read them;
-people read the test's).
+people read the test's); keeping a per-check test target for each PDK-listed
+check (about 7,400 targets across tests, arguments and suites, and tied to
+loading-time check lists).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches

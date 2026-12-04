@@ -317,6 +317,7 @@ no_target_test(
     ],
     programs = [
         "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/signoff/table:consistency",
         "//ledare/signoff/table:signoff_data",
@@ -412,6 +413,7 @@ no_dependency_test(
     forbidden_targets = HEAVY,
     programs = [
         "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],
@@ -451,6 +453,7 @@ no_judging_test(
     size = "small",
     actions = [
         "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],

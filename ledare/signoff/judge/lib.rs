@@ -48,6 +48,26 @@ use crate::signoff::SignoffRunCache;
 /// The program's name in usage refusals.
 pub const PROG: &str = "signoff_judge";
 
+/// Builds an errored JUnit case whose message and details both name `key`.
+fn errored_case(key: &str, duration: Duration, raised: &Raised) -> Case {
+    let prefix = format!("{key}: ");
+    let message = if raised.words.starts_with(&prefix) {
+        raised.words.clone()
+    } else {
+        format!("{prefix}{}", raised.words)
+    };
+    let details = format!("{}: {message}", raised.class);
+    Case {
+        name: key.to_owned(),
+        duration,
+        outcome: CaseOutcome::Errored {
+            class: raised.class.clone(),
+            message,
+            details,
+        },
+    }
+}
+
 /// Formats a `Holds` tag for a `spec_held` entry's skip reason.
 fn holds_name(holds: Option<Holds>) -> &'static str {
     match holds {
@@ -215,15 +235,7 @@ pub fn judge_list(
                     },
                     Err(raised) => {
                         print(out, &format!("{}: error: {}", entry.key, raised.line()))?;
-                        Case {
-                            name: entry.key.clone(),
-                            duration,
-                            outcome: CaseOutcome::Errored {
-                                class: raised.class.clone(),
-                                message: raised.words.clone(),
-                                details: raised.line(),
-                            },
-                        }
+                        errored_case(&entry.key, duration, &raised)
                     }
                 }
             }
@@ -233,15 +245,7 @@ pub fn judge_list(
                     format!("{}: check entry has no kind in PdkList", entry.key),
                 );
                 print(out, &format!("{}: error: {}", entry.key, raised.line()))?;
-                Case {
-                    name: entry.key.clone(),
-                    duration: started.elapsed(),
-                    outcome: CaseOutcome::Errored {
-                        class: raised.class.clone(),
-                        message: raised.words.clone(),
-                        details: raised.line(),
-                    },
-                }
+                errored_case(&entry.key, started.elapsed(), &raised)
             }
         };
         cases.push(case);
