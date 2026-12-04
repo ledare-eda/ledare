@@ -2312,6 +2312,16 @@ because they would drift. Importing Ledare's complete formatter target was
 rejected because it includes its own LLVM and SPDX setup. Ruff and Buildifier
 are regular module dependencies because adopting projects run them too.
 
+**Ruff lint resolves first-party imports against the declared Python source
+paths.** The lint runner recreates those paths in a temporary directory, uses it
+as Ruff's project root, and passes the source text on standard input. That lets
+Ruff find modules and package markers under their original names, as it does
+when formatting in the checkout. Generated modules that aren't part of the
+source view can be classified explicitly with Ruff's `known-first-party`.
+*Rejected:* depending on workspace paths in a lint action, which makes the
+result depend on sandboxing, and requiring every project to list its packages in
+the Ruff configuration.
+
 **Authored Markdown is formatted by pinned mdformat with its GFM extension and
 80-column prose wrapping, through `//:format` and `//:format.check`.** The
 formatter understands paragraphs, lists, tables, links and code blocks, so
