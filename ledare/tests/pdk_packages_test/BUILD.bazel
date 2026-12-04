@@ -19,6 +19,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "
 load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_pool")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/toolbox/signoff:tools.bzl", "drc_tool")
@@ -1126,6 +1127,8 @@ _RESERVED_KEYS = [
     ("spec", "spec"),
     ("signoff", "signoff"),
     ("pdk_names", "pdk_names"),
+    ("quantity_dimensions", "quantity_dimensions"),
+    ("ty", "ty"),
     ("gate_artifacts", "gate_artifacts"),
     ("default", "default"),
     ("guidelines", "guidelines"),
@@ -2535,6 +2538,38 @@ fails_to_build_test(
     name = "tool_pool_foreign_readings_refused_test",
     message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
     target_under_test = ":tool_pool_foreign_readings",
+)
+
+# The same through Ledare's `exec_program` symlinks, one wrapping the other,
+# whose executables are owned by the wrappers.
+exec_program(
+    name = "wrapped_voltages_report",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    tags = ["manual"],
+)
+
+exec_program(
+    name = "rewrapped_voltages_report",
+    program = ":wrapped_voltages_report",
+    tags = ["manual"],
+)
+
+ledare_check_tool(
+    name = "tool_pool_wrapped_foreign_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":rewrapped_voltages_report",
+    readings = "resistor_currents",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_wrapped_foreign_readings_refused_test",
+    message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
+    target_under_test = ":tool_pool_wrapped_foreign_readings",
 )
 
 # A pool check's tool states the readings that its program reads.

@@ -143,9 +143,10 @@ Each `ledare_check` target states one metadata entry in the PDK's list:
   `matching`, `matching_guidance`, `postlayout`, `lvs`, `extraction`, `layout`,
   `Layout.finish`, `fill_removed`, `fill_mirrored`, `gaps_alike`, `g13`,
   `g13_end_cap`, `g13_enclosure`, `g13_space`, `rows_diff`, `rows_poly`, `spec`,
-  `signoff`, `default`, `pdk_names`, `gate_artifacts`, `guidelines`,
-  `transient_figures`), begin with `_` or `estimates_`, or end with
-  `_estimates`. `title` is the single-line human-readable name for the check.
+  `signoff`, `default`, `pdk_names`, `quantity_dimensions`, `ty`,
+  `gate_artifacts`, `guidelines`, `transient_figures`), begin with `_` or
+  `estimates_`, or end with `_estimates`. `title` is the single-line
+  human-readable name for the check.
 - **Basis.** `basis` is `"rule"` (default) or `"guideline"`. Checks whose items
   mix rules and guidelines override specific items with `item_basis`. The
   earlier `ledare_pdk(guideline_checks = ...)` attribute and

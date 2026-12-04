@@ -662,9 +662,10 @@ A PDK lists its checks, each a target of `ledare_check`. Each entry states:
   (`lvs`, `extraction`, `Layout.finish`), and `spec` and `signoff`, which name a
   block's spec checks and the sign-off test; one that begins with `_`, which
   Bazel hides as an output group; and one that is an output group that Bazel or
-  Ledare's rules and aspects give (`default`, `pdk_names`, `gate_artifacts`). A
-  key may be a declared pool's opt-out key only where the entry is the check
-  that plans that pool, as `electromigration` is today;
+  Ledare's rules and aspects give (`default`, `pdk_names`,
+  `quantity_dimensions`, `ty`, `gate_artifacts`). A key may be a declared pool's
+  opt-out key only where the entry is the check that plans that pool, as
+  `electromigration` is today;
 - what `CHECKS` states of a check today: whether it holds a figure, so that an
   accepted shortfall states a ratio to it; whether it reads a layout, and
   whether it reads the spec's reports; whether a block may opt out of it, and

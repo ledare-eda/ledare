@@ -11,6 +11,7 @@ Re-exported from `//ledare:pdk.bzl` so a PDK package needs one `load`.
 """
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
+load("//ledare/signoff:program.bzl", "LedareProgramInfo")
 load("//tools/proto:binary_proto.bzl", "binary_proto_action")
 
 visibility("public")
@@ -59,12 +60,14 @@ RESERVED_CHECK_KEYS = {
     "matching_guidance": "Ledare's built-in sign-off table row (matching guidelines)",
     "pdk_names": "Ledare's lint aspect output group",
     "postlayout": "Ledare's invariant (post-layout spec)",
+    "quantity_dimensions": "Ledare's lint aspect output group",
     "rows_diff": "Ledare's built-in sign-off table row (relaxed step gate end)",
     "rows_poly": "Ledare's built-in sign-off table row (relaxed poly-to-diffusion space)",
     "signoff": "Ledare's sign-off test name",
     "spec": "Ledare's spec check name",
     "symmetry": "Ledare's invariant (electrical symmetry)",
     "transient_figures": "Ledare's extracted transient figures output (transient_figures.binpb)",
+    "ty": "Ledare's Python type check aspect output group",
 }
 
 # Check key prefixes and suffixes reserved because exceptions extraction writes
@@ -88,7 +91,10 @@ POOL_KINDS = ["electromigration", "channel"]
 # tool around one of them states its readings and no other, as a program given
 # another check's readings, of the same message, would find nothing in them
 # and pass with nothing checked; step 2's 2.13 to 2.16 move the programs into
-# the toolbox and this with them.
+# the toolbox and this with them. The program is known through aliases and
+# through Ledare's `exec_program` symlinks (`LedareProgramInfo`); another
+# wrapper of the executable hides it, which only the readings file stating its
+# kind and the program refusing another's would close, at a family's rerun.
 _LEDARE_POOL_PROGRAMS = {
     Label("//ledare/signoff/diode_bias:diode_bias_report"): "diode_bias",
     Label("//ledare/signoff/electromigration:electromigration_report"): "electromigration",
@@ -439,7 +445,11 @@ def _ledare_check_tool_impl(ctx):
                 readings,
                 ", ".join(POOL_READINGS),
             ))
-        owner = ctx.attr.program[DefaultInfo].files_to_run.executable.owner
+        program = ctx.attr.program
+        if LedareProgramInfo in program:
+            owner = program[LedareProgramInfo].builder
+        else:
+            owner = program[DefaultInfo].files_to_run.executable.owner
         own = _LEDARE_POOL_PROGRAMS.get(owner)
         if own and own != readings:
             fail("%s: its program, Ledare's %s, reads the %r readings, not %r" % (ctx.label, owner, own, readings))

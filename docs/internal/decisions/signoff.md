@@ -74,14 +74,18 @@ that its tool states (`readings`), never the key of the first entry that names
 the tool, so that the list's order changes no run. The readings are one of those
 that the pools' readings program writes (`POOL_READINGS`), and of a tool around
 one of Ledare's programs that program's own, as the tool's analysis holds them
-by the target that builds its executable: a program given another check's
+by the target that builds its executable, through aliases and Ledare's
+`exec_program` symlinks (`LedareProgramInfo`): a program given another check's
 readings, of the same message, would find nothing in them and pass with nothing
-checked. Of each family, the run that answers the family's own key (`drc`, or a
-pool check's), or else the one that answers most keys, then by its tool's label,
-writes under today's names, `name_<pdk>_<family>_...`, which today's readers
-read; another run of the family, as a second DRC tool's, writes in a directory
-of its own under the target's, named by the lowest of its keys,
-`name_<pdk>_signoff_reports/<key>/report.binpb` (and of DRC `files`,
+checked. Another wrapper of the executable hides the program from that check;
+closing it for good needs the readings file to state its kind and the program to
+refuse another's, which reruns the family's reports and so rides a family's move
+to the toolbox (2.14 to 2.17). Of each family, the run that answers the family's
+own key (`drc`, or a pool check's), or else the one that answers most keys, then
+by its tool's label, writes under today's names, `name_<pdk>_<family>_...`,
+which today's readers read; another run of the family, as a second DRC tool's,
+writes in a directory of its own under the target's, named by the lowest of its
+keys, `name_<pdk>_signoff_reports/<key>/report.binpb` (and of DRC `files`,
 `report_run.binpb` and `report_run_files`), as the list's keys are unique and of
 `[a-z][a-z0-9_]*`, so that every tool that the list names runs, no two runs'
 paths meet, and the list's order renames none. The DRC run reads none of its
