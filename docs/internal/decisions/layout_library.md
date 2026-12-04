@@ -402,8 +402,8 @@ the fill and LVS need are run by Rust programs on the crate `eda`
 (ledare/layout/eda.rs): the PDKs' fill generators, KLayout's and Magic's, by the
 fill's program, which the layout's fill action and a sweep run; and batch Magic,
 its extraction for LVS and netgen's comparison by LVS's program
-(signoff/lvs/lvs_main.rs, of the crate `lvs`, step 11a), which `LedareLvs` runs
-and which signoff/lvs/lvs_check.py runs as a process for a sweep (verified.py's
+(toolbox/lvs/lvs_main.rs, of the crate `lvs`, step 11a), which `LedareLvs` runs
+and which toolbox/lvs/lvs_check.py runs as a process for a sweep (verified.py's
 `extract_verified`) and the tests; and the extraction with parasitics, its
 flattened layout and Magic's runs, by the extraction's program
 (toolbox/extraction/extract_main.rs, of the crate `extraction`'s steps, step 11;
@@ -456,17 +456,17 @@ action of its own, of the circuit as the drawing drew it, so that one writer of
 SPICE writes it, whichever program drew the layout.** The drawing step writes
 the circuit as drawn (`<block>_<pdk>_drawn_circuit.binpb`, `dummies.drawn`: the
 schematic's package with each cell's dummies and the capacitors that it turns a
-quarter), and `LedareReferenceNetlist` (ledare/sim/reference_netlist.rs) writes
-it by the deck compiler's writer of SPICE, the `subcircuits` of the crate
-`sim_compile`, as `dummies.netlist` writes it in a test's or a tool's process,
-the sweep's LVS among them, through that crate's extension
-(ledare/sim/compile/subcircuits.py). The SPICE is the layout's `spice` at the
-place where it stood, byte for byte, so that LVS and every reader of it read
-what they read (proposals/done/layout_in_rust.md, step 6d-4a). *Rejected:* the
-drawing program writing SPICE itself (a second writer of SPICE, each of whose
-rules the deck compiler's would hold, which the simulations' netlister shares);
-the program running Python's writer (the Python dependency that the program
-exists to drop).
+quarter), and `LedareReferenceNetlist` (ledare/toolbox/lvs/reference_netlist.rs)
+writes it as `layout_lvs`'s first action by the deck compiler's writer of SPICE,
+the `subcircuits` of the crate `sim_compile`, as `dummies.netlist` writes it in
+a test's or a tool's process, the sweep's LVS among them, through that crate's
+extension (ledare/sim/compile/subcircuits.py). The SPICE stays at the same path
+and label (`<block>_<pdk>.spice`), byte for byte, so that LVS and every reader
+of it read what they read (proposals/done/layout_in_rust.md, step 6d-4a).
+*Rejected:* the drawing program writing SPICE itself (a second writer of SPICE,
+each of whose rules the deck compiler's would hold, which the simulations'
+netlister shares); the program running Python's writer (the Python dependency
+that the program exists to drop).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
@@ -866,7 +866,7 @@ checks (unending churn for behavior no block build depends on).
   (`re.ASCII` in Python), deleting `//ledare:python_digits_rust` and
   `unicode_digits.*`.
 - **A float in a tool's or an argument's text** (`ledare/listing.rs`,
-  `signoff/lvs/lvs.rs`, `layout/extraction/readers.rs`,
+  `toolbox/lvs/lvs.rs`, `layout/extraction/readers.rs`,
   `signoff/measure/symmetry_plan.rs` and `signoff/pool_program.rs`;
   proposals/cpython_shaped_helpers.md, step 1): read by Rust's
   `str::parse::<f64>`, with no space around it or underscore in it, which none
@@ -933,11 +933,14 @@ checks (unending churn for behavior no block build depends on).
   `report` and `circuit` given one of `--pdk` and `--descriptor`
   (`(--pdk=<name> | --descriptor=<path>)`); `-h`/`--help` alone prints each
   command's usage on stdout and exits 0.
-- **`lvs_program`'s command line** (`ledare/signoff/lvs/lvs_main.rs`; step 19e):
+- **`lvs_program`'s command line** (`ledare/toolbox/lvs/lvs_main.rs`; step 19e):
   read by the sign-off programs' parser, of `report` and `extract`, no help,
-  each option once, its paths as `OsStr` and the PDK's name UTF-8 and not empty,
-  given one of `--pdk` and `--descriptor`
-  (`(--pdk=PDK | --descriptor=DESCRIPTOR)`).
+  each option once, its paths as `OsStr`, given `--config=<lvs_config.binpb>`
+  (non-empty) and one of `--pdk-manifest` (non-empty) and `--descriptor` with
+  `--pdk-root`
+  (`(--pdk-manifest=PDK_MANIFEST | --descriptor=DESCRIPTOR) [--pdk-root=PDK_ROOT] --config=CONFIG`,
+  refusing `--descriptor` without `--pdk-root` or `--pdk-root` with
+  `--pdk-manifest`).
 - **The pool programs' command lines** (`voltages_report`, `diode_bias_report`,
   `electromigration_report`, `high_voltage_wells_report`, `hot_carriers_report`,
   `poly_currents_report`, `narrow_poly_report`, `resistor_currents_report` and
@@ -1779,7 +1782,7 @@ whatever their turn. So:
   above it turn it. No simulation reads that netlist.
 - netgen's setups take the MIM cells for black boxes, on both PDKs ("... are
   black boxes" in its report), so its verdict says nothing of their sizes. LVS
-  compares them itself (signoff/lvs/lvs.rs's `unlike`), capacitor by capacitor:
+  compares them itself (toolbox/lvs/lvs.rs's `unlike`), capacitor by capacitor:
   in each subcircuit of the reference, the MIM capacitors by class, the nets of
   their terminals a and b, and their width and length, counted by their `m`, as
   the reference states them and as Magic extracted the cell of its name, whose

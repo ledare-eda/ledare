@@ -116,6 +116,15 @@ fn config_paths_must_be_nonempty_and_relative_to_pdk_root() {
                 .to_string(),
         })
     );
+    assert_eq!(
+        relative_pdk_path("netgen_setup", "libs.tech/netgen/../../outside/setup.tcl"),
+        Err(Raised {
+            class: "ValueError",
+            words: "LvsConfig.netgen_setup must be relative to PDK_ROOT, not \
+                    'libs.tech/netgen/../../outside/setup.tcl'"
+                .to_string(),
+        })
+    );
 }
 
 #[test]

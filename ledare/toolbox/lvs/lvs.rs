@@ -70,7 +70,7 @@ fn value_error(words: String) -> Raised {
 
 /// Validates a path in `LvsConfig` as a non-empty relative path under
 /// `PDK_ROOT`, refusing empty, absolute, or parent-traversing paths.
-fn relative_pdk_path<'a>(field: &str, value: &'a str) -> Result<&'a str, Raised> {
+pub fn relative_pdk_path<'a>(field: &str, value: &'a str) -> Result<&'a str, Raised> {
     if value.is_empty() {
         return Err(value_error(format!("LvsConfig.{field} is empty")));
     }

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Holds each built-in PDK's `LvsConfig` (`<pdk>_lvs.txtpb`) equal to the
-//! PDK descriptor's still-retained `Verification` LVS fields (`magicrc` and
-//! `netgen_setup`), and checks that both referenced files are present under
-//! `PDK_ROOT` in the PDK's `:lvs` tool target.
+//! Holds the `LvsConfig` selected by each built-in PDK's `PdkInfo.lvs` tool
+//! (`PdkLayoutToolInfo.config`) equal to the PDK descriptor's still-retained
+//! `Verification` LVS fields (`magicrc` and `netgen_setup`), validates both
+//! paths as relative to `PDK_ROOT`, and checks that both referenced files are
+//! present under `PDK_ROOT` in the tool's `files`.
 
 use buffa::Message;
 use config_rust_proto::ledare::toolbox::lvs::LvsConfig;
@@ -34,14 +35,12 @@ fn lvs_config_matches_descriptor_and_files_exist() {
         let config_bytes = std::fs::read(&config_path).expect("read LvsConfig");
         let config = LvsConfig::decode_from_slice(&config_bytes).expect("decode LvsConfig");
 
-        assert!(
-            !config.magicrc.is_empty(),
-            "{pdk}: LvsConfig.magicrc must not be empty"
-        );
-        assert!(
-            !config.netgen_setup.is_empty(),
-            "{pdk}: LvsConfig.netgen_setup must not be empty"
-        );
+        lvs::relative_pdk_path("magicrc", &config.magicrc).unwrap_or_else(|err| {
+            panic!("{pdk} ({}): {err}", config_path.display());
+        });
+        lvs::relative_pdk_path("netgen_setup", &config.netgen_setup).unwrap_or_else(|err| {
+            panic!("{pdk} ({}): {err}", config_path.display());
+        });
         assert_eq!(
             config.magicrc, descriptor.verification.magicrc,
             "{pdk}: LvsConfig.magicrc differs from Pdk.verification.magicrc"
@@ -56,13 +55,13 @@ fn lvs_config_matches_descriptor_and_files_exist() {
         let magicrc = pdk_root.join(&config.magicrc);
         assert!(
             magicrc.is_file(),
-            "{pdk}: magicrc {} missing from //pdks/{pdk}:lvs",
+            "{pdk}: magicrc {} missing from PdkInfo.lvs.files",
             magicrc.display()
         );
         let netgen_setup = pdk_root.join(&config.netgen_setup);
         assert!(
             netgen_setup.is_file(),
-            "{pdk}: netgen_setup {} missing from //pdks/{pdk}:lvs",
+            "{pdk}: netgen_setup {} missing from PdkInfo.lvs.files",
             netgen_setup.display()
         );
     }

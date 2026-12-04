@@ -155,6 +155,10 @@ class LvsCheckTest(unittest.TestCase):
 
     def test_empty_or_escaping_config_is_refused(self) -> None:
         magic = self._magic(_netlist(1))
+        empty_file = self.root / "empty_setup.binpb"
+        empty_file.write_bytes(
+            config_pb2.LvsConfig(magicrc="a.magicrc").SerializeToString()
+        )
         with self.assertRaises(ValueError) as empty_setup:
             lvs_check.lvs_report(
                 magic,
@@ -163,22 +167,106 @@ class LvsCheckTest(unittest.TestCase):
                 self.gds,
                 self.spice,
                 self.root / "empty_setup",
-                config=config_pb2.LvsConfig(magicrc="a.magicrc"),
-            )
-        self.assertEqual(str(empty_setup.exception), "LvsConfig.netgen_setup is empty")
-        self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
-
-        with self.assertRaises(ValueError) as escaping_rc:
-            lvs_check.extract(
-                magic,
-                self.pdk,
-                self.gds,
-                self.root / "escaping_rc",
-                config=config_pb2.LvsConfig(magicrc="../outside.magicrc"),
+                config=empty_file,
             )
         self.assertEqual(
-            str(escaping_rc.exception),
-            "LvsConfig.magicrc must be relative to PDK_ROOT, not '../outside.magicrc'",
+            str(empty_setup.exception),
+            f"{empty_file}: LvsConfig.netgen_setup is empty",
+        )
+        self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
+
+        for name, bad_magicrc, bad_setup, expected_field, bad_value in [
+            (
+                "abs_magicrc",
+                "/etc/sky130A.magicrc",
+                "libs.tech/netgen/sky130A_setup.tcl",
+                "magicrc",
+                "/etc/sky130A.magicrc",
+            ),
+            (
+                "parent_magicrc",
+                "../outside.magicrc",
+                "libs.tech/netgen/sky130A_setup.tcl",
+                "magicrc",
+                "../outside.magicrc",
+            ),
+            (
+                "nested_parent_magicrc",
+                "libs.tech/magic/../../outside/sky130A.magicrc",
+                "libs.tech/netgen/sky130A_setup.tcl",
+                "magicrc",
+                "libs.tech/magic/../../outside/sky130A.magicrc",
+            ),
+            (
+                "abs_setup",
+                "libs.tech/magic/sky130A.magicrc",
+                "/etc/sky130A_setup.tcl",
+                "netgen_setup",
+                "/etc/sky130A_setup.tcl",
+            ),
+            (
+                "nested_parent_setup",
+                "libs.tech/magic/sky130A.magicrc",
+                "libs.tech/netgen/../../outside/setup.tcl",
+                "netgen_setup",
+                "libs.tech/netgen/../../outside/setup.tcl",
+            ),
+        ]:
+            with self.subTest(case=name):
+                bad_file = self.root / f"{name}.binpb"
+                bad_file.write_bytes(
+                    config_pb2.LvsConfig(
+                        magicrc=bad_magicrc,
+                        netgen_setup=bad_setup,
+                    ).SerializeToString()
+                )
+                with self.assertRaises(ValueError) as raised:
+                    lvs_check.lvs_report(
+                        magic,
+                        self.netgen,
+                        self.pdk,
+                        self.gds,
+                        self.spice,
+                        self.root / name,
+                        config=bad_file,
+                    )
+                self.assertEqual(
+                    str(raised.exception),
+                    f"{bad_file}: LvsConfig.{expected_field} must be relative to "
+                    f"PDK_ROOT, not '{bad_value}'",
+                )
+                self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
+
+        # Subprocess CLI invocation also refuses absolute / `..` paths with
+        # `ValueError: <config>: ...` and exit code 1.
+        abs_file = self.root / "cli_abs.binpb"
+        abs_file.write_bytes(
+            config_pb2.LvsConfig(
+                magicrc="/abs/sky130A.magicrc",
+                netgen_setup="libs.tech/netgen/sky130A_setup.tcl",
+            ).SerializeToString()
+        )
+        done = subprocess.run(
+            [
+                programs.located(lvs_check.PROGRAM),
+                "report",
+                f"--gds={self.gds}",
+                f"--spice={self.spice}",
+                f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
+                f"--config={abs_file}",
+                f"--magic={magic}",
+                f"--netgen={self.netgen}",
+                f"--report={self.root / 'cli_report.binpb'}",
+                f"--netgen_report={self.root / 'cli_netgen.report'}",
+            ],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stdout), (1, b""))
+        self.assertEqual(
+            done.stderr.decode(),
+            f"ValueError: {abs_file}: LvsConfig.magicrc must be relative to "
+            "PDK_ROOT, not '/abs/sky130A.magicrc'\n",
         )
         self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
 
