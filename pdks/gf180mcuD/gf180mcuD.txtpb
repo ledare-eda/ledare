@@ -951,7 +951,8 @@ layout {
   # border (dummy_comp.rb), so it finds such a gap in a cell without
   # diffusion that is 40 um or more across. DE.4: shapes closer than
   # 20 um must merge.
-  # DE.3 (as the deck checks it): a shape is at most 15000 um^2.
+  # DE.3 (as the deck checks it): a merged shape is at most 15000 um^2
+  # (`LayoutRules.fill_exclusion_limit`).
   layers {
     name: "ndmy"
     gds { layer: 111 datatype: 5 }
@@ -1337,6 +1338,11 @@ layout {
   # 6 um from a MIM's FuseTop, and DPF.11 dummy poly2 29.7 um from NDMY,
   # so a MIM needs no PMNDMY, which DE.1 asks "only if necessary".
   fill_exclusion: "ndmy"
+  # DE.3 (as the pinned deck checks it, dummy_exclude.rb with
+  # gf180mcu_klayout_de3_equality.patch): each merged polygon of NDMY
+  # (111/5), joining shapes that overlap, abut or meet at a corner, is at
+  # most 15,000 um^2.
+  fill_exclusion_limit { rule: "DE.3" area_nm2: 15000000000 }
   latchup_mark: "latchup_mk"
   latchup_mark_source: "GF180MCU's 14.3"
   # GF180MCU §14.3 applies the I/O rules to forward-biased core diffusion.

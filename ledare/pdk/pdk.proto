@@ -643,6 +643,17 @@ message LayoutRules {
   // diffusion, such as arrays of capacitors, break rules that fill would
   // otherwise meet.
   string fill_exclusion = 9;
+  // The largest merged piece of `fill_exclusion` allowed by the PDK's
+  // rules, and the rule that caps it; unset where no rule caps its area.
+  // GF180MCU's DE.3 caps each merged piece of NDMY at 15,000 um^2
+  // (`dummy_exclude.rb`, with `gf180mcu_klayout_de3_equality.patch`);
+  // SKY130 has none. Where it is set, `finish` merges every shape of
+  // `fill_exclusion` in the finished cell—the cell's own units' and
+  // statements' boxes and placed blocks' and subcells' at any depth,
+  // joining shapes that overlap, abut or meet at a corner as the deck
+  // merges them—and refuses each piece whose union area passes this limit
+  // (`ledare/layout/finish/fill_exclusion.rs`).
+  FillExclusionLimit fill_exclusion_limit = 31;
   // The percent by which G13 widens a least-width metal line where the
   // finished cell has room (`Tech::relaxed_width`): Ledare's reading of a
   // figure that the PDK recommends, as the low end of a recommended
@@ -732,6 +743,16 @@ message LayoutRules {
   // seam between cells beyond the descriptor's own layer, cut, rule
   // and capacitor figures (ledare/layout/rows/seams.rs).
   repeated SeamSpace seam_spaces = 29;
+}
+
+// The largest merged piece of `LayoutRules.fill_exclusion` allowed by the
+// PDK's rules (`LayoutRules.fill_exclusion_limit`).
+message FillExclusionLimit {
+  // The rule's name, as the PDK's deck reports it: "DE.3".
+  string rule = 1;
+  // The largest area of one merged piece of `fill_exclusion`, in nm^2:
+  // 15,000 um^2, 15000000000.
+  int64 area_nm2 = 2;
 }
 
 // A space that the PDK's decks ask between two layers across a seam

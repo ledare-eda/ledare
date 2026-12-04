@@ -116,6 +116,19 @@ def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
             f"{source}: layout.latchup_mark_source is required when "
             "layout.latchup_mark is set"
         )
+    if layout.HasField("fill_exclusion_limit"):
+        limit = layout.fill_exclusion_limit
+        if not layout.fill_exclusion:
+            found.append(
+                f"{source}: layout.fill_exclusion is required when "
+                "layout.fill_exclusion_limit is set"
+            )
+        if not limit.rule.strip():
+            found.append(f"{source}: layout.fill_exclusion_limit.rule is blank")
+        if limit.area_nm2 <= 0:
+            found.append(
+                f"{source}: layout.fill_exclusion_limit.area_nm2 must be positive"
+            )
     layers = {layer.name for layer in layout.layers}
     for index, seam in enumerate(layout.seam_spaces):
         for field, value in (("layer", seam.layer), ("other", seam.other)):
@@ -395,6 +408,28 @@ class ValidatorTest(unittest.TestCase):
             pdk_pb2.Pdk(),
         )
         self.assertEqual(validate(present, source), [])
+
+    def test_fill_exclusion_limit_is_validated(self) -> None:
+        source = "pdks/toy/toy.txtpb"
+        bad = text_format.Parse(
+            'layout { fill_exclusion_limit { rule: " " area_nm2: 0 } }\n',
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(bad, source),
+            [
+                f"{source}: layout.fill_exclusion is required when "
+                "layout.fill_exclusion_limit is set",
+                f"{source}: layout.fill_exclusion_limit.rule is blank",
+                f"{source}: layout.fill_exclusion_limit.area_nm2 must be positive",
+            ],
+        )
+        valid = text_format.Parse(
+            'layout {\n  fill_exclusion: "ndmy"\n'
+            '  fill_exclusion_limit { rule: "DE.3" area_nm2: 15000000000 }\n}\n',
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(validate(valid, source), [])
 
     def test_seam_spaces_and_forbidden_bottom_cuts_are_validated(self) -> None:
         source = "pdks/toy/toy.txtpb"
