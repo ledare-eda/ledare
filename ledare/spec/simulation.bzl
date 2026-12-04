@@ -35,15 +35,16 @@ from its own target, its last round.""",
     fields = {
         "manifest": """The File of the last planning round's merged plan,
 which binds every result to its measurement (the runner's
-`--simulation-manifest`).""",
+`--simulation-manifest`), or None for a layout pool that the PDK does not list.""",
         "mismatch_results": """The directories of the results of each
 stage's sessions that simulate with the models that deal mismatch by device,
 a list of Files in the order of the stages (the runner's
-`--simulation-mismatch-results`).""",
+`--simulation-mismatch-results`), or empty for an unlisted layout pool.""",
         "results": """The directories of the results of each stage's other
 sessions, a list of Files in the order of the stages (the runner's
 `--simulation-results`): of a session that simulates several requests
-(ledare/spec/merge/lib.rs), the session's, which the plans name.""",
+(ledare/spec/merge/lib.rs), the session's, which the plans name; empty for an
+unlisted layout pool.""",
     },
 )
 
@@ -461,35 +462,36 @@ def _resources(_os, _inputs):
 _SessionsInfo = provider(
     doc = """A round's sessions, which the solver target solves in the
 configuration that names the round, and what solves them, which the round
-was given in the build's configuration: every input of a solver action.""",
+was given in the build's configuration: every input of a solver action.
+All artifact fields are None for a layout pool that the PDK does not list.""",
     fields = {
         "kernel": """The kernel's FilesToRunProvider (ledare/sim/solver), of
-the build's exec configuration.""",
-        "label": "The pool and the stage, as the solver's progress names them.",
+the build's exec configuration, or None for an unlisted layout pool.""",
+        "label": "The pool and the stage, as the solver's progress names them, or empty string for an unlisted layout pool.",
         "mismatch_models": """The File of Ledare's copy of the PDK's models
-that deals mismatch by device, which `mismatch_requests` simulate with.""",
+that deals mismatch by device, which `mismatch_requests` simulate with, or None.""",
         "mismatch_requests": """The directory of the requests of the
-sessions that simulate with `mismatch_models`.""",
+sessions that simulate with `mismatch_models`, or None for an unlisted layout pool.""",
         "models": """The File of Ledare's copy of the PDK's models, which
-`requests` simulate with.""",
+`requests` simulate with, or None.""",
         "plots": """The directory of the markers of every session's plots,
 `<digest>/<output's name>`, of either models, which the merge writes
 (ledare/spec/merge), and by which the solver's template declares each
-plot's file.""",
-        "requests": "The directory of the requests of the other sessions.",
+plot's file, or None for an unlisted layout pool.""",
+        "requests": "The directory of the requests of the other sessions, or None for an unlisted layout pool.",
     },
 )
 
 _SolvedInfo = provider(
-    doc = "The solver target's linked requests and results of a round's sessions.",
+    doc = "The solver target's linked requests and results of a round's sessions, or all None for an unlisted layout pool.",
     fields = {
         "mismatch_requests": """The solver target's link to
 `mismatch_requests`, which its template and the removal of stale results
-both read.""",
-        "mismatch_results": "The directory of `mismatch_requests`' results.",
+both read, or None for an unlisted layout pool.""",
+        "mismatch_results": "The directory of `mismatch_requests`' results, or None for an unlisted layout pool.",
         "requests": """The solver target's link to `requests`, which its
-template and the removal of stale results both read.""",
-        "results": "The directory of `requests`' results.",
+template and the removal of stale results both read, or None for an unlisted layout pool.""",
+        "results": "The directory of `requests`' results, or None for an unlisted layout pool.",
     },
 )
 
@@ -538,6 +540,16 @@ def _sessions_solve_impl(ctx):
     if _SessionsInfo not in ctx.attr.round:
         fail("%s solves a pool's round in the configuration that names it (`which`), which the pool's `<pool>_results_<stage>` enters: build a pool, not this target" % ctx.label)
     sessions = ctx.attr.round[_SessionsInfo]
+    if sessions.requests == None:
+        return [
+            DefaultInfo(files = depset()),
+            _SolvedInfo(
+                requests = None,
+                mismatch_requests = None,
+                results = None,
+                mismatch_results = None,
+            ),
+        ]
 
     # The markers of the round's sessions' plots, of either models, linked
     # as the requests are, a directory that the merge always writes.
@@ -600,20 +612,26 @@ sessions_solve = rule(
 _StageResultsInfo = provider(
     doc = """A pool's stage's results, which its later rounds and its readers
 read: the solver target's, in the configuration that names the stage's
-round.""",
+round, or None / empty for a layout pool that the PDK does not list.""",
     fields = {
         "mismatch_results": """The directory of the results of the stage's
-sessions that deal mismatch by device.""",
-        "results": "The directory of the results of its other sessions.",
+sessions that deal mismatch by device, or None for an unlisted layout pool.""",
+        "results": "The directory of the results of its other sessions, or None for an unlisted layout pool.",
         "stale": """The stamps of the removal of their stale results
 (ledare/spec/stale_results), `<pool>/results_<stage>.stale_removed` and
-`<pool>/mismatch_results_<stage>.stale_removed`.""",
+`<pool>/mismatch_results_<stage>.stale_removed`, or empty for an unlisted
+layout pool.""",
     },
 )
 
 def _stage_results_impl(ctx):
     (solver,) = ctx.attr._solve
     solved = solver[_SolvedInfo]
+    if solved.results == None:
+        return [
+            DefaultInfo(files = depset()),
+            _StageResultsInfo(results = None, mismatch_results = None, stale = []),
+        ]
     results = [solved.results, solved.mismatch_results]
 
     # Read the solver target's links to the round's requests, the same
@@ -651,18 +669,20 @@ _RoundInfo = provider(
     doc = """A pool's planning round, and what the pool planned and solved
 before it, which its next round and its final target read.""",
     fields = {
-        "manifests": "Each round's merged plan, to this one's.",
-        "merged": "The File of this round's merged plan.",
+        "manifests": "Each round's merged plan, to this one's (empty for an unlisted layout pool).",
+        "merged": "The File of this round's merged plan, or None for an unlisted layout pool.",
         "mismatch_request_dirs": """Each round's directory of the requests
-that deal mismatch by device, to this one's.""",
+that deal mismatch by device, to this one's (empty for an unlisted layout
+pool).""",
         "mismatch_results": """Each earlier stage's directory of the results
-of the sessions that deal mismatch by device.""",
-        "request_dirs": "Each round's directory of the other requests, to this one's.",
-        "results": "Each earlier stage's directory of the other results.",
+of the sessions that deal mismatch by device (empty for an unlisted layout
+pool).""",
+        "request_dirs": "Each round's directory of the other requests, to this one's (empty for an unlisted layout pool).",
+        "results": "Each earlier stage's directory of the other results (empty for an unlisted layout pool).",
         "runner": """Of a spec check's pool, what its later rounds read of
 its first and its plans (`_runner_round`); None of a sign-off pool.""",
         "stage": "The round's stage, from 0.",
-        "stale": "The stamps of each earlier stage's removal of stale results.",
+        "stale": "The stamps of each earlier stage's removal of stale results (empty for an unlisted layout pool).",
     },
 )
 
@@ -1688,6 +1708,60 @@ def symmetry_pool(name, testonly = True, tags = [], visibility = None, **kwargs)
     """
     _pool_targets(name, SYMMETRY_STAGES, _symmetry_round, symmetry_simulations, testonly, tags, visibility, **kwargs)
 
+def _pdk_lists_pool(pdk_info, kind):
+    """Whether `pdk_info` declares a layout simulation pool of `kind`."""
+    return any([pool.kind == kind for pool in pdk_info.pools])
+
+def _unlisted_layout_pool(ctx, schedule, of):
+    """Empty providers with no actions for a layout pool that the PDK does not list.
+
+    Keeps the same stage-count and predecessor checks as `_round_of` while
+    declaring no actions and returning empty providers so downstream targets
+    (`_stage_results`, `sessions_solve`, later rounds, and `_pool_readings`)
+    analyse cleanly and create zero actions.
+    """
+    stages = ctx.attr.stages
+    if stages != schedule.stages:
+        fail("%s: its pool's rounds are declared for %d stages, but %s has %d" % (ctx.label, stages, of, schedule.stages))
+    stage = getattr(ctx.attr, "stage", stages)
+    if stage < 0 or stage > stages:
+        fail("%s: stage %d of a pool of %d stages" % (ctx.label, stage, stages))
+    if (not ctx.attr.previous) != (stage == 0) or (not ctx.attr.solved) != (stage == 0):
+        fail("%s: a pool's first round has no `previous` and no `solved`, and each later one both" % ctx.label)
+    if ctx.attr.previous:
+        before = ctx.attr.previous[_RoundInfo]
+        if before.stage != stage - 1:
+            fail("%s: its round before, %s, is of stage %d, not %d" % (ctx.label, ctx.attr.previous.label, before.stage, stage - 1))
+    if stage == stages:
+        return [
+            DefaultInfo(files = depset()),
+            OutputGroupInfo(gate_artifacts = depset()),
+            SimulationsInfo(manifest = None, results = [], mismatch_results = []),
+        ]
+    return [
+        DefaultInfo(files = depset()),
+        _RoundInfo(
+            stage = stage,
+            merged = None,
+            manifests = [],
+            request_dirs = [],
+            mismatch_request_dirs = [],
+            results = [],
+            mismatch_results = [],
+            stale = [],
+            runner = None,
+        ),
+        _SessionsInfo(
+            kernel = None,
+            label = "",
+            models = None,
+            mismatch_models = None,
+            plots = None,
+            requests = None,
+            mismatch_requests = None,
+        ),
+    ]
+
 # The electromigration check's stages: at a DC state, the operating point,
 # then each device held at its terminals' voltages; over an activity's
 # period, its transient alone, in the first (`Measure::max_stages` in
@@ -1695,10 +1769,13 @@ def symmetry_pool(name, testonly = True, tags = [], visibility = None, **kwargs)
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
 def _electromigration_simulations_impl(ctx):
-    return _layout_pool(ctx, _ELECTROMIGRATION_SCHEDULE, "--answers", "the electromigration check")
+    return _layout_pool(ctx, _ELECTROMIGRATION_SCHEDULE, "--answers", "the electromigration check", "electromigration")
 
-def _layout_pool(ctx, schedule, answers_flag, of):
+def _layout_pool(ctx, schedule, answers_flag, of, kind):
     """A round of a pool that a check of a layout plans, from its circuit.
+
+    Reads `PdkInfo.pools`; where the PDK lists no pool of `kind`, declares no
+    actions and returns empty providers (`_unlisted_layout_pool`).
 
     Args:
       ctx: The rule's context, with `_LAYOUT_POOL_ATTRS` and the planner,
@@ -1706,17 +1783,29 @@ def _layout_pool(ctx, schedule, answers_flag, of):
       schedule: A `simulation_schedule(...)` struct.
       answers_flag: The planner's flag of `answers`.
       of: Whose schedule it is (`_round_of`).
+      kind: Toolbox pool kind in `PdkInfo.pools` (`"electromigration"` or
+        `"channel"`).
 
     Returns:
       The round's providers.
     """
     planned = _planned_of(ctx)
+    if not _pdk_lists_pool(planned.pdk_info, kind):
+        return _unlisted_layout_pool(ctx, schedule, of)
 
     # A block without a spec declares no DC state or activity and has no
     # requirements: its pool plans nothing. A spec of data's hooks' file is
     # an input of each planning action, whose hooks the planner builds with
     # the runner's crate `spec_fixtures` (ledare/signoff/measure/hooks.rs).
-    answers_file = ctx.file.answers if ctx.file.answers else planned.pdk_info.answers["pool"]
+    if ctx.attr.answers:
+        answers_files = ctx.attr.answers[DefaultInfo].files.to_list()
+        if len(answers_files) != 1:
+            fail("%s: `answers` must produce one .binpb file, got %d" % (ctx.label, len(answers_files)))
+        if not answers_files[0].basename.endswith(".binpb"):
+            fail("%s: `answers` must produce a .binpb file, got %s" % (ctx.label, answers_files[0].basename))
+        answers_file = answers_files[0]
+    else:
+        answers_file = planned.pdk_info.answers["pool"]
     return _pool(
         ctx,
         runner = ctx.attr._planner[DefaultInfo].files_to_run,
@@ -1743,8 +1832,11 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     # The PDK's answers file of the pool's programs, the block's own,
     # compiled from what it takes of the estimates that the planning reads
     # (`_planned_answers` in ledare/ledare.bzl); when omitted (as for a
-    # fixture), defaults to `PdkInfo.answers["pool"]`.
-    "answers": attr.label(allow_single_file = [".binpb"]),
+    # fixture), defaults to `PdkInfo.answers["pool"]`. Uses `allow_files = True`
+    # so both a direct source `.binpb` file and an empty `_planned_answers`
+    # target (when no layout pool is listed) analyse cleanly; the listed path
+    # enforces exactly one `.binpb` file.
+    "answers": attr.label(allow_files = True),
     # The block's `name_<pdk>_schematic_circuit`, in the place of `layout`,
     # of a sweep's variant that draws no layout (`ledare_sweep`'s
     # `layout = False`): the pool is planned from the circuit, which is
@@ -1808,7 +1900,7 @@ def electromigration_pool(name, testonly = True, tags = [], visibility = None, *
 _CHANNEL_SCHEDULE = simulation_schedule(stages = 1)
 
 def _channel_simulations_impl(ctx):
-    return _layout_pool(ctx, _CHANNEL_SCHEDULE, "--pool-answers", "the hot carrier check")
+    return _layout_pool(ctx, _CHANNEL_SCHEDULE, "--pool-answers", "the hot carrier check", "channel")
 
 _CHANNEL_POOL_ATTRS = dict(_LAYOUT_POOL_ATTRS, **{
     # The planner, a program apart from the report's

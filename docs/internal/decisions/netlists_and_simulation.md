@@ -1823,17 +1823,35 @@ variant can no longer schedule its pools otherwise than its block, which none of
 this repository's did, and adding a stage to a block breaks each variant of it
 in every package until it says so, as adding a layout does. The sign-off pools'
 counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
-check's two, the hot carrier check's one). //ledare/tests/scheduling_test's
-five-stage block, a variant of it and a variant of that variant each plan six
-rounds and solve five stages, and variants that state four and none fail to
-analyse, saying so (the lead's decision 5 of proposals/done/bazel_sweeps.md).
-*Rejected:* the stages walked at analysis through the block's provider (it needs
-Bazel's dormant dependencies, `--experimental_dormant_deps`, a flag that every
-adopting project would set, and an experimental API may change in any release);
-a variant's stages padded to the most that any block declares (a block may
-declare more); the count read at analysis by one rule that declares every
-stage's actions, as before (the solver target in a round's configuration is a
-target, which must exist when BUILD files load).
+check's two, the hot carrier check's one). Because a block's BUILD file cannot
+read `PdkInfo.pools` at loading time (and what a PDK lists decides no target,
+blocks.md), the toolbox's layout pools (`electromigration_simulations` and
+`hot_carriers_simulations`, together with `_pool_readings` and the `"pool"`
+`_planned_answers`) are declared for every PDK and inspect `PdkInfo.pools` at
+analysis time: where a PDK lists no pool of a given kind, those rounds,
+`//ledare/sim/sessions:solve`, `_stage_results`, `_pool_readings`, and (when the
+PDK lists no layout pool) `"pool"` `_planned_answers` declare no actions and
+return empty providers, leaving the listed path (`sessions_reset`, `_solve`,
+`requests_<n>`, and every listed action's key) untouched. Where the
+`electromigration` pool is listed, `_pool_readings` declares outputs for the
+PDK's listed tools that read it and, transitionally, any unimplemented
+pool-check entries whose required pools are listed (keeping today's readings
+action keys and baselines on the bundled PDKs; step 2.13 narrows
+`_pool_readings` to listed tools alone when it reruns every readings action
+anyway), reading `hot_carriers_simulations` only when a covered check reads the
+`channel` pool. //ledare/tests/scheduling_test's five-stage block, a variant of
+it and a variant of that variant each plan six rounds and solve five stages, and
+variants that state four and none fail to analyse, saying so (the lead's
+decision 5 of proposals/done/bazel_sweeps.md). *Rejected:* the stages walked at
+analysis through the block's provider (it needs Bazel's dormant dependencies,
+`--experimental_dormant_deps`, a flag that every adopting project would set, and
+an experimental API may change in any release); a variant's stages padded to the
+most that any block declares (a block may declare more); the count read at
+analysis by one rule that declares every stage's actions, as before (the solver
+target in a round's configuration is a target, which must exist when BUILD files
+load); omitting layout pool targets at loading time by requiring blocks to
+declare which layout pools each PDK lists (leaks PDK check-list internals into
+every block's BUILD file).
 
 **Requests that differ only in their testbenches' own sources' DC values
 simulate in one solver session, Monte Carlo samples' seed by seed, and every

@@ -23,6 +23,8 @@ load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/toolbox/signoff:tools.bzl", "drc_tool")
@@ -32,6 +34,7 @@ load(
     ":pdk_packages_test.bzl",
     "block_with_pdk",
     "checks_metadata_file",
+    "direct_answers_action_test",
     "dut_action_excludes_pdk_list_test",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
@@ -42,8 +45,10 @@ load(
     "pdk_tools_agreement_rejects_swapped_planners_test",
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
+    "pool_readings_outputs_test",
     "signoff_runs_test",
     "sweep_key_entry_projection_test",
+    "unlisted_pool_target_test",
 )
 
 package(
@@ -3974,6 +3979,646 @@ ledare_pdk(
     estimates = [":absent_file_estimate"],
     pdk_name = "sky130A",
     tags = ["manual"],
+)
+
+# 18. Step 2.9: layout pools that a PDK does not list declare zero actions and
+# return empty providers; `_pool_readings` outputs only the listed tools that
+# read the pool; and a tool reading an unlisted pool is refused end-to-end.
+
+# 18a. A PDK listing `voltages` and `electromigration_pool` without the
+# `electromigration` check (and without `channel_pool`) builds and runs its
+# voltage check while the unlisted channel pool declares zero actions and
+# `_pool_readings` writes only `voltages` with no channel pool inputs.
+ledare_pdk(
+    name = "voltages_pool_pdk",
+    answers = {
+        key: "//pdks/sky130A:sky130A_%s_answers" % key
+        for key in ANSWERS
+    },
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    checks = ["//pdks/sky130A:voltages"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        PDK_TARGETS["sky130A"].estimate_targets[estimate]
+        for estimate in PDK_ESTIMATES["sky130A"]
+        if (
+            estimate in _SKY130A_PLANNED_ESTIMATES or
+            _SKY130A_ESTIMATE_READERS[estimate] in ("matching", "voltages")
+        )
+    ],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    models = "//pdks/sky130A:sky130A_models",
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+ledare_verification(
+    name = "voltages_pool_verification",
+    bench = "voltages_pool.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.tests.pdk_packages_test.PoolFixtureRequirements",
+    spec = "voltages_pool.spec",
+    deps = [
+        ":parent_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_block(
+    name = "voltages_pool_block",
+    layout = "omitted_hazard.stk",
+    parameters_files = {"sky130A": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"sky130A": ":voltages_pool_pdk"},
+    requirements_files = {"sky130A": "voltages_pool_requirements.txtpb"},
+    schematic = "omitted_hazard.schi",
+    verification = ":voltages_pool_verification",
+    deps = [":parent_py_pb2"],
+)
+
+filegroup(
+    name = "voltages_pool_block_sky130A_voltages_report",
+    srcs = [":voltages_pool_block_sky130A_signoff_reports"],
+    output_group = "voltages",
+)
+
+unlisted_pool_target_test(
+    name = "voltages_pool_unlisted_channel_test",
+    target_under_test = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+)
+
+pool_readings_outputs_test(
+    name = "voltages_pool_readings_outputs_test",
+    expect_channels = False,
+    expected_checks = ["voltages"],
+    target_under_test = ":voltages_pool_block_sky130A_electromigration_readings",
+)
+
+signoff_runs_test(
+    name = "voltages_pool_signoff_runs_test",
+    counts = {
+        "LedareDiodeBiasReport": "0",
+        "LedareDrc": "0",
+        "LedareElectromigrationReport": "0",
+        "LedareHotCarriersReport": "0",
+        "LedareSignoff": "0",
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "1",
+    },
+    groups = {
+        "voltages": ["voltages_pool_block_sky130A_voltages_report.binpb"],
+    },
+    runs = [
+        "LedareVoltagesReport|voltages_pool_block_sky130A_voltages_readings.binpb|voltages_pool_block_sky130A_voltages_report.binpb",
+    ],
+    target_under_test = ":voltages_pool_block_sky130A_signoff_reports",
+)
+
+rust_test(
+    name = "voltages_pool_test",
+    size = "small",
+    srcs = ["voltages_pool_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":voltages_pool_block_sky130A_signoff_arguments",
+        ":voltages_pool_block_sky130A_voltages_report",
+        "//ledare/signoff/judge",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "JUDGE_BIN": "$(rlocationpath //ledare/signoff/judge)",
+        "SIGNOFF_ARGS": "$(rlocationpath :voltages_pool_block_sky130A_signoff_arguments)",
+        "VOLTAGES_REPORT": "$(rlocationpath :voltages_pool_block_sky130A_voltages_report)",
+    },
+    deps = [
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# 18b. A PDK listing no layout pool (`pools = []`) has pool rounds, stage
+# results, final pools, pool answers, pool readings, and resolved readings with
+# zero actions and empty providers.
+ledare_pdk(
+    name = "no_layout_pools_pdk",
+    answers = {
+        key: "//pdks/sky130A:sky130A_%s_answers" % key
+        for key in ANSWERS
+    },
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    checks = ["//pdks/sky130A:well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        PDK_TARGETS["sky130A"].estimate_targets[estimate]
+        for estimate in PDK_ESTIMATES["sky130A"]
+        if _SKY130A_ESTIMATE_READERS[estimate] in ("matching", "well_bias")
+    ],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    models = "//pdks/sky130A:sky130A_models",
+    pdk_name = "sky130A",
+    pools = [],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+ledare_block(
+    name = "no_layout_pools_block",
+    layout = "omitted_hazard.stk",
+    parameters_files = {"sky130A": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"sky130A": ":no_layout_pools_pdk"},
+    requirements_files = {"sky130A": "voltages_pool_requirements.txtpb"},
+    schematic = "omitted_hazard.schi",
+    verification = ":voltages_pool_verification",
+    deps = [":parent_py_pb2"],
+)
+
+[
+    unlisted_pool_target_test(
+        name = "no_layout_pools_zero_actions_" + suffix + "_test",
+        target_under_test = ":no_layout_pools_block_sky130A_" + suffix,
+    )
+    for suffix in (
+        "pool_answers",
+        "electromigration_simulations",
+        "hot_carriers_simulations",
+        "electromigration_readings",
+        "electromigration_readings_baseline",
+    )
+]
+
+# Also instantiate the pool macros directly in this package so every planning
+# round and `_stage_results` target (`_plan_0`, `_results_0`, `_plan_1`,
+# `_results_1`) is directly tested for zero actions and empty providers.
+electromigration_pool(
+    name = "no_layout_pools_direct_em_pool",
+    answers = ":no_layout_pools_block_sky130A_pool_answers",
+    block = ":no_layout_pools_block",
+    layout = ":no_layout_pools_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+channel_pool(
+    name = "no_layout_pools_direct_channel_pool",
+    answers = ":no_layout_pools_block_sky130A_pool_answers",
+    block = ":no_layout_pools_block",
+    layout = ":no_layout_pools_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+[
+    unlisted_pool_target_test(
+        name = "no_layout_pools_direct_em_" + (suffix.removeprefix("_") or "final") + "_test",
+        target_under_test = ":no_layout_pools_direct_em_pool" + suffix,
+    )
+    for suffix in (
+        "_plan_0",
+        "_results_0",
+        "_plan_1",
+        "_results_1",
+        "",
+    )
+]
+
+[
+    unlisted_pool_target_test(
+        name = "no_layout_pools_direct_channel_" + (suffix.removeprefix("_") or "final") + "_test",
+        target_under_test = ":no_layout_pools_direct_channel_pool" + suffix,
+    )
+    for suffix in (
+        "_plan_0",
+        "_results_0",
+        "",
+    )
+]
+
+signoff_runs_test(
+    name = "no_layout_pools_signoff_runs_test",
+    counts = {
+        "LedareDiodeBiasReport": "0",
+        "LedareDrc": "0",
+        "LedareElectromigrationReport": "0",
+        "LedareHotCarriersReport": "0",
+        "LedareSignoff": "1",
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "0",
+    },
+    groups = {
+        "well_bias": ["no_layout_pools_block_sky130A_signoff_report.binpb"],
+    },
+    target_under_test = ":no_layout_pools_block_sky130A_signoff_reports",
+)
+
+# 18c. End-to-end refusal of a tool reading an unlisted pool, wired through a
+# block's sign-off reports.
+ledare_pdk(
+    name = "unlisted_em_pool_e2e_pdk",
+    checks = ["//pdks/sky130A:voltages"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    pdk_name = "sky130A",
+    pools = [],
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "unlisted_em_pool_e2e_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":unlisted_em_pool_e2e_pdk",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_reports(
+    name = "unlisted_em_pool_e2e_signoff_reports",
+    block = ":unlisted_em_pool_e2e_block",
+    layout = ":omitted_hazard_block_sky130A_layout",
+    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+    prefix = "unlisted_em_pool_e2e_sky130A",
+    readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlisted_em_pool_e2e_refused_test",
+    message = "reads pool \"electromigration\", but `pools` does not declare it",
+    target_under_test = ":unlisted_em_pool_e2e_signoff_reports",
+)
+
+ledare_pdk(
+    name = "unlisted_channel_pool_e2e_pdk",
+    checks = ["//pdks/sky130A:hot_carriers"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "unlisted_channel_pool_e2e_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":unlisted_channel_pool_e2e_pdk",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_reports(
+    name = "unlisted_channel_pool_e2e_signoff_reports",
+    block = ":unlisted_channel_pool_e2e_block",
+    layout = ":omitted_hazard_block_sky130A_layout",
+    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+    prefix = "unlisted_channel_pool_e2e_sky130A",
+    readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlisted_channel_pool_e2e_refused_test",
+    message = "reads pool \"channel\", but `pools` does not declare it",
+    target_under_test = ":unlisted_channel_pool_e2e_signoff_reports",
+)
+
+# 18d. A `pool_check` tool's `readings` kind implies the pools it requires:
+# `ledare_check_tool` refuses a tool whose `reads_pools` omits a required pool
+# (`channel` for `hot_carriers`, `electromigration` for every pool reading),
+# so a PDK listing that tool cannot pass analysis and defer to a build fault.
+ledare_check_tool(
+    name = "tool_hot_carriers_missing_channel_pool",
+    mnemonic = "LedareHotCarriersReport",
+    program = "//ledare/toolbox/signoff:hot_carriers_report",
+    readings = "hot_carriers",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_hot_carriers_missing_channel_pool_refused_test",
+    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
+    target_under_test = ":tool_hot_carriers_missing_channel_pool",
+)
+
+ledare_check_tool(
+    name = "tool_voltages_missing_em_pool",
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["channel"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_voltages_missing_em_pool_refused_test",
+    message = "`readings` \"voltages\" requires pool \"electromigration\" in `reads_pools`",
+    target_under_test = ":tool_voltages_missing_em_pool",
+)
+
+ledare_check(
+    name = "hot_carriers_missing_channel_check",
+    key = "hot_carriers",
+    tags = ["manual"],
+    title = "Hot carriers",
+    tool = ":tool_hot_carriers_missing_channel_pool",
+)
+
+ledare_pdk(
+    name = "hot_carriers_missing_channel_pdk",
+    checks = [":hot_carriers_missing_channel_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pdk_hot_carriers_missing_channel_pool_refused_test",
+    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
+    target_under_test = ":hot_carriers_missing_channel_pdk",
+)
+
+# 18e. `answers` and `pool_answers` accept a direct source `.binpb` file on the
+# listed path while refusing a non-`.binpb` source file (`.txt`).
+electromigration_pool(
+    name = "direct_source_answers_em_pool",
+    answers = "direct_pool_answers.binpb",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+direct_answers_action_test(
+    name = "direct_source_answers_em_pool_test",
+    basename = "direct_pool_answers.binpb",
+    flag = "--answers",
+    mnemonic = "LedarePlan",
+    target_under_test = ":direct_source_answers_em_pool",
+)
+
+rules_for_tests.pool_readings(
+    name = "direct_source_answers_pool_readings",
+    block = ":voltages_pool_block",
+    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "direct_pool_answers.binpb",
+    prefix = "direct_source_answers_sky130A",
+    simulations = ":voltages_pool_block_sky130A_electromigration_simulations",
+    tags = ["manual"],
+)
+
+direct_answers_action_test(
+    name = "direct_source_answers_pool_readings_test",
+    basename = "direct_pool_answers.binpb",
+    flag = "--pool-answers",
+    mnemonic = "LedarePoolReadings",
+    target_under_test = ":direct_source_answers_pool_readings",
+)
+
+rules_for_tests.signoff_reports(
+    name = "direct_source_answers_signoff_reports",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "direct_pool_answers.binpb",
+    prefix = "direct_source_answers_sky130A",
+    readings = ":voltages_pool_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_runs_test(
+    name = "direct_source_answers_signoff_reports_test",
+    counts = {
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "1",
+    },
+    runs = [
+        "LedareVoltagesReport|direct_pool_answers.binpb|direct_source_answers_sky130A_voltages_report.binpb",
+    ],
+    target_under_test = ":direct_source_answers_signoff_reports",
+)
+
+electromigration_pool(
+    name = "txt_answers_em_pool",
+    answers = "not_binpb_answers.txt",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "txt_answers_em_pool_refused_test",
+    message = "`answers` must produce a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_em_pool",
+)
+
+rules_for_tests.pool_readings(
+    name = "txt_answers_pool_readings",
+    block = ":voltages_pool_block",
+    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "not_binpb_answers.txt",
+    prefix = "txt_answers_sky130A",
+    simulations = ":voltages_pool_block_sky130A_electromigration_simulations",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "txt_answers_pool_readings_refused_test",
+    message = "`pool_answers` must produce a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_pool_readings",
+)
+
+rules_for_tests.signoff_reports(
+    name = "txt_answers_signoff_reports",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "not_binpb_answers.txt",
+    prefix = "txt_answers_sky130A",
+    readings = ":voltages_pool_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_runs_test(
+    name = "txt_answers_signoff_reports_faulted_test",
+    counts = {
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "0",
+    },
+    fault_words = "must be a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_signoff_reports",
+)
+
+# 18f. A one-variant `ledare_sweep` on `no_layout_pools_block` (`well_bias`,
+# no layout pools) in both layout (`layout = True`) and circuit-only
+# (`layout = False`) forms analyses and builds its entries cleanly: variant
+# pool targets declare zero actions, unlisted keys produce status entries
+# (`status: "unlisted"`), `well_bias` runs and populates `signoff`, and the
+# sweep record carries the unlisted pool checks as statuses (`unchecked`).
+ledare_sweep(
+    name = "no_layout_pools_sweep",
+    block = ":no_layout_pools_block",
+    pdk = "sky130A",
+    variants = {"base": json.encode({})},
+)
+
+ledare_sweep(
+    name = "no_layout_pools_circuit_sweep",
+    block = ":no_layout_pools_block",
+    layout = False,
+    pdk = "sky130A",
+    variants = {"base": json.encode({})},
+)
+
+[
+    unlisted_pool_target_test(
+        name = sweep + "_zero_actions_" + suffix + "_test",
+        target_under_test = ":%s_base_sky130A_%s" % (sweep, suffix),
+    )
+    for sweep in ("no_layout_pools_sweep", "no_layout_pools_circuit_sweep")
+    for suffix in (
+        "pool_answers",
+        "electromigration_simulations",
+        "hot_carriers_simulations",
+        "electromigration_readings",
+    )
+]
+
+[
+    sweep_key_entry_projection_test(
+        name = "no_layout_pools_sweep_" + key + "_entry_test",
+        files = ["no_layout_pools_sweep_base+" + key + "_entry.txtpb"],
+        said = [
+            'key: "%s"' % key,
+            'status: "unlisted"',
+        ],
+        target_under_test = ":no_layout_pools_sweep_base+" + key + "_entry",
+        unsaid = ["runs"],
+    )
+    for key in (
+        "drc",
+        "electromigration",
+        "hot_carriers",
+        "voltages",
+    )
+]
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_sweep_well_bias_entry_test",
+    files = [
+        "no_layout_pools_sweep_base+well_bias_entry.txtpb",
+        "no_layout_pools_sweep_base_sky130A_signoff_report.binpb",
+    ],
+    said = [
+        'key: "well_bias"',
+        'status: "run"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":no_layout_pools_sweep_base+well_bias_entry",
+)
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_sweep_runs_entry_test",
+    files = ["no_layout_pools_sweep_base+_runs_entry.txtpb"],
+    said = ['key: "_runs"'],
+    target_under_test = ":no_layout_pools_sweep_base+_runs_entry",
+    unsaid = [
+        "runs {",
+        "tool:",
+    ],
+)
+
+[
+    sweep_key_entry_projection_test(
+        name = "no_layout_pools_circuit_sweep_" + key + "_entry_test",
+        files = ["no_layout_pools_circuit_sweep_base+" + key + "_entry.txtpb"],
+        said = [
+            'key: "%s"' % key,
+            'status: "unlisted"',
+        ],
+        target_under_test = ":no_layout_pools_circuit_sweep_base+" + key + "_entry",
+        unsaid = ["runs"],
+    )
+    for key in (
+        "diode_bias",
+        "hot_carriers",
+        "voltages",
+    )
+]
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_circuit_sweep_well_bias_entry_test",
+    files = [
+        "no_layout_pools_circuit_sweep_base+well_bias_entry.txtpb",
+        "no_layout_pools_circuit_sweep_base_sky130A_circuit_signoff_report.binpb",
+    ],
+    said = [
+        'key: "well_bias"',
+        'status: "run"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":no_layout_pools_circuit_sweep_base+well_bias_entry",
+)
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_circuit_sweep_runs_entry_test",
+    files = ["no_layout_pools_circuit_sweep_base+_runs_entry.txtpb"],
+    said = ['key: "_runs"'],
+    target_under_test = ":no_layout_pools_circuit_sweep_base+_runs_entry",
+    unsaid = [
+        "runs {",
+        "tool:",
+    ],
+)
+
+build_test(
+    name = "no_layout_pools_sweep_build_test",
+    targets = [
+        ":no_layout_pools_sweep_all",
+        ":no_layout_pools_sweep_table",
+        ":no_layout_pools_circuit_sweep_all",
+        ":no_layout_pools_circuit_sweep_table",
+    ],
+)
+
+rust_test(
+    name = "no_layout_pools_sweep_test",
+    size = "small",
+    srcs = ["no_layout_pools_sweep_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":no_layout_pools_circuit_sweep_all",
+        ":no_layout_pools_sweep_all",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "CIRCUIT_SWEEP_ALL": "$(rlocationpaths :no_layout_pools_circuit_sweep_all)",
+        "LAYOUT_SWEEP_ALL": "$(rlocationpaths :no_layout_pools_sweep_all)",
+    },
+    deps = [
+        "//ledare/sweep:sweep_rust_proto",
+        "//ledare/sweep:sweep_table_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

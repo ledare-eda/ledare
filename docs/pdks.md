@@ -228,14 +228,30 @@ estimates:
 | `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool metadata and opt-out key |
 | `channel_pool` | `channel` | Declares the channel-current simulation pool metadata |
 
-At analysis time, `ledare_pdk` enforces that:
+At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 
+- A `pool_check` tool's `reads_pools` includes every pool required by its
+  `readings` kind (`electromigration` for all pool readings, plus `channel` for
+  `hot_carriers`).
 - Every pool kind named in a `pool_check` tool's `reads_pools` is declared in
   `ledare_pdk.pools`.
 - Every estimate named on a pool is declared in `ledare_pdk.estimates` with
   `plans = True`.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
+
+The toolbox's layout pools (`electromigration_simulations`,
+`hot_carriers_simulations`), pool readings (`electromigration_readings`), and
+`"pool"` answers (`pool_answers`) targets are declared for every block and PDK
+and read `PdkInfo.pools` at analysis time. Where a PDK does not list a pool of a
+kind, that pool's rounds, solver target, stage results, and (when no layout pool
+is listed) `"pool"` answers and readings declare zero actions and return empty
+providers. When the `electromigration` pool is listed,
+`electromigration_readings` writes readings for the PDK's listed pool-reading
+tools—and, transitionally, any unimplemented pool-check entries whose required
+pools are listed, to keep existing readings action keys and baselines unchanged
+until the pool-readings move reruns readings actions—reading
+`hot_carriers_simulations` only when a covered check reads the `channel` pool.
 
 ## Estimates (`ledare_estimate`)
 
