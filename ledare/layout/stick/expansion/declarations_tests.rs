@@ -877,12 +877,17 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
 ",
     ))
     .unwrap();
-    let groups: Vec<Vec<&str>> = passives_only
+    let groups: Vec<(Vec<&str>, Vec<&str>)> = passives_only
         .fill_groups
         .iter()
-        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .map(|g| {
+            (
+                g.instances.iter().map(String::as_str).collect(),
+                g.rows.iter().map(String::as_str).collect(),
+            )
+        })
         .collect();
-    assert_eq!(groups, [vec!["R1", "R2", "C1"]]);
+    assert_eq!(groups, [(vec![], vec!["chain", "cap"])]);
 
     let mixed = expanded(&layout(
         &[body],
@@ -892,12 +897,17 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
 ",
     ))
     .unwrap();
-    let groups: Vec<Vec<&str>> = mixed
+    let groups: Vec<(Vec<&str>, Vec<&str>)> = mixed
         .fill_groups
         .iter()
-        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .map(|g| {
+            (
+                g.instances.iter().map(String::as_str).collect(),
+                g.rows.iter().map(String::as_str).collect(),
+            )
+        })
         .collect();
-    assert_eq!(groups, [vec!["XP", "XN", "R1", "R2", "C1"]]);
+    assert_eq!(groups, [(vec!["XP", "XN"], vec!["chain", "cap"])]);
     let mut ungrouped = mixed.clone();
     ungrouped.fill_groups.clear();
     assert_eq!(plain, ungrouped);

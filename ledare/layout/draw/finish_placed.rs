@@ -212,7 +212,11 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
         fill_exclusions: placed
             .fill_exclusions
             .into_iter()
-            .map(|f| (f.members, f.why))
+            .map(|f| draw_rows::FillExclusion {
+                members: f.members,
+                rows: f.rows,
+                why: f.why,
+            })
             .collect(),
         ..Default::default()
     };
@@ -666,9 +670,10 @@ fn main() -> ExitCode {
         let expanded = Expanded {
             fill_exclusions: fill_exclusions
                 .into_iter()
-                .map(|(members, why)| ExpandedFillExclusion {
-                    members,
-                    why,
+                .map(|f| ExpandedFillExclusion {
+                    members: f.members,
+                    rows: f.rows,
+                    why: f.why,
                     ..Default::default()
                 })
                 .collect(),

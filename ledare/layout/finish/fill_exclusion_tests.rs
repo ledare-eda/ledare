@@ -1164,3 +1164,213 @@ fn oversized_names_statements_own_shapes_and_placed_paths() {
         )]
     );
 }
+
+#[test]
+fn overlapping_refuses_statements_meeting_each_other_or_an_unnamed_block() {
+    let a_words = r#"exclude_fill("r0", "r2", why='outer')"#;
+    let b_words = r#"exclude_fill("r1", why='inner')"#;
+    let none: [String; 0] = [];
+    let named_x1 = ["X1".to_string()];
+
+    // Overlap between two statements names both.
+    let found = overlapping(
+        &[
+            DrawnArea {
+                statement: 0,
+                words: a_words,
+                members: &none,
+                rect: r(0, 0, 10_000, 30_000),
+            },
+            DrawnArea {
+                statement: 1,
+                words: b_words,
+                members: &none,
+                rect: r(0, 10_000, 10_000, 20_000),
+            },
+        ],
+        &[],
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains(a_words) && found[0].contains("overlaps") && found[0].contains(b_words),
+        "{found:?}"
+    );
+
+    // Edge-touching and corner-touching statements are refused too.
+    for second in [
+        r(0, 30_000, 10_000, 40_000),
+        r(10_000, 30_000, 20_000, 40_000),
+    ] {
+        let found = overlapping(
+            &[
+                DrawnArea {
+                    statement: 0,
+                    words: a_words,
+                    members: &none,
+                    rect: r(0, 0, 10_000, 30_000),
+                },
+                DrawnArea {
+                    statement: 1,
+                    words: b_words,
+                    members: &none,
+                    rect: second,
+                },
+            ],
+            &[],
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains(a_words)
+                && found[0].contains("touches")
+                && found[0].contains(b_words),
+            "{found:?}"
+        );
+    }
+
+    // Disjoint statements and two bridges of the same statement pass.
+    assert_eq!(
+        overlapping(
+            &[
+                DrawnArea {
+                    statement: 0,
+                    words: a_words,
+                    members: &none,
+                    rect: r(0, 0, 10_000, 10_000),
+                },
+                DrawnArea {
+                    statement: 0,
+                    words: a_words,
+                    members: &none,
+                    rect: r(0, 10_000, 10_000, 20_000),
+                },
+                DrawnArea {
+                    statement: 1,
+                    words: b_words,
+                    members: &none,
+                    rect: r(0, 40_000, 10_000, 50_000),
+                },
+            ],
+            &[],
+        ),
+        Vec::<String>::new()
+    );
+
+    // Statement overlapping or touching an unnamed placed block's stated
+    // exclusion is refused naming both; naming the block allows it.
+    let placed = [StatedExclusion {
+        owner: "X1",
+        path: "X1",
+        cell: "cdac",
+        rect: r(0, 12_000, 10_000, 18_000),
+    }];
+    let refused = overlapping(
+        &[DrawnArea {
+            statement: 0,
+            words: a_words,
+            members: &none,
+            rect: r(0, 0, 10_000, 30_000),
+        }],
+        &placed,
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains(a_words)
+            && refused[0].contains("X1 (cdac)")
+            && refused[0].contains("overlaps"),
+        "{refused:?}"
+    );
+    let edge_touch = overlapping(
+        &[DrawnArea {
+            statement: 0,
+            words: a_words,
+            members: &none,
+            rect: r(0, 0, 10_000, 12_000),
+        }],
+        &placed,
+    );
+    assert_eq!(edge_touch.len(), 1, "{edge_touch:?}");
+    assert!(edge_touch[0].contains("touches"), "{edge_touch:?}");
+    assert_eq!(
+        overlapping(
+            &[DrawnArea {
+                statement: 0,
+                words: a_words,
+                members: &named_x1,
+                rect: r(0, 0, 10_000, 30_000),
+            }],
+            &placed,
+        ),
+        Vec::<String>::new()
+    );
+
+    // Nested/flattened subcell inside a placed block reports its full composed
+    // path while still naming the top-level instance to merge, and naming that
+    // top-level instance allows it.
+    let nested = [
+        StatedExclusion {
+            owner: "X1",
+            path: "X1/held/single",
+            cell: "mim",
+            rect: r(0, 12_000, 10_000, 18_000),
+        },
+        StatedExclusion {
+            owner: "X1",
+            path: "X1/held/single",
+            cell: "mim",
+            rect: r(0, 18_000, 10_000, 22_000),
+        },
+    ];
+    let nested_refused = overlapping(
+        &[DrawnArea {
+            statement: 0,
+            words: a_words,
+            members: &none,
+            rect: r(0, 0, 10_000, 30_000),
+        }],
+        &nested,
+    );
+    assert_eq!(nested_refused.len(), 1, "{nested_refused:?}");
+    assert!(
+        nested_refused[0].contains("X1/held/single (mim)")
+            && nested_refused[0].contains("name X1 in the statement"),
+        "{nested_refused:?}"
+    );
+    assert_eq!(
+        overlapping(
+            &[DrawnArea {
+                statement: 0,
+                words: a_words,
+                members: &named_x1,
+                rect: r(0, 0, 10_000, 30_000),
+            }],
+            &nested,
+        ),
+        Vec::<String>::new()
+    );
+
+    // A subcell placed directly or already flattened into the cell's own shapes
+    // has no block instance to name in `exclude_fill` and reports its full
+    // composed scope path.
+    let subcell = [StatedExclusion {
+        owner: "",
+        path: "held/single",
+        cell: "",
+        rect: r(0, 12_000, 10_000, 18_000),
+    }];
+    let subcell_refused = overlapping(
+        &[DrawnArea {
+            statement: 0,
+            words: a_words,
+            members: &none,
+            rect: r(0, 0, 10_000, 30_000),
+        }],
+        &subcell,
+    );
+    assert_eq!(subcell_refused.len(), 1, "{subcell_refused:?}");
+    assert!(
+        subcell_refused[0].contains(a_words)
+            && subcell_refused[0].contains("held/single's stated exclusion")
+            && !subcell_refused[0].contains("name  in"),
+        "{subcell_refused:?}"
+    );
+}

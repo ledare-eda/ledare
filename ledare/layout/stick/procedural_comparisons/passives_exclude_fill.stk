@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, pair, tail, ground, divider, body, cap),
+                right_end(top, loads, pair, tail, ground, divider, body, cap),
+            ],
+            rows = [
+                top := rail("vdd"),
+                loads := row("M3 M4", sd = "down"),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+                divider := resistors("R0 R1", body := rail("vss"), turned = ["R0"]),
+                cap := capacitors("C0", contacts = "left"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(divider, cap, why = "passive rows kept from the fill"),
+    ],
+)

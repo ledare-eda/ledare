@@ -504,3 +504,40 @@ fn two_renders_of_a_symmetric_layout_are_equal_and_mirrored() {
     // The symmetry's axis is drawn, so the folded solve placed it.
     assert_eq!(first.scene.axes.len(), 1, "{:?}", first.scene.axes);
 }
+
+#[test]
+fn exclude_fill_by_passive_rows_renders_row_entities_and_overlays() {
+    use expansion_rust_proto::ledare::stick::FillExclusion;
+    let placed = rows(&[("r0", 2000), ("r1", 0)], &[gap::Gap::AtLeast(0)]);
+    let expanded = Expanded {
+        fill_exclusions: vec![FillExclusion {
+            members: Vec::new(),
+            rows: vec!["r0".to_owned(), "r1".to_owned()],
+            why: "merged capacitor rows".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let out = render(&expanded, &placed, &Drawn::default());
+    let st = out
+        .scene
+        .statements
+        .iter()
+        .find(|st| st.kind == "exclude_fill")
+        .expect("exclude_fill statement");
+    assert_eq!(st.title, "exclude_fill(r0, r1)");
+    assert_eq!(st.why, "merged capacitor rows");
+    assert_eq!(
+        st.entities.len(),
+        2,
+        "both passive rows linked: {:?}",
+        st.entities
+    );
+    assert_eq!(st.overlays.len(), 2, "overlay band for each passive row");
+    for &ei in &st.entities {
+        assert!(
+            !out.scene.entities[ei].statements.is_empty(),
+            "row entity links back to exclude_fill statement"
+        );
+    }
+}

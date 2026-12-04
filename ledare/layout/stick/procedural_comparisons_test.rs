@@ -975,6 +975,11 @@ fn compare(
         outputs.expanded.top_to_bottom, expanded.top_to_bottom,
         "{label}: whether fill mirroring across the middle row is asked differs from the diagram's"
     );
+    assert_eq!(
+        messages_of(&outputs.expanded.fill_exclusions),
+        messages_of(&expanded.fill_exclusions),
+        "{label}: the fill's exclusions differ from the diagram's"
+    );
     let (host, stick) = (
         unnamed(outputs.expanded.graph.as_option()),
         unnamed(expanded.graph.as_option()),

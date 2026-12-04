@@ -103,12 +103,12 @@ fn placed(pdk: &str, rows: &[Native]) -> std::result::Result<Placement, Failure>
     placed_grouped(pdk, rows, &[])
 }
 
-/// `rows` placed as [`placed`] places them, the devices of each of
+/// `rows` placed as [`placed`] places them, the passive rows of each of
 /// `fill_groups` of one `exclude_fill`.
 fn placed_grouped(
     pdk: &str,
     rows: &[Native],
-    fill_groups: &[Vec<String>],
+    fill_groups: &[crate::native::FillGroup],
 ) -> std::result::Result<Placement, Failure> {
     let none = BTreeMap::new();
     placed_among(
@@ -150,7 +150,7 @@ fn placed_among(
     instances: &BTreeMap<String, circuit_rust_proto::ledare::Instance>,
     cells: &BTreeMap<String, cell_rust_proto::ledare::Library>,
     modules: &BTreeMap<String, circuit_rust_proto::ledare::Module>,
-    fill_groups: &[Vec<String>],
+    fill_groups: &[crate::native::FillGroup],
     images: &[RowImage],
 ) -> std::result::Result<Placement, Failure> {
     let tech = tech(pdk);
@@ -727,7 +727,10 @@ fn rows_of_one_exclude_fill_keep_no_space_between_their_fill_exclusions() {
     let apart = |found: &Placement| found.rows[0].envelope.y0 - found.rows[1].envelope.y1;
     let alone = placed_grouped("gf180mcuD", &rows, &[]).expect("placed");
     assert!(apart(&alone) >= 20000 - 460, "{}", apart(&alone));
-    let group = vec!["C1".to_string(), "C2".to_string()];
+    let group = crate::native::FillGroup {
+        instances: Vec::new(),
+        rows: vec!["upper".to_string(), "lower".to_string()],
+    };
     let merged = placed_grouped("gf180mcuD", &rows, &[group]).expect("placed");
     assert!(apart(&merged) < 5000, "{}", apart(&merged));
     assert!(apart(&merged) >= 1200, "{}", apart(&merged));
@@ -736,6 +739,142 @@ fn rows_of_one_exclude_fill_keep_no_space_between_their_fill_exclusions() {
         merged.least,
         [merged.rows[0].offset - merged.rows[1].offset]
     );
+}
+
+#[test]
+fn one_capacitor_split_across_two_fill_groups_keeps_the_exclusions_space() {
+    // On gf180mcuD, two rows of units of the same capacitor C1 in two
+    // separate `exclude_fill` statements are matched by row name, not by
+    // device name, so they keep DE.4's 20 um between their NDMYs (unlike
+    // two rows in one statement, which stand the plate's space apart).
+    let rows = [
+        Native::CapacitorUnits(units("upper", "C1", "down", &[])),
+        Native::CapacitorUnits(units("lower", "C1", "down", &[])),
+    ];
+    let apart = |found: &Placement| found.rows[0].envelope.y0 - found.rows[1].envelope.y1;
+    let split = [
+        crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["upper".to_string()],
+        },
+        crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["lower".to_string()],
+        },
+    ];
+    let kept = placed_grouped("gf180mcuD", &rows, &split).expect("placed");
+    assert_eq!(apart(&kept), 20000, "{}", apart(&kept));
+    let merged = placed_grouped(
+        "gf180mcuD",
+        &rows,
+        &[crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["upper".to_string(), "lower".to_string()],
+        }],
+    )
+    .expect("placed");
+    assert!(apart(&merged) < 5000, "{}", apart(&merged));
+    assert!(apart(&merged) >= 1200, "{}", apart(&merged));
+}
+
+#[test]
+fn one_capacitor_split_across_a_row_of_cells_keeps_the_exclusions_space() {
+    // On gf180mcuD, two `legs = "down"` rows of units in two separate
+    // `exclude_fill` statements separated by a row of cells (`faced` ->
+    // `cells_gap`) must still keep DE.4's full 20 um between their drawn
+    // bounding boxes (including the upper row's 460 nm leg), not just between
+    // their raw unit NDMY shapes.
+    use crate::declarations::Instances;
+    use crate::fixtures::{cell_modules, libraries};
+    let modules = cell_modules();
+    let instances: BTreeMap<String, circuit_rust_proto::ledare::Instance> =
+        match &modules["top"].body {
+            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
+                .instances
+                .iter()
+                .map(|i| (i.name.clone(), i.clone()))
+                .collect(),
+            _ => panic!("top has a netlist"),
+        };
+    let cells = libraries("gf180mcuD");
+    let rows = [
+        Native::CapacitorUnits(units("upper", "C1", "down", &[])),
+        Native::Instances(Instances {
+            left: vec!["X1".into()],
+            right: None,
+            name: Value::from("mid"),
+            mirrored: Vec::new(),
+            turned: Vec::new(),
+            source: None,
+        }),
+        Native::CapacitorUnits(units("lower", "C1", "down", &[])),
+    ];
+    let split = [
+        crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["upper".to_string()],
+        },
+        crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["lower".to_string()],
+        },
+    ];
+    let found = placed_among(
+        "gf180mcuD",
+        &rows,
+        &instances,
+        &cells,
+        &modules,
+        &split,
+        &[],
+    )
+    .expect("placed");
+    let upper = found
+        .rows
+        .iter()
+        .find(|r| r.name == "upper")
+        .expect("upper");
+    let lower = found
+        .rows
+        .iter()
+        .find(|r| r.name == "lower")
+        .expect("lower");
+    let gap = upper.envelope.y0 - lower.envelope.y1;
+    assert!(
+        gap >= 20000,
+        "expected >= 20000 nm between stated boxes across cells row, got {gap}"
+    );
+}
+
+#[test]
+fn legacy_fill_group_instances_places_capacitor_units_identically_to_rows() {
+    // Saved declarations that still carry passive device names in
+    // `FillGroup.instances` (with empty `rows`) map those devices' rows to
+    // the group rather than silently dropping the grouping.
+    let rows = [
+        Native::CapacitorUnits(units("upper", "C1 C2", "down", &[])),
+        Native::CapacitorUnits(units("lower", "C2 C1", "down", &[])),
+    ];
+    let by_rows = placed_grouped(
+        "gf180mcuD",
+        &rows,
+        &[crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["upper".to_string(), "lower".to_string()],
+        }],
+    )
+    .expect("placed by rows");
+    let legacy = placed_grouped(
+        "gf180mcuD",
+        &rows,
+        &[crate::native::FillGroup {
+            instances: vec!["C1".to_string(), "C2".to_string()],
+            rows: Vec::new(),
+        }],
+    )
+    .expect("placed by legacy instances");
+    let offsets = |p: &Placement| -> Vec<i64> { p.rows.iter().map(|r| r.offset).collect() };
+    assert_eq!(offsets(&legacy), offsets(&by_rows));
 }
 
 /// A row of a capacitor, `name`, of the schematic's `capacitor`, its
@@ -804,7 +943,10 @@ fn rows_of_a_capacitor_across_a_tie_keep_their_rules_from_each_other() {
     // keeps from the lower what it keeps from a neighbour: the plates'
     // space, and the fill exclusion's but where one `exclude_fill` names
     // both; and the lowering keeps that bound itself between the two rows.
-    let group = vec!["C1".to_string(), "C2".to_string()];
+    let group = crate::native::FillGroup {
+        instances: Vec::new(),
+        rows: vec!["c1".to_string(), "c2".to_string()],
+    };
     for pdk in PDKS {
         let tech = tech(pdk);
         let rules = tech.pdk().layout.capacitors[0].clone();
@@ -833,9 +975,12 @@ fn rows_of_a_capacitor_across_a_tie_keep_their_rules_from_each_other() {
 fn rows_of_units_across_a_tie_keep_their_rules_from_each_other() {
     // Two rows of units across a tie, alike: on gf180mcuD each unit's NDMY
     // stands 20 um from the other row's, unless one `exclude_fill` names
-    // both rows' capacitors, and then their boxes, the upper's legs among
+    // both rows, and then their boxes, the upper's legs among
     // them, stand the plates' space apart, as on sky130A.
-    let group = vec!["C1".to_string(), "C2".to_string()];
+    let group = crate::native::FillGroup {
+        instances: Vec::new(),
+        rows: vec!["upper".to_string(), "lower".to_string()],
+    };
     for pdk in PDKS {
         let tech = tech(pdk);
         let rules = tech.pdk().layout.capacitors[0].clone();

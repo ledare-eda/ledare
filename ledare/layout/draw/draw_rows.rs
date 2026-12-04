@@ -61,6 +61,16 @@ pub enum Object {
     Lowered(Vec<u8>),
 }
 
+/// An area stated fill-sensitive (`Layout.exclude_fill`, placed.proto's
+/// `FillExclusion`): its placed block (or legacy passive device) members,
+/// its passive rows by name, and its reason.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FillExclusion {
+    pub members: Vec<String>,
+    pub rows: Vec<String>,
+    pub why: String,
+}
+
 /// The drawing as the program holds it: step 5's state, the statements
 /// stated, the orders that its lowerings found stated, what the layout
 /// states of itself and the rows as placed, each of the program's objects;
@@ -68,7 +78,7 @@ pub enum Object {
 /// crates that read the cell are given at their call, as sign-off's checks
 /// are given the cell tree's; each lowering's open choices' values, its
 /// `Choices` message's bytes (`Layout.lowered_choices`); and the areas
-/// stated fill-sensitive, each its members and its reason
+/// stated fill-sensitive, each its members, passive rows and reason
 /// (`Layout.exclude_fill`); and, where it keeps them, each request that
 /// placed the rows again, in the order sent (`again`).
 #[derive(Debug, Default)]
@@ -79,7 +89,7 @@ pub struct Drawing {
     pub rows: Rows<Object>,
     pub cell: Geometry,
     pub choices: Vec<Vec<u8>>,
-    pub fill_exclusions: Vec<(Vec<String>, String)>,
+    pub fill_exclusions: Vec<FillExclusion>,
     /// Each request that placed the rows again, in the order sent, where
     /// the drawing keeps them: None, as made, keeps none and builds no copy
     /// of one; a caller of the library that reads them sets it to

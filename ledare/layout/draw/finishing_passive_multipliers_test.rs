@@ -29,7 +29,7 @@ use circuit_rust_proto::ledare::{
     Device, Module, Netlist, Package, PdkCapacitor, PdkResistor, Port, device, module, port,
 };
 use draw_inputs::{Inputs, Source};
-use draw_rows::Drawing;
+use draw_rows::{Drawing, FillExclusion};
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{
     CapacitorUnits, Declarations, DeclaredFrame, DeclaredRow, FillGroup, Resistors, Value,
@@ -147,7 +147,7 @@ fn place_and_pin(
     tech: Tech,
     package: Package,
     declarations: Declarations,
-    fill_exclusions: Vec<(Vec<String>, String)>,
+    fill_exclusions: Vec<FillExclusion>,
 ) -> (Inputs, Drawing) {
     let mut inputs = Inputs {
         source: Source::Script(PathBuf::from("passives.stk.star")),
@@ -310,7 +310,7 @@ fn units_placed(block: &str) -> (Inputs, Drawing) {
             ..Default::default()
         }],
         fill_groups: vec![FillGroup {
-            instances: vec!["C".into()],
+            rows: vec!["units".into()],
             ..Default::default()
         }],
         ..Default::default()
@@ -320,10 +320,11 @@ fn units_placed(block: &str) -> (Inputs, Drawing) {
         tech,
         package,
         declarations,
-        vec![(
-            vec!["C".into()],
-            "an array, whose units' exclusions merge".into(),
-        )],
+        vec![FillExclusion {
+            members: Vec::new(),
+            rows: vec!["units".into()],
+            why: "an array, whose units' exclusions merge".into(),
+        }],
     );
     // Join the two units' top-plate pads on m5 directly, and join their
     // bottom-plate feet on m4 via a trunk clear of the bottom plates' spacing,

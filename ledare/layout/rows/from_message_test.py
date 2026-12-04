@@ -370,7 +370,7 @@ class PythonDecoderTest(unittest.TestCase):
             ),
         )
         message.meets.extend(meets)
-        group = d.FillGroup(instances=["XP", "XN"])
+        group = d.FillGroup(instances=["XP", "XN"], rows=["upper"])
         message.fill_groups.append(group)
         found = from_message.declared(message)
         self.assertEqual(found.meets, meets)
@@ -378,6 +378,7 @@ class PythonDecoderTest(unittest.TestCase):
         # Copies: what changes the message after changes neither.
         message.meets[0].a.net = "other"
         message.fill_groups[0].instances.append("XC")
+        message.fill_groups[0].rows.append("lower")
         self.assertEqual(found.meets, meets)
         self.assertEqual(found.fill_groups, (group,))
 

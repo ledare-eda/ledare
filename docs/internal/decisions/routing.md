@@ -11138,42 +11138,54 @@ collections that the lowering draws, where the places stand apart); orders
 between such vias, added for the script (above).
 
 **A row of capacitor units is a script's word, `capacitor_units`, which no
-diagram writes yet; a script's `exclude_fill` takes its rows, every row of a
-capacitor's units, and the host holds each stub from a unit's foot to a via that
-one order holds beyond the row's bound, the two next to each other in it,
-refusing a via, an access or a collector on a foot.** An array's rows are
-computed, how many there are, what each holds and how many tracks each channel
-has following from its bits, which a diagram's text of fixed rows can't say (the
-user's decision 3 of proposals/done/expressivity_gaps.md, under
-stick_hierarchy.md's decision 06 that arrays and buses are a script's); the
-rows' declaration is the format's, so a diagram's word waits for the first block
-with a fixed array of units drawn from a diagram, its trigger. `exclude_fill`
-names rows of cells and passive rows, each declared before it, and gives the
-fill's exclusion a passive row's devices, each capacitor once however many of
-its rows hold its units; `place_rows` refuses one that names a row of a
-capacitor's units and not every other row taken that holds one, as the capacitor
-is one member, whole. The rows' placement keeps no fill exclusion's space
-between two passive rows of one `exclude_fill`, neighbours or not where no row
-of cells stands between them (stacking.rs's `passive_gap`, by the statement's
-group of their devices, `Declarations.fill_groups`), as it keeps none between
-two cells of one: without it, gf180mcuD's NDMY held two rows of units 20 um
-apart, where the statement merges their exclusions over the channel. The
-centroid guard counts a unit row's places of each capacitor, whatever their turn
-(procedural/ centroids.rs), so an array whose members stand in two rows in
-unequal shares pins the channel between them, as the two-bit fixture does. A
-stub from a foot (`<row>.<capacitor>.b.<k>`) ends at a via, or at a point where
-a via stands whose stack takes the bottom plates' metal, at an end or within it,
-that one order holds beyond the row's bound on the legs' side
-(procedural/feet.rs): an order that names the row's bound and, next to it, the
-via or a segment that ends at the via or at the point that it stands at, that
-orders their shapes with their pads (no `own`), from the top down, the via below
-the bound where the legs leave down and above it where they leave up, on every
-layer or on the bottom plates'; refused after the run, at the stub, saying which
-it misses: no order, a reversed one, one across, one of other layers alone, an
-`own` one, one with things between the bound and the via; and a stub that ends
-where no via stands whose stack takes the plates' metal. The two stand next to
-each other as the lowering holds apart only an order's neighbours, each two by
-the space of the metal that both stand on
+diagram writes yet; a script's `exclude_fill` names its passive rows (so a
+capacitor's rows may stand in several statements or some in none), and the host
+holds each stub from a unit's foot to a via that one order holds beyond the
+row's bound, the two next to each other in it, refusing a via, an access or a
+collector on a foot.** An array's rows are computed, how many there are, what
+each holds and how many tracks each channel has following from its bits, which a
+diagram's text of fixed rows can't say (the user's decision 3 of
+proposals/done/expressivity_gaps.md, under stick_hierarchy.md's decision 06 that
+arrays and buses are a script's); the rows' declaration is the format's, so a
+diagram's word waits for the first block with a fixed array of units drawn from
+a diagram, its trigger. `exclude_fill` names rows of cells and passive rows,
+each declared before it and named at most once across the script's calls; the
+messages carry passive row names beside placed-block members (`FillGroup.rows`
+and `FillExclusion.rows`), so a capacitor's rows of units may stand in several
+statements (keeping DE.4's 20 µm between groups, e.g. to stay under DE.3's area
+limit) or some in none (each unit keeping its own exclusion). Where a
+statement's named passive rows span another statement's passive row in one
+frame's stack, the host refuses it early at the statement before drawing
+(leaving mixed block+passive spans to `finish`). The rows' placement finds each
+passive row's group by row name (`Declarations.fill_groups` → `FillGroup.rows`,
+falling back to legacy passive device names in `FillGroup.instances` for
+consistency with drawing replay), keeps no fill exclusion's space between two
+passive rows of one `exclude_fill`, neighbours or not where no row of cells
+stands between them (stacking.rs's `passive_gap`), as it keeps none between two
+cells of one, and extends a stated passive row's fill exclusion to its full
+drawn bounding box (including a `legs = "down"` stub) in both `passive_gap` and
+`cells_gap` (`extend_stated_passive_fill`) when spacing it from another
+statement or an unstated capacitor row so that DE.4's full space holds between
+the drawn boxes even across a row of cells (frames side by side remain spaced by
+their rows' drawn shapes in `facing::clearance`, not by statement boxes, so
+`finish` refuses side-by-side statement boxes nearer than DE.4 until the frame
+gap is widened). Without `exclude_fill` merging them, gf180mcuD's NDMY holds two
+rows of units 20 µm apart. The centroid guard counts a unit row's places of each
+capacitor, whatever their turn (procedural/centroids.rs), so an array whose
+members stand in two rows in unequal shares pins the channel between them, as
+the two-bit fixture does. A stub from a foot (`<row>.<capacitor>.b.<k>`) ends at
+a via, or at a point where a via stands whose stack takes the bottom plates'
+metal, at an end or within it, that one order holds beyond the row's bound on
+the legs' side (procedural/feet.rs): an order that names the row's bound and,
+next to it, the via or a segment that ends at the via or at the point that it
+stands at, that orders their shapes with their pads (no `own`), from the top
+down, the via below the bound where the legs leave down and above it where they
+leave up, on every layer or on the bottom plates'; refused after the run, at the
+stub, saying which it misses: no order, a reversed one, one across, one of other
+layers alone, an `own` one, one with things between the bound and the via; and a
+stub that ends where no via stands whose stack takes the plates' metal. The two
+stand next to each other as the lowering holds apart only an order's neighbours,
+each two by the space of the metal that both stand on
 (routing/lowering/passes/graph_rows.rs): a shield between them, on other metal,
 holds nothing on the plates', nor do two orders that reach the via through a
 third thing. A via at a foot, and an access or a collector that escapes from
@@ -11186,7 +11198,9 @@ probe on a placed row (draw/lowering_cases/capacitor_units_tests.rs) found that
 the lowering completed that order itself where none or one of the tracks' metal
 alone held it, on those graphs alone, as it completes any object's space, and
 refused one pinned too near. Fixtures: //ledare/tests/capacitor_units_test's two
-bits of an array, its units 5 um by 8 um turned a quarter, its mirrored-row
+bits of an array, its units 5 um by 8 um turned a quarter, its 8-bit array split
+across four `exclude_fill` statements (`eight_bit` and `eight_bit_test`) and
+row-named fill-exclusion suite (`fill_exclusion_rows_test`), its mirrored-row
 (`|`) pair fixtures in `pair_units.stk.star` (`pair_single`, `pair_double`,
 `pair_centroid`, with `pair_symmetry_test`: 3, 6 and 18 comparisons per PDK),
 and its `images` pair fixtures in `imaged_units.stk.star` (`pair_imaged_single`,
@@ -11201,9 +11215,7 @@ foot); an access or a collector from a foot (its via is the lowering's to place,
 at no thing that an order names before the run); an order that reaches the via
 through other things (above), and the chain of its neighbours checked pair by
 pair and metal by metal to hold the plate's space (the neighbours are simpler,
-and no fixture needs a chain); every unit of a capacitor in one `exclude_fill`
-row by row, as two statements (a capacitor is one member of one statement, which
-`Layout.exclude_fill` takes whole).
+and no fixture needs a chain).
 
 **A procedural layout states that two capacitor rows are each other's images
 with `images` on `frame` or single-frame `place_rows`, writing

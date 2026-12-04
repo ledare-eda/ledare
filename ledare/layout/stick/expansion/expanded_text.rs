@@ -293,7 +293,16 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     if !expanded.fill_exclusions.is_empty() {
         out.push_str("excluded from the fill:\n");
         for excluded in &expanded.fill_exclusions {
-            let _ = writeln!(out, "  {}: {}", excluded.members.join(", "), excluded.why);
+            let target = match (excluded.members.is_empty(), excluded.rows.is_empty()) {
+                (_, true) => excluded.members.join(", "),
+                (true, false) => format!("rows {}", excluded.rows.join(", ")),
+                (false, false) => format!(
+                    "{}; rows {}",
+                    excluded.members.join(", "),
+                    excluded.rows.join(", ")
+                ),
+            };
+            let _ = writeln!(out, "  {target}: {}", excluded.why);
         }
     }
     if !expanded.unpaired.is_empty() {

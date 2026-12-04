@@ -1016,9 +1016,12 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
 - On gf180mcuD each unit's bottom plate keeps its own fill exclusion, which
   `finish` refuses within 20 µm of another unmerged (DE.4): the rows merge none
   unasked, and keep the exclusion's space between them, across the rows between
-  them too. A script's `exclude_fill` of the rows merges them, and the rows'
-  placement keeps no fill exclusion's space between two passive rows of one
-  `exclude_fill`, neighbours or not, where no row of cells stands between them
+  them too. A script's `exclude_fill` names the passive rows to merge, and the
+  rows' placement keeps no fill exclusion's space between two passive rows of
+  one `exclude_fill`, neighbours or not, where no row of cells stands between
+  them; a capacitor's rows may stand in several `exclude_fill` statements
+  (keeping DE.4's 20 µm between groups, e.g. to stay under DE.3's area limit) or
+  some in none, each unit keeping its own exclusion
   ([procedural_layouts.md, Rows of capacitor units](procedural_layouts.md#rows-of-capacitor-units)).
 - A row of capacitor units' pattern takes at most one `|` for an axis, e.g.
   `"C1 | C2"`, `"C1 C2 | C1 C2"`, or `"CD C1 - | - C2 CD"` (carried in
@@ -1901,24 +1904,22 @@ capacitor, by their row labels (`exclude_fill(arrays, why = "...")`,
 `exclude_fill(c1, c2, why = "...")`;
 [stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 
-A member is a resistor or capacitor of the schematic, with every device that the
-same passive row draws; members near each other go in one statement, an area.
-`finish` draws the PDK's fill exclusions over the bounding box of the members as
-drawn: on GF180MCU NDMY, the diffusion fill's, and PMNDMY, the poly and metal
-fill's; on SKY130 its seven waffle drops, which no rule of SkyWater's asks for,
-so that drawing them is Ledare's reading, which the sign-off names. The block's
-own fill keeps out of them. `finish` then checks the cell: NDMY covers every MIM
-capacitor's bottom plate and each stated area, the others each stated area, and
-none anything else, so a marker placed outside a bottom plate or stated area
-fails. Nothing is stated by default: GF180MCU asks for the exclusions "only if
-necessary" (DE.1).
-
-One `exclude_fill` statement over passive rows draws one exclusion, a single
-bounding box, over its rows. A statement that names a row of capacitor units
-must name every row that holds a unit of the same capacitor (the capacitor is
-one member, whole), so all of a capacitor's units stand under one exclusion. On
-gf180mcuD, `finish` and DRC limit a merged NDMY shape to at most DE.3's area,
-15,000 µm², which the single exclusion over a large capacitor's rows exceeds.
+Each `exclude_fill` statement names passive rows (and/or rows of cells), each
+row named at most once across the layout's calls; a capacitor's rows of units
+may stand in several statements (each keeping the PDK's fill-exclusion space, 20
+µm on GF180MCU, from the others, for example to keep each merged NDMY shape
+under GF180MCU's DE.3 15,000 µm² limit, which both `finish` and DRC enforce) or
+some in none, each unit keeping its own exclusion. Passive rows near each other
+whose exclusions DE.4 would merge go in one statement, an area. `finish` draws
+the PDK's fill exclusions over the bounding box of the named passive rows' drawn
+bounds (and any named placed blocks' stated areas): on GF180MCU NDMY, the
+diffusion fill's, and PMNDMY, the poly and metal fill's; on SKY130 its seven
+waffle drops, which no rule of SkyWater's asks for, so that drawing them is
+Ledare's reading, which the sign-off names. The block's own fill keeps out of
+them. `finish` then checks the cell: NDMY covers every MIM capacitor's bottom
+plate and each stated area, the others each stated area, and none anything else,
+so a marker placed outside a bottom plate or stated area fails. Nothing is
+stated by default: GF180MCU asks for the exclusions "only if necessary" (DE.1).
 
 A block that a parent places states its own areas. A statement naming placed
 blocks alone merges their areas where the PDK asks areas nearer each other than
@@ -1927,23 +1928,35 @@ box of each cluster of the blocks' own areas, an area or a cluster joining
 another whose box stands nearer than that, over the gaps between them and the
 strips between their areas and their edges, where their fill doesn't stand, and
 nothing where no two of them are that near, as on SKY130. A statement naming
-placed blocks together with passive devices of the cell's own draws one bounding
+placed blocks together with passive rows of the cell's own draws one bounding
 box over all of the blocks' stated areas and the passive rows' drawn bounds (not
-clustered by distance). `finish` refuses any statement's box that reaches
-further into a block or that names a block that states no area, as a block drawn
-elsewhere, and holds the fill exclusion that the cell and its blocks draw,
-merged, the blocks', the boxes and its own devices', to the space, notches
-within one piece included: a box near the cell's own MIM's NDMY is refused, and
-a statement that names the MIM too joins them. Where the PDK caps the area of
-one merged fill exclusion (GF180MCU's DE.3, 15,000 µm²; SKY130 has no such
-limit), `finish` also merges every shape of the exclusion's layer across the
-finished cell — the cell's own units' and statements' boxes, and placed blocks'
-and subcells' at any depth, joining shapes that overlap, abut or meet at a
-corner — and refuses each piece whose merged area (excluding holes) exceeds the
-limit, naming the rule, the area against the limit, the statements whose boxes
-are in the piece and the placed cells by their paths. A block drawn elsewhere
-has no shapes for `finish` to read, so its own exclusion is the block's DRC's to
-hold, at sign-off.
+clustered by distance). `finish` refuses any statement's area (box or bridge)
+that overlaps or touches an exclusion stated by another statement (including the
+units' exclusions of a passive row named by another statement) or an exclusion
+stated by a placed block or flattened subcell that the statement doesn't name,
+naming both; where another statement's passive row stands between a statement's
+first and last named passive rows in one frame, the host (or diagram front end)
+refuses it early at the statement before drawing (mixed placed-block and passive
+spans and blocks-only bridges are left to `finish`). `finish` also refuses any
+statement's box that reaches further into a block or that names a block that
+states no area, as a block drawn elsewhere, and holds the fill exclusion that
+the cell and its blocks draw, merged, the blocks', the boxes and its own
+devices', to the space, notches within one piece included: a box near an
+unstated MIM's NDMY is refused, and a statement that names that row too joins
+them. Placement spaces statements in frames side by side by their rows' drawn
+shapes, not by the boxes the statements draw, so `finish` may refuse two such
+boxes nearer than the exclusion's space (DE.4 on gf180mcuD); widen the gap
+between the frames. A passive row that no statement names is covered when it
+stands between rows of one statement, just as a rail between two rows of a
+capacitor is. Where the PDK caps the area of one merged fill exclusion
+(GF180MCU's DE.3, 15,000 µm²; SKY130 has no such limit), `finish` also merges
+every shape of the exclusion's layer across the finished cell — the cell's own
+units' and statements' boxes, and placed blocks' and subcells' at any depth,
+joining shapes that overlap, abut or meet at a corner — and refuses each piece
+whose merged area (excluding holes) exceeds the limit, naming the rule, the area
+against the limit, the statements whose boxes are in the piece and the placed
+cells by their paths. A block drawn elsewhere has no shapes for `finish` to
+read, so its own exclusion is the block's DRC's to hold, at sign-off.
 
 #### For an integrator
 

@@ -2041,51 +2041,73 @@ port for it, `vss`, which no device of the schematic uses; LVS matches it as a
 pin. *Rejected:* leaving the substrate floating; tying it to ground in
 testbenches (it is a node inside the subcircuit).
 
-**A block states where the foundry's fill is kept out, by the resistors and
-capacitors whose area is fill-sensitive, with why; `finish` draws the PDK's fill
-exclusions over their bounding box as drawn, and holds them, with the diffusion
-fill's over every MIM's bottom plate, to those places alone (G16).**
-`exclude_fill(..., why = ...)`, a diagram's or a script's statement, names
-devices of the schematic, each with every device that the same passive row
-draws; the area is the members' bounding box, one a statement, so that members
-near each other, whose exclusions GF180MCU's DE.4 would merge, are stated
-together. A block that a parent places is filled on its own and states its own
-areas ("A block carries its own fill, ..."); a parent names blocks only to merge
-their areas where the PDK asks areas nearer each other than its exclusion's
-space to merge (DE.4's 20 µm), as the DAC comparator's arrays on gf180mcuD: the
-statement draws the bounding box of each cluster of their areas, an area or a
-cluster joining another where its box stands nearer the other's than the space,
-transitively (`fill_exclusion::bridges`), as two boxes, or a box and an area, so
-near would break the rule between them, over the gaps between them and the
-strips between their areas and their edges, no wider than their fill's least
-ring, the least of every filled layer's, as no block leaves a layer open, where
-their own fill doesn't stand, and nothing where no two are that near; `finish`
-refuses one that reaches further (`fill_exclusion::reaching_fill`). Not one box
-over every member: one far from the others would stretch it over what stands
-between, another block's exclusion among it, which the box then stands too near
-(Sol's review of Commit 25a95b335: areas at 0 to 5, 10 to 15 and 75 to 80 um,
-another block's NDMY at 40 to 45 um 5 um above them). `finish` checks the
-exclusion's space on every shape of it that the cell and the blocks that it
-places draw, its placed blocks', the statements' boxes and its own devices', so
-that no break of DE.4 among them is drawn without a refusal, before the block's
-DRC, its backstop, would find it: merged and netless as the decks read the
-layer, they keep the space, measured as the deck measures it, Euclidean, notches
-within one piece included: two shapes facing across a gap under the space that
-the layer doesn't cover (`Rect::facing_gap`) and corners under it (the crate
-`cornered`), `finish`'s own notch checks of a net, read on the layer
-(`fill_exclusion::crowded`), naming the statement whose box is one of the two or
-the instance whose marker it is. It doesn't read a block drawn elsewhere, an
-external GDS, whose shapes `Cell.flat` doesn't give: its markers are left to the
-block's DRC at sign-off, which runs DE.4 on the written GDS, the external cell's
-geometry in it. Such a block states no area, so no statement draws a box over
-it, and the rows' placement refuses one, so it waives no space beside it. The
-placement waives the space only where it shows that the layer keeps it, else
-keeping the whole space (routing.md, "At a seam between two cells, ..."). A
-statement whose box would stand near its own cell's devices' exclusion names
-those devices too, as layout/fill's fixture of a MIM capacitor 1.2 um over a
-resistor (testdata/capacitor_over.txtpb; stated in fill_exclusion_test.py's
-`test_passive_rows`) states both rows. The descriptor names the layers:
-`fill_exclusion`, NDMY, the dummy COMP's exclusion, and
+**A block states where the foundry's fill is kept out, by the passive rows (and
+placed blocks) whose area is fill-sensitive, with why; `finish` draws the PDK's
+fill exclusions over their bounding box as drawn, refuses any statement area
+overlapping or touching another statement's or an unnamed placed block's
+exclusion, and holds them, with the diffusion fill's over every MIM's bottom
+plate, to those places alone (G16).** `exclude_fill(row, ..., why = ...)`, a
+diagram's or a script's statement, names passive rows and rows of cells, each
+row once over the layout's calls; the messages carry passive row names beside
+placed-block members (`FillGroup.rows`, `FillExclusion.rows`, and the drawing's
+record, replay, expansion text, and layout view). A capacitor's rows of units
+may stand in several statements — so an array past GF180MCU's DE.3 area limit
+can split its exclusions while keeping DE.4's 20 µm between groups — or some in
+none, each unit keeping its own exclusion; a statement that names any passive
+row draws one bounding box over its named passive rows' drawn bounds (the shapes
+owned by those rows) and any named placed blocks' stated areas, so members near
+each other whose exclusions DE.4 would merge are stated together. A passive row
+that no statement names is covered as before, as a rail between two rows of a
+capacitor is. A block that a parent places is filled on its own and states its
+own areas ("A block carries its own fill, ..."); a parent names blocks alone
+only to merge their areas where the PDK asks areas nearer each other than its
+exclusion's space to merge (DE.4's 20 µm), as the DAC comparator's arrays on
+gf180mcuD: the statement draws the bounding box of each cluster of their areas,
+an area or a cluster joining another where its box stands nearer the other's
+than the space, transitively (`fill_exclusion::bridges`), as two boxes, or a box
+and an area, so near would break the rule between them, over the gaps between
+them and the strips between their areas and their edges, no wider than their
+fill's least ring, the least of every filled layer's, as no block leaves a layer
+open, where their own fill doesn't stand, and nothing where no two are that
+near; `finish` refuses one that reaches further
+(`fill_exclusion::reaching_fill`). Not one box over every member: one far from
+the others would stretch it over what stands between, another block's exclusion
+among it, which the box then stands too near (Sol's review of Commit 25a95b335:
+areas at 0 to 5, 10 to 15 and 75 to 80 um, another block's NDMY at 40 to 45 um 5
+um above them). `finish` refuses any statement whose drawn area (box or bridge)
+overlaps or touches an exclusion that another statement states — including the
+units' exclusions of a passive row that another statement names — or one that a
+placed block or flattened subcell states which the statement doesn't name,
+naming both and composing each shape's recorded `Shape.scope` with its placement
+path (`fill_exclusion::overlapping`); it reads the areas as drawn, so it holds
+regardless of row order, a row of placed blocks between two passive rows, or
+frames side by side. Where another statement's passive row stands between a
+statement's first and last named passive rows in one frame's stack, the host
+(and Stick's front end) refuses it early at the statement before drawing; mixed
+placed-block and passive spans (whose box may clear an intervening row
+horizontally) and statements of placed blocks alone (which draw bridges that may
+leave an intervening row untouched) are left to `finish` to judge from the drawn
+areas. `finish` also checks the exclusion's space on every shape of it that the
+cell and the blocks that it places draw, its placed blocks', the statements'
+boxes and its own devices', so that no break of DE.4 among them is drawn without
+a refusal, before the block's DRC, its backstop, would find it: merged and
+netless as the decks read the layer, they keep the space, measured as the deck
+measures it, Euclidean, notches within one piece included: two shapes facing
+across a gap under the space that the layer doesn't cover (`Rect::facing_gap`)
+and corners under it (the crate `cornered`), `finish`'s own notch checks of a
+net, read on the layer (`fill_exclusion::crowded`), naming the statement whose
+box is one of the two or the instance whose marker it is. It doesn't read a
+block drawn elsewhere, an external GDS, whose shapes `Cell.flat` doesn't give:
+its markers are left to the block's DRC at sign-off, which runs DE.4 on the
+written GDS, the external cell's geometry in it. Such a block states no area, so
+no statement draws a box over it, and the rows' placement refuses one, so it
+waives no space beside it. The placement waives the space only where it shows
+that the layer keeps it, else keeping the whole space (routing.md, "At a seam
+between two cells, ..."). A statement whose box would stand near an unstated MIM
+capacitor's exclusion names that row too, as layout/fill's fixture of a MIM
+capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb; stated in
+fill_exclusion_test.py's `test_passive_rows`) states both rows. The descriptor
+names the layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
 `stated_fill_exclusions`, the others that cover the stated areas alone: on
 GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
 (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for dummy poly2 and
@@ -2129,15 +2151,19 @@ blocks' whole boxes, as the DAC comparator stated before its blocks carried fill
 (its fill style's own blocks, datatype 98, are a tool's convention, which the
 PDK's KLayout density deck counts as metal); a check action with a sign-off line
 (the check reads nothing but the cell and its statements, and fails as the rows'
-techniques do); the space between the pieces that don't merge alone, of the
-placed blocks' markers and the boxes (it missed a notch within one piece, as the
-deck fixture's U whose mouth is 19.995 um, and a box near the cell's own MIM's
-NDMY, Sol's re-check of commit 25a95b335); the deck's own DE.4, run on the drawn
-layer (a KLayout run in every `finish`, where `finish`'s notch checks measure as
-it does); an external block's NDMY read from its GDS in `finish` (gdstk reads a
-file, so a temporary one in every generator's `finish`, and its polygons need
-cutting into rectangles, for blocks that none of today's places; DRC at sign-off
-reads it already).
+techniques do); holding fill statements apart by their rows' order alone (a row
+of cells between two passive rows, and frames side by side, have areas that the
+order doesn't show, and blocks' bridges may leave a row between them untouched);
+splitting a capacitor's exclusion inside `finish` (the 20 µm between pieces
+changes placement and routing, which are already done by then); the space
+between the pieces that don't merge alone, of the placed blocks' markers and the
+boxes (it missed a notch within one piece, as the deck fixture's U whose mouth
+is 19.995 um, and a box near the cell's own MIM's NDMY, Sol's re-check of commit
+25a95b335); the deck's own DE.4, run on the drawn layer (a KLayout run in every
+`finish`, where `finish`'s notch checks measure as it does); an external block's
+NDMY read from its GDS in `finish` (gdstk reads a file, so a temporary one in
+every generator's `finish`, and its polygons need cutting into rectangles, for
+blocks that none of today's places; DRC at sign-off reads it already).
 
 **A diode is drawn as the PDK's own generators draw it, with what each LVS takes
 it by: its diffusion under the class's marker, and a tap of the other implant

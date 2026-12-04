@@ -17,17 +17,24 @@ use crate::cells::{self, Flat, Unwalked};
 use crate::{Finishing, Stop, overflow_in};
 
 /// An area that the block states fill-sensitive (`FillExclusion`): its
-/// members and its reason.
+/// block (or legacy passive device) members, its passive rows by name, and
+/// its reason.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exclusion {
     pub members: Vec<String>,
+    pub rows: Vec<String>,
     pub why: String,
 }
 
 impl std::fmt::Display for Exclusion {
     /// As fill_exclusion.py's `FillExclusion.__str__` wrote it.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let names: Vec<String> = self.members.iter().map(|m| format!("\"{m}\"")).collect();
+        let names: Vec<String> = self
+            .members
+            .iter()
+            .chain(&self.rows)
+            .map(|m| format!("\"{m}\""))
+            .collect();
         write!(
             f,
             "exclude_fill({}, why={})",
@@ -476,11 +483,12 @@ impl Finishing<'_, '_> {
     }
 
     /// The fill exclusions over the stated areas (`_excluded_areas`), drawn
-    /// in the cell, and what is wrong with a statement whose members aren't
-    /// drawn so.
+    /// in the cell, and what is wrong with a statement whose members or rows
+    /// aren't drawn so or whose area overlaps or touches another statement's
+    /// or an unnamed placed block's exclusion.
     fn excluded_areas(&mut self) -> Result<Vec<String>, Stop> {
         let rules = self.rules().clone();
-        let mut drawn: Vec<(Vec<String>, Rect)> = Vec::new();
+        let mut drawn: Vec<(String, Vec<String>, Rect)> = Vec::new();
         if let Some(view) = RowsView::of(self)? {
             for r in &view.rows {
                 let Some(names) = r.declaration.as_ref().and_then(passive_names) else {
@@ -495,7 +503,7 @@ impl Finishing<'_, '_> {
                 let bound = Rect::bounding(owned).ok_or_else(|| {
                     Stop::RaisedAs("ValueError", "no rectangles to bound".to_string())
                 })?;
-                drawn.push((names, bound));
+                drawn.push((r.name.clone(), names, bound));
             }
         }
         let mut blocks: HashMap<String, Vec<Rect>> = HashMap::new();
@@ -513,22 +521,25 @@ impl Finishing<'_, '_> {
                 .map_err(|e| self.rules_failed(e))?
                 .min_space_nm
         };
-        let mut areas: Vec<(Exclusion, Rect)> = Vec::new();
+        let mut indexed_areas: Vec<(usize, Exclusion, Rect)> = Vec::new();
         let mut problems = Vec::new();
         let statements: Vec<Exclusion> = self
             .drawing
             .fill_exclusions
             .iter()
-            .map(|(members, why)| Exclusion {
-                members: members.clone(),
-                why: why.clone(),
+            .map(|f| Exclusion {
+                members: f.members.clone(),
+                rows: f.rows.clone(),
+                why: f.why.clone(),
             })
             .collect();
-        for statement in statements {
-            if statement
-                .members
-                .iter()
-                .all(|m| blocks.get(m).is_some_and(|a| !a.is_empty()))
+        for (index, statement) in statements.into_iter().enumerate() {
+            if statement.rows.is_empty()
+                && !statement.members.is_empty()
+                && statement
+                    .members
+                    .iter()
+                    .all(|m| blocks.get(m).is_some_and(|a| !a.is_empty()))
             {
                 let stated: Vec<Rect> = statement
                     .members
@@ -538,7 +549,7 @@ impl Finishing<'_, '_> {
                 let bridged = fill_exclusion::bridges(&stated, space)
                     .map_err(|words| Stop::RaisedAs("ValueError", words))?;
                 for bridge in bridged {
-                    areas.push((statement.clone(), bridge));
+                    indexed_areas.push((index, statement.clone(), bridge));
                 }
                 continue;
             }
@@ -554,16 +565,16 @@ impl Finishing<'_, '_> {
                     rects.extend(stated.iter().copied());
                     continue;
                 }
-                let parts: Vec<&(Vec<String>, Rect)> = drawn
+                let parts: Vec<&(String, Vec<String>, Rect)> = drawn
                     .iter()
-                    .filter(|(names, _)| names.contains(member))
+                    .filter(|(_, names, _)| names.contains(member))
                     .collect();
                 if parts.is_empty() {
                     problems.push(format!(
                         "{statement}: {member} isn't drawn by a passive row"
                     ));
                 }
-                for (names, rect) in parts {
+                for (_, names, rect) in parts {
                     let mut others: Vec<&String> = names
                         .iter()
                         .filter(|n| !statement.members.contains(n))
@@ -581,10 +592,64 @@ impl Finishing<'_, '_> {
                     rects.push(*rect);
                 }
             }
+            for row in &statement.rows {
+                match drawn.iter().find(|(name, _, _)| name == row) {
+                    Some((_, _, rect)) => rects.push(*rect),
+                    None => {
+                        problems.push(format!("{statement}: {row} isn't drawn by a passive row"))
+                    }
+                }
+            }
             if let Some(area) = Rect::bounding(rects) {
-                areas.push((statement, area));
+                indexed_areas.push((index, statement, area));
             }
         }
+        let words: Vec<String> = indexed_areas
+            .iter()
+            .map(|(_, s, _)| s.to_string())
+            .collect();
+        let drawn_areas: Vec<fill_exclusion::DrawnArea<'_>> = indexed_areas
+            .iter()
+            .zip(&words)
+            .map(
+                |((index, statement, rect), words)| fill_exclusion::DrawnArea {
+                    statement: *index,
+                    words,
+                    members: &statement.members,
+                    rect: *rect,
+                },
+            )
+            .collect();
+        let stated_found = if drawn_areas.is_empty() {
+            Vec::new()
+        } else {
+            match rules.stated_fill_exclusions.first() {
+                Some(layer) if !layer.is_empty() && self.draws(layer) => {
+                    self.scoped_layer_shapes(layer)?
+                }
+                _ => Vec::new(),
+            }
+        };
+        let stated_exclusions: Vec<fill_exclusion::StatedExclusion<'_>> = stated_found
+            .iter()
+            .filter(|(_, _, path, _)| !path.is_empty())
+            .map(
+                |(owner, cell, path, rect)| fill_exclusion::StatedExclusion {
+                    owner,
+                    path,
+                    cell,
+                    rect: *rect,
+                },
+            )
+            .collect();
+        problems.extend(fill_exclusion::overlapping(
+            &drawn_areas,
+            &stated_exclusions,
+        ));
+        let areas: Vec<(Exclusion, Rect)> = indexed_areas
+            .into_iter()
+            .map(|(_, statement, area)| (statement, area))
+            .collect();
         for (_, area) in &areas {
             let layers =
                 std::iter::once(&rules.fill_exclusion).chain(&rules.stated_fill_exclusions);
@@ -715,6 +780,52 @@ impl Finishing<'_, '_> {
         ))
     }
 
+    /// Every shape of `layer` in `self.drawing.cell` and `self.placed` at any
+    /// depth, where it stands, composing each shape's recorded `Shape.scope`
+    /// with its placement path so flattened subcells keep their path. Each
+    /// entry is `(owner, cell, path, rect)`, where `owner` is the top-level
+    /// placement's name (`""` for the cell's own shapes) and `cell` is the
+    /// placed block's cell name (`""` for the cell's own shapes and placed
+    /// subcells).
+    fn scoped_layer_shapes(
+        &self,
+        layer: &str,
+    ) -> Result<Vec<(String, String, String, Rect)>, Stop> {
+        let mut found: Vec<(String, String, String, Rect)> = Vec::new();
+        for s in &self.drawing.cell.shapes {
+            if s.layer == layer {
+                found.push((
+                    String::new(),
+                    String::new(),
+                    s.scope.clone(),
+                    cell_tree::rect(s.rect.as_option()),
+                ));
+            }
+        }
+        for p in &self.placed {
+            let cell = if p.part.is_some() { "" } else { p.tree.name(0) };
+            for item in p.tree.flat(0) {
+                let item = item.map_err(|_| self.overflow())?;
+                let message = item.message(p.tree);
+                if message.layer != layer {
+                    continue;
+                }
+                let rect = p
+                    .transform
+                    .checked_rect(&item.rect)
+                    .ok_or_else(|| self.overflow())?;
+                let placement = cells::within(&p.name, &item.path);
+                let path = if placement.is_empty() {
+                    message.scope.clone()
+                } else {
+                    cells::within(&placement, &message.scope)
+                };
+                found.push((p.name.clone(), cell.to_string(), path, rect));
+            }
+        }
+        Ok(found)
+    }
+
     /// What passes the PDK's area limit on one merged piece of its fill
     /// exclusion layer (`LayoutRules.fill_exclusion_limit`,
     /// `fill_exclusion::oversized`), on the cell's own shapes (the units'
@@ -733,32 +844,7 @@ impl Finishing<'_, '_> {
         if layer.is_empty() || !self.draws(&layer) {
             return Ok(Vec::new());
         }
-        let mut found: Vec<(String, Rect)> = Vec::new();
-        for s in &self.drawing.cell.shapes {
-            if s.layer == layer {
-                found.push((s.scope.clone(), cell_tree::rect(s.rect.as_option())));
-            }
-        }
-        for p in &self.placed {
-            for item in p.tree.flat(0) {
-                let item = item.map_err(|_| self.overflow())?;
-                let message = item.message(p.tree);
-                if message.layer != layer {
-                    continue;
-                }
-                let rect = p
-                    .transform
-                    .checked_rect(&item.rect)
-                    .ok_or_else(|| self.overflow())?;
-                let placement = cells::within(&p.name, &item.path);
-                let path = if placement.is_empty() {
-                    message.scope.clone()
-                } else {
-                    cells::within(&placement, &message.scope)
-                };
-                found.push((path, rect));
-            }
-        }
+        let found = self.scoped_layer_shapes(&layer)?;
         let areas = self.area_words();
         let areas: Vec<fill_exclusion::Area<'_>> = areas
             .iter()
@@ -769,7 +855,7 @@ impl Finishing<'_, '_> {
             .collect();
         let shapes: Vec<fill_exclusion::Flat<'_>> = found
             .iter()
-            .map(|(path, rect)| fill_exclusion::Flat {
+            .map(|(_, _, path, rect)| fill_exclusion::Flat {
                 path,
                 layer: &layer,
                 rect: *rect,

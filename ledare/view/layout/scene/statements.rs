@@ -443,7 +443,17 @@ pub(super) fn build(
             .iter()
             .filter_map(|m| device_index.get(m).copied())
             .collect();
-        let overlays: Vec<OverlayKind> = dev_ids
+        let ent_ids: Vec<usize> = fe
+            .rows
+            .iter()
+            .filter_map(|r| {
+                entity_by_name
+                    .get(&format!("row.{r}"))
+                    .or_else(|| entity_by_name.get(r))
+                    .copied()
+            })
+            .collect();
+        let mut overlays: Vec<OverlayKind> = dev_ids
             .iter()
             .map(|&di| OverlayKind::Band {
                 l: devices[di].l_box,
@@ -452,20 +462,36 @@ pub(super) fn build(
                 tone: "warn".to_owned(),
             })
             .collect();
+        overlays.extend(ent_ids.iter().map(|&ei| OverlayKind::Band {
+            l: entities[ei].l_box,
+            p: entities[ei].p_box,
+            label: "exclude_fill".to_owned(),
+            tone: "warn".to_owned(),
+        }));
+        let names: Vec<&str> = fe
+            .members
+            .iter()
+            .chain(&fe.rows)
+            .map(String::as_str)
+            .collect();
+        let joined = names.join(", ");
+        let si = statements.len();
+        for &ei in &ent_ids {
+            entities[ei].statements.push(si);
+        }
         statements.push(StatementItem {
             id: format!("fill-excl-{idx}"),
             kind: "exclude_fill".to_owned(),
             badge: "FILL".to_owned(),
-            title: format!("exclude_fill({})", fe.members.join(", ")),
+            title: format!("exclude_fill({joined})"),
             source: String::new(),
             why: fe.why.trim().to_owned(),
             detail: format!(
-                "Keeps foundry dummy fill off {} and merges their exclusions across gaps.",
-                fe.members.join(", ")
+                "Keeps foundry dummy fill off {joined} and merges their exclusions across gaps."
             ),
             nets: Vec::new(),
             devices: dev_ids,
-            entities: Vec::new(),
+            entities: ent_ids,
             overlays,
         });
     }

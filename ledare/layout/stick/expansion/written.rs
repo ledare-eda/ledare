@@ -186,11 +186,13 @@ impl Expander<'_> {
                     });
                 }
                 StatementKind::ExcludeFill { rows } => {
-                    let members = crate::declarations::fill_members(variant, rows, |message| {
-                        self.fail(range, message);
-                    });
+                    let (members, passive_rows) =
+                        crate::declarations::fill_members(variant, rows, |message| {
+                            self.fail(range, message);
+                        });
                     found.fill_exclusions.push(FillExclusion {
                         members,
+                        rows: passive_rows,
                         why: written.why.clone().unwrap_or_default(),
                         ..Default::default()
                     });

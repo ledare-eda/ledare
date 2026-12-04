@@ -574,8 +574,8 @@ impl Expansion<'_> {
 
     /// Each `exclude_fill`, in the order written, as declarations.proto's
     /// `FillGroup` (`Declarations.fill_groups`): the instances of its rows
-    /// of cells and the devices of its passive rows, row by row, as the
-    /// drawing's `Expanded.fill_exclusions` names them (written.rs).
+    /// of cells in `instances`, and the names of its passive rows in `rows`,
+    /// as the drawing's `Expanded.fill_exclusions` names them (written.rs).
     fn fill_groups(&mut self) -> Vec<message::FillGroup> {
         let variant = self.variant;
         let mut groups = Vec::new();
@@ -583,11 +583,12 @@ impl Expansion<'_> {
             let StatementKind::ExcludeFill { rows } = &statement.kind else {
                 continue;
             };
-            let instances = fill_members(variant, rows, |message| {
+            let (instances, passive_rows) = fill_members(variant, rows, |message| {
                 self.fail(statement.range, message);
             });
             groups.push(message::FillGroup {
                 instances,
+                rows: passive_rows,
                 ..Default::default()
             });
         }
@@ -743,29 +744,36 @@ impl Expansion<'_> {
     }
 }
 
-/// The members of `rows`, an `exclude_fill` statement's rows, row by row, in
-/// their patterns' order, each once: a row of cells' instances, and a passive
-/// row's devices (a row of resistors' or of a capacitor's). A row of cells
-/// that places a subcell has an empty pattern and contributes nothing, keeping
-/// existing diagrams' behaviour unchanged. Calls `fail` if a row of a kind the
-/// statement does not take reaches the expansion.
+/// The block members and passive rows of `rows`, an `exclude_fill`
+/// statement's rows, in the order written, each once: a row of cells'
+/// instances in `members`, and a passive row's label (a row of resistors' or
+/// of a capacitor's) in `passive_rows`. A row of cells that places a subcell
+/// has an empty pattern and contributes nothing, keeping existing diagrams'
+/// behaviour unchanged. Calls `fail` if a row of a kind the statement does
+/// not take reaches the expansion.
 pub(crate) fn fill_members(
     variant: &Variant,
     rows: &[Id],
     mut fail: impl FnMut(String),
-) -> Vec<String> {
+) -> (Vec<String>, Vec<String>) {
     let mut members = Vec::new();
-    let mut push = |name: &String| {
-        if !members.contains(name) {
-            members.push(name.clone());
+    let mut passive_rows = Vec::new();
+    let push = |target: &mut Vec<String>, name: &String| {
+        if !target.contains(name) {
+            target.push(name.clone());
         }
     };
     for &row in rows {
         let thing = variant.thing(row);
         match &thing.def {
-            Def::Cells(cells) => cells.pattern.devices().for_each(&mut push),
-            Def::Resistors(resistors) => resistors.pattern.devices().for_each(&mut push),
-            Def::Capacitors(capacitors) => capacitors.pattern.devices().for_each(&mut push),
+            Def::Cells(cells) => cells
+                .pattern
+                .devices()
+                .for_each(|name| push(&mut members, name)),
+            Def::Resistors(_) | Def::Capacitors(_) => {
+                let label = thing.label.clone().unwrap_or_default();
+                push(&mut passive_rows, &label);
+            }
             Def::Frame(_)
             | Def::Column(_)
             | Def::Row(_)
@@ -781,7 +789,7 @@ pub(crate) fn fill_members(
             )),
         }
     }
-    members
+    (members, passive_rows)
 }
 
 /// The band that `id` stands for among `frames`' bands: a row of resistors

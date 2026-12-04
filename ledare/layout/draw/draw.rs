@@ -753,9 +753,10 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .collect::<Result<_, _>>()?,
         fill_exclusions: fill_exclusions
             .into_iter()
-            .map(|(members, why)| FillExclusion {
-                members,
-                why,
+            .map(|f| FillExclusion {
+                members: f.members,
+                rows: f.rows,
+                why: f.why,
                 ..Default::default()
             })
             .collect(),
