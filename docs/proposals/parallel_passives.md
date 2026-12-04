@@ -7,10 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-04, based on `main` at `4835ead63`. Revised after
 Sol xhigh's reviews of `28844bb77` (round 1), `40c490b19` (round 2), `9cd2547af`
-(round 3) and `933aba509` (round 4). Rounds 1 to 4 each found the sign-off
-checks' reading of passives in parallel harder than the last revision had it,
-and round 4's revision took that part out ([Left for later](#left-for-later));
-the steps were renumbered then. No production code has been changed.
+(round 3), `933aba509` (round 4) and `51fb95b65` (round 5). Rounds 1 to 4 each
+found the sign-off checks' reading of passives in parallel harder than the last
+revision had it, and round 4's revision took that part out
+([Left for later](#left-for-later)); the steps were renumbered then. No
+production code has been changed.
 [Where the code stands](#where-the-code-stands) is read from the code, in part
 by three read-only audits and the reviews, whose claims were checked against the
 source; nothing was built or run for it ([Risks](#risks), "What reading can't
@@ -170,15 +171,18 @@ from.
 
 `ledare/signoff/passive_units.rs` gives each strip and plate of a placed cell
 its device by the nets of its ends, in the cell's own module
-(`Devices::matched`), and refuses a unit with more than one candidate unless
-they are dummies, both ends on one net, which are told apart by size and pooled
-where of one size (`pools`). It runs in the matching test where any group is
+(`Devices::matched`): a capacitor's by its top and bottom plates' nets in order,
+a resistor's by its two ends' either way round. It refuses a unit with more than
+one candidate unless they are dummies, both ends on one net, which are told
+apart by size and pooled where of one size (`pools`). So it refuses two
+capacitors on the same plates' nets the same way round, whatever their sizes,
+and two resistors on the same two nets; two capacitors back to back are two
+devices to it, and recognised. It runs in the matching test where any group is
 checked and the circuit has passives (`ledare/signoff/matching/report.rs`), and
 in the routing over resistors' check where the PDK states its limits and the
 circuit has resistors of their classes (`ledare/signoff/cells/matched.rs`).
-Either fails whole on two passives in parallel in one module, in a group or not.
-Passives in parallel across placed cells, each in its own, are no two candidates
-to it.
+Either fails whole on what it refuses, in a group or not. Passives in parallel
+across placed cells, each in its own, are no two candidates to it.
 
 Pooling them there, so that such a block could finish, would rest on every other
 reader of a passive taking those in parallel right. They don't:
@@ -229,11 +233,15 @@ Some of these give wrong figures today, in a block with resistors in parallel
 whose recognition doesn't run: the strips' equal shares, the drops' sum, and the
 matched cuts' strips.
 
-The symmetry test names devices in parallel on the flat nets `A+B`, and reports
-one of the block's own groups with such a member as not compared, which the
-sign-off table rates Unsupported
+The symmetry test names devices in parallel on the flat nets `A+B`, either way
+round, and reports one of the block's own groups that asks for an electrical
+comparison and has such a member as not compared
+(`ledare/signoff/symmetry/groups.rs`). The sign-off table rates the check's line
+Unsupported where nothing that applies was compared
 ([signoff.md](../internal/decisions/signoff.md#the-sign-off-table), "A line of
-the sign-off table is rated ...").
+the sign-off table is rated ..."; `ledare/signoff/table/symmetry.rs`). Where
+another group or a mirrored pair is compared the line can be OK, and still lists
+the group that wasn't.
 
 ### A fill exclusion takes a capacitor whole
 
@@ -397,12 +405,14 @@ so there is one path.
   parameter's, or its fixed width where the class states none, and both are read
   as LVS reads them, in whole nm. A pool's cards must be as many as its
   multipliers' sum, one error for the pool otherwise, and they are dealt in the
-  netlist's order to its devices by name, each as many as its multiplier.
-  Refused, each a `PlacesError` that names the card: one without its class's
-  width or length, and one of no candidate's size, naming the sizes. A card with
-  an `m` is the extraction's to refuse, as today, and a card that
-  `names.matched` leaves out the names check's. The mapping runs for nominal
-  tests as today, so its refusals are theirs too.
+  netlist's order to its devices by name, each as many as its multiplier. The
+  pools are the schematic's, so one with no card at all is found too: the names
+  check, whose key has no size or order, doesn't miss it. Refused, each a
+  `PlacesError` that names the card: one without its class's width or length,
+  and one of no candidate's size, naming the sizes. A card with an `m` is the
+  extraction's to refuse, as today, and a card that `names.matched` leaves out
+  the names check's. The mapping runs for nominal tests as today, so its
+  refusals are theirs too.
 - **What dealing keeps.** Each schematic device's indices, 0 to its multiplier
   less one, are each dealt to exactly one card of its pool, so the pool's cards
   take the same set of draws as its devices had before layout. That is all the
@@ -446,6 +456,15 @@ so there is one path.
   statement names.
 - **The space between groups** is the exclusion's own, 20 µm on gf180mcuD, which
   the stacking keeps already between passive rows of two statements.
+- **A capacitor in several exclusions isn't compact.** The matching test's
+  compactness holds the widest gap between a group's rows of plates to 5 µm
+  (`ledare/signoff/matching/matching_measures.rs`, `GAP_NM`), and the space
+  between two exclusions is four times that. So an array past DE.3 falls short
+  of compactness at the precise level by the PDK's own rules, as the capacitor
+  array of this repository does already for its 8.98 µm channels, and its block
+  lists the shortfall in its exceptions file with that reason. The intent stays
+  precise and the report measures the whole group; nothing here loosens the
+  rule.
 - **The largest exclusion.** The descriptor states it,
   `LayoutRules.fill_exclusion_limit`, a rule's name and an area in nm² as
   `SharedPlateLimit` is (gf180mcuD: DE.3, 15000 µm²; sky130A none). `finish`
@@ -579,20 +598,23 @@ stay refused ([Left for later](#left-for-later)).
 
 ### The refusal says what to write (step 3a)
 
-The recognition's refusal of two capacitors in parallel in one module stays, and
-its words gain what the schematic's author can do, where one capacitor can stand
-for the two: they are of one size, on the same plates' nets the same way round.
+The recognition's refusal of two capacitors on the same plates' nets the same
+way round stays, and its words gain what the schematic's author can do where one
+capacitor can stand for the two: they are of one size. Two back to back are
+recognised as today, and two of two sizes are refused without the advice.
 
 ```text
 top plate at (-58, 254.86)-(-53, 259.86) um (from top to b6) is C6_1 or C6_10,
 which are on the same nets: the units of parallel capacitors can't be told
 apart; they are of one size, so write one capacitor with their multipliers'
-sum, which a layout may draw in several subcells and fill exclusions
+sum, which a layout may draw in several subcells and fill exclusions, unless
+an intent needs the two apart
 ```
 
-The docs say the same of a schematic: two passives in parallel in one module are
-one device with a multiplier, and an intent that named the two names the one, or
-goes.
+The docs say the same of a schematic: two capacitors of one size on the same
+plates' nets the same way round, or two resistors of one size and body net on
+the same two nets, are one device with a multiplier, where no intent needs the
+two apart; an intent that named both for no other reason names the one, or goes.
 
 ## Steps
 
@@ -604,9 +626,11 @@ keeps a path open for it meanwhile.
   and [procedural_layouts.md](../procedural_layouts.md#rows-of-capacitor-units)
   say that one `exclude_fill` draws one shape over its rows, at most DE.3's area
   on gf180mcuD; [layout_coverage.md](../layout_coverage.md) and
-  [intents.md](../intents.md) say that passives in parallel in one module fail
-  the matching test and, until step 1, post-layout simulation, and are written
-  as one device. Docs only; each later step rewrites its part.
+  [intents.md](../intents.md) say which passives in parallel in one module the
+  matching test refuses, two capacitors on the same plates' nets the same way
+  round and two resistors on the same two nets, that until step 1 post-layout
+  simulation refuses those and more, and that two alike are written as one
+  device. Docs only; each later step rewrites its part.
 
 - **Step 1: post-layout units.** `places.py`, its tests, the decision and
   [simulations.md](../simulations.md). Independent. Gate:
@@ -646,7 +670,9 @@ Step 1, in `ledare/layout/places_test.py` and beside
 - Two capacitors of multipliers 3 and 1 in one pool, their four cards in an
   order that interleaves them: each device's indices are each dealt to one card,
   and the deck names the same set of draws as before layout.
-- A pool with too few or too many cards is one error that names the pool.
+- A pool with too few or too many cards is one error that names the pool; so is
+  a pool with none where another on the same flat nets, of another size or the
+  other way round, has its cards.
 - A card without a size and one of no candidate's size, each refused by its
   name; a card that no device's key matches, left to the names check as today; a
   cell that doesn't vary, left out as today.
@@ -665,9 +691,12 @@ Step 2, on gf180mcuD:
   the pinned deck holds them, which a deck test states.
 - **Rows:** an array of one capacitor a bit, 8 bits of the smallest unit, in one
   layout with its rows in several statements, draws through DRC, DE.3 and DE.4
-  among it, and LVS; its matching test measures the group with each bit one
-  member. A capacitor in two statements keeps 20 µm between the two groups'
-  rows.
+  among it, and LVS. Its matching test measures the group at the precise level,
+  each bit one member over every statement's rows, and finds compactness short
+  by the 20 µm between the groups, which the fixture's exceptions file lists
+  with that reason, and any other rule that its pattern falls short of, so that
+  the test passes on what is listed and nothing else. A capacitor in two
+  statements keeps 20 µm between the two groups' rows.
 - **Refused, each naming both:** a statement over the first and third rows where
   another names the second, at the statement; a statement of passive rows above
   and below a row of placed blocks that state exclusions of their own, which it
@@ -682,7 +711,9 @@ Step 3, the same array drawn in tiles:
 
 - Through DRC, LVS, the matching test, the symmetry test, which compares the
   group, and the spec after layout with its Monte Carlo samples, each with one
-  capacitor a bit.
+  capacitor a bit. The matching test measures the whole group across the tiles,
+  and its exceptions file lists compactness for the 20 µm between the tiles'
+  exclusions, as in step 2.
 - **Nested counts:** a capacitor of four units, one drawn by the block's own
   layout, one by a subcell, one by that subcell's callee and one by a sibling,
   draws through LVS.
@@ -711,8 +742,9 @@ Step 3, the same array drawn in tiles:
   a free gap inside a tile, refused at the tile; a subcell that places two tiles
   that hold all of one member, with another member's tiles beside it, refused
   for its free gap; a group of a whole capacitor's row and tiles, counted.
-- **The recognition's refusal** of two capacitors of one size in parallel in one
-  module gives the advice; of two sizes, and of two back to back, it doesn't.
+- **The recognition's refusal** of two capacitors of one size on the same
+  plates' nets the same way round gives the advice; of two sizes it doesn't; two
+  back to back are recognised, as today.
 - **A waiver** of the group in a tile, refused; in a subcell that holds the
   whole group through its callees, refused; in the block's own layout, accepted,
   with a tile's conductors named as what no waiver covers.
@@ -766,6 +798,13 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   which rests on the extraction writing the schematic's size, as LVS's
   comparison of capacitors does today. A PDK whose extraction rounds would
   refuse, loudly.
+- **A large array isn't compact as the matching test measures it.** Each
+  exclusion is at most DE.3's area and 20 µm from the next, against
+  compactness's 5 µm, so every array past DE.3 lists that shortfall. Whether 20
+  µm between tiles costs matching that the array's spec then shows is the
+  block's to measure, after layout and with a gradient where its spec has one;
+  the proposal makes the layout drawable and says nothing of how well it
+  matches.
 - **Pinned gaps in tiles.** A tile whose routing needs more room than its pinned
   gaps give fails its lowering, where a free gap would widen. Rows of units in
   unequal shares meet that today.
