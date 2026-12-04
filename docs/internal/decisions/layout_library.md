@@ -1910,14 +1910,30 @@ covers the bottom plate with it, and `passives.capacitor_unit` a unit's (G16),
 so that the capacitor's surroundings are the same wherever it is placed, and
 `finish` checks that it does (see "A block states where the foundry's fill is
 kept out, ..."). NDMY shapes must be 20 µm apart or merged (DE.4), the layer's
-space, which a row of cells keeps between blocks; a shape must be at most 15000
-µm² (DE.3), about 120 × 120 µm, which DRC reports for a larger capacitor.
-*Rejected:* leaving out the deck's dummy rules, as the density rules are (a
-chip's fill would then put dummy diffusion under capacitors, depending on what
-is around them); NDMY only over capacitors large enough to fail alone (in a
-block, a smaller one can be part of an empty 20 µm square); splitting the NDMY
-of a capacitor larger than DE.3 allows (more code for capacitors of 30 pF and
-more, which no block has).
+space, which a row of cells keeps between blocks. Where the descriptor caps the
+area of one merged fill exclusion (`LayoutRules.fill_exclusion_limit`, the
+rule's name and its limit in nm², as `SharedPlateLimit` is: gf180mcuD's DE.3,
+15,000 µm²; SKY130 has none), `finish` takes every shape of `fill_exclusion` in
+the finished cell where it stands — the units' own, the statements' boxes, and
+placed blocks' and subcells' at any depth — merges them as `shared_plates`
+merges bottom plates (shapes that overlap, abut or meet at a corner alone,
+matching GF180MCU's pinned `dummy_exclude.rb` as held by
+`third_party/drc/gf180mcuD/deck_test.py::test_de3_corner_touching`), and refuses
+each piece whose union area (holes excluded) exceeds the limit
+(`layout/finish/fill_exclusion.rs`, `oversized`, step `fill_exclusion_limit`),
+skipping the hierarchy walk where nothing draws `fill_exclusion`. Each refusal
+names the piece's layer and box, its merged area against the limit and rule, the
+drawing's own statements whose boxes are in the piece (and the cell's own where
+unstated shapes of the cell's own reach beyond them), and each placed cell's
+shapes by its path; a cell drawn elsewhere has no shapes to read, so its
+exclusion is left to DRC at sign-off. *Rejected:* leaving out the deck's dummy
+rules, as the density rules are (a chip's fill would then put dummy diffusion
+under capacitors, depending on what is around them); NDMY only over capacitors
+large enough to fail alone (in a block, a smaller one can be part of an empty 20
+µm square); leaving DE.3 to DRC alone (too late once a layout or a parent's
+bridging statement has grown past 15,000 µm², and DRC reports no statement names
+or cell paths); stating the limit only on `Layer` without its rule name (loses
+the rule name in refusals and breaks symmetry with `SharedPlateLimit`).
 
 **A layout's merged bottom plates hold no more top plate than its PDK's rule
 allows, which `finish` measures as the PDK's deck does.** Where the descriptor

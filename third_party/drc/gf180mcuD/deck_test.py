@@ -938,6 +938,30 @@ class DeckTest(unittest.TestCase):
                     )
                     self.assertEqual(self.marked(gds), expected)
 
+    def test_de3_corner_touching(self) -> None:
+        """Two NDMY rectangles meeting at a corner alone merge for DE.3.
+
+        At 100 by 75 um each (15000 um2 combined), DE.3 passes; one 5 nm
+        step taller on the second (15000.5 um2), DE.3 reports; separated
+        by 5 nm at 15500 um2 combined, they stay two shapes and DE.3
+        passes. The corner pinch itself reports DE.2 and DE.4.
+        """
+        for label, height, gap, expected in (
+            ("exact", 75, 0, {"DE.2", "DE.4"}),
+            ("over", 75.005, 0, {"DE.2", "DE.3", "DE.4"}),
+            ("apart", 80, 0.005, {"DE.4"}),
+        ):
+            with self.subTest(case=label):
+                gds = self.directory / f"de3_corner_{label}.gds"
+                f.dummy_exclude(
+                    gds,
+                    "area_corner",
+                    False,
+                    area_height=height,
+                    corner_gap=gap,
+                )
+                self.assertEqual(self.marked(gds), expected)
+
     def test_de4(self) -> None:
         """Two 1 um NDMY squares straddle 20 um spacing by one step."""
         self.check_dummy_exclude("space", "DE.4")

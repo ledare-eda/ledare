@@ -976,3 +976,191 @@ fn two_blocks_each_with_its_fill_that_overlap_are_found() {
         ])
     );
 }
+
+#[test]
+fn oversized_passes_at_the_limit_and_refuses_one_square_nanometre_more() {
+    let flat = |path: &'static str, layer: &'static str, rect: Rect| Flat { path, layer, rect };
+    let limit = 100_000_000; // 100 um^2
+    // Exactly 100 um^2 passes; 1 nm^2 more fails; other layers and empty layer ignored.
+    let exact = [
+        flat("", "ndmy", r(0, 0, 10_000, 10_000)),
+        flat("", "pmndmy", r(0, 0, 50_000, 50_000)),
+    ];
+    assert_eq!(
+        oversized(&exact, &[], "ndmy", "DE.3", limit),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        oversized(&exact, &[], "", "DE.3", limit),
+        Vec::<String>::new()
+    );
+    let over = [
+        flat("", "ndmy", r(0, 0, 10_000, 10_000)),
+        flat("", "ndmy", r(10_000, 0, 10_001, 1)),
+    ];
+    assert_eq!(
+        oversized(&over, &[], "ndmy", "DE.3", limit),
+        vec![
+            "ndmy at (0, 0)-(10.001, 10) um, one merged fill exclusion, is 100.000001 um^2, \
+             past the 100 um^2 that DE.3 allows; holds shapes of the cell's own"
+                .to_string()
+        ]
+    );
+}
+
+#[test]
+fn oversized_merges_edge_overlap_and_corner_and_ignores_holes() {
+    let flat = |path: &'static str, rect: Rect| Flat {
+        path,
+        layer: "ndmy",
+        rect,
+    };
+    let limit = 100_000_000; // 100 um^2
+    // Edge-sharing: two 10 x 6 um rectangles = 120 um^2 > 100 um^2.
+    let edge = [
+        flat("X1", r(0, 0, 10_000, 6_000)),
+        flat("X2", r(0, 6_000, 10_000, 12_000)),
+    ];
+    assert_eq!(
+        oversized(&edge, &[], "ndmy", "DE.3", limit),
+        vec![
+            "ndmy at (0, 0)-(10, 12) um, one merged fill exclusion, is 120 um^2, past the \
+             100 um^2 that DE.3 allows; holds shapes of X1 and X2"
+                .to_string()
+        ]
+    );
+    // Overlapping: two 10 x 6 um rectangles overlapping by 2 um -> union 100 um^2 (passes).
+    let overlap_ok = [
+        flat("X1", r(0, 0, 10_000, 6_000)),
+        flat("X2", r(0, 4_000, 10_000, 10_000)),
+    ];
+    assert_eq!(
+        oversized(&overlap_ok, &[], "ndmy", "DE.3", limit),
+        Vec::<String>::new()
+    );
+    // Corner-touching: two 10 x 6 um rectangles meeting at (10, 6) -> one 120 um^2 piece
+    // (as GF180MCU's pinned DE.3 merges corner-touching NDMY polygons).
+    let corner = [
+        flat("X1", r(0, 0, 10_000, 6_000)),
+        flat("X2", r(10_000, 6_000, 20_000, 12_000)),
+    ];
+    assert_eq!(
+        oversized(&corner, &[], "ndmy", "DE.3", limit),
+        vec![
+            "ndmy at (0, 0)-(20, 12) um, one merged fill exclusion, is 120 um^2, past the \
+             100 um^2 that DE.3 allows; holds shapes of X1 and X2"
+                .to_string()
+        ]
+    );
+    // 1 nm apart at the corner: two 60 um^2 pieces, both within limit.
+    let corner_apart = [
+        flat("X1", r(0, 0, 10_000, 6_000)),
+        flat("X2", r(10_001, 6_000, 20_001, 12_000)),
+    ];
+    assert_eq!(
+        oversized(&corner_apart, &[], "ndmy", "DE.3", limit),
+        Vec::<String>::new()
+    );
+    // Piece with a hole: 11 x 11 um outer (121 um^2) minus 5 x 5 um hole (25 um^2) = 96 um^2.
+    let frame = [
+        flat("", r(0, 0, 11_000, 3_000)),
+        flat("", r(0, 8_000, 11_000, 11_000)),
+        flat("", r(0, 3_000, 3_000, 8_000)),
+        flat("", r(8_000, 3_000, 11_000, 8_000)),
+    ];
+    assert_eq!(
+        oversized(&frame, &[], "ndmy", "DE.3", limit),
+        Vec::<String>::new()
+    );
+    // Same hole with 95 um^2 limit: refused at 96 um^2 (not 121 um^2).
+    assert_eq!(
+        oversized(&frame, &[], "ndmy", "DE.3", 95_000_000),
+        vec![
+            "ndmy at (0, 0)-(11, 11) um, one merged fill exclusion, is 96 um^2, past the \
+             95 um^2 that DE.3 allows; holds shapes of the cell's own"
+                .to_string()
+        ]
+    );
+}
+
+#[test]
+fn oversized_names_statements_own_shapes_and_placed_paths() {
+    let flat = |path: &'static str, rect: Rect| Flat {
+        path,
+        layer: "ndmy",
+        rect,
+    };
+    let limit = 100_000_000; // 100 um^2
+    // Statement box covering a capacitor's own NDMY inside it: names only the statement.
+    let stmt_only_box = r(0, 0, 12_000, 10_000);
+    let stmt_only = [
+        flat("", r(1_000, 1_000, 5_000, 5_000)),
+        flat("", stmt_only_box),
+    ];
+    let area = Area {
+        statement: r#"exclude_fill("C1", why='matched')"#,
+        rect: stmt_only_box,
+    };
+    assert_eq!(
+        oversized(&stmt_only, &[area], "ndmy", "DE.3", limit),
+        vec![
+            r#"ndmy at (0, 0)-(12, 10) um, one merged fill exclusion, is 120 um^2, past the 100 um^2 that DE.3 allows; holds shapes of exclude_fill("C1", why='matched')"#
+                .to_string()
+        ]
+    );
+    // Unstated own NDMY extending beyond a statement's box: names both statement and the cell's own.
+    let extended = [
+        flat("", r(0, 0, 8_000, 10_000)),
+        flat("", r(8_000, 0, 12_000, 10_000)),
+    ];
+    let small_area = Area {
+        statement: r#"exclude_fill("R1", why='matched')"#,
+        rect: r(0, 0, 8_000, 10_000),
+    };
+    assert_eq!(
+        oversized(&extended, &[small_area], "ndmy", "DE.3", limit),
+        vec![
+            r#"ndmy at (0, 0)-(12, 10) um, one merged fill exclusion, is 120 um^2, past the 100 um^2 that DE.3 allows; holds shapes of exclude_fill("R1", why='matched') and the cell's own"#
+                .to_string()
+        ]
+    );
+    // A statement's bridge box joining two placed cells, one nested inside another,
+    // plus an unrelated small statement whose box is in another piece.
+    let bridge = r(0, 0, 15_000, 10_000);
+    let other_box = r(50_000, 0, 55_000, 5_000);
+    let bridged = [
+        flat("", bridge),
+        flat("", other_box),
+        flat("X1", r(0, 0, 6_000, 10_000)),
+        flat("X2/inner", r(9_000, 0, 15_000, 10_000)),
+        flat("X2/inner", r(10_000, 2_000, 14_000, 8_000)),
+    ];
+    let areas = [
+        Area {
+            statement: r#"exclude_fill("X1", "X2", why='merged')"#,
+            rect: bridge,
+        },
+        Area {
+            statement: r#"exclude_fill("R2", why='small')"#,
+            rect: other_box,
+        },
+    ];
+    assert_eq!(
+        oversized(&bridged, &areas, "ndmy", "DE.3", limit),
+        vec![
+            r#"ndmy at (0, 0)-(15, 10) um, one merged fill exclusion, is 150 um^2, past the 100 um^2 that DE.3 allows; holds shapes of exclude_fill("X1", "X2", why='merged'), X1 and X2/inner"#
+                .to_string()
+        ]
+    );
+    // An area past 128 bits passes any limit.
+    let huge = [flat("", r(i64::MIN, i64::MIN, i64::MAX, i64::MAX))];
+    assert_eq!(
+        oversized(&huge, &[], "ndmy", "DE.3", i64::MAX),
+        vec![format!(
+            "ndmy at {}, one merged fill exclusion, is an area past 128 bits of nm^2, past \
+             the {} that DE.3 allows; holds shapes of the cell's own",
+            huge[0].rect,
+            shared_plates::um2(Some(i128::from(i64::MAX)))
+        )]
+    );
+}

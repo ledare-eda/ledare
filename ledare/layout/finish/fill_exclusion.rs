@@ -17,10 +17,10 @@
 //! writes it, lengths in um as Python's `/` and its formats "g" and ".3f"
 //! write them (`python_format`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
-use geometry::{Rect, Transform};
+use geometry::{Rect, Transform, union_area};
 use python_format::{format_fixed, format_g, true_divide};
 
 /// An area that a block states fill-sensitive (`Layout.exclude_fill`): its
@@ -456,8 +456,93 @@ pub fn crowded(
             format_fixed(meeting.distance / 1000.0, 3)
         ));
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     problems.retain(|p| seen.insert(p.clone()));
+    problems
+}
+
+/// Each merged piece of the fill exclusion layer (`layer`) in a finished
+/// cell's `shapes`, as `Cell.flat` gives them (the cell's own units' and
+/// statements' boxes, and placed blocks' and subcells' at any depth), whose
+/// union area exceeds `area_nm2`: merged as `shared_plates::pieces` merges
+/// bottom plates (shapes that overlap, abut or meet at a corner alone,
+/// matching GF180MCU's pinned DE.3 check), counting overlapping shapes once
+/// and holes not at all, the limit itself allowed. Each refusal names the
+/// piece's layer and bounding box, its merged area, the limit and `rule`,
+/// the drawing's own statements (`areas`) whose boxes are in the piece, the
+/// cell's own where unstated shapes of the cell's own reach beyond those
+/// boxes, and each placed cell whose shapes are in the piece by its path.
+/// Nothing where `layer` is "" or has no shapes. An area past 128 bits
+/// passes any limit.
+pub fn oversized(
+    shapes: &[Flat<'_>],
+    areas: &[Area<'_>],
+    layer: &str,
+    rule: &str,
+    area_nm2: i64,
+) -> Vec<String> {
+    if layer.is_empty() {
+        return Vec::new();
+    }
+    let marked: Vec<(&str, Rect)> = shapes
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| (s.path, s.rect))
+        .collect();
+    if marked.is_empty() {
+        return Vec::new();
+    }
+    let rects: Vec<Rect> = marked.iter().map(|(_, r)| *r).collect();
+    let most = i128::from(area_nm2);
+    let limit = shared_plates::um2(Some(most));
+    let mut problems = Vec::new();
+    for group in shared_plates::pieces(&rects) {
+        let piece: Vec<Rect> = group.iter().map(|&i| rects[i]).collect();
+        let total = union_area(&piece);
+        if total.is_some_and(|a| a <= most) {
+            continue;
+        }
+        let own_rects: HashSet<Rect> = group
+            .iter()
+            .filter(|&&i| marked[i].0.is_empty())
+            .map(|&i| marked[i].1)
+            .collect();
+        let mut piece_boxes: Vec<Rect> = Vec::new();
+        let mut statements: Vec<&str> = Vec::new();
+        for area in areas {
+            if own_rects.contains(&area.rect) {
+                if !piece_boxes.contains(&area.rect) {
+                    piece_boxes.push(area.rect);
+                }
+                if !statements.contains(&area.statement) {
+                    statements.push(area.statement);
+                }
+            }
+        }
+        let uncovered_own = group
+            .iter()
+            .filter(|&&i| marked[i].0.is_empty())
+            .any(|&i| !covered_by(&marked[i].1, &piece_boxes));
+        let mut paths: Vec<&str> = Vec::new();
+        for &i in &group {
+            let path = marked[i].0;
+            if !path.is_empty() && !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+        let mut parts: Vec<String> = statements.into_iter().map(str::to_string).collect();
+        if uncovered_own {
+            parts.push("the cell's own".to_string());
+        }
+        parts.extend(paths.into_iter().map(str::to_string));
+        let bbox = Rect::bounding(piece).expect("a piece has a shape");
+        problems.push(format!(
+            "{layer} at {bbox}, one merged fill exclusion, is {total}, past the {limit} that \
+             {rule} allows; holds shapes of {parts}",
+            total = shared_plates::um2(total),
+            parts = shared_plates::joined(&parts),
+        ));
+    }
     problems
 }
 

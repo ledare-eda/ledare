@@ -523,6 +523,9 @@ impl Finish for Finishing<'_, '_> {
     fn holds(&mut self, fact: Fact) -> Result<bool, Stop> {
         let rules = self.rules();
         Ok(match fact {
+            Fact::FillExclusionLimit => {
+                !rules.fill_exclusion.is_empty() && rules.fill_exclusion_limit.is_set()
+            }
             Fact::ForwardBiased => !self.stated_junctions().is_empty(),
             Fact::LatchupMark => !rules.latchup_mark.is_empty(),
             Fact::SecondRing => rules.second_ring.is_set(),

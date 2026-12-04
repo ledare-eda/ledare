@@ -86,7 +86,7 @@ pub fn pieces(rects: &[Rect]) -> Vec<Vec<usize>> {
 /// An area in nm^2 in um^2, exactly: its whole um^2 and, where there are
 /// any, its decimals without the zeros that end them; one past 128 bits,
 /// None, in words.
-fn um2(nm2: Option<i128>) -> String {
+pub fn um2(nm2: Option<i128>) -> String {
     let Some(nm2) = nm2 else {
         return "an area past 128 bits of nm^2".to_string();
     };
@@ -226,7 +226,7 @@ pub fn overloaded(shapes: &[Flat<'_>], limits: &[Limit<'_>]) -> Vec<String> {
 }
 
 /// `items` joined as a list in words: "a", "a and b", "a, b and c".
-fn joined(items: &[String]) -> String {
+pub fn joined(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),

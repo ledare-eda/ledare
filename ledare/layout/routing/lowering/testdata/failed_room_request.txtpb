@@ -1133,6 +1133,7 @@ request {
         rules: "LRES.3"
       }
       latchup_mark_source: "GF180MCU\'s 14.3"
+      fill_exclusion_limit { rule: "DE.3" area_nm2: 15000000000 }
     }
     signoff {
       tap_distance {
