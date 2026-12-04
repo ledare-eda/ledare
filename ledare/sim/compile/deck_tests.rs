@@ -22,8 +22,8 @@ use quantity_rust_proto::ledare::Quantity;
 use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 
 use crate::adapt::{
-    Analysis, Condition, Drive, ExtractedFixture, IntegrationMethod, Simulation, SimulatorConfig,
-    TYPICAL_PASSIVE_CORNER, extract_fixture,
+    Analysis, Condition, Drive, ExtractedFixture, IntegrationMethod, MatrixSolver, Simulation,
+    SimulatorConfig, TYPICAL_PASSIVE_CORNER, extract_fixture,
 };
 use crate::deck::{
     MODELS_PLACEHOLDER, OPTRAN_OFF, OUTPUT_PLACEHOLDER, SAVE_ARGUMENTS, SAVED_LONGEST,
@@ -288,6 +288,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         max_step_s: None,
         read_from_s: None,
         method: IntegrationMethod::Trapezoidal,
+        solver: MatrixSolver::Klu,
     };
     assert_eq!(
         tran_trap.command(),
@@ -301,6 +302,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         max_step_s: Some(0.2),
         read_from_s: None,
         method: IntegrationMethod::Gear,
+        solver: MatrixSolver::Klu,
     };
     assert_eq!(
         tran_gear.command(),
@@ -317,6 +319,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         max_step_s,
         read_from_s,
         method: IntegrationMethod::Trapezoidal,
+        solver: MatrixSolver::Klu,
     };
     let tran = "option reltol=1e-3\noption method=trap\ntran 0.01 1.0";
     assert_eq!(
@@ -347,6 +350,32 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         format!("{tran} 0.73 0.01")
     );
 
+    // A transient that names SPARSE selects it after its other options and
+    // restores KLU after itself, whatever it stores; one that names none
+    // solves on the deck's solver, its lines as they were.
+    let on_sparse = |max_step_s, read_from_s| Analysis::Tran {
+        step_s: 0.01,
+        stop_s: 1.0,
+        max_step_s,
+        read_from_s,
+        method: IntegrationMethod::Gear,
+        solver: MatrixSolver::Sparse,
+    };
+    assert_eq!(
+        on_sparse(Some(0.125), Some(0.75)).command(),
+        "option reltol=1e-3\noption method=gear\noption sparse\n\
+         tran 0.01 1.0 0.5 0.125\noption klu"
+    );
+    assert_eq!(
+        on_sparse(None, None).command(),
+        "option reltol=1e-3\noption method=gear\noption sparse\ntran 0.01 1.0\noption klu"
+    );
+    assert_eq!(on_sparse(None, None).solver(), MatrixSolver::Sparse);
+    assert_eq!(on_sparse(None, None).plot_prefix(), "transient analysis");
+    for on_klu in [&Analysis::Op, &dc, &ac, &tran_trap, &tran_gear] {
+        assert_eq!(on_klu.solver(), MatrixSolver::Klu, "{on_klu:?}");
+    }
+
     let noise = Analysis::Noise {
         output: "out".to_string(),
         source: "VIN".to_string(),
@@ -360,6 +389,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
          noise v(out) VVIN dec 10 1.0 1000000.0 1\noption klu\nsetplot previous"
     );
     assert_eq!(noise.plot_prefix(), "noise spectral density curves");
+    assert_eq!(noise.solver(), MatrixSolver::Sparse);
 
     assert_eq!(
         converged(&Analysis::Op.command()).unwrap(),
@@ -645,6 +675,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         max_step_s: None,
         read_from_s: Some(5e-7),
         method: IntegrationMethod::Trapezoidal,
+        solver: MatrixSolver::Klu,
     }];
     let deck_of = |pdk: &Pdk, cache: &mut SpiceCache| {
         lowered(
@@ -854,6 +885,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
                 max_step_s: None,
                 read_from_s: None,
                 method: IntegrationMethod::Trapezoidal,
+                solver: MatrixSolver::Klu,
             },
         ],
         vec![Analysis::Dc {
@@ -896,6 +928,107 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         );
         assert!(!low.request.deck.contains("alter Vdrive dc = 1.25"));
     }
+}
+
+/// A transient that names SPARSE (`Tran.solver`) solves on it and restores
+/// KLU before its plot is written, and the operating point kept after it,
+/// where it is the request's last analysis, solves on SPARSE too and
+/// restores KLU, as after a `Noise`; an analysis after the transient, and
+/// the operating point kept after that one, solve on the deck's solver; and
+/// a transient that names none has no line of either.
+#[test]
+fn a_transient_on_sparse_and_the_point_kept_after_it_restore_klu() {
+    let mut cache = SpiceCache::new();
+    let transient = |solver| Analysis::Tran {
+        step_s: 1e-9,
+        stop_s: 2e-9,
+        max_step_s: None,
+        read_from_s: None,
+        method: IntegrationMethod::Trapezoidal,
+        solver,
+    };
+    // The lines of the control section that solve, write or select a solver.
+    let solving = |analyses: &[Analysis], cache: &mut SpiceCache| -> Vec<String> {
+        let mut stressed = Vec::new();
+        let emitted = emit_deck(
+            &rc_fixture(),
+            &default_sim(),
+            analyses,
+            &[],
+            false,
+            "/out",
+            ".",
+            None,
+            None,
+            None,
+            &mut stressed,
+            cache,
+        )
+        .unwrap();
+        assert_eq!(emitted.text.lines().nth(1), Some(".options klu"));
+        emitted
+            .text
+            .split_once(".control\n")
+            .unwrap()
+            .1
+            .lines()
+            .filter(|line| {
+                ["option sparse", "option klu", "op"].contains(line)
+                    || ["tran ", "op >& ", "write "]
+                        .iter()
+                        .any(|prefix| line.starts_with(prefix))
+            })
+            .map(str::to_string)
+            .collect()
+    };
+    let kept = [
+        "write $ledare_point all",
+        "write $ledare_point no_operating_point",
+    ];
+    assert_eq!(
+        solving(&[transient(MatrixSolver::Sparse)], &mut cache),
+        [
+            &[
+                "option sparse",
+                "tran 1e-09 2e-09",
+                "option klu",
+                "write /out/0_0.raw all",
+                "option sparse",
+                "op >& ledare_capture.log",
+                "option klu",
+            ][..],
+            &kept[..],
+        ]
+        .concat()
+    );
+    assert_eq!(
+        solving(&[transient(MatrixSolver::Sparse), Analysis::Op], &mut cache),
+        [
+            &[
+                "option sparse",
+                "tran 1e-09 2e-09",
+                "option klu",
+                "write /out/0_0.raw all",
+                "op",
+                "write /out/0_1.raw all",
+                "op >& ledare_capture.log",
+            ][..],
+            &kept[..],
+        ]
+        .concat()
+    );
+    assert_eq!(
+        solving(&[transient(MatrixSolver::Klu)], &mut cache),
+        [
+            &[
+                "tran 1e-09 2e-09",
+                "write /out/0_0.raw all",
+                "op >& ledare_capture.log",
+            ][..],
+            &kept[..],
+        ]
+        .concat()
+    );
 }
 
 #[test]
@@ -1676,6 +1809,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
                 max_step_s: None,
                 read_from_s: None,
                 method: IntegrationMethod::Trapezoidal,
+                solver: MatrixSolver::Klu,
             },
         ],
         &[],
@@ -2108,6 +2242,7 @@ fn device_currents_save_the_option_before_the_control_section_and_share_no_sessi
         max_step_s: None,
         read_from_s: None,
         method: IntegrationMethod::Trapezoidal,
+        solver: MatrixSolver::Klu,
     }];
     let plain = lowered(
         &rc_fixture(),
@@ -2207,6 +2342,7 @@ fn a_conditions_own_session_seeds_are_the_decks() {
         max_step_s: None,
         read_from_s: None,
         method: IntegrationMethod::Trapezoidal,
+        solver: MatrixSolver::Klu,
     }];
     let mut cache = SpiceCache::new();
     let mut seeds_of = |condition: &Condition| -> (Vec<String>, Vec<String>) {
@@ -2291,6 +2427,7 @@ fn every_compiled_deck_disables_optran_before_first_analysis() {
                 max_step_s: None,
                 read_from_s: None,
                 method: IntegrationMethod::Trapezoidal,
+                solver: MatrixSolver::Klu,
             }],
         ),
         (

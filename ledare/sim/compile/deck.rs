@@ -24,8 +24,8 @@ use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 use sha2::{Digest as _, Sha256};
 
 use crate::adapt::{
-    Analysis, Condition, ExtractedFixture, Simulation, SimulatorConfig, TYPICAL_PASSIVE_CORNER,
-    device_kind_label, driven,
+    Analysis, Condition, ExtractedFixture, MatrixSolver, Simulation, SimulatorConfig,
+    TYPICAL_PASSIVE_CORNER, device_kind_label, driven,
 };
 use crate::gradient::Place;
 use crate::mismatch::{Dealer, SIGN};
@@ -76,6 +76,15 @@ pub const NOISE_TOTALS: &str = "integrated noise";
 
 /// Terminal lines of every deck.
 pub const DECK_END: &str = ".endc\n.end\n";
+
+/// The option that selects SPARSE, before an analysis that doesn't solve on
+/// the deck's solver, KLU: a `Noise` analysis, a transient that names SPARSE
+/// (`Tran.solver`) and the operating point kept after either.
+pub const SPARSE_OPTION: &str = "option sparse";
+
+/// The option that restores the deck's solver, KLU, after such an analysis,
+/// as ngspice keeps its solver across analyses and a session's requests.
+pub const KLU_OPTION: &str = "option klu";
 
 /// The option by which a deck saves every BSIM4 device's currents, the
 /// line before its control section where a simulation asks for them
@@ -163,6 +172,7 @@ impl Analysis {
                 max_step_s,
                 read_from_s,
                 method,
+                solver,
             } => {
                 let mut cmd = format!(
                     "tran {} {}",
@@ -179,10 +189,16 @@ impl Analysis {
                         .map_or_else(|| "0".to_string(), ledare_literals::float);
                     let _ = write!(&mut cmd, " {from} {}", ledare_literals::float(max_step));
                 }
-                format!(
-                    "{DEFAULT_RELTOL_OPTION}\noption method={}\n{cmd}",
+                let options = format!(
+                    "{DEFAULT_RELTOL_OPTION}\noption method={}",
                     method.ngspice_option(),
-                )
+                );
+                match solver {
+                    MatrixSolver::Klu => format!("{options}\n{cmd}"),
+                    MatrixSolver::Sparse => {
+                        format!("{options}\n{SPARSE_OPTION}\n{cmd}\n{KLU_OPTION}")
+                    }
+                }
             }
             Self::Noise {
                 output,
@@ -191,12 +207,24 @@ impl Analysis {
                 stop_hz,
                 points_per_decade,
             } => format!(
-                "{DEFAULT_RELTOL_OPTION}\nunset sqrnoise\noption sparse\n\
+                "{DEFAULT_RELTOL_OPTION}\nunset sqrnoise\n{SPARSE_OPTION}\n\
                  noise v({output}) V{source} dec {points_per_decade} {} {} 1\n\
-                 option klu\nsetplot previous",
+                 {KLU_OPTION}\nsetplot previous",
                 ledare_literals::float(*start_hz),
                 ledare_literals::float(*stop_hz),
             ),
+        }
+    }
+
+    /// The matrix solver that this analysis solves on, which the operating
+    /// point kept after a request's last analysis solves on too
+    /// (`captured`): the deck's, KLU, but of a `Noise` analysis, which
+    /// ngspice 47 refuses on KLU, and of a transient that names SPARSE.
+    pub fn solver(&self) -> MatrixSolver {
+        match self {
+            Self::Noise { .. } => MatrixSolver::Sparse,
+            Self::Tran { solver, .. } => *solver,
+            Self::Op | Self::Dc { .. } | Self::Ac { .. } => MatrixSolver::Klu,
         }
     }
 
@@ -874,9 +902,9 @@ pub fn captured(
             (vec![DEFAULT_RELTOL_OPTION], Vec::new())
         }
     };
-    if matches!(last, Analysis::Noise { .. }) {
-        options.insert(0, "option sparse");
-        restore.push("option klu");
+    if last.solver() == MatrixSolver::Sparse {
+        options.insert(0, SPARSE_OPTION);
+        restore.push(KLU_OPTION);
     }
     let mut lines = Vec::new();
     lines.push("destroy all".to_string());

@@ -6,9 +6,10 @@
 //! pool's answers: the pool's entries, the conditions that it plans at, its
 //! first stage's plan and requests, a DC state's stages after it, its
 //! catalog of the stages', its state's bytes, which are the Python's, and
-//! each refusal by its words. One case simulates, `physics_`: an
-//! activity's metered transient of a nested block, by the solver's kernel
-//! (layout_pools_physics_test).
+//! each refusal by its words. The cases named `physics_` simulate, by the
+//! solver's kernel (layout_pools_physics_test): an activity's metered
+//! transient of a nested block, a stored transient against the whole one,
+//! and the balance of a shift register's currents at each net inside it.
 
 use std::collections::BTreeMap;
 
@@ -45,7 +46,70 @@ use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{
     Fixed, Scratch, gf180, given, operating_point, runfile, runfile_path, write_result,
 };
-use crate::testing::{analysis, fed, mirror, nested, pulsed};
+use crate::testing::{analysis, clocked, fed, mirror, nested, pulsed, register};
+
+/// The solver that the one analysis of `simulation`, a transient, names.
+fn solver_of(simulation: &Simulation) -> compile::tran::Solver {
+    let [analysis] = &simulation.plan.analyses[..] else {
+        panic!("one analysis")
+    };
+    let Some(compile::analysis::Kind::Tran(tran)) = &analysis.kind else {
+        panic!("a transient")
+    };
+    match tran.solver {
+        EnumValue::Known(solver) => solver,
+        EnumValue::Unknown(value) => panic!("a solver that the proto has none of: {value}"),
+    }
+}
+
+/// An activity's metered transient names SPARSE whatever its period's
+/// transient names: the one that the planner plans (`transient`), which
+/// names no solver, as a bench's own transient names none, and one that
+/// names SPARSE already; but for its solver it is the period's transient,
+/// which is as it was.
+#[test]
+fn a_metered_transient_solves_on_sparse_whatever_its_periods_names() {
+    let dut = nested();
+    let condition = planned_at(1).remove(0);
+    let unnamed = transient(10e-12, 9e-9, None, 7e-9);
+    let Some(compile::analysis::Kind::Tran(tran)) = &unnamed.kind else {
+        panic!("a transient")
+    };
+    assert_eq!(
+        tran.solver,
+        EnumValue::Known(compile::tran::Solver::SOLVER_UNSPECIFIED)
+    );
+    let mut named = unnamed.clone();
+    if let Some(compile::analysis::Kind::Tran(tran)) = &mut named.kind {
+        tran.solver = EnumValue::from(compile::tran::Solver::SPARSE);
+    }
+    for transient in [unnamed, named] {
+        let period = Period {
+            fixture: compile::Fixture {
+                testbench: MessageField::some(pulsing()),
+                ..Default::default()
+            },
+            transient: transient.clone(),
+            start_s: 7e-9,
+            stop_s: 9e-9,
+        };
+        for device_currents in [false, true] {
+            let metered =
+                metered_transient(&period, &dut, &condition, device_currents).expect("the copy");
+            assert_eq!(solver_of(&metered), compile::tran::Solver::SPARSE);
+            let mut planned = metered.plan.analyses[0].clone();
+            if let (
+                Some(compile::analysis::Kind::Tran(planned)),
+                Some(compile::analysis::Kind::Tran(given)),
+            ) = (&mut planned.kind, &transient.kind)
+            {
+                planned.solver = given.solver;
+            }
+            assert_eq!(planned, transient);
+        }
+        assert_eq!(period.transient, transient);
+    }
+}
 
 /// The conditions of the mirror's use, 125 °C at the nominal supply, the
 /// first `most` of them.
@@ -238,9 +302,8 @@ fn the_first_stage_plans_each_state_and_activity() {
                     complete: true,
                     sessions: vec![session(
                         &metered,
-                        &[
-                            "option reltol=1e-3\noption method=trap\ntran 1e-11 2e-08 9.98e-09 1e-11"
-                        ],
+                        &["option reltol=1e-3\noption method=trap\noption sparse\n\
+                             tran 1e-11 2e-08 9.98e-09 1e-11\noption klu"],
                         &["transient analysis"],
                     )],
                     stages: 1,
@@ -862,6 +925,85 @@ fn physics_a_metered_transient_of_a_nested_block() {
             mid[k]
         );
     }
+}
+
+/// An activity's metered transient, which solves on SPARSE
+/// (`metered_transient`), leaves no current at a net inside the block: of a
+/// shift register of 10 flip-flops clocked in its bench, 200 MOSFETs
+/// through 800 0 V sources, the currents into the terminals on each net
+/// that joins devices alone add up to nothing at every stored time, to the
+/// rounding of their sum, as each such net's row of the simulator's matrix
+/// holds its 0 V sources' currents alone. On the decks' solver, KLU,
+/// ngspice 47 leaves 1.2 nA at such a net of this register and aborts its
+/// transient with its timestep too small at 2.5 ns, on an arm64 Mac
+/// (2026-12-04; decisions/netlists_and_simulation.md, "An activity's
+/// metered transient solves on SPARSE ..."), so this fails where the
+/// metered transient solves on it; what KLU leaves varies with the order of
+/// a deck's lines, and of this register at 8 flip-flops it leaves nothing.
+#[test]
+fn physics_a_metered_transients_currents_balance_at_each_net_inside() {
+    let dut = register(10);
+    let bench = clocked(&dut);
+    let condition = planned_at(1).remove(0);
+    // Four clock periods, the last two the activity's period.
+    let (step, stop, start) = (20e-12, 34e-9, 18e-9);
+    let period = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(bench.clone()),
+            ..Default::default()
+        },
+        transient: transient(step, stop, Some(500e-12), start),
+        start_s: start,
+        stop_s: stop,
+    };
+    let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
+    assert_eq!(solver_of(&metered), compile::tran::Solver::SPARSE);
+    let sessions = simulated(vec![metered], "balance");
+    let result = &sessions[0][0];
+    let times = result.x().expect("the times");
+    // Stored from before the period, to the transient's end.
+    assert!(times.len() > 30, "{}", times.len());
+    assert!(times[0] < start && times[times.len() - 1] >= stop - step);
+    let currents = metered_currents(&bench, &dut, result).expect("the currents");
+    assert_eq!(currents.iter().count(), 200);
+    // Each net inside the block, with the currents into the terminals on it.
+    let Some(module::Body::Netlist(netlist)) = &dut.modules[0].body else {
+        panic!("the register's netlist")
+    };
+    let mut inside: BTreeMap<&str, Vec<&Vec<f64>>> = BTreeMap::new();
+    for placed in &netlist.devices {
+        let Some(device::Kind::Mosfet(mosfet)) = &placed.kind else {
+            panic!("a MOSFET")
+        };
+        let terminals = currents.get(&placed.name).expect("the device's currents");
+        for (terminal, net) in [
+            ("d", &mosfet.d),
+            ("g", &mosfet.g),
+            ("s", &mosfet.s),
+            ("b", &mosfet.b),
+        ] {
+            if !["d", "clk", "q", "vdd", "vss"].contains(&net.as_str()) {
+                inside
+                    .entry(net.as_str())
+                    .or_default()
+                    .push(terminals.get(&terminal.to_string()).expect("its current"));
+            }
+        }
+    }
+    // Seven nets of each flip-flop and the net from each to the next.
+    assert_eq!(inside.len(), 10 * 7 + 9);
+    let mut most: f64 = 0.0;
+    for (net, series) in &inside {
+        for (point, at) in times.iter().enumerate() {
+            let total: f64 = series.iter().map(|values| values[point]).sum();
+            assert!(total.abs() < 1e-14, "{net} at {at} s: {total} A");
+            for values in series {
+                most = most.max(values[point].abs());
+            }
+        }
+    }
+    // The register switches over the period: its nets carry tens of uA.
+    assert!(most > 10e-6, "{most}");
 }
 
 /// A reader of each device's terminals' series of a metered transient.

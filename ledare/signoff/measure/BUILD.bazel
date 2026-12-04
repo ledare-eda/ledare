@@ -311,7 +311,9 @@ _LAYOUT_POOLS_PHYSICS_TEST_DATA = _LAYOUT_POOLS_TEST_DATA | {
 # An activity's metered transient of a nested block and its bench's own,
 # simulated by the solver's kernel on Ledare's copy of gf180mcuD's models,
 # as a pool simulates them (operating_point_test.py's `MeteredTest`): two
-# sessions of 9 ns, 0.05 s in all alone (2026-12-01).
+# sessions of 9 ns, 0.05 s in all alone (2026-12-01); with the stored
+# transient's two sessions and a shift register's metered transient of 34
+# ns, on SPARSE, 1 s in all (2026-12-04).
 rust_test(
     name = "layout_pools_physics_test",
     size = "small",

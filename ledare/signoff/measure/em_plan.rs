@@ -199,7 +199,13 @@ pub fn transient(
 /// The metered copy of `period`'s testbench, of the block under test `dut`
 /// (`metered`), with the annotations of the blocks that it still places,
 /// simulated by its transient at `condition`, saving every device's
-/// currents too where `device_currents`, as the channels' pool does.
+/// currents too where `device_currents`, as the channels' pool does. The
+/// transient solves on SPARSE (`Tran.solver`), whatever solver the
+/// period's names: the metered copy joins every device's terminals through
+/// 0 V sources, whose currents KLU, the decks' solver, doesn't solve to
+/// the simulator's tolerance (decisions/netlists_and_simulation.md, "An
+/// activity's metered transient solves on SPARSE ..."), so the solver is
+/// the metering's, set here, where the copy is made.
 pub fn metered_transient(
     period: &Period,
     dut: &Package,
@@ -212,6 +218,10 @@ pub fn metered_transient(
         .as_option()
         .cloned()
         .unwrap_or_default();
+    let mut transient = period.transient.clone();
+    if let Some(compile::analysis::Kind::Tran(tran)) = &mut transient.kind {
+        tran.solver = EnumValue::from(compile::tran::Solver::SPARSE);
+    }
     Ok(Simulation {
         fixture: compile::Fixture {
             testbench: MessageField::some(metered(&testbench, dut)?),
@@ -220,7 +230,7 @@ pub fn metered_transient(
         },
         condition: condition_proto(condition),
         plan: compile::Simulation {
-            analyses: vec![period.transient.clone()],
+            analyses: vec![transient],
             device_currents,
             ..Default::default()
         },

@@ -5007,24 +5007,27 @@ reported as the average over the period of the larger of what its regions let in
 and what they draw, which counts current that flows between its regions, as a
 bulk's back to its tap, beside what its pins carry. An activity's currents
 balance, within `KCL_TOLERANCE`, at each time of the period, where no pin leads
-out, as a DC state's do. *Rejected:* ngspice's `savecurrents` (a BSIM4 device's
-channel current alone, without its charge currents) and `.probe` (devices at the
-top level only), each device's terminal voltages replayed as piecewise linear
-sources, the operating point's way extended (the charge currents would follow
-the interpolation between time points) (proposals/done/electromigration.md,
-"Over a period of activity"); the average over every period but the first, or a
-start that the activity states (the last is the furthest from the initial
-operating point, and the spec states how many come before it by the transient's
-stop time); a device's gate and bulk currents left out, as at DC (an internal
-net that joins drains to gates, a latch's, wouldn't balance, and the
-comparators' supplies would lose the junctions' charge); each bulk's current
-shared by every tap of its net (a far tap would carry what the near one does);
-every condition's currents over its period in one product, a block of rows at a
-time (its build was stopped after about 900 s on the folded cascode, at a load
-near 45, where main's took 158 s; likely, as each block read every condition's
-currents from memory again); the figures a period at a time over every row at
-once (2.1 s against 0.49 s on the folded cascode's largest call, likely as each
-of its temporaries was a fresh allocation the size of every row's currents).
+out, as a DC state's do; the transient solves on SPARSE, as on KLU, the decks'
+solver, ngspice left a net of a downstream block's logic 59 nA out of balance
+(netlists_and_simulation.md, "An activity's metered transient solves on SPARSE
+..."). *Rejected:* ngspice's `savecurrents` (a BSIM4 device's channel current
+alone, without its charge currents) and `.probe` (devices at the top level
+only), each device's terminal voltages replayed as piecewise linear sources, the
+operating point's way extended (the charge currents would follow the
+interpolation between time points) (proposals/done/electromigration.md, "Over a
+period of activity"); the average over every period but the first, or a start
+that the activity states (the last is the furthest from the initial operating
+point, and the spec states how many come before it by the transient's stop
+time); a device's gate and bulk currents left out, as at DC (an internal net
+that joins drains to gates, a latch's, wouldn't balance, and the comparators'
+supplies would lose the junctions' charge); each bulk's current shared by every
+tap of its net (a far tap would carry what the near one does); every condition's
+currents over its period in one product, a block of rows at a time (its build
+was stopped after about 900 s on the folded cascode, at a load near 45, where
+main's took 158 s; likely, as each block read every condition's currents from
+memory again); the figures a period at a time over every row at once (2.1 s
+against 0.49 s on the folded cascode's largest call, likely as each of its
+temporaries was a fresh allocation the size of every row's currents).
 
 **Transient-current integration integrates a period once where another repeats
 its sampled currents and its times exactly, and samples each row's current from

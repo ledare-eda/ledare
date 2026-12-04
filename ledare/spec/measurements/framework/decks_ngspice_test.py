@@ -10,7 +10,9 @@ ledare/sim/simulator_test.py held of simulator.py's decks there until step
   an analysis that fails, alone or between others.
 - A simulation's drives, of its DC, AC and waveform, and the fixture's
   sources where none drives them; of each seed of a Monte Carlo session.
-- KLU as the solver, SPARSE for a noise analysis and KLU after it, an AC
+- KLU as the solver, SPARSE for a noise analysis and KLU after it, SPARSE
+  for a transient that names it, and for the operating point kept after
+  it, and KLU after them, an AC
   analysis after a noise analysis the same to the bit as alone, an ideal
   resistor's thermal noise whatever `sqrnoise` a PDK sets, a narrow noise
   span, a sample's noise, and an extraction's wiring's noise.
@@ -32,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import math
 import platform
+import re
 import subprocess
 import tempfile
 import unittest
@@ -53,6 +56,7 @@ from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout, inp, out
 from ledare.sim import kernel, raw_testing, readback, session_pb2, session_testing
+from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.spec import preparation
 from ledare.spec.conditions import Condition
@@ -596,6 +600,66 @@ class SolverTest(unittest.TestCase):
         klu_at = printed.find("Using KLU as Direct Linear Solver", sparse_at)
         self.assertGreaterEqual(sparse_at, 0, printed)
         self.assertGreater(klu_at, sparse_at, printed)
+
+    def test_ngspice_uses_sparse_for_a_transient_that_names_it(self) -> None:
+        """A transient that names SPARSE (compile.proto's `Tran.solver`,
+        which the measurement API's `Tran` has none of, as sign-off's
+        planners alone name it) solves on it, and so does the operating
+        point kept after it where it is the request's last analysis; an
+        analysis after it, and the operating point kept after that one,
+        solve on KLU, as a transient that names no solver and the point
+        kept after it do. ngspice prints its solver once an analysis."""
+        bench = _rc()
+        transient = Tran(_TAU / 20, 5 * _TAU, _TAU / 10)
+
+        def solvers(*analyses: Analysis, sparse: bool) -> list[str]:
+            plan = simulation_proto(Simulation(tuple(analyses)))
+            if sparse:
+                plan.analyses[0].tran.solver = compile_pb2.Tran.SPARSE
+            (planned,) = measured.compiled(fixture_proto(bench), [plan], _NOMINAL)
+            return re.findall(
+                r"^Using (\S+)(?: \S+)? as Direct Linear Solver$",
+                _printed(planned.request),
+                re.MULTILINE,
+            )
+
+        self.assertEqual(solvers(transient, sparse=True), ["SPARSE", "SPARSE"])
+        self.assertEqual(
+            solvers(transient, Op(), sparse=True), ["SPARSE", "KLU", "KLU"]
+        )
+        self.assertEqual(solvers(transient, sparse=False), ["KLU", "KLU"])
+
+    def test_a_transient_on_sparse_is_the_one_on_klu_of_an_rc(self) -> None:
+        """Of a circuit that either solver solves, an RC, a transient on
+        SPARSE and the analyses after it give what they give with the
+        transient on KLU, through the kernel: the solver that a transient
+        names changes its own solution alone, and no later analysis's."""
+        bench = _rc()
+        fixture = fixture_proto(bench)
+        analyses = (Tran(_TAU / 20, 5 * _TAU, _TAU / 10), Ac(1.0, 1e5, 5), Op())
+
+        def run(sparse: bool) -> tuple[Result, ...]:
+            plan = simulation_proto(Simulation(analyses))
+            if sparse:
+                plan.analyses[0].tran.solver = compile_pb2.Tran.SPARSE
+            planned = measured.compiled(fixture, [plan], _NOMINAL)
+            found = measured.simulated(planned, fixture, _GF, timeout=300)
+            (results,) = results_of(found).sessions
+            return tuple(results)
+
+        on_klu, on_sparse = run(False), run(True)
+        np.testing.assert_array_equal(_bits(on_sparse[0].x), _bits(on_klu[0].x))
+        np.testing.assert_allclose(
+            np.real(on_sparse[0].v("out")),
+            np.real(on_klu[0].v("out")),
+            rtol=0,
+            atol=1e-12,
+        )
+        self.assertGreater(float(np.ptp(np.real(on_sparse[0].v("out")))), 0.9)
+        np.testing.assert_array_equal(
+            _bits(on_sparse[1].v("out")), _bits(on_klu[1].v("out"))
+        )
+        self.assertEqual(on_sparse[2].scalar_v("out"), on_klu[2].scalar_v("out"))
 
     def test_transient_methods_are_isolated_between_analyses_and_seeds(self) -> None:
         """Gear and the trapezoidal rule each give a transient its own

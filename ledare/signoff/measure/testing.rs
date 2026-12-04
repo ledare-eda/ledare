@@ -9,7 +9,7 @@
 use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, IdealCapacitor, Instance, Module, Mosfet, Netlist, Package,
-    Polarity, Port, SourceValue, VoltageSource, device, module, port,
+    Polarity, Port, Pulse, SourceValue, VoltageSource, device, module, port, source_value,
 };
 use raw_plot::Plot;
 
@@ -302,6 +302,140 @@ pub fn pulsed(clash: bool) -> Package {
             instance("LOAD", "stack", &[("iin", "other"), ("vss", "gnd")]),
         ],
         devices,
+    )
+}
+
+/// A shift register of `bits` flip-flops, each two latches of transmission
+/// gates and inverters that its own two inverters clock from clk: bit `b`
+/// takes its input, d or the bit before's output, into its first latch
+/// while clk is low and gives it to its output, q of the last bit, when clk
+/// rises. Its MOSFETs are a finger each, the NMOS 0.6 by 0.28 um and the
+/// PMOS 1.2 by 0.28 um, in the order that it builds them, M0 on. Logic of
+/// stacked latches, as an activity's metered transient simulates it.
+pub fn register(bits: usize) -> Package {
+    let mut devices: Vec<Device> = Vec::new();
+    let mut nets: Vec<String> = ["d", "clk", "q", "vdd", "vss"].map(str::to_string).to_vec();
+    let mut place = |polarity: Polarity, [d, g, s]: [&str; 3]| {
+        let name = format!("M{}", devices.len());
+        let nmos = polarity == Polarity::NMOS;
+        devices.push(Device {
+            name,
+            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                d: d.to_string(),
+                g: g.to_string(),
+                s: s.to_string(),
+                b: if nmos { "vss" } else { "vdd" }.to_string(),
+                finger_width_nm: if nmos { 600 } else { 1200 },
+                length_nm: 280,
+                ..unit(polarity)
+            }))),
+            ..Default::default()
+        });
+    };
+    for bit in 0..bits {
+        let net = |name: &str| format!("f{bit}{name}");
+        let [cn, c, m1, m2, m3, s1, s3] = ["cn", "c", "m1", "m2", "m3", "s1", "s3"].map(net);
+        let input = if bit == 0 {
+            "d".to_string()
+        } else {
+            format!("q{bit}")
+        };
+        let output = if bit + 1 == bits {
+            "q".to_string()
+        } else {
+            format!("q{}", bit + 1)
+        };
+        let mut inverter = |a: &str, y: &str| {
+            place(Polarity::NMOS, [y, a, "vss"]);
+            place(Polarity::PMOS, [y, a, "vdd"]);
+        };
+        inverter("clk", &cn);
+        inverter(&cn, &c);
+        inverter(&m1, &m2);
+        inverter(&m2, &m3);
+        inverter(&s1, &output);
+        inverter(&output, &s3);
+        // A transmission gate from a to y, on while `on` is high.
+        let mut gate = |a: &str, y: &str, on: &str, off: &str| {
+            place(Polarity::NMOS, [y, on, a]);
+            place(Polarity::PMOS, [y, off, a]);
+        };
+        gate(&input, &m1, &cn, &c);
+        gate(&m3, &m1, &c, &cn);
+        gate(&m2, &s1, &c, &cn);
+        gate(&s3, &s1, &cn, &c);
+        nets.extend([cn, c, m1, m2, m3, s1, s3]);
+        if bit + 1 < bits {
+            nets.push(output);
+        }
+    }
+    let nets: Vec<&str> = nets.iter().map(String::as_str).collect();
+    package(
+        "register",
+        vec![module(
+            "register",
+            module::Kind::MANUFACTURABLE,
+            vec![
+                inout("d"),
+                port("clk", port::Direction::INOUT, port::Role::CLOCK),
+                inout("q"),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                ground("vss"),
+            ],
+            &nets,
+            vec![],
+            devices,
+        )],
+    )
+}
+
+/// The register clocked every 8 ns from 2 ns, its input a pulse of four
+/// clock periods' length from 5 ns, every edge 0.2 ns, at 3.3 V, with 20 fF
+/// on its output.
+pub fn clocked(dut: &Package) -> Package {
+    let pulse = |delay_s: f64, width_s: f64, period_s: f64| SourceValue {
+        transient: Some(source_value::Transient::Pulse(Box::new(Pulse {
+            initial: 0.0,
+            pulsed: 3.3,
+            delay_s,
+            rise_s: 0.2e-9,
+            fall_s: 0.2e-9,
+            width_s,
+            period_s,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    bench(
+        "clocked",
+        dut,
+        &["gnd", "vdd", "clk", "d", "q"],
+        vec![instance(
+            "DUT",
+            &dut.top,
+            &[
+                ("d", "d"),
+                ("clk", "clk"),
+                ("q", "q"),
+                ("vdd", "vdd"),
+                ("vss", "gnd"),
+            ],
+        )],
+        vec![
+            vsource("VDD", "vdd", "gnd", dc(3.3)),
+            vsource("VCK", "clk", "gnd", pulse(2e-9, 3.8e-9, 8e-9)),
+            vsource("VD", "d", "gnd", pulse(5e-9, 15.8e-9, 32e-9)),
+            Device {
+                name: "CL".to_string(),
+                kind: Some(device::Kind::IdealCapacitor(Box::new(IdealCapacitor {
+                    a: "q".to_string(),
+                    b: "gnd".to_string(),
+                    farads: 20e-15,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
     )
 }
 

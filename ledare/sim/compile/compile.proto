@@ -65,6 +65,12 @@ message Tran {
     TRAPEZOIDAL = 1;
     GEAR = 2;
   }
+  // The matrix solver that a transient solves on.
+  enum Solver {
+    // The deck's, KLU.
+    SOLVER_UNSPECIFIED = 0;
+    SPARSE = 1;
+  }
   ledare.Quantity step = 1 [(ledare.dimension) = "s"];
   ledare.Quantity stop = 2 [(ledare.dimension) = "s"];
   // Unset for none.
@@ -77,6 +83,14 @@ message Tran {
   // or whole. Sign-off's planners' alone (signoff/measure/em_plan.rs); the
   // measurement API's `Tran` has none.
   ledare.Quantity read_from = 5 [(ledare.dimension) = "s"];
+  // The matrix solver that the transient, and the operating point that the
+  // deck keeps after it where it is the request's last analysis, solve on:
+  // unset, the deck's, KLU; SPARSE, which the deck compiler selects before
+  // each and restores KLU after (deck.rs). Sign-off's planners' alone, of an
+  // activity's metered testbench (signoff/measure/em_plan.rs), whose 0 V
+  // sources at every device's terminals KLU doesn't solve to its tolerance;
+  // the measurement API's `Tran` has none.
+  Solver solver = 6;
 }
 
 message Noise {

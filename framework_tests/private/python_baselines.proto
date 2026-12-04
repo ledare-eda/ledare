@@ -37,4 +37,10 @@ message Readings {
   // Its bytes' SHA-256, in lower-case hex, and its size in bytes.
   string sha256 = 3;
   uint64 size = 4;
+  // Set of a file that is no longer the one that the Python wrote, as a
+  // change meant to change what its simulations compute: that change, and
+  // the commit whose build's programs wrote, on x86, the file that `sha256`
+  // and `size` are now of (decisions/netlists_and_simulation.md,
+  // "Historical simulation byte hashes ...").
+  string rerecorded = 5;
 }
