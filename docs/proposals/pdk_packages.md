@@ -25,12 +25,15 @@ the sign-off reports target, with status entries, an entry of its PDK and a
 reader that depends on no `PdkInfo`, and the transitional runs gone (done: 267
 more targets, 41,102 to 41,369; no report/answers/plan/simulation rerun; every
 sweep's table and `//blocks:tables` the same, gf180mcuD's sweep records holding
-its two unimplemented checks' statuses where transitional reports were); layout
-pools, the sweep's attribution fixture and its guarantee in words,
-`ledare_estimate`, the toolbox moves (planners and each check family with its
-per-tool configuration), catalogue removal, and Gate M's custom PDK follow in
-order. Revised on 2026-12-01 after an independent review, which found readers of
-a PDK's facts that the design had given no place
+its two unimplemented checks' statuses where transitional reports were); then
+layout pools that make no action where a PDK lists none (#114), the sweep's
+attribution fixture and its guarantee in words (#126), and `ledare_estimate`
+(#116), which are done. The toolbox moves (planners and each check family with
+its per-tool configuration, split as
+[Step 2's toolbox split](#step-2s-toolbox-split) maps them), catalogue removal,
+and Gate M's custom PDK follow in order. Revised on 2026-12-01 after an
+independent review, which found readers of a PDK's facts that the design had
+given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:
@@ -1489,7 +1492,8 @@ Steps 4 to 6 are written on Arrow's results.
    every planning round of the layout pools, whose answers and planners move;
    the readings, the tables and the views. No simulation, where the planning
    writes the same requests: the step moves no model, kernel or path of a solver
-   action.
+   action. What moves to the toolbox and what stays, PR by PR, is
+   [Step 2's toolbox split](#step-2s-toolbox-split).
 3. **The layout tools.** The DRC package's runner apart from the PDKs' deck
    configurations; extraction, LVS and fill named by `PdkInfo`, and moved to
    `ledare/toolbox/extraction`, `lvs` and `fill`; `ledare/toolbox/drc`, the
@@ -1518,17 +1522,18 @@ Steps 4 to 6 are written on Arrow's results.
    session and the length's unit, and sign-off's planners, which compile their
    decks in their own processes. These depend on the toolbox's ngspice package,
    not on a PDK's package, which `ledare` uses from tests alone from step 1 on.
-   The test that the framework doesn't depend on the toolbox names the three as
-   its exceptions, and step 6 removes them. The mend of the solver's wiring
-   landed separately (#89): `LedareRemoveStaleResults` reads the solver target's
-   link to `requests_<n>`, the artifact that the solver's template reads,
-   keeping every solver action's key; a transient remote cache error with Build
-   without the Bytes was put down to the two reading it under two names, which
-   is unconfirmed, as it didn't reproduce. Reruns every simulation once, as the
-   kernel moves, which changes its path in every solver action's key; the
-   compile and merge actions, whose programs move; and no reader of a result,
-   where the results keep their bytes and their paths and the reader's other
-   inputs stay as they were.
+   The test that the framework doesn't depend on the toolbox names the first two
+   as its exceptions, as sign-off's planners are the toolbox's own from step 2
+   ([The dependency test](#the-dependency-test)), and step 6 removes them. The
+   mend of the solver's wiring landed separately (#89):
+   `LedareRemoveStaleResults` reads the solver target's link to `requests_<n>`,
+   the artifact that the solver's template reads, keeping every solver action's
+   key; a transient remote cache error with Build without the Bytes was put down
+   to the two reading it under two names, which is unconfirmed, as it didn't
+   reproduce. Reruns every simulation once, as the kernel moves, which changes
+   its path in every solver action's key; the compile and merge actions, whose
+   programs move; and no reader of a result, where the results keep their bytes
+   and their paths and the reader's other inputs stay as they were.
 5. **Detail step 6**, as a section here, on arrow_waveforms.md's results: the
    compile program's batch interface, how it is given a stage's simulations and
    returns their sessions, with how a member's results are found in a session's
@@ -1544,16 +1549,265 @@ Steps 4 to 6 are written on Arrow's results.
    writing their units and the read-back into the session's directory; the map
    of model sets in the merge's, the providers' and the readers' places; the
    runner and the sign-off checks' pools on them, the in-process callers too,
-   and step 4's three exceptions gone; and the extracted module without its
-   SPICE text, which step 3 kept
-   ([The extraction's result](#the-extractions-result)). It waited for
-   [measurement_api.md](done/measurement_api.md)'s steps 7 and 8, which have
-   since left one deck compiler, so it waits only for steps 4 and 5. Reruns
-   every simulation and every reader of a result: every request's bytes and
-   digest change with its format, which carries the table of names, so the step
-   holds its sessions' members, its decks and its decoded results to what they
-   were, not its requests' bytes. Its interfaces, formats, reruns and gate are
-   [Step 6 in detail](#step-6-in-detail)'s.
+   and step 4's two exceptions gone; and the extracted module without its SPICE
+   text, which step 3 kept ([The extraction's result](#the-extractions-result)).
+   It waited for [measurement_api.md](done/measurement_api.md)'s steps 7 and 8,
+   which have since left one deck compiler, so it waits only for steps 4 and 5.
+   Reruns every simulation and every reader of a result: every request's bytes
+   and digest change with its format, which carries the table of names, so the
+   step holds its sessions' members, its decks and its decoded results to what
+   they were, not its requests' bytes. Its interfaces, formats, reruns and gate
+   are [Step 6 in detail](#step-6-in-detail)'s.
+
+## Step 2's toolbox split
+
+Step 2 ends with five PRs that move the toolbox's sign-off programs out of
+`ledare/signoff`, each in the PR that reruns what it moves
+([The user's decisions](#the-users-decisions), 15). The decisions cite them by
+number:
+
+| PR | Moves to `ledare/toolbox/signoff` | Configuration |
+| -- | -- | -- |
+| 2.13 | The pool kinds' two planners and the readings' program | The pool's entry |
+| 2.14 | Voltages, diode bias, high-voltage wells | Each tool's own |
+| 2.15 | Resistor currents and their guideline, poly currents and narrow poly | Each tool's own, `poly_resistance` among the poly tools' |
+| 2.16 | Hot carriers, electromigration | Each tool's own |
+| 2.17 | The sign-off program, its fourteen hazards and its circuit mode | The sign-off tool's own |
+
+This section was mapped at main `94ae8d5cc` with `bazel query`'s `deps`, `rdeps`
+and `somepath`, and with `bazel aquery --output=summary` for each mnemonic's
+count of actions over `//...`. Nothing was built.
+
+### The split map
+
+A target stays the framework's where a framework target that stays links it. The
+rest of a program's own code moves with the program. Moving a crate changes the
+bytes of every binary that links it: its paths are in their panic messages, and
+LLD keeps the exception tables of the functions that it drops (signoff.md, "The
+extraction writes a typed result, ..."). So a shared crate that moved would
+rerun its framework readers too, every block's symmetry planning for `measure`,
+and every table, view and sign-off test for a report's format.
+
+| Of `ledare/signoff` | Side | PR | Why |
+| -- | -- | -- | -- |
+| `measure:layout_pools_rust`, the crate `signoff_layout_pools` (`em_plan`, `channels_plan`, `layout_pool`, `pool_readings`, `spool`), and its three one-line mains, `electromigration:plan_rust`, `hot_carriers:plan_rust` and `:pool_readings_rust` | Toolbox | 2.13 | The pool kinds' planners and the readings' program. Nothing else links the crate, though it sits in `measure` |
+| `voltages:voltages_report` and `voltages_rust`; `diode_bias:diode_bias_report`, `diode_bias_rust` and `protected`; `high_voltage_wells:high_voltage_wells_report` and `high_voltage_wells_rust` | Toolbox | 2.14 | The diode bias check links `voltages_rust`, the crate's one other user, so the two move together |
+| `resistor_currents:resistor_currents_report`, `preferred_resistor_currents_report` and `resistor_currents_rust`; `poly_currents:poly_currents_report`, `narrow_poly_report` and `poly_currents_rust`; `electromigration:poly_rust` | Toolbox | 2.15 | `poly_rust` is the poly checks' alone. It links the network, which stays |
+| `hot_carriers:hot_carriers_report`, `hot_carriers_rust` and `channels_part_proto`; `electromigration:electromigration_report` | Toolbox | 2.16 | The electromigration check's main. Its logic, `check_rust`, stays (below) |
+| `program:signoff` and `program_rust`; the hazards' crates of `tap_distance`, `well_bias`, `tap_contacts`, `contact_coverage`, `redundant_cuts`, `matched_cuts`, `device_sizes`, `mos_capacitors`, `speed_critical_fanout`, `butted_taps`, `guard_rings`, `resistor_routing` and `source_taps` | Toolbox | 2.17 | The sign-off program's. `u_shaped_diffusion` stays (below) |
+| Each moving program's `exec_program`, its Python front (`<family>_program`, `electromigration`, `poly_currents`, `:measuring`), its fixtures and its tests | Toolbox | Its program's | They run the program for the conformance and fixture tests. None has a user that isn't a test |
+| The reports' formats: each family's `<family>_report_proto`, `:report_proto`, `:reports_proto`, `:report_golden_proto`, `lvs:lvs_report_proto` | Framework | — | The table, the judge, `reading_tests`, the sweep's record, the goldens and the views read them, as `DrcReport` stays the framework's |
+| The readings' formats: `:readings_proto`, `hot_carriers:channel_readings_proto`, `electromigration:simulation_proto` | Framework | — | The toolbox writes and reads them, and `measure`, the symmetry and matching programs, the resolved readings and the judge link them |
+| The words: each family's `<family>_reading_rust`, `guidelines`, `:pool_reading_rust`, `:holding_rust` | Framework | — | The judges (`//ledare:judges`), the table and `reading_tests` link them |
+| Shared code: `measure`'s other crates, `voltages:devices_rust`, `cells`, `command`, `sparse`, `records`, and the package's own crates (`readings_rust`, `pool_program_rust`, `items_rust`, `exact_rust`, `passive_units_rust`, `signoff_file_rust`, `boxes_rust`, `python_int_rust`, and `hazards_rust` until 2.18); the Python readers `electromigration`'s `at`, `entering`, `use` and `limits`, `hot_carriers:channel_readings`, `:pool`, `:pool_readings` and `:readings` | Framework | — | The symmetry and matching checks, the flat devices' extension and the framework's Python link them too |
+| The judge, the table, `answers_tests`, `reading_tests`, `symmetry`, `matching`, `lvs` | Framework | — | Ledare's judging and its invariants |
+| `drc:drc_adapt` | Toolbox | Step 3 | Ledare's DRC logic, `ledare/toolbox/drc` |
+
+Three crates are shared by a moving program and a framework target that stays,
+and they stay:
+
+- **`electromigration:network_rust`** (`em_network`), which the electromigration
+  and poly checks link, and the matching check's `matching_cell_rust`,
+  `matching_check_rust` and `matching_measures_rust`.
+- **`electromigration:check_rust`** (`signoff_electromigration`), the
+  electromigration check itself, whose `Flat`, `cell_of`, `rules` and
+  `inlets_holding_with_modules` the matching check uses. So 2.16 moves the
+  check's main, `electromigration_report.rs`, its Python front and its fixtures,
+  and the check's logic stays.
+- **`u_shaped_diffusion:u_shaped_diffusion_rust`**, one of the fourteen hazards,
+  which `cells:cells_rust` links for a cell's `u_shaped_diffusion`
+  (`cells/rings.rs`). The matching check links `cells`.
+
+Splitting what the matching check uses out of the two electromigration crates,
+or the U-shaped diffusion out of `cells`, edits a crate that the matching
+program links, and reruns every matching report (261). The electromigration
+crates are the mesh stream's too
+([scalable_signoff_mesh.md](scalable_signoff_mesh.md)). Each split is a change
+of its own, after step 2 ([What is left to decide](#what-is-left-to-decide), 3).
+
+A family keeps two packages: `ledare/signoff/<family>`, of its format, its words
+and what it shares, and `ledare/toolbox/signoff/<family>`, of its program. The
+pools' crate and mains go to `ledare/toolbox/signoff/pools`, the sign-off
+program to `ledare/toolbox/signoff/program`, and each hazard to
+`ledare/toolbox/signoff/<hazard>`. The aliases of `//ledare/toolbox/signoff`
+keep their names and point at the moved targets, so a PDK's package changes
+nothing for a move. `POOL_KINDS`, `POOL_READINGS` and ledare.bzl's
+`_POOL_CHECKS` stay the framework's, as names and no dependency: the macro
+declares the toolbox's pool kinds for every PDK
+([The user's decisions](#the-users-decisions), 17), and step 2's shapes are
+closed.
+
+### The dependency test
+
+No target of `ledare` outside `ledare/toolbox` depends on the toolbox unless it
+is `testonly`. 2.13 adds the test of it in two halves, as step 1's rule on the
+PDKs' packages has them (pdks_and_tools.md, "Ledare's non-test code names no PDK
+or PDK package, ..."):
+
+- **Edges.** The `pdk_names` aspect's dependency half follows every attribute,
+  `data` and generated files, through targets outside `ledare` and external
+  repositories, and exempts `testonly` targets and targets outside `ledare`. It
+  also fails the analysis of a target in `ledare` outside `ledare/toolbox` that
+  reaches one in `ledare/toolbox`. A reader can run its query:
+  `attr(testonly, 0, kind(rule, //ledare/... - //ledare/toolbox/...)) intersect rdeps(//ledare/..., //ledare/toolbox/...)`.
+- **Labels in rules.** A framework rule's private attribute is an edge of the
+  targets that the rule makes, which are in the blocks' packages, where the
+  aspect exempts them. So a sibling of `pdk_bzl_names_test` reads every `.bzl`
+  of `ledare` but the toolbox's and the test files that it exempts, and refuses
+  a label of `//ledare/toolbox`. The framework's toolbox programs today are the
+  pools' rounds' `_planner` (`ledare/spec/simulation.bzl`) and the readings'
+  `_runner` (`ledare/ledare.bzl`), which 2.13 takes from the pool's entry
+  (`PdkPoolInfo.planner` and `readings_program`), and `_LEDARE_POOL_PROGRAMS`
+  (`ledare/pdk_checks.bzl`), which empties family by family
+  ([The moves](#the-moves)).
+
+At `94ae8d5cc` the query gives seven targets. Two are LVS's and the extraction's
+Python fronts, `//ledare/layout:verified` and `:extraction_check`, which only
+tests use; 2.13 marks them `testonly`. Five are `manual` fixtures that fail to
+build by design, which reach a PDK's package and through it the toolbox:
+`//ledare/lint:pdk_dep_fixture_*` and
+`//ledare/tests/variant_test:parameters_user`. The test has fixtures of its own:
+a framework target that reaches the toolbox fails to build, and a `.bzl` that
+names it fails the test.
+
+**Exceptions:** none in step 2. Test-only edges are allowed, not listed: the
+layout's tests of the extraction (`//ledare/layout:extraction_fingers_test` to
+`//ledare/toolbox/extraction:diffusion_probe`), the stick cases' checks, the
+fixture PDKs and tools of `//ledare/tests/pdk_packages_test`, `ledare/signoff`'s
+conformance tests and fixture pools, the agreement tests, and every test that
+uses a real PDK, whose package uses the toolbox
+([The user's decisions](#the-users-decisions), 13). Step 4 names two exceptions,
+the conditions and the symmetry calibration, which read the ngspice simulator's
+configuration or link its compiler. Sign-off's planners link the compiler too,
+but they are the toolbox's own from 2.13.
+
+### The moves
+
+Each PR is gated as step 2's others are. A build of `//...` against a disk cache
+that `main` filled executes no `LedareSimulate` and no mnemonic but those below,
+and the rendered tables are the same. A count is the number of actions of a
+mnemonic over `//...`.
+
+**2.13, the pools' planners and the readings' program.**
+
+- **Moves** the pools' crate and its three mains. The rounds take the planner,
+  and the readings their program, from the PDK's pool entry, in place of their
+  private attributes. The planning's figures and estimates come from the entry
+  (`figures`, `estimates`) in place of the `pool` answers set's choice of
+  `PdkInfo`'s. With no framework default left to hold a PDK's planner to,
+  `ledare_pool` refuses a planner of another kind, which the toolbox's planners
+  state in a provider of the framework's, as the report programs state their
+  readings from 2.14. The agreement test's planners and readings' program become
+  the toolbox's.
+- **Narrows the readings** to the listed tools. gf180mcuD's readings action
+  writes 7 files, without the unimplemented `high_voltage_wells` and
+  `preferred_resistor_currents`. `pool_readings_outputs_test` and docs/pdks.md
+  say so.
+- **Adds the dependency test**, and marks `//ledare/layout:verified` and
+  `:extraction_check` `testonly`.
+- **Reruns** every layout pool's round, `LedarePlan` 1,425, as the planning
+  tool's first argument is the planner's path, and every readings action,
+  `LedarePoolReadings` 290. The blocks' planned answers, `LedareAnswers` 272,
+  rerun only if their command lines change with the entry.
+- **Keeps the bytes** of every round's plan and requests, so no `LedareMerge` or
+  `LedareSimulate` runs; of every planned answers file; and of every readings
+  file that stays, so no `Ledare*Report` runs.
+
+**2.14 to 2.17, each family's program and its configuration.**
+
+| PR | Reports that rerun | Configuration that moves |
+| -- | -- | -- |
+| 2.14 | `LedareVoltagesReport` 281, `LedareDiodeBiasReport` 278, `LedareHighVoltageWellsReport` 126 | `voltages` (the descriptor's), `diode_bias`, `high_voltage_wells`; the `voltages` answers set |
+| 2.15 | `LedareResistorCurrentsReport` 278, `LedarePreferredResistorCurrentsReport` 129, `LedarePolyCurrentsReport` 269, `LedareNarrowPolyReport` 269 | `resistor_currents`, `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, `poly_resistance`; the poly checks' answers sets |
+| 2.16 | `LedareHotCarriersReport` 278, `LedareElectromigrationReport` 270 | `hot_carriers`, `electromigration` (the descriptor's); their answers sets, the electromigration check's compiled in its run |
+| 2.17 | `LedareSignoff` 274, `LedareCircuitSignoff` 10 | The fourteen hazards, `tap_distance` and `matched_cuts` among them the descriptor's; the `signoff` answers set |
+
+- **The program moves** with what the map gives it.
+- **Its configuration.** Each tool's figures are a textproto of the PDK's,
+  `pdks/<pdk>/<pdk>_<tool>.txtpb`, of the hazard's typed message, or of the
+  sign-off tool's message of its fourteen. The filler fills it with the PDK
+  package's estimates into the tool's `config`, in place of the family's
+  `ANSWERS` set, and the program reads it in place of `SignoffAnswers` or
+  `DescriptorAnswers`. The typed messages stay the framework's, as the table
+  reads each run's configuration from 2.18. The filler is today's `answers.py`,
+  edited; one rewritten would be Rust.
+- **The catalogue keeps its copy until 2.18.** The table's `table` set,
+  `pdk_catalogues_test` and the agreement test read `Signoff` until 2.18 deletes
+  it. So the family's fields stay there, and a test of each PDK holds the tool's
+  file to them, as step 3's `descriptor_agreement_test` holds a layout tool's.
+  The catalogue keeps its bytes, so no table reruns for it. Moving the fields
+  out would have the table read each run's configuration family by family,
+  2.18's change over four PRs, with every table rerun in each.
+- **The program states its readings.** The toolbox's target of a report program
+  states its readings in a provider that `ledare/pdk_checks.bzl` defines, which
+  `ledare_check_tool` checks in place of the program's entry in
+  `_LEDARE_POOL_PROGRAMS`. The map empties family by family, and goes in 2.16.
+  Each readings file states its kind too, and the family's program refuses a
+  file of another kind, which a wrapper of the program can't hide: 2.14 to 2.16
+  each have the readings' program write its families' kinds
+  ([What is left to decide](#what-is-left-to-decide), 2).
+- **The reports keep their names**
+  ([What is left to decide](#what-is-left-to-decide), 1).
+- **Reruns** the family's reports above; the few actions of each PDK that
+  compile and fill the tools' configurations; and in 2.14 to 2.16,
+  `LedarePoolReadings` (290) and the resolved readings of the stamped files.
+  2.17 reruns no readings, as its program reads none.
+- **Keeps the bytes** of the family's reports, so no table, view, sign-off test
+  or sweep's reader reruns; of the other families' readings; and in 2.17 of the
+  sign-off report, so the four checks that read it (`reads_signoff`: the
+  resistor currents, their guideline, the high-voltage wells and the diode bias)
+  don't rerun.
+
+The four merge one at a time, as they share the PDKs' BUILD files and
+`tools.bzl`, in any order after 2.13.
+
+### #125 and the order
+
+#125, the mesh stream's quadtree mesh, edits `electromigration`'s `mesh/`,
+`network.rs`, `footprint.rs`, `measuring.rs`, `exact.rs` and `poly.rs` with
+their tests; `electromigration/BUILD.bazel`, in `network_rust`'s sources;
+`matching/wiring.rs`; the poly checks' tests; and the electromigration and
+conformance pool reports' goldens. It reruns the electromigration, poly and
+matching reports.
+
+- **2.13 moves nothing that #125 edits.** It deletes `plan_rust`'s target from
+  `electromigration/BUILD.bazel`, about 500 lines below #125's hunk, and none of
+  its reruns, the planning and the readings, is #125's. So it needn't wait.
+  Whichever merges second rebases over the other's hunk. The two can't share a
+  train, as each's gate would show the other's reruns.
+- **2.14 and 2.17** touch no file of #125's.
+- **2.15** moves `electromigration/poly.rs` and the poly checks' tests, which
+  #125 edits, and **2.16** reruns the electromigration reports whose goldens
+  #125 changes. Both wait for #125.
+
+Recommended order: 2.13, 2.14 and 2.17 when each is ready, on trains without
+#125; then 2.15 and 2.16, after #125 merges.
+
+### What is left to decide
+
+1. **The reports' names.** Step 2's plan let 2.14 to 2.17 rename each family's
+   report to `<target>/<key>.binpb`, as the report reruns anyway. But its
+   readers, the tables, the views, the sign-off tests and the sweeps' readers,
+   have its path in their actions' keys, and would rerun with each move.
+   Recommended: today's names, until 2.18, which reruns the tables anyway, or
+   for good.
+2. **How a readings file states its kind.** Recommended: in its bytes, as a
+   field that neither `readings.proto` nor `channel_readings.proto` declares,
+   which the family's program decodes by a message of the toolbox's. A family's
+   kinds are written from the PR that moves it, so the readings rerun in three
+   more PRs (290 actions of 12 MB at most each), and no other family's report
+   reruns. Not recommended:
+   - a field of the formats, whose code the symmetry and matching programs and
+     the judge link. One PR would rerun every pool report, every symmetry
+     planning, readings and report, every matching report and every sign-off
+     test, and each family's reports would rerun again with its move;
+   - the kind as the program's argument, which reruns no readings but holds the
+     rule's choice to itself, not to the file.
+3. **The shared crates.** Recommended: `network_rust`, `check_rust` and
+   `u_shaped_diffusion_rust` stay the framework's through step 2, with the
+   electromigration check's logic and one hazard's in `ledare/signoff`.
+   Splitting them reruns the matching reports and meets the mesh stream.
+4. **Whether 2.13 waits for #125.** Recommended: not, for the reasons above.
 
 ## Step 6 in detail
 
@@ -3157,6 +3411,11 @@ which name sessions and footers.
   - `gds_layouts` and `blocks_missing_layout_goldens` find the layouts that they
     found, through `//blocks:lvs_tests`;
   - every solver action of the step's build is a cache hit;
+  - the toolbox's sign-off programs, planners and readings' program are in
+    `ledare/toolbox/signoff`, the formats and words that the framework reads
+    stay in `ledare/signoff`, and no target of `ledare` outside `ledare/toolbox`
+    that isn't `testonly` depends on the toolbox, which a test holds
+    ([Step 2's toolbox split](#step-2s-toolbox-split));
   - the step records `bazel query //...`'s count of targets by the filters of
     [A block's targets by PDK](#a-blocks-targets-by-pdk), and a new server's
     loading and analysis of `//blocks/...`, before and after, in place of this
@@ -3211,6 +3470,8 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | [specs.md](../internal/decisions/specs.md), "Sweeps run the block's own spec, through layout, as Bazel targets: ..." | A sweep's entries project their keys' reports from the sign-off target; each failure's scope is stated: a fault that the sign-off rule finds in one check fails that check's run's entries, a prerequisite's fails what reads it, the variant's exceptions' fail its sign-off whole, and an analysis failure of `ledare_pdk` or a PDK's tool fails every report on the PDK; a status entry is no report; the reader depends on no `PdkInfo` | 2 |
 | "Every PDK answers every hazard of `Signoff`: ..." | Replaced: a PDK lists its checks, and may list one as unimplemented with a reason. The second sentence, on figures that the foundry didn't publish, stands | 2 |
 | [signoff.md](../internal/decisions/signoff.md), "Every check of a layout is a build action that writes its report, whether or not the layout passes, and a test that reads it." | For a PDK's checks: a run of each tool is an action of the block's sign-off target, in an output group of each entry that it answers, and one test reads them all. Ledare's invariants keep a test each | 2 |
+| signoff.md, "Finished-block checks live in `ledare/signoff`, one Bazel package per check with several files; ..." | A toolbox check's program, its own crates and its tests are in `ledare/toolbox/signoff/<check>`; its report's format, its words and the code that a framework target shares with it stay in `ledare/signoff/<check>` ([The split map](#the-split-map)) | 2 |
+| pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package, ..." | The `pdk_names` aspect also refuses a target of `ledare` outside the toolbox that isn't `testonly` and reaches `ledare/toolbox`, and a test refuses a toolbox label in the framework's non-test `.bzl` files ([The dependency test](#the-dependency-test)) | 2 |
 | signoff.md, "A block that lists what a foundry or its use rejects is unfinished: ..." | The PDK's list says which checks' shortfalls mark a block unfinished; an unimplemented check marks none. A shortfall of `postlayout` does on every PDK, as Ledare's invariant | 2 |
 | decisions.md, "Every layout is checked by signoff DRC and LVS." | By LVS, and by the DRC that its PDK lists | 2 |
 | "A PDK's rules index moves with its checks, drawable features and techniques." | Its validator reads the PDK's list, not `CHECKS` | 2 |
