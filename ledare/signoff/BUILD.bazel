@@ -2266,6 +2266,29 @@ py_proto_library(
     deps = [":report_golden_proto"],
 )
 
+buffa_rust_library(
+    name = "report_golden_rust_proto",
+    proto = ":report_golden_proto",
+    deps = [
+        ":report_rust_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+    ],
+)
+
+exports_files(
+    [
+        "testdata/conformance_pool_reports_golden.txtpb",
+        "testdata/conformance_reports_golden.txtpb",
+    ],
+    visibility = ["//ledare/signoff/judge:__pkg__"],
+)
+
 # The readings of the pool checks' fixtures that their pools' targets
 # simulated (fixture_pools.bzl), recorded, which their generators read in
 # their place (recordings.py); their recorder, which each generator's

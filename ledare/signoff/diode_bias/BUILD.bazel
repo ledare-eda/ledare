@@ -429,3 +429,8 @@ rust_test(
         "//ledare/signoff:passive_corner_reports",
     ],
 )
+
+exports_files(
+    ["testdata/diode_bias_pool_reports_golden.txtpb"],
+    visibility = ["//ledare/signoff/judge:__pkg__"],
+)
