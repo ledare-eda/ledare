@@ -308,7 +308,8 @@ by card, by parameter and by value:
   (`4k7`, no `f` or `a`), `f` or `p` on a C card, `u` or `p` on a parameter; in
   lower case. An R card's is at least 1 mΩ, Magic's least as the extraction sets
   it, as ngspice raises a resistance below 1e-12 Ω to it. Ledare's own reduction
-  of an extraction's floating nodes writes a capacitance under 1e-21 F as 0, as
+  of an extraction's floating nodes omits a new capacitance under 1e-21 F when
+  both nodes already appear on other cards and otherwise writes it as 0, as
   Ledare's patch of Magic's writer writes one, so that it writes within the
   grammar that Magic's text keeps to (signoff.md, "A block's fill is extracted
   as floating metal, ...").

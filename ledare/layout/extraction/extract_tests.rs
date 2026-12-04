@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use external_spice::{Card as Parsed, Item, Spice, Vocabulary};
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, DiodeSpice, Pdk, SpiceGeometry};
 
-use crate::extract::{in_netlist_units, stated_exclusions};
+use crate::extract::{in_netlist_units, stated_exclusions, unconnected_pins};
 use crate::{floating, marks, named, readers};
 
 /// The netlist of `cards`, a subcircuit `top` of `pins`, as the grammar
@@ -220,14 +220,79 @@ fn a_floating_node_is_taken_out_exactly() {
 }
 
 #[test]
-fn a_coupling_too_small_to_tell_is_written_zero() {
-    // 1e-12 fF through a floating node, under 1e-21 F.
+fn a_zero_coupling_is_omitted_when_both_nodes_appear_on_other_cards() {
+    // 1e-12 fF through a floating node, under 1e-21 F: both nodes are already
+    // on XM1, so the zero-valued Cf card is not written.
     let netlist = spice(
         "a b",
         &["XM1 a b b b nfet", "C1 a f 1e-12f", "C2 f b 1e-12f"],
     );
-    let (found, _) = floating::eliminate(&netlist, &HashSet::new()).expect("eliminated");
-    assert_eq!(texts(&found), ["XM1 a b b b nfet", "Cf0 a b 0"]);
+    let (found, taken) = floating::eliminate(&netlist, &HashSet::new()).expect("eliminated");
+    assert_eq!(taken, floating::Taken { nodes: 1, pairs: 0 });
+    assert_eq!(texts(&found), ["XM1 a b b b nfet"]);
+
+    // (a, b) is under 1e-21 F and sorts ahead of nonzero (a, vss) and (b, vss):
+    // both nodes are already covered by those nonzero Cf cards, so (a, b) is
+    // still omitted.
+    let covered_by_nonzero = spice(
+        "a b vss",
+        &["C0 a f 0.001f", "C1 b f 0.001f", "C2 f vss 1.5f"],
+    );
+    let (found, taken) =
+        floating::eliminate(&covered_by_nonzero, &HashSet::new()).expect("eliminated");
+    assert_eq!(taken, floating::Taken { nodes: 1, pairs: 2 });
+    assert_eq!(
+        texts(&found),
+        ["Cf0 a vss 0.000998668442f", "Cf1 b vss 0.000998668442f"]
+    );
+
+    // An existing zero card from Magic stays as Magic wrote it.
+    let existing_zero = spice(
+        "a b vss",
+        &[
+            "C0 a b 0",
+            "C1 a f 0.001f",
+            "C2 b f 0.001f",
+            "C3 f vss 1.5f",
+        ],
+    );
+    let (found, taken) = floating::eliminate(&existing_zero, &HashSet::new()).expect("eliminated");
+    assert_eq!(taken, floating::Taken { nodes: 1, pairs: 3 });
+    assert_eq!(
+        texts(&found),
+        [
+            "C0 a b 0",
+            "Cf0 a vss 0.000998668442f",
+            "Cf1 b vss 0.000998668442f",
+        ]
+    );
+}
+
+#[test]
+fn a_zero_coupling_is_kept_only_when_a_node_would_otherwise_have_no_card() {
+    // Two 1e-6 fF capacitors in series through a floating node give 5e-22 F:
+    // neither pin appears on any other card, so the zero card stays.
+    let isolated = spice("a b", &["C0 a f 1e-6f", "C1 f b 1e-6f"]);
+    let (found, taken) = floating::eliminate(&isolated, &HashSet::new()).expect("eliminated");
+    assert_eq!(taken, floating::Taken { nodes: 1, pairs: 1 });
+    assert_eq!(texts(&found), ["Cf0 a b 0"]);
+    assert!(unconnected_pins(&found).is_empty());
+
+    // An uncovered node with multiple zero couplings to already-covered nodes
+    // keeps at most one zero card (the first in sorted pair order).
+    let multi = spice(
+        "a x y",
+        &[
+            "XM1 x y y y nfet",
+            "C0 a f 1e-12f",
+            "C1 x f 1e-12f",
+            "C2 y f 1e-12f",
+        ],
+    );
+    let (found, taken) = floating::eliminate(&multi, &HashSet::new()).expect("eliminated");
+    assert_eq!(taken, floating::Taken { nodes: 1, pairs: 1 });
+    assert_eq!(texts(&found), ["XM1 x y y y nfet", "Cf0 a x 0"]);
+    assert!(unconnected_pins(&found).is_empty());
 }
 
 #[test]

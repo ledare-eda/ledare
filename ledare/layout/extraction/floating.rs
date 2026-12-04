@@ -114,9 +114,10 @@ fn pair(a: &str, b: &str) -> (String, String) {
 /// substrate's, where no pin is), and what was taken (floating.py's
 /// `eliminate`): a capacitor between two kept nodes keeps its card, with
 /// what the floating nodes added; a pair that had none gets a card after the
-/// last capacitor, `Cf` and a number its name, the pairs by name. A
-/// capacitance under the least that it writes as itself is written 0, its
-/// card kept.
+/// last capacitor, `Cf` and a number its name, the pairs by name. A new
+/// pair's capacitance under the least that it writes as itself is omitted
+/// where both of its nodes appear on another card; where either would
+/// otherwise appear on none, it is written 0.
 ///
 /// # Errors
 ///
@@ -230,20 +231,47 @@ pub fn eliminate(spice: &Spice, kept: &HashSet<String>) -> Result<(Spice, Taken)
         .filter(|(key, _)| !written_pairs.contains(*key))
         .map(|(key, &c)| (key, c))
         .collect();
-    let cards: Vec<Item> = (new.into_iter().enumerate())
-        .map(|(k, ((a, b), c))| {
-            Item::Card(Parsed {
-                words: vec![format!("Cf{k}"), a.clone(), b.clone(), written(c)],
-                line: 0,
-                comment: String::new(),
-            })
+    // Nodes already on a written card: every card kept in `body` plus every
+    // nonzero new fill coupling. Pre-populating nonzero pairs first keeps a
+    // zero pair from being retained merely because it sorts ahead of a nonzero
+    // pair touching the same node.
+    let mut covered: HashSet<&str> = body
+        .iter()
+        .filter_map(|item| match item {
+            Item::Card(card) => Some(card),
+            Item::Comment(_) => None,
         })
+        .flat_map(Card::nodes)
         .collect();
+    for ((a, b), &c) in &new {
+        if c >= LEAST_FARADS {
+            covered.insert(a.as_str());
+            covered.insert(b.as_str());
+        }
+    }
+    let mut dropped = 0usize;
+    let mut cards: Vec<Item> = Vec::new();
+    for ((a, b), c) in new {
+        if c < LEAST_FARADS {
+            if covered.contains(a.as_str()) && covered.contains(b.as_str()) {
+                dropped += 1;
+                continue;
+            }
+            covered.insert(a.as_str());
+            covered.insert(b.as_str());
+        }
+        let k = cards.len();
+        cards.push(Item::Card(Parsed {
+            words: vec![format!("Cf{k}"), a.clone(), b.clone(), written(c)],
+            line: 0,
+            comment: String::new(),
+        }));
+    }
     let at = last.map_or(body.len(), |k| k + 1);
     body.splice(at..at, cards);
     let taken = Taken {
         nodes: gone.len(),
-        pairs: added.len(),
+        pairs: added.len() - dropped,
     };
     Ok((
         Spice {

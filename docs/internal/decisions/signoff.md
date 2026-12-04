@@ -1946,18 +1946,27 @@ touch, which ledare/layout/extraction/floating.rs takes out of the netlist: a
 charge-neutral conductor f leaves C_if·C_jf/ΣC_f between each two of its
 neighbours i and j, the Schur complement of the capacitance matrix, exact in any
 order of elimination, which it takes the node with fewest neighbours first, so
-that what the nodes add stays few. It writes a capacitance under 1e-21 F as 0,
-its card kept, as Ledare's patch of Magic's writer writes one, "too small to
-tell from it" (third_party/magic/ext2spice_small_values.patch), so that it
-writes nothing that Magic wouldn't, and every node that the card joins stays
-joined, which the extraction's check of the pins reads: dropped, two 1e-6 fF
-capacitors in series through a floating node left their two pins unjoined. A
-chain of floating nodes divides a coupling at each, and the reduction wrote
-`2.36293353e-100f` in the five-bit current DAC's specimen on sky130A, and
-8.5e-252 fF of a chain of 125 nodes, past the exponent of two digits that the
-SPICE grammar reads ("Ledare writes the external SPICE that ngspice reads, ..."
-in netlists_and_simulation.md). The substrate's node, which Magic's `.ext`
-names, is kept. On a fixture of two m1 wires with a row of squares between them
+that what the nodes add stays few. As Ledare's patch of Magic's writer writes a
+capacitance under 1e-21 F as 0, "too small to tell from it"
+(third_party/magic/ext2spice_small_values.patch), the reduction writes nothing
+under 1e-21 F as a nonzero number either, so that it writes nothing that Magic
+wouldn't. A new pair under 1e-21 F is omitted when both of its nodes already
+appear on another card (a device, an existing capacitor, a nonzero `Cf` card, or
+an earlier retained zero `Cf` card), and written as 0 only where one of its
+nodes would otherwise appear on no card. A connected lattice of fill squares
+couples nearly every pair of nets bordering it, almost all under 1e-21 F; in a
+1,480-MOSFET SAR logic block on GF180MCU, 162,529 of 179,161 capacitors were `0`
+F `Cf` cards, which still created matrix entries in ngspice and slowed transient
+simulation by 6 to 7x while contributing nothing. Writing the `0` card only when
+a node would otherwise have none eliminates those empty entries while keeping
+what the extraction's check of the pins reads: two 1e-6 fF capacitors in series
+through a floating node still keep their two pins on a card. A chain of floating
+nodes divides a coupling at each, and the reduction wrote `2.36293353e-100f` in
+the five-bit current DAC's specimen on sky130A, and 8.5e-252 fF of a chain of
+125 nodes, past the exponent of two digits that the SPICE grammar reads ("Ledare
+writes the external SPICE that ngspice reads, ..." in
+netlists_and_simulation.md). The substrate's node, which Magic's `.ext` names,
+is kept. On a fixture of two m1 wires with a row of squares between them
 (`fill_extraction_test`, both PDKs), the coupling with the squares floating lies
 between the squares grounded and the most that a floating conductor can add. The
 netlist's header says how many squares were taken out and how many areas the
@@ -1972,12 +1981,15 @@ block with none wrote the same header and Spec line as now, so no other block's
 netlist changed with them. *Rejected:* grounding the fill (it turns its
 couplings into capacitance to ground and hides what it adds); keeping the nodes
 with a large shunt to ground for a DC path, ngspice's `rshunt` (a node a square,
-and a corner frequency for every test to stay above); a capacitance threshold
-below which a coupling is dropped (no threshold stands in for simulation, and a
-dropped card can unjoin a pin); the SPICE grammar widened to the exponents that
-the reduction can write (ngspice reads a C card's value past a double's normal
-range as a NaN, and no exponent bounds what a chain of nodes divides a coupling
-to).
+and a corner frequency for every test to stay above); keeping every zero-valued
+`Cf` card (grows quadratically with nets bordering fill and costs 6 to 7x in
+ngspice with zero electrical effect); a capacitance threshold above 1e-21 F
+below which nonzero couplings are dropped (no threshold stands in for
+simulation; on the SAR logic block a 1 aF threshold gave only another 1.3x while
+shifting edges by up to 0.63 ps); the SPICE grammar widened to the exponents
+that the reduction can write (ngspice reads a C card's value past a double's
+normal range as a NaN, and no exponent bounds what a chain of nodes divides a
+coupling to).
 
 **The extraction refuses a fill square that touches or overlaps a drawn shape of
 the conductor that it reads the square as.** It checks the flattened geometry,

@@ -425,7 +425,7 @@ pub fn stated_exclusions(bytes: &[u8], pdk: &Pdk) -> Result<u64, Stop> {
 
 /// The pins of `spice`'s subcircuit that no element uses (extraction.py's
 /// `_unconnected_pins`).
-fn unconnected_pins(spice: &Spice) -> Vec<&str> {
+pub(crate) fn unconnected_pins(spice: &Spice) -> Vec<&str> {
     let used: HashSet<&str> = spice.cards().flat_map(|card| Card::nodes(card)).collect();
     (spice.pins.iter())
         .map(String::as_str)
