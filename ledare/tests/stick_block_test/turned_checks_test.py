@@ -35,8 +35,8 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Instance, from_library
 from ledare.layout.geometry import Transform
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff import measuring
 from ledare.signoff.matching import matching_report_pb2
+from ledare.toolbox.signoff.program import measuring
 
 
 def _runfile(rlocation: str) -> Path:

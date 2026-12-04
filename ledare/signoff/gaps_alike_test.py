@@ -36,7 +36,8 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
-from ledare.signoff import finish_placed, measuring, placed_rows, report_pb2
+from ledare.signoff import finish_placed, placed_rows, report_pb2
+from ledare.toolbox.signoff.program import measuring
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
 # symmetry statements (ledare/layout/stick/expansion/symmetry.rs).

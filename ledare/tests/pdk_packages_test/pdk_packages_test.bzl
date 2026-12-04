@@ -540,7 +540,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_signoff_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff:report",
+        default = "//ledare/toolbox/signoff:signoff_report",
         executable = True,
     ),
     "_expected_voltages_report": attr.label(
@@ -678,10 +678,14 @@ def _pdk_tools_agreement_errors(ctx, info):
             )
             _check_eq(errors, "%s reads_cells" % check.key, True, tool.reads_cells)
             _check_eq(errors, "%s reads_circuit" % check.key, True, tool.reads_circuit)
+
+            # The tool's configuration, filled from the PDK package's
+            # estimates by `signoff_tool`'s `<name>_config`
+            # (ledare/toolbox/signoff/tools.bzl).
             _check_eq(
                 errors,
                 "%s config" % check.key,
-                [info.answers["signoff"].short_path],
+                ["%s/%s_config.binpb" % (tool.label.package, tool.label.name)],
                 [f.short_path for f in tool.config.to_list()],
             )
         elif tool.shape == "pool_check":

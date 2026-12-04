@@ -25,8 +25,9 @@ PDK's compiled files through its `PdkInfo` provider.
 > filter naming no listed key passes). A check that a PDK leaves unimplemented,
 > or doesn't list, has no run and no report; a sweep's entry of its key says its
 > status. The `voltages`, `diode_bias`, and `high_voltage_wells` report programs
-> read their per-tool configurations via `--config`; remaining report programs
-> still read the PDK's sign-off catalogue until their families move.
+> read their per-tool configurations via `--config`, and so does the sign-off
+> program (`signoff_tool`); remaining report programs still read the PDK's
+> sign-off catalogue until their families move.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
@@ -53,7 +54,9 @@ load(
 
 signoff_tool(
     name = "signoff_tool",
-    config = [":my_pdk_signoff_answers"],
+    config = ":my_pdk_signoff_tool_binpb",
+    descriptor = ":my_pdk_descriptor_binpb",
+    estimates = [":estimated_well_bias"],
 )
 
 electromigration_tool(
@@ -209,11 +212,14 @@ programs its own, stated on toolbox programs via `PdkCheckProgramInfo`), and any
 `config` files carried on the tool. For `"pool_check"` tools that carry neither
 `reads_signoff` nor `answers_set` (`voltages_tool`, `diode_bias_tool`, and
 `high_voltage_wells_tool`), the report action passes each file in `config` via
-`--config` in declaration order; for `"drc"`, the sign-off judge reads `config`
-(the PDK's compiled `drc.Decks` proto) to verify which decks ran, so changing
-`config` never reruns DRC. A `memory_mb` other than 0, 512 or 1024 fails that
-tool's runs alone, in each block's sign-off reports. Entries that name one
-configured tool share one run of it, whatever their order in `checks`.
+`--config` in declaration order. A `"signoff"` tool's report actions read its
+one `config` file, the sign-off program's configuration (below), via `--config`.
+So changing either kind of tool's `config` reruns its reports. For `"drc"`, the
+sign-off judge reads `config` (the PDK's compiled `drc.Decks` proto) to verify
+which decks ran, so changing `config` never reruns DRC. A `memory_mb` other than
+0, 512 or 1024 fails that tool's runs alone, in each block's sign-off reports.
+Entries that name one configured tool share one run of it, whatever their order
+in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, its `planner` and, of an
@@ -235,7 +241,7 @@ estimates:
 | Macro | Shape / kind | Purpose |
 | -- | -- | -- |
 | `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter; pass the PDK's compiled `drc.Decks` proto in `config` for the sign-off judge's deck verification (the bundled runner currently supports only the repository's bundled PDKs) |
-| `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program |
+| `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program; fills its configuration (`config`, below) from the PDK's `estimates` |
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
 | `voltages_config` | rule | Compiles a PDK's `ledare.Voltages` config filled with its `ledare_estimate` targets into a `ledare.VoltagesConfig` binary proto |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program; pass the PDK's compiled `ledare.VoltagesConfig` in `config` |
@@ -248,6 +254,25 @@ estimates:
 | `diode_bias_tool` | `pool_check` | Wraps the reverse-biased diode report program; pass `[<pdk>_diode_bias_binpb, <pdk>_voltages_config]` in `config` |
 | `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool with the toolbox's planner and readings program, and its opt-out key |
 | `channel_pool` | `channel` | Declares the channel-current simulation pool with the toolbox's planner |
+
+`signoff_tool` takes three PDK files. `config` is the PDK's compiled
+`ledare.SignoffToolConfig` (`ledare/pdk/signoff_tool.proto`), which a PDK writes
+as a textproto (`pdks/<pdk>/<pdk>_signoff_tool.txtpb` in this repository) and
+compiles with `binary_proto`. `descriptor` is the PDK's compiled descriptor, and
+`estimates` its `ledare_estimate` targets. The configuration holds:
+
+- the PDK's answers to the fourteen hazards that the sign-off program checks,
+  each of the catalogue's message of the same name;
+- the DRC package's matched-cut guideline IDs that the program judges
+  (`matched_cut_guidelines`);
+- the hazards that the PDK answers as unchecked, with their reasons, in the
+  catalogue's order (`unchecked`), which every report begins with.
+
+The macro's `<name>_config` target fills the file from those of `estimates` that
+fill one of its hazards, and records each fill in `fills`, which a PDK's own
+file leaves empty. That filled file is the tool's `config`, which the program
+reads. The bundled PDKs' configurations copy their catalogues' answers, and a
+test holds them equal.
 
 At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 

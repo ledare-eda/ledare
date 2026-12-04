@@ -1,0 +1,374 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/signoff_tool.proto
+# proto-message: ledare.SignoffToolConfig
+
+# gf180mcuD's configuration of the toolbox's sign-off program
+# (`SignoffToolConfig` in ledare/pdk/signoff_tool.proto;
+# proposals/pdk_packages.md, "Step 2's toolbox split", 2.17): its answers to the
+# fourteen hazards that the program checks of a layout's cells and circuit, or
+# of a circuit alone, and what the program's report carries of the rest of the
+# catalogue. Compiled to gf180mcuD_signoff_tool.binpb, which `signoff_tool`
+# fills from the PDK package's estimates of those hazards' figures into the file
+# that the program reads (ledare/toolbox/signoff/tools.bzl). The answers are
+# copies: the tap distance and the matched cuts of gf180mcuD.txtpb's, by which
+# the rows draw and whose bytes a pool's identity hashes, and the others of
+# gf180mcuD_signoff.txtpb's, which keep theirs until 2.18. The sign-off tool's
+# agreement test (ledare/toolbox/signoff/program) holds them equal.
+
+# From gf180mcuD.txtpb's `signoff`, where the rows read it.
+# DF.13 and DF.14 (the design manual's 7.5): from an n-well tap to PCOMP
+# in its n-well, and from a substrate tap to NCOMP outside n-wells, which
+# the deck codes as DF.13_LV and DF.14_LV for 3.3 V devices and DF.13_MV
+# and DF.14_MV for 5/6 V ones, to a diffusion's nearest point. And LU.3
+# and LU.4 (14.3.1; tables_clear/55_Latch-up_152.csv), rules that the
+# deck doesn't code: from a substrate tap to every point of the boundary
+# of NCOMP outside n-wells, and from an n-well tap to every point of
+# PCOMP in its n-well, by y, the least space from an n-well to NCOMP
+# outside n-wells within 50 um. The least that any of them allows holds
+# (ledare/layout/rows/taps/taps.py). LU.1 and LU.2 are for devices in
+# deep n-wells, which the descriptor has none of; LU.5's guard ring
+# around native NMOS for native devices, of which it has none either.
+tap_distance {
+  source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and "
+          "LU.4)"
+  limits {
+    # DF.13 and DF.14 for 3.3 V devices.
+    rules {
+      device_class: "core"
+      steps { distance_nm: 20000 }
+    }
+    # LU.3 and LU.4 for 3.3 V devices: 15 um where y < 1 um, 30 um where
+    # 1 um <= y < 2 um, and 50 um beyond, y within 50 um of the
+    # diffusion.
+    rules {
+      device_class: "core"
+      steps { distance_nm: 15000 }
+      steps { well_space_nm: 1000 distance_nm: 30000 }
+      steps { well_space_nm: 2000 distance_nm: 50000 }
+      well_space_within_nm: 50000
+    }
+    # DF.13 and DF.14 for 5/6 V devices, which no row draws.
+    rules {
+      device_class: "thick_oxide"
+      steps { distance_nm: 15000 }
+    }
+    # LU.3 and LU.4 for 5/6 V devices: 15 um at every y.
+    rules {
+      device_class: "thick_oxide"
+      steps { distance_nm: 15000 }
+    }
+  }
+}
+
+# LU.9 and LU.10 (14.3.1), guidelines that the deck doesn't code
+# (drm_16): n-well taps on the highest potential, the substrate on the
+# lowest, which Ledare's check holds by the roles of a block's ports
+# (ledare/signoff/well_bias/well_bias.rs). So it covers the
+# n-well-to-substrate junction too, which is no device of the circuit, and
+# for which the manual gives no figure: kept so, the junction is
+# reverse-biased at DC.
+well_bias {
+  source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+  guideline: true
+  limits { n_well: "LU.9" substrate: "LU.10" }
+}
+
+# GF180MCU LU.7 (§14.3.1) advises dense tap contacts, with their total area
+# above 3 % of the channel area where poly crosses diffusion. The
+# mandatory deck omits this guideline (drm_16).
+# Ledare's check holds it in each n-well and in the substrate, the contacts
+# of the region's taps against the channels in it (decided by the user,
+# 2026-10-30; ledare/signoff/tap_contacts/tap_contacts.rs).
+tap_contacts {
+  source: "GF180MCU design manual, 14.3.1 (LU.7)"
+  guideline: true
+  limits {
+    # LU.7: more than 3 %.
+    at_least_fraction: 0.03
+  }
+}
+
+# The design manual's DMF.4 (5.2), a guideline that the deck doesn't code,
+# ranks a column of contacts across a source or drain best and a corner
+# contact worst, and its DFM.10 warns that a corner contact raises a
+# drain's resistance, without a figure, which Ledare estimates in
+# gf180mcuD_estimates.txtpb (`estimated_contact_coverage`), and which its
+# check holds unless a block declines it.
+contact_coverage {
+  unchecked {
+    reason: "GF180MCU bounds no diffusion that a contact doesn't cover: its "
+            "contact rules, CO.1 to CO.11, have no such rule, and its DMF.4 and "
+            "DFM.10, guidelines that its deck doesn't code, rank a column of "
+            "contacts across a source or drain best and warn of a corner "
+            "contact, without a figure; it has no local interconnect"
+  }
+}
+
+# GF180MCU recommends redundant contacts and vias in §7.12 note 2 and
+# §7.14 note 3. Neither note has a rule number. The mandatory foundry deck
+# omits them, and the package's guideline deck covers part of the same
+# geometry under DMF.3. Ledare checks contacts and vias as it checks
+# SKY130 x.18, reporting each connection by one cut, with those
+# on the nets that a block states keep single cuts accepted shortfalls
+# (decided by the user, 2026-10-31;
+# ledare/signoff/redundant_cuts/redundant_cuts.rs). CO.6iii, Vn.3iii and
+# Vn.4iii address resistance variation with 0.12 um of enclosure on all
+# sides. The mandatory deck omits them (drm_16), but the package's guideline
+# deck checks the geometry. They
+# aren't this hazard's: step 8c of proposals/done/signoff.md holds them on
+# matched devices' cuts, as a hazard of their own (decided by the user,
+# 2026-10-30), which on gf180mcuD are their contacts alone (CO.6iii; the
+# descriptor's `matched_cuts`).
+redundant_cuts {
+  source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+  guideline: true
+  limits { cuts: [ "contact", "via1", "via2", "via3", "via4", "capm_via" ] }
+}
+
+# From gf180mcuD.txtpb's `signoff`, where the rows read it.
+# CO.6iii (§7.12) and Vn.3iii and Vn.4iii (§7.14) give 0.12 um
+# enclosures to reduce cut resistance variation. They apply to Metal1
+# around contacts and to the metals on either side of a via. The
+# mandatory deck omits them (drm_16).
+# the package's guideline deck checks the geometry. Ledare holds
+# them on the cuts of matched devices alone, transistors and resistors:
+# their contacts, under the Metal1 straps and heads that the rows and the
+# resistors draw at 0.12 um, and every Via1 on the Metal1 that joins them,
+# whose Metal1 and Metal2 the lowering draws at 0.12 um (decided by the
+# user, 2026-10-30 and 2026-10-31;
+# the crate ledare/signoff/matched_cuts), so the answer is the
+# descriptor's, as they read it. The vias beyond that Metal2 are the
+# routing's, which a device's guideline doesn't hold, so Via2 to Via4 have
+# no figure here.
+matched_cuts {
+  source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, "
+          "of Via1, the first via above a matched device's Metal1)"
+  guideline: true
+  limits {
+    enclosures { cut: "contact" layer: "m1" enclosure_nm: 120 }
+    # Vn.3iii, n = 1: Metal1 over Via1.
+    enclosures { cut: "via1" layer: "m1" enclosure_nm: 120 }
+    # Vn.4iii, n = 1: Metal2 over Via1.
+    enclosures { cut: "via1" layer: "m2" enclosure_nm: 120 }
+  }
+}
+
+# Each device's sizes against what its class allows, from the circuit
+# (ledare/signoff/device_sizes/device_sizes.rs): each transistor's finger
+# width
+# and length within a bin of its cell's models, as the corners load them
+# (gf180mcuD_model_bins.binpb), where ngspice finds a model; a resistor or a
+# capacitor by each size that the design manual publishes for it, in its
+# form, an area as an area, and, for a size of which it gives no figure, by
+# its Magic generator's limit, which holds as the manual's do
+# (decisions/pdks_and_tools.md, "A PDK's device sizes are each class's,
+# ..."). The model document gives no sizes of either: its resistors' and
+# MIMs' limitations are "To be added" (4.2 and 7.1).
+device_sizes {
+  source: "GF180MCU's models' bins; its design manual, PRES.1, HRES.2, "
+          "MIMTM.8a and MIMTM.8b; Magic's generators (gf180mcuD.tcl)"
+  limits {
+    mosfets {
+      device_class: "core"
+      model_bins: true
+      source: "GF180MCU's models: the bins of the cells' models"
+    }
+    mosfets {
+      device_class: "thick_oxide"
+      model_bins: true
+      source: "GF180MCU's models: the bins of the cells' models"
+    }
+    # HRES.2 gives a minimum width of 1 um (§10.3,
+    # 33_ANALOG_DEVICE3_84.csv, line 4). The manual gives no length, so the
+    # least is Magic's generator's, lmin 1.000 um (ppolyf_u_1k_defaults,
+    # gf180mcuD.tcl, line 1807), which its res_check clamps a request to.
+    # No most.
+    resistors {
+      device_class: "poly_high"
+      source: "GF180MCU design manual, 10.3: HRES.2; Magic's generator of "
+              "ppolyf_u_1k (gf180mcuD.tcl)"
+      sizes { min_width_nm: 1000 min_length_nm: 1000 }
+    }
+    # PRES.1 gives a minimum width of 0.8 um (§10.1,
+    # 33_ANALOG_DEVICE1_80.csv, line 2). The manual gives no length, so the
+    # least is Magic's generator's, lmin 1.00 um (ppolyf_u_defaults,
+    # gf180mcuD.tcl, line 1676), which its res_check clamps a request to,
+    # and the descriptor's class takes too (gf180mcuD.txtpb). No most.
+    resistors {
+      device_class: "poly_p"
+      source: "GF180MCU design manual, 10.1: PRES.1; Magic's generator of "
+              "ppolyf_u (gf180mcuD.tcl)"
+      sizes { min_width_nm: 800 min_length_nm: 1000 }
+    }
+    # MIMTM.8a and MIMTM.8b give the individual FuseTop area's lower and
+    # upper bounds, 25 and 10000 um^2 (§10.4.2, 35_MIM2_88.csv, lines 9–10).
+    # The deck also checks area (mim_b.rb).
+    # manual gives no width or length. Magic's generator's 5 to 100 um a
+    # side (cap_mim_2p0fF_defaults, gf180mcuD.tcl, lines 976 and 977), to
+    # which its cap_check clamps a request, is these two rules in sides, as
+    # Magic's DRC names MIMTM.8a for its 5 um width (gf180mcuD.tech, line
+    # 3183), so the rules hold in their own form.
+    capacitors {
+      device_class: "mim"
+      source: "GF180MCU design manual, 10.4.2: MIMTM.8a and MIMTM.8b"
+      sizes { min_area_nm2: 25000000 max_area_nm2: 10000000000 }
+    }
+    # DF.9, "Min. COMP area (um2)", 0.2025 (7.2, 14_COMP33_1.csv), of the
+    # diode's COMP, as the deck checks it, an area; the manual gives the
+    # diodes no width or length, so the least sides are GF's KLayout
+    # PCells', 0.36 um (pymacros/cells/diode.py, np_w and np_l, pn_w and
+    # pn_l), which refuse less. No most.
+    diodes {
+      device_class: "ndiode"
+      source: "GF180MCU design manual, 7.2: DF.9; GF's KLayout PCells "
+              "(pymacros/cells/diode.py)"
+      sizes { min_width_nm: 360 min_length_nm: 360 min_area_nm2: 202500 }
+    }
+    diodes {
+      device_class: "pdiode"
+      source: "GF180MCU design manual, 7.2: DF.9; GF's KLayout PCells "
+              "(pymacros/cells/diode.py)"
+      sizes { min_width_nm: 360 min_length_nm: 360 min_area_nm2: 202500 }
+    }
+  }
+}
+
+# GF180MCU §5.3 item 5 recommends limiting MOS decoupling area to reduce
+# the risk of oxide defects.
+# Ledare's check holds a block's MOSFETs wired as capacitors, their gate
+# area together, against its estimate of a figure
+# (gf180mcuD_estimates.txtpb;
+# ledare/signoff/mos_capacitors/mos_capacitors.rs).
+mos_capacitor_area {
+  unchecked {
+    reason: "GF180MCU's 5.3 item 5 recommends limiting MOS decoupling area. "
+            "The manual gives neither an area limit nor an oxide defect density."
+  }
+}
+
+# GF180MCU §14.1.4.1 c recommends splitting a critical signal's loads
+# when its fanout exceeds ten. Ledare's check holds each net
+# that a block states speed-critical, the devices whose gates it drives,
+# its own and its placed blocks', each device once
+# (ledare/signoff/speed_critical_fanout/speed_critical_fanout.rs).
+speed_critical_fanout {
+  source: "GF180MCU design manual, 14.1.4.1 c"
+  guideline: true
+  limits {
+    # §14.1.4.1 c recommends partitioning above ten loads.
+    at_most: 10
+  }
+}
+
+# GF180MCU LU.8 and §14.3.4 item 3 recommend butting a source to its
+# substrate tap to improve latch-up immunity. The mandatory deck omits
+# LU.8 (drm_16). Ledare's check holds each of a block's devices at an
+# outer end of a row whose source is on its body's net, where the rows can
+# butt a tap (`row(..., butted=True)`), turning it to put its source there,
+# to a tap butted there (ledare/signoff/butted_taps/butted_taps.rs).
+butted_taps {
+  source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+  guideline: true
+  limits { rule: "LU.8" }
+}
+
+# The guard rings that a block states (`ring`), each side holding as many
+# contacts as fit in its tap and the ring's metal closed (14.3.4 item 4),
+# and no side beside which the finished cell leaves room for another row of
+# contacts (item 5), guidelines without a figure, which the deck doesn't
+# code (the crate ledare/signoff/guard_rings). A block's rows without a
+# ring aren't held: DFM.9 ranks a ring best of a device's taps, and avoids
+# only a single tap, which the rows' tap rows never draw.
+guard_rings {
+  source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+  guideline: true
+  limits { contacts: "14.3.4 item 4" room: "14.3.4 item 5" }
+}
+
+# GF180MCU asks for no unrelated conductor over or under a resistor only
+# where it is matched (10.6.2's MP.10, 5.4 item 3), which the matching
+# test's no unrelated conductors holds by the schematic's groups.
+routing_over_resistors {
+  unchecked {
+    reason: "GF180MCU asks it of matched resistors alone, in 10.6.2's MP.10 and "
+            "5.4 item 3, which the matching test holds by intent"
+  }
+}
+
+# GF180MCU SH.6 advises against U-shaped COMP, highlighting X below 1 um
+# or Y below 0.5 um. The DRC package's guideline deck reports a U whose walls
+# are as
+# deep as its mouth is wide; Ledare's check reports every U of a block's
+# diffusion and taps, shallow ones too, which the rows draw where a "~"
+# stands on each side of a narrower group
+# (ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs).
+u_shaped_diffusion {
+  source: "GF180MCU design manual, 5.1 (SH.6)"
+  guideline: true
+  limits { rule: "SH.6" }
+}
+
+# GF180MCU §14.3.4 item 3 recommends a nearby substrate tap where separate
+# body bias prevents butting it to a source. The mandatory deck omits the
+# guideline (drm_16). Ledare's check holds each source off its body to stand no
+# further from the nearest tap of its region than the rows stack a tap row
+# beside its row (the crate ledare/signoff/source_taps); its butted
+# half is LU.8's (`butted_taps`).
+source_tap_distance {
+  source: "GF180MCU design manual, 14.3.4 item 3"
+  guideline: true
+  limits { rule: "14.3.4 item 3" }
+}
+
+# The DRC package's guideline IDs of the matched cuts, which the program
+# judges in its guideline deck's place, by the matched cuts that it finds
+# (`package_guidelines.matched_cuts` of gf180mcuD_signoff.txtpb).
+matched_cut_guidelines { cut: "contact" layer: "m1" guideline: "CO.6iii" }
+matched_cut_guidelines { cut: "via1" layer: "m1" guideline: "V1.3iii" }
+matched_cut_guidelines { cut: "via1" layer: "m2" guideline: "V1.4iii" }
+matched_cut_guidelines { cut: "via2" layer: "m2" guideline: "V2.3iii" }
+matched_cut_guidelines { cut: "via2" layer: "m3" guideline: "V2.4iii" }
+matched_cut_guidelines { cut: "via3" layer: "m3" guideline: "V3.3iii" }
+matched_cut_guidelines { cut: "via3" layer: "m4" guideline: "V3.4iii" }
+matched_cut_guidelines { cut: "via4" layer: "m4" guideline: "V4.3iii" }
+matched_cut_guidelines { cut: "via4" layer: "m5" guideline: "V4.4iii" }
+
+# Every hazard that the catalogue answers as unchecked, filled from the
+# estimates of these fourteen hazards' figures, in its order, those outside
+# the fourteen among them, with which the program begins every report
+# (`SignoffReport.unchecked`): a projection of gf180mcuD_signoff.txtpb and
+# gf180mcuD.txtpb, which 2.18 replaces or drops with the report's field.
+unchecked {
+  hazard: "preferred_resistor_currents"
+  reason: "GF180MCU's design manual states no preferred current for its resistors, only PRES.8's and HRES.11's limit of 1 mA per um, which the resistor current line holds"
+}
+unchecked {
+  hazard: "high_voltage_wells"
+  reason: "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage"
+}
+unchecked {
+  hazard: "routing_over_resistors"
+  reason: "GF180MCU asks it of matched resistors alone, in 10.6.2's MP.10 and 5.4 item 3, which the matching test holds by intent"
+}
+unchecked {
+  hazard: "aging"
+  reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age"
+}
+unchecked {
+  hazard: "stress_migration"
+  reason: "GF180MCU publishes no rules for stress migration"
+}
+unchecked {
+  hazard: "density_gradients"
+  reason: "GF180MCU has no rule for density gradients"
+}
+unchecked {
+  hazard: "self_heating"
+  reason: "GF180MCU gives no thermal resistances; it states a design range of -40 to 125 C"
+}
+unchecked {
+  hazard: "substrate_injection"
+  reason: "GF180MCU publishes no data on injection into the substrate"
+}

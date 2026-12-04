@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The sign-off tool's configuration (proposals/pdk_packages.md, "Step 2's
+// toolbox split", 2.17): of the fourteen hazards that the toolbox's sign-off
+// program checks of a layout's cells and circuit, or of a circuit alone, each
+// PDK's answer, of the catalogue's message of the same name (signoff.proto,
+// pdk.proto), and what the program's report carries of the rest of the
+// catalogue. A PDK writes it as a textproto of its own,
+// `pdks/<pdk>/<pdk>_signoff_tool.txtpb`, which its `signoff_tool`
+// (ledare/toolbox/signoff/tools.bzl) fills with the PDK package's estimates of
+// those hazards' figures (answers.py) into the tool's `config`, the one file
+// that the program reads in place of the catalogue filled (`SignoffAnswers`).
+// The message is the framework's, as the sign-off table reads each run's
+// configuration from 2.18.
+//
+// The hazards' answers are copies of the catalogue's, `tap_distance` and
+// `matched_cuts` of the descriptor's, which a pool's identity hashes whole,
+// and the catalogue keeps its own until 2.18, held equal by the tool's
+// agreement test (ledare/toolbox/signoff/program).
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/estimated_figure.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/pdk/signoff.proto";
+
+// The sign-off tool's configuration: the fourteen hazards in the catalogue's
+// order, by which the report records the estimates that the checks held.
+message SignoffToolConfig {
+  // A hazard that the catalogue answers as unchecked, with its reason, as the
+  // report's `unchecked` lists it (`UncheckedHazard` in
+  // ledare/signoff/report.proto).
+  message Unchecked {
+    string hazard = 1;
+    string reason = 2;
+  }
+
+  TapDistance tap_distance = 1;
+  WellBias well_bias = 2;
+  TapContacts tap_contacts = 3;
+  ContactCoverage contact_coverage = 4;
+  RedundantCuts redundant_cuts = 5;
+  MatchedCuts matched_cuts = 6;
+  DeviceSizes device_sizes = 7;
+  MosCapacitorArea mos_capacitor_area = 8;
+  SpeedCriticalFanout speed_critical_fanout = 9;
+  ButtedTaps butted_taps = 10;
+  GuardRings guard_rings = 11;
+  RoutingOverResistors routing_over_resistors = 12;
+  UShapedDiffusion u_shaped_diffusion = 13;
+  SourceTapDistance source_tap_distance = 14;
+
+  // The DRC package's guideline IDs of the matched cuts that the program
+  // judges in the guideline deck's place, the catalogue's
+  // `package_guidelines.matched_cuts`, by which it judges each matched cut
+  // that it finds (`SignoffReport.matched_cut_guidelines`).
+  repeated MatchedCutGuideline matched_cut_guidelines = 15;
+
+  // Every hazard of the catalogue that its answers, filled from the
+  // estimates of these fourteen hazards' figures, leave unchecked, in the
+  // catalogue's order, those outside the fourteen among them, as the
+  // program begins every report with them (`SignoffReport.unchecked`): a
+  // projection of the catalogue, which 2.18 replaces or drops with the
+  // report's field (proposals/pdk_packages.md, "The sign-off report's bytes
+  // (2.17)").
+  repeated Unchecked unchecked = 16;
+
+  // Each figure of these hazards that an estimate filled, in the order of
+  // the fill, holding nothing (`held` 0), as the filler records it
+  // (answers.py); a PDK's own file holds none.
+  repeated EstimatedFigure fills = 17;
+}

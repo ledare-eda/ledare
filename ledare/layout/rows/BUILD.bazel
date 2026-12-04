@@ -465,7 +465,7 @@ py_test(
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
+        "//ledare/toolbox/signoff/program:measuring",
         "//pdks/gf180mcuD:gf180mcuD_model_bins",
         "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//pdks/sky130A:sky130A_model_bins",

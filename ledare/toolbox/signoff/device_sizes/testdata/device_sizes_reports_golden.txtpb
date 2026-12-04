@@ -1,0 +1,149 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/toolbox/signoff/device_sizes:device_sizes_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/toolbox/signoff/device_sizes:device_sizes_reports_golden_test -- --update
+reports {
+  name: "inverter_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    checked: "device_sizes"
+  }
+}
+reports {
+  name: "inverter_long_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "device_sizes"
+      item: "MN"
+      source: "GF180MCU\'s models: the bins of the cells\' models"
+      context: "its fingers, 1 um wide and 60 um long, are in no bin of nfet_03v3\'s models, whose 16 bins hold fingers from 0.22 um to 100.001 um wide and from 0.28 um to 50.001 um long"
+      devices: "MN"
+    }
+    checked: "device_sizes"
+  }
+}
+reports {
+  name: "inverter_long_bins_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "device_sizes"
+      item: "MN"
+      source: "GF180MCU\'s models: the bins of the cells\' models"
+      context: "its fingers, 1 um wide and 60 um long, are in no bin of nfet_03v3\'s models, of which the nearest holds fingers from 0.22 um to 2 um wide and from 0.28 um to 10 um long"
+      devices: "MN"
+    }
+    checked: "device_sizes"
+  }
+}
+reports {
+  name: "inverter_unbinned_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "device_sizes"
+      reason: "MN\'s cell, nfet_03v3, has no bins in the PDK\'s models"
+    }
+  }
+}
+reports {
+  name: "diodes_narrow_gf180mcuD:circuit"
+  report {
+    cell: "block_06589d2b8620"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "device_sizes"
+      item: "D_ndiode"
+      source: "GF180MCU design manual, 7.2: DF.9; GF\'s KLayout PCells (pymacros/cells/diode.py)"
+      context: "its area, 0.20025 um^2, is below the least that ndiode allows, 0.2025 um^2"
+      devices: "D_ndiode"
+    }
+    findings {
+      hazard: "device_sizes"
+      item: "D_pdiode"
+      source: "GF180MCU design manual, 7.2: DF.9; GF\'s KLayout PCells (pymacros/cells/diode.py)"
+      context: "its area, 0.20025 um^2, is below the least that pdiode allows, 0.2025 um^2"
+      devices: "D_pdiode"
+    }
+    checked: "device_sizes"
+  }
+}
+reports {
+  name: "diodes_narrow_sky130A:circuit"
+  report {
+    cell: "block_5a894fcabc66"
+    pdk: "sky130A"
+    findings {
+      hazard: "device_sizes"
+      item: "D_ndiode"
+      source: "Magic\'s generator of sky130_fd_pr__diode_pw2nd_05v5 (sky130A.tcl)"
+      context: "its width, 0.445 um, is below the least that ndiode allows, 0.45 um"
+      devices: "D_ndiode"
+    }
+    findings {
+      hazard: "device_sizes"
+      item: "D_pdiode"
+      source: "Magic\'s generator of sky130_fd_pr__diode_pd2nw_05v5 (sky130A.tcl)"
+      context: "its width, 0.445 um, is below the least that pdiode allows, 0.45 um"
+      devices: "D_pdiode"
+    }
+    checked: "device_sizes"
+  }
+}
+reports {
+  name: "mim_40000_40000_sky130A:circuit"
+  report {
+    cell: "block_983339947539"
+    pdk: "sky130A"
+    findings {
+      hazard: "device_sizes"
+      item: "C1"
+      source: "Magic\'s generator of sky130_fd_pr__cap_mim_m3_1 (sky130A.tcl)"
+      context: "its width, 40 um, is above the most that mim allows, 30 um; its length, 40 um, is above the most that mim allows, 30 um"
+      devices: "C1"
+    }
+    checked: "device_sizes"
+  }
+}
+reports {
+  name: "poly_high_5000_w690_sky130A:circuit"
+  report {
+    cell: "block_168475fea0e7"
+    pdk: "sky130A"
+    findings {
+      hazard: "device_sizes"
+      item: "R1"
+      source: "SkyWater\'s device details, res_high_po (lines 18 to 26); Magic\'s generator of sky130_fd_pr__res_high_po_0p35 (sky130A.tcl)"
+      context: "its width, 0.69 um, isn\'t one that poly_high allows, 0.35 um"
+      devices: "R1"
+    }
+    checked: "device_sizes"
+  }
+}
+reports {
+  name: "poly_p_1000_l995_gf180mcuD:circuit"
+  report {
+    cell: "block_a4611c88f174"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "device_sizes"
+      item: "R1"
+      source: "GF180MCU design manual, 10.1: PRES.1; Magic\'s generator of ppolyf_u (gf180mcuD.tcl)"
+      context: "its length, 0.995 um, is below the least that poly_p allows, 1 um"
+      devices: "R1"
+    }
+    checked: "device_sizes"
+  }
+}

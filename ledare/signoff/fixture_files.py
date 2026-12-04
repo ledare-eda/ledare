@@ -97,9 +97,10 @@ from ledare.pdk import answers_files, model_bins, model_bins_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff import measuring, programs
+from ledare.signoff import programs
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.toolbox.signoff.program import measuring
 
 # The status that a pool check's program exits with where its check reads
 # the pool's part that it isn't given (pool_program.py's `DEFERRED`, a

@@ -22,7 +22,8 @@ from ledare.layout import cell_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
-from ledare.signoff import measuring, report_pb2
+from ledare.signoff import report_pb2
+from ledare.toolbox.signoff.program import measuring
 
 FIXTURE = "chain_strip_gf180mcuD"
 

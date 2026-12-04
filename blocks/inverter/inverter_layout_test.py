@@ -32,7 +32,8 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff import measuring, report_pb2
+from ledare.signoff import report_pb2
+from ledare.toolbox.signoff.program import measuring
 
 INVERTER = block.load("//blocks/inverter:inverter")
 inverter = INVERTER.generator

@@ -159,8 +159,8 @@ build_test(
 )
 
 # Exercises public visibility of the sign-off toolbox macros from outside
-# `//ledare:internal` while internal binaries (`drc_adapt`, `report`) remain
-# internal.
+# `//ledare:internal` while internal binaries (`drc_adapt`, the sign-off
+# program) remain internal.
 drc_tool(
     name = "public_drc_tool",
     testonly = True,
@@ -169,6 +169,8 @@ drc_tool(
 signoff_tool(
     name = "public_signoff_tool",
     testonly = True,
+    config = "//pdks/gf180mcuD:gf180mcuD_signoff_tool_binpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
 )
 
 electromigration_pool(

@@ -1001,11 +1001,11 @@ of the pool. The sign-off file is a `Signoff`, the catalogue (signoff.proto),
 each of whose fields that `DescriptorSignoff` has too is the same, by name,
 number and message (pdk_test.py), in a library of its own,
 `//pdks/<pdk>:<pdk>_signoff`, on which only the programs of the checks that read
-it depend (the sign-off checks' of the cell and the circuit,
-`//ledare/signoff:report`, which reads the well bias and lists the unchecked
-hazards, on both PDKs' files, the resistor currents' and the poly checks' (the
-high-voltage wells' program reads its own per-tool `--config` file since 2.14),
-each block's matching check's, which reads its PDK's `matching` and
+it depend (the sign-off checks' of the cell and the circuit until step 2's 2.17,
+which read their tool's own configuration since: "The sign-off program reads its
+tool's own configuration, ...", below; the resistor currents' and the poly
+checks' (the high-voltage wells' program reads its own per-tool `--config` file
+since 2.14), each block's matching check's, which reads its PDK's `matching` and
 `poly_resistance`, by which the same wiring meshes poly, and the sweeps', which
 carry both files), the tests that judge their reports or print their sources,
 the DRC test, by which it tells a hazard's rules, and Ledare's tests.
@@ -1067,6 +1067,60 @@ hazards alone, beside the catalogue (its fifteen fields declared twice, where
 the descriptor's four are); the catalogue as the two messages, read side by side
 (`hazards`' reflection and each reader of an answer would read two messages);
 the loader in pdk.py (every program imports it).
+
+**The sign-off program reads its tool's own configuration, a `SignoffToolConfig`
+of each PDK's, `pdks/<pdk>/<pdk>_signoff_tool.txtpb`, filled from the PDK
+package's estimates into the tool's `config`, in place of the catalogue filled;
+the catalogue and the descriptor keep their copies of what it holds until step
+2's 2.18, held equal by a test, and its report keeps its bytes and its name
+(proposals/pdk_packages.md, "Step 2's toolbox split", 2.17).** The message is
+the framework's (ledare/pdk/signoff_tool.proto), as the sign-off table reads
+each run's configuration from 2.18. It holds the fourteen hazards that the
+program checks, each of the catalogue's message of its name, in the catalogue's
+order, by which the report records the estimates that the checks held:
+`tap_distance` and `matched_cuts` copied from the descriptor, whose bytes a
+pool's identity hashes whole, and the other twelve from the sign-off file. It
+holds too what the program's report carries of the rest of the catalogue, so
+that every report keeps its bytes and none of its readers, the tables, the
+views, the sign-off tests and the sweeps' entries, reruns: the package's
+matched-cut guidelines (`package_guidelines.matched_cuts`), by which the program
+judges the matched cuts that it finds; every hazard that the catalogue, filled
+from these hazards' estimates, answers as unchecked, with its reason, in the
+catalogue's order, gf180mcuD's `high_voltage_wells` and `aging` among them, with
+which the program begins every report (`unchecked`), a projection that 2.18
+replaces or drops with the report's field; and the fills' records in their
+order, which only the fill writes. The PDK's `signoff_tool`
+(ledare/toolbox/signoff/tools.bzl) takes its compiled file, its descriptor and
+its estimates, and its `<name>_config` fills the file from the estimates that
+fill one of its hazards, as the `signoff` answers set was (answers.py's
+`--signoff-tool`, `check_estimates.filled`, which fills a hazard by its field's
+name); the tool's `config` is that one file, which the run gives the program
+(`--config`) where it gave the set's file (`--answers`), its report under
+today's name, the user's choice 1 of the design's "What is left to decide". The
+program reads whether a hazard runs from its answer's member and records the
+estimates in its configuration's order, linking none of the catalogue's
+reflection (`hazards_rust`), its report's beginning of it (`report_rust`), or
+`SignoffAnswers` (`program_catalogue_crates_test`). The tool's agreement test
+(`//ledare/toolbox/signoff/program:signoff_tool_agreement_test`) holds each
+PDK's own file's fourteen hazards and guidelines to its whole catalogue's, and
+the configuration that its list wires, filled, to the `signoff` answers set: the
+hazards, the unchecked hazards in their order, the guidelines and the fills,
+which is what the program read before; the set stays for it and the tests that
+read the catalogue filled until 2.18 deletes `ANSWERS`. The move reran every
+`LedareSignoff` and `LedareCircuitSignoff` action, the program's path being in
+each, and their reports kept their bytes. *Rejected:* moving the fields out of
+the catalogue and the descriptor (removing the descriptor's would change every
+pool's identity, plans and readings, and the table would read each run's
+configuration family by family, 2.18's change over four PRs, rerunning every
+table in each); the program computing the unchecked hazards from the catalogue
+(it would keep reading the file that 2.18 deletes); listing only the hazards
+outside the fourteen as unchecked, which the program would merge with its own
+answers in the catalogue's order (it would need the catalogue's order of every
+hazard); a filler of its own in Python (no new production Python: answers.py is
+edited, and one rewritten would be Rust); renaming the reports
+`<target>/<key>.binpb` (their readers have their paths in their actions' keys,
+and would rerun); deleting the `signoff` set with the move (its tests and the
+agreement test read it until 2.18).
 
 **A deck's answer is checked on every PDK by a fixture that breaks the hazard,
 drawn with Ledare's API from the PDK's rules: every rule that the answer names
@@ -2025,12 +2079,14 @@ of each PDK and set of readers (`ANSWERS` in ledare/pdk/answers.bzl, answers.py,
 proposals/done/layout_in_rust.md, Decided 17), filled as their programs filled
 them in their processes before, with the fill's record in its order, which their
 reports name: the catalogue of those that load the sign-off file
-(signoff_answers.proto), the sign-off checks', the matching check's, the poly
-checks' and the hot carrier check's, and the descriptor's answers of those that
-don't (descriptor_answers.proto, which imports nothing of signoff.proto), the
-pool's programs' and the electromigration report's (the voltage and diode bias
-checks read their own per-tool `ledare.VoltagesConfig` via `voltages_config`
-since 2.14); and the sign-off table's, the catalogue filled from every sign-off
+(signoff_answers.proto), the sign-off checks' until step 2's 2.17, whose tool's
+own configuration is filled alike since ("The sign-off program reads its tool's
+own configuration, ..."), the matching check's, the poly checks' and the hot
+carrier check's, and the descriptor's answers of those that don't
+(descriptor_answers.proto, which imports nothing of signoff.proto), the pool's
+programs' and the electromigration report's (the voltage and diode bias checks
+read their own per-tool `ledare.VoltagesConfig` via `voltages_config` since
+2.14); and the sign-off table's, the catalogue filled from every sign-off
 estimate declared by the PDK (`ledare_estimate` with `fills = "signoff"`), which
 the table's binary, the crate `signoff_table`'s, reads as its file (`--answers`;
 proposals/done/signoff_table_in_rust.md, "The answers: a set of the table's

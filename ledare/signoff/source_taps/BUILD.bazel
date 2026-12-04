@@ -65,8 +65,8 @@ py_binary(
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
-        "//ledare/signoff:measuring",
         "//ledare/signoff:placed_rows",
+        "//ledare/toolbox/signoff/program:measuring",
     ],
 )
 

@@ -14,9 +14,11 @@ load("//ledare:single_cpu.bzl", "single_cpu_action")
 
 visibility(INTERNAL)
 
-# The catalogue (`Signoff`) hazards answered by the shared geometric sign-off
-# program (`//ledare/signoff:program`), whose estimates fill the `"signoff"`
-# answers set.
+# The catalogue (`Signoff`) hazards whose estimates fill the `"signoff"`
+# answers set, which the sign-off program read until it took its own
+# configuration (`signoff_tool` of ledare/toolbox/signoff/tools.bzl,
+# proposals/pdk_packages.md, "Step 2's toolbox split", 2.17), and which the
+# sign-off tool's agreement test holds that configuration to until 2.18.
 _SIGNOFF_ANSWERS = (
     "contact_coverage",
     "mos_capacitor_area",
@@ -58,7 +60,10 @@ ANSWERS = {
     # check's, and every check that reads the pool, which find a use's
     # temperature covered by the columns that it reads.
     "pool": struct(catalogue = False, answers_fields = (), all_signoff = False, planned = True),
-    # The sign-off checks' action's (ledare/signoff/program).
+    # The catalogue filled as the sign-off checks' action read it until 2.17,
+    # which reads the sign-off tool's own configuration now: the tests that
+    # read the catalogue so, and the tool's agreement test, which holds the
+    # tool's configuration to it (ledare/toolbox/signoff/program).
     "signoff": struct(catalogue = True, answers_fields = _SIGNOFF_ANSWERS, all_signoff = False, planned = False),
     # The sign-off table's, which reads every hazard's answer as the checks'
     # programs fill them, so every estimate of a check's figures, as no block
@@ -152,6 +157,26 @@ def answers_action_files(ctx, out, descriptor, signoff, estimates, planned, take
         outputs = [out],
         mnemonic = "LedareAnswers",
         progress_message = "Filling the PDK's answers of %{label} from the PDK package's estimates",
+    )
+
+def signoff_tool_answers_action(ctx, out, descriptor, config, estimates):
+    """Writes `out`, a sign-off tool's configuration filled from `estimates`.
+
+    The `SignoffToolConfig` `config`, a PDK's own file, with each figure of
+    its hazards that it leaves out filled from `estimates` (Files of the
+    estimates' read parts, in their names' order) and the fill's records, as
+    answers.py fills the catalogue (`--signoff-tool`); `descriptor` names the
+    PDK whose estimates they are. Of a rule with `ANSWERS_TOOL_ATTR`.
+    """
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._answers_tool[DefaultInfo].files_to_run,
+        args = ["--descriptor=" + descriptor.path, "--signoff-tool=" + config.path] +
+               ["--estimate=" + f.path for f in estimates] + ["--out=" + out.path],
+        inputs = [descriptor, config] + estimates,
+        outputs = [out],
+        mnemonic = "LedareAnswers",
+        progress_message = "Filling the sign-off tool's configuration of %{label} from the PDK package's estimates",
     )
 
 ANSWERS_TOOL_ATTR = {
