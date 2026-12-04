@@ -2052,3 +2052,264 @@ fn large_gap_clustering_is_symmetric_and_bucket_phase_independent() {
     assert_ne!(sets_far_ab.find(0), sets_far_ab.find(1));
     assert_ne!(sets_far_ba.find(0), sets_far_ba.find(1));
 }
+
+/// Visiting pin blocks in deterministic `(i, j)` order guarantees identical
+/// union-dependent BVH pruning and exact remaining budget across repeated runs,
+/// even when a boundary pin joins cut terminals across multiple blocks.
+#[test]
+fn partition_on_grid_pin_block_order_and_budget_are_deterministic() {
+    let piece = vec![rect(0, 0, 12_000, 12_000)];
+    let cut_a = AttachedTerminal::from_rects(
+        vec![
+            rect(500, 500, 700, 700),
+            rect(900, 500, 1_100, 700),
+            rect(500, 2_500, 700, 2_700),
+        ],
+        false,
+    );
+    let cut_b = AttachedTerminal::from_rects(
+        vec![
+            rect(1_500, 500, 1_700, 700),
+            rect(1_900, 500, 2_100, 700),
+            rect(3_500, 3_500, 3_700, 3_700),
+        ],
+        false,
+    );
+    let cut_c = AttachedTerminal::from_rects(
+        vec![
+            rect(5_500, 5_500, 5_700, 5_700),
+            rect(7_500, 7_500, 7_700, 7_700),
+        ],
+        false,
+    );
+    let attached = vec![cut_a, cut_b, cut_c];
+    let mut grid_cuts = Vec::new();
+    for term in &attached {
+        grid_cuts.extend(term.rects.iter().copied());
+    }
+    let (xs, ys) = crate::mesh::build_1d_grid_lines(&piece, &grid_cuts, 1_000.0).expect("1d grid");
+    let layer_shape_bvh = RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
+    let shape_to_piece = vec![0usize];
+    // Pins span multiple `(i, j)` grid blocks, including boundary points on
+    // shared block seams that join cut terminals during earlier blocks.
+    let pins = vec![
+        (1_100.0, 700.0),
+        (1_500.0, 500.0),
+        (3_600.0, 3_600.0),
+        (5_600.0, 5_600.0),
+        (7_600.0, 7_600.0),
+        (9_500.0, 9_500.0),
+    ];
+
+    let initial_budget = 50_000usize;
+    let mut first_budget = initial_budget;
+    let first_part = partition_on_grid(
+        &pins,
+        &attached,
+        &xs,
+        &ys,
+        3.0,
+        InsideLookup::PieceBvh {
+            layer_shape_bvh: &layer_shape_bvh,
+            shape_to_piece: &shape_to_piece,
+            piece_idx: 0,
+        },
+        &layer_shape_bvh,
+        &shape_to_piece,
+        0,
+        &mut first_budget,
+    )
+    .expect("sufficient budget");
+    let spent = initial_budget - first_budget;
+    assert!(spent > 0, "partition check must charge steps");
+
+    for _ in 0..32 {
+        let mut budget = initial_budget;
+        let part = partition_on_grid(
+            &pins,
+            &attached,
+            &xs,
+            &ys,
+            3.0,
+            InsideLookup::PieceBvh {
+                layer_shape_bvh: &layer_shape_bvh,
+                shape_to_piece: &shape_to_piece,
+                piece_idx: 0,
+            },
+            &layer_shape_bvh,
+            &shape_to_piece,
+            0,
+            &mut budget,
+        )
+        .expect("sufficient budget");
+        assert_eq!(part, first_part);
+        assert_eq!(
+            budget, first_budget,
+            "remaining partition budget must be invariant across runs"
+        );
+    }
+}
+
+/// `verify_piece_terminal_partition` checks the compact grid partition first
+/// and skips raw terminal/grid construction whenever the shared step budget is
+/// already exhausted or runs out during the compact pass.
+#[test]
+fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
+    use std::cell::Cell as StdCell;
+
+    let piece = vec![rect(0, 0, 8_000, 4_000)];
+    let raw_array = vec![
+        rect(1_000, 1_000, 1_200, 1_200),
+        rect(1_400, 1_000, 1_600, 1_200),
+        rect(1_000, 1_400, 1_200, 1_600),
+        rect(1_400, 1_400, 1_600, 1_600),
+    ];
+    let bound = Rect::bounding(raw_array.iter().copied()).expect("array bound");
+    let fp_cuts = vec![bound];
+    let mut diag = DiagonalBudget::default();
+    let prepared_fp =
+        crate::mesh::prepare_grid(&piece, 500.0, 3.0, &fp_cuts, MOST_CELLS, true, &mut diag)
+            .ok()
+            .expect("prepare compact grid");
+    let layer_shape_bvh = RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
+    let shape_to_piece = vec![0usize];
+    let pins_p = vec![(500.0, 2_000.0), (6_500.0, 2_000.0)];
+    let attached_fp = vec![AttachedTerminal {
+        rects: vec![bound],
+        bound,
+        proven_disjoint: true,
+    }];
+
+    // Measure the exact cost of the compact partition alone.
+    let mut probe_budget = 100_000usize;
+    let _ = partition_on_grid(
+        &pins_p,
+        &attached_fp,
+        &prepared_fp.xs,
+        &prepared_fp.ys,
+        3.0,
+        InsideLookup::Prepared(&prepared_fp),
+        &layer_shape_bvh,
+        &shape_to_piece,
+        0,
+        &mut probe_budget,
+    )
+    .expect("compact partition succeeds");
+    let fp_exact_steps = 100_000 - probe_budget;
+    assert!(fp_exact_steps > 1);
+
+    // 0 budget, mid-compact exhaustion, and exact compact exhaustion must all
+    // return false without invoking the lazy raw builder.
+    for start_budget in [0usize, 1, fp_exact_steps - 1, fp_exact_steps] {
+        let mut budget = start_budget;
+        let raw_built = StdCell::new(false);
+        let ok = verify_piece_terminal_partition(
+            &piece,
+            &pins_p,
+            &attached_fp,
+            || {
+                raw_built.set(true);
+                (
+                    vec![AttachedTerminal {
+                        rects: raw_array.clone(),
+                        bound,
+                        proven_disjoint: true,
+                    }],
+                    raw_array.clone(),
+                )
+            },
+            &prepared_fp,
+            500.0,
+            3.0,
+            &layer_shape_bvh,
+            &shape_to_piece,
+            0,
+            &mut budget,
+        );
+        assert!(!ok, "budget {start_budget} must reject conservatively");
+        assert!(
+            !raw_built.get(),
+            "budget {start_budget} must not build raw inputs or raw grid lines"
+        );
+        assert_eq!(budget, 0);
+    }
+
+    // With sufficient budget, raw verification runs and succeeds.
+    let mut full_budget = 100_000usize;
+    let raw_built = StdCell::new(false);
+    let ok = verify_piece_terminal_partition(
+        &piece,
+        &pins_p,
+        &attached_fp,
+        || {
+            raw_built.set(true);
+            (
+                vec![AttachedTerminal {
+                    rects: raw_array.clone(),
+                    bound,
+                    proven_disjoint: true,
+                }],
+                raw_array.clone(),
+            )
+        },
+        &prepared_fp,
+        500.0,
+        3.0,
+        &layer_shape_bvh,
+        &shape_to_piece,
+        0,
+        &mut full_budget,
+    );
+    assert!(ok);
+    assert!(raw_built.get());
+    assert!(full_budget < 100_000 - fp_exact_steps);
+}
+
+/// When the shared layer pin-lookup budget is already zero on a pinned layer,
+/// `collect_piece_pins_budgeted` rejects immediately without inspecting the
+/// piece; on an unpinned layer it still succeeds with an empty pin list.
+#[test]
+fn collect_piece_pins_budgeted_zero_budget_short_circuits() {
+    let piece = vec![rect(0, 0, 2_000, 2_000)];
+    let bound = piece[0];
+    let layer_shape_bvh = RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
+    let shape_to_piece = vec![0usize];
+    let pin_exits_layer = vec![((500.0, 500.0), (500i128, 500i128))];
+    let pin_bvh = PointBvh::build(&[(500.0, 500.0)]);
+    let mut candidates = Vec::new();
+    let mut zero_budget = 0usize;
+
+    assert!(
+        crate::collect_piece_pins_budgeted(
+            &piece,
+            &bound,
+            &[],
+            &[],
+            &pin_exits_layer,
+            &pin_bvh,
+            &layer_shape_bvh,
+            &shape_to_piece,
+            0,
+            &mut zero_budget,
+            &mut candidates,
+        )
+        .is_none()
+    );
+    assert_eq!(zero_budget, 0);
+
+    let empty_bvh = PointBvh::build(&[]);
+    let unpinned = crate::collect_piece_pins_budgeted(
+        &piece,
+        &bound,
+        &[],
+        &[],
+        &[],
+        &empty_bvh,
+        &layer_shape_bvh,
+        &shape_to_piece,
+        0,
+        &mut zero_budget,
+        &mut candidates,
+    );
+    assert_eq!(unpinned, Some(Vec::new()));
+}

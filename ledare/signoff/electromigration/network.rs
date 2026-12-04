@@ -1780,6 +1780,9 @@ pub(crate) fn collect_piece_pins_budgeted(
     pin_collect_budget: &mut usize,
     pin_candidates: &mut Vec<usize>,
 ) -> Option<Vec<(f64, f64)>> {
+    if !pin_exits_layer.is_empty() && *pin_collect_budget == 0 {
+        return None;
+    }
     if piece
         .iter()
         .any(footprint::is_near_footprint_f64_limit_rect)
@@ -2288,18 +2291,10 @@ impl<'a> Builder<'a> {
         if pins_p.is_empty() {
             return true;
         }
-        let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
-        let mut raw_under = base_under.to_vec();
-        for &cid in piece_accepted {
-            for &k in &planned_slice[candidate_arrays[cid]].shapes {
-                if let Some(&ji) = joining_pos.get(&k) {
-                    raw_under.push(ji);
-                }
-            }
+        if *partition_budget == 0 {
+            return false;
         }
-        raw_under.sort_unstable();
-        raw_under.dedup();
-        let raw_cuts_p: Vec<Rect> = raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
+        let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
         let mut unfp_rects: Vec<Vec<Rect>> = Vec::new();
         let mut unfp_slot: HashMap<usize, usize> = HashMap::new();
         for &ji in base_under {
@@ -2314,14 +2309,11 @@ impl<'a> Builder<'a> {
         }
         let mut attached_fp: Vec<footprint::AttachedTerminal> =
             Vec::with_capacity(unfp_rects.len() + piece_accepted.len());
-        let mut attached_raw: Vec<footprint::AttachedTerminal> =
-            Vec::with_capacity(unfp_rects.len() + piece_accepted.len());
-        for rects in unfp_rects {
+        for rects in &unfp_rects {
             attached_fp.push(footprint::AttachedTerminal::from_rects(
                 rects.clone(),
                 false,
             ));
-            attached_raw.push(footprint::AttachedTerminal::from_rects(rects, false));
         }
         for &cid in piece_accepted {
             let planned = &planned_slice[candidate_arrays[cid]];
@@ -2330,22 +2322,43 @@ impl<'a> Builder<'a> {
                 bound: planned.bound,
                 proven_disjoint: true,
             });
-            attached_raw.push(footprint::AttachedTerminal {
-                rects: planned
-                    .shapes
-                    .iter()
-                    .map(|&k| self.shapes[k].rect)
-                    .collect(),
-                bound: planned.bound,
-                proven_disjoint: true,
-            });
         }
+        let build_raw = || {
+            let mut raw_under = base_under.to_vec();
+            for &cid in piece_accepted {
+                for &k in &planned_slice[candidate_arrays[cid]].shapes {
+                    if let Some(&ji) = joining_pos.get(&k) {
+                        raw_under.push(ji);
+                    }
+                }
+            }
+            raw_under.sort_unstable();
+            raw_under.dedup();
+            let raw_cuts_p: Vec<Rect> = raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
+            let mut attached_raw: Vec<footprint::AttachedTerminal> =
+                Vec::with_capacity(unfp_rects.len() + piece_accepted.len());
+            for rects in unfp_rects {
+                attached_raw.push(footprint::AttachedTerminal::from_rects(rects, false));
+            }
+            for &cid in piece_accepted {
+                let planned = &planned_slice[candidate_arrays[cid]];
+                attached_raw.push(footprint::AttachedTerminal {
+                    rects: planned
+                        .shapes
+                        .iter()
+                        .map(|&k| self.shapes[k].rect)
+                        .collect(),
+                    bound: planned.bound,
+                    proven_disjoint: true,
+                });
+            }
+            (attached_raw, raw_cuts_p)
+        };
         footprint::verify_piece_terminal_partition(
             piece,
             pins_p,
             &attached_fp,
-            &attached_raw,
-            &raw_cuts_p,
+            build_raw,
             prepared_fp,
             cell_size,
             aspect,
@@ -2398,6 +2411,9 @@ impl<'a> Builder<'a> {
         ) else {
             return Ok(None);
         };
+        if !pins_p.is_empty() && *layer_partition_budget == 0 {
+            return Ok(None);
+        }
         let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
         let mut fp_cuts: Vec<Rect> = Vec::with_capacity(base_under.len() + piece_accepted.len());
         fp_cuts.extend(base_under.iter().map(|&ji| joining_cuts[ji]));

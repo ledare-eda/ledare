@@ -8,7 +8,7 @@
 //! disjointness, `L_∞` distance cover, and the exact terminal equivalence
 //! partition on the piece mesh without allocating a 2D raw `inside` grid.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
 use geometry::Rect;
@@ -1562,7 +1562,7 @@ fn partition_on_grid(
     )?;
     let pin_cut_bvh = RectBvh::build_tagged(pin_cut_items);
 
-    let mut pins_by_block: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    let mut pins_by_block: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     for (pi, &(px, py)) in pins.iter().enumerate() {
         for i in mesh::mesh_ranges(px, px, xs, true) {
             for j in mesh::mesh_ranges(py, py, ys, true) {
@@ -1623,19 +1623,19 @@ fn partition_on_grid(
 /// over all terminals `T_P` on piece `piece_idx` (every pin exit in `pins_p`
 /// plus every attached cut array on `piece_idx`).
 ///
-/// Computes `Π_fp` from `prepared_fp` and `Π_raw` from 1D raw grid lines
-/// (`mesh::build_1d_grid_lines`) and local block subdivisions around `pins_p`
-/// without allocating a 2D raw `inside` grid, charging all work to the
-/// caller's shared layer-wide `step_budget`. Returns `false` conservatively if
-/// `MOST_LINES` is exceeded, `step_budget` is exhausted, or any raw grid or
+/// Computes `Π_fp` from `prepared_fp` first and only invokes `build_raw` and
+/// `mesh::build_1d_grid_lines` to compute `Π_raw` (using local block
+/// subdivisions around `pins_p` without allocating a 2D raw `inside` grid) if
+/// `Π_fp` completes with remaining `step_budget`. Charges all work to the
+/// caller's shared layer-wide `step_budget` and returns `false` conservatively
+/// if `MOST_LINES` is exceeded, `step_budget` is exhausted, or any raw grid or
 /// block-division check fails.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn verify_piece_terminal_partition(
     piece: &[Rect],
     pins_p: &[(f64, f64)],
     attached_fp: &[AttachedTerminal],
-    attached_raw: &[AttachedTerminal],
-    raw_cuts_p: &[Rect],
+    build_raw: impl FnOnce() -> (Vec<AttachedTerminal>, Vec<Rect>),
     prepared_fp: &PreparedGrid,
     cell_size: f64,
     aspect: f64,
@@ -1647,10 +1647,9 @@ pub(crate) fn verify_piece_terminal_partition(
     if pins_p.is_empty() {
         return true;
     }
-    debug_assert_eq!(attached_fp.len(), attached_raw.len());
-    let Some((xs_raw, ys_raw)) = mesh::build_1d_grid_lines(piece, raw_cuts_p, cell_size) else {
+    if *step_budget == 0 {
         return false;
-    };
+    }
     let Some(pi_fp) = partition_on_grid(
         pins_p,
         attached_fp,
@@ -1665,9 +1664,17 @@ pub(crate) fn verify_piece_terminal_partition(
     ) else {
         return false;
     };
+    if *step_budget == 0 {
+        return false;
+    }
+    let (attached_raw, raw_cuts_p) = build_raw();
+    debug_assert_eq!(attached_fp.len(), attached_raw.len());
+    let Some((xs_raw, ys_raw)) = mesh::build_1d_grid_lines(piece, &raw_cuts_p, cell_size) else {
+        return false;
+    };
     let Some(pi_raw) = partition_on_grid(
         pins_p,
-        attached_raw,
+        &attached_raw,
         &xs_raw,
         &ys_raw,
         aspect,
