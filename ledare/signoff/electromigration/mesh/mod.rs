@@ -250,6 +250,7 @@ impl PieceMeshCounts {
 /// Structured details of a mesh-construction `MemoryError`, formatted with
 /// piece context in standalone `mesh::meshed` calls and enriched with
 /// `(net, layer)` and cell-wide contributor details in `network.rs`.
+#[derive(Debug)]
 pub(crate) enum MeshMemoryError {
     QuadtreeNodes {
         nodes: usize,
@@ -324,6 +325,7 @@ impl MeshMemoryError {
 
 /// Failure from `meshed_raw_detailed`: either a non-memory error (`Raised`) or
 /// a structured memory refusal (`MeshMemoryError`).
+#[derive(Debug)]
 pub(crate) enum MeshError {
     Raised(Raised),
     Memory(MeshMemoryError),
@@ -753,7 +755,7 @@ pub(crate) fn meshed_raw_from_union(
         size,
         coarse_log2,
         shapes_count,
-    );
+    )?;
     let qt = build_quadtree(&union, &features, size, aspect, most, coarse_log2, anchor)?;
     let leaves = qt.leaves.len();
     let clipped = clip_and_build_mesh(&qt, &features, most)?;

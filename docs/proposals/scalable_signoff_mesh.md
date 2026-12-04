@@ -1833,6 +1833,12 @@ Per-stage merge gates:
      (`<= 0.015` of limit overall, and `<= 2.7%` relative for figures `>= 0.1`
      of limit), with zero unexpected pass/fail verdict flips (any near-threshold
      change inspected individually).
+     - *Coarse ceiling sweep (`K = 3` vs `K = 4`, `W_FACTOR = 4`):* All 236
+       reports across all 59 `//blocks/...` layouts are byte-for-byte identical
+       between `K = 3` (`h_coarse = 8 * h_fine`) and `K = 4` (`16 * h_fine`),
+       because no existing block contains an unobstructed metal region
+       `>= 64 * h_fine` wide; `K = 3` is selected for tighter coarsening bounds
+       and smaller root-anchor shift periods on wider buses.
      - *Accepted coarse-baseline delta (measured four-size
        `1.0 / 0.5 / 0.25 / 0.125` convergence):* On `folded_cascode_gf180mcuD`
        `vss` `m1`, the quadtree reads `0.394404` vs the legacy Cartesian

@@ -9,9 +9,10 @@
 
 use geometry::Rect;
 
-use super::coords::{CoordSpace, ExactCoord};
+use super::coords::{CoordSpace, ExactCoord, LineKey};
 use crate::Raised;
 use crate::exact::S384;
+use crate::footprint::OverlapBudgetExceeded;
 
 /// Order-independent `O(n log n)` upper-bound step charge for sorting `n`
 /// elements, ensuring budget exhaustion is invariant under input reflection or
@@ -874,26 +875,60 @@ impl StripBvh {
         false
     }
 
-    /// True iff exact piece-local doubled integer point `(dx2, dy2)` lies in
-    /// the closed union `closed(U)`.
-    pub(crate) fn closed_contains_doubled(&self, dx2: i128, dy2: i128) -> bool {
+    /// Level-by-level BFS check of whether exact piece-local doubled integer
+    /// point `(dx2, dy2)` lies in `closed(U)`, charging each expanded level's
+    /// child count together so visit counts and refusals are `D_4`-invariant.
+    pub(crate) fn closed_contains_doubled_budgeted(
+        &self,
+        dx2: i128,
+        dy2: i128,
+        work_left: &mut usize,
+    ) -> Result<bool, ()> {
         if self.nodes.is_empty() {
-            return false;
+            return Ok(false);
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !(2 * b.x0 <= dx2 && dx2 <= 2 * b.x1 && 2 * b.y0 <= dy2 && dy2 <= 2 * b.y1) {
-                continue;
-            }
-            if node.is_leaf {
-                return true;
-            }
-            self.push_children(node, &mut stack);
+        if !charge_budget(work_left, 1) {
+            return Err(());
         }
-        false
+        let contains = |b: LocalIRect| {
+            2 * b.x0 <= dx2 && dx2 <= 2 * b.x1 && 2 * b.y0 <= dy2 && dy2 <= 2 * b.y1
+        };
+        let root = &self.nodes[0];
+        if !contains(root.bbox) {
+            return Ok(false);
+        }
+        if root.is_leaf {
+            return Ok(true);
+        }
+        let mut level = vec![0usize];
+        let mut next = Vec::new();
+        while !level.is_empty() {
+            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
+            if !charge_budget(work_left, children_total) {
+                return Err(());
+            }
+            next.clear();
+            let mut found_leaf = false;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in slice {
+                    let cn = &self.nodes[child];
+                    if contains(cn.bbox) {
+                        if cn.is_leaf {
+                            found_leaf = true;
+                        } else if !found_leaf {
+                            next.push(child);
+                        }
+                    }
+                }
+            }
+            if found_leaf {
+                return Ok(true);
+            }
+            std::mem::swap(&mut level, &mut next);
+        }
+        Ok(false)
     }
 
     /// Merged maximal contiguous open-interior vertical chords `[y_lo, y_hi]`
@@ -1175,20 +1210,24 @@ impl StripBvh {
     }
 
     /// Chord-wide minimum left and right clearances `(dist_left, dist_right)`
-    /// in nm from vertical chord `{x_local} × (y_lo, y_hi)` to `∂U` across
+    /// in nm from vertical chord `{at} × (y_lo, y_hi)` to `∂U` across
     /// `H_strips`, charging every visited BVH node to `take_steps`.
     pub(crate) fn chord_clearances_at_x_budgeted(
         &self,
-        x_local: f64,
+        at: LineKey,
         y_lo: f64,
         y_hi: f64,
         space: &CoordSpace,
-        centered: bool,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Option<(f64, f64)>, Raised> {
         if self.nodes.is_empty() {
             return Ok(None);
         }
+        let at_centered = at.to_centered_f64(space, true);
+        let at_exact = match at {
+            LineKey::Exact(c) => Some((S384::from_i128(c.num), S384::from_i128(c.den))),
+            LineKey::Float(_) => None,
+        };
         let mut dist_left = f64::INFINITY;
         let mut dist_right = f64::INFINITY;
         let mut stack = Vec::with_capacity(64);
@@ -1196,22 +1235,30 @@ impl StripBvh {
         while let Some(idx) = stack.pop() {
             take_steps(1)?;
             let node = &self.nodes[idx];
-            let [bx0, by0, bx1, by1] = if centered {
-                node.bbox.to_centered_f64(space)
-            } else {
-                [
-                    node.bbox.x0 as f64,
-                    node.bbox.y0 as f64,
-                    node.bbox.x1 as f64,
-                    node.bbox.y1 as f64,
-                ]
+            let [bx0, by0, bx1, by1] = node.bbox.to_centered_f64(space);
+            if !(by0 < y_hi && y_lo < by1) {
+                continue;
+            }
+            let x_inside = match at_exact {
+                Some((an, ad)) => {
+                    S384::from_i128(node.bbox.x0).mul(ad) < an
+                        && an < S384::from_i128(node.bbox.x1).mul(ad)
+                }
+                None => bx0 < at_centered && at_centered < bx1,
             };
-            if !(bx0 < x_local && x_local < bx1 && by0 < y_hi && y_lo < by1) {
+            if !x_inside {
                 continue;
             }
             if node.is_leaf {
-                dist_left = dist_left.min(x_local - bx0);
-                dist_right = dist_right.min(bx1 - x_local);
+                let (dl, dr) = match at {
+                    LineKey::Exact(_) => (
+                        LineKey::span_f64(LineKey::Exact(ExactCoord::from_int(node.bbox.x0)), at),
+                        LineKey::span_f64(at, LineKey::Exact(ExactCoord::from_int(node.bbox.x1))),
+                    ),
+                    LineKey::Float(_) => (at_centered - bx0, bx1 - at_centered),
+                };
+                dist_left = dist_left.min(dl);
+                dist_right = dist_right.min(dr);
             } else {
                 self.push_children(node, &mut stack);
             }
@@ -1220,20 +1267,24 @@ impl StripBvh {
     }
 
     /// Chord-wide minimum lower and upper clearances `(dist_low, dist_high)`
-    /// in nm from horizontal chord `(x_lo, x_hi) × {y_local}` to `∂U` across
+    /// in nm from horizontal chord `(x_lo, x_hi) × {at}` to `∂U` across
     /// `V_strips`, charging every visited BVH node to `take_steps`.
     pub(crate) fn chord_clearances_at_y_budgeted(
         &self,
-        y_local: f64,
+        at: LineKey,
         x_lo: f64,
         x_hi: f64,
         space: &CoordSpace,
-        centered: bool,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Option<(f64, f64)>, Raised> {
         if self.nodes.is_empty() {
             return Ok(None);
         }
+        let at_centered = at.to_centered_f64(space, false);
+        let at_exact = match at {
+            LineKey::Exact(c) => Some((S384::from_i128(c.num), S384::from_i128(c.den))),
+            LineKey::Float(_) => None,
+        };
         let mut dist_low = f64::INFINITY;
         let mut dist_high = f64::INFINITY;
         let mut stack = Vec::with_capacity(64);
@@ -1241,22 +1292,30 @@ impl StripBvh {
         while let Some(idx) = stack.pop() {
             take_steps(1)?;
             let node = &self.nodes[idx];
-            let [bx0, by0, bx1, by1] = if centered {
-                node.bbox.to_centered_f64(space)
-            } else {
-                [
-                    node.bbox.x0 as f64,
-                    node.bbox.y0 as f64,
-                    node.bbox.x1 as f64,
-                    node.bbox.y1 as f64,
-                ]
+            let [bx0, by0, bx1, by1] = node.bbox.to_centered_f64(space);
+            if !(bx0 < x_hi && x_lo < bx1) {
+                continue;
+            }
+            let y_inside = match at_exact {
+                Some((an, ad)) => {
+                    S384::from_i128(node.bbox.y0).mul(ad) < an
+                        && an < S384::from_i128(node.bbox.y1).mul(ad)
+                }
+                None => by0 < at_centered && at_centered < by1,
             };
-            if !(by0 < y_local && y_local < by1 && bx0 < x_hi && x_lo < bx1) {
+            if !y_inside {
                 continue;
             }
             if node.is_leaf {
-                dist_low = dist_low.min(y_local - by0);
-                dist_high = dist_high.min(by1 - y_local);
+                let (dl, dh) = match at {
+                    LineKey::Exact(_) => (
+                        LineKey::span_f64(LineKey::Exact(ExactCoord::from_int(node.bbox.y0)), at),
+                        LineKey::span_f64(at, LineKey::Exact(ExactCoord::from_int(node.bbox.y1))),
+                    ),
+                    LineKey::Float(_) => (at_centered - by0, by1 - at_centered),
+                };
+                dist_low = dist_low.min(dl);
+                dist_high = dist_high.min(dh);
             } else {
                 self.push_children(node, &mut stack);
             }
@@ -1297,6 +1356,12 @@ fn merge_intervals_i128_budgeted(
 /// optional binary max-`hi` trees for enumeration). This guarantees worst-case
 /// `O(log^2 N)` existence queries and `O((log N + k) log N)` budgeted clip-line
 /// enumeration even under arbitrarily staggered nested rectangles.
+/// Hard cap on combined `entries + hi_trees` slots allocated across a piece's
+/// `BoundaryBvh` range-segment trees (at 8 bytes per `SegEntry` and 4 bytes
+/// per `hi_trees` slot, capping total piece boundary-index memory below 96 MiB
+/// before any mesh allocation begins).
+pub(crate) const MOST_BOUNDARY_INDEX_ENTRIES: usize = 1 << 24;
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BoundaryBvh {
     levels: Vec<(u8, SegLevelTree)>,
@@ -1309,11 +1374,12 @@ struct SegItem {
     hi: i128,
 }
 
+/// Compact 8-byte entry storing indices into `SegLevelTree::segs` rather than
+/// duplicating `i128` coordinates across every range-tree level.
 #[derive(Clone, Copy, Debug)]
 struct SegEntry {
-    at: i128,
-    lo: i128,
-    pref_max_hi: i128,
+    seg_idx: u32,
+    pref_max_seg: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1331,7 +1397,7 @@ struct SegLevelTree {
     segs: Vec<SegItem>,
     nodes: Vec<SegNode>,
     entries: Vec<SegEntry>,
-    hi_trees: Vec<i128>,
+    hi_trees: Vec<u32>,
     depth: usize,
 }
 
@@ -1341,6 +1407,51 @@ fn ceil_log2_nonzero(n: usize) -> usize {
     } else {
         (usize::BITS - (n - 1).leading_zeros()) as usize
     }
+}
+
+/// Computes the exact `(entries_len, hi_trees_len)` required by a balanced
+/// `SegLevelTree` over `n` segments in `O(log n)` time with zero allocation,
+/// returning `None` if any `u32` pool offset would overflow.
+fn seg_level_tree_exact_sizes(n: usize, with_collect: bool) -> Option<(usize, usize)> {
+    if n == 0 {
+        return Some((0, 0));
+    }
+    if n > (u32::MAX as usize) - 1 {
+        return None;
+    }
+    let mut entries_len = 0usize;
+    let mut hi_trees_len = 0usize;
+    let mut level: [(usize, usize); 2] = [(n, 1), (0, 0)];
+    let mut n_kinds = 1usize;
+    while n_kinds > 0 {
+        let mut next: [(usize, usize); 2] = [(0, 0); 2];
+        let mut next_kinds = 0usize;
+        for &(sz, cnt) in &level[..n_kinds] {
+            entries_len = entries_len.checked_add(sz.checked_mul(cnt)?)?;
+            if with_collect {
+                let cap2 = sz.checked_next_power_of_two()?.checked_mul(2)?;
+                hi_trees_len = hi_trees_len.checked_add(cap2.checked_mul(cnt)?)?;
+            }
+            if sz > 1 {
+                let lo = sz / 2;
+                let hi = sz - lo;
+                for part in [lo, hi] {
+                    if let Some(slot) = next[..next_kinds].iter_mut().find(|(s, _)| *s == part) {
+                        slot.1 = slot.1.checked_add(cnt)?;
+                    } else {
+                        next[next_kinds] = (part, cnt);
+                        next_kinds += 1;
+                    }
+                }
+            }
+        }
+        level = next;
+        n_kinds = next_kinds;
+    }
+    if entries_len > (u32::MAX as usize) || hi_trees_len > (u32::MAX as usize) {
+        return None;
+    }
+    Some((entries_len, hi_trees_len))
 }
 
 /// `D_4`-invariant per-hit segment-tree traversal cost for the `hit_num`-th
@@ -1353,20 +1464,41 @@ fn seg_hit_cost(sub_depth: usize, hit_num: usize) -> usize {
     sub_depth.saturating_add(1).saturating_sub(bit_len).max(2)
 }
 
+/// `D_4`-invariant upper bound on perpendicular binary-search comparisons
+/// across all canonical nodes covering `count` `at`-matching segments.
+fn seg_canon_search_cost(depth: usize, count: usize, sub_depth: usize) -> usize {
+    if count <= 2 {
+        count
+    } else {
+        let canon_bound = count.min(depth.saturating_mul(2));
+        sub_depth
+            .saturating_mul(sub_depth.saturating_add(1))
+            .min(canon_bound.saturating_mul(sub_depth))
+    }
+}
+
 impl SegLevelTree {
-    fn build(segs: Vec<SegItem>, with_collect: bool) -> Self {
+    fn build_budgeted(
+        segs: Vec<SegItem>,
+        with_collect: bool,
+        slots_left: &mut usize,
+    ) -> Result<Self, ()> {
         if segs.is_empty() {
-            return Self::default();
+            return Ok(Self::default());
         }
         let n = segs.len();
+        let Some((entries_len, hi_trees_len)) = seg_level_tree_exact_sizes(n, with_collect) else {
+            *slots_left = 0;
+            return Err(());
+        };
+        let total_slots = entries_len.saturating_add(hi_trees_len);
+        if !charge_budget(slots_left, total_slots) {
+            return Err(());
+        }
         let depth = ceil_log2_nonzero(n);
         let mut nodes = Vec::with_capacity(n.saturating_mul(2));
-        let mut entries = Vec::with_capacity(n.saturating_mul(depth + 1));
-        let mut hi_trees = if with_collect {
-            Vec::with_capacity(n.saturating_mul(depth + 1).saturating_mul(3))
-        } else {
-            Vec::new()
-        };
+        let mut entries = Vec::with_capacity(entries_len);
+        let mut hi_trees = Vec::with_capacity(hi_trees_len);
         Self::build_node(
             &segs,
             0,
@@ -1376,13 +1508,13 @@ impl SegLevelTree {
             &mut entries,
             &mut hi_trees,
         );
-        Self {
+        Ok(Self {
             segs,
             nodes,
             entries,
             hi_trees,
             depth,
-        }
+        })
     }
 
     fn build_node(
@@ -1392,31 +1524,49 @@ impl SegLevelTree {
         with_collect: bool,
         nodes: &mut Vec<SegNode>,
         entries: &mut Vec<SegEntry>,
-        hi_trees: &mut Vec<i128>,
+        hi_trees: &mut Vec<u32>,
     ) -> usize {
-        let mut slice: Vec<SegItem> = segs[l..r].to_vec();
-        slice.sort_unstable_by_key(|s| (s.lo, s.hi, s.at));
+        let mut slice: Vec<u32> = (l as u32..r as u32).collect();
+        slice.sort_unstable_by_key(|&si| {
+            let s = segs[si as usize];
+            (s.lo, s.hi, s.at)
+        });
         let entry_start = entries.len() as u32;
         let entry_len = slice.len() as u32;
-        let mut pref = i128::MIN;
-        for s in &slice {
-            pref = pref.max(s.hi);
+        let mut pref_seg = slice[0];
+        let mut pref_hi = segs[pref_seg as usize].hi;
+        for &si in &slice {
+            let hi = segs[si as usize].hi;
+            if hi > pref_hi {
+                pref_hi = hi;
+                pref_seg = si;
+            }
             entries.push(SegEntry {
-                at: s.at,
-                lo: s.lo,
-                pref_max_hi: pref,
+                seg_idx: si,
+                pref_max_seg: pref_seg,
             });
         }
         let (hi_tree_start, hi_tree_cap) = if with_collect {
             let cap = slice.len().next_power_of_two();
             let start = hi_trees.len() as u32;
-            hi_trees.resize(hi_trees.len() + cap * 2, i128::MIN);
+            hi_trees.resize(hi_trees.len() + cap * 2, u32::MAX);
             let base = start as usize;
-            for (i, s) in slice.iter().enumerate() {
-                hi_trees[base + cap + i] = s.hi;
+            for (i, &si) in slice.iter().enumerate() {
+                hi_trees[base + cap + i] = si;
             }
             for u in (1..cap).rev() {
-                hi_trees[base + u] = hi_trees[base + u * 2].max(hi_trees[base + u * 2 + 1]);
+                let a = hi_trees[base + u * 2];
+                let b = hi_trees[base + u * 2 + 1];
+                hi_trees[base + u] = match (a, b) {
+                    (u32::MAX, x) | (x, u32::MAX) => x,
+                    (a, b) => {
+                        if segs[a as usize].hi >= segs[b as usize].hi {
+                            a
+                        } else {
+                            b
+                        }
+                    }
+                };
             }
             (start, cap as u32)
         } else {
@@ -1495,8 +1645,8 @@ impl SegLevelTree {
         for u in canon {
             *visits += 1;
             let entries = self.node_entries(self.nodes[u]);
-            let k = entries.partition_point(|e| e.lo <= perp_hi_le);
-            if k > 0 && entries[k - 1].pref_max_hi > perp_lo_gt {
+            let k = entries.partition_point(|e| self.segs[e.seg_idx as usize].lo <= perp_hi_le);
+            if k > 0 && self.segs[entries[k - 1].pref_max_seg as usize].hi > perp_lo_gt {
                 return true;
             }
         }
@@ -1526,8 +1676,9 @@ impl SegLevelTree {
         self.canonical_nodes(idx_lo, idx_hi, &mut canon);
         for u in canon {
             let entries = self.node_entries(self.nodes[u]);
-            let k = entries.partition_point(|e| to_perp(e.lo) < perp_hi);
-            if k > 0 && to_perp(entries[k - 1].pref_max_hi) > perp_lo {
+            let k =
+                entries.partition_point(|e| to_perp(self.segs[e.seg_idx as usize].lo) < perp_hi);
+            if k > 0 && to_perp(self.segs[entries[k - 1].pref_max_seg as usize].hi) > perp_lo {
                 return true;
             }
         }
@@ -1561,11 +1712,13 @@ impl SegLevelTree {
             return true;
         }
         let count = idx_hi - idx_lo;
-        let canon_bound = count.min(self.depth.saturating_mul(2));
-        if !charge_budget(work_left, canon_bound) {
+        let sub_depth = ceil_log2_nonzero(count);
+        if !charge_budget(
+            work_left,
+            seg_canon_search_cost(self.depth, count, sub_depth),
+        ) {
             return false;
         }
-        let sub_depth = ceil_log2_nonzero(count);
         let mut canon = Vec::with_capacity(self.depth * 2 + 2);
         self.canonical_nodes(idx_lo, idx_hi, &mut canon);
         let mut stack = Vec::with_capacity(self.depth * 2 + 4);
@@ -1573,8 +1726,8 @@ impl SegLevelTree {
         for u in canon {
             let node = self.nodes[u];
             let entries = self.node_entries(node);
-            let k = entries.partition_point(|e| e.lo <= perp_hi_le);
-            if k == 0 || entries[k - 1].pref_max_hi <= perp_lo_gt {
+            let k = entries.partition_point(|e| self.segs[e.seg_idx as usize].lo <= perp_hi_le);
+            if k == 0 || self.segs[entries[k - 1].pref_max_seg as usize].hi <= perp_lo_gt {
                 continue;
             }
             let cap = node.hi_tree_cap as usize;
@@ -1582,7 +1735,11 @@ impl SegLevelTree {
             stack.clear();
             stack.push((1usize, 0usize, cap));
             while let Some((tu, nl, nr)) = stack.pop() {
-                if nl >= k || self.hi_trees[base + tu] <= perp_lo_gt {
+                if nl >= k {
+                    continue;
+                }
+                let hi_idx = self.hi_trees[base + tu];
+                if hi_idx == u32::MAX || self.segs[hi_idx as usize].hi <= perp_lo_gt {
                     continue;
                 }
                 if nl + 1 == nr {
@@ -1590,7 +1747,7 @@ impl SegLevelTree {
                     if !charge_budget(work_left, seg_hit_cost(sub_depth, hits)) {
                         return false;
                     }
-                    out.push(entries[nl].at << sh);
+                    out.push(self.segs[entries[nl].seg_idx as usize].at << sh);
                 } else {
                     let mid = nl + (nr - nl) / 2;
                     stack.push((tu * 2 + 1, mid, nr));
@@ -1631,11 +1788,13 @@ impl SegLevelTree {
             return true;
         }
         let count = idx_hi - idx_lo;
-        let canon_bound = count.min(self.depth.saturating_mul(2));
-        if !charge_budget(work_left, canon_bound) {
+        let sub_depth = ceil_log2_nonzero(count);
+        if !charge_budget(
+            work_left,
+            seg_canon_search_cost(self.depth, count, sub_depth),
+        ) {
             return false;
         }
-        let sub_depth = ceil_log2_nonzero(count);
         let mut canon = Vec::with_capacity(self.depth * 2 + 2);
         self.canonical_nodes(idx_lo, idx_hi, &mut canon);
         let mut stack = Vec::with_capacity(self.depth * 2 + 4);
@@ -1643,8 +1802,9 @@ impl SegLevelTree {
         for u in canon {
             let node = self.nodes[u];
             let entries = self.node_entries(node);
-            let k = entries.partition_point(|e| to_perp(e.lo) < perp_hi);
-            if k == 0 || to_perp(entries[k - 1].pref_max_hi) <= perp_lo {
+            let k =
+                entries.partition_point(|e| to_perp(self.segs[e.seg_idx as usize].lo) < perp_hi);
+            if k == 0 || to_perp(self.segs[entries[k - 1].pref_max_seg as usize].hi) <= perp_lo {
                 continue;
             }
             let cap = node.hi_tree_cap as usize;
@@ -1652,7 +1812,11 @@ impl SegLevelTree {
             stack.clear();
             stack.push((1usize, 0usize, cap));
             while let Some((tu, nl, nr)) = stack.pop() {
-                if nl >= k || to_perp(self.hi_trees[base + tu]) <= perp_lo {
+                if nl >= k {
+                    continue;
+                }
+                let hi_idx = self.hi_trees[base + tu];
+                if hi_idx == u32::MAX || to_perp(self.segs[hi_idx as usize].hi) <= perp_lo {
                     continue;
                 }
                 if nl + 1 == nr {
@@ -1660,7 +1824,7 @@ impl SegLevelTree {
                     if !charge_budget(work_left, seg_hit_cost(sub_depth, hits)) {
                         return false;
                     }
-                    out.push(to_at(entries[nl].at));
+                    out.push(to_at(self.segs[entries[nl].seg_idx as usize].at));
                 } else {
                     let mid = nl + (nr - nl) / 2;
                     stack.push((tu * 2 + 1, mid, nr));
@@ -1692,32 +1856,80 @@ fn merge_collinear_segs(mut segs: Vec<(i128, i128, i128)>) -> Vec<SegItem> {
 }
 
 impl BoundaryBvh {
-    /// Builds a `BoundaryBvh` from piece-local `(at, lo, hi)` segments after
-    /// merging collinear overlapping or touching segments along each line.
-    pub(crate) fn build_merged(segs: Vec<(i128, i128, i128)>, _vertical: bool) -> Self {
-        let merged = merge_collinear_segs(segs);
-        if merged.is_empty() {
+    /// Builds a pair of `BoundaryBvh` trees (vertical + horizontal) after
+    /// merging collinear segments and checking their combined exact slot
+    /// demand against `slots_left` before allocating either tree.
+    pub(crate) fn build_merged_pair_budgeted(
+        v_segs: Vec<(i128, i128, i128)>,
+        h_segs: Vec<(i128, i128, i128)>,
+        slots_left: &mut usize,
+    ) -> Result<(Self, Self), ()> {
+        let vm = merge_collinear_segs(v_segs);
+        let hm = merge_collinear_segs(h_segs);
+        let Some((ve, vh)) = seg_level_tree_exact_sizes(vm.len(), true) else {
+            *slots_left = 0;
+            return Err(());
+        };
+        let Some((he, hh)) = seg_level_tree_exact_sizes(hm.len(), true) else {
+            *slots_left = 0;
+            return Err(());
+        };
+        let needed = ve.saturating_add(vh).saturating_add(he).saturating_add(hh);
+        if needed > *slots_left {
+            *slots_left = 0;
+            return Err(());
+        }
+        let v_bvh = if vm.is_empty() {
             Self::default()
         } else {
             Self {
-                levels: vec![(0, SegLevelTree::build(merged, true))],
+                levels: vec![(0, SegLevelTree::build_budgeted(vm, true, slots_left)?)],
             }
+        };
+        let h_bvh = if hm.is_empty() {
+            Self::default()
+        } else {
+            Self {
+                levels: vec![(0, SegLevelTree::build_budgeted(hm, true, slots_left)?)],
+            }
+        };
+        Ok((v_bvh, h_bvh))
+    }
+
+    /// Builds a `BoundaryBvh` from piece-local `(at, lo, hi)` segments after
+    /// merging collinear overlapping or touching segments along each line,
+    /// charging exact `entries + hi_trees` slots against `slots_left` before
+    /// allocating.
+    #[cfg(test)]
+    pub(crate) fn build_merged_budgeted(
+        segs: Vec<(i128, i128, i128)>,
+        slots_left: &mut usize,
+    ) -> Result<Self, ()> {
+        let merged = merge_collinear_segs(segs);
+        if merged.is_empty() {
+            Ok(Self::default())
+        } else {
+            Ok(Self {
+                levels: vec![(0, SegLevelTree::build_budgeted(merged, true, slots_left)?)],
+            })
         }
     }
 
     /// Builds a level-indexed `BoundaryBvh` from piece-local
     /// `(at, lo, hi, target_level)` segments, merging collinear overlapping or
-    /// touching segments per `(target_level, at)`.
-    pub(crate) fn build_merged_with_levels(
+    /// touching segments per `(target_level, at)` and charging exact `entries`
+    /// slots against `slots_left` before allocating.
+    pub(crate) fn build_merged_with_levels_budgeted(
         mut segs: Vec<(i128, i128, i128, u8)>,
-        _vertical: bool,
-    ) -> Self {
+        slots_left: &mut usize,
+    ) -> Result<Self, ()> {
         segs.retain(|&(_, lo, hi, _)| lo < hi);
         if segs.is_empty() {
-            return Self::default();
+            return Ok(Self::default());
         }
         segs.sort_unstable_by_key(|&(at, lo, hi, lvl)| (lvl, at, lo, hi));
-        let mut levels = Vec::new();
+        let mut merged_groups: Vec<(u8, Vec<SegItem>)> = Vec::new();
+        let mut needed = 0usize;
         let mut i = 0usize;
         while i < segs.len() {
             let lvl = segs[i].3;
@@ -1728,10 +1940,26 @@ impl BoundaryBvh {
             }
             let merged = merge_collinear_segs(group);
             if !merged.is_empty() {
-                levels.push((lvl, SegLevelTree::build(merged, false)));
+                let Some((e_len, h_len)) = seg_level_tree_exact_sizes(merged.len(), false) else {
+                    *slots_left = 0;
+                    return Err(());
+                };
+                needed = needed.saturating_add(e_len.saturating_add(h_len));
+                if needed > *slots_left {
+                    *slots_left = 0;
+                    return Err(());
+                }
+                merged_groups.push((lvl, merged));
             }
         }
-        Self { levels }
+        let mut levels = Vec::with_capacity(merged_groups.len());
+        for (lvl, merged) in merged_groups {
+            levels.push((
+                lvl,
+                SegLevelTree::build_budgeted(merged, false, slots_left)?,
+            ));
+        }
+        Ok(Self { levels })
     }
 
     /// Collects scaled `x` coordinates of vertical clip segments strictly
@@ -2591,6 +2819,7 @@ pub(crate) struct WorldRectBvh {
 #[derive(Clone, Copy, Debug)]
 struct WorldRectNode {
     bbox: Rect,
+    uniform_tag: Option<usize>,
     start: u32,
     len: u32,
     is_leaf: bool,
@@ -2627,9 +2856,15 @@ impl WorldRectBvh {
         leaf_items: &mut Vec<usize>,
     ) -> usize {
         let mut bbox = items[0].0;
-        for &(r, _) in &items[1..] {
+        let first_tag = items[0].1;
+        let mut all_same_tag = true;
+        for &(r, tag) in &items[1..] {
             bbox = bbox.union(&r);
+            if tag != first_tag {
+                all_same_tag = false;
+            }
         }
+        let uniform_tag = all_same_tag.then_some(first_tag);
         let (ranges, n_ranges) = if items.len() <= 1 {
             let mut r = [(0usize, 0usize); 9];
             r[0] = (0, items.len());
@@ -2645,6 +2880,7 @@ impl WorldRectBvh {
             let idx = nodes.len();
             nodes.push(WorldRectNode {
                 bbox,
+                uniform_tag,
                 start,
                 len: items.len() as u32,
                 is_leaf: true,
@@ -2654,6 +2890,7 @@ impl WorldRectBvh {
         let idx = nodes.len();
         nodes.push(WorldRectNode {
             bbox,
+            uniform_tag,
             start: 0,
             len: 0,
             is_leaf: false,
@@ -2704,4 +2941,171 @@ impl WorldRectBvh {
         }
         true
     }
+
+    /// Level-by-level BFS distinct-tag collection over rectangles matching
+    /// `pred`, deferring `tag_stamped` updates to the end of each depth level
+    /// so visit counts, pair counts, and refusals are `D_4`-invariant.
+    fn collect_distinct_tags_bfs_budgeted(
+        &self,
+        pred: impl Fn(&Rect) -> bool,
+        stamp: usize,
+        tag_stamped: &mut [usize],
+        visits_left: &mut usize,
+        pairs_left: &mut usize,
+        out: &mut Vec<usize>,
+    ) -> Result<(), OverlapBudgetExceeded> {
+        if self.nodes.is_empty() {
+            return Ok(());
+        }
+        if !charge_budget(visits_left, 1) {
+            return Err(OverlapBudgetExceeded::Visits);
+        }
+        let root = &self.nodes[0];
+        if !pred(&root.bbox) {
+            return Ok(());
+        }
+        let mut found_tags = Vec::new();
+        if root.is_leaf {
+            if let Some(t) = root.uniform_tag {
+                if tag_stamped[t] != stamp {
+                    found_tags.push(t);
+                }
+            } else {
+                let items = &self.leaf_items[root.start as usize..(root.start + root.len) as usize];
+                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
+                    return Err(OverlapBudgetExceeded::Visits);
+                }
+                for &tag in items {
+                    if tag_stamped[tag] != stamp {
+                        found_tags.push(tag);
+                    }
+                }
+            }
+            return commit_bfs_tags(&mut found_tags, stamp, tag_stamped, pairs_left, out);
+        }
+        let mut level = vec![0usize];
+        let mut next = Vec::new();
+        while !level.is_empty() {
+            level.retain(|&idx| {
+                self.nodes[idx]
+                    .uniform_tag
+                    .is_none_or(|t| tag_stamped[t] != stamp)
+            });
+            if level.is_empty() {
+                break;
+            }
+            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
+            if !charge_budget(visits_left, children_total) {
+                return Err(OverlapBudgetExceeded::Visits);
+            }
+            next.clear();
+            found_tags.clear();
+            let mut extra_leaf_visits = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                let children =
+                    &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in children {
+                    let cn = &self.nodes[child];
+                    if cn.uniform_tag.is_some_and(|t| tag_stamped[t] == stamp) || !pred(&cn.bbox) {
+                        continue;
+                    }
+                    if cn.is_leaf {
+                        if let Some(t) = cn.uniform_tag {
+                            if tag_stamped[t] != stamp {
+                                found_tags.push(t);
+                            }
+                        } else {
+                            extra_leaf_visits = extra_leaf_visits
+                                .saturating_add((cn.len as usize).saturating_sub(1));
+                            let items =
+                                &self.leaf_items[cn.start as usize..(cn.start + cn.len) as usize];
+                            for &tag in items {
+                                if tag_stamped[tag] != stamp {
+                                    found_tags.push(tag);
+                                }
+                            }
+                        }
+                    } else {
+                        next.push(child);
+                    }
+                }
+            }
+            if !charge_budget(visits_left, extra_leaf_visits) {
+                return Err(OverlapBudgetExceeded::Visits);
+            }
+            commit_bfs_tags(&mut found_tags, stamp, tag_stamped, pairs_left, out)?;
+            std::mem::swap(&mut level, &mut next);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn collect_distinct_tags_overlapping_budgeted(
+        &self,
+        query: &Rect,
+        stamp: usize,
+        tag_stamped: &mut [usize],
+        visits_left: &mut usize,
+        pairs_left: &mut usize,
+        out: &mut Vec<usize>,
+    ) -> Result<(), OverlapBudgetExceeded> {
+        self.collect_distinct_tags_bfs_budgeted(
+            |bbox| bbox.overlaps(query),
+            stamp,
+            tag_stamped,
+            visits_left,
+            pairs_left,
+            out,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn collect_distinct_tags_closed_containing_doubled_budgeted(
+        &self,
+        x2: i128,
+        y2: i128,
+        stamp: usize,
+        tag_stamped: &mut [usize],
+        visits_left: &mut usize,
+        pairs_left: &mut usize,
+        out: &mut Vec<usize>,
+    ) -> Result<(), OverlapBudgetExceeded> {
+        self.collect_distinct_tags_bfs_budgeted(
+            |bbox| {
+                2 * i128::from(bbox.x0) <= x2
+                    && x2 <= 2 * i128::from(bbox.x1)
+                    && 2 * i128::from(bbox.y0) <= y2
+                    && y2 <= 2 * i128::from(bbox.y1)
+            },
+            stamp,
+            tag_stamped,
+            visits_left,
+            pairs_left,
+            out,
+        )
+    }
+}
+
+fn commit_bfs_tags(
+    found_tags: &mut Vec<usize>,
+    stamp: usize,
+    tag_stamped: &mut [usize],
+    pairs_left: &mut usize,
+    out: &mut Vec<usize>,
+) -> Result<(), OverlapBudgetExceeded> {
+    if found_tags.is_empty() {
+        return Ok(());
+    }
+    found_tags.sort_unstable();
+    found_tags.dedup();
+    if found_tags.len() > *pairs_left {
+        *pairs_left = 0;
+        return Err(OverlapBudgetExceeded::Pairs);
+    }
+    *pairs_left -= found_tags.len();
+    for &tag in found_tags.iter() {
+        tag_stamped[tag] = stamp;
+        out.push(tag);
+    }
+    Ok(())
 }

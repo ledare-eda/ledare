@@ -312,7 +312,14 @@ impl LineKey {
                 {
                     return python_format::true_divide_wide(num, den);
                 }
-                b.to_local_f64() - a.to_local_f64()
+                let qa = a.num.div_euclid(a.den);
+                let ra = a.num.rem_euclid(a.den);
+                let qb = b.num.div_euclid(b.den);
+                let rb = b.num.rem_euclid(b.den);
+                let int_diff = qb - qa;
+                let frac_diff = python_format::true_divide_wide(rb, b.den)
+                    - python_format::true_divide_wide(ra, a.den);
+                (int_diff as f64) + frac_diff
             }
             (Self::Float(a), Self::Float(b)) => f64::from_bits(b) - f64::from_bits(a),
             _ => hi.to_local_f64() - lo.to_local_f64(),
@@ -600,6 +607,51 @@ fn exact_overlap_1d(
 }
 
 impl LocalCell {
+    /// Returns the cell's normal-axis interval `[a0 - at, a1 - at]` relative
+    /// to `at`, keeping full `f64` precision for small offsets (`0.5 nm`) even
+    /// near `±2^53 nm` on `2^54 nm` pieces.
+    pub(crate) fn normal_bounds_rel_to(
+        &self,
+        space: &CoordSpace,
+        along_x: bool,
+        at: LineKey,
+    ) -> (f64, f64) {
+        if let (
+            Self::Exact {
+                base_x,
+                span_x,
+                s,
+                p,
+                base_y,
+                span_y,
+                t,
+                q,
+            },
+            LineKey::Exact(at_ec),
+        ) = (*self, at)
+        {
+            let sh = space.scale_shift.expect("exact scale");
+            let (base, span, idx, count) = if along_x {
+                (base_x, span_x, s, p)
+            } else {
+                (base_y, span_y, t, q)
+            };
+            let e0 = ExactCoord::from_sub_edge(base, span, idx, count, sh);
+            let e1 = ExactCoord::from_sub_edge(base, span, idx + 1, count, sh);
+            return (
+                LineKey::span_f64(LineKey::Exact(at_ec), LineKey::Exact(e0)),
+                LineKey::span_f64(LineKey::Exact(at_ec), LineKey::Exact(e1)),
+            );
+        }
+        let b = self.centered_f64_box(space);
+        let at_c = at.to_centered_f64(space, along_x);
+        if along_x {
+            (b[0] - at_c, b[2] - at_c)
+        } else {
+            (b[1] - at_c, b[3] - at_c)
+        }
+    }
+
     pub(crate) fn local_f64_box(&self, space: &CoordSpace) -> [f64; 4] {
         match *self {
             Self::Exact {

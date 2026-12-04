@@ -813,7 +813,8 @@ fn ten_nm_sliver_stress_and_two_to_one_leaf_balance() {
         230.0,
         QUADTREE_COARSE_LOG2,
         complex.len(),
-    );
+    )
+    .expect("features");
     let qt = build_quadtree(
         &union,
         &features,
@@ -823,7 +824,6 @@ fn ten_nm_sliver_stress_and_two_to_one_leaf_balance() {
         QUADTREE_COARSE_LOG2,
         None,
     )
-    .ok()
     .expect("quadtree");
 
     let boxes_f64: Vec<[f64; 4]> = qt
@@ -2991,7 +2991,8 @@ fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_sc
         let union =
             crate::mesh::union_sweep::build_piece_union(&[bar], &mut DiagonalBudget::default())
                 .expect("bar union");
-        let features = build_piece_features(&union, &[], &face_rects, &pin_pts, h_fine, 1, 0);
+        let features = build_piece_features(&union, &[], &face_rects, &pin_pts, h_fine, 1, 0)
+            .expect("features");
         let cap = 2_000_000usize;
         let mut work_left = cap;
         let qt = super::build_quadtree_with_isolation_work(
@@ -3004,7 +3005,6 @@ fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_sc
             None,
             &mut work_left,
         )
-        .ok()
         .expect("indexed isolation must stay well within sub-quadratic work cap");
         (cap - work_left, qt.leaves.len())
     };
@@ -3096,7 +3096,8 @@ fn pin_face_isolation_avoids_quadratic_clipping_grid_before_cell_limit() {
     // exceeding `max_cells = 50_000`. Isolation must avoid materializing that
     // grid and stay well below 100_000 work units, then clipping must refuse.
     for h_fine in [10_000.0, 10_000.1] {
-        let features = build_piece_features(&union, &[], &face_rects, &pin_pts, h_fine, 1, 0);
+        let features = build_piece_features(&union, &[], &face_rects, &pin_pts, h_fine, 1, 0)
+            .expect("features");
         let cap = 100_000usize;
         let mut work_left = cap;
         let _qt = super::build_quadtree_with_isolation_work(
@@ -3109,7 +3110,6 @@ fn pin_face_isolation_avoids_quadratic_clipping_grid_before_cell_limit() {
             None,
             &mut work_left,
         )
-        .ok()
         .expect("isolation must probe without materializing quadratic subrect grid");
         assert!(
             cap - work_left < cap,
@@ -3768,7 +3768,8 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
         let faces: Vec<Rect> = (0..n).map(|i| rect(i, 0, 4 * n - i, 1)).collect();
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(&wire, &mut diag_budget).expect("union");
-        let features = build_piece_features(&union, &[], &faces, &[], 1.0, QUADTREE_COARSE_LOG2, 1);
+        let features = build_piece_features(&union, &[], &faces, &[], 1.0, QUADTREE_COARSE_LOG2, 1)
+            .expect("features");
         let qt = build_quadtree(
             &union,
             &features,
@@ -3778,7 +3779,6 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
             QUADTREE_COARSE_LOG2,
             None,
         )
-        .ok()
         .expect("qt");
         let start = super::MOST_QUADTREE_NODES;
         let mut work_left = start;
@@ -3788,7 +3788,6 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
             MOST_CELLS,
             &mut work_left,
         )
-        .ok()
         .expect("clip");
         let used = start - work_left;
         // Tight clip-work budget strictly below `used` must refuse cleanly.
@@ -4336,7 +4335,8 @@ fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
     }
     let mut diag_budget = DiagonalBudget::default();
     let union = build_piece_union(&rects, &mut diag_budget).expect("union");
-    let features = build_piece_features(&union, &[], &faces, &[], f64::INFINITY, 3, rects.len());
+    let features = build_piece_features(&union, &[], &faces, &[], f64::INFINITY, 3, rects.len())
+        .expect("features");
     // Verify that every individual strip in BOTH `h_bvh` and `v_bvh` has
     // strictly fewer grid cells than `most`, so only the cumulative union cap
     // can trigger refusal.
@@ -4394,7 +4394,8 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
         faces.push(rect(bar_w - 40, 0, bar_w, 40));
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(&bar, &mut diag_budget).expect("union");
-        let features = build_piece_features(&union, &[], &faces, &[], 50.0, 3, bar.len());
+        let features =
+            build_piece_features(&union, &[], &faces, &[], 50.0, 3, bar.len()).expect("features");
         let sh = 2u32;
         let mut total_visits = 0usize;
         for step in 0..32i128 {
@@ -4431,7 +4432,8 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
     let union = build_piece_union(&comb, &mut diag_budget).expect("union");
     let pin = (20i128, 20i128);
     let face = rect(0, 0, 20, 20);
-    let features = build_piece_features(&union, &[], &[face], &[pin], 100.0, 3, comb.len());
+    let features =
+        build_piece_features(&union, &[], &[face], &[pin], 100.0, 3, comb.len()).expect("features");
     let mut full_work = super::MOST_QUADTREE_NODES;
     super::build_quadtree_with_isolation_work(
         &union,
@@ -4443,7 +4445,6 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
         None,
         &mut full_work,
     )
-    .ok()
     .expect("unbounded isolation succeeds");
     let needed = super::MOST_QUADTREE_NODES - full_work;
     assert!(needed > 1, "expected nonzero metered isolation work");
@@ -4546,12 +4547,12 @@ fn d4_symmetric_clip_work_and_local_diag_line_predicate_at_2_to_54() {
     let clip_cost = |rects: &[Rect], faces: &[Rect]| -> usize {
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(rects, &mut diag_budget).expect("union");
-        let features = build_piece_features(&union, &[], faces, &[], f64::INFINITY, 3, rects.len());
+        let features = build_piece_features(&union, &[], faces, &[], f64::INFINITY, 3, rects.len())
+            .expect("features");
         let space = crate::mesh::coords::CoordSpace::new_exact(union.bound, 2);
         let mut work = super::MOST_QUADTREE_NODES;
         let subs =
             crate::mesh::clip::initial_no_size_subrects(&space, &features, MOST_CELLS, &mut work)
-                .ok()
                 .expect("clip");
         assert_eq!(subs.len(), (2 * n - 1) as usize);
         super::MOST_QUADTREE_NODES - work
@@ -4906,14 +4907,12 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
     let clip_work = |rects: &[Rect], faces: &[Rect]| -> usize {
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(rects, &mut diag_budget).expect("union");
-        let features = build_piece_features(&union, &[], faces, &[], 8.0, 3, rects.len());
+        let features =
+            build_piece_features(&union, &[], faces, &[], 8.0, 3, rects.len()).expect("features");
         assert_eq!(features.h_bvh.len(), features.v_bvh.len());
-        let qt = build_quadtree(&union, &features, 8.0, 3.0, MOST_CELLS, 3, None)
-            .ok()
-            .expect("qt");
+        let qt = build_quadtree(&union, &features, 8.0, 3.0, MOST_CELLS, 3, None).expect("qt");
         let mut work = super::MOST_QUADTREE_NODES;
         crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, MOST_CELLS, &mut work)
-            .ok()
             .expect("clip");
         super::MOST_QUADTREE_NODES - work
     };
@@ -5041,5 +5040,339 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
         100 - v_orig,
         100 - v_rot,
         "WorldRectBvh visit budget must stay invariant under 90-degree rotation"
+    );
+}
+
+/// On a `2^54 nm` horizontal bar with a vertical chord at local `x = 10 nm`
+/// and `poly_min_width = 1.0 nm` (`d = 0.5 nm`), centered offsets
+/// `(-2^53 + 10) ± 0.5` would both round to `-2^53 + 10`. Relative-offset
+/// sampling must keep the low and high `SectionEnds` distinct and preserve the
+/// exact nonzero voltage drop in both original and reflected orientations.
+#[test]
+fn poly_fixed_offset_samples_stay_distinct_at_2_to_54_for_half_nm_offset() {
+    let w: i64 = 1i64 << 54;
+    let run_bar = |flip: bool| {
+        let mut bar = rect(0, 0, w, 2);
+        let mut face = rect(0, 0, 10, 2);
+        if flip {
+            bar = rect(0, 0, w, 2);
+            face = rect(w - 10, 0, w, 2);
+        }
+        let raw = meshed_raw_for_test(
+            &[bar],
+            f64::INFINITY,
+            f64::INFINITY,
+            &[],
+            &[face],
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut DiagonalBudget::default(),
+        )
+        .expect("2^54 horizontal bar");
+        assert_eq!(raw.mesh.cells.len(), 2);
+        let fin = raw
+            .finalize_sections(
+                "poly",
+                "a",
+                0,
+                &mut |n| n,
+                &std::collections::HashSet::new(),
+                &HashMap::new(),
+                &std::collections::HashSet::new(),
+                LayerSections::KeepAllDiagonals,
+                Some(1.0),
+                &mut OrthoBudget::default(),
+                &mut DiagonalBudget::default(),
+            )
+            .expect("finalize 2^54 bar");
+        let sec = fin
+            .ortho
+            .iter()
+            .find(|s| s.ends.is_some())
+            .expect("vertical chord at x=10 nm must emit SectionEnds");
+        sec.ends.clone().expect("ends")
+    };
+    let (low_orig, high_orig) = run_bar(false);
+    let (low_refl, high_refl) = run_bar(true);
+    assert_ne!(
+        low_orig, high_orig,
+        "±0.5 nm offsets at 2^54 nm must not collapse to identical SectionEnds"
+    );
+    assert_ne!(
+        low_refl, high_refl,
+        "reflected ±0.5 nm offsets at 2^54 nm must not collapse to identical SectionEnds"
+    );
+    // For cells `[0, 10]` (center `5`, V = 0) and `[10, 2^54]` (center
+    // `2^53 + 5`, V = 1), linear interpolation across `Δx = 2^53` gives
+    // `V(10.5) - V(9.5) = 1.0 / 2^53`.
+    let eval_drop = |low: &[(i64, f64)], high: &[(i64, f64)], v: [f64; 2]| -> f64 {
+        let vl: f64 = low.iter().map(|&(r, w)| w * v[r as usize]).sum();
+        let vh: f64 = high.iter().map(|&(r, w)| w * v[r as usize]).sum();
+        (vh - vl).abs()
+    };
+    let expected = 1.0 / ((1i64 << 53) as f64);
+    let drop_orig = eval_drop(&low_orig, &high_orig, [0.0, 1.0]);
+    let drop_refl = eval_drop(&low_refl, &high_refl, [1.0, 0.0]);
+    assert!(
+        (drop_orig - expected).abs() <= expected * 1e-9,
+        "orig drop={drop_orig:e}, expected={expected:e}, low={low_orig:?}, high={high_orig:?}"
+    );
+    assert!(
+        (drop_refl - expected).abs() <= expected * 1e-9,
+        "refl drop={drop_refl:e}, expected={expected:e}, low={low_refl:?}, high={high_refl:?}"
+    );
+}
+
+/// Boundary-index construction must pre-budget exact `entries + hi_trees`
+/// slots before allocating so huge distinct-edge face sets refuse cleanly
+/// against the slot budget instead of allocating gigabytes.
+#[test]
+fn boundary_index_construction_refuses_before_allocating_past_slot_budget() {
+    let segs: Vec<(i128, i128, i128)> = (0..1_024i128)
+        .map(|k| (k * 10, k * 10, k * 10 + 5))
+        .collect();
+    let mut full = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    let bvh = crate::mesh::strip_bvh::BoundaryBvh::build_merged_budgeted(segs.clone(), &mut full)
+        .expect("1024 segments fit easily");
+    let used = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES - full;
+    assert!(used > 1_024 * 10);
+
+    // One slot short must fail cleanly before building.
+    let mut tight = used - 1;
+    assert!(
+        crate::mesh::strip_bvh::BoundaryBvh::build_merged_budgeted(segs, &mut tight).is_err(),
+        "tight slot budget must refuse boundary index construction"
+    );
+
+    // Zero-hit range query spanning `[1, N - 1)` in a power-of-two tree must
+    // charge `Theta(log^2 N)` for perpendicular canonical binary searches.
+    let mut out = Vec::new();
+    let mut work_left = 100_000usize;
+    assert!(bvh.collect_vertical_in_scaled_budgeted(
+        0,
+        100_000,
+        10_230,
+        100_010,
+        0,
+        &mut out,
+        &mut work_left,
+    ));
+    assert!(out.is_empty());
+    let spent = 100_000 - work_left;
+    assert!(
+        spent >= 100,
+        "zero-hit [1, N-1) range query on N=1024 must debit Theta(log^2 N), got {spent}"
+    );
+}
+
+/// Feature preparation must deduplicate assigned faces before BVH overlap
+/// probing and meter strip-BVH overlap work so twin toothed rails with many
+/// gap faces cannot perform unmetered quadratic work.
+#[test]
+fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
+    let n_teeth = 256i64;
+    let h_total = n_teeth * 20 + 20;
+    let mut rects = vec![
+        rect(0, 0, 10, h_total),
+        rect(30, 0, 40, h_total),
+        rect(0, h_total - 10, 40, h_total),
+    ];
+    for k in 0..n_teeth {
+        let y0 = k * 20;
+        rects.push(rect(-10, y0, 0, y0 + 10));
+        rects.push(rect(40, y0, 50, y0 + 10));
+    }
+    let union = build_piece_union(&rects, &mut DiagonalBudget::default()).expect("twin rail union");
+    let gap_face = rect(15, 0, 25, h_total);
+    // 1,000 duplicate copies of the same gap face must deduplicate before
+    // probing strips so work stays tiny.
+    let dup_faces = vec![gap_face; 1_000];
+    let mut dup_work = 50_000usize;
+    let mut dup_slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    let f_dup = super::build_piece_features_with_budgets(
+        &union,
+        &[],
+        &dup_faces,
+        &[],
+        10.0,
+        3,
+        rects.len(),
+        &mut dup_work,
+        &mut dup_slots,
+    )
+    .expect("deduplicated gap faces stay within budget");
+    assert_eq!(f_dup.raw_faces.len(), 1);
+    let dup_spent = 50_000 - dup_work;
+
+    // 500 distinct gap faces are metered against `work_left` and refuse
+    // cleanly when the work cap is tight.
+    let distinct_faces: Vec<Rect> = (0..500i64).map(|k| rect(12, k, 28, h_total)).collect();
+    let mut tight_work = dup_spent.saturating_add(200);
+    let mut slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+    let err = super::build_piece_features_with_budgets(
+        &union,
+        &[],
+        &distinct_faces,
+        &[],
+        10.0,
+        3,
+        rects.len(),
+        &mut tight_work,
+        &mut slots,
+    );
+    assert!(
+        matches!(
+            err,
+            Err(crate::mesh::MeshError::Memory(
+                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            ))
+        ),
+        "distinct gap faces under tight feature work cap must refuse cleanly"
+    );
+}
+
+/// Pin-`Face` isolation corner probing on an L-shape, staircase clipping limit
+/// precedence (`Cells` vs `Work`), tagged `WorldRectBvh` piece assignment, and
+/// `build_piece_union` caller budgets must all stay invariant under rotations
+/// and reflections.
+#[test]
+fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget() {
+    let d4_rect = |r: Rect, span: i64, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if op & 4 != 0 {
+                *x = span - *x;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (span - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let d4_pin2 = |(x2, y2): (i128, i128), span: i64, op: usize| -> (i128, i128) {
+        let s2 = i128::from(span) * 2;
+        let (mut x, mut y) = (x2, y2);
+        if op & 4 != 0 {
+            x = s2 - x;
+        }
+        for _ in 0..(op & 3) {
+            let (nx, ny) = (s2 - y, x);
+            x = nx;
+            y = ny;
+        }
+        (x, y)
+    };
+
+    // 1. L-shape pin-face isolation corner probe work must match across all 8 D_4 ops.
+    let l_rects = [rect(0, 0, 16, 4), rect(0, 4, 8, 16)];
+    let l_face = rect(0, 0, 8, 8);
+    let l_pin = (4i128, 4i128);
+    let iso_work = |op: usize| -> usize {
+        let tr: Vec<Rect> = l_rects.iter().map(|&r| d4_rect(r, 16, op)).collect();
+        let tf = [d4_rect(l_face, 16, op)];
+        let tp = [d4_pin2(l_pin, 16, op)];
+        let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("L union");
+        let features =
+            build_piece_features(&union, &[], &tf, &tp, 16.0, 3, tr.len()).expect("L features");
+        let mut work = 100_000usize;
+        super::build_quadtree_with_isolation_work(
+            &union, &features, 16.0, 3.0, MOST_CELLS, 3, None, &mut work,
+        )
+        .expect("L isolation");
+        100_000 - work
+    };
+    let iso_base = iso_work(0);
+    for op in 1..8 {
+        assert_eq!(
+            iso_base,
+            iso_work(op),
+            "L-shape isolation corner-probe work drifted for D_4 op={op}"
+        );
+    }
+
+    // 2. Three-tier staircase (`3, 2, 1` vs `1, 2, 3` cells) with `most = 3`
+    //    must report identical error variant (`Cells` vs `Work`) across all
+    //    8 D_4 transforms and every tight work cap.
+    let stair = [rect(0, 0, 30, 10), rect(0, 10, 20, 20), rect(0, 20, 10, 30)];
+    let stair_outcome = |op: usize, budget: usize| -> (u8, usize) {
+        let tr: Vec<Rect> = stair.iter().map(|&r| d4_rect(r, 30, op)).collect();
+        let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("stair union");
+        let features =
+            build_piece_features(&union, &[], &[], &[], f64::INFINITY, 3, tr.len()).expect("f");
+        let space = crate::mesh::coords::CoordSpace::new_exact(union.bound, 2);
+        let mut work = budget;
+        let err = crate::mesh::clip::initial_no_size_subrects(&space, &features, 3, &mut work)
+            .expect_err("staircase exceeds cap=3");
+        let kind = match err {
+            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells { .. }) => 1,
+            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::QuadtreeNodes {
+                ..
+            }) => 2,
+            _ => 3,
+        };
+        (kind, work)
+    };
+    for budget in 0..=40 {
+        let base = stair_outcome(0, budget);
+        for op in 1..8 {
+            assert_eq!(
+                base,
+                stair_outcome(op, budget),
+                "staircase limit precedence drifted at budget={budget}, op={op}"
+            );
+        }
+    }
+
+    // 3. Tagged `WorldRectBvh` piece assignment on the 4-box interleaved-Y
+    //    fixture (90° rotation) and asymmetric multi-shape piece (reflection).
+    let pieces_orig = vec![
+        (rect(0, 0, 10, 10), 0),
+        (rect(0, 20, 10, 30), 1),
+        (rect(100, 10, 110, 20), 2),
+        (rect(100, 30, 110, 40), 3),
+    ];
+    let q_orig = rect(0, 0, 10, 40);
+    let rot_r = |r: Rect| rect(-r.y1, r.x0, -r.y0, r.x1);
+    let wb_o = crate::mesh::strip_bvh::WorldRectBvh::build(pieces_orig.clone());
+    let wb_r = crate::mesh::strip_bvh::WorldRectBvh::build(
+        pieces_orig.iter().map(|&(r, t)| (rot_r(r), t)).collect(),
+    );
+    let (mut vo, mut vr, mut po, mut pr) = (100usize, 100usize, 100usize, 100usize);
+    let (mut so, mut sr) = (vec![0usize; 4], vec![0usize; 4]);
+    let (mut oo, mut or) = (Vec::new(), Vec::new());
+    wb_o.collect_distinct_tags_overlapping_budgeted(&q_orig, 1, &mut so, &mut vo, &mut po, &mut oo)
+        .expect("orig assign");
+    wb_r.collect_distinct_tags_overlapping_budgeted(
+        &rot_r(q_orig),
+        1,
+        &mut sr,
+        &mut vr,
+        &mut pr,
+        &mut or,
+    )
+    .expect("rot assign");
+    assert_eq!(oo, or);
+    assert_eq!(100 - vo, 100 - vr);
+    assert_eq!(100 - po, 100 - pr);
+
+    // 4. `build_piece_union` caller budget with outer rect + buried rect
+    //    sharing both X edges must spend identical steps under 90° rotation.
+    let buried_orig = [rect(0, 0, 100, 100), rect(0, 20, 100, 80)];
+    let buried_rot: Vec<Rect> = buried_orig.iter().map(|&r| rot_r(r)).collect();
+    let mut b_orig = DiagonalBudget::default();
+    let mut b_rot = DiagonalBudget::default();
+    build_piece_union(&buried_orig, &mut b_orig).expect("orig union");
+    build_piece_union(&buried_rot, &mut b_rot).expect("rot union");
+    assert_eq!(
+        b_orig.steps_left, b_rot.steps_left,
+        "build_piece_union caller diagonal work budget must match under 90-degree rotation"
     );
 }

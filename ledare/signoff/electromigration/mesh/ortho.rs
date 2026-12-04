@@ -686,7 +686,8 @@ enum SampleKind {
 #[derive(Clone, Copy)]
 struct SampleCell {
     cell: usize,
-    b: [f64; 4],
+    rel_a0: f64,
+    rel_a1: f64,
     t0: f64,
     t1: f64,
     gap: f64,
@@ -749,11 +750,12 @@ fn accumulate_sample_interval(
     mesh: &Mesh,
     face_geom: &[FaceGeom],
     graph: &RootGraph,
-    strict_cell: Option<(usize, [f64; 4])>,
-    neg_cell: Option<(usize, [f64; 4], f64)>,
-    pos_cell: Option<(usize, [f64; 4], f64)>,
+    strict_cell: Option<(usize, f64, f64)>,
+    neg_cell: Option<(usize, f64, f64, f64)>,
+    pos_cell: Option<(usize, f64, f64, f64)>,
     axis: Axis,
-    at_centered: f64,
+    at: LineKey,
+    delta: f64,
     ya: f64,
     yb: f64,
     strict_cache: &mut Option<StrictCellCache>,
@@ -761,17 +763,18 @@ fn accumulate_sample_interval(
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
-    let along_x = axis == Axis::X;
     let dy = yb - ya;
-    if let Some((c, b)) = strict_cell {
+    if let Some((c, rel_a0, rel_a1)) = strict_cell {
         sample_inside_cell(
             mesh,
             face_geom,
             graph,
             c,
-            b,
+            rel_a0,
+            rel_a1,
             axis,
-            at_centered,
+            at,
+            delta,
             ya,
             yb,
             strict_cache,
@@ -780,7 +783,7 @@ fn accumulate_sample_interval(
         )?;
         return Ok(dy);
     }
-    if let (Some((cl, bl, gl)), Some((cr, br, gr))) = (neg_cell, pos_cell) {
+    if let (Some((cl, l0, l1, gl)), Some((cr, r0, r1, gr))) = (neg_cell, pos_cell) {
         let shared = match *adj_cache {
             Some((acl, acr, s)) if acl == cl && acr == cr => s,
             _ => {
@@ -790,11 +793,7 @@ fn accumulate_sample_interval(
             }
         };
         if shared {
-            let (wl, wr) = if along_x {
-                (bl[2] - bl[0], br[2] - br[0])
-            } else {
-                (bl[3] - bl[1], br[3] - br[1])
-            };
+            let (wl, wr) = (l1 - l0, r1 - r0);
             let denom = wl + wr;
             let rl = graph.root_to_global[graph.cell_root[cl]] as i64;
             let rr = graph.root_to_global[graph.cell_root[cr]] as i64;
@@ -813,8 +812,8 @@ fn accumulate_sample_interval(
         *acc.entry(r).or_insert(0.0) += dy;
         return Ok(dy);
     }
-    if let Some((c, _, _)) = neg_cell.or(pos_cell) {
-        // `at_centered` lies on exterior boundary `∂U`: zero-flux Neumann stencil.
+    if let Some((c, _, _, _)) = neg_cell.or(pos_cell) {
+        // Sample lies on exterior boundary `∂U`: zero-flux Neumann stencil.
         let r = graph.root_to_global[graph.cell_root[c]] as i64;
         *acc.entry(r).or_insert(0.0) += dy;
         Ok(dy)
@@ -827,28 +826,31 @@ fn accumulate_sample_interval(
 fn collect_sample_cells(
     mesh: &Mesh,
     axis: Axis,
-    at_centered: f64,
+    at: LineKey,
+    delta: f64,
     lo_centered: f64,
     hi_centered: f64,
-    at_tol: f64,
+    bvh_pad: f64,
+    rel_tol: f64,
     trans_pad: f64,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<(Vec<SampleCell>, Vec<f64>), Raised> {
     let along_x = axis == Axis::X;
     let norm0 = |v: f64| if v == 0.0 { 0.0 } else { v };
+    let at_c = at.to_centered_f64(&mesh.space, along_x);
     let query = if along_x {
         [
-            at_centered - at_tol,
+            at_c - bvh_pad,
             lo_centered - trans_pad,
-            at_centered + at_tol,
+            at_c + bvh_pad,
             hi_centered + trans_pad,
         ]
     } else {
         [
             lo_centered - trans_pad,
-            at_centered - at_tol,
+            at_c - bvh_pad,
             hi_centered + trans_pad,
-            at_centered + at_tol,
+            at_c + bvh_pad,
         ]
     };
     let mut cands = Vec::new();
@@ -859,27 +861,26 @@ fn collect_sample_cells(
     let mut entries: Vec<SampleCell> = Vec::with_capacity(cands.len());
     let mut breaks: Vec<f64> = vec![norm0(lo_centered), norm0(hi_centered)];
     for c in cands {
-        let b = mesh.local_cells[c].centered_f64_box(&mesh.space);
-        let (a0, a1, t0, t1) = if along_x {
-            (b[0], b[2], b[1], b[3])
-        } else {
-            (b[1], b[3], b[0], b[2])
-        };
+        let cell_geom = mesh.local_cells[c];
+        let b = cell_geom.centered_f64_box(&mesh.space);
+        let (t0, t1) = if along_x { (b[1], b[3]) } else { (b[0], b[2]) };
         if !(t0 < hi_centered && lo_centered < t1) {
             continue;
         }
-        let (kind, gap) = if a0 < at_centered && at_centered < a1 {
+        let (rel_a0, rel_a1) = cell_geom.normal_bounds_rel_to(&mesh.space, along_x, at);
+        let (kind, gap) = if rel_a0 < delta && delta < rel_a1 {
             (SampleKind::Strict, 0.0)
-        } else if a1 <= at_centered && at_centered - a1 <= at_tol {
-            (SampleKind::Neg, at_centered - a1)
-        } else if a0 >= at_centered && a0 - at_centered <= at_tol {
-            (SampleKind::Pos, a0 - at_centered)
+        } else if rel_a1 <= delta && delta - rel_a1 <= rel_tol {
+            (SampleKind::Neg, delta - rel_a1)
+        } else if rel_a0 >= delta && rel_a0 - delta <= rel_tol {
+            (SampleKind::Pos, rel_a0 - delta)
         } else {
             continue;
         };
         entries.push(SampleCell {
             cell: c,
-            b,
+            rel_a0,
+            rel_a1,
             t0,
             t1,
             gap,
@@ -901,20 +902,20 @@ fn collect_sample_cells(
     Ok((entries, breaks))
 }
 
-/// Samples potential weights along a fixed vertical (`axis == Axis::X`,
-/// centered coordinate `at_centered`, interval `[lo_centered, hi_centered]`) or
-/// horizontal (`axis == Axis::Y`) line inside `U`, sweeping active cells in
+/// Samples potential weights along a fixed vertical (`axis == Axis::X`) or
+/// horizontal (`axis == Axis::Y`) line at `at + delta` (evaluating normal-axis
+/// cell intervals relative to `at` so small fixed offsets such as `±0.5 nm`
+/// never collapse onto `at` on `2^54 nm` pieces), sweeping active cells in
 /// strict `O(K log K)` time via per-role gap-ordered min-heaps with lazy
-/// expiration under `take_steps`, applying exact linear interpolation across
-/// face neighbors (including hanging-node faces) and the exact first-order
-/// zero-flux Neumann stencil (`∂V/∂n = 0`) on `∂U`.
+/// expiration under `take_steps`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sample_line_weights(
+pub(crate) fn sample_line_weights_at(
     mesh: &Mesh,
     face_geom: &[FaceGeom],
     graph: &RootGraph,
     axis: Axis,
-    at_centered: f64,
+    at: LineKey,
+    delta: f64,
     lo_centered: f64,
     hi_centered: f64,
     acc: &mut BTreeMap<i64, f64>,
@@ -929,15 +930,24 @@ pub(crate) fn sample_line_weights(
     } else {
         (mesh.space.height as f64, mesh.space.width as f64)
     };
-    let at_tol = (at_span * 4.0 * f64::EPSILON).max(1e-9);
+    let span_tol = (at_span * 4.0 * f64::EPSILON).max(1e-9);
+    let bvh_pad = span_tol + delta.abs();
+    let exact_normal = matches!(at, LineKey::Exact(_)) && mesh.space.scale_shift.is_some();
+    let rel_tol = if exact_normal {
+        (delta.abs().max(1.0) * 4.0 * f64::EPSILON).max(1e-9)
+    } else {
+        span_tol
+    };
     let trans_pad = (trans_span * 4.0 * f64::EPSILON).max(1e-9);
     let (entries, breaks) = collect_sample_cells(
         mesh,
         axis,
-        at_centered,
+        at,
+        delta,
         lo_centered,
         hi_centered,
-        at_tol,
+        bvh_pad,
+        rel_tol,
         trans_pad,
         take_steps,
     )?;
@@ -979,13 +989,23 @@ pub(crate) fn sample_line_weights(
         pop_expired(&mut pos_heap, &entries, ya);
         let strict_cell = strict_heap
             .peek()
-            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
-        let neg_cell = neg_heap
-            .peek()
-            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b, entries[i].gap));
-        let pos_cell = pos_heap
-            .peek()
-            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b, entries[i].gap));
+            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].rel_a0, entries[i].rel_a1));
+        let neg_cell = neg_heap.peek().map(|&Reverse((_, i))| {
+            (
+                entries[i].cell,
+                entries[i].rel_a0,
+                entries[i].rel_a1,
+                entries[i].gap,
+            )
+        });
+        let pos_cell = pos_heap.peek().map(|&Reverse((_, i))| {
+            (
+                entries[i].cell,
+                entries[i].rel_a0,
+                entries[i].rel_a1,
+                entries[i].gap,
+            )
+        });
         let added = accumulate_sample_interval(
             mesh,
             face_geom,
@@ -994,7 +1014,8 @@ pub(crate) fn sample_line_weights(
             neg_cell,
             pos_cell,
             axis,
-            at_centered,
+            at,
+            delta,
             ya,
             yb,
             &mut strict_cache,
@@ -1015,15 +1036,44 @@ pub(crate) fn sample_line_weights(
     Ok(covered + covered_comp)
 }
 
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sample_line_weights(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    axis: Axis,
+    at_centered: f64,
+    lo_centered: f64,
+    hi_centered: f64,
+    acc: &mut BTreeMap<i64, f64>,
+    take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+) -> Result<f64, Raised> {
+    sample_line_weights_at(
+        mesh,
+        face_geom,
+        graph,
+        axis,
+        LineKey::from_f64(at_centered),
+        0.0,
+        lo_centered,
+        hi_centered,
+        acc,
+        take_steps,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn sample_inside_cell(
     mesh: &Mesh,
     face_geom: &[FaceGeom],
     graph: &RootGraph,
     cell: usize,
-    b: [f64; 4],
+    rel_a0: f64,
+    rel_a1: f64,
     axis: Axis,
-    at_centered: f64,
+    at: LineKey,
+    delta: f64,
     ya: f64,
     yb: f64,
     strict_cache: &mut Option<StrictCellCache>,
@@ -1034,13 +1084,12 @@ fn sample_inside_cell(
     let rc = graph.root_to_global[graph.cell_root[cell]] as i64;
     let dy = yb - ya;
     if strict_cache.as_ref().is_none_or(|c| c.cell != cell) {
-        let (a0, a1) = if along_x { (b[0], b[2]) } else { (b[1], b[3]) };
-        let center = 0.5 * (a0 + a1);
-        let cell_w = a1 - a0;
-        let at_center = (at_centered - center).abs() <= cell_w * 4.0 * f64::EPSILON;
+        let center = 0.5 * (rel_a0 + rel_a1);
+        let cell_w = rel_a1 - rel_a0;
+        let at_center = (delta - center).abs() <= cell_w * 4.0 * f64::EPSILON;
         let mut nbr_spans: Vec<(f64, f64, usize)> = Vec::new();
         if !at_center {
-            let toward_pos = at_centered > center;
+            let toward_pos = delta > center;
             let incident = graph.cell_faces(cell);
             take_steps(incident.len().max(1))?;
             for &f in incident {
@@ -1094,21 +1143,29 @@ fn sample_inside_cell(
         }
         let seg = ov1 - ov0.max(y_cur);
         if seg > 0.0 {
-            let nb_box = mesh.local_cells[nb].centered_f64_box(&mesh.space);
-            let nb_center = if along_x {
-                0.5 * (nb_box[0] + nb_box[2])
-            } else {
-                0.5 * (nb_box[1] + nb_box[3])
-            };
+            let (nb_a0, nb_a1) =
+                mesh.local_cells[nb].normal_bounds_rel_to(&mesh.space, along_x, at);
+            let nb_center = 0.5 * (nb_a0 + nb_a1);
             let denom = (nb_center - cache.center).abs();
-            let t = if denom > 0.0 {
-                ((at_centered - cache.center).abs() / denom).clamp(0.0, 1.0)
+            let (w_rc, w_rn) = if denom > 0.0 {
+                let dist_rc = (delta - cache.center).abs();
+                let dist_nb = (delta - nb_center).abs();
+                // Avoid catastrophic `1.0 - t` cancellation only when `delta`
+                // sits vastly closer to `nb_center` than `cache.center` (e.g.
+                // a `2^54 nm` cell abutting a `10 nm` cell).
+                if dist_nb * 16.0 < denom {
+                    let t_rc = (dist_nb / denom).clamp(0.0, 1.0);
+                    (t_rc, 1.0 - t_rc)
+                } else {
+                    let t_nb = (dist_rc / denom).clamp(0.0, 1.0);
+                    (1.0 - t_nb, t_nb)
+                }
             } else {
-                0.0
+                (1.0, 0.0)
             };
             let rn = graph.root_to_global[graph.cell_root[nb]] as i64;
-            *acc.entry(rc).or_insert(0.0) += seg * (1.0 - t);
-            *acc.entry(rn).or_insert(0.0) += seg * t;
+            *acc.entry(rc).or_insert(0.0) += seg * w_rc;
+            *acc.entry(rn).or_insert(0.0) += seg * w_rn;
             y_cur = ov1;
         }
         if fhi <= yb {
@@ -1145,25 +1202,22 @@ fn compute_poly_axis_ends(
     budget: &mut OrthoBudget,
 ) -> Result<Option<PolyEnds>, Raised> {
     let along_x = axis == Axis::X;
-    let at_centered = at.to_centered_f64(&mesh.space, along_x);
     let lo_centered = mesh.space.local_int_to_centered_f64(lo_int, !along_x);
     let hi_centered = mesh.space.local_int_to_centered_f64(hi_int, !along_x);
     let Some((dist_lo, dist_hi)) = (if along_x {
         features.h_bvh.chord_clearances_at_x_budgeted(
-            at_centered,
+            at,
             lo_centered,
             hi_centered,
             &mesh.space,
-            true,
             &mut |n| budget.take_steps(n),
         )?
     } else {
         features.v_bvh.chord_clearances_at_y_budgeted(
-            at_centered,
+            at,
             lo_centered,
             hi_centered,
             &mesh.space,
-            true,
             &mut |n| budget.take_steps(n),
         )?
     }) else {
@@ -1175,23 +1229,25 @@ fn compute_poly_axis_ends(
     }
     let mut low_acc = BTreeMap::new();
     let mut high_acc = BTreeMap::new();
-    let low_len = sample_line_weights(
+    let low_len = sample_line_weights_at(
         mesh,
         face_geom,
         graph,
         axis,
-        at_centered - d,
+        at,
+        -d,
         lo_centered,
         hi_centered,
         &mut low_acc,
         &mut |n| budget.take_steps(n),
     )?;
-    let high_len = sample_line_weights(
+    let high_len = sample_line_weights_at(
         mesh,
         face_geom,
         graph,
         axis,
-        at_centered + d,
+        at,
+        d,
         lo_centered,
         hi_centered,
         &mut high_acc,

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use geometry::Rect;
 
 use super::DiagonalBudget;
+use super::strip_bvh::sort_step_cost;
 use crate::Raised;
 use crate::exact::{binary_search_steps, sort_budgeted_by};
 
@@ -153,7 +154,8 @@ fn build_sweep_events(
     if non_empty == 0 {
         return Ok(None);
     }
-    sort_budgeted_by(&mut ex, Ord::cmp, || budget.take_step())?;
+    budget.take_steps(sort_step_cost(ex.len()))?;
+    ex.sort_unstable();
     ex.dedup();
     if ex.len() < 2 {
         return Ok(None);
@@ -173,16 +175,13 @@ fn build_sweep_events(
     // Sort by `y` ascending, `+1` before `-1` at equal `y` so abutting or
     // overlapping entries and exits never spuriously flip coverage, then
     // tie-break deterministically by `(i0, i1)`.
-    sort_budgeted_by(
-        &mut events,
-        |a, b| {
-            a.0.cmp(&b.0)
-                .then_with(|| b.1.cmp(&a.1))
-                .then_with(|| a.2.cmp(&b.2))
-                .then_with(|| a.3.cmp(&b.3))
-        },
-        || budget.take_step(),
-    )?;
+    budget.take_steps(sort_step_cost(events.len()))?;
+    events.sort_unstable_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| a.3.cmp(&b.3))
+    });
     Ok(Some((ex, events)))
 }
 
@@ -578,21 +577,7 @@ pub(crate) fn build_piece_union(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
 ) -> Result<PieceUnion, Raised> {
-    let mut h_strips = canonical_union_strips(rects, budget)?;
-    sort_budgeted_by(
-        &mut h_strips,
-        |a, b| a.y0.cmp(&b.y0).then_with(|| a.x0.cmp(&b.x0)),
-        || budget.take_step(),
-    )?;
-    let bound = Rect::bounding(h_strips.iter().copied()).expect("a piece has non-empty shapes");
-    budget.take_steps(h_strips.len().saturating_mul(2))?;
-    let min_h = h_strips
-        .iter()
-        .map(|r| i128::from(r.x1) - i128::from(r.x0))
-        .min()
-        .expect("non-empty h_strips");
-    let mut aux_budget = DiagonalBudget::default();
-    let transposed: Vec<Rect> = h_strips
+    let transposed: Vec<Rect> = rects
         .iter()
         .map(|r| Rect {
             x0: r.y0,
@@ -601,7 +586,18 @@ pub(crate) fn build_piece_union(
             y1: r.x1,
         })
         .collect();
-    let v_raw = canonical_union_strips(&transposed, &mut aux_budget)?;
+    let mut h_strips = canonical_union_strips(rects, budget)?;
+    budget.take_steps(
+        sort_step_cost(h_strips.len()).saturating_add(h_strips.len().saturating_mul(2)),
+    )?;
+    h_strips.sort_unstable_by(|a, b| a.y0.cmp(&b.y0).then_with(|| a.x0.cmp(&b.x0)));
+    let bound = Rect::bounding(h_strips.iter().copied()).expect("a piece has non-empty shapes");
+    let min_h = h_strips
+        .iter()
+        .map(|r| i128::from(r.x1) - i128::from(r.x0))
+        .min()
+        .expect("non-empty h_strips");
+    let v_raw = canonical_union_strips(&transposed, budget)?;
     let mut v_strips: Vec<Rect> = v_raw
         .into_iter()
         .map(|r| Rect {
@@ -611,17 +607,17 @@ pub(crate) fn build_piece_union(
             y1: r.x1,
         })
         .collect();
-    sort_budgeted_by(
-        &mut v_strips,
-        |a, b| a.x0.cmp(&b.x0).then_with(|| a.y0.cmp(&b.y0)),
-        || aux_budget.take_step(),
+    budget.take_steps(
+        sort_step_cost(v_strips.len()).saturating_add(v_strips.len().saturating_mul(2)),
     )?;
+    v_strips.sort_unstable_by(|a, b| a.x0.cmp(&b.x0).then_with(|| a.y0.cmp(&b.y0)));
     let min_v = v_strips
         .iter()
         .map(|r| i128::from(r.y1) - i128::from(r.y0))
         .min()
         .unwrap_or(min_h);
     let least_piece = min_h.min(min_v);
+    let mut aux_budget = DiagonalBudget::default();
     let v_edges = collect_boundary_edges_from_strips(&h_strips, true, &mut aux_budget)?;
     let h_edges = collect_boundary_edges_from_strips(&v_strips, false, &mut aux_budget)?;
     let concave = collect_concave_corners_from_h_strips(&h_strips, &mut aux_budget)?;

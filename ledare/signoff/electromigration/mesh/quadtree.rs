@@ -14,7 +14,10 @@ use super::clip::{initial_no_size_subrects, leaf_has_unshorted_cell_for_face};
 use super::coords::{
     CoordSpace, Dyadic, ExactCoord, LineKey, MAX_EXACT_FRAC_BITS, MAX_EXACT_SCALED_MAG,
 };
-use super::strip_bvh::{BoundaryBvh, LocalIRect, LocalRectBvh, Point2dBvh, StripBvh};
+use super::strip_bvh::{
+    BoundaryBvh, LocalIRect, LocalRectBvh, MOST_BOUNDARY_INDEX_ENTRIES, Point2dBvh, StripBvh,
+    sort_step_cost,
+};
 use super::union_sweep::{BoundarySegment, PieceUnion};
 use super::{MeshError, MeshMemoryError};
 use crate::Raised;
@@ -136,11 +139,63 @@ fn feature_clamp_window(bound: Rect, h_fine: f64, max_k: u8) -> (i128, i128, i12
 }
 
 #[allow(clippy::too_many_arguments)]
+fn feature_budget_err(bound: Rect, shapes_count: usize, cuts_count: usize) -> MeshError {
+    MeshError::Memory(MeshMemoryError::QuadtreeNodes {
+        nodes: MOST_QUADTREE_NODES + 1,
+        bound,
+        shapes: shapes_count,
+        cuts: cuts_count,
+    })
+}
+
+fn strip_overlaps_local_budgeted(
+    local: LocalIRect,
+    h_bvh: &StripBvh,
+    v_bvh: &StripBvh,
+    work_left: &mut usize,
+) -> Result<bool, ()> {
+    match v_bvh.len().cmp(&h_bvh.len()) {
+        std::cmp::Ordering::Less => {
+            v_bvh.overlaps_scaled_budgeted(local.x0, local.y0, local.x1, local.y1, 0, work_left)
+        }
+        std::cmp::Ordering::Greater => {
+            h_bvh.overlaps_scaled_budgeted(local.x0, local.y0, local.x1, local.y1, 0, work_left)
+        }
+        std::cmp::Ordering::Equal => {
+            let h_hit = h_bvh
+                .overlaps_scaled_budgeted(local.x0, local.y0, local.x1, local.y1, 0, work_left)?;
+            let v_hit = v_bvh
+                .overlaps_scaled_budgeted(local.x0, local.y0, local.x1, local.y1, 0, work_left)?;
+            Ok(h_hit || v_hit)
+        }
+    }
+}
+
+fn strip_closed_contains_doubled_budgeted(
+    dx2: i128,
+    dy2: i128,
+    h_bvh: &StripBvh,
+    v_bvh: &StripBvh,
+    work_left: &mut usize,
+) -> Result<bool, ()> {
+    match v_bvh.len().cmp(&h_bvh.len()) {
+        std::cmp::Ordering::Less => v_bvh.closed_contains_doubled_budgeted(dx2, dy2, work_left),
+        std::cmp::Ordering::Greater => h_bvh.closed_contains_doubled_budgeted(dx2, dy2, work_left),
+        std::cmp::Ordering::Equal => {
+            let h_hit = h_bvh.closed_contains_doubled_budgeted(dx2, dy2, work_left)?;
+            let v_hit = v_bvh.closed_contains_doubled_budgeted(dx2, dy2, work_left)?;
+            Ok(h_hit || v_hit)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn collect_feature_rects(
     rects: &[Rect],
     bound: Rect,
     origin: (i64, i64),
     h_bvh: &StripBvh,
+    v_bvh: &StripBvh,
     clamp: (i128, i128, i128, i128),
     h_fine: f64,
     dyadic: Option<Dyadic>,
@@ -148,17 +203,31 @@ fn collect_feature_rects(
     x_crit_int: &mut Vec<i128>,
     y_crit_int: &mut Vec<i128>,
     mut raw_out: Option<&mut Vec<LocalIRect>>,
-) -> Vec<(LocalIRect, u8)> {
+    work_left: &mut usize,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> Result<Vec<(LocalIRect, u8)>, MeshError> {
     let w = i128::from(bound.x1) - i128::from(bound.x0);
     let h = i128::from(bound.y1) - i128::from(bound.y0);
     let (cl_x0, cl_x1, cl_y0, cl_y1) = clamp;
-    let mut entries = Vec::with_capacity(rects.len());
-    for r in rects {
-        if !r.overlaps(&bound) {
-            continue;
-        }
-        let local = LocalIRect::from_world(r, origin);
-        if !h_bvh.overlaps_scaled(local.x0, local.y0, local.x1, local.y1, 0) {
+    let mut unique: Vec<LocalIRect> = rects
+        .iter()
+        .filter(|r| r.overlaps(&bound))
+        .map(|r| LocalIRect::from_world(r, origin))
+        .collect();
+    let prep_cost = rects.len().saturating_add(sort_step_cost(unique.len()));
+    if prep_cost > *work_left {
+        *work_left = 0;
+        return Err(feature_budget_err(bound, shapes_count, cuts_count));
+    }
+    *work_left -= prep_cost;
+    unique.sort_unstable();
+    unique.dedup();
+    let mut entries = Vec::with_capacity(unique.len());
+    for local in unique {
+        let overlaps = strip_overlaps_local_budgeted(local, h_bvh, v_bvh, work_left)
+            .map_err(|()| feature_budget_err(bound, shapes_count, cuts_count))?;
+        if !overlaps {
             continue;
         }
         let min_dim = (local.x1 - local.x0).min(local.y1 - local.y0);
@@ -184,16 +253,21 @@ fn collect_feature_rects(
         }
         entries.push((clamp_feature_rect(local, cl_x0, cl_x1, cl_y0, cl_y1), lvl));
     }
-    entries
+    Ok(entries)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_clip_boundaries(
     v_edges: &[BoundarySegment],
     h_edges: &[BoundarySegment],
     cut_entries: &[(LocalIRect, u8)],
     face_entries: &[(LocalIRect, u8)],
     origin: (i64, i64),
-) -> (BoundaryBvh, BoundaryBvh) {
+    slots_left: &mut usize,
+    bound: Rect,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> Result<(BoundaryBvh, BoundaryBvh), MeshError> {
     let mut v_segs =
         Vec::with_capacity(v_edges.len() + 2 * (cut_entries.len() + face_entries.len()));
     let mut h_segs =
@@ -218,13 +292,17 @@ fn build_clip_boundaries(
         h_segs.push((r.y0, r.x0, r.x1));
         h_segs.push((r.y1, r.x0, r.x1));
     }
-    (
-        BoundaryBvh::build_merged(v_segs, true),
-        BoundaryBvh::build_merged(h_segs, false),
-    )
+    let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
+    BoundaryBvh::build_merged_pair_budgeted(v_segs, h_segs, slots_left).map_err(map_err)
 }
 
-fn build_face_edge_bvhs(face_entries: &[(LocalIRect, u8)]) -> (BoundaryBvh, BoundaryBvh) {
+fn build_face_edge_bvhs(
+    face_entries: &[(LocalIRect, u8)],
+    slots_left: &mut usize,
+    bound: Rect,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> Result<(BoundaryBvh, BoundaryBvh), MeshError> {
     let mut v_segs = Vec::with_capacity(face_entries.len().saturating_mul(2));
     let mut h_segs = Vec::with_capacity(face_entries.len().saturating_mul(2));
     for &(r, lvl) in face_entries {
@@ -233,14 +311,17 @@ fn build_face_edge_bvhs(face_entries: &[(LocalIRect, u8)]) -> (BoundaryBvh, Boun
         h_segs.push((r.y0, r.x0, r.x1, lvl));
         h_segs.push((r.y1, r.x0, r.x1, lvl));
     }
-    (
-        BoundaryBvh::build_merged_with_levels(v_segs, true),
-        BoundaryBvh::build_merged_with_levels(h_segs, false),
-    )
+    let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
+    let v_bvh =
+        BoundaryBvh::build_merged_with_levels_budgeted(v_segs, slots_left).map_err(map_err)?;
+    let h_bvh =
+        BoundaryBvh::build_merged_with_levels_budgeted(h_segs, slots_left).map_err(map_err)?;
+    Ok((v_bvh, h_bvh))
 }
 
-/// Builds piece-local BVH indexes and critical coordinate lists from exact
-/// piece union geometry and piece-overlapping cuts, faces, and doubled pins.
+/// Builds piece-local BVH and range-segment indexes and critical coordinate
+/// lists from exact piece union geometry and piece-overlapping cuts, faces,
+/// and doubled pins under explicit work and pre-allocation index budgets.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_piece_features(
     union: &PieceUnion,
@@ -250,13 +331,96 @@ pub(crate) fn build_piece_features(
     h_fine: f64,
     coarse_log2: u8,
     shapes_count: usize,
-) -> PieceFeatures {
+) -> Result<PieceFeatures, MeshError> {
+    let mut work_left = MOST_QUADTREE_NODES;
+    let mut index_slots_left = MOST_BOUNDARY_INDEX_ENTRIES;
+    build_piece_features_with_budgets(
+        union,
+        cuts,
+        faces,
+        world_pins_doubled,
+        h_fine,
+        coarse_log2,
+        shapes_count,
+        &mut work_left,
+        &mut index_slots_left,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_feature_pins(
+    world_pins_doubled: &[(i128, i128)],
+    bound: Rect,
+    origin: (i64, i64),
+    w: i128,
+    h: i128,
+    h_bvh: &StripBvh,
+    v_bvh: &StripBvh,
+    x_crit_int: &mut Vec<i128>,
+    y_crit_int: &mut Vec<i128>,
+    work_left: &mut usize,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> Result<Vec<(i128, i128)>, MeshError> {
+    let mut unique_pins: Vec<(i128, i128)> = world_pins_doubled
+        .iter()
+        .map(|&(x2, y2)| (x2 - 2 * i128::from(origin.0), y2 - 2 * i128::from(origin.1)))
+        .filter(|&(dx2, dy2)| 0 <= dx2 && dx2 <= 2 * w && 0 <= dy2 && dy2 <= 2 * h)
+        .collect();
+    let pin_prep = world_pins_doubled
+        .len()
+        .saturating_add(sort_step_cost(unique_pins.len()));
+    if pin_prep > *work_left {
+        *work_left = 0;
+        return Err(feature_budget_err(bound, shapes_count, cuts_count));
+    }
+    *work_left -= pin_prep;
+    unique_pins.sort_unstable();
+    unique_pins.dedup();
+    let mut pins = Vec::with_capacity(unique_pins.len());
+    for (dx2, dy2) in unique_pins {
+        let inside = strip_closed_contains_doubled_budgeted(dx2, dy2, h_bvh, v_bvh, work_left)
+            .map_err(|()| feature_budget_err(bound, shapes_count, cuts_count))?;
+        if inside {
+            pins.push((dx2, dy2));
+        }
+    }
+    for &(dx2, dy2) in &pins {
+        if dx2 % 2 == 0 {
+            let x = dx2 / 2;
+            if 0 < x && x < w {
+                x_crit_int.push(x);
+            }
+        }
+        if dy2 % 2 == 0 {
+            let y = dy2 / 2;
+            if 0 < y && y < h {
+                y_crit_int.push(y);
+            }
+        }
+    }
+    Ok(pins)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_piece_features_with_budgets(
+    union: &PieceUnion,
+    cuts: &[Rect],
+    faces: &[Rect],
+    world_pins_doubled: &[(i128, i128)],
+    h_fine: f64,
+    coarse_log2: u8,
+    shapes_count: usize,
+    work_left: &mut usize,
+    index_slots_left: &mut usize,
+) -> Result<PieceFeatures, MeshError> {
     let bound = union.bound;
     let origin = (bound.x0, bound.y0);
     let w = i128::from(bound.x1) - i128::from(bound.x0);
     let h = i128::from(bound.y1) - i128::from(bound.y0);
     let dyadic = Dyadic::from_positive_f64(h_fine);
     let clamp = feature_clamp_window(bound, h_fine, coarse_log2);
+    let cuts_count = cuts.len();
 
     let h_bvh = StripBvh::build(&union.h_strips, origin, true);
     let v_bvh = StripBvh::build(&union.v_strips, origin, false);
@@ -275,6 +439,7 @@ pub(crate) fn build_piece_features(
         bound,
         origin,
         &h_bvh,
+        &v_bvh,
         clamp,
         h_fine,
         dyadic,
@@ -282,13 +447,17 @@ pub(crate) fn build_piece_features(
         &mut x_crit_int,
         &mut y_crit_int,
         None,
-    );
+        work_left,
+        shapes_count,
+        cuts_count,
+    )?;
     let mut raw_faces = Vec::with_capacity(faces.len());
     let face_entries = collect_feature_rects(
         faces,
         bound,
         origin,
         &h_bvh,
+        &v_bvh,
         clamp,
         h_fine,
         dyadic,
@@ -296,16 +465,21 @@ pub(crate) fn build_piece_features(
         &mut x_crit_int,
         &mut y_crit_int,
         Some(&mut raw_faces),
-    );
-    raw_faces.sort_unstable();
-    raw_faces.dedup();
+        work_left,
+        shapes_count,
+        cuts_count,
+    )?;
     let (v_clip_edges, h_clip_edges) = build_clip_boundaries(
         &union.v_edges,
         &union.h_edges,
         &cut_entries,
         &face_entries,
         origin,
-    );
+        index_slots_left,
+        bound,
+        shapes_count,
+        cuts_count,
+    )?;
 
     let concave_pts: Vec<(i128, i128)> = union
         .concave
@@ -318,42 +492,35 @@ pub(crate) fn build_piece_features(
         })
         .collect();
 
-    let mut pins: Vec<(i128, i128)> = world_pins_doubled
-        .iter()
-        .map(|&(x2, y2)| (x2 - 2 * i128::from(origin.0), y2 - 2 * i128::from(origin.1)))
-        .filter(|&(dx2, dy2)| {
-            0 <= dx2
-                && dx2 <= 2 * w
-                && 0 <= dy2
-                && dy2 <= 2 * h
-                && h_bvh.closed_contains_doubled(dx2, dy2)
-        })
-        .collect();
-    pins.sort_unstable();
-    pins.dedup();
-    for &(dx2, dy2) in &pins {
-        if dx2 % 2 == 0 {
-            let x = dx2 / 2;
-            if 0 < x && x < w {
-                x_crit_int.push(x);
-            }
-        }
-        if dy2 % 2 == 0 {
-            let y = dy2 / 2;
-            if 0 < y && y < h {
-                y_crit_int.push(y);
-            }
-        }
-    }
+    let pins = collect_feature_pins(
+        world_pins_doubled,
+        bound,
+        origin,
+        w,
+        h,
+        &h_bvh,
+        &v_bvh,
+        &mut x_crit_int,
+        &mut y_crit_int,
+        work_left,
+        shapes_count,
+        cuts_count,
+    )?;
 
     x_crit_int.sort_unstable();
     x_crit_int.dedup();
     y_crit_int.sort_unstable();
     y_crit_int.dedup();
 
-    let (v_face_edges, h_face_edges) = build_face_edge_bvhs(&face_entries);
+    let (v_face_edges, h_face_edges) = build_face_edge_bvhs(
+        &face_entries,
+        index_slots_left,
+        bound,
+        shapes_count,
+        cuts_count,
+    )?;
 
-    PieceFeatures {
+    Ok(PieceFeatures {
         bound,
         h_bvh,
         v_bvh,
@@ -369,8 +536,8 @@ pub(crate) fn build_piece_features(
         x_crit_int,
         y_crit_int,
         shapes_count,
-        cuts_count: cuts.len(),
-    }
+        cuts_count,
+    })
 }
 
 fn validate_size_and_aspect(max_span: i128, h_fine: f64, aspect: f64) -> Result<(), Raised> {

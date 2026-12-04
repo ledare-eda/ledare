@@ -1685,7 +1685,7 @@ fn assign_layer_features_to_pieces(
     layer: &str,
     piece_count: usize,
     shape_count: usize,
-    layer_shape_bvh: &footprint::RectBvh,
+    layer_shape_bvh: &mesh::WorldRectBvh,
     layer_faces: &[Rect],
     layer_pins: &[(i128, i128)],
 ) -> Result<AssignedLayerFeatures, Raised> {
@@ -2480,41 +2480,54 @@ impl<'a> Builder<'a> {
         let layer_faces = features.faces.get(layer).map(Vec::as_slice).unwrap_or(&[]);
         let layer_pins = features.pins.get(layer).map(Vec::as_slice).unwrap_or(&[]);
 
-        let need_shape_bvh =
-            !candidate_arrays.is_empty() || !layer_faces.is_empty() || !layer_pins.is_empty();
-        let (shape_to_piece, layer_shape_bvh) = if need_shape_bvh {
+        let need_assign = !layer_faces.is_empty() || !layer_pins.is_empty();
+        let need_shape_map = !candidate_arrays.is_empty() || need_assign;
+        let shape_to_piece = if need_shape_map {
             let mut stp = vec![0usize; piece_rects.len()];
             for (g_idx, group) in groups.iter().enumerate() {
                 for &si in group {
                     stp[si] = g_idx;
                 }
             }
-            let bvh = footprint::RectBvh::build_tagged(
+            stp
+        } else {
+            Vec::new()
+        };
+        let assigned = if need_assign {
+            let assign_bvh = mesh::WorldRectBvh::build(
                 piece_rects
                     .iter()
                     .copied()
                     .enumerate()
-                    .map(|(si, r)| (r, si, stp[si]))
+                    .map(|(si, r)| (r, shape_to_piece[si]))
                     .collect(),
             );
-            (stp, Some(bvh))
-        } else {
-            (Vec::new(), None)
-        };
-        let assigned = match &layer_shape_bvh {
-            Some(bvh) => assign_layer_features_to_pieces(
+            assign_layer_features_to_pieces(
                 self.net,
                 layer,
                 groups.len(),
                 piece_rects.len(),
-                bvh,
+                &assign_bvh,
                 layer_faces,
                 layer_pins,
-            )?,
-            None => AssignedLayerFeatures {
+            )?
+        } else {
+            AssignedLayerFeatures {
                 faces_by_piece: vec![Vec::new(); groups.len()],
                 pins_by_piece: vec![Vec::new(); groups.len()],
-            },
+            }
+        };
+        let layer_shape_bvh = if !candidate_arrays.is_empty() {
+            Some(footprint::RectBvh::build_tagged(
+                piece_rects
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .map(|(si, r)| (r, si, shape_to_piece[si]))
+                    .collect(),
+            ))
+        } else {
+            None
         };
 
         if candidate_arrays.is_empty() {

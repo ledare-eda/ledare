@@ -267,27 +267,26 @@ impl OccupiedSlices {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn occupied_subrects_from_strips_exact(
+#[derive(Clone, Copy)]
+struct GridStrip {
+    cells: usize,
+    ix0: usize,
+    ix1: usize,
+    iy0: usize,
+    iy1: usize,
+}
+
+fn build_exact_grid_strips(
     xs: &[i128],
     ys: &[i128],
     sh: u32,
     strip_bvh: &super::strip_bvh::StripBvh,
     strips: &[usize],
-    max_subrects: Option<usize>,
-    work_left: &mut usize,
-) -> Result<Vec<[i128; 4]>, ClipLimit> {
-    let nx = xs.len() - 1;
-    let ny = ys.len() - 1;
-    if let Some(cap) = max_subrects {
-        let (_, max_cells) = exact_strip_cost(xs, ys, sh, strip_bvh, strips);
-        if max_cells > cap {
-            return Err(ClipLimit::Cells(max_cells));
-        }
-    }
-    let mut occ = OccupiedSlices::new(nx, ny);
+) -> (usize, Vec<GridStrip>) {
+    let (nx, ny) = (xs.len() - 1, ys.len() - 1);
+    let mut cost = strips.len();
+    let mut out = Vec::with_capacity(strips.len());
     for &si in strips {
-        charge_subrect_work(work_left, 1)?;
         let s = strip_bvh.strip(si);
         let ix0 = xs.partition_point(|&x| x <= (s.x0 << sh)).saturating_sub(1);
         let ix1 = xs.partition_point(|&x| x < (s.x1 << sh)).min(nx);
@@ -299,11 +298,105 @@ fn occupied_subrects_from_strips_exact(
         if iy0 >= iy1 {
             continue;
         }
-        occ.insert_rect(ix0, ix1, iy0, iy1, max_subrects, work_left)?;
+        let cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
+        cost = cost.saturating_add(cells.max(1));
+        out.push(GridStrip {
+            cells,
+            ix0,
+            ix1,
+            iy0,
+            iy1,
+        });
+    }
+    out.sort_unstable_by_key(|b| std::cmp::Reverse(b.cells));
+    (cost, out)
+}
+
+fn build_f64_grid_strips(
+    xs: &[f64],
+    ys: &[f64],
+    space: &CoordSpace,
+    strip_bvh: &super::strip_bvh::StripBvh,
+    strips: &[usize],
+) -> (usize, Vec<GridStrip>) {
+    let (nx, ny) = (xs.len() - 1, ys.len() - 1);
+    let mut cost = strips.len();
+    let mut out = Vec::with_capacity(strips.len());
+    for &si in strips {
+        let b = strip_bvh.strip(si).to_centered_f64(space);
+        let ix0 = xs.partition_point(|&x| x <= b[0]).saturating_sub(1);
+        let ix1 = xs.partition_point(|&x| x < b[2]).min(nx);
+        if ix0 >= ix1 {
+            continue;
+        }
+        let iy0 = ys.partition_point(|&y| y <= b[1]).saturating_sub(1);
+        let iy1 = ys.partition_point(|&y| y < b[3]).min(ny);
+        if iy0 >= iy1 {
+            continue;
+        }
+        let cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
+        cost = cost.saturating_add(cells.max(1));
+        out.push(GridStrip {
+            cells,
+            ix0,
+            ix1,
+            iy0,
+            iy1,
+        });
+    }
+    out.sort_unstable_by_key(|b| std::cmp::Reverse(b.cells));
+    (cost, out)
+}
+
+fn choose_lower_cost_grid_strips(
+    h: (usize, Vec<GridStrip>),
+    v: (usize, Vec<GridStrip>),
+) -> Vec<GridStrip> {
+    let ord =
+        v.0.cmp(&h.0)
+            .then_with(|| v.1.iter().map(|g| g.cells).cmp(h.1.iter().map(|g| g.cells)));
+    if ord.is_lt() { v.1 } else { h.1 }
+}
+
+fn build_occupied_slices(
+    nx: usize,
+    ny: usize,
+    grid_strips: &[GridStrip],
+    max_subrects: Option<usize>,
+    work_left: &mut usize,
+) -> Result<OccupiedSlices, ClipLimit> {
+    if let Some(cap) = max_subrects
+        && let Some(first) = grid_strips.first()
+        && first.cells > cap
+    {
+        return Err(ClipLimit::Cells(first.cells));
+    }
+    charge_subrect_work(work_left, sort_step_cost(grid_strips.len()))?;
+    let mut occ = OccupiedSlices::new(nx, ny);
+    for g in grid_strips {
+        charge_subrect_work(work_left, 1)?;
+        occ.insert_rect(g.ix0, g.ix1, g.iy0, g.iy1, max_subrects, work_left)?;
     }
     charge_subrect_work(
         work_left,
         occ.total.saturating_add(sort_step_cost(occ.total)),
+    )?;
+    Ok(occ)
+}
+
+fn occupied_subrects_from_grid_exact(
+    xs: &[i128],
+    ys: &[i128],
+    grid_strips: &[GridStrip],
+    max_subrects: Option<usize>,
+    work_left: &mut usize,
+) -> Result<Vec<[i128; 4]>, ClipLimit> {
+    let occ = build_occupied_slices(
+        xs.len() - 1,
+        ys.len() - 1,
+        grid_strips,
+        max_subrects,
+        work_left,
     )?;
     let mut out = Vec::with_capacity(occ.total);
     if occ.transpose {
@@ -329,43 +422,19 @@ fn occupied_subrects_from_strips_exact(
     Ok(out)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn occupied_subrects_from_strips_f64(
+fn occupied_subrects_from_grid_f64(
     xs: &[f64],
     ys: &[f64],
-    space: &CoordSpace,
-    strip_bvh: &super::strip_bvh::StripBvh,
-    strips: &[usize],
+    grid_strips: &[GridStrip],
     max_subrects: Option<usize>,
     work_left: &mut usize,
 ) -> Result<Vec<[f64; 4]>, ClipLimit> {
-    let nx = xs.len() - 1;
-    let ny = ys.len() - 1;
-    if let Some(cap) = max_subrects {
-        let (_, max_cells) = f64_strip_cost(xs, ys, space, strip_bvh, strips);
-        if max_cells > cap {
-            return Err(ClipLimit::Cells(max_cells));
-        }
-    }
-    let mut occ = OccupiedSlices::new(nx, ny);
-    for &si in strips {
-        charge_subrect_work(work_left, 1)?;
-        let b = strip_bvh.strip(si).to_centered_f64(space);
-        let ix0 = xs.partition_point(|&x| x <= b[0]).saturating_sub(1);
-        let ix1 = xs.partition_point(|&x| x < b[2]).min(nx);
-        if ix0 >= ix1 {
-            continue;
-        }
-        let iy0 = ys.partition_point(|&y| y <= b[1]).saturating_sub(1);
-        let iy1 = ys.partition_point(|&y| y < b[3]).min(ny);
-        if iy0 >= iy1 {
-            continue;
-        }
-        occ.insert_rect(ix0, ix1, iy0, iy1, max_subrects, work_left)?;
-    }
-    charge_subrect_work(
+    let occ = build_occupied_slices(
+        xs.len() - 1,
+        ys.len() - 1,
+        grid_strips,
+        max_subrects,
         work_left,
-        occ.total.saturating_add(sort_step_cost(occ.total)),
     )?;
     let mut out = Vec::with_capacity(occ.total);
     if occ.transpose {
@@ -391,56 +460,6 @@ fn occupied_subrects_from_strips_f64(
     Ok(out)
 }
 
-fn exact_strip_cost(
-    xs: &[i128],
-    ys: &[i128],
-    sh: u32,
-    strip_bvh: &super::strip_bvh::StripBvh,
-    strips: &[usize],
-) -> (usize, usize) {
-    let (nx, ny) = (xs.len() - 1, ys.len() - 1);
-    let mut cost = strips.len();
-    let mut max_cells = 0usize;
-    for &si in strips {
-        let s = strip_bvh.strip(si);
-        let ix0 = xs.partition_point(|&x| x <= (s.x0 << sh)).saturating_sub(1);
-        let ix1 = xs.partition_point(|&x| x < (s.x1 << sh)).min(nx);
-        let iy0 = ys.partition_point(|&y| y <= (s.y0 << sh)).saturating_sub(1);
-        let iy1 = ys.partition_point(|&y| y < (s.y1 << sh)).min(ny);
-        if ix0 < ix1 && iy0 < iy1 {
-            let cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
-            max_cells = max_cells.max(cells);
-            cost = cost.saturating_add(cells.max(1));
-        }
-    }
-    (cost, max_cells)
-}
-
-fn f64_strip_cost(
-    xs: &[f64],
-    ys: &[f64],
-    space: &CoordSpace,
-    strip_bvh: &super::strip_bvh::StripBvh,
-    strips: &[usize],
-) -> (usize, usize) {
-    let (nx, ny) = (xs.len() - 1, ys.len() - 1);
-    let mut cost = strips.len();
-    let mut max_cells = 0usize;
-    for &si in strips {
-        let b = strip_bvh.strip(si).to_centered_f64(space);
-        let ix0 = xs.partition_point(|&x| x <= b[0]).saturating_sub(1);
-        let ix1 = xs.partition_point(|&x| x < b[2]).min(nx);
-        let iy0 = ys.partition_point(|&y| y <= b[1]).saturating_sub(1);
-        let iy1 = ys.partition_point(|&y| y < b[3]).min(ny);
-        if ix0 < ix1 && iy0 < iy1 {
-            let cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
-            max_cells = max_cells.max(cells);
-            cost = cost.saturating_add(cells.max(1));
-        }
-    }
-    (cost, max_cells)
-}
-
 fn clip_leaf_exact_subrects(
     q: [i128; 4],
     sh: u32,
@@ -454,7 +473,7 @@ fn clip_leaf_exact_subrects(
         return Ok(vec![q]);
     }
     let [qx0, qy0, qx1, qy1] = q;
-    let (strip_bvh, strips) = match features.v_bvh.len().cmp(&features.h_bvh.len()) {
+    let grid_strips = match features.v_bvh.len().cmp(&features.h_bvh.len()) {
         std::cmp::Ordering::Less => {
             let mut strips = Vec::new();
             if !features.v_bvh.collect_overlapping_scaled_budgeted(
@@ -468,7 +487,7 @@ fn clip_leaf_exact_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            (&features.v_bvh, strips)
+            build_exact_grid_strips(&xs, &ys, sh, &features.v_bvh, &strips).1
         }
         std::cmp::Ordering::Greater => {
             let mut strips = Vec::new();
@@ -483,12 +502,12 @@ fn clip_leaf_exact_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            (&features.h_bvh, strips)
+            build_exact_grid_strips(&xs, &ys, sh, &features.h_bvh, &strips).1
         }
         std::cmp::Ordering::Equal => {
             // Tie on global strip count: query both `H_strips` and `V_strips`
             // so BVH visits sum symmetrically under 90° rotation, then pick the
-            // lower-cost leaf strip cover.
+            // lower-cost leaf strip cover sorted by descending strip size.
             let mut h_strips = Vec::new();
             let mut v_strips = Vec::new();
             if !features.h_bvh.collect_overlapping_scaled_budgeted(
@@ -510,16 +529,12 @@ fn clip_leaf_exact_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            let h_cost = exact_strip_cost(&xs, &ys, sh, &features.h_bvh, &h_strips);
-            let v_cost = exact_strip_cost(&xs, &ys, sh, &features.v_bvh, &v_strips);
-            if v_cost < h_cost {
-                (&features.v_bvh, v_strips)
-            } else {
-                (&features.h_bvh, h_strips)
-            }
+            let h = build_exact_grid_strips(&xs, &ys, sh, &features.h_bvh, &h_strips);
+            let v = build_exact_grid_strips(&xs, &ys, sh, &features.v_bvh, &v_strips);
+            choose_lower_cost_grid_strips(h, v)
         }
     };
-    occupied_subrects_from_strips_exact(&xs, &ys, sh, strip_bvh, &strips, max_subrects, work_left)
+    occupied_subrects_from_grid_exact(&xs, &ys, &grid_strips, max_subrects, work_left)
 }
 
 fn clip_leaf_f64_subrects(
@@ -534,7 +549,7 @@ fn clip_leaf_f64_subrects(
     if xs.len() == 2 && ys.len() == 2 {
         return Ok(vec![q]);
     }
-    let (strip_bvh, strips) = match features.v_bvh.len().cmp(&features.h_bvh.len()) {
+    let grid_strips = match features.v_bvh.len().cmp(&features.h_bvh.len()) {
         std::cmp::Ordering::Less => {
             let mut strips = Vec::new();
             if !features.v_bvh.collect_overlapping_centered_f64_budgeted(
@@ -545,7 +560,7 @@ fn clip_leaf_f64_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            (&features.v_bvh, strips)
+            build_f64_grid_strips(&xs, &ys, space, &features.v_bvh, &strips).1
         }
         std::cmp::Ordering::Greater => {
             let mut strips = Vec::new();
@@ -557,7 +572,7 @@ fn clip_leaf_f64_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            (&features.h_bvh, strips)
+            build_f64_grid_strips(&xs, &ys, space, &features.h_bvh, &strips).1
         }
         std::cmp::Ordering::Equal => {
             let mut h_strips = Vec::new();
@@ -575,16 +590,12 @@ fn clip_leaf_f64_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            let h_cost = f64_strip_cost(&xs, &ys, space, &features.h_bvh, &h_strips);
-            let v_cost = f64_strip_cost(&xs, &ys, space, &features.v_bvh, &v_strips);
-            if v_cost < h_cost {
-                (&features.v_bvh, v_strips)
-            } else {
-                (&features.h_bvh, h_strips)
-            }
+            let h = build_f64_grid_strips(&xs, &ys, space, &features.h_bvh, &h_strips);
+            let v = build_f64_grid_strips(&xs, &ys, space, &features.v_bvh, &v_strips);
+            choose_lower_cost_grid_strips(h, v)
         }
     };
-    occupied_subrects_from_strips_f64(&xs, &ys, space, strip_bvh, &strips, max_subrects, work_left)
+    occupied_subrects_from_grid_f64(&xs, &ys, &grid_strips, max_subrects, work_left)
 }
 
 /// Initial canonical `∂U`/`∂B_k`/`∂F_k` decomposition of the whole piece
@@ -842,6 +853,133 @@ fn f64_subrect_has_unshorted(
     Ok(false)
 }
 
+fn select_probe_strips_exact<'a>(
+    fx0: i128,
+    fy0: i128,
+    fx1: i128,
+    fy1: i128,
+    sh: u32,
+    features: &'a PieceFeatures,
+    work_left: &mut usize,
+) -> Result<(&'a super::strip_bvh::StripBvh, Vec<usize>), MeshError> {
+    match features.v_bvh.len().cmp(&features.h_bvh.len()) {
+        std::cmp::Ordering::Less => {
+            let mut strips = Vec::new();
+            if !features.v_bvh.collect_overlapping_scaled_budgeted(
+                fx0,
+                fy0,
+                fx1,
+                fy1,
+                sh,
+                &mut strips,
+                work_left,
+            ) {
+                return Err(isolation_budget_err(features));
+            }
+            Ok((&features.v_bvh, strips))
+        }
+        std::cmp::Ordering::Greater => {
+            let mut strips = Vec::new();
+            if !features.h_bvh.collect_overlapping_scaled_budgeted(
+                fx0,
+                fy0,
+                fx1,
+                fy1,
+                sh,
+                &mut strips,
+                work_left,
+            ) {
+                return Err(isolation_budget_err(features));
+            }
+            Ok((&features.h_bvh, strips))
+        }
+        std::cmp::Ordering::Equal => {
+            let mut h_strips = Vec::new();
+            let mut v_strips = Vec::new();
+            if !features.h_bvh.collect_overlapping_scaled_budgeted(
+                fx0,
+                fy0,
+                fx1,
+                fy1,
+                sh,
+                &mut h_strips,
+                work_left,
+            ) || !features.v_bvh.collect_overlapping_scaled_budgeted(
+                fx0,
+                fy0,
+                fx1,
+                fy1,
+                sh,
+                &mut v_strips,
+                work_left,
+            ) {
+                return Err(isolation_budget_err(features));
+            }
+            if v_strips.len() < h_strips.len() {
+                Ok((&features.v_bvh, v_strips))
+            } else {
+                Ok((&features.h_bvh, h_strips))
+            }
+        }
+    }
+}
+
+fn select_probe_strips_f64<'a>(
+    fq: &[f64; 4],
+    space: &CoordSpace,
+    features: &'a PieceFeatures,
+    work_left: &mut usize,
+) -> Result<(&'a super::strip_bvh::StripBvh, Vec<usize>), MeshError> {
+    match features.v_bvh.len().cmp(&features.h_bvh.len()) {
+        std::cmp::Ordering::Less => {
+            let mut strips = Vec::new();
+            if !features.v_bvh.collect_overlapping_centered_f64_budgeted(
+                fq,
+                space,
+                &mut strips,
+                work_left,
+            ) {
+                return Err(isolation_budget_err(features));
+            }
+            Ok((&features.v_bvh, strips))
+        }
+        std::cmp::Ordering::Greater => {
+            let mut strips = Vec::new();
+            if !features.h_bvh.collect_overlapping_centered_f64_budgeted(
+                fq,
+                space,
+                &mut strips,
+                work_left,
+            ) {
+                return Err(isolation_budget_err(features));
+            }
+            Ok((&features.h_bvh, strips))
+        }
+        std::cmp::Ordering::Equal => {
+            let mut h_strips = Vec::new();
+            let mut v_strips = Vec::new();
+            if !features.h_bvh.collect_overlapping_centered_f64_budgeted(
+                fq,
+                space,
+                &mut h_strips,
+                work_left,
+            ) || !features.v_bvh.collect_overlapping_centered_f64_budgeted(
+                fq,
+                space,
+                &mut v_strips,
+                work_left,
+            ) {
+                return Err(isolation_budget_err(features));
+            }
+            if v_strips.len() < h_strips.len() {
+                Ok((&features.v_bvh, v_strips))
+            } else {
+                Ok((&features.h_bvh, h_strips))
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn exact_leaf_has_unshorted_for_face(
     q: [i128; 4],
@@ -887,21 +1025,13 @@ fn exact_leaf_has_unshorted_for_face(
     if f_ix0 >= f_ix1 || f_iy0 >= f_iy1 {
         return Ok(false);
     }
-    let mut strips = Vec::new();
-    if !features.h_bvh.collect_overlapping_scaled_budgeted(
-        fx0,
-        fy0,
-        fx1,
-        fy1,
-        sh,
-        &mut strips,
-        work_left,
-    ) {
-        return Err(isolation_budget_err(features));
-    }
+    let (strip_bvh, strips) =
+        select_probe_strips_exact(fx0, fy0, fx1, fy1, sh, features, work_left)?;
+    // Charge all overlapping strip probes up front so accept/refuse budgets
+    // remain invariant to strip order and witness position under D_4.
+    charge_clip_work(work_left, strips.len(), features)?;
     for &si in &strips {
-        charge_clip_work(work_left, 1, features)?;
-        let s = features.h_bvh.strip(si);
+        let s = strip_bvh.strip(si);
         let ix0 = xs
             .partition_point(|&x| x <= (s.x0 << sh))
             .saturating_sub(1)
@@ -983,16 +1113,10 @@ fn f64_leaf_has_unshorted_for_face(
     if f_ix0 >= f_ix1 || f_iy0 >= f_iy1 {
         return Ok(false);
     }
-    let mut strips = Vec::new();
-    if !features
-        .h_bvh
-        .collect_overlapping_centered_f64_budgeted(&fq, space, &mut strips, work_left)
-    {
-        return Err(isolation_budget_err(features));
-    }
+    let (strip_bvh, strips) = select_probe_strips_f64(&fq, space, features, work_left)?;
+    charge_clip_work(work_left, strips.len(), features)?;
     for &si in &strips {
-        charge_clip_work(work_left, 1, features)?;
-        let sb = features.h_bvh.strip(si).to_centered_f64(space);
+        let sb = strip_bvh.strip(si).to_centered_f64(space);
         let ix0 = xs
             .partition_point(|&x| x <= sb[0])
             .saturating_sub(1)

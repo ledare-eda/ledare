@@ -17,7 +17,7 @@ use super::coords::{ExactCoord, LineKey, LocalDiagLine, exact_midpoint_side_of_d
 use super::discovery::DiagonalCut;
 use super::ortho::{
     AxisWitnessFamily, CleanChordMeta, PolyEnds, RootGraph, normalize_weight_map,
-    sample_line_weights,
+    sample_line_weights_at,
 };
 use super::ortho_split::OrthoSplitPruner;
 use super::pruning::WitnessIndex;
@@ -444,7 +444,7 @@ fn sample_open_port(
             &mut |n| budget.take_steps(n),
         )?
     };
-    let at_centered = mesh.space.local_int_to_centered_f64(at_int, along_x);
+    let at_key = LineKey::Exact(ExactCoord::from_int(at_int));
     let mut total = 0.0;
     for (c0, c1) in chords {
         let s0 = c0.max(lo_int);
@@ -454,12 +454,13 @@ fn sample_open_port(
         }
         let lo_centered = mesh.space.local_int_to_centered_f64(s0, !along_x);
         let hi_centered = mesh.space.local_int_to_centered_f64(s1, !along_x);
-        total += sample_line_weights(
+        total += sample_line_weights_at(
             mesh,
             face_geom,
             graph,
             axis,
-            at_centered,
+            at_key,
+            0.0,
             lo_centered,
             hi_centered,
             acc,

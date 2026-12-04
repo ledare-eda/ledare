@@ -5064,7 +5064,15 @@ and 270° concave corners) under explicit pre-allocation budgets
   piece-centered `f64` coordinates (including midpoint-anchored `LocalDiagLine`
   predicates) and order-independent sort work accounting, keeping tree
   structure, visited-node counts, and budget refusals symmetric across rotations
-  and reflections. Empty nodes disjoint from `U` are discarded immediately via
+  and reflections. `build_piece_union` charges both horizontal and transposed
+  vertical union sweeps symmetrically against the caller's `DiagonalBudget`.
+  Feature preparation (`build_piece_features`) deduplicates piece-overlapping
+  cuts, faces, and pin exits before querying level-by-level BFS strip-BVH
+  overlaps (picking the smaller of `H_strips`/`V_strips` or querying both on
+  ties) under `MOST_QUADTREE_NODES`, and pre-budgets all compact `u32`-indexed
+  range-segment trees (`BoundaryBvh`: `v_clip_edges`, `h_clip_edges`,
+  `v_face_edges`, `h_face_edges`) against `MOST_BOUNDARY_INDEX_ENTRIES` before
+  allocating. Empty nodes disjoint from `U` are discarded immediately via
   `H_strips`. Intersecting nodes with `H > h_fine` subdivide when
   `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
   symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
@@ -5073,27 +5081,31 @@ and 270° concave corners) under explicit pre-allocation budgets
   exteriors (pruning subtrees whose `inner_bbox` wholly contains `Q` in `O(1)`
   so wide or nested via footprints incur no interior halo), and size-adaptive
   `h_face(F)` along `∂F` queried via level-indexed 2D orthogonal range-segment
-  trees (`BoundaryBvh`: `v_face_edges`, `h_face_edges`, guaranteeing worst-case
-  `O(log^2 N)` interior queries even under `N` nested faces with staggered
-  tops). Multi-leaf pieces (`root_depth >= 1`) symmetrically refine `h_fine`
-  leaves whose closed box contains a pin exit one level to `h_fine / 2` (halving
-  pin-corner vs. pin-interior shorted footprint variation without widening
-  `q_tree` or rippling outside the pin halo), followed by multi-pin bisection
-  (every closed leaf holds `<= 1` distinct pin exit), BVH-indexed
-  synchronous-snapshot pin-`Face` isolation probing each overlapping strip's
-  four corner grid cells without materializing the leaf's full Cartesian
-  clipping grid while metering both face-BVH and level-by-level BFS strip-BVH
-  overlap checks (querying both `H_strips` and `V_strips` on equal global strip
+  trees (`v_face_edges`, `h_face_edges`, guaranteeing worst-case `O(log^2 N)`
+  interior queries even under `N` nested faces with staggered tops). Multi-leaf
+  pieces (`root_depth >= 1`) symmetrically refine `h_fine` leaves whose closed
+  box contains a pin exit one level to `h_fine / 2` (halving pin-corner vs.
+  pin-interior shorted footprint variation without widening `q_tree` or rippling
+  outside the pin halo), followed by multi-pin bisection (every closed leaf
+  holds `<= 1` distinct pin exit), BVH-indexed synchronous-snapshot pin-`Face`
+  isolation probing each overlapping strip's four corner grid cells without
+  materializing the leaf's full Cartesian clipping grid while metering face-BVH,
+  level-by-level BFS strip-BVH overlap checks, and symmetric up-front strip
+  probe counts (querying both `H_strips` and `V_strips` on equal global strip
   counts) against `MOST_QUADTREE_NODES` (invariant to `Face`/pin order, 90°
   rotation, and reflection), and 2:1 face-neighbor balancing across shared
   positive-length segments inside `U`. Final leaf clipping and pin-`Face`
   isolation query collinearly merged `∂U ∪ ∂B_k ∪ ∂F_k` boundary segments via
-  the `O((log N + k) log N)` range-segment index (`BoundaryBvh::build_merged`)
-  with `D_4`-invariant work accounting, choose the smaller of `H_strips`/
-  `V_strips` (breaking equal global strip counts symmetrically by querying both
-  and taking the lower-cost leaf cover) with `D_4`-invariant slice orientation
-  and incremental `most` enforcement, emit inter-subrectangle faces in a single
-  linear two-pointer sweep, charge all clipping work against
+  the `O((log N + k) log N)` range-segment index
+  (`BoundaryBvh::build_merged_budgeted`) with `D_4`-invariant `Θ(log^2(count))`
+  canonical-search and per-hit work accounting, choose the smaller of
+  `H_strips`/`V_strips` (breaking equal global strip counts symmetrically by
+  querying both and comparing `(cost, descending strip sizes)`), process strips
+  in descending cell-count order with order-independent single-strip cap
+  pre-checks, `D_4`-invariant slice orientation, and incremental `most`
+  enforcement (so `Cells` vs. work-budget refusal precedence stays invariant
+  across all rotations and reflections), emit inter-subrectangle faces in a
+  single linear two-pointer sweep, charge all clipping work against
   `MOST_QUADTREE_NODES`, and attach source faces in `Builder::faces` via a
   `D_4`-symmetric per-layer `WorldRectBvh` (avoiding bucket-index scans across
   broad faces and preserving visit budgets under 90° rotation) bounded on both
@@ -5109,12 +5121,15 @@ and 270° concave corners) under explicit pre-allocation budgets
   (collapsed to `C_L` on non-`poly` layers only when every reassigned root is
   source-free and `faces(C_H) - faces(C_L) == ±∂_G(R)`, while charging
   `max(|C_L|, |C_H|)` faces so section-face budget refusal stays
-  reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling runs in
-  piece-centered `f64` coordinates, charges every strip-BVH clearance,
-  range-filtered port chord, and merge step to `OrthoBudget` / `DiagonalBudget`,
-  deduplicates breakpoints by exact equality and activates/expires cells against
-  exact interval bounds `[ya, yb]` rather than rounded midpoints (preserving
-  representable `1 nm` intervals even on `2^54 nm` bars identically under
+  reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling computes
+  exact chord clearances via `LineKey` and evaluates normal-axis cell bounds
+  relative to the chord line `at` against `±d` (so small offsets such as
+  `±0.5 nm` stay distinct and preserve full interpolation precision even on
+  `2^54 nm` pieces), charges every strip-BVH clearance, range-filtered port
+  chord, and merge operation to `OrthoBudget` / `DiagonalBudget`, deduplicates
+  breakpoints by exact equality and activates/expires cells against exact
+  interval bounds `[ya, yb]` with Neumaier compensated length summation
+  (preserving representable `1 nm` intervals on `2^54 nm` bars identically under
   reflection), classifies active cells by exact interval gap in strict
   `O(K log K)` via minimum-gap per-role heaps with lazy expiration, caches each
   strict cell's sorted target-side neighbor faces with a monotonic sweep cursor
@@ -5138,97 +5153,23 @@ and 270° concave corners) under explicit pre-allocation budgets
   piece-level cardinality pre-checks—and `WitnessIndex` exact `±∂_G(R)`
   certificates, both strictly isolated from `DiagonalBudget`). Per-layer `Face`
   and pin-exit assignment maps each feature directly onto its owning pieces via
-  the tagged shape `RectBvh` under `MOST_ENTRIES` visit and pair caps, avoiding
-  quadratic bounding-box scans across nested disconnected rings.
+  a `D_4`-symmetric tagged `WorldRectBvh` using level-by-level BFS distinct-tag
+  deduplication under `MOST_ENTRIES` visit and pair caps, avoiding quadratic
+  bounding-box scans across nested disconnected rings while keeping refusal
+  thresholds invariant across rotations and reflections.
 
-Measured across all 59 `//blocks/...` layouts (236 reports) against
-`origin/main` (`4835ead63`):
-
-- *Coarse ceiling `K = 3` vs `K = 4` (`W_FACTOR = 4`):* All 236 reports across
-  all 59 layouts are byte-for-byte identical between `K = 3`
-  (`h_coarse = 8 * h_fine`) and `K = 4` (`16 * h_fine`), because no existing
-  block contains an unobstructed metal region `>= 64 * h_fine` wide; `K = 3` is
-  kept for tighter coarsening bounds and smaller root-anchor shift periods on
-  wider buses.
-- *Quadtree mesh (`K = 3`, `size = 1.0`) vs `origin/main` (`4835ead63`),
-  four-size (`1.0 / 0.5 / 0.25 / 0.125`) convergence, and accepted baseline
-  deltas:* Three deltas against the coarse `size = 1.0` legacy Cartesian
-  baseline exceed the initial nominal comparison band; each has zero pass/fail
-  verdict flips and is explicitly accepted on the basis of four-size fine-mesh
-  convergence:
-  - Electromigration (59 reports, 2,066 net-layers, 1,913 limited, 475 at
-    `>= 0.1` of limit, 0 threshold flips, 0 errors): max `|Δratio|` overall =
-    `0.018654` (`folded_cascode_gf180mcuD` `vss` `m1`: `0.375750 -> 0.394404`,
-    `+4.964%` relative), max `|Δratio|` below `0.1` = `0.009786`
-    (`mirror_bank_gf180mcuD` `vss` `m2`: `0.046657 -> 0.056442`). Accepted: on
-    `folded_cascode_gf180mcuD` `vss` `m1`, the legacy Cartesian mesh climbs
-    monotonically across all four sizes (`0.375750` at `1.0` -> `0.384562` at
-    `0.5` -> `0.390865` at `0.25` -> `0.394171` at `0.125`), while the quadtree
-    already lands at that fine-mesh limit at `size = 1.0` (`0.394404` ->
-    `0.394267` at `0.5` -> `0.396477` at `0.25` -> `0.393212` at `0.125`, within
-    `+0.000233` / `+0.06%` of `size = 0.125` Cartesian at `size = 1.0` and
-    within `-0.000959` / `-0.24%` at `size = 0.125`).
-  - `poly_currents` and `narrow_poly` (59 reports each, 63 common poly-carrying
-    nets, 0 over-limit flips): `poly_currents` max `|Δratio|` = `0.022626`
-    (`resistor_preamp_sky130A`: `0.037440 -> 0.014814`, where root-clean chords
-    eliminate the former non-root-clean partial chord through SKY130's
-    `0.19 × 2.00 µm` bar contact and report the exact `2.08 µm` contact flank);
-    `narrow_poly` max `|Δdrop_mv|` on critical runs = `0.3689 mV`
-    (`voltage_divider_gf180mcuD`: `1.2228 -> 1.5917 mV`), promoting
-    `voltage_divider_units2_2*_gf180mcuD`'s `1.0 µm` resistor heads from
-    `0.917 mV` to `1.194 mV` (critical, ratio `0.36`, passing). Accepted: on
-    `voltage_divider_gf180mcuD`'s `1.0 × 0.61 µm` poly head (`1 nm` body `Face`
-    at `y = 6.000..6.001 µm` and two `220 nm` contacts at
-    `y = 6.320..6.540 µm`), legacy Cartesian climbs `1.2228` (`1.0`) -> `1.3106`
-    (`0.5`) -> `1.3335` (`0.25`) -> `1.3282 mV` (`0.125`) because unclipped
-    Cartesian smearing of the `1 nm` `Face` into `[6.000, 6.160] µm` (`-80 nm`
-    shorter head) cancelled the `+55 nm` inside-contact FVM half-cell; the
-    quadtree places `∂F_k` exactly at `6.001 µm` while keeping
-    `h_cut = h_fine = 180 nm` (`+82.5 nm` inside-contact half-cell at
-    `size = 1.0`, halving cleanly with refinement: `1.5917` -> `1.4594` ->
-    `1.3745` -> `1.3744 mV`), giving a conservative reading without subdividing
-    contacts below `h_fine` (which would quadruple cell counts on
-    multi-thousand-contact blocks).
-  - Matching `same_wiring` (59 reports, 1,604 rules, 0 verdict flips): max
-    `|Δval|` = `5.705` percentage points (`dac_comparator_sky130A`
-    `XN`/`XP:C0..CD`: `47.397% -> 53.103%`, agreeing with standalone
-    `cdac_sky130A`'s `53.134%` within `0.031` percentage points). Accepted:
-    four-size convergence on `dac_comparator_sky130A` `XN`/`XP:C0..CD` directly
-    confirms that the shift removes legacy Cartesian sliver-aspect resistance
-    under-estimation—legacy Cartesian climbs monotonically by `+4.86` percentage
-    points across `1.0 / 0.5 / 0.25 / 0.125` (`47.397%` -> `49.892%` ->
-    `51.590%` -> `52.258%`, still climbing `+0.67` percentage points on the
-    final halving), whereas the quadtree is already converged within `0.31`
-    percentage points (`53.103%` -> `52.943%` -> `52.844%` -> `52.796%`, within
-    `0.54` percentage points of `size = 0.125` Cartesian). Standalone
-    `cdac_sky130A` `C0..CD` (`48.4% -> 52.1%` / `5.55 -> 6.25 Ω` Cartesian vs
-    `53.1% -> 53.0%` / `6.39 -> 6.36 Ω` quadtree at `1.0 -> 0.25`),
-    `mirror_bank_gf180mcuD` `ibias` (`59.3% -> 61.1%` vs `61.3% -> 61.3%`), and
-    `folded_cascode_gf180mcuD` `MB1/MB2` (`21.7% -> 19.3%` vs `16.7% -> 19.1%`,
-    `8.44/6.81 Ω` vs `8.49/6.86 Ω`) show the same convergence.
-- *Quadtree mesh halving (`K = 3`, `size = 0.5` vs `size = 1.0`, all 59 blocks
-  and 236 reports passing under default budgets including
-  `buck_stage_sky130A`):*
-  - Electromigration (0 verdict flips, 0 errors): max `|Δratio|` overall =
-    `0.008641` (`resistor_preamp_sky130A` `outn`/`outp` `via2`:
-    `0.465481 -> 0.456839`), max relative delta at `>= 0.1` = `2.070%`
-    (`resistor_preamp_sky130A` `tail` `via2`: `0.126146 -> 0.123535`), only 6 of
-    475 moving by `> 1%`, max `|Δratio|` below `0.1` = `0.002311`.
-  - `poly_currents` and `narrow_poly` (62 common nets, 0 flips, 0 critical-count
-    diffs): `poly_currents` max `|Δratio|` = `0.000005`
-    (`ota_low_offset_gf180mcuD` `x`: `0.000180 -> 0.000176`, down from
-    `0.025902` / `+69.2%` on the Cartesian grid); `narrow_poly` max `|Δratio|` =
-    `0`, max `|Δdrop_mv|` = `0.132256 mV` (`voltage_divider*_gf180mcuD`:
-    `1.5917 -> 1.4594 mV`).
-  - Matching `same_wiring` (0 flips): max `|Δval|` = `1.1225` percentage points
-    (`current_dac_gf180mcuD` `M0..M4`: `26.307% -> 25.185%`), with `cdac` and
-    `dac_comparator` moving by `0.062–0.242` percentage points.
-- *Symmetry and anchor-offset checks:* 90° rotation and X/Y reflection agree
-  within `<= 1e-12` on resistance/current readouts (DC and all switching figures
-  across both sections and cuts, including `LayerCurrent.over` ordered replay
-  and raw provenance) and exact `0.000%` spread on symmetric matched pairs, and
-  the isolated offset-padded root-anchor sweep across all `32 × 32 = 1,024`
-  quarter-step offsets in `[0, h_coarse)^2` stays well under `< 0.5%` spread.
+*Coarse ceiling and baseline qualification rationale:* `K = 3` (`W_FACTOR = 4`)
+is chosen over `K = 4` for tighter coarsening bounds and smaller root-anchor
+shift periods on wide buses. Three coarse-grid shifts against the legacy
+`size = 1.0` Cartesian baseline (with zero pass/fail verdict flips)—higher EM on
+`folded_cascode_gf180mcuD`, a higher conservative `narrow_poly` head drop on
+`voltage_divider*_gf180mcuD` while keeping `h_cut = h_fine`, and higher
+`same_wiring` spread on `dac_comparator_sky130A`—are accepted because four-size
+convergence sweeps confirm the quadtree eliminates legacy Cartesian sliver and
+unclipped-face discretization artifacts. Full all-block qualification, `K = 3`
+vs. `K = 4` sweep, mesh-halving, four-size convergence, symmetry, and
+anchor-offset measurements are recorded in
+[scalable_signoff_mesh.md](../../proposals/scalable_signoff_mesh.md#acceptance-criteria-and-benchmarks).
 
 *Rejected:* retaining the piece-global Cartesian grid and raising `MOST_CELLS`
 alone (keeps quadratic line-projection memory and slow solves on large arrays);
